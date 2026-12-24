@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import FoodDatabase
+import FoodLogging
 import NutritionEngine
 import SwiftUI
 import SystemCore

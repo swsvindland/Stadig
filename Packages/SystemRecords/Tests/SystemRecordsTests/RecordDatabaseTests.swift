@@ -167,6 +167,15 @@ struct RecordDatabaseTests {
         broken.kilos = .nan
         let third = try database.insert([broken, mended])
         #expect(third.stored == [mended] && third.skipped.isEmpty)
+
+        // And one that can, then one that can't: the answer is the last one's, and the first is kept.
+        let sound = Weight(kilos: 83, updatedAt: ms(t, 4))
+        var spoiled = sound
+        spoiled.kilos = .nan
+        spoiled.updatedAt = ms(t, 5)
+        let fourth = try database.insert([sound, spoiled])
+        #expect(fourth.stored.isEmpty && fourth.skipped == [sound.id: .notEncoded])
+        #expect(try database.get(Weight.self, id: sound.id) == sound, "written, whatever the answer says")
     }
 
     /// An older record over a newer app's copy is refused for both reasons: the newer app's is the one given.

@@ -1,4 +1,5 @@
 import FoodDatabase
+import FoodLogging
 import NutritionEngine
 import SwiftUI
 import SystemCore
@@ -21,14 +22,13 @@ struct SearchLogView: View {
     var typed: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
-        let quick = session.finding == nil ? session.quickAddPart : nil
-        let groups = typed ? typedGroups(quick: quick) : suggestionGroups
+        let groups = typed ? typedGroups : suggestionGroups
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 4) {
                 // The pane's: the phone has it under the header, in sight while the list scrolls.
                 if !fromBottom, session.finding != nil { LoggerReviewBanner(session: session).padding(.bottom, 6) }
                 if typed, groups.isEmpty, !session.searching { noMatches }
-                ForEach(Self.order(groups, fromBottom: fromBottom)) { item in
+                ForEach(Self.order(worded(groups), fromBottom: fromBottom)) { item in
                     row(item)
                 }
             }
@@ -52,26 +52,21 @@ struct SearchLogView: View {
         var items: [Item]
     }
 
+    /// A row of the list, or the eyebrow over a group of them.
     enum Item: Identifiable {
         case section(String)
-        case quickAdd(kcal: Double)
-        case usual(Moment)
-        case meal(SavedMeal)
-        case food(Food, best: Bool)
-        case again(LogAgainItem)
-        case favorite(PersonalFood)
-        case mine(Food)
+        case row(LoggerList.Item)
 
         var id: String {
             switch self {
             case .section(let title): "section.\(title)"
-            case .quickAdd: "quickAdd"
-            case .usual(let moment): "usual.\(moment.id)"
-            case .meal(let meal): "meal.\(meal.id)"
-            case .food(let food, _): "food.\(food.id)"
-            case .again(let item): "again.\(item.id)"
-            case .favorite(let p): "favorite.\(p.food.id)"
-            case .mine(let food): "mine.\(food.id)"
+            case .row(.quickAdd): "quickAdd"
+            case .row(.usual(let moment)): "usual.\(moment.id)"
+            case .row(.meal(let meal)): "meal.\(meal.id)"
+            case .row(.food(let food, _)): "food.\(food.id)"
+            case .row(.again(let item)): "again.\(item.id)"
+            case .row(.favorite(let p)): "favorite.\(p.food.id)"
+            case .row(.mine(let food)): "mine.\(food.id)"
             }
         }
     }
@@ -83,57 +78,45 @@ struct SearchLogView: View {
         return laid.flatMap { group in (group.title.map { [Item.section($0)] } ?? []) + group.items }
     }
 
-    /// Something typed: calories typed as calories, the foods found (the first is what Return logs,
-    /// so it's on the card with the key) and the saved meals that match. On a phone the foods are
-    /// nearest the field, so the best of them sits on it; the pane keeps the meals over them.
-    func typedGroups(quick: (part: AddFoodPart, kcal: Double)?) -> [Group] {
-        var groups: [Group] = []
-        if let quick { groups.append(Group(items: [.quickAdd(kcal: quick.kcal)])) }
-        let meals = meals
-        let foods = Group(
-            title: meals.isEmpty || results.isEmpty ? nil : "Foods",
-            items: results.enumerated().map { index, match in .food(match.food, best: index == 0 && session.finding == nil && quick == nil) })
-        let mealGroup = Group(title: "My meals", items: meals.map(Item.meal))
-        if fromBottom {
-            if !foods.items.isEmpty { groups.append(foods) }
-            if !meals.isEmpty { groups.append(mealGroup) }
-        } else {
-            if !meals.isEmpty { groups.append(mealGroup) }
-            if !foods.items.isEmpty { groups.append(foods) }
-        }
-        return groups
+    /// The groups under their words.
+    func worded(_ groups: [LoggerList.Group]) -> [Group] {
+        groups.map { Group(title: $0.title.map(words), items: $0.items.map(Item.row)) }
     }
 
-    /// Nothing typed: what's usual for the time being logged at. Saved meals and Log Again follow
-    /// the time being logged at: lunch for noon, even when it's caught up at 9 PM. A usual moment
-    /// that is a saved meal is in My Meals. Finding a food for a review, only what's one food can
-    /// be its answer.
-    var suggestionGroups: [Group] {
-        var groups: [Group] = []
-        if session.finding == nil, let usual = model.loggerUsual, SavedMeals.meal(for: usual.entries, in: model.savedMeals) == nil {
-            groups.append(Group(title: "Same as \(Format.relative(Day(usual.start), today: model.today))", items: [.usual(usual)]))
+    func words(_ title: LoggerList.Title) -> String {
+        switch title {
+        case .sameAs(let day): "Same as \(Format.relative(day, today: model.today))"
+        case .myMeals: "My meals"
+        case .logAgain: "Log again"
+        case .logAgainFor: "Log again for \(LogTime.time(model))"
+        case .favorites: "Favorites"
+        case .myFoods: "My foods"
+        case .foods: "Foods"
         }
-        let suggested = session.finding == nil ? model.loggerMeals : []
-        if !suggested.isEmpty { groups.append(Group(title: "My meals", items: suggested.prefix(20).map { .meal($0.meal) })) }
-        let again = session.again(model.loggerLogAgain)
-        if !again.isEmpty {
-            groups.append(
-                Group(
-                    title: model.timedSuggestions == nil ? "Log again" : "Log again for \(LogTime.time(model))",
-                    items: again.prefix(12).map(Item.again)))
-        }
-        let favorites = model.personal.filter(\.favorite)
-        if !favorites.isEmpty { groups.append(Group(title: "Favorites", items: favorites.prefix(20).map(Item.favorite))) }
-        let mine = model.customFoods.map(\.food)
-        if !mine.isEmpty { groups.append(Group(title: "My foods", items: mine.prefix(30).map(Item.mine))) }
-        return groups
     }
 
-    /// Saved meals with what's typed: the person's own handful, so no need to wait for the catalog,
-    /// and read afresh each time, so a meal changed or deleted on its screen isn't logged as it was.
-    var meals: [SavedMeal] {
-        let text = query.trimmingCharacters(in: .whitespaces)
-        return text.isEmpty || session.finding != nil ? [] : SavedMeals.matching(text, in: model.loggerMeals.map(\.meal))
+    /// Something typed (`LoggerList.typed`). The first food is what Return logs, so it's on the card
+    /// with the key. On a phone the foods are nearest the field, so the best of them sits on it; the
+    /// pane keeps the meals over them. Saved meals are the person's own handful, so no need to wait
+    /// for the catalog, and read afresh each time, so a meal changed or deleted on its screen isn't
+    /// logged as it was. Finding a food for a review, only the foods found can be its answer.
+    var typedGroups: [LoggerList.Group] {
+        guard session.finding == nil else {
+            return results.isEmpty ? [] : [LoggerList.Group(title: nil, items: results.map { .food($0.food, best: false) })]
+        }
+        return LoggerList.typed(LoggerWords(query), results: results, meals: model.loggerMeals.map(\.meal), bestNearField: fromBottom)
+    }
+
+    /// Nothing typed: what's usual for the time being logged at (`LoggerList.suggested`). Saved meals
+    /// and Log Again follow that time: lunch for noon, even when it's caught up at 9 PM. Finding a food
+    /// for a review, only what's one food can be its answer.
+    var suggestionGroups: [LoggerList.Group] {
+        let finding = session.finding != nil
+        return LoggerList.suggested(
+            usual: finding ? nil : model.loggerUsual, meals: finding ? [] : model.loggerMeals.map(\.meal),
+            again: session.again(model.loggerLogAgain), at: model.timedSuggestions == nil ? nil : model.logDate(),
+            favorites: model.personal.filter(\.favorite), own: model.customFoods.map(\.food), saved: model.savedMeals,
+            calendar: .current)
     }
 
     // MARK: Rows
@@ -143,21 +126,21 @@ struct SearchLogView: View {
         switch item {
         case .section(let title):
             SectionEyebrow(title).padding(.horizontal, 6).padding(.top, 14).padding(.bottom, 4)
-        case .quickAdd(let kcal):
+        case .row(.quickAdd(let kcal)):
             QuickAddRow(kcal: kcal, add: { session.logQuickAdd(model) }, open: { session.openQuickAdd() })
-        case .usual(let moment):
+        case .row(.usual(let moment)):
             UsualMomentRow(moment: moment)
-        case .meal(let meal):
+        case .row(.meal(let meal)):
             mealRow(meal)
-        case .food(let food, let best):
+        case .row(.food(let food, let best)):
             FoodRow(
                 food: food, personal: model.personalFood(food.id), portion: session.portion(of: food, model), best: best,
                 add: { quickAdd(food) }, open: { open(food) })
-        case .again(let item):
+        case .row(.again(let item)):
             RecentRow(item: item, add: { session.addAgain(item, model: model) }, open: { open(item) })
-        case .favorite(let p):
+        case .row(.favorite(let p)):
             FoodRow(food: p.food, personal: p, add: { quickAdd(p.food) }, open: { open(p.food) })
-        case .mine(let food):
+        case .row(.mine(let food)):
             FoodRow(food: food, personal: model.personalFood(food.id), add: { quickAdd(food) }, open: { open(food) })
         }
     }

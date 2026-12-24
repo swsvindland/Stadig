@@ -1,5 +1,6 @@
 import FoodDatabase
 import FoodIntelligence
+import FoodLogging
 import NutritionEngine
 import Observation
 import SwiftUI
@@ -69,9 +70,10 @@ final class LoggerSession {
         guard !Task.isCancelled else { return }
         let catalog = model.catalog
         let personal = model.personal
-        // "chick 200" finds chicken: the amount is for logging it, not for finding it.
-        let words = typedPart?.query ?? text
-        let found = await Task.detached(priority: .userInitiated) { catalog.search(words, personal: personal, limit: 60) }.value
+        // "chick 200" finds chicken: the amount is for logging it, not for finding it. Finding a food
+        // for a review, whose amount is its own, all that's typed is the search.
+        let wanted = finding == nil ? LoggerWords(text).query : text
+        let found = await Task.detached(priority: .userInitiated) { catalog.search(wanted, personal: personal, limit: LoggerList.mostFoods) }.value
         guard !Task.isCancelled else { return }
         results = model.corrected(found)
         searching = false
@@ -101,22 +103,19 @@ final class LoggerSession {
         add(food, model)
     }
 
-    /// What's typed, read as the composer reads it, when it's calories: "300 kcal", "coffee 120 cal".
-    /// One part only: the search finds one food at a time. Not while finding a food for a review,
-    /// which a number can't be.
-    var quickAddPart: (part: AddFoodPart, kcal: Double)? {
-        guard finding == nil else { return nil }
-        let parts = AddFoodText.parse(query)
-        guard parts.count == 1, case .quickAdd(let kcal) = parts[0].kind, kcal > 0 else { return nil }
-        return (parts[0], kcal)
-    }
+    /// What's typed, read as the composer reads it: one food at a time, or its calories.
+    private var words: LoggerWords { LoggerWords(query) }
+
+    /// What's typed when it's calories: "300 kcal", "coffee 120 cal". Not while finding a food for a
+    /// review, which a number can't be.
+    var quickAddPart: (part: AddFoodPart, kcal: Double)? { finding == nil ? words.quickAdd : nil }
 
     /// The calories typed, logged as a quick add as the composer logs them, and the search cleared
     /// for the next food. False when what's typed isn't calories.
     @discardableResult
     func logQuickAdd(_ model: AppModel) -> Bool {
         guard let typed = quickAddPart else { return false }
-        guard model.log([TodayComposer.quickAdd(typed.part, kcal: typed.kcal, model: model)]) else { return true }
+        guard model.log([ComposerReading.quickAdd(typed.part, kcal: typed.kcal, date: model.logDate())]) else { return true }
         query = ""
         focusSearch()
         return true
@@ -133,35 +132,23 @@ final class LoggerSession {
     /// first food found at the portion + would log. Nothing while finding a food for a review, which
     /// logs nothing yet.
     func adding(_ model: AppModel) -> Nutrients? {
-        guard finding == nil, !typedQuery.text.isEmpty else { return nil }
-        if let typed = quickAddPart { return Nutrients(kcal: typed.kcal, protein: 0, carbs: 0, fat: 0) }
-        guard let food = results.first?.food else { return nil }
-        let suggestion = portion(of: food, model)
-        return FoodUnits.nutrients(food, count: suggestion.count, unit: suggestion.unit)
+        guard finding == nil else { return nil }
+        return words.adding(results.first?.food, personal: model.personal)
     }
 
-    /// What's typed, read as the composer reads it, when it names an amount: "chick 200", "2 eggs",
-    /// "oats 1 cup". One part only, as for a quick add, and not while finding a food for a review,
-    /// whose amount is the review's.
-    var typedPart: AddFoodPart? {
-        guard finding == nil else { return nil }
-        let parts = AddFoodText.parse(query)
-        guard parts.count == 1, parts[0].kind == .food, parts[0].amount != nil, !parts[0].words.isEmpty else { return nil }
-        return parts[0]
-    }
+    /// What's typed when it names an amount: "chick 200", "2 eggs", "oats 1 cup". Not while finding a
+    /// food for a review, whose amount is the review's.
+    var typedPart: AddFoodPart? { finding == nil ? words.part : nil }
 
     /// A found food's portion as + and Return log it: the amount typed, as the composer reads it for
     /// that food, else the suggested one.
     func portion(of food: Food, _ model: AppModel) -> (unit: PortionUnit, count: Double) {
-        let usual = Self.portion(of: food, model)
-        guard let amount = typedPart?.amount else { return usual }
-        return TodayComposer.portion(amount, food: food, usual: usual)
+        finding == nil ? words.portion(of: food, personal: model.personal) : Self.portion(of: food, model)
     }
 
     /// A food's suggested portion: the person's last one, else its natural one.
     static func portion(of food: Food, _ model: AppModel) -> (unit: PortionUnit, count: Double) {
-        let p = model.personalFood(food.id)
-        return FoodUnits.suggested(for: food, lastUnitID: p?.lastUnitID, lastCount: p?.lastCount, lastAmount: p?.lastAmount)
+        PersonalFoods.portion(of: food, in: model.personal)
     }
 
     /// A food at the amount typed, else its suggested (or last-used) portion, logged now, and the

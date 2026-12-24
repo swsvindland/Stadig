@@ -21,6 +21,13 @@ enum Foods {
     static let oil = Food(
         id: "off:oil", name: "Olive oil", basis: .ml, nutrients: Nutrients(kcal: 800, protein: 0, carbs: 0, fat: 91), source: .off)
 
+    /// A made-up food with no portions: 100 kcal in 100 g, 100 ml or a serving.
+    static func plain(_ name: String, basis: FoodBasis = .g, kcal: Double = 100, portions: [Portion] = []) -> Food {
+        Food(
+            id: "own:\(name)", name: name, basis: basis, nutrients: Nutrients(kcal: kcal, protein: 10, carbs: 5, fat: 2), portions: portions,
+            source: .custom)
+    }
+
     /// Bananas at `kcal` per 100 g, as the person corrected them.
     static func banana(kcal: Double) throws -> Food {
         try #require(banana.correcting(kcal: kcal, protein: 1, carbs: 22, fat: 0.3, count: 100, unit: unit("g", of: banana)))
@@ -34,4 +41,16 @@ enum Foods {
 extension Nutrients {
     /// Within a rounding error of `kcal`.
     func isAbout(kcal: Double) -> Bool { abs(self.kcal - kcal) < 0.01 }
+}
+
+/// A calendar somewhere else, so a rule that reads the device's own is caught.
+func calendar(in zone: String) throws -> Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: zone))
+    return calendar
+}
+
+/// Answers as the catalogs give them, best first, no two at the same score.
+func found(_ foods: Food...) -> [FoodMatch] {
+    foods.enumerated().map { FoodMatch(food: $0.element, score: 10 - Double($0.offset), personal: false) }
 }
