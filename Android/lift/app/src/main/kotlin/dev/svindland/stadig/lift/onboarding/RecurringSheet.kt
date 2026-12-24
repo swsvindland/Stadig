@@ -19,7 +19,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +49,7 @@ import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.InkSegmented
 import dev.svindland.stadig.design.WeekdayChips
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.lift.R
@@ -63,6 +63,9 @@ import dev.svindland.stadig.lift.shared.RecurringAnswer
  * edits its own copy of [start] and hands the result back on Save ([onSave]) or says to drop it ([onRemove], not for a
  * new one). The ranges are Swift's (`activityMinutes`, `intensity`) and Swift snaps whatever comes back. Save waits
  * for a day, as iOS's does.
+ *
+ * The buttons take the sheet down before they do anything: Save is where the step's Continue is, and the second tap of a double tap
+ * would go on to the next step.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,15 +85,19 @@ fun RecurringSheet(
         edited = change(item)
     }
     val activityLabel = screen.activities.firstOrNull { it.id == item.activity }?.label ?: item.activity
+    val closing = rememberSheetClosing()
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = { closing.dismissed(onDismiss) },
+        sheetState = closing.state,
         containerColor = Ink.ground.resolve(),
     ) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 620.dp).fillMaxWidth()) {
                 Box(Modifier.padding(horizontal = 16.dp)) {
-                    TextAction(stringResource(R.string.recurring_cancel), "recurring.cancel", onDismiss)
+                    TextAction(
+                        stringResource(R.string.recurring_cancel),
+                        "recurring.cancel",
+                    ) { closing.close(onDismiss) }
                 }
                 Column(
                     Modifier
@@ -167,7 +174,7 @@ fun RecurringSheet(
                         InkSecondaryButton(
                             stringResource(R.string.recurring_remove),
                             testTag = "recurring.remove",
-                            onClick = onRemove,
+                            onClick = { closing.close(onRemove) },
                             destructive = true,
                         )
                     }
@@ -177,7 +184,7 @@ fun RecurringSheet(
                         stringResource(R.string.recurring_save),
                         enabled = item.weekdays.isNotEmpty(),
                         testTag = "recurring.save",
-                        onClick = { onSave(item) },
+                        onClick = { closing.close { onSave(item) } },
                     )
                 }
             }
