@@ -75,9 +75,19 @@ data class InjuryDraftView(
     /** One of [LifeModeScreen.severities]' ids. */
     val severity: String,
     val note: String,
-    /** The exercises allowed and set aside by hand, by their ids: Swift's to change ([LifeModeRequest.toggle]), and sent back as they are. */
-    val allowed: List<String>,
-    val removed: List<String>,
+    /**
+     * What was tapped in the list of exercises since the sheet opened: Swift's to change ([LifeModeRequest.toggle]). A save makes these
+     * changes to the lists the store has by then, and leaves the rest of them alone.
+     */
+    val changes: List<InjuryChangeView>,
+)
+
+/** An exercise set aside or allowed by hand, in a draft. */
+@Serializable
+data class InjuryChangeView(
+    val exerciseID: String,
+    /** Set aside; else allowed. */
+    val out: Boolean,
 )
 
 @Serializable

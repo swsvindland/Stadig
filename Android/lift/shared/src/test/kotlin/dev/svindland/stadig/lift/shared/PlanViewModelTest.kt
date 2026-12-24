@@ -14,6 +14,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -269,9 +270,9 @@ class PlanViewModelTest {
             assertEquals(2L, world.model.mark?.revision)
         }
 
-    /** Only the page's ViewModel could have tried it again. */
+    /** What wasn't saved is said wherever the person is by then, and tried again from there. */
     @Test
-    fun whatFailedGoesWithItsPage() =
+    fun whatFailedIsSaidThoughItsPageHasGone() =
         runTest {
             val screens = ViewModelStore()
             val plan = PlanViewModel(world.model).also { screens.put("plan", it) }
@@ -280,10 +281,36 @@ class PlanViewModelTest {
             val hold = CompletableDeferred<Unit>()
             fake.planTapHold = hold
             plan.startAssessment()
-            assertNotNull(world.model.problem.value)
+            val before = assertNotNull(world.model.problem.value)
             screens.clear()
-            assertNull(world.model.problem.value)
+            assertEquals(before, world.model.problem.value)
             hold.complete(Unit)
+            assertNotEquals(before, assertNotNull(world.model.problem.value))
+            world.model.tryAgain()
+            assertEquals(
+                listOf("prioritise", "startAssessment", "prioritise", "startAssessment"),
+                fake.planTapCalls.map { it.action },
+            )
             assertNull(world.model.problem.value)
+        }
+
+    /** The message is of the first tap: closing it says nothing of the one that's on its way. */
+    @Test
+    fun dismissingAnOlderTapLeavesANewerOne() =
+        runTest {
+            val plan = PlanViewModel(world.model)
+            for (second in listOf(true, false)) {
+                fake.planTapAnswers += listOf(STORAGE, STORAGE)
+                plan.prioritise(true)
+                assertNotNull(world.model.problem.value)
+                val hold = CompletableDeferred<Unit>()
+                fake.planTapHold = hold
+                plan.prioritise(second)
+                world.model.dismiss()
+                assertNull(world.model.problem.value)
+                hold.complete(Unit)
+                assertNotNull(world.model.problem.value, "The second was $second")
+                world.model.dismiss()
+            }
         }
 }

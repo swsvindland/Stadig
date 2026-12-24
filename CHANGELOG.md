@@ -18,7 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 #### Fixed
 
 - In How was the week?, Didn't sits beside Went again. It could drop onto the next class's name, where it was hard to read and to tap.
-- Searching an injury's exercises finds a name however you type its hyphens and accents: "t bar" finds the T-Bar Row.
+- Searching an injury's exercises finds a hyphenated name typed with a space: "t bar" finds the T-Bar Row.
 
 ### Stadig Macro
 

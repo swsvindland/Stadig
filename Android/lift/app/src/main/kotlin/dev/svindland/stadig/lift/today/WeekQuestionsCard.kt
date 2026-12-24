@@ -28,6 +28,7 @@ import dev.svindland.stadig.design.nameAndHint
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
+import dev.svindland.stadig.lift.dayAndMonthPattern
 import dev.svindland.stadig.lift.shared.ChoiceOption
 import dev.svindland.stadig.lift.shared.TodayText
 import dev.svindland.stadig.lift.shared.WeekClassView
@@ -71,7 +72,7 @@ internal fun WeekQuestionsCard(
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Eyebrow(stringResource(SharedR.string.today_questions), Modifier.semantics { heading() })
-                Caption(TodayText.questionsRange(questions, strings, locale))
+                Caption(TodayText.questionsRange(questions, strings, dayAndMonthPattern(), locale))
             }
             Caption(stringResource(SharedR.string.today_questions_why))
         }

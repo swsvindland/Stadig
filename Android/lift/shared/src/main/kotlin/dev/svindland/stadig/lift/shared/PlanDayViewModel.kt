@@ -4,10 +4,14 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 typealias PlanDayState = PageState<PlanDayScreen>
@@ -35,15 +39,17 @@ class PlanDayViewModel(
      */
     val swap: StateFlow<SheetState<ProgramSwapScreen>?> = sheet.asStateFlow()
 
-    private val problems = OwnProblems(model)
-    private val taps = PlanTaps(viewModelScope, model, problems)
+    /** The sheet's opening. An answer for one that was closed isn't shown on the next, though that's for the same slot. */
+    private class Opening(
+        val slotID: String,
+        /** Ends as it closes, and with the page. */
+        val scope: CoroutineScope,
+    )
 
-    /** The slot whose sheet is open. One that's done has left [handle]. */
-    private val slot: String?
-        get() = handle[SLOT_KEY]
+    private var opening: Opening? = null
 
     init {
-        slot?.let(::showOptions)
+        handle.get<String>(SLOT_KEY)?.let(::open)
     }
 
     /** Asks for the page again after a failure. */
@@ -51,82 +57,76 @@ class PlanDayViewModel(
 
     /** Opens the sheet for the lift in [slotID]. The one that's open already stays as it is: two taps before it covers the page. */
     fun openSwap(slotID: String) {
-        if (slot == slotID) return
+        if (opening?.slotID == slotID && sheet.value?.done == false) return
+        closeSwap()
         handle[SLOT_KEY] = slotID
-        showOptions(slotID)
+        open(slotID)
     }
 
     /** Closes the sheet. A swap that was asked for already still goes. */
     fun closeSwap() {
+        opening?.scope?.cancel()
+        opening = null
         handle.remove<String>(SLOT_KEY)
         sheet.value = null
     }
 
     /**
      * Puts [exerciseID] in the slot for the rest of the block. One is out at a time, and the sheet waits for it. One that fails keeps
-     * the sheet, which says so; if that was closed meanwhile, the page does.
+     * the sheet, which says so, as the app's root does: the sheet may have been closed meanwhile.
      */
     fun swapTo(exerciseID: String) {
-        val slotID = slot ?: return
-        if (sheet.value?.saving != false) return
+        val open = opening ?: return
+        if (sheet.value?.run { saving || done } != false) return
         val answer =
             NO_PLAN_ANSWER.copy(
                 action = "swap",
                 mesocycleID = mesocycleID,
                 dayID = dayID,
-                slotID = slotID,
+                slotID = open.slotID,
                 exerciseID = exerciseID,
             )
-        taps.send(
-            about = slotID,
-            answer = answer,
-            sent = { onSheet(slotID) { it.copy(saving = true) } },
-            heard = { problem ->
-                if (problem == null) {
-                    done(slotID)
-                } else {
-                    onSheet(slotID) { it.copy(problem = problem, saving = false) }
-                }
-            },
-        )
-    }
-
-    private fun showOptions(slotID: String) {
-        sheet.value = SheetState(screen = null, problem = null, saving = false)
-        readOptions(slotID)
-    }
-
-    private fun readOptions(slotID: String) {
-        viewModelScope.launch {
-            when (val answer = model.programSwap(ProgramSwapRequest(mesocycleID, dayID, slotID))) {
-                is BridgeResult.Ok -> {
-                    if (answer.value.current == null) return@launch done(slotID)
-                    onSheet(slotID) { it.copy(screen = answer.value, problem = null) }
-                }
-
-                is BridgeResult.Failed -> {
-                    // The sheet's alone to say: closed, there's nothing to read again.
-                    val problem = AppProblem(answer.problem, write = false) { readOptions(slotID) }
-                    onSheet(slotID) { it.copy(problem = problem) }
+        val tap = model.tap(answer)
+        open.scope.launch {
+            tap.state.collect { state ->
+                when (state) {
+                    TapState.Out -> sheet.update { it?.copy(saving = true) }
+                    TapState.Saved -> done()
+                    is TapState.Failed -> sheet.update { it?.copy(problem = state.problem, saving = false) }
                 }
             }
         }
     }
 
-    private fun done(slotID: String) {
-        onSheet(slotID) { it.copy(problem = null, saving = false, done = true) }
-        if (slot == slotID) handle.remove<String>(SLOT_KEY)
+    private fun open(slotID: String) {
+        val scope = CoroutineScope(viewModelScope.coroutineContext + Job(viewModelScope.coroutineContext.job))
+        val open = Opening(slotID, scope).also { opening = it }
+        sheet.value = SheetState(screen = null, problem = null, saving = false)
+        readOptions(open)
     }
 
-    /** Changes the sheet while it's the one for [slotID]: an answer for one that was closed isn't shown on another. */
-    private fun onSheet(
-        slotID: String,
-        change: (SheetState<ProgramSwapScreen>) -> SheetState<ProgramSwapScreen>,
-    ) {
-        if (slot == slotID) sheet.update { it?.let(change) }
+    private fun readOptions(open: Opening) {
+        open.scope.launch {
+            when (val answer = model.programSwap(ProgramSwapRequest(mesocycleID, dayID, open.slotID))) {
+                is BridgeResult.Ok -> {
+                    if (answer.value.current == null) return@launch done()
+                    sheet.update { it?.copy(screen = answer.value, problem = null) }
+                }
+
+                is BridgeResult.Failed -> {
+                    // The sheet's alone to say: closed, there's nothing to read again.
+                    val problem = AppProblem(answer.problem, write = false) { readOptions(open) }
+                    sheet.update { it?.copy(problem = problem) }
+                }
+            }
+        }
     }
 
-    override fun onCleared() = problems.letGo()
+    /** Nothing's left to pick: recreated from here on, the page has no sheet. */
+    private fun done() {
+        sheet.update { it?.copy(problem = null, saving = false, done = true) }
+        handle.remove<String>(SLOT_KEY)
+    }
 
     private companion object {
         const val SLOT_KEY = "plan.swapSlot"

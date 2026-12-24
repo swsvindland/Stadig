@@ -14,9 +14,9 @@ class DayTextTest {
 
     @Test
     fun aDayWithItsMonth() {
-        assertEquals("Thu 10 Dec", DayText.day("2026-12-10", uk))
-        assertEquals("Thu, Dec 10", DayText.day("2026-12-10", us))
-        assertEquals("Thu 10 Dec", DayText.day("2026-12-10", Locale.forLanguageTag("en-NO")))
+        assertEquals("Thu 10 Dec", DayText.day("2026-12-10", DAY_FIRST, uk))
+        assertEquals("Thu, Dec 10", DayText.day("2026-12-10", MONTH_FIRST, us))
+        assertEquals("Thu 10 Dec", DayText.day("2026-12-10", DAY_FIRST, Locale.forLanguageTag("en-NO")))
     }
 
     @Test
@@ -45,9 +45,9 @@ class DayTextTest {
     /** With no weekday: when the block ends, and the days under an estimate's line. */
     @Test
     fun aDayAndItsMonthAlone() {
-        assertEquals("20 Dec", DayText.dayAndMonth("2026-12-20", uk))
-        assertEquals("Dec 20", DayText.dayAndMonth("2026-12-20", us))
-        assertEquals("4 Nov", DayText.dayAndMonth("2026-11-04", Locale.forLanguageTag("en-NO")))
+        assertEquals("20 Dec", DayText.dayAndMonth("2026-12-20", DAY_FIRST, uk))
+        assertEquals("Dec 20", DayText.dayAndMonth("2026-12-20", MONTH_FIRST, us))
+        assertEquals("4 Nov", DayText.dayAndMonth("2026-11-04", DAY_FIRST, Locale.forLanguageTag("en-NO")))
     }
 
     @Test
@@ -58,9 +58,20 @@ class DayTextTest {
 
     @Test
     fun aWeekFromItsMondayToItsSunday() {
-        assertEquals("7 Dec – 13 Dec", DayText.range("2026-12-07", "2026-12-13", strings, uk))
-        assertEquals("Dec 7 – Dec 13", DayText.range("2026-12-07", "2026-12-13", strings, us))
-        assertEquals("28 Dec – 3 Jan", DayText.range("2026-12-28", "2027-01-03", strings, uk))
+        assertEquals("7 Dec – 13 Dec", DayText.range("2026-12-07", "2026-12-13", strings, DAY_FIRST, uk))
+        assertEquals("Dec 7 – Dec 13", DayText.range("2026-12-07", "2026-12-13", strings, MONTH_FIRST, us))
+        assertEquals("28 Dec – 3 Jan", DayText.range("2026-12-28", "2027-01-03", strings, DAY_FIRST, uk))
+    }
+
+    /** Their dates with a year are "7/12/2026", "07-Dec-2026" and "07 Dec 2026" in some versions of Java's data. This isn't made of those. */
+    @Test
+    fun aDayInNewZealandIndiaAndBelgium() {
+        for (tag in listOf("en-NZ", "en-IN", "en-BE")) {
+            val locale = Locale.forLanguageTag(tag)
+            assertEquals("Mon 7 Dec", DayText.day("2026-12-07", DAY_FIRST, locale), tag)
+            assertEquals("7 Dec", DayText.dayAndMonth("2026-12-07", DAY_FIRST, locale), tag)
+            assertEquals("7 Dec – 13 Dec", DayText.range("2026-12-07", "2026-12-13", strings, DAY_FIRST, locale), tag)
+        }
     }
 
     @Test
@@ -69,3 +80,7 @@ class DayTextTest {
         assertEquals("Monday", DayText.weekdayName("2026-12-07", uk))
     }
 }
+
+/** What the phone's own shape for a day and its month is in the United Kingdom and Norway, and in the United States. */
+internal const val DAY_FIRST = "d MMM"
+internal const val MONTH_FIRST = "MMM d"

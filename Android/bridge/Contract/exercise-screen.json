@@ -64,7 +64,7 @@
     "line" : [
       {
         "x" : 0,
-        "y" : 0.125
+        "y" : 0.11538461538461539
       },
       {
         "x" : 0.5,
@@ -72,7 +72,7 @@
       },
       {
         "x" : 1,
-        "y" : 0.875
+        "y" : 0.8846153846153846
       }
     ],
     "ratio" : 1.375,
@@ -82,11 +82,11 @@
       "2026-12-16"
     ],
     "score" : {
-      "fraction" : 0.5275,
-      "level" : "Novice",
-      "nextLevel" : "Intermediate",
-      "points" : 8,
-      "score" : 53
+      "fraction" : 0.6625,
+      "level" : "Intermediate",
+      "nextLevel" : "Advanced",
+      "points" : 14,
+      "score" : 66
     },
     "sentence" : "Up 10 kg in 2 weeks",
     "tone" : "good",
@@ -147,8 +147,7 @@
   "standing" : {
     "aside" : false,
     "days" : [
-      "Upper A",
-      "Upper B"
+      "Upper A"
     ],
     "injuries" : [
 

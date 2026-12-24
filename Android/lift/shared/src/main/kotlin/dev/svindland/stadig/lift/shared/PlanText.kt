@@ -14,8 +14,9 @@ object PlanText {
     fun eyebrow(
         block: PlanBlockView,
         strings: Strings,
+        dayAndMonth: String,
         locale: Locale,
-    ): String = strings.get(R.string.plan_current_block, DayText.dayAndMonth(block.end, locale))
+    ): String = strings.get(R.string.plan_current_block, DayText.dayAndMonth(block.end, dayAndMonth, locale))
 
     /** What the block is for and how far along: "Cut focus · week 2 of 5", "Assessment · week 1 of 3". */
     fun blockLine(
@@ -109,23 +110,39 @@ object PlanText {
     fun lifeDays(
         row: PlanLifeRow,
         strings: Strings,
+        dayAndMonth: String,
         locale: Locale,
     ): String =
-        row.end?.let { DayText.range(row.start, it, strings, locale) }
-            ?: strings.get(R.string.plan_since, DayText.day(row.start, locale))
+        row.end?.let { DayText.range(row.start, it, strings, dayAndMonth, locale) }
+            ?: strings.get(R.string.plan_since, DayText.day(row.start, dayAndMonth, locale))
 
     // The next block's card, and the one that says the plan is out of step.
 
     fun promptTitle(
         prompt: NextBlockPromptView,
         strings: Strings,
+        dayAndMonth: String,
         locale: Locale,
     ): String =
         when (prompt.kind) {
-            "assessmentDone" -> strings.get(R.string.plan_assessment_done)
-            "assessmentEarly" -> strings.get(R.string.plan_assessment_early)
-            "wrappingUp" -> strings.get(R.string.plan_wrapping_up)
-            else -> strings.get(R.string.plan_next_starts, prompt.start?.let { DayText.day(it, locale) }.orEmpty())
+            "assessmentDone" -> {
+                strings.get(R.string.plan_assessment_done)
+            }
+
+            "assessmentEarly" -> {
+                strings.get(R.string.plan_assessment_early)
+            }
+
+            "wrappingUp" -> {
+                strings.get(R.string.plan_wrapping_up)
+            }
+
+            else -> {
+                strings.get(
+                    R.string.plan_next_starts,
+                    prompt.start?.let { DayText.day(it, dayAndMonth, locale) }.orEmpty(),
+                )
+            }
         }
 
     /** The planned block's headline, or what the next one is built from. */
@@ -266,8 +283,9 @@ object PlanText {
     fun dates(
         block: PlanBlockView,
         strings: Strings,
+        dayAndMonth: String,
         locale: Locale,
-    ): String = DayText.range(block.start, block.end, strings, locale)
+    ): String = DayText.range(block.start, block.end, strings, dayAndMonth, locale)
 
     /** "3 a week · 60 min". */
     fun sessions(
@@ -315,17 +333,19 @@ object PlanText {
     fun nextBlockDetail(
         screen: NextBlockScreen,
         strings: Strings,
+        dayAndMonth: String,
         locale: Locale,
     ): String =
         when (screen.kind) {
             "question" -> strings.get(R.string.next_block_question_detail)
             "nothing" -> strings.get(R.string.next_block_nothing_detail)
-            else -> screen.replan?.let { replanDetail(it, strings, locale) } ?: screen.reason.orEmpty()
+            else -> screen.replan?.let { replanDetail(it, strings, dayAndMonth, locale) } ?: screen.reason.orEmpty()
         }
 
     private fun replanDetail(
         replan: ReplanEffectView,
         strings: Strings,
+        dayAndMonth: String,
         locale: Locale,
     ): String {
         val from =
@@ -336,7 +356,7 @@ object PlanText {
             }
         return when (replan.effect) {
             "afterDeload" -> strings.get(R.string.next_block_after_deload, from)
-            "waiting" -> strings.get(R.string.next_block_waiting, DayText.day(replan.start, locale))
+            "waiting" -> strings.get(R.string.next_block_waiting, DayText.day(replan.start, dayAndMonth, locale))
             "inPlace" -> strings.get(R.string.next_block_in_place)
             else -> strings.get(R.string.next_block_cut_short, from)
         }
@@ -385,14 +405,13 @@ object PlanText {
 
     // The session's bar.
 
-    /** What the bar says: "Rest" while one is [resting] (its clock follows), then the exercise in front, or "Finish session". */
+    /** What the bar says: "Rest" while Swift says there is one (its clock follows), then the exercise in front, or "Finish session". */
     fun bar(
         live: LiveBarView,
-        resting: Boolean,
         strings: Strings,
     ): String =
         when {
-            resting -> strings.get(R.string.live_rest)
+            live.restEndsAtMillis != null -> strings.get(R.string.live_rest)
             else -> live.next ?: strings.get(R.string.live_bar_finish)
         }
 

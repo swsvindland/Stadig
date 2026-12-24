@@ -109,8 +109,14 @@ class SummaryTextTest {
     @Test
     fun theEyebrowNamesTheDayItWasDone() {
         // 2026-12-10 is a Thursday.
-        assertEquals("Upper A · done · Thu 10 Dec", SummaryText.eyebrow("Upper A", "2026-12-10", strings, uk))
-        assertEquals("Upper A · done · Thu, Dec 10", SummaryText.eyebrow("Upper A", "2026-12-10", strings, Locale.US))
+        assertEquals(
+            "Upper A · done · Thu 10 Dec",
+            SummaryText.eyebrow("Upper A", "2026-12-10", strings, DAY_FIRST, uk),
+        )
+        assertEquals(
+            "Upper A · done · Thu, Dec 10",
+            SummaryText.eyebrow("Upper A", "2026-12-10", strings, MONTH_FIRST, Locale.US),
+        )
     }
 
     // SessionSummaryView.swift:171: unit: model.gym.unit.symbol

@@ -3,6 +3,8 @@ package dev.svindland.stadig.lift.shared
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +37,14 @@ internal class PageReader<Screen>(
     private val mutableState = MutableStateFlow(PageState<Screen>(screen = null, problem = null))
     val state: StateFlow<PageState<Screen>> = mutableState.asStateFlow()
 
+    private val mutableLatest = MutableStateFlow(mutableState.value)
+
+    /** [state] for the ViewModel itself: what it collects of this doesn't count as the page being shown. */
+    val latest: StateFlow<PageState<Screen>> = mutableLatest.asStateFlow()
+
+    /** Whether something collects [state]. */
+    val shown: Flow<Boolean> = mutableState.subscriptionCount.map { it > 0 }.distinctUntilChanged()
+
     private var newest = 0
 
     /** The model's mark when the screen was last asked for; null before that, and once the answer was a failure. */
@@ -42,10 +52,7 @@ internal class PageReader<Screen>(
 
     init {
         scope.launch {
-            mutableState.subscriptionCount
-                .map { it > 0 }
-                .distinctUntilChanged()
-                .collectLatest { shown -> if (shown) model.marks.collect { if (it != askedAt) pull() } }
+            shown.collectLatest { shown -> if (shown) model.marks.collect { if (it != askedAt) pull() } }
         }
     }
 
@@ -54,18 +61,21 @@ internal class PageReader<Screen>(
         if (askedAt == null) pull()
     }
 
-    fun pull() {
+    /** Asks now, whatever has or hasn't moved. The job ends once it's answered. */
+    fun pull(): Job {
         val mine = ++newest
         askedAt = model.mark
-        scope.launch {
+        return scope.launch {
             val answer = ask()
             if (mine != newest) return@launch
-            mutableState.value =
+            if (answer is BridgeResult.Failed) askedAt = null
+            val now =
                 when (answer) {
                     is BridgeResult.Ok -> PageState(answer.value, null)
                     is BridgeResult.Failed -> PageState(mutableState.value.screen, answer.problem)
                 }
-            if (answer is BridgeResult.Failed) askedAt = null
+            mutableState.value = now
+            mutableLatest.value = now
         }
     }
 }

@@ -93,6 +93,8 @@ class LiftAppModel(
      */
     val problem: StateFlow<AppProblem?> = said.asStateFlow()
 
+    private val planTaps = PlanTaps(scope, this)
+
     /** The last session screen an answer carried: what the alarm is set again from when a finish or a discard fails. */
     private var lastScreen: LiveSessionScreen? = null
 
@@ -129,7 +131,7 @@ class LiftAppModel(
     /**
      * Keeps [problem] as what there is to say, until [settle] is called with the same [about] or the person dismisses it. [about] is
      * what it was the person did, or what was read. A newer problem about the same takes the older one's place. The model says its own
-     * failed reads; a tap's or a sheet's is its ViewModel's to say, through [OwnProblems].
+     * failed reads and Plan's taps ([tap]); a sheet's and Today's are their ViewModel's to say, through [OwnProblems].
      */
     fun say(
         about: Any,
@@ -350,7 +352,13 @@ class LiftAppModel(
         return result
     }
 
-    /** A tap on Plan or an exercise's page that writes, as [todayAnswer]. One that fails can be taken again. */
+    /**
+     * A tap on Plan or an exercise's page that saves at once. It's the model's from here, and the page can go: what fails is said by
+     * [problem], and can be tried again there, until one about the same works or the person dismisses it. A double tap goes once.
+     */
+    fun tap(answer: PlanAnswer): PlanTap = planTaps.send(answer)
+
+    /** What [tap] asks, as [todayAnswer]. One that fails can be asked again. */
     suspend fun planAnswer(answer: PlanAnswer): BridgeResult<AppStatus> {
         val zoneId = knownZone()
         val result = bridge.planAnswer(answer, clock(), zoneId)

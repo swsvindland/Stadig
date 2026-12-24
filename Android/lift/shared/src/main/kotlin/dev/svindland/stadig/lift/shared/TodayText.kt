@@ -313,8 +313,9 @@ object TodayText {
     fun questionsRange(
         week: WeekQuestionsView,
         strings: Strings,
+        dayAndMonth: String,
         locale: Locale,
-    ): String = DayText.range(week.week, week.end, strings, locale)
+    ): String = DayText.range(week.week, week.end, strings, dayAndMonth, locale)
 
     /** A session of the week: "Mon · Upper A". */
     fun sessionRow(

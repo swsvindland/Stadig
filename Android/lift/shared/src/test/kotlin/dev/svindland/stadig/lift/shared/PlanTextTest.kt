@@ -24,8 +24,8 @@ class PlanTextTest {
     @Test
     fun theHeaderSaysWhenTheBlockEnds() {
         val ending = block.copy(end = "2026-12-20")
-        assertEquals("Current block · ends 20 Dec", PlanText.eyebrow(ending, strings, uk))
-        assertEquals("Current block · ends Dec 20", PlanText.eyebrow(ending, strings, us))
+        assertEquals("Current block · ends 20 Dec", PlanText.eyebrow(ending, strings, DAY_FIRST, uk))
+        assertEquals("Current block · ends Dec 20", PlanText.eyebrow(ending, strings, MONTH_FIRST, us))
     }
 
     /** A standard block goes by the phase it's for, and any other by its kind. */
@@ -90,11 +90,11 @@ class PlanTextTest {
     @Test
     fun aLifeModeHasItsDays() {
         val vacation = PlanLifeRow("id", "vacation", "2026-12-07", "2026-12-13")
-        assertEquals("7 Dec – 13 Dec", PlanText.lifeDays(vacation, strings, uk))
-        assertEquals("Dec 7 – Dec 13", PlanText.lifeDays(vacation, strings, us))
+        assertEquals("7 Dec – 13 Dec", PlanText.lifeDays(vacation, strings, DAY_FIRST, uk))
+        assertEquals("Dec 7 – Dec 13", PlanText.lifeDays(vacation, strings, MONTH_FIRST, us))
         val injury = PlanLifeRow("id", "injury", "2026-12-16", end = null)
-        assertEquals("Since Wed 16 Dec", PlanText.lifeDays(injury, strings, uk))
-        assertEquals("Since Wed, Dec 16", PlanText.lifeDays(injury, strings, us))
+        assertEquals("Since Wed 16 Dec", PlanText.lifeDays(injury, strings, DAY_FIRST, uk))
+        assertEquals("Since Wed, Dec 16", PlanText.lifeDays(injury, strings, MONTH_FIRST, us))
         val names = listOf("vacation", "crunch", "injury", "illness").map { PlanText.lifeName(it, strings) }
         assertEquals(listOf("Vacation", "Crunch mode", "Injury", "Illness"), names)
     }
@@ -104,8 +104,8 @@ class PlanTextTest {
     @Test
     fun theNextBlocksCard() {
         val waiting = NextBlockPromptView("waiting", "2026-12-21", "Your chest gets the extra sets.")
-        assertEquals("Next block starts Mon 21 Dec", PlanText.promptTitle(waiting, strings, uk))
-        assertEquals("Next block starts Mon, Dec 21", PlanText.promptTitle(waiting, strings, us))
+        assertEquals("Next block starts Mon 21 Dec", PlanText.promptTitle(waiting, strings, DAY_FIRST, uk))
+        assertEquals("Next block starts Mon, Dec 21", PlanText.promptTitle(waiting, strings, MONTH_FIRST, us))
         assertEquals("Your chest gets the extra sets.", PlanText.promptDetail(waiting, strings))
         val built =
             "Your next block is built from everything learned: scores, imbalances, recovery and your schedule."
@@ -117,7 +117,7 @@ class PlanTextTest {
             )
         for ((kind, title) in titles) {
             val prompt = NextBlockPromptView(kind, start = null, headline = null)
-            assertEquals(title, PlanText.promptTitle(prompt, strings, uk))
+            assertEquals(title, PlanText.promptTitle(prompt, strings, DAY_FIRST, uk))
             assertEquals(built, PlanText.promptDetail(prompt, strings))
         }
     }
@@ -191,8 +191,8 @@ class PlanTextTest {
     fun whyThisPlanHasItsFacts() {
         val three = block.copy(days = List(3) { card }, minutes = 60)
         assertEquals("3 a week · 60 min", PlanText.sessions(three, strings))
-        assertEquals("30 Nov – 3 Jan", PlanText.dates(three, strings, uk))
-        assertEquals("Nov 30 – Jan 3", PlanText.dates(three, strings, us))
+        assertEquals("30 Nov – 3 Jan", PlanText.dates(three, strings, DAY_FIRST, uk))
+        assertEquals("Nov 30 – Jan 3", PlanText.dates(three, strings, MONTH_FIRST, us))
     }
 
     // The next block's sheet.
@@ -205,7 +205,7 @@ class PlanTextTest {
         assertEquals("Right now, are you…", PlanText.nextBlockTitle(question, strings))
         assertEquals(
             "One tap. With Stadig Macro this is decided from your data instead.",
-            PlanText.nextBlockDetail(question, strings, uk),
+            PlanText.nextBlockDetail(question, strings, DAY_FIRST, uk),
         )
     }
 
@@ -214,7 +214,7 @@ class PlanTextTest {
         val plan = next.copy(reason = "Planned for cutting, as you said.", replan = null)
         assertEquals("Plan", PlanText.nextBlockEyebrow(plan, replan = false, strings))
         assertEquals("The next block", PlanText.nextBlockTitle(plan, strings))
-        assertEquals("Planned for cutting, as you said.", PlanText.nextBlockDetail(plan, strings, uk))
+        assertEquals("Planned for cutting, as you said.", PlanText.nextBlockDetail(plan, strings, DAY_FIRST, uk))
         assertEquals("Start this block", PlanText.startButton(replan = false, strings))
         assertEquals("Use this plan", PlanText.startButton(replan = true, strings))
     }
@@ -245,8 +245,9 @@ class PlanTextTest {
     fun whatAReplanDoes() {
         fun detail(
             screen: NextBlockScreen,
+            dayAndMonth: String = DAY_FIRST,
             locale: Locale = uk,
-        ) = PlanText.nextBlockDetail(screen, strings, locale)
+        ) = PlanText.nextBlockDetail(screen, strings, dayAndMonth, locale)
         val basis = "from your settings and Stadig Macro's plan as they are now"
         val deload = "The deload ends the day before, and what you've done in it stays in History."
         assertEquals(
@@ -255,7 +256,7 @@ class PlanTextTest {
         )
         assertEquals("Starting today, $basis. $deload", detail(replan("afterDeload", startsToday = true)))
         assertEquals("Rebuilt for its start, Wed 16 Dec, $basis.", detail(replan("waiting")))
-        assertEquals("Rebuilt for its start, Wed, Dec 16, $basis.", detail(replan("waiting"), us))
+        assertEquals("Rebuilt for its start, Wed, Dec 16, $basis.", detail(replan("waiting"), MONTH_FIRST, us))
         assertEquals("Rebuilt from today, $basis.", detail(replan("inPlace", startsToday = true)))
         val stops = "The block running now stops there, and what you've done in it stays in History."
         assertEquals("Rebuilt from today, $basis. $stops", detail(replan("cutShort", startsToday = true)))
@@ -268,7 +269,7 @@ class PlanTextTest {
         assertEquals("Nothing to replan", PlanText.nextBlockTitle(nothing, strings))
         assertEquals(
             "An assessment isn't replanned: the next block is planned from your settings when it comes.",
-            PlanText.nextBlockDetail(nothing, strings, uk),
+            PlanText.nextBlockDetail(nothing, strings, DAY_FIRST, uk),
         )
     }
 
@@ -294,10 +295,12 @@ class PlanTextTest {
 
     @Test
     fun theBarSaysTheRestThenWhatsNext() {
+        // Swift names a rest's end only while the rest is on, so there's no clock to ask here.
         val live = LiveBarView(restEndsAtMillis = 1L, next = "Barbell Bench Press")
-        assertEquals("Rest", PlanText.bar(live, resting = true, strings))
-        assertEquals("Barbell Bench Press", PlanText.bar(live, resting = false, strings))
-        assertEquals("Finish session", PlanText.bar(live.copy(next = null), resting = false, strings))
+        assertEquals("Rest", PlanText.bar(live, strings))
+        val rested = live.copy(restEndsAtMillis = null)
+        assertEquals("Barbell Bench Press", PlanText.bar(rested, strings))
+        assertEquals("Finish session", PlanText.bar(rested.copy(next = null), strings))
     }
 
     /** The words that stand alone, by the screen they're on. */

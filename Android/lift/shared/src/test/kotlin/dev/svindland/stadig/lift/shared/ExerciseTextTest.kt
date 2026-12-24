@@ -84,25 +84,25 @@ class ExerciseTextTest {
             "Barbell Bench Press estimated one-rep max over time",
             ExerciseText.lineSpoken(bench, strings),
         )
-        assertEquals(listOf("2 Dec", "9 Dec", "Today"), ExerciseText.scale(estimate, strings, uk))
+        assertEquals(listOf("2 Dec", "9 Dec", "Today"), ExerciseText.scale(estimate, strings, DAY_FIRST, uk))
         val ended = estimate.copy(endsToday = false)
-        assertEquals(listOf("Dec 2", "Dec 9", "Dec 16"), ExerciseText.scale(ended, strings, us))
+        assertEquals(listOf("Dec 2", "Dec 9", "Dec 16"), ExerciseText.scale(ended, strings, MONTH_FIRST, us))
     }
 
     @Test
     fun theScoreItsLevelAndTheNext() {
-        assertEquals("Score 53", ExerciseText.score(score, strings))
-        assertEquals("· Novice", ExerciseText.level(score, strings))
-        assertEquals("7 to Intermediate", ExerciseText.nextLevel(score.copy(points = 7), strings))
+        assertEquals("Score 66", ExerciseText.score(score, strings))
+        assertEquals("· Intermediate", ExerciseText.level(score, strings))
+        assertEquals("14 to Advanced", ExerciseText.nextLevel(score, strings))
         assertNull(ExerciseText.nextLevel(score.copy(points = null, nextLevel = null), strings))
     }
 
     @Test
     fun howOftenItWasDone() {
         val best = checkNotNull(bench.best).copy(sessions = 12, last = "2026-11-04")
-        assertEquals("12 sessions · last 4 Nov", ExerciseText.sessions(best, strings, uk))
-        assertEquals("12 sessions · last Nov 4", ExerciseText.sessions(best, strings, us))
-        assertEquals("1 session", ExerciseText.sessions(best.copy(sessions = 1, last = null), strings, uk))
+        assertEquals("12 sessions · last 4 Nov", ExerciseText.sessions(best, strings, DAY_FIRST, uk))
+        assertEquals("12 sessions · last Nov 4", ExerciseText.sessions(best, strings, MONTH_FIRST, us))
+        assertEquals("1 session", ExerciseText.sessions(best.copy(sessions = 1, last = null), strings, DAY_FIRST, uk))
     }
 
     // What the library knows.

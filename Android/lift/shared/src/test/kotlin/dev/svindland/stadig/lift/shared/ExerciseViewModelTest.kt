@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
+import androidx.lifecycle.ViewModelStore
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
@@ -15,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** An exercise's page and what its buttons change, over a fake that keeps what it was told as Swift does. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -125,25 +127,33 @@ class ExerciseViewModelTest {
             )
         }
 
-    /** An injury's sheet whose Save failed and was left has the older answer in it: tried again, it would take this one back. */
+    /** "Set aside", and back before the answer: a save that failed is said on the page under it. */
     @Test
-    fun anInjurysAnswerSettlesItsUnsavedSheet() =
+    fun whatFailedIsSaidThoughItsPageHasGone() =
         runTest {
-            var savedAgain = 0
-            val unsaved = AppProblem(BridgeProblem.Storage, write = true, again = { savedAgain += 1 })
-            world.model.say(TodaySheet.LifeMode(periodID = KNEE, choice = null), unsaved)
-            val exercise = viewModel()
-            // Another injury's is its own.
-            exercise.ruleOut(WRIST, false)
-            assertEquals(unsaved, world.model.problem.value)
-            // Not while this one isn't saved.
+            val screens = ViewModelStore()
+            val exercise = viewModel().also { screens.put("exercise", it) }
             fake.planTapAnswers += STORAGE
-            exercise.ruleOut(KNEE, false)
+            val hold = CompletableDeferred<Unit>()
+            fake.planTapHold = hold
+            exercise.setAside(true)
+            screens.clear()
+            hold.complete(Unit)
             assertNotNull(world.model.problem.value)
             world.model.tryAgain()
-            assertEquals(1, savedAgain)
-            // Now it is, and the older one is out of date.
+            assertTrue(aside)
             assertNull(world.model.problem.value)
+        }
+
+    /** An injury's sheet whose Save failed has dates, joints and a note in it as well: it can still be tried again. */
+    @Test
+    fun anInjurysAnswerLeavesItsUnsavedSheet() =
+        runTest {
+            val unsaved = AppProblem(BridgeProblem.Storage, write = true, again = {})
+            world.model.say(TodaySheet.LifeMode(periodID = KNEE, choice = null), unsaved)
+            viewModel().ruleOut(KNEE, false)
+            assertEquals(setOf(WRIST), out)
+            assertEquals(unsaved, world.model.problem.value)
         }
 }
 

@@ -154,7 +154,7 @@ class TodayRowsTextTest {
     @Test
     fun theWeeksQuestions() {
         assertEquals("How was the week?", strings.get(R.string.today_questions))
-        assertEquals("12 Oct – 18 Oct", TodayText.questionsRange(week, strings, locale))
+        assertEquals("12 Oct – 18 Oct", TodayText.questionsRange(week, strings, DAY_FIRST, locale))
         assertEquals(
             "Your answers decide whether the coming weeks get more sets.",
             strings.get(R.string.today_questions_why),

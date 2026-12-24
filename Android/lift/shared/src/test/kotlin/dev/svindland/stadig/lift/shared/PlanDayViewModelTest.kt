@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift.shared
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
@@ -193,6 +194,25 @@ class PlanDayViewModelTest {
             assertEquals("db-bench-press", slots[BENCH])
             assertNull(world.model.problem.value)
             assertNull(day.swap.value)
+        }
+
+    /** The day's page was left too: the swap is said, and tried again, wherever the person is. */
+    @Test
+    fun aSwapThatFailsIsSaidThoughItsPageHasGone() =
+        runTest {
+            val screens = ViewModelStore()
+            val day = viewModel().also { screens.put("day", it) }
+            day.openSwap(BENCH)
+            fake.planTapAnswers += STORAGE
+            val hold = CompletableDeferred<Unit>()
+            fake.planTapHold = hold
+            day.swapTo("db-bench-press")
+            screens.clear()
+            hold.complete(Unit)
+            assertNotNull(world.model.problem.value)
+            world.model.tryAgain()
+            assertEquals("db-bench-press", slots[BENCH])
+            assertNull(world.model.problem.value)
         }
 
     /** Let go of on the page, but tried again on the sheet: it's asked for again, and the page says it once the sheet is closed. */

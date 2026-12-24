@@ -82,46 +82,7 @@
 
   ],
   "substitutes" : [
-    {
-      "exerciseID" : "side-plank",
-      "kindLine" : "Bodyweight · Core",
-      "name" : "Side Plank"
-    },
-    {
-      "exerciseID" : "dead-bug",
-      "kindLine" : "Bodyweight · Core",
-      "name" : "Dead Bug"
-    },
-    {
-      "exerciseID" : "ab-wheel-rollout",
-      "kindLine" : "Bodyweight · Core",
-      "name" : "Ab Wheel Rollout"
-    },
-    {
-      "exerciseID" : "barbell-rollout",
-      "kindLine" : "Barbell · Core",
-      "name" : "Barbell Rollout"
-    },
-    {
-      "exerciseID" : "pallof-press",
-      "kindLine" : "Cables · Core",
-      "name" : "Pallof Press"
-    },
-    {
-      "exerciseID" : "cable-woodchop",
-      "kindLine" : "Cables · Core",
-      "name" : "Cable Woodchop"
-    },
-    {
-      "exerciseID" : "db-side-bend",
-      "kindLine" : "Dumbbells · Core",
-      "name" : "Dumbbell Side Bend"
-    },
-    {
-      "exerciseID" : "suitcase-carry",
-      "kindLine" : "Dumbbells · Carry",
-      "name" : "Suitcase Carry"
-    }
+
   ],
   "what" : "Core"
 }

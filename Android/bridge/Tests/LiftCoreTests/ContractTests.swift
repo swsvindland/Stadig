@@ -1298,60 +1298,35 @@ extension LiveBarScreen {
 }
 
 extension ExerciseScreen {
-    /// An exercise as the library has it, not done and nowhere in a plan: what the bridge answers before setup. The record and the plan are
-    /// the caller's, so nothing here is said of an exercise that the apps couldn't say of it.
-    private static func contract(_ id: String, _ change: (inout ExerciseScreen) -> Void) throws -> ExerciseScreen {
-        let app = try LiftApp(path: "", inMemory: true)
-        let page = try app.exerciseJSON(exerciseID: id, nowMillis: 1_797_418_800_000, zoneID: "Europe/Oslo")
-        var screen = try JSONDecoder().decode(ExerciseScreen.self, from: Data(page.utf8))
-        change(&screen)
-        return screen
-    }
+    private typealias Pages = LiftCoreSuites.ExerciseScreenTests
 
-    private static func bench(_ kg: Double, _ day: String) -> BestSetView {
-        BestSetView(
-            line: SetLineView(
-                kind: "load", seconds: nil, reps: 1, load: LoadView(kind: .external, amount: kg, unit: "kg"), parts: [], plus: false), day: day)
-    }
+    // Each page is one the app gives, of records like a person's: a page made up here could say what no exercise's can, and Kotlin's
+    // screens are drawn from these.
 
     /// A main lift with a history: `exercise-screen.json`.
-    static func contractLift() throws -> ExerciseScreen {
-        try contract("barbell-bench-press") {
-            $0.role = "main"
-            $0.standing = StandingView(days: ["Upper A", "Upper B"], aside: false, injuries: [])
-            $0.done = true
-            $0.estimate = EstimateView(
-                amount: 110, unit: "kg", sentence: "Up 10 kg in 2 weeks", tone: "good", beside: true, ratio: 1.375,
-                line: [EstimatePointView(x: 0, y: 0.125), EstimatePointView(x: 0.5, y: 0.5), EstimatePointView(x: 1, y: 0.875)],
-                scale: ["2026-12-02", "2026-12-09", "2026-12-16"], endsToday: true,
-                score: EstimateScoreView(score: 53, fraction: 0.5275, level: "Novice", points: 8, nextLevel: "Intermediate"))
-            $0.best = BestSetsView(
-                sessions: 3, last: "2026-12-16", sets: [bench(110, "2026-12-16"), bench(105, "2026-12-09"), bench(100, "2026-12-02")])
-        }
-    }
+    static func contractLift() throws -> ExerciseScreen { try Pages.page(try Pages.benching(), "barbell-bench-press") }
 
-    /// A drill with its steps, never done: `exercise-screen-drill.json`.
-    static func contractDrill() throws -> ExerciseScreen { try contract("couch-stretch") { _ in } }
+    /// A drill with its steps, never done, before setup: `exercise-screen-drill.json`.
+    static func contractDrill() throws -> ExerciseScreen { try Pages.page(try LiftApp(path: "", inMemory: true), "couch-stretch") }
 
-    /// A timed lift set aside, which one injury rules out and another allows: `exercise-screen-injured.json`.
+    /// A timed lift set aside, which one injury rules out, with everything there is to do instead, and another allows:
+    /// `exercise-screen-injured.json`.
     static func contractInjured() throws -> ExerciseScreen {
-        try contract("plank") {
-            $0.action = "allowBack"
-            $0.standing = StandingView(
-                days: [], aside: true,
-                injuries: [
-                    InjurySayView(periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", summary: "Lower back, severe", out: true),
-                    InjurySayView(periodID: "7C9E6679-7425-40DE-944B-E07FC1F90AE7", summary: "Left shoulder, mild", out: false),
-                ])
-            $0.standingFirst = true
-            $0.done = true
-            $0.best = BestSetsView(
-                sessions: 1, last: "2026-12-14",
-                sets: [
-                    BestSetView(
-                        line: SetLineView(kind: "duration", seconds: 60, reps: 0, load: nil, parts: [], plus: false), day: "2026-12-14")
-                ])
+        func injury(_ id: String, _ joint: Joint, _ side: BodySide, _ severity: InjurySeverity, from start: Int) throws -> LifeModeRecord {
+            LifeModeRecord(
+                LifeModePeriod(
+                    id: try #require(UUID(uuidString: id)), kind: .injury(Injury(parts: [InjuredPart(joint, side: side)], severity: severity)),
+                    start: Pages.Today.december(start), createdBy: .liftTrack, updatedAt: Pages.Today.noonDate))
         }
+        let app = try Pages.Today.setUp {
+            try $0.save([try Pages.session("plank", 14, seconds: 60)])
+            try $0.save([
+                try injury("2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", .lowerBack, .both, .severe, from: 14),
+                try injury("7C9E6679-7425-40DE-944B-E07FC1F90AE7", .shoulder, .left, .mild, from: 15),
+            ])
+        }
+        _ = try LiftCoreSuites.PlanAnswersTests.answer(app, "setAside") { $0.exerciseID = "plank" }
+        return try Pages.page(app, "plank")
     }
 }
 
@@ -1362,7 +1337,9 @@ extension LifeModeDraftView {
         crunch: CrunchView(minutes: 30, equipment: "hotelGym", food: "eatingOut", exempt: true),
         injury: InjuryDraftView(
             parts: [InjuredPartView(joint: "knee", side: "left"), InjuredPartView(joint: "lowerBack", side: "both")], severity: "moderate",
-            note: "Slipped on the stairs", allowed: ["leg-press"], removed: ["db-curl"]), illness: "aboveNeck")
+            note: "Slipped on the stairs",
+            changes: [InjuryChangeView(exerciseID: "leg-press", out: false), InjuryChangeView(exerciseID: "db-curl", out: true)]),
+        illness: "aboveNeck")
 }
 
 extension LifeModeRequest {

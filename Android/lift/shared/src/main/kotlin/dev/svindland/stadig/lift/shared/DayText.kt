@@ -4,9 +4,7 @@ import dev.svindland.stadig.design.Strings
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeFormatterBuilder
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
@@ -17,29 +15,27 @@ import java.util.concurrent.ConcurrentHashMap
  * day it was where it happened, so there is no zone here. The locale is the app's text language with the device's region, which is
  * what puts the month first for American English.
  *
- * iOS names the parts it wants and has the locale order them (a skeleton). Java has no skeletons before 19, so the order of the day
- * and the month is taken from the locale's own medium date, with its year dropped and its month spelled.
+ * iOS names the parts it wants and has the locale order them (a skeleton). Java has no skeletons before 19 and Android does, so the
+ * shape of a day beside its month is handed in: "d MMM" or "MMM d" (`dayAndMonthPattern` in the app).
  */
 object DayText {
     /** Made once for each shape and locale: a page of days asks for the same few on every draw. */
     private val formatters = ConcurrentHashMap<Pair<String, Locale>, DateTimeFormatter>()
-    private val daysAndMonths = ConcurrentHashMap<Locale, String>()
     private val dates = ConcurrentHashMap<Locale, DateTimeFormatter>()
 
     /** "Wed 10 Dec", and "Wed, Dec 10" where the month comes first. */
     fun day(
         day: String,
+        dayAndMonth: String,
         locale: Locale,
-    ): String {
-        val dayAndMonth = dayAndMonthPattern(locale)
-        return format(day, if (dayAndMonth.startsWith("M")) "EEE, $dayAndMonth" else "EEE $dayAndMonth", locale)
-    }
+    ): String = format(day, if (dayAndMonth.startsWith("M")) "EEE, $dayAndMonth" else "EEE $dayAndMonth", locale)
 
     /** "20 Dec", and "Dec 20" where the month comes first. */
     fun dayAndMonth(
         day: String,
+        dayAndMonth: String,
         locale: Locale,
-    ): String = format(day, dayAndMonthPattern(locale), locale)
+    ): String = format(day, dayAndMonth, locale)
 
     /** A day in a form, with its year: "10 Dec 2026", and "Dec 10, 2026" where the month comes first. */
     fun date(
@@ -83,11 +79,9 @@ object DayText {
         from: String,
         to: String,
         strings: Strings,
+        dayAndMonth: String,
         locale: Locale,
-    ): String {
-        val pattern = dayAndMonthPattern(locale)
-        return strings.get(R.string.day_range, format(from, pattern, locale), format(to, pattern, locale))
-    }
+    ): String = strings.get(R.string.day_range, format(from, dayAndMonth, locale), format(to, dayAndMonth, locale))
 
     /** "Mon". */
     fun weekday(
@@ -111,22 +105,4 @@ object DayText {
         pattern: String,
         locale: Locale,
     ): DateTimeFormatter = formatters.getOrPut(pattern to locale) { DateTimeFormatter.ofPattern(pattern, locale) }
-
-    /** "d MMM" or "MMM d", as the locale orders them. */
-    private fun dayAndMonthPattern(locale: Locale): String = daysAndMonths.getOrPut(locale) { orderedBy(locale) }
-
-    private fun orderedBy(locale: Locale): String {
-        val medium =
-            DateTimeFormatterBuilder.getLocalizedDateTimePattern(
-                FormatStyle.MEDIUM,
-                null,
-                IsoChronology.INSTANCE,
-                locale,
-            )
-        val dayAndMonth = medium.replace(YEAR, "").replace(NUMERIC_MONTH, "MMM").trim()
-        return if ('d' in dayAndMonth && 'M' in dayAndMonth) dayAndMonth else "d MMM"
-    }
-
-    private val YEAR = Regex("[,.]?\\s*[yu]+[.]?")
-    private val NUMERIC_MONTH = Regex("(?<!M)M{1,2}(?!M)")
 }

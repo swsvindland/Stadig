@@ -13,6 +13,7 @@ import dev.svindland.stadig.lift.shared.CheckInRequest
 import dev.svindland.stadig.lift.shared.DockKind
 import dev.svindland.stadig.lift.shared.FinishRequest
 import dev.svindland.stadig.lift.shared.InjuredPartView
+import dev.svindland.stadig.lift.shared.InjuryChangeView
 import dev.svindland.stadig.lift.shared.InjuryDraftView
 import dev.svindland.stadig.lift.shared.LifeModeDraftView
 import dev.svindland.stadig.lift.shared.LifeModeRequest
@@ -435,8 +436,7 @@ class LiftAppDeviceTest {
                         parts = listOf(InjuredPartView("knee", "left")),
                         severity = "mild",
                         note = "Gikk på – 膝",
-                        allowed = emptyList(),
-                        removed = emptyList(),
+                        changes = emptyList(),
                     )
                 val hurt = lifeMode("show", injury.draft.copy(injury = knee))
                 assertTrue(hurt.canSave && (hurt.setAside ?: 0) > 0)
@@ -444,7 +444,7 @@ class LiftAppDeviceTest {
                 val listed = checkNotNull(lifeMode("show", hurt.draft, query = "SQUAT").exercises)
                 val squat = listed.first { it.out }.exerciseID
                 val allowed = lifeMode("show", hurt.draft, toggle = squat, query = "SQUAT").draft
-                assertEquals(knee.copy(allowed = listOf(squat)), allowed.injury)
+                assertEquals(knee.copy(changes = listOf(InjuryChangeView(squat, out = false))), allowed.injury)
                 assertSaved("The injury", lifeMode("save", allowed).done)
                 val banner = today().banners.single()
                 assertEquals(hurt.draft.id, banner.id)

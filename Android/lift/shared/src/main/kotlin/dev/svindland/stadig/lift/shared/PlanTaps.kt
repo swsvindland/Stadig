@@ -1,12 +1,11 @@
 package dev.svindland.stadig.lift.shared
 
-import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** A tap on Plan or an exercise's page with nothing said yet: each takes the fields it needs. */
 internal val NO_PLAN_ANSWER =
@@ -20,92 +19,101 @@ internal val NO_PLAN_ANSWER =
         on = null,
     )
 
+/** How it's going with a [PlanTap]. */
+sealed interface TapState {
+    /** On its way, and again each time it's tried again. One that a newer tap about the same took the place of stays here. */
+    data object Out : TapState
+
+    data object Saved : TapState
+
+    /** Not saved. The app's root says [problem] too, wherever the person is by now. */
+    data class Failed(
+        val problem: AppProblem,
+    ) : TapState
+}
+
+/** A tap that saves at once ([LiftAppModel.tap]). */
+class PlanTap internal constructor(
+    internal val answer: PlanAnswer,
+) {
+    internal val mutableState = MutableStateFlow<TapState>(TapState.Out)
+
+    /** For whoever shows more than the root does: a page needs none of it. */
+    val state: StateFlow<TapState> = mutableState.asStateFlow()
+
+    /** The person let go of it after it failed: if it's out again already and fails, that isn't said. */
+    internal var dismissed = false
+}
+
 /**
  * The taps that save at once on one of Plan's pages or an exercise's, each saying what should be true from then on.
  *
  * One is out at a time for each thing they're about. The same one again before its answer is a double tap, and goes once; another
- * goes after it, so the last one tapped is what stays. One that failed is said until one about the same works, the person dismisses
- * it, or the page goes. One that's out when the page goes is saved all the same: Back is quicker than Swift, and the pages under it
- * show what it changed.
+ * goes after it, so the last one tapped is what stays. One that failed is said until one about the same works or the person dismisses
+ * it. They're the app model's and not a page's: Back is quicker than Swift, and what wasn't saved still has to be said, and tried
+ * again, when the page it was tapped on has gone.
  */
 internal class PlanTaps(
     private val scope: CoroutineScope,
     private val model: LiftAppModel,
-    private val problems: OwnProblems,
 ) {
-    private class Tap(
-        val answer: PlanAnswer,
-        /** Told each time it's sent, and each time it's answered: null once it's saved, or else what failed. */
-        val sent: () -> Unit,
-        val heard: (AppProblem?) -> Unit,
-    ) {
-        /** The person let go of it after it failed: if it's out again already and fails, that isn't said. */
-        var dismissed = false
-    }
-
     /** The newest tap about each thing, until it's answered. */
-    private val newest = mutableMapOf<Any, Tap>()
+    private val newest = mutableMapOf<PlanAnswer, PlanTap>()
 
-    fun send(
-        about: Any,
-        answer: PlanAnswer,
-        sent: () -> Unit = {},
-        heard: (AppProblem?) -> Unit = {},
-    ) = send(about, Tap(answer, sent, heard))
-
-    private fun send(
-        about: Any,
-        tap: Tap,
-    ) {
-        val before = newest.put(about, tap)
-        if (before == null) scope.launch { withContext(NonCancellable) { sendNewest(about) } }
+    /** The tap that asks for [answer]: the one that's out already when that says the same. */
+    fun send(answer: PlanAnswer): PlanTap {
+        val out = newest[answer.about]
+        if (out != null && out.answer == answer && !out.dismissed) return out
+        return PlanTap(answer).also(::send)
     }
 
-    private suspend fun sendNewest(about: Any) {
+    private fun send(tap: PlanTap) {
+        val about = tap.answer.about
+        val before = newest.put(about, tap)
+        if (before == null) scope.launch { sendNewest(about) }
+    }
+
+    private suspend fun sendNewest(about: PlanAnswer) {
         while (true) {
+            val answer = newest.getValue(about).answer
+            val result = model.planAnswer(answer)
+            // Another one meanwhile goes now, and says how it went.
             val tap = newest.getValue(about)
-            tap.sent()
-            val answer = model.planAnswer(tap.answer)
-            // The same again meanwhile was a double tap. Anything else goes now, and says how it went.
-            val last = newest.getValue(about)
-            if (last.answer != tap.answer) continue
+            if (tap.answer != answer) continue
             newest.remove(about)
-            return when (answer) {
+            when (result) {
                 is BridgeResult.Ok -> {
-                    problems.settle(about)
-                    last.heard(null)
+                    model.settle(about)
+                    tap.mutableState.value = TapState.Saved
                 }
 
                 is BridgeResult.Failed -> {
-                    failed(about, last, answer.problem)
+                    val letGo = { tap.dismissed = true }
+                    val problem = AppProblem(result.problem, write = true, letGo = letGo) { sendAgain(tap) }
+                    tap.mutableState.value = TapState.Failed(problem)
+                    if (!tap.dismissed) model.say(about, problem)
                 }
             }
+            return
         }
     }
 
-    private fun failed(
-        about: Any,
-        tap: Tap,
-        what: BridgeProblem,
-    ) {
-        // Its page has gone, and with it who could have tried it again.
-        if (!scope.isActive) return
-        val problem = AppProblem(what, write = true, letGo = { letGo(about) }) { sendAgain(about, tap) }
-        tap.heard(problem)
-        if (!tap.dismissed) problems.say(about, problem)
-    }
-
     /** Try again. With a newer tap about the same on its way it would undo that. */
-    private fun sendAgain(
-        about: Any,
-        tap: Tap,
-    ) {
-        if (about in newest) return
+    private fun sendAgain(tap: PlanTap) {
+        if (tap.answer.about in newest) return
         tap.dismissed = false
-        send(about, tap)
-    }
-
-    private fun letGo(about: Any) {
-        newest[about]?.dismissed = true
+        tap.mutableState.value = TapState.Out
+        send(tap)
     }
 }
+
+/** What an answer is about, which is all of it but what it says of that: the page it was tapped on doesn't matter. */
+private val PlanAnswer.about: PlanAnswer
+    get() =
+        when (action) {
+            "prioritise" -> copy(on = null)
+            "swap" -> copy(exerciseID = null)
+            "allowBack" -> copy(action = "setAside")
+            "allow" -> copy(action = "ruleOut")
+            else -> this
+        }
