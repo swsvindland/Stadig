@@ -42,7 +42,9 @@ public struct AmountDraft: Sendable {
     }
 
     /// One put away part-way through, as it stood: `original` is what it opened at, whose unit is still
-    /// offered first.
+    /// offered first. Two things don't come back. It's never one picking an amount for a row (`picking`),
+    /// so a corrected food converts its count as it would a new amount's. And a unit the food doesn't
+    /// list comes back only if it's still the one chosen: put away after another was, its chip is gone.
     public init(entry: FoodEntry?, food: Food?, amount: AmountEntry, original: (unitID: String?, count: Double)) {
         self.entry = entry
         self.food = food
@@ -113,7 +115,8 @@ public struct AmountDraft: Sendable {
     /// The entry as the panel has it. A change of time alone keeps the entry's own numbers. An
     /// estimate saved here is confirmed, as Looks right confirms one on the Mac's menu bar: its amount
     /// saved is the person saying what it was, and a phone has no Looks right now Today isn't the
-    /// thread. Nil while there's no amount, or no entry.
+    /// thread. The entry's `day` is left as it was, whatever `date` is: `EntryEdits.edited`, which
+    /// every edit is saved through, moves it. Nil while there's no amount, or no entry.
     public func edited(at date: Date, now: Date) -> FoodEntry? {
         guard var entry, let count = amount.count else { return nil }
         // Before the rescale, so the new amount's label has no ≈.

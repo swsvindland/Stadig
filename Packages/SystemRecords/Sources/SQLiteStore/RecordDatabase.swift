@@ -189,9 +189,10 @@ public final class RecordDatabase {
     /// Saves records just made, with ids nothing else has, and returns them as stored (dates to the
     /// millisecond). A throw means nothing of the batch was written; an answer means the rest was, and
     /// every record is in `stored` or in `skipped` by its id (for the last one given, if an id comes
-    /// twice: a newer copy given before it is kept, and the answer says the last wasn't newer). A record
-    /// whose id is somehow taken follows the same newest-wins order as an import (the older copy loses),
-    /// where `RecordStore` would keep both as duplicate rows.
+    /// twice: a newer copy given before it is kept, and the answer says the last wasn't newer; and one that
+    /// was written before a last one that can't be encoded is kept too, though the answer is
+    /// `.notEncoded`). A record whose id is somehow taken follows the same newest-wins order as an import
+    /// (the older copy loses), where `RecordStore` would keep both as duplicate rows.
     @discardableResult
     public func insert<T: StoredRecord>(_ records: [T]) throws(SystemStoreError) -> RecordInsert<T> {
         var result = RecordInsert<T>(stored: [], skipped: [:])

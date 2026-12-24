@@ -16,7 +16,8 @@ public enum QuickAdd {
         return Nutrients(kcal: k, protein: p, carbs: c, fat: f)
     }
 
-    /// An entry for them, on `date`'s day in the device's time zone (see ``FoodEntries``).
+    /// An entry for them. Its day is `date`'s in the device's time zone, and its `updatedAt` the
+    /// device's clock: a caller answering for another zone or another moment sets both itself.
     public static func entry(name: String, nutrients: Nutrients, date: Date) -> FoodEntry {
         FoodEntry(date: date, name: name.isEmpty ? "Quick add" : name, amountLabel: "1 serving", nutrients: nutrients, source: .quickAdd)
     }

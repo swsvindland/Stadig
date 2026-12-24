@@ -8,7 +8,8 @@ import SystemCore
 public enum FoodEntries {
     /// A ready-to-save entry for a food and portion. A drink keeps its fluid, and its caffeine when the
     /// catalog didn't list it (a café latte, a can without it). Its day is `date`'s in the device's time
-    /// zone: a caller in another sets its own.
+    /// zone, and its `updatedAt` the device's clock: a caller answering for another zone or another
+    /// moment sets both itself.
     public static func entry(
         for food: Food, count: Double, unit: PortionUnit, source: EntrySource, confidence: Double? = nil, date: Date
     ) -> FoodEntry {
