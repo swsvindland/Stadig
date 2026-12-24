@@ -134,8 +134,9 @@ private class SecondTapNode(
     private var enterPressed = false
     private var arrivedSinceEnter = false
 
-    /** Whether the one that's down is held back. */
+    /** Whether the one that's down is held back, and whether it came soon after another, so that it is if the step arrives. */
     private var heldEnter = false
+    private var secondEnter = false
 
     /** One that came soon after a press, until it's known whether the step arrives before it's let go of. */
     private var keptEnter: KeyEvent? = null
@@ -213,18 +214,21 @@ private class SecondTapNode(
      * A button is pressed by a key as it's let go of, and looks pressed from when it came down. With that release alone held back it would go
      * on looking so until the focus left it. So where the last Enter pressed something, a second is kept as it comes down, and sent on once
      * it's known to count. Anywhere else it goes straight on: in a field it's a new line, and the next letter may be down before it's up.
+     * (That's a field that takes a value and a callback, as all of the apps' do: it leaves the release unused.)
+     *
+     * It's for what had the focus as it came down, so it goes before any other key, which may be Tab. An app that moves the focus itself in
+     * that time, for a number that turns into a field, has it go to the field.
      */
     override fun onPreKeyEvent(event: KeyEvent): Boolean {
-        if (event.key !in ENTERS) return false
-        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) return enterComesDown(event)
-        keptEnter?.let { down ->
-            heldEnter = arrivedSinceEnter
-            if (!heldEnter) send(down)
-        }
-        keptEnter = null
-        val held = heldEnter
-        if (event.type == KeyEventType.KeyUp) {
+        val enter = event.key in ENTERS
+        val comesDown = event.type == KeyEventType.KeyDown
+        if (enter && comesDown && event.nativeKeyEvent.repeatCount == 0) return enterComesDown(event)
+        if (enter || comesDown) sendKept()
+        if (!enter) return false
+        val held = heldEnter || (secondEnter && arrivedSinceEnter)
+        if (!comesDown) {
             heldEnter = false
+            secondEnter = false
             // Unless it comes back unused.
             enterPressed = !held
         }
@@ -240,6 +244,7 @@ private class SecondTapNode(
         val at = event.nativeKeyEvent.eventTime
         // From 1: what this is on may have just told of this very one.
         val second = listOf(enterAt, enterOverAPage).any { at - it in 1 until doubleTapTime() }
+        secondEnter = second
         heldEnter = second && arrivedSinceEnter
         keptEnter = event.takeIf { second && !heldEnter && enterPressed && it.nativeKeyEvent !== sentOn }
         if (heldEnter || keptEnter != null) return true
@@ -248,9 +253,13 @@ private class SecondTapNode(
         return false
     }
 
-    private fun send(down: KeyEvent) {
-        sentOn = down.nativeKeyEvent
-        requireView().dispatchKeyEvent(down.nativeKeyEvent)
+    private fun sendKept() {
+        val down = keptEnter?.nativeKeyEvent ?: return
+        keptEnter = null
+        heldEnter = arrivedSinceEnter
+        if (heldEnter) return
+        sentOn = down
+        requireView().dispatchKeyEvent(down)
         sentOn = null
     }
 

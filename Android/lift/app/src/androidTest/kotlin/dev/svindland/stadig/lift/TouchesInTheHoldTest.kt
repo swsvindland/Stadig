@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -537,6 +538,56 @@ class TouchesInTheHoldTest {
         enter()
         assertEquals("One in good time", listOf("0", "1"), told)
         assertFalse("And it's let go of", pressed)
+    }
+
+    /** Held into its first repeat it has gone to the button, and the first is answered only then. */
+    @Test
+    fun aSecondEnterThatRepeatsAsThePageChangesPressesNothing() {
+        hostWithTheKeyboard(onPress = {})
+        enter()
+        rule.onNodeWithTag("thing").performKeyInput {
+            keyDown(Key.Enter)
+            advanceEventTime(600)
+        }
+        frames(2)
+        assertTrue("The button has it", pressed)
+        arrive()
+        enterGoes(down = false)
+        assertEquals("The second, on what came of the first", listOf("0"), told)
+        rule.letADoubleTapPass()
+        enter()
+        assertEquals("One in good time", listOf("0", "1"), told)
+    }
+
+    /** Tab goes on before the second is up. That one was for the button it came down on, and nobody has pressed the next. */
+    @Test
+    fun aQuickSecondEnterIsntTheNextButtonsAfterTab() {
+        host {
+            Column {
+                for (name in listOf("thing", "next")) {
+                    val first = if (name == "thing") Modifier.focusRequester(focus) else Modifier
+                    Box(
+                        Modifier
+                            .testTag(name)
+                            .then(first)
+                            .fillMaxWidth()
+                            .height(60.dp)
+                            .clickable { told += name },
+                    )
+                }
+            }
+        }
+        focusByKeyboard()
+        enter()
+        rule.onNodeWithTag("thing").performKeyInput {
+            keyDown(Key.Enter)
+            keyDown(Key.Tab)
+            keyUp(Key.Enter)
+            keyUp(Key.Tab)
+        }
+        frames(2)
+        rule.onNodeWithTag("next").assertIsFocused()
+        assertEquals(listOf("thing"), told)
     }
 
     /** Nothing says that it's a second: the one before it was long ago. */
