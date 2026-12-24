@@ -13,6 +13,8 @@ class AppProblem(
     val write: Boolean,
     /** The person dismissed it: whatever of it still waits to be sent is let go. What is out already can't be called back. */
     val letGo: () -> Unit = {},
+    /** False for what would fail the same way again: it's only said, with a Dismiss, and [again] does nothing. */
+    val canTryAgain: Boolean = true,
     /** What trying again does with this one: sends the same answer again, or reads again. */
     val again: () -> Unit,
 )

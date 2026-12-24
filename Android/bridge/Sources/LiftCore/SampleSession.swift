@@ -41,7 +41,7 @@ public final class SampleSession {
         let program = ProgramGenerator.generate(SampleData.input(catalog: catalog, start: day))
         let context = SampleData.context(catalog: catalog)
         guard let first = program.days.first else { preconditionFailure("The sample program has no days") }
-        live = LiveSession(plan: SessionPlanner.plan(first, of: program, on: day, context: context), device: "Android", now: now)
+        live = LiveSession(plan: SessionPlanner.plan(first, of: program, on: day, context: context), device: LiftApp.deviceName, now: now)
         environment = SampleData.environment(context)
     }
 

@@ -166,6 +166,33 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<ScoreScreen>
 
+    /**
+     * The newest [limit] sessions and activities by month, 1 to 5000: a list that grows asks for the whole of it each time, to where it
+     * has come. Asking is as for [plan].
+     */
+    suspend fun history(
+        limit: Int,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HistoryScreen>
+
+    /** The finished session [sessionId] in full, and not [SessionDetailScreen.found] once it's gone. Asking is as for [plan]. */
+    suspend fun sessionDetail(
+        sessionId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SessionDetailScreen>
+
+    /**
+     * Deletes a record, or puts back the one last deleted, which Swift keeps in memory until another is. Either can be asked again when
+     * its answer was lost: it's done once. See [RecordAnswer.done].
+     */
+    suspend fun recordAnswer(
+        request: RecordRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RecordAnswer>
+
     /** The live session's screen after [request] (the screen as it stands, for `show`): Swift holds the session and its draft. */
     suspend fun session(
         request: SessionRequest,
@@ -367,6 +394,32 @@ class RealLiftAppBridge(
         zoneId: String,
     ): BridgeResult<ScoreScreen> =
         swiftCall(TAG) { bridgeJson<ScoreScreen>(app.use { it.scoreJSON(stat, nowMillis, zoneId) }) }
+
+    override suspend fun history(
+        limit: Int,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HistoryScreen> =
+        swiftCall(TAG) { bridgeJson<HistoryScreen>(app.use { it.historyJSON(limit, nowMillis, zoneId) }) }
+
+    override suspend fun sessionDetail(
+        sessionId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SessionDetailScreen> =
+        swiftCall(TAG) {
+            bridgeJson<SessionDetailScreen>(app.use { it.sessionDetailJSON(sessionId, nowMillis, zoneId) })
+        }
+
+    override suspend fun recordAnswer(
+        request: RecordRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RecordAnswer> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<RecordAnswer>(app.use { it.recordAnswerJSON(sent, nowMillis, zoneId) })
+        }
 
     override suspend fun session(
         request: SessionRequest,

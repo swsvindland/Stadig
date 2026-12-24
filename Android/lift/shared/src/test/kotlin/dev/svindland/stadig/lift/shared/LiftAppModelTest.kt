@@ -442,6 +442,30 @@ class LiftAppModelTest {
             assertNull(model.problem.value)
         }
 
+    /**
+     * An Undo that couldn't be made any more, say. What can be saved yet is said first, with its Try again, and dismissing that doesn't take
+     * the other with it: it hasn't been seen.
+     */
+    @Test
+    fun whatCantBeTriedAgainIsSaidAfterWhatCan() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            model.say("effort", unsaved(sent, "effort"))
+            model.say("undo", AppProblem(BridgeProblem.InvalidInput, write = true, canTryAgain = false) {})
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.refresh()
+            advanceUntilIdle()
+            assertEquals(true, model.problem.value?.canTryAgain)
+            model.dismiss()
+            assertEquals(false, model.problem.value?.canTryAgain)
+            assertEquals(true, model.problem.value?.write)
+            model.dismiss()
+            assertEquals(false, model.problem.value?.write)
+            model.dismiss()
+            assertNull(model.problem.value)
+        }
+
     @Test
     fun aModelLetGoSaysNothing() =
         runTest {
@@ -785,6 +809,33 @@ class LiftAppModelTest {
             assertEquals(state, model.state.value)
         }
 
+    /** As Progress's. */
+    @Test
+    fun historyAndASessionInItAskForNowAndMoveNothing() =
+        runTest {
+            answerTheDay()
+            zone.value = "Pacific/Kiritimati"
+            val model = model()
+            advanceUntilIdle()
+            val state = model.state.value
+            val history = BridgeResult.Ok(golden<HistoryScreen>("history-screen.json"))
+            val detail = BridgeResult.Ok(golden<SessionDetailScreen>("session-detail.json"))
+            fake.historyAnswers += history
+            fake.detailAnswers += detail
+            assertEquals(history, model.history(60))
+            now = NOW + 1_000
+            assertEquals(detail, model.sessionDetail("session-1"))
+            assertEquals(List(2) { StatusCall(NOW + it * 1_000, "Pacific/Kiritimati") }, fake.moments)
+            assertEquals(listOf(60), fake.historyCalls)
+            assertEquals(listOf("session-1"), fake.detailCalls)
+
+            val failed = BridgeResult.Failed(BridgeProblem.Storage)
+            fake.detailAnswers += failed
+            assertEquals(failed, model.sessionDetail("session-1"))
+            assertEquals(1, fake.statusCalls.size)
+            assertEquals(state, model.state.value)
+        }
+
     /** The phase question's answer is a write with nothing done yet, so the screens hear of every answer (P218). */
     @Test
     fun everyNextBlockAnswerSaysWhereTheAppStands() =
@@ -854,6 +905,9 @@ class LiftAppModelTest {
             fake.planTapAnswers += failed
             fake.exerciseAnswers += failed
             fake.liveBarAnswers += failed
+            fake.historyAnswers += failed
+            fake.detailAnswers += failed
+            fake.recordAnswers += failed
             fake.sessionAnswers += failed
             fake.finishAnswers += failed
             fake.summaryAnswers += failed
@@ -874,6 +928,9 @@ class LiftAppModelTest {
                 model.planAnswer(START_ASSESSMENT)
                 model.exercise("barbell-bench-press")
                 model.liveBar()
+                model.history(60)
+                model.sessionDetail("session-1")
+                model.recordAnswer(RecordRequest("delete", "session", "session-1"))
                 model.session(SessionRequest.of(SessionActions.SHOW))
                 model.finish(FinishRequest("session-1", 3, 3, emptyList()))
                 model.summary("session-1")
@@ -885,7 +942,7 @@ class LiftAppModelTest {
 
             zone.value = "Etc/GMT"
             advanceUntilIdle()
-            assertEquals(List(19) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
+            assertEquals(List(22) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
             assertEquals(listOf("Etc/GMT"), fake.statusCalls.map { it.zoneId })
         }
 
@@ -939,6 +996,9 @@ class LiftAppModelTest {
             fake.planTapAnswers += failed
             fake.exerciseAnswers += failed
             fake.liveBarAnswers += failed
+            fake.historyAnswers += failed
+            fake.detailAnswers += failed
+            fake.recordAnswers += failed
             fake.sessionAnswers += failed
             fake.finishAnswers += failed
             fake.summaryAnswers += failed
@@ -960,6 +1020,9 @@ class LiftAppModelTest {
                     { model.planAnswer(START_ASSESSMENT) },
                     { model.exercise("barbell-bench-press") },
                     { model.liveBar() },
+                    { model.history(60) },
+                    { model.sessionDetail("session-1") },
+                    { model.recordAnswer(RecordRequest("delete", "session", "session-1")) },
                     { model.session(SessionRequest.of(SessionActions.SHOW)) },
                     { model.finish(FinishRequest("session-1", 3, 3, emptyList())) },
                     { model.summary("session-1") },

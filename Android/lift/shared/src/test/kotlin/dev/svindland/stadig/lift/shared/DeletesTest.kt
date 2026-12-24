@@ -1,0 +1,263 @@
+package dev.svindland.stadig.lift.shared
+
+import dev.svindland.stadig.swift.BridgeProblem
+import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/**
+ * What the model does of a delete from a list and its Undo: what goes to Swift, how often, and what there is to say
+ * after.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class DeletesTest {
+    private lateinit var world: PlanWorld
+    private val fake get() = world.fake
+    private val model get() = world.model
+
+    private fun TestScope.open() {
+        world = PlanWorld(StandardTestDispatcher(testScheduler))
+        fake.recordNow = { answer(done = true) }
+        model
+        advanceUntilIdle()
+    }
+
+    /** Swift's answer; one that did something is a write. */
+    private fun answer(done: Boolean): BridgeResult<RecordAnswer> {
+        if (done) world.revision += 1
+        return BridgeResult.Ok(RecordAnswer(world.status(), done))
+    }
+
+    private fun TestScope.delete(
+        id: String,
+        kind: String = "session",
+    ): Deleted {
+        model.delete(kind, id)
+        advanceUntilIdle()
+        return assertNotNull(model.deleted.value)
+    }
+
+    private val sent get() = fake.recordCalls.map { "${it.action} ${it.id}" }
+
+    @Test
+    fun aDeleteIsSaidOnceItsIn() =
+        runTest {
+            open()
+            val hold = CompletableDeferred<Unit>()
+            fake.recordHold = hold
+            model.delete("activity", "a")
+            advanceUntilIdle()
+            assertEquals(listOf(RecordRequest("delete", "activity", "a")), fake.recordCalls)
+            assertNull(model.deleted.value)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("activity", model.deleted.value?.kind)
+            assertEquals(world.revision, model.mark?.revision, "the lists read again")
+            assertNull(model.problem.value)
+        }
+
+    @Test
+    fun aDoubleTapDeletesOnce() =
+        runTest {
+            open()
+            model.delete("session", "a")
+            model.delete("session", "a")
+            advanceUntilIdle()
+            assertEquals(listOf("delete a"), sent)
+        }
+
+    /** The message goes at the press, and a second press as it goes sends nothing. */
+    @Test
+    fun undoGoesOnce() =
+        runTest {
+            open()
+            val deleted = delete("a")
+            model.undo(deleted)
+            assertNull(model.deleted.value)
+            model.undo(deleted)
+            model.gone(deleted)
+            advanceUntilIdle()
+            assertEquals(listOf("delete a", "undo a"), sent)
+            assertNull(model.problem.value)
+            assertNull(model.deleted.value)
+        }
+
+    @Test
+    fun oneWhoseTimeIsUpGoes() =
+        runTest {
+            open()
+            val deleted = delete("a")
+            model.gone(deleted)
+            assertNull(model.deleted.value)
+            advanceUntilIdle()
+            assertEquals(listOf("delete a"), sent)
+        }
+
+    /** The one before it is over: its time running out doesn't take the newer down, and its button does nothing. */
+    @Test
+    fun aNewerDeleteTakesThePlace() =
+        runTest {
+            open()
+            val first = delete("a")
+            val second = delete("b")
+            assertNotSame(first, second)
+            model.gone(first)
+            model.undo(first)
+            advanceUntilIdle()
+            assertSame(second, model.deleted.value)
+            assertEquals(listOf("delete a", "delete b"), sent)
+        }
+
+    /** Back, and deleted again: another message, with a time of its own. */
+    @Test
+    fun theSameRecordDeletedAgainIsSaidAgain() =
+        runTest {
+            open()
+            val first = delete("a")
+            model.undo(first)
+            advanceUntilIdle()
+            assertNotSame(first, delete("a"))
+            assertEquals(listOf("delete a", "undo a", "delete a"), sent)
+        }
+
+    /** What another device deleted meanwhile, say. The list has read again since. */
+    @Test
+    fun nothingToDeleteIsNothingToSay() =
+        runTest {
+            open()
+            fake.recordAnswers += answer(done = false)
+            model.delete("session", "a")
+            advanceUntilIdle()
+            assertNull(model.deleted.value)
+            assertNull(model.problem.value)
+        }
+
+    /** Swift still holds the one before, so its Undo is still up. Tried again, the newer is the one to undo. */
+    @Test
+    fun aDeleteThatFailsLeavesTheOneBefore() =
+        runTest {
+            open()
+            val first = delete("a")
+            fake.recordAnswers += STORAGE
+            model.delete("session", "b")
+            advanceUntilIdle()
+            assertSame(first, model.deleted.value)
+            val problem = assertNotNull(model.problem.value)
+            assertTrue(problem.write && problem.canTryAgain)
+
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("delete a", "delete b", "delete b"), sent)
+            assertNull(model.problem.value)
+            assertNotSame(first, model.deleted.value)
+        }
+
+    @Test
+    fun anUndoThatFailsIsTriedAgain() =
+        runTest {
+            open()
+            val deleted = delete("a")
+            fake.recordAnswers += STORAGE
+            model.undo(deleted)
+            advanceUntilIdle()
+            assertEquals(true, model.problem.value?.canTryAgain)
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("delete a", "undo a", "undo a"), sent)
+            assertNull(model.problem.value)
+        }
+
+    /** Asked again it would be the same: it's said, and dismissed. */
+    @Test
+    fun anUndoThatCantBeIsOnlySaid() =
+        runTest {
+            open()
+            val deleted = delete("a")
+            fake.recordAnswers += answer(done = false)
+            model.undo(deleted)
+            advanceUntilIdle()
+            val problem = assertNotNull(model.problem.value)
+            assertTrue(problem.write)
+            assertFalse(problem.canTryAgain)
+            assertEquals(BridgeProblem.InvalidInput, problem.problem)
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("delete a", "undo a"), sent)
+            model.dismiss()
+            assertNull(model.problem.value)
+        }
+
+    /** Swift undoes the last delete, so an Undo has to be in before the next one goes. */
+    @Test
+    fun theyGoInTheOrderTheyWereMade() =
+        runTest {
+            open()
+            val deleted = delete("a")
+            val hold = CompletableDeferred<Unit>()
+            fake.recordHold = hold
+            model.undo(deleted)
+            model.delete("activity", "b")
+            advanceUntilIdle()
+            assertEquals(listOf("delete a", "undo a"), sent, "the next waits for its answer")
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf("delete a", "undo a", "delete b"), sent)
+            assertEquals("activity", model.deleted.value?.kind)
+        }
+
+    /** The person has changed their mind: what's said of the Undo is over, and it isn't sent again. */
+    @Test
+    fun aDeleteAfterAnUndoThatFailedIsTheOneThatCounts() =
+        runTest {
+            open()
+            val deleted = delete("a")
+            fake.recordAnswers += STORAGE
+            model.undo(deleted)
+            advanceUntilIdle()
+            val problem = assertNotNull(model.problem.value)
+            delete("a")
+            assertNull(model.problem.value)
+            assertEquals(listOf("delete a", "undo a", "delete a"), sent)
+
+            // Try again, pressed as the delete was already on its way: it would put back what was just deleted.
+            val hold = CompletableDeferred<Unit>()
+            fake.recordHold = hold
+            model.delete("session", "a")
+            problem.again()
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("delete a", sent.last())
+        }
+
+    /** Dismissed while it's out again: if that fails too, nobody wants to know. */
+    @Test
+    fun oneThatWasDismissedIsNotSaidAgain() =
+        runTest {
+            open()
+            fake.recordAnswers += STORAGE
+            model.delete("session", "a")
+            advanceUntilIdle()
+            val hold = CompletableDeferred<Unit>()
+            fake.recordHold = hold
+            fake.recordAnswers += STORAGE
+            model.tryAgain()
+            advanceUntilIdle()
+            model.dismiss()
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertNull(model.problem.value)
+            assertNull(model.deleted.value)
+        }
+}

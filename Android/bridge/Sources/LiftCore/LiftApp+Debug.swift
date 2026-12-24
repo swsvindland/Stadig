@@ -48,7 +48,7 @@ extension LiftApp {
     private func seedSampleLifter(_ moment: Moment) throws(LiftCoreError) {
         guard try current(moment).profile == nil else { return }
         let life = SampleLifter.life(
-            today: moment.today, timeZone: moment.zone, device: "Android", catalog: catalog, nutrition: nil, zones: nil)
+            today: moment.today, timeZone: moment.zone, device: Self.deviceName, catalog: catalog, nutrition: nil, zones: nil)
         try save([ProfileRecord(life.profile)])
         try save(life.measurements.map { MeasurementRecord($0, updatedAt: moment.now) })
         try save([life.gym])
@@ -138,7 +138,7 @@ extension LiftApp {
     /// `-startSession`: today's session, as Today's Start does.
     private func startToday(_ moment: Moment) throws(LiftCoreError) {
         guard let plan = try current(moment).snapshot?.plan() else { return }
-        try replaceLive(LiveSession(plan: plan, device: "Android", now: moment.now), moment)
+        try replaceLive(LiveSession(plan: plan, device: Self.deviceName, now: moment.now), moment)
     }
 
     /// `-sessionAt <point>` for every point but summary.

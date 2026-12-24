@@ -320,6 +320,25 @@ extension LiftCoreSuites {
             #expect(next?["weakest"] != nil)
         }
 
+        /// The history's and the detail's between them have every optional.
+        @Test func historysScreensMatchTheContract() throws {
+            try check(try HistoryScreen.contractMore(), against: "history-screen.json")
+            try check(HistoryScreen(sessions: 0, activities: 0, months: [], more: false), against: "history-screen-empty.json")
+            try check(try SessionDetailScreen.contractFull(), against: "session-detail.json")
+            let rows = try HistoryScreen.contractMore().months.flatMap(\.rows)
+            #expect(rows.contains { $0.sets != nil && $0.device != nil } && rows.contains { $0.effort != nil && $0.source != nil })
+            let detail = try SessionDetailScreen.contractFull()
+            #expect(detail.device != nil && detail.feeling != nil && detail.heat.contains { $0.temperature != nil && $0.rating != nil })
+            #expect(detail.cardio.contains { $0.averageBpm != nil && $0.howItWent != nil })
+            let sets = detail.exercises.flatMap(\.sets)
+            #expect(sets.contains { $0.number != nil && $0.rating != nil && $0.ratingLabel != nil } && sets.contains { $0.kindLabel != nil })
+        }
+
+        @Test func aDeleteAndItsAnswerMatchTheContract() throws {
+            try check(RecordRequest.contractDelete, against: "record-request.json")
+            try check(RecordAnswer(status: .contractOnboarded, done: true), against: "record-answer.json")
+        }
+
         /// Between them the files have every optional, as Plan's own do.
         @Test func whatPlanChangesMatchesTheContract() throws {
             try check(NextBlockRequest.contractAll, against: "next-block-request.json")
@@ -1507,11 +1526,34 @@ extension CheckInScreen {
         seconds: Bounds(lower: 0, upper: 59, step: 1), testsSettled: false, canSave: false, done: .contractOnboarded)
 }
 
+extension HistoryScreen {
+    private typealias Pages = LiftCoreSuites.HistoryScreenTests
+
+    /// December's three, and one in November that's still to be asked for: `history-screen.json`.
+    static func contractMore() throws -> HistoryScreen {
+        try Pages.history(try Pages.contractApp(), 3)
+    }
+}
+
+extension SessionDetailScreen {
+    private typealias Pages = LiftCoreSuites.HistoryScreenTests
+
+    /// One with everything there can be in it: `session-detail.json`.
+    static func contractFull() throws -> SessionDetailScreen {
+        try Pages.detail(try Pages.contractApp(), Pages.contractSession)
+    }
+}
+
+extension RecordRequest {
+    /// `record-request.json`.
+    static let contractDelete = RecordRequest(action: "delete", kind: "session", id: LiftCoreSuites.HistoryScreenTests.contractSession.uuidString)
+}
+
 extension SummaryScreen {
     /// A session with every optional present: `summary-screen.json`.
     static let contractFull = SummaryScreen(
         id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", day: "2026-10-19", minutes: 50, underPlan: -1, sets: 8,
-        plannedSets: 9, lifted: LiftedView(amount: 1.105, unit: "t", digits: 1), liftedChange: 12, disciplineRate: 0.9,
+        plannedSets: 9, exercises: 3, everySet: true, lifted: LiftedView(amount: 1.105, unit: "t", digits: 1), liftedChange: 12, disciplineRate: 0.9,
         moved: [
             MovedView(name: "Bench press", before: 80, after: 82.5, bestAmount: 82.5, bestReps: 5),
             MovedView(name: "Row", before: 60, after: 62.5, bestAmount: nil, bestReps: nil),

@@ -56,6 +56,8 @@ public final class LiftApp {
     var finished: [UUID: Finished] = [:]
     /// The summary Kotlin hasn't opened yet: of the session left past the window and closed when this handle read it, or found over.
     var pendingSummary: String?
+    /// What was deleted last and can be put back (`recordAnswerJSON`).
+    var lastDeleted = LastDeleted()
     /// A closed session's file that couldn't be removed after its record was saved: tried again on the next call.
     var staleFileRemains = false
     /// Whether the live file has been read: on the first call that has a moment (P62).
@@ -318,6 +320,9 @@ public final class LiftApp {
         var analysedOn: Day
         var analysedIn: TimeZone
     }
+
+    /// What a session done here says it was done on.
+    static let deviceName = "Android"
 
     let catalog = ExerciseCatalog()
 

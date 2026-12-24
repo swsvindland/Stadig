@@ -138,7 +138,7 @@ extension LiftApp {
             let context = try self.context(state)
             if let minutes = request.minutes, !(1...600).contains(minutes) { throw .invalidRequest("\(minutes) minutes isn't a session") }
             guard let plan = context.snapshot.plan(minutes: request.minutes) else { break }
-            work.live = LiveSession(plan: plan, device: "Android", now: moment.now)
+            work.live = LiveSession(plan: plan, device: Self.deviceName, now: moment.now)
             work.draft = SessionDraft()
             work.edit = nil
             work.heat = nil

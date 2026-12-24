@@ -36,7 +36,8 @@ extension SummaryScreen {
         let next = analysis.next
         self.init(
             id: record.id.uuidString, title: record.title, day: record.day.iso, minutes: tally.minutes, underPlan: tally.underPlan,
-            sets: tally.sets, plannedSets: tally.plannedSets, lifted: liftedView,
+            sets: tally.sets, plannedSets: tally.plannedSets, exercises: record.exercises.count,
+            everySet: SessionDetailFacts.offersEverySet(record), lifted: liftedView,
             liftedChange: SummaryFacts.liftedChangePercent(tally.liftedChange),
             // What there is to say when nothing was lifted.
             disciplineRate: lifted == nil ? analysis.discipline.rate : nil, moved: moved,

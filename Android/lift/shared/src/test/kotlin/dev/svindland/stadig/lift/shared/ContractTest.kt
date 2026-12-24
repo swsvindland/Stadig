@@ -163,6 +163,19 @@ class ContractTest {
     }
 
     @Test
+    fun historysScreensDecodeAndEncodeBack() {
+        assertRoundTrips<HistoryScreen>("history-screen.json")
+        assertRoundTrips<HistoryScreen>("history-screen-empty.json")
+        assertRoundTrips<SessionDetailScreen>("session-detail.json")
+    }
+
+    @Test
+    fun aDeleteAndItsAnswerDecodeAndEncodeBack() {
+        assertRoundTrips<RecordRequest>("record-request.json")
+        assertRoundTrips<RecordAnswer>("record-answer.json")
+    }
+
+    @Test
     fun whatPlanChangesDecodesAndEncodesBack() {
         assertRoundTrips<NextBlockRequest>("next-block-request.json")
         assertRoundTrips<NextBlockScreen>("next-block-question.json")
@@ -633,6 +646,11 @@ class ContractTest {
                 "score-screen-endurance.json" to typeOf<ScoreScreen>(),
                 "score-screen-agility.json" to typeOf<ScoreScreen>(),
                 "score-screen-discipline.json" to typeOf<ScoreScreen>(),
+                "history-screen.json" to typeOf<HistoryScreen>(),
+                "history-screen-empty.json" to typeOf<HistoryScreen>(),
+                "session-detail.json" to typeOf<SessionDetailScreen>(),
+                "record-request.json" to typeOf<RecordRequest>(),
+                "record-answer.json" to typeOf<RecordAnswer>(),
                 "next-block-request.json" to typeOf<NextBlockRequest>(),
                 "next-block-question.json" to typeOf<NextBlockScreen>(),
                 "next-block-plan.json" to typeOf<NextBlockScreen>(),
