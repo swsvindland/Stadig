@@ -27,11 +27,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.MenuItem
+import dev.svindland.stadig.design.RoundButton
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
-import dev.svindland.stadig.lift.session.MenuItem
-import dev.svindland.stadig.lift.session.RoundButton
 import dev.svindland.stadig.lift.shared.TodaySheet
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
