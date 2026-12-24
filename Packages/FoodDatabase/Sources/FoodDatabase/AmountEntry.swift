@@ -33,6 +33,15 @@ public struct AmountEntry: Hashable, Sendable {
         text = unit.map { FoodUnits.format(count, $0) } ?? Self.plain(count)
     }
 
+    /// An amount as it stood, for a screen that was put away part-way through.
+    public init(text: String, unit: PortionUnit?, isSelected: Bool, isTyped: Bool, base: Double) {
+        self.text = text
+        self.unit = unit
+        self.isSelected = isSelected
+        self.isTyped = isTyped
+        self.base = base
+    }
+
     /// The amount entered, or nil while it isn't one yet (empty, or 0).
     public var count: Double? {
         let digits = text.hasSuffix(".") ? String(text.dropLast()) : text

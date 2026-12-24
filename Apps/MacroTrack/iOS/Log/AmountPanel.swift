@@ -1,4 +1,5 @@
 import FoodDatabase
+import FoodLogging
 import NutritionEngine
 import SwiftUI
 import SystemCore
@@ -54,11 +55,10 @@ struct AmountPanel: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     quantity
-                    if let unit = amount.unit {
+                    if let unit = amount.unit, let ruler = draft.ruler {
                         let count = amount.count ?? 0
                         AmountRuler(
-                            value: count, most: max(amount.base * 2.5, FoodUnits.step(for: unit) * 10), step: FoodUnits.step(for: unit),
-                            label: FoodUnits.label(count: count, unit: unit)
+                            value: count, most: ruler.most, step: ruler.step, label: FoodUnits.label(count: count, unit: unit)
                         ) { amount.choose($0) }
                     }
                     choices

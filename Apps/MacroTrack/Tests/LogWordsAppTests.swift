@@ -48,10 +48,11 @@ struct LogWordsAppTests {
     @Test func aTimeOfLastNightNamesItsDay() {
         let model = model()
         let yesterday = model.today.adding(days: -1)
-        model.loggerTime = yesterday.at(hour: 23, minute: 30)
-        let named = "\(Format.day(yesterday, style: .dateTime.weekday(.abbreviated))) \(Format.time(yesterday.at(hour: 23, minute: 30)))"
-        // Just after midnight 23:30 is a chip's half an hour or so ago; the rest of the day it's named.
-        if Date().timeIntervalSince(yesterday.at(hour: 23, minute: 30)) > 123 * 60 { #expect(LogTime.label(model) == named) }
+        // Two and a half hours before midnight: longer ago than any chip, whatever time these run.
+        let night = yesterday.at(hour: 21, minute: 30)
+        model.loggerTime = night
+        let named = "\(Format.day(yesterday, style: .dateTime.weekday(.abbreviated))) \(Format.time(night))"
+        #expect(LogTime.label(model) == named)
         #expect(LogTime.time(model) == named)
         #expect(LogTime.eyebrow(model).hasPrefix("Yesterday · "))
     }

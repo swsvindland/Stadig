@@ -1,5 +1,6 @@
 import FoodDatabase
 import FoodIntelligence
+import FoodLogging
 import Foundation
 import HealthBridge
 import MealPlanner
@@ -896,12 +897,7 @@ final class AppModel {
 
     /// The same, off the main thread, with the corrections as they were when the search began.
     nonisolated static func corrected(_ matches: [FoodMatch], by corrections: [String: Food]) -> [FoodMatch] {
-        guard !corrections.isEmpty else { return matches }
-        return matches.map { match in
-            var match = match
-            match.food = corrections[match.food.id] ?? match.food
-            return match
-        }
+        FoodEntries.corrected(matches, by: corrections)
     }
 
     func isCorrected(_ foodID: String) -> Bool { corrections[foodID] != nil }
@@ -926,22 +922,9 @@ final class AppModel {
         return food(id: foodID)
     }
 
-    /// An entry with the person's numbers for its food, when they've corrected it since the entry
-    /// was made: a copy logged again (Log Again, a moment, a saved meal, Same as yesterday) or a
-    /// catalog match (a description, a photo) gets the same amount at their numbers. An entry
-    /// whose amount isn't known keeps its own.
-    func withCorrection(_ entry: FoodEntry) -> FoodEntry {
-        guard let id = entry.foodID, let food = corrections[id], entry.grams != nil || entry.count != nil else { return entry }
-        let amount = FoodUnits.logged(for: food, unitID: entry.unitID, count: entry.count, amount: entry.grams)
-        var fresh = self.entry(
-            for: food, count: amount.count, unit: amount.unit, source: entry.source, confidence: entry.confidence, date: entry.date)
-        guard fresh.nutrients != entry.nutrients || fresh.name != entry.name || fresh.brand != entry.brand else { return entry }
-        fresh.id = entry.id
-        fresh.day = entry.day
-        fresh.updatedAt = entry.updatedAt
-        fresh.loggedAt = entry.loggedAt
-        return fresh
-    }
+    /// An entry with the person's numbers for its food, when they've corrected it since the entry was
+    /// made: a copy logged again, or a catalog match (`FoodEntries.withCorrection`).
+    func withCorrection(_ entry: FoodEntry) -> FoodEntry { FoodEntries.withCorrection(entry, from: corrections) }
 
     /// The log as the suggestions read it: entries of a food corrected since carry the person's
     /// numbers, so a Log Again chip or "Same as yesterday" says what a tap logs. The analysis and
@@ -959,45 +942,18 @@ final class AppModel {
         let catalog = catalog
         let known = foodCache
         personalTask = Task.detached(priority: .utility) { [weak self] in
-            let now = Date()
-            var byFood: [String: (score: Double, last: FoodEntry)] = [:]
-            for entry in entries {
-                guard let id = entry.foodID else { continue }
-                if Task.isCancelled { return }
-                let days = max(0, now.timeIntervalSince(entry.date) / 86400)
-                let weight = pow(0.5, days / 30)
-                var current = byFood[id] ?? (0, entry)
-                current.score += weight
-                if entry.date > current.last.date { current.last = entry }
-                byFood[id] = current
-            }
-            // The person's corrections stand in for the catalog's foods, and count as their own
-            // even before they're logged, so a search finds them first.
-            var foods = corrected
-            for food in custom { foods[food.id] = food }
-            var result: [PersonalFood] = []
-            let ids = Set(byFood.keys).union(favorites).union(custom.map(\.id)).union(corrected.keys)
-            for id in ids.sorted(by: { (byFood[$0]?.score ?? 0) > (byFood[$1]?.score ?? 0) }).prefix(400) {
-                if Task.isCancelled { return }
-                guard let food = foods[id] ?? known[id] ?? catalog.food(id: id) else { continue }
-                foods[id] = food
-                let usage = byFood[id]
-                result.append(
-                    PersonalFood(
-                        food: food, score: (usage?.score ?? 0) + (favorites.contains(id) ? 2 : 0), favorite: favorites.contains(id),
-                        lastCount: usage?.last.count, lastUnitID: usage?.last.unitID, lastAmount: usage?.last.grams,
-                        lastLogged: usage?.last.date))
-            }
-            // Only the catalog's foods are cached: a correction taken away gives the catalog's back.
-            let found = foods.filter { corrected[$0.key] == nil }
+            let ranked = PersonalFoods.ranked(
+                entries, favorites: favorites, own: custom, corrections: corrected, known: known, now: Date(), food: { catalog.food(id: $0) },
+                isCancelled: { Task.isCancelled })
+            guard let ranked else { return }
             await MainActor.run {
                 guard let self, !Task.isCancelled else { return }
                 let before = self.personal.map(Self.fixInput)
-                self.personal = result
-                self.foodCache.merge(found) { a, _ in a }
+                self.personal = ranked.foods
+                self.foodCache.merge(ranked.read) { a, _ in a }
                 // A fix found before these foods were known may have a better one now. The current
                 // one stays on screen until the search is done.
-                if result.map(Self.fixInput) != before {
+                if ranked.foods.map(Self.fixInput) != before {
                     self.refreshMicroFix(force: true)
                     self.refreshFermentedFix(force: true)
                 }
@@ -1275,31 +1231,10 @@ final class AppModel {
     /// The selected day at a time of day, for the logger's time choices.
     func onSelectedDay(_ time: Date) -> Date { LogTime.onDay(selectedDay, at: time, calendar: .current) }
 
-    /// A ready-to-save entry for a food and portion, timed for the selected day (or at `date`). A
-    /// drink keeps its fluid, and its caffeine when the catalog didn't list it (a café latte, a can
-    /// without it).
+    /// A ready-to-save entry for a food and portion, timed for the selected day (or at `date`).
     func entry(for food: Food, count: Double, unit: PortionUnit, source: EntrySource, confidence: Double? = nil, date: Date? = nil) -> FoodEntry {
-        let amount = FoodUnits.amount(count, unit)
-        var micros = FoodUnits.micros(food, count: count, unit: unit)
-        let drink =
-            Hydration.isDrink("\(food.name) \(food.brand ?? "")")
-            || (food.basis == .ml && !Self.notDrunk.contains { food.name.localizedCaseInsensitiveContains($0) })
-        if drink, micros["caffeine"] == nil, let mg = Caffeine.estimate(name: food.name, brand: food.brand, grams: amount) {
-            micros["caffeine"] = mg
-        }
-        return FoodEntry(
-            date: date ?? logDate(), name: food.name, brand: food.brand, foodID: food.id,
-            amountLabel: FoodUnits.entryLabel(for: food, count: count, unit: unit, estimate: confidence != nil),
-            grams: amount, unitID: unit.id, count: count, nutrients: FoodUnits.nutrients(food, count: count, unit: unit),
-            micros: micros, processing: food.processing, fermented: food.fermented,
-            fluid: drink ? amount : nil, source: source, confidence: confidence)
+        FoodEntries.entry(for: food, count: count, unit: unit, source: source, confidence: confidence, date: date ?? logDate())
     }
-
-    /// Foods sold by the millilitre that aren't drunk.
-    private static let notDrunk = [
-        "oil", "sauce", "syrup", "vinegar", "dressing", "ketchup", "mayo", "honey", "cream", "creamer", "soup",
-        "spray", "extract", "marinade", "gravy",
-    ]
 
     /// Saves entries, shows "Logged … Undo", and writes them to Health. A meal logged during a fast
     /// ends it, and says so: the Undo puts the fast back with the food. Returns whether they were
@@ -1416,7 +1351,8 @@ final class AppModel {
         self.toast = nil
     }
 
-    /// Deleted entries saved again, stamped past the delete.
+    /// Deleted entries saved again, stamped now: past the delete, unless the clock was set back in
+    /// between, and then the store keeps the delete.
     private func bringBack(_ deleted: [FoodEntry]) {
         let restored = EntryEdits.broughtBack(deleted, at: Date(), calendar: .current)
         store.save(restored)
@@ -1466,11 +1402,7 @@ final class AppModel {
     /// Returns whether it was saved.
     @discardableResult
     func quickAdd(name: String, nutrients: Nutrients, date: Date? = nil) -> Bool {
-        log([
-            FoodEntry(
-                date: date ?? logDate(), name: name.isEmpty ? "Quick add" : name, amountLabel: "1 serving", nutrients: nutrients,
-                source: .quickAdd)
-        ])
+        log([QuickAdd.entry(name: name, nutrients: nutrients, date: date ?? logDate())])
     }
 
     // What goes to Health for each kind of thing logged, here as it's logged and by the backfill for

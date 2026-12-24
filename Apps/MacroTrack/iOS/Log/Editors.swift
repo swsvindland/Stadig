@@ -1,4 +1,5 @@
 import FoodDatabase
+import FoodLogging
 import NutritionEngine
 import SwiftUI
 import SystemCore
@@ -77,14 +78,7 @@ struct QuickAddView: View {
         return Field.allCases[index + 1]
     }
 
-    var nutrients: Nutrients {
-        func v(_ s: String) -> Double { Format.parse(s) ?? 0 }
-        let p = v(protein)
-        let c = v(carbs)
-        let f = v(fat)
-        let k = v(kcal) > 0 ? v(kcal) : p * 4 + c * 4 + f * 9
-        return Nutrients(kcal: k, protein: p, carbs: c, fat: f)
-    }
+    var nutrients: Nutrients { QuickAdd.nutrients(kcal: kcal, protein: protein, carbs: carbs, fat: fat) }
 
     /// A number to type, its name on the left and the number large on the right, as the design
     /// sets a value: tabular, with its unit smaller beside it.
