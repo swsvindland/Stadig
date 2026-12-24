@@ -78,7 +78,8 @@ internal class ExerciseHost(
         val plan = rememberNavBackStack(PlanKey)
         val over = rememberNavBackStack(*initial.dropWhile { it != SessionKey }.toTypedArray())
         val tab = remember { mutableStateOf(MainTab.TODAY) }
-        val opened = remember(day, plan, over) { MainStacks(day, plan, over, tab) }
+        val opened =
+            remember(day, plan, over) { MainStacks(mapOf(MainTab.TODAY to day, MainTab.PLAN to plan), over, tab) }
         stacks = listOf(day, over)
         val entries =
             opened.entries(

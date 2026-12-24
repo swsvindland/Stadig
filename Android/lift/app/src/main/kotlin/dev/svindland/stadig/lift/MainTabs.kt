@@ -1,9 +1,12 @@
 package dev.svindland.stadig.lift
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,9 +21,21 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.exercise.closes
 import kotlinx.serialization.Serializable
+import dev.svindland.stadig.lift.shared.R as SharedR
 
-/** The bar's tabs, in its order. iOS's other two, Progress and Body, come with their pages: a tab with nothing behind it does nothing. */
-enum class MainTab { TODAY, PLAN }
+/**
+ * The bar's tabs, in its order: what each is called there, and the first page of its stack. iOS's other two, Progress and Body, come with
+ * their pages: a tab with nothing behind it does nothing.
+ */
+enum class MainTab(
+    internal val root: NavKey,
+    @StringRes internal val title: Int,
+    @DrawableRes internal val mark: Int,
+    internal val testTag: String,
+) {
+    TODAY(TodayKey, R.string.today_title, R.drawable.ic_goal_stronger, "tab.today"),
+    PLAN(PlanKey, SharedR.string.plan_title, R.drawable.ic_welcome_calendar, "tab.plan"),
+}
 
 /** Plan's place, the root of its tab. */
 @Serializable
@@ -42,16 +57,15 @@ data class PlanDayKey(
 ) : NavKey
 
 /**
- * The main screen's back stacks: one for each tab, which keeps its pages while the other shows, and one [over] both for the session and
- * its summary, which belong to neither. What shows is Today's, then Plan's when it's the tab, then the one over them; so back goes from
- * Plan's root to Today, and from Today out of the app.
+ * The main screen's back stacks: one for each of the [tabs], which keeps its pages while another shows, and one [over] them all for the
+ * session and its summary, which belong to none. What shows is Today's, then the tab's when it's another, then the one over them; so back
+ * goes from any other tab's first page to Today, and from Today out of the app.
  *
  * A page opens another only while it's the one on top, and goes by name, so the second of two quick taps opens or closes nothing more.
  */
 @Stable
 internal class MainStacks(
-    private val today: NavBackStack<NavKey>,
-    private val plan: NavBackStack<NavKey>,
+    private val tabs: Map<MainTab, NavBackStack<NavKey>>,
     private val over: NavBackStack<NavKey>,
     shown: MutableState<MainTab>,
 ) {
@@ -59,7 +73,7 @@ internal class MainStacks(
         private set
 
     private val ofTheTab: NavBackStack<NavKey>
-        get() = if (tab == MainTab.PLAN) plan else today
+        get() = tabs.getValue(tab)
 
     /** The stack with the page on top of all of them. */
     private val showing: NavBackStack<NavKey>
@@ -85,7 +99,7 @@ internal class MainStacks(
     val sessionIsCovered: Boolean
         get() = SessionKey in over && top != SessionKey
 
-    /** Opens [page] on [from], in the same stack, if that's the page on top. */
+    /** Opens [page] on [from], in the stack that one is on top of, if nothing is over it. */
     fun open(
         page: NavKey,
         from: NavKey,
@@ -93,14 +107,14 @@ internal class MainStacks(
         if (top == from) showing.add(page)
     }
 
-    /** Opens [page] over both tabs, once. */
+    /** Opens [page] over the tabs, once. */
     fun openOver(page: NavKey) {
         if (page !in over) over.add(page)
     }
 
     /** Takes [page] away, wherever it is; the one that shows, if it's open more than once. */
     fun close(page: NavKey) {
-        val stack = listOf(over, ofTheTab, today, plan).firstOrNull { page in it } ?: return
+        val stack = (listOf(over, ofTheTab) + tabs.values).firstOrNull { page in it } ?: return
         stack.removeAt(stack.lastIndexOf(page))
     }
 
@@ -135,10 +149,9 @@ internal class MainStacks(
      */
     @Composable
     fun entries(page: (NavKey) -> NavEntry<NavKey>): List<NavEntry<NavKey>> {
-        val todays = kept("today", today, page)
-        val plans = kept("plan", plan, page)
+        val ofTabs = tabs.mapValues { (tab, stack) -> key(tab) { kept(tab.name, stack, page) } }
         val overs = kept("over", over, page)
-        return if (tab == MainTab.PLAN) todays + plans + overs else todays + overs
+        return setOf(MainTab.TODAY, tab).flatMap(ofTabs::getValue) + overs
     }
 
     @Composable
@@ -161,21 +174,27 @@ internal class MainStacks(
 }
 
 /**
- * The stacks a launch starts with: [initial]'s pages, each on its own, and the first one that's over both tabs with all that follows it.
- * It opens on Plan when one of the tabs' is Plan's.
+ * The stacks a launch starts with: [initial]'s pages, each on its own tab's, and the first one that's over the tabs with all that follows
+ * it. It opens on the last tab they name.
  */
 @Composable
 internal fun rememberMainStacks(initial: List<NavKey>): MainStacks {
-    val inTabs = initial.takeWhile { !it.isOverBoth() }
-    val onPlan = inTabs.filter { it.isPlans() }
-    val today = rememberNavBackStack(TodayKey, *inTabs.filter { it is AssessmentKey }.toTypedArray())
-    val plan = rememberNavBackStack(PlanKey, *onPlan.filter { it != PlanKey }.toTypedArray())
+    val inTabs = initial.takeWhile { it.tab != null }
+    val tabs =
+        MainTab.entries.associateWith { tab ->
+            val pages = inTabs.filter { it.tab == tab && it != tab.root }
+            key(tab) { rememberNavBackStack(tab.root, *pages.toTypedArray()) }
+        }
     val over = rememberNavBackStack(*initial.drop(inTabs.size).toTypedArray())
-    val tab = rememberSaveable { mutableStateOf(if (onPlan.isEmpty()) MainTab.TODAY else MainTab.PLAN) }
-    return remember(today, plan, over, tab) { MainStacks(today, plan, over, tab) }
+    val shown = rememberSaveable { mutableStateOf(inTabs.lastOrNull()?.tab ?: MainTab.TODAY) }
+    return remember(over, shown, *tabs.values.toTypedArray()) { MainStacks(tabs, over, shown) }
 }
 
-private fun NavKey.isPlans() =
-    this is PlanKey || this is PlanWhyKey || this is PlanDaysKey || this is PlanDayKey || this is ExerciseKey
-
-private fun NavKey.isOverBoth() = this is SessionKey || this is SummaryKey
+/** The tab a page is on when the app opens with it, and none for one that's over them. An exercise's opens from Plan. */
+private val NavKey.tab: MainTab?
+    get() =
+        when (this) {
+            is TodayKey, is AssessmentKey -> MainTab.TODAY
+            is PlanKey, is PlanWhyKey, is PlanDaysKey, is PlanDayKey, is ExerciseKey -> MainTab.PLAN
+            else -> null
+        }

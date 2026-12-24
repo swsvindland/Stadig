@@ -46,7 +46,8 @@ class ExerciseStackTest {
     private val today = NavBackStack<NavKey>(TodayKey)
     private val plan = NavBackStack<NavKey>(PlanKey)
     private val over = NavBackStack<NavKey>()
-    private val stacks = MainStacks(today, plan, over, mutableStateOf(MainTab.PLAN))
+    private val stacks =
+        MainStacks(mapOf(MainTab.TODAY to today, MainTab.PLAN to plan), over, mutableStateOf(MainTab.PLAN))
 
     /** Two taps can both come before the page is there to cover what they're on. */
     @Test

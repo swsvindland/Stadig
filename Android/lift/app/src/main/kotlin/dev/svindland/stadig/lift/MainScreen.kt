@@ -55,7 +55,6 @@ import dev.svindland.stadig.lift.today.AssessmentPage
 import dev.svindland.stadig.lift.today.TodayPage
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
-import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** Today's place on the back stack. */
 @Serializable
@@ -284,15 +283,15 @@ fun MainScreen(
         )
     // Here and not in the bar's row, which is away while the keyboard is up: what couldn't be read would be told once that has gone.
     if (stacks.atRoot) {
-        val read = if (stacks.tab == MainTab.PLAN) plan.read else today.read
+        val read =
+            when (stacks.tab) {
+                MainTab.TODAY -> today.read
+                MainTab.PLAN -> plan.read
+            }
         LaunchedEffect(bar, read) { read.collect(bar::pageRead) }
     }
     InkTabBar(
-        tabs =
-            listOf(
-                InkTab(stringResource(R.string.today_title), R.drawable.ic_goal_stronger, "tab.today"),
-                InkTab(stringResource(SharedR.string.plan_title), R.drawable.ic_welcome_calendar, "tab.plan"),
-            ),
+        tabs = MainTab.entries.map { InkTab(stringResource(it.title), it.mark, it.testTag) },
         selected = stacks.tab.ordinal,
         onSelect = { stacks.select(MainTab.entries[it]) },
         atRoot = stacks.atRoot,
