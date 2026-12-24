@@ -10,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -174,10 +173,11 @@ class SourcesTest {
     fun aReaderHearsWhatIOSSays() {
         val first = studies("summary").topics[0].citations[0]
         rule.setContent { StadigTheme(accent = Ink.lift) { SourcesLink("summary") } }
-        val link = config("summary.sources")
-        assertEquals(listOf("Sources"), link[SemanticsProperties.Text].map { it.text })
-        assertEquals(Role.Button, link[SemanticsProperties.Role])
-        assertEquals("The studies and guidelines behind these numbers", link[SemanticsProperties.StateDescription])
+        assertEquals(
+            RowWords(listOf("Sources. The studies and guidelines behind these numbers")),
+            rule.rowWords("summary.sources"),
+        )
+        assertEquals("Sources", rule.drawn("summary.sources"))
         rule.onNodeWithTag("summary.sources").assertHeightIsAtLeast(48.dp)
         rule.onNodeWithTag("summary.sources").performClick()
         waitFor("sources.citation")

@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -55,13 +54,14 @@ fun SourcesButton(
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalAccent.current.resolve()
-    val hint = stringResource(R.string.sources_hint)
+    val title = stringResource(R.string.sources_title)
+    val spoken = nameAndHint(title, stringResource(R.string.sources_hint))
     Row(
         modifier
             .heightIn(min = 48.dp)
             .testTag(testTag)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { stateDescription = hint },
+            .spokenAs(spoken),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -72,7 +72,7 @@ fun SourcesButton(
             modifier = Modifier.size(besideText(18.sp)),
         )
         BasicText(
-            stringResource(R.string.sources_title),
+            title,
             style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = accent),
         )
     }

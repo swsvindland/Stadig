@@ -55,6 +55,7 @@ import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.Ruler
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.LaunchArguments
@@ -449,10 +450,7 @@ private fun ShortOnTime(
                         .heightIn(min = 48.dp)
                         .testTag("today.minutes$minutes")
                         .clickable(role = Role.Button) { onPick(if (on) null else minutes) }
-                        .semantics {
-                            contentDescription = spoken
-                            selected = on
-                        },
+                        .spokenAs(spoken) { selected = on },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(

@@ -205,7 +205,7 @@ class SessionSheetsTest {
     }
 
     /** The reps of the open correction, as its stepper shows them. */
-    private fun correctionReps(): Int = words("editSet.reps.entry").trim().toInt()
+    private fun correctionReps(): Int = rule.drawn("editSet.reps.entry").trim().toInt()
 
     /** The last logged row's words: the set just logged, which the correction was opened for. */
     private fun lastLoggedRow(): String = words("session.loggedSet", count("session.loggedSet") - 1)
@@ -240,7 +240,7 @@ class SessionSheetsTest {
         launch("-sessionAt", "rest", "-sessionSheet", "edit")
         waitFor("editSet.load.entry")
         val row = lastLoggedRow()
-        val load = words("editSet.load.entry")
+        val load = rule.drawn("editSet.load.entry")
         click("editSet.load.entry")
         rule.onNodeWithTag("editSet.load.entry").performTextReplacement("82,5,0")
         click("editSet.save")
@@ -250,7 +250,7 @@ class SessionSheetsTest {
         rule.waitForIdle()
         Thread.sleep(700)
         assertTrue("The reason still shows", exists("editSet.load.error"))
-        assertEquals("The weight is the one it was", load, words("editSet.load.entry"))
+        assertEquals("The weight is the one it was", load, rule.drawn("editSet.load.entry"))
         assertEquals("Nothing is saved behind it", row, lastLoggedRow())
         // Read, Save takes the numbers as they show.
         click("editSet.save")
@@ -262,7 +262,7 @@ class SessionSheetsTest {
     fun theNumberThatShowsTypedAgainIsTaken() {
         launch("-sessionAt", "rest", "-sessionSheet", "edit")
         waitFor("editSet.load.entry")
-        val number = words("editSet.load.entry").substringBefore(' ')
+        val number = rule.drawn("editSet.load.entry").substringBefore(' ')
         for (text in listOf("82,5,0", number)) {
             click("editSet.load.entry")
             rule.onNodeWithTag("editSet.load.entry").performTextReplacement(text)

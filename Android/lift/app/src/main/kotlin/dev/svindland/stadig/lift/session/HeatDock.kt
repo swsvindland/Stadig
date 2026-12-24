@@ -36,6 +36,7 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.LocalIncreasedContrast
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.EditNumber
@@ -217,7 +218,7 @@ private fun HeatRating(
             .background(if (filled) LocalAccent.current.resolve() else Ink.raised.resolve())
             .testTag(tag)
             .clickable(role = Role.Button) { onRate(rating) }
-            .semantics { contentDescription = spoken }
+            .spokenAs(spoken)
             .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),

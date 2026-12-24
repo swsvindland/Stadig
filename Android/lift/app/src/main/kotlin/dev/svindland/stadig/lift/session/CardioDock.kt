@@ -43,6 +43,7 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.STEPPER_BUTTON_WIDTH
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.CardioField
@@ -305,7 +306,7 @@ private fun KeepGoing(onClick: () -> Unit) {
             .testTag("cardio.keepGoing")
             // What it does is the action's to say: "double tap to go back to the clock".
             .clickable(role = Role.Button, onClickLabel = hint, onClick = onClick)
-            .semantics { contentDescription = label }
+            .spokenAs(label)
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) {

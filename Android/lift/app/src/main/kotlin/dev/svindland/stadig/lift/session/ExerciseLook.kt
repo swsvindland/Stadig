@@ -30,9 +30,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,7 +38,9 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.nameAndHint
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.BackState
 import dev.svindland.stadig.lift.shared.BackView
@@ -98,11 +97,9 @@ internal fun BackToCurrent(
             .border(1.dp, Ink.hairline.resolve(), shape)
             .testTag("session.backToCurrent")
             .clickable(role = Role.Button, onClick = onBack)
-            // The countdown is in the label, not the state: a state that changes by the second is said by the second.
-            .semantics {
-                contentDescription = label
-                stateDescription = hint
-            }.padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+            // The countdown is in the name, not a state: a state that changes by the second is said by the second.
+            .spokenAs(nameAndHint(label, hint))
+            .padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

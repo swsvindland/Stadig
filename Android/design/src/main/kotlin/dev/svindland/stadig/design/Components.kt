@@ -64,8 +64,6 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -402,8 +400,8 @@ fun InkButton(
             .clip(RoundedCornerShape(16.dp))
             .background(LocalAccent.current.resolve())
             .testTag(testTag)
-            .semantics { if (description != null) contentDescription = description }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .then(if (description != null) Modifier.spokenAs(description) else Modifier)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -443,8 +441,8 @@ fun InkSecondaryButton(
             .clip(RoundedCornerShape(16.dp))
             .background(Ink.raised.resolve())
             .testTag(testTag)
-            .semantics { if (description != null) contentDescription = description }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .then(if (description != null) Modifier.spokenAs(description) else Modifier)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -492,10 +490,7 @@ fun WeekdayChips(
                             .background(if (on) accent else Ink.raised.resolve())
                             .testTag("$testTagPrefix$day")
                             .clickable(role = Role.Checkbox, onClick = { onToggle(day) })
-                            .semantics {
-                                this.selected = on
-                                contentDescription = names.getOrElse(index) { labels[index] }
-                            },
+                            .spokenAs(names.getOrElse(index) { labels[index] }) { this.selected = on },
                         contentAlignment = Alignment.Center,
                     ) {
                         BasicText(
@@ -737,17 +732,11 @@ private fun StepperValue(
             .heightIn(min = TOUCH_TARGET)
             .testTag("$tag.entry")
             .clickable(role = Role.Button, onClickLabel = type) { typing = true }
-            .semantics {
-                contentDescription = spoken
-                if (error != null) error(error)
-            },
+            .spokenAs(spoken) { if (error != null) error(error) },
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier
-                .padding(horizontal = 4.dp)
-                // The number and its unit are one reading, as they were one text.
-                .clearAndSetSemantics { text = AnnotatedString(reading) },
+            Modifier.padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             NumeralText(value, base = base, modifier = Modifier.alignByBaseline())

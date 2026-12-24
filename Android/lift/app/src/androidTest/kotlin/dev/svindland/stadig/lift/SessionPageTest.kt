@@ -458,7 +458,7 @@ class SessionPageTest {
         }
         // The dock is out of the way of its sets, and the bar keeps the rest's countdown.
         assertFalse("The dock is folded away", exists("session.dock"))
-        val said = words("session.backToCurrent")
+        val said = rule.drawn("session.backToCurrent")
         assertTrue("The bar has no countdown: $said", Regex("""\d+:\d\d""").containsMatchIn(said))
         assertUncut("session.exercise", index = 2)
         rule.onNodeWithTag("session.backToCurrent").performClick()

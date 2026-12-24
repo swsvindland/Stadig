@@ -115,13 +115,13 @@ class DockRefusalTest {
     fun aRatingRightBehindARefusedWeightLogsNothing() {
         at("set")
         waitFor("logger.load.entry")
-        val load = words("logger.load.entry")
+        val load = rule.drawn("logger.load.entry")
         type("logger.load.entry", "82,5,0")
         tapBehind("logger.ratingOrange")
         waitFor("logger.load.error")
         settle()
         assertFalse("Nothing is logged", exists("rest.clock") || exists("session.loggedSet"))
-        assertEquals("The weight is the one it was", load, words("logger.load.entry"))
+        assertEquals("The weight is the one it was", load, rule.drawn("logger.load.entry"))
         assertEquals("Said once, and not again with the tap it came with", REASON, said())
 
         // Read, the next logs the number that shows, and says so.
@@ -173,10 +173,10 @@ class DockRefusalTest {
     fun missedRightBehindRepsTypedBackToTheTargetAsks() {
         at("set")
         waitFor("logger.reps.entry")
-        val target = words("logger.reps.entry").trim()
+        val target = rule.drawn("logger.reps.entry").trim()
         type("logger.reps.entry", "3")
         rule.onNodeWithTag("logger.reps.entry").performImeAction()
-        rule.waitUntil("The reps are 3", timeoutMillis = 10_000) { words("logger.reps.entry").trim() == "3" }
+        rule.waitUntil("The reps are 3", timeoutMillis = 10_000) { rule.drawn("logger.reps.entry").trim() == "3" }
         type("logger.reps.entry", target)
         tapBehind("logger.ratingRed")
         waitFor("logger.missedSheet")
@@ -214,13 +214,13 @@ class DockRefusalTest {
         click("logger.done")
         waitFor("cardio.ratingJustRight")
         passTheDoubleTap()
-        val amount = words("cardio.amount.entry")
+        val amount = rule.drawn("cardio.amount.entry")
         type("cardio.amount.entry", "99999")
         tapBehind("cardio.ratingJustRight")
         waitFor("cardio.amount.error")
         settle()
         assertTrue("How it went is still asked", exists("cardio.ratingJustRight"))
-        assertEquals("The number is the one it was", amount, words("cardio.amount.entry"))
+        assertEquals("The number is the one it was", amount, rule.drawn("cardio.amount.entry"))
         assertEquals("What it can be is said", words("cardio.amount.error"), said()?.replace(MARK, ""))
         passTheDoubleTap()
         click("cardio.ratingJustRight")
@@ -249,7 +249,7 @@ class DockRefusalTest {
     fun theNumberThatShowsTypedAgainIsTaken() {
         at("set")
         waitFor("logger.load.entry")
-        val number = words("logger.load.entry").substringBefore(' ')
+        val number = rule.drawn("logger.load.entry").substringBefore(' ')
         type("logger.load.entry", "82,5,0")
         rule.onNodeWithTag("logger.load.entry").performImeAction()
         waitFor("logger.load.error")

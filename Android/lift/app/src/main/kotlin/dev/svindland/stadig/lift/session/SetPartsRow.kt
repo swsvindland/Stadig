@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -247,7 +248,7 @@ private fun PartControl(
             .clip(RoundedCornerShape(14.dp))
             .background(Ink.raised.resolve())
             .testTag("${target.tagPrefix}.part.$number")
-            // One element for a screen reader: "Drop 1, 35 kg, about 8 reps"; its buttons stay their own.
+            // One element for a screen reader: "Drop 1, 35 kg, about 8 reps"; its buttons stay their own, so it can't be cleared whole.
             .semantics(mergeDescendants = true) {
                 contentDescription = label
                 stateDescription = value
@@ -282,7 +283,8 @@ private fun PartControl(
             send(request(target, SessionActions.PART_REPS, part = index, step = -1))
         }
         Row(
-            Modifier.weight(1f),
+            // The row's state says the reps.
+            Modifier.weight(1f).clearAndSetSemantics {},
             horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {

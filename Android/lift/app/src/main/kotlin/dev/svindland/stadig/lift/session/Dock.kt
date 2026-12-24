@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -55,7 +54,9 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.nameAndHint
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.DockKind
@@ -273,18 +274,15 @@ internal fun UndoButton(
     onClick: () -> Unit,
 ) {
     val strings = strings()
-    val label = LiveText.undoLabel(logged, strings)
-    val hint = LiveText.undoHint(logged, strings)
+    val spoken = nameAndHint(LiveText.undoLabel(logged, strings), LiveText.undoHint(logged, strings))
     Box(
         Modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
             .testTag(tag)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = label
-                stateDescription = hint
-            }.padding(horizontal = 10.dp),
+            .spokenAs(spoken)
+            .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(

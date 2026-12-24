@@ -106,7 +106,7 @@ class CorrectCardioSheetTest {
         waitFor("editCardio.save")
         assertTrue("The answer given is the one picked", picked("editCardio.ratingJustRight"))
         assertFalse(picked("editCardio.ratingEasy"))
-        val amount = words("editCardio.amount.entry")
+        val amount = rule.drawn("editCardio.amount.entry")
         // A number it can't be is answered with what it can be, under the number it was.
         type("editCardio.amount", "99999")
         waitFor("editCardio.amount.error")
@@ -114,15 +114,15 @@ class CorrectCardioSheetTest {
         // A step is from the number it was.
         rule.onNodeWithTag("editCardio.amount.plus").performClick()
         rule.waitUntil(timeoutMillis = 10_000) {
-            !exists("editCardio.amount.error") && words("editCardio.amount.entry") != amount
+            !exists("editCardio.amount.error") && rule.drawn("editCardio.amount.entry") != amount
         }
-        val stepped = words("editCardio.amount.entry")
+        val stepped = rule.drawn("editCardio.amount.entry")
         rule.onNodeWithTag("editCardio.ratingEasy").performScrollTo().performClick()
         rule.waitUntil(timeoutMillis = 10_000) { picked("editCardio.ratingEasy") }
         // The correction is Swift's, so a page made again finds it as it was.
         checkNotNull(scenario).recreate()
         waitFor("editCardio.save")
-        assertEquals(stepped, words("editCardio.amount.entry"))
+        assertEquals(stepped, rule.drawn("editCardio.amount.entry"))
         assertTrue(picked("editCardio.ratingEasy"))
         rule.onNodeWithTag("editCardio.save").assertIsEnabled()
         click("editCardio.save")
@@ -146,7 +146,7 @@ class CorrectCardioSheetTest {
         val before = words("session.cardioDone")
         click("session.correctCardio")
         waitFor("editCardio.save")
-        val amount = words("editCardio.amount.entry")
+        val amount = rule.drawn("editCardio.amount.entry")
         rule.onNodeWithTag("editCardio.ratingEasy").performScrollTo().performClick()
         rule.onNodeWithTag("editCardio.amount.entry").performScrollTo().performClick()
         rule.onNodeWithTag("editCardio.amount.entry").performTextInput("99999")
@@ -157,7 +157,7 @@ class CorrectCardioSheetTest {
         rule.onNodeWithTag("editCardio.ratingMissed").performScrollTo().performClick()
         rule.waitUntil("Didn't finish is picked", timeoutMillis = 10_000) { picked("editCardio.ratingMissed") }
         assertTrue("The reason still shows", exists("editCardio.amount.error"))
-        assertEquals("The number is the one it was", amount, words("editCardio.amount.entry"))
+        assertEquals("The number is the one it was", amount, rule.drawn("editCardio.amount.entry"))
         assertEquals("Nothing is saved behind it", before, words("session.cardioDone"))
         // Read, Save takes the numbers as they show. The first half second is a double tap's.
         Thread.sleep(700)
