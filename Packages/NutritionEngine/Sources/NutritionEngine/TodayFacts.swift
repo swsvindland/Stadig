@@ -92,9 +92,9 @@ public struct TodayHeroFacts: Hashable, Sendable {
             leftToSay = target.map { whole(max(0, $0 - counted)) }
             self.target = target.map(whole)
             if let target, target > 0 {
-                let left = target - counted
-                grams = whole(abs(left))
-                reading = left >= 0 ? .left : .over
+                let left = LeftOfTarget(target, counted: counted)
+                grams = left.amount
+                reading = left.isOver ? .over : .left
                 fraction = share(counted, of: target)
             } else {
                 grams = whole(counted)
@@ -125,9 +125,9 @@ public struct TodayHeroFacts: Hashable, Sendable {
         eaten = whole(intake.eaten.kcal)
         planned = worthSaying(intake.later.kcal)
         if let kcal = targets?.kcal {
-            let left = kcal - counted.kcal
-            calories = whole(abs(left))
-            reading = left >= 0 ? .left : .over
+            let left = LeftOfTarget(kcal, counted: counted.kcal)
+            calories = left.amount
+            reading = left.isOver ? .over : .left
             target = kcal > 0 ? whole(kcal) : nil
             fraction = kcal > 0 ? share(counted.kcal, of: kcal) : nil
         } else {
@@ -220,6 +220,18 @@ public struct WeekCardFacts: Hashable, Sendable {
             line = .none
         }
         average = board.average.map(Average.init)
+    }
+}
+
+/// What's left of a target, or how far past it the day is, as a whole number. A part of one past is over, though it rounds to 0.
+struct LeftOfTarget {
+    let amount: Int
+    let isOver: Bool
+
+    init(_ target: Double, counted: Double) {
+        let left = target - counted
+        amount = whole(abs(left))
+        isOver = left < 0
     }
 }
 

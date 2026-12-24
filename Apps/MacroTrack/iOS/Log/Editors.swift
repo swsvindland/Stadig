@@ -161,8 +161,7 @@ struct WeighInSheet: View {
 
     /// One step lighter or heavier: 0.1 kg, or 0.2 lb.
     static func nudged(_ value: String, by direction: Double, in unit: WeightUnit) -> String {
-        let step = unit == .kg ? 0.1 : 0.2
-        return Format.editable(max(0, (Format.parse(value) ?? 0) + direction * step), digits: 1)
+        Format.editable(WeighInForm.nudged(Format.parse(value), by: direction, in: unit), digits: 1)
     }
 
     @ViewBuilder
@@ -197,7 +196,7 @@ struct WeighInSheet: View {
         } footer: {
             Text("Daily, first thing, after the bathroom and before eating. Single readings are mostly water; the trend is what counts.")
         }
-        let recent = model.weighIns.suffix(10).reversed()
+        let recent = model.weighIns.suffix(WeighInForm.recent).reversed()
         if !recent.isEmpty {
             Section {
                 ForEach(Array(recent)) { w in
@@ -212,7 +211,7 @@ struct WeighInSheet: View {
                     }
                     .swipeActions {
                         Button(w.excluded ? "Use" : "Ignore") { model.setExcluded(!w.excluded, weighIn: w) }.tint(.orange)
-                        if case .manual = w.source {
+                        if WeighInForm.canDelete(w) {
                             Button("Delete", role: .destructive) { model.delete(weighIn: w) }
                         }
                     }
@@ -221,7 +220,7 @@ struct WeighInSheet: View {
                         Button(w.excluded ? "Use" : "Ignore", systemImage: w.excluded ? "checkmark.circle" : "eye.slash") {
                             model.setExcluded(!w.excluded, weighIn: w)
                         }
-                        if case .manual = w.source {
+                        if WeighInForm.canDelete(w) {
                             Button("Delete", systemImage: "trash", role: .destructive) { model.delete(weighIn: w) }
                         }
                     }
@@ -252,20 +251,15 @@ struct WeighInSheet: View {
 
     /// The last weight to start from, and the morning of the day being looked at.
     func prefill() {
-        if value.isEmpty, let last = model.latestWeighIn {
-            value = Format.editable(model.units.weight.fromKilograms(last.kg), digits: 1)
-        }
-        if model.selectedDay != model.today {
-            date = model.selectedDay.at(hour: 7, minute: 0)
-        }
+        let start = WeighInForm.start(
+            model.weighIns, in: model.units.weight, day: model.selectedDay, today: model.today, now: Date(), calendar: .current)
+        if value.isEmpty, let weight = start.value { value = Format.editable(weight, digits: 1) }
+        // Today's is now already, or the time picked before this appeared again.
+        if model.selectedDay != model.today { date = start.date }
         // With no weight to start from, type one.
-        if model.latestWeighIn == nil { focused = true }
+        if start.value == nil { focused = true }
     }
 
-    /// The weight typed, while it's one a person could be (the trend's own rule).
-    var kg: Double? {
-        guard let v = Format.parse(value) else { return nil }
-        let kg = model.units.weight.toKilograms(v)
-        return Weight.isPlausible(kg: kg) ? kg : nil
-    }
+    /// The weight typed, while it's one a person could be.
+    var kg: Double? { WeighInForm.kg(Format.parse(value), in: model.units.weight) }
 }

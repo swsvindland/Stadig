@@ -1462,11 +1462,13 @@ final class AppModel {
     func state(of day: Day) -> DayState? { dayStatus.first { $0.day == day }?.state }
 
     func setState(_ state: DayState?, for day: Day) {
-        // A day that hasn't happened isn't done, fasted or anything else yet.
-        guard day <= today else { return }
-        let existing = dayStatus.filter { $0.day == day }
-        for e in existing { store.delete(DayStatus.self, id: e.id) }
-        if let state { store.save(DayStatus(id: existing.first?.id ?? UUID(), day: day, state: state)) }
+        guard let change = DayStateEdit.change(to: state, on: day, today: today, stored: dayStatus) else { return }
+        for id in change.delete { store.delete(DayStatus.self, id: id) }
+        if var status = change.save {
+            // It takes the id just deleted, and a save older than the delete is ignored.
+            status.updatedAt = Date()
+            store.save(status)
+        }
         reload()
     }
 
@@ -1495,11 +1497,10 @@ final class AppModel {
 
     // MARK: Weight
 
-    var latestWeighIn: WeighIn? { weighIns.last { !$0.excluded } }
+    var latestWeighIn: WeighIn? { WeighInForm.latest(weighIns) }
 
     func weighIn(kg: Double, date: Date = Date()) {
-        guard date <= Date() else { return }
-        let w = WeighIn(date: date, kg: kg)
+        guard let w = WeighInForm.weighIn(kg: kg, at: date, now: Date()) else { return }
         store.save(w)
         reload()
         toast = Toast(message: "Weighed in · \(Format.weight(kg, unit: units.weight))")
@@ -1510,15 +1511,12 @@ final class AppModel {
 
     /// Ignores (or restores) a weigh-in: a misread, or weighed after a big meal.
     func setExcluded(_ excluded: Bool, weighIn: WeighIn) {
-        var w = weighIn
-        w.excluded = excluded
-        w.updatedAt = Date()
-        store.save(w)
+        store.save(WeighInForm.excluding(excluded, weighIn, at: Date()))
         reload()
     }
 
     func delete(weighIn: WeighIn) {
-        if case .health = weighIn.source {
+        guard WeighInForm.canDelete(weighIn) else {
             setExcluded(true, weighIn: weighIn)
             return
         }

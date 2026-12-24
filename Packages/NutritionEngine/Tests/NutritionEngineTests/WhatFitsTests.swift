@@ -78,6 +78,19 @@ struct WhatFitsTests {
         #expect(options.first?.items.map(\.name) == ["Chicken"])
     }
 
+    @Test("what's left is the targets less what's counted, with no macro under nothing")
+    func whatsLeftToFit() {
+        func targets(kcal: Double? = 2_200, protein: Double? = 180, carbs: Double? = 220, fat: Double? = 60) -> DailyTargets {
+            DailyTargets(mode: .phase, kcal: kcal, protein: protein, carbs: carbs, fat: fat, note: "")
+        }
+        let counted = Nutrients(kcal: 1_788, protein: 134, carbs: 171, fat: 65)
+        #expect(WhatFits.left(targets(), counted: counted) == Nutrients(kcal: 412, protein: 46, carbs: 49, fat: 0))
+        #expect(WhatFits.left(targets(protein: nil, carbs: nil, fat: nil), counted: counted) == Nutrients(kcal: 412, protein: 0, carbs: 0, fat: 0))
+        #expect(WhatFits.left(targets(kcal: 1_700), counted: counted)?.kcal == -88, "over, which nothing fits")
+        #expect(WhatFits.left(targets(kcal: nil), counted: counted) == nil)
+        #expect(WhatFits.historyDays == 56)
+    }
+
     @Test("the evening starts at five")
     func evening() {
         #expect(!WhatFits.isEvening(today.at(hour: 16, minute: 59, calendar: Self.calendar), calendar: Self.calendar))

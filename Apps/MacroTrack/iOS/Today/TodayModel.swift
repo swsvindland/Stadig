@@ -10,13 +10,6 @@ enum Glance: String, Identifiable {
     var id: String { rawValue }
 }
 
-/// What Today's Weight tile says: weigh in, with the last reading to go by, or today's reading and
-/// the trend's weekly change.
-enum WeightGlance: Equatable {
-    case weighIn(last: WeighIn?)
-    case weighed(WeighIn, weeklyChange: Double?)
-}
-
 /// What Up next's row for a deload's decision offers: Keep cutting over a decision the data made,
 /// Change goal (with Not now beside it) at the finish line until it's declined, else a look at the
 /// plan.
@@ -100,14 +93,9 @@ extension AppModel {
         // The engine's own test, asked first: before five there's nothing to fit, and eight weeks of
         // history aren't gathered on every look at Today to find that out.
         guard WhatFits.isEvening(now, calendar: .current) else { return [] }
-        guard let targets = analysis?.targets, let kcal = targets.kcal else { return [] }
         // Dinner already logged for later is in tonight's plan, so it's off what's left to fit.
-        let counted = dayIntake(on: today, now: now).counted
-        let left = Nutrients(
-            kcal: kcal - counted.kcal, protein: max(0, (targets.protein ?? 0) - counted.protein),
-            carbs: max(0, (targets.carbs ?? 0) - counted.carbs), fat: max(0, (targets.fat ?? 0) - counted.fat))
-        // Pairs from the last eight weeks: what's eaten together now, not years ago.
-        let history = DayRange(today.adding(days: -56), today).days.flatMap { entries(on: $0) }
+        guard let targets = analysis?.targets, let left = WhatFits.left(targets, counted: dayIntake(on: today, now: now).counted) else { return [] }
+        let history = DayRange(today.adding(days: -WhatFits.historyDays), today).days.flatMap { entries(on: $0) }
         return WhatFits.tonight(logAgain.map(\.template), left: left, eatenToday: allEntries(on: today), history: history, now: now)
     }
 
@@ -132,10 +120,7 @@ extension AppModel {
         return glances
     }
 
-    var weightGlance: WeightGlance {
-        guard let reading = todaysWeighIn else { return .weighIn(last: latestWeighIn) }
-        return .weighed(reading, weeklyChange: analysis?.weeklyChange)
-    }
+    var weightGlance: WeightGlance { WeightGlance(weighIns, today: today, weeklyChange: analysis?.weeklyChange) }
 
     /// The Weight tile's tap: the weigh-in until today's reading, then the trend on Progress.
     func openWeight() {
@@ -147,7 +132,10 @@ extension AppModel {
         }
     }
 
-    private var todaysWeighIn: WeighIn? { weighIns.last { $0.day == today && !$0.excluded } }
+    private var todaysWeighIn: WeighIn? {
+        guard case .weighed(let reading, _) = weightGlance else { return nil }
+        return reading
+    }
 
     private var isAway: Bool {
         guard let mode = analysis?.targets.mode else { return false }
