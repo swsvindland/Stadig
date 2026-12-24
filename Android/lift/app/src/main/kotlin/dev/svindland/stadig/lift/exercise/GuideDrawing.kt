@@ -81,9 +81,9 @@ internal object GuideDrawings {
     ): Path? =
         paths[name]
             ?: withContext(Dispatchers.Default) {
-                read(name, assets) { stream -> guidePath(stream.readBytes().decodeToString()) }
-                    ?.let { PathParser().parsePathString(it).toPath() }
-                    ?.also { paths[name] = it }
+                read(name, assets) { stream ->
+                    guidePath(stream.readBytes().decodeToString())?.let { PathParser().parsePathString(it).toPath() }
+                }?.also { paths[name] = it }
             }
 
     private fun <Part : Any> read(
@@ -94,10 +94,19 @@ internal object GuideDrawings {
         try {
             assets.open("$GUIDES/$name.svg").use(part)
         } catch (missing: IOException) {
-            // Every step's drawing is in the app (iOS's ExerciseDrawingTests and GuideDrawingTest): its words are there without it.
-            Log.e("GuideDrawings", "No drawing $name", missing)
-            null
+            unread(name, missing)
+        } catch (unreadable: IllegalArgumentException) {
+            unread(name, unreadable)
         }
+
+    /** Every step's drawing is in the app and can be read (iOS's ExerciseDrawingTests and GuideDrawingTest). Its words are there without it. */
+    private fun unread(
+        name: String,
+        why: Exception,
+    ): Nothing? {
+        Log.e("GuideDrawings", "No drawing $name", why)
+        return null
+    }
 
     /** The folder in the assets, which the Gradle task names too. */
     private const val GUIDES = "guides"

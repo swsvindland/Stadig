@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.createSavedStateHandle
@@ -31,6 +33,7 @@ import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.session.SessionContent
 import dev.svindland.stadig.lift.session.SessionPage
+import dev.svindland.stadig.lift.shared.Chip
 import dev.svindland.stadig.lift.shared.DebugSession
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
@@ -40,6 +43,7 @@ import dev.svindland.stadig.lift.shared.LiveSessionViewModel
 import dev.svindland.stadig.lift.shared.LiveView
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.lift.shared.RowState
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.swift.BridgeProblem
@@ -171,8 +175,10 @@ class SessionPageTest {
         failFirst: Boolean = false,
         fontScale: Float? = null,
         sessionAt: String? = null,
+        showing: (LiveView) -> LiveView = { it },
     ) {
         val made = built(sessionAt)
+        checkNotNull(bridge).made = showing
         if (failFirst) checkNotNull(bridge).failing.set(true)
         rule.setContent {
             val base = LocalDensity.current
@@ -482,6 +488,78 @@ class SessionPageTest {
         rule.onNodeWithTag("session.backToCurrent").performClick()
         waitFor("session.dock")
         assertTrue("The rest is as it was", exists("rest.clock"))
+    }
+
+    @Test
+    fun atTwiceTheFontASetWithDropsIsNotCutOff() = dropsAreNotCut(fontScale = 2f)
+
+    /** The longest is too wide for a narrow phone at any text size, with a rating beside it. */
+    @Test
+    fun aSetWithDropsIsNotCutOff() = dropsAreNotCut(fontScale = 1f)
+
+    /** Drop sets in every place a row has: done with a rating beside them, up next, and to come, as a rep-out, with the longest chip. */
+    private fun withDrops(live: LiveView): LiveView {
+        val focus = live.focus ?: return live
+        val row =
+            focus.sets.first().copy(
+                warmup = false,
+                fast = false,
+                note = null,
+                chip = null,
+                rating = null,
+                ratingLabel = null,
+            )
+        val done = row.copy(state = RowState.Logged, editable = true)
+        val rows =
+            listOf(
+                done.copy(rating = "orange", ratingLabel = "Just right"),
+                done.copy(rating = "red", ratingLabel = "Missed"),
+                row.copy(state = RowState.UpNext, editable = false),
+                row.copy(state = RowState.Open, editable = false, chip = Chip.AsManyAsYouCan),
+            )
+        val sets =
+            rows
+                .flatMap { of ->
+                    DROP_SETS.map { of.copy(line = it.copy(plus = of.chip != null)) }
+                }.mapIndexed { index, set ->
+                    set.copy(setID = "$index", number = index + 1)
+                }
+        return live.copy(focus = focus.copy(warmups = null, sets = sets))
+    }
+
+    private fun dropsAreNotCut(fontScale: Float) {
+        hostPage(fontScale = fontScale, sessionAt = "rest", showing = ::withDrops)
+        waitFor("rest.clock")
+        // Another exercise's sets have the page to themselves, without the dock.
+        rule.onAllNodesWithTag("session.exercise")[2].performScrollTo().performClick()
+        waitFor("session.backToCurrent")
+        rule.waitUntil("the dock is folded away", 10_000) { !exists("session.dock") }
+        for ((tag, count) in listOf("session.loggedSet" to 4, "session.setRow" to 4)) {
+            assertEquals(count, rule.onAllNodesWithTag(tag).fetchSemanticsNodes().size)
+            for (index in 0 until count) {
+                assertEquals("The drops are said", 2, rule.drawn(tag, index).count { it == '→' })
+                rule.assertTextsUncut(tag, index)
+                val broken = linesAfterTheFirst(tag, index).filter { it != '→' }
+                assertEquals("A line starts at a drop", emptyList<Char>(), broken)
+            }
+        }
+    }
+
+    /** What each line of the set's value but the first starts with. */
+    private fun linesAfterTheFirst(
+        tag: String,
+        index: Int,
+    ): List<Char> {
+        val laidOut = mutableListOf<TextLayoutResult>()
+
+        fun walk(node: SemanticsNode) {
+            val read = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            if (read != null) assertTrue("A text's layout can be read", read(laidOut))
+            node.children.forEach(::walk)
+        }
+        walk(rule.onAllNodesWithTag(tag, useUnmergedTree = true)[index].fetchSemanticsNode())
+        val value = laidOut.single { '→' in it.layoutInput.text }
+        return (1 until value.lineCount).map { value.layoutInput.text[value.getLineStart(it)] }
     }
 
     /** A session can hold the same exercise twice: the page has arrived when it shows the item tapped, not one with its name. */

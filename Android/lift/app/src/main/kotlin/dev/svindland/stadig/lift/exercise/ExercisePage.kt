@@ -77,12 +77,14 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 /**
  * An exercise in full: what it is and how to do it, the person's record with it, what could replace it, and whether blocks may use it.
  * It's pushed over what it was opened from. The first over a session [closes], back to the set, and any other goes back; both are
- * [onBack]. A substitute opens its own page over this one ([onExercise]).
+ * [onBack]. A substitute opens its own page over this one ([onExercise]). Once it isn't [onTop] it changes nothing: it goes on fading
+ * over the page that comes back, and a tap by then is meant for that one.
  */
 @Composable
 internal fun ExercisePage(
     model: ExerciseViewModel,
     closes: Boolean,
+    onTop: () -> Boolean,
     onBack: () -> Unit,
     onExercise: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -90,8 +92,8 @@ internal fun ExercisePage(
     val state by model.state.collectAsStateWithLifecycle()
     val screen = state.screen
     // Everything below the bar moves when the page's words come, when a problem is said over them, and when the card on where it stands
-    // changes places. The tap that opened the page can be the first of two, as well.
-    val places = listOf(screen != null, state.problem, screen?.standingFirst)
+    // gets a line or changes places. The tap that opened the page can be the first of two, as well.
+    val places = listOf(screen != null, state.problem, screen?.standing, screen?.standingFirst)
     Box(
         modifier.fillMaxSize().background(Ink.ground.resolve()).ignoringSecondTap(places),
         contentAlignment = Alignment.TopCenter,
@@ -103,13 +105,15 @@ internal fun ExercisePage(
                 .fillMaxSize()
                 .testTag("library.detail"),
         ) {
-            Bar(screen?.action, closes, onBack, onAside = model::setAside)
+            Bar(screen?.action, closes, onBack, onAside = { if (onTop()) model.setAside(it) })
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (state.problem != null) Unread(model::retry)
-                if (screen != null) Page(screen, model::ruleOut, onExercise)
+                if (screen != null) {
+                    Page(screen, ruleOut = { period, out -> if (onTop()) model.ruleOut(period, out) }, onExercise)
+                }
             }
         }
     }
@@ -208,7 +212,7 @@ private fun Header(
                     color = Ink.text.resolve(),
                 ),
         )
-        screen.cue?.let { Line(it) }
+        screen.cue?.let { Line(it, Modifier.testTag("library.cue")) }
         if (screen.muscles.isNotEmpty()) {
             val worked = stringResource(SharedR.string.exercise_muscles_spoken)
             FlowRow(

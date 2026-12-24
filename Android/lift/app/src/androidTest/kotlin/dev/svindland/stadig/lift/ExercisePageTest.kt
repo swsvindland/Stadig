@@ -1,9 +1,11 @@
 package dev.svindland.stadig.lift
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextLayoutResult
@@ -43,6 +46,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -87,12 +91,19 @@ class ExercisePageTest {
         @Volatile
         var failing = false
 
+        /** What a page is made into: the sample lifter has no best set with drops. */
+        @Volatile
+        var made: (ExerciseScreen) -> ExerciseScreen = { it }
+
         override suspend fun exercise(
             exerciseId: String,
             nowMillis: Long,
             zoneId: String,
-        ): BridgeResult<ExerciseScreen> =
-            if (failing) BridgeResult.Failed(BridgeProblem.Storage) else real.exercise(exerciseId, nowMillis, zoneId)
+        ): BridgeResult<ExerciseScreen> {
+            if (failing) return BridgeResult.Failed(BridgeProblem.Storage)
+            val answer = real.exercise(exerciseId, nowMillis, zoneId)
+            return if (answer is BridgeResult.Ok) BridgeResult.Ok(made(answer.value)) else answer
+        }
 
         override suspend fun planAnswer(
             answer: PlanAnswer,
@@ -111,8 +122,8 @@ class ExercisePageTest {
         scope.cancel()
     }
 
-    private fun seed() {
-        val arguments = LaunchArguments.parse(listOf("-seedSampleData"), debug = true)
+    private fun seed(vararg more: String) {
+        val arguments = LaunchArguments.parse(listOf("-seedSampleData", *more), debug = true)
         runBlocking { model.debugSession(checkNotNull(arguments.debugSession)) }
     }
 
@@ -175,6 +186,13 @@ class ExercisePageTest {
         }
         assertFalse("A stretch has no estimate", exists("library.estimate"))
         assertFalse("It isn't told how to do it twice", exists("library.cue"))
+    }
+
+    /** A drawing that can't be read is left out: the sentence beside it says the same. */
+    @Test
+    fun aDrawingThatCantBeReadIsLeftOut() {
+        assertNull(runBlocking { GuideDrawings.path("broken", instrumentation.context.assets) })
+        assertNull(runBlocking { GuideDrawings.path("missing", instrumentation.context.assets) })
     }
 
     /** What the licence asks for is behind the links, so each is one to a finger and to a reader. */
@@ -249,6 +267,7 @@ class ExercisePageTest {
         val lift = screen(SQUAT)
         val estimate = checkNotNull(lift.estimate)
         assertEquals(lift.name, words("library.name"))
+        assertEquals(checkNotNull(lift.cue), words("library.cue"))
         assertTrue(
             rule
                 .onNodeWithTag("library.name")
@@ -340,7 +359,7 @@ class ExercisePageTest {
             assertNotNull(saved.done)
         }
 
-    /** An injury has the card first already, so nothing on the page moves: Set aside alone turns into Allow back under the finger. */
+    /** With an injury the card is first already, and only gets a line more: Set aside turns into Allow back under the finger all the same. */
     @Test
     fun setAsideTwiceWithAnInjuryIsOnce() {
         seed()
@@ -351,6 +370,73 @@ class ExercisePageTest {
         assertEquals(listOf("setAside"), bridge.given.map { it.action })
         assertTrue(exists("library.allowBack"))
     }
+
+    /** Set aside, the card gets a line over the injury's, whose button moves down under a finger that meant something else. */
+    @Test
+    fun anInjurysButtonThatHasJustMovedTakesNoTap() {
+        seed()
+        hurtAKnee()
+        rule.setContent { host.Pages(TodayKey, ExerciseKey(SQUAT)) }
+        waitFor("library.injuryOverride")
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("library.setAside").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil("it's set aside", 15_000) {
+            rule.mainClock.advanceTimeByFrame()
+            exists("library.allowBack")
+        }
+        rule.onNodeWithTag("library.injuryOverride").performClick()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals("Nothing is allowed", listOf("setAside"), given())
+        tap("library.injuryOverride")
+        rule.waitUntil("a tap a moment later allows it", 15_000) { given() == listOf("setAside", "allow") }
+    }
+
+    /**
+     * A page that's closed fades out over the one that comes back, and a tap by then is meant for that one: the session's menu is where
+     * Set aside is.
+     */
+    @Test
+    fun aPageOnItsWayOutChangesNothing() {
+        seed("-startSession")
+        hurtAKnee()
+        rule.setContent { host.Pages(TodayKey, SessionKey, ExerciseKey(SQUAT)) }
+        waitFor("library.injuryOverride")
+        rule.letADoubleTapPass()
+        val places = listOf("library.setAside", "library.injuryOverride").map(::middle)
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("library.close").performClick()
+        rule.mainClock.advanceTimeBy(FADING)
+        assertEquals(listOf(TodayKey, SessionKey), host.stack.toList())
+        assertTrue("The page is still fading", exists("library.setAside") && exists("library.injuryOverride"))
+        for (place in places) {
+            rule.onNodeWithTag("host").performTouchInput { click(place) }
+            rule.mainClock.advanceTimeByFrame()
+        }
+        rule.mainClock.autoAdvance = true
+        rule.waitUntil("the page goes", 15_000) { !exists("library.detail") }
+        // Both would have been sent by now, one after the other.
+        runBlocking { model.exercise(SQUAT) }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), given())
+    }
+
+    /** Where the middle of [tag] is in the host, which fills the window. */
+    private fun middle(tag: String): Offset {
+        val corner =
+            rule
+                .onNodeWithTag("host")
+                .fetchSemanticsNode()
+                .boundsInWindow.topLeft
+        return rule
+            .onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .boundsInWindow.center - corner
+    }
+
+    /** What the page has asked Swift to change, in order. */
+    private fun given() = bridge.given.map { it.action }
 
     /** Set aside, the card on where it stands goes to the top, and what was under it comes under a finger that meant something else. */
     @Test
@@ -445,6 +531,13 @@ class ExercisePageTest {
         rule.doubleTapInPlace("library.back", within = "host") { host.stack.size == 3 }
         waitForPage(other.name)
         assertEquals(pages.dropLast(1), host.stack.toList())
+        // The first page of it is still whole under that: one of its own, whatever went with the last.
+        tap("library.back")
+        waitForPage(screen(SQUAT).name)
+        assertEquals(pages.dropLast(2), host.stack.toList())
+        tap("library.setAside")
+        waitFor("library.allowBack")
+        assertEquals(listOf("setAside"), given())
     }
 
     @Test
@@ -490,11 +583,19 @@ class ExercisePageTest {
     @Test
     fun atTwiceTheFontADrillIsNotCutOnANarrowPhone() = nothingIsCut("worlds-greatest-stretch", width = 320.dp)
 
+    /** The page with drop sets for the lift's best. */
+    private fun withDrops(screen: ExerciseScreen): ExerciseScreen {
+        val best = screen.best ?: return screen
+        val sets = best.sets.mapIndexed { index, set -> set.copy(line = DROP_SETS[index % DROP_SETS.size]) }
+        return screen.copy(best = best.copy(sets = sets))
+    }
+
     /** Under an injury, so that where it stands is there too, with its button. */
     private fun nothingIsCut(
         id: String,
         width: Dp?,
     ) {
+        bridge.made = ::withDrops
         seed()
         hurtAKnee()
         rule.setContent { host.Pages(TodayKey, ExerciseKey(id), width = width, fontScale = 2f) }
@@ -510,6 +611,7 @@ class ExercisePageTest {
         assertEquals(screen(id).action != null, exists("library.setAside"))
         if (exists("library.setAside")) rule.assertUncut("library.setAside")
         val lift = id == SQUAT
+        if (lift) assertTrue("Two best sets have drops", rule.drawn("library.bestSets").count { it == '→' } >= 4)
         assertEquals(lift, exists("library.estimate"))
         assertEquals(!lift, exists("library.steps"))
     }
@@ -517,6 +619,9 @@ class ExercisePageTest {
     private companion object {
         const val SQUAT = "barbell-back-squat"
         const val NEVER_DONE = "db-squeeze-press"
+
+        /** Into the 700 ms a page takes to fade, and past the time a double tap has. */
+        const val FADING = 400L
 
         val CARDS =
             listOf(

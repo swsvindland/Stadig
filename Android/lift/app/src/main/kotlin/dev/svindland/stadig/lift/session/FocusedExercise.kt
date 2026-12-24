@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +40,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -395,7 +398,10 @@ internal fun Tick(
     }
 }
 
-/** One set: its number, its value, and what it is now (a rating, Skipped, Now or a chip). A logged set of strength opens for a correction. */
+/**
+ * One set: its number, its value, and what it is now (a rating, Skipped, Now or a chip), beside the value or, where the text is large,
+ * under it. A logged set of strength opens for a correction.
+ */
 @Composable
 private fun SetRow(
     row: SetRowView,
@@ -432,52 +438,26 @@ private fun SetRow(
         } else {
             base.testTag("session.setRow")
         }
+    val current = row.state == RowState.Now || row.state == RowState.UpNext
+    val large = largeText()
     Column(
         modifier.padding(vertical = 8.dp).semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SetNumber(number, state)
-            when (row.state) {
-                RowState.Logged -> {
-                    Value(LiveText.setLineRuns(row.line, strings, locale), quiet = true, Modifier.weight(1f))
-                    row.ratingLabel?.let { RatingMark(row.rating, it) }
-                }
-
-                RowState.Skipped -> {
-                    BasicText(
-                        stringResource(SharedR.string.live_other_skipped),
-                        modifier = Modifier.weight(1f),
-                        style = TextStyle(fontSize = 15.sp, color = Ink.text3.resolve()),
-                    )
-                }
-
-                RowState.Now, RowState.UpNext, RowState.Open -> {
-                    val current = row.state != RowState.Open
-                    Value(LiveText.setLineRuns(row.line, strings, locale), quiet = !current, Modifier.weight(1f))
-                    when {
-                        current -> {
-                            Chip(
-                                stringResource(
-                                    if (row.state ==
-                                        RowState.UpNext
-                                    ) {
-                                        R.string.session_up_next
-                                    } else {
-                                        R.string.session_now
-                                    },
-                                ),
-                                accent = true,
-                            )
-                        }
-
-                        row.chip != null -> {
-                            Chip(LiveText.chip(row.chip!!, strings), accent = false)
-                        }
-                    }
-                }
+            if (row.state == RowState.Skipped) {
+                BasicText(
+                    stringResource(SharedR.string.live_other_skipped),
+                    modifier = Modifier.weight(1f),
+                    style = TextStyle(fontSize = 15.sp, color = Ink.text3.resolve()),
+                )
+            } else {
+                Value(LiveText.setLineRuns(row.line, strings, locale), quiet = !current, Modifier.weight(1f))
             }
+            if (!large) SetMark(row, Modifier)
         }
+        if (large) SetMark(row, Modifier.padding(start = 42.dp))
         // What the last rating changed: under the set it changed, during the rest as after it.
         row.note?.let {
             BasicText(
@@ -494,9 +474,26 @@ private fun SetRow(
     }
 }
 
+/** What a set is now: the rating it was given, that it's the one up, or what there is to know of one to come. Nothing for one skipped. */
+@Composable
+private fun SetMark(
+    row: SetRowView,
+    modifier: Modifier,
+) {
+    when (row.state) {
+        RowState.Logged -> row.ratingLabel?.let { RatingMark(row.rating, it, modifier) }
+        RowState.Skipped -> Unit
+        RowState.Now -> Chip(stringResource(R.string.session_now), accent = true, modifier)
+        RowState.UpNext -> Chip(stringResource(R.string.session_up_next), accent = true, modifier)
+        RowState.Open -> row.chip?.let { Chip(LiveText.chip(it, strings()), accent = false, modifier) }
+    }
+}
+
 /**
- * A set's value as iOS's `SetValue` sets it: the figures 20 sp bold, the unit and the parts 13 sp semibold in the grey, one line
- * that shrinks (to 0.7, as iOS's) rather than wrapping. The words and where they split are [LiveText.setLineRuns]'s.
+ * A set's value as iOS's `SetValue` sets it: the figures 20 sp bold, the unit and the parts 13 sp semibold in the grey, on one line
+ * that shrinks to 0.7, as iOS's. What still doesn't fit there, a drop set most of all, iOS cuts short; here it goes on to another line
+ * at the next burst or drop, and where the text is large it does so before it shrinks. The words and where they split are
+ * [LiveText.setLineRuns]'s.
  */
 @Composable
 internal fun Value(
@@ -506,43 +503,75 @@ internal fun Value(
 ) {
     val figure = (if (quiet) Ink.text2 else Ink.text).resolve()
     val small = Ink.text2.resolve()
+
     // The small words are in em of the figure's size, so shrinking the line shrinks both together.
-    val words =
+    fun words(text: (String) -> String) =
         buildAnnotatedString {
             for (run in runs) {
                 if (run.figure) {
-                    append(run.text)
+                    append(text(run.text))
                 } else {
                     withStyle(
                         SpanStyle(fontSize = SMALL_EM.em, fontWeight = FontWeight.SemiBold, color = small),
-                    ) { append(run.text) }
+                    ) { append(text(run.text)) }
                 }
             }
         }
-    BasicText(
-        words,
-        modifier = modifier,
-        maxLines = 1,
-        style =
-            TextStyle(
-                fontSize = FIGURE_SP.sp,
-                fontWeight = FontWeight.Bold,
-                fontFeatureSettings = "tnum",
-                color = figure,
-            ),
-        autoSize = TextAutoSize.StepBased(minFontSize = (FIGURE_SP * MIN_SCALE).sp, maxFontSize = FIGURE_SP.sp),
-    )
+    val style =
+        TextStyle(
+            fontSize = FIGURE_SP.sp,
+            fontWeight = FontWeight.Bold,
+            fontFeatureSettings = "tnum",
+            color = figure,
+        )
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val least = if (largeText()) 1f else MIN_SCALE
+    BoxWithConstraints(modifier) {
+        val room = constraints.maxWidth
+        val whole = words { it }
+        val fits =
+            remember(whole, style, density, least, room) {
+                val smallest = style.copy(fontSize = (FIGURE_SP * least).sp)
+                measurer.measure(whole, smallest, softWrap = false, maxLines = 1).size.width <= room
+            }
+        if (fits) {
+            BasicText(
+                whole,
+                maxLines = 1,
+                style = style,
+                autoSize = TextAutoSize.StepBased(minFontSize = (FIGURE_SP * MIN_SCALE).sp, maxFontSize = FIGURE_SP.sp),
+            )
+        } else {
+            val parts = words { it.replace(WITHIN_A_PART, "\u00A0") }
+            val sized =
+                remember(parts, style, density, room) {
+                    val widest = measurer.measure(parts, style).multiParagraph.minIntrinsicWidth
+                    // A pixel less, since a smaller size isn't smaller by exactly as much.
+                    val scale = ((room - 1) / widest).coerceIn(PART_MIN_SCALE, 1f)
+                    style.copy(fontSize = with(density) { (FIGURE_SP.sp.toPx() * scale).toSp() })
+                }
+            BasicText(parts, style = sized)
+        }
+    }
 }
+
+/** A space in a value that isn't the one before a burst ("+ 4") or a drop ("→ 40 × 7"), the only places where a line may end. */
+private val WITHIN_A_PART = Regex(" (?![+→])")
 
 private const val FIGURE_SP = 20f
 private const val SMALL_EM = 13f / FIGURE_SP
 private const val MIN_SCALE = 0.7f
+
+/** A rep-out beside "As many as you can" on a narrow phone gets less than 0.7, so that its "+" stays with it. */
+private const val PART_MIN_SCALE = 0.5f
 
 /** A rating's dot and its label, which says it in words too: the dot is never the only mark. */
 @Composable
 private fun RatingMark(
     rating: String?,
     label: String,
+    modifier: Modifier,
 ) {
     val dot =
         when (rating) {
@@ -551,7 +580,11 @@ private fun RatingMark(
             "red" -> Ink.bad
             else -> Ink.text3
         }.resolve()
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
         BasicText(label, style = TextStyle(fontSize = 12.sp, color = Ink.text2.resolve()))
     }
@@ -562,10 +595,11 @@ private fun RatingMark(
 private fun Chip(
     text: String,
     accent: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val fill = if (accent) LocalAccent.current.resolve().copy(alpha = 0.16f) else Ink.raised.resolve()
     Box(
-        Modifier
+        modifier
             .defaultMinSize(minHeight = 26.dp)
             .clip(CircleShape)
             .background(fill)

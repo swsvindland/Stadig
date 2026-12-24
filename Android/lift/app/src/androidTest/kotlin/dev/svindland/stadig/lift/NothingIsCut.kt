@@ -8,11 +8,16 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.toSize
+import dev.svindland.stadig.lift.shared.LineKind
+import dev.svindland.stadig.lift.shared.LoadKind
+import dev.svindland.stadig.lift.shared.LoadView
+import dev.svindland.stadig.lift.shared.PartView
+import dev.svindland.stadig.lift.shared.SetLineView
+import dev.svindland.stadig.lift.shared.WeightUnit
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 
@@ -107,14 +112,17 @@ internal fun assertInside(
  * [assertUncut] for something taller than the screen, as a card is at large text: each text in it is brought into view by itself, laid
  * out whole and shown whole.
  */
-internal fun ComposeTestRule.assertTextsUncut(tag: String) {
+internal fun ComposeTestRule.assertTextsUncut(
+    tag: String,
+    index: Int = 0,
+) {
     val texts = mutableListOf<Int>()
 
     fun walk(node: SemanticsNode) {
         if (node.config.contains(SemanticsActions.GetTextLayoutResult)) texts += node.id
         node.children.forEach(::walk)
     }
-    walk(onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode())
+    walk(onAllNodesWithTag(tag, useUnmergedTree = true)[index].fetchSemanticsNode())
     assertTrue("$tag holds text to check", texts.isNotEmpty())
     for (id in texts) {
         val text = onNode(SemanticsMatcher("is node $id") { it.id == id }, useUnmergedTree = true)
@@ -130,3 +138,22 @@ internal fun ComposeTestRule.assertTextsUncut(tag: String) {
         assertFalse("$tag: a text is clipped (${node.boundsInRoot} of ${unclipped(node)})", isClippedByAncestor(node))
     }
 }
+
+/** Two drop sets, about as wide as a set's line gets, for what has to show one whole: the sample lifter has none among the sets done. */
+internal val DROP_SETS =
+    listOf(
+        dropSet(82.5 to 8, 57.5 to 8, 40.0 to 7),
+        dropSet(102.5 to 12, 72.5 to 10, 50.0 to 8),
+    )
+
+private fun dropSet(
+    first: Pair<Double, Int>,
+    vararg drops: Pair<Double, Int>,
+) = SetLineView(
+    kind = LineKind.Load,
+    seconds = null,
+    reps = first.second,
+    load = LoadView(LoadKind.External, first.first, WeightUnit.Kg),
+    parts = drops.map { (amount, reps) -> PartView(reps = reps, amount = amount, load = null, guess = false) },
+    plus = false,
+)
