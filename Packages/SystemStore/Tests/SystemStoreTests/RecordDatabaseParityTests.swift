@@ -83,6 +83,70 @@ struct RecordDatabaseParityTests {
         }
     }
 
+    /// A backup of one lift with a stamp the app can't write, as text.
+    private func backup(_ name: String, _ id: UUID, stamp: String) -> Data {
+        Data(
+            (#"{"format":"system-backup","formatVersion":1,"app":"liftTrack","created":0,"records":[{"kind":"lift","uuid":"\#(id)","#
+                + #""updatedAt":\#(stamp),"schemaVersion":2,"deleted":false,"#
+                + #""payload":{"id":"\#(id)","name":"\#(name)","notes":"","reps":5,"updatedAt":\#(stamp)}}]}"#).utf8)
+    }
+
+    /// Both stores after the same backups, in turn: what's kept, as the next backup has it.
+    private func kept(_ backups: [Data], then change: (RecordStore, RecordDatabase) throws -> Void = { _, _ in }) throws -> [BackupRecord] {
+        let store = memoryStore()
+        let database = try RecordDatabase.inMemory()
+        for data in backups {
+            #expect(try store.importBackup(data, app: .liftTrack, shared: nil) == database.importBackup(data, app: .liftTrack))
+        }
+        try change(store, database)
+        #expect(try database.all(Lift.self) == store.all(Lift.self) && database.all(Lift.self) == store.uncachedAll(Lift.self))
+        let fromStore = try records(store.exportBackup(app: .liftTrack, shared: nil))
+        let fromDatabase = try records(database.exportBackup(app: .liftTrack, created: base))
+        #expect(fromStore.map { RecordVersion($0) } == fromDatabase.map { RecordVersion($0) })
+        return fromStore
+    }
+
+    /// A stamp that can't be written counts as the oldest there is, in both: it's restored, loses to any real copy, and never
+    /// holds up a save or a delete.
+    @Test(arguments: ["1e300", "-1e300"]) func damagedStampsSettleTheSame(stamp: String) throws {
+        let id = UUID()
+        let damaged = backup("Damaged", id, stamp: stamp)
+        let real = backup("Real", id, stamp: "1000")
+        func name(_ record: BackupRecord?) throws -> String { try SystemJSON.decoder().decode(Lift.self, from: #require(record).payload).name }
+
+        #expect(try name(kept([damaged]).first) == "Damaged")
+        #expect(try name(kept([damaged, real]).first) == "Real")
+        #expect(try name(kept([real, damaged]).first) == "Real")
+
+        let other = backup("Other", id, stamp: stamp == "1e300" ? "-1e300" : "1e300")
+        let either = try kept([damaged, other])
+        let turned = try kept([other, damaged])
+        #expect(either.map { RecordVersion($0) } == turned.map { RecordVersion($0) })
+        #expect(either.map(\.updatedAt) == [Date(timeIntervalSince1970: 0)])
+
+        var changed = Lift(id: id, name: "Changed", updatedAt: at(0))
+        let saved = try kept([damaged]) { store, database in
+            store.save([changed])
+            try database.save([changed], allOrNone: true)
+        }
+        #expect(try name(saved.first) == "Changed")
+        // Read, renamed and saved without a new stamp, as nothing should.
+        let again = try kept([damaged]) { store, database in
+            changed = try #require(store.get(Lift.self, id: id))
+            changed.name = "Kept"
+            store.save([changed])
+            try database.save([changed], allOrNone: true)
+        }
+        #expect(try name(again.first) == "Kept" && again.first?.updatedAt == Date(timeIntervalSince1970: 0))
+        let gone = try kept([damaged]) { store, database in
+            store.delete(Lift.self, ids: [id])
+            // `RecordStore` stamps it with the clock's time, which is given here, so both have the one.
+            let stamp = try #require(store.rows(kind: Lift.kind).first).updatedAt
+            try database.delete(Lift.self, ids: [id], now: stamp)
+        }
+        #expect(gone.map(\.deleted) == [true] && gone.map(\.updatedAt) != [Date(timeIntervalSince1970: 0)])
+    }
+
     @Test func insertsReadTheSame() throws {
         let store = memoryStore()
         let database = try RecordDatabase.inMemory()

@@ -46,7 +46,7 @@ public enum RecordRules {
     /// change made without having seen a newer copy isn't the later one.
     public static func changeStamp(now: Date, after read: Date?) -> Date {
         guard let read else { return now }
-        return Date(wholeMilliseconds: max(now.wholeMilliseconds, read.wholeMilliseconds + 1))
+        return Date(wholeMilliseconds: max(now.asStamp.wholeMilliseconds, read.asStamp.wholeMilliseconds + 1))
     }
 
     /// An imported version replaces the stored one only when the stored one precedes it.
