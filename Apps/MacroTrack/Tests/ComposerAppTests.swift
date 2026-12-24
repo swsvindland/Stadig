@@ -3,6 +3,7 @@ import FoodLogging
 import Foundation
 import NutritionEngine
 import SystemCore
+import SystemStore
 import Testing
 
 @testable import MacroTrack
@@ -187,7 +188,8 @@ struct ComposerAppTests {
         }
         let noon = model.today.adding(days: -1).at(hour: 12, minute: 0)
         model.log([entry("Chicken", kcal: 300, at: noon), entry("Rice", kcal: 200, at: noon), entry("Coffee", kcal: 5, at: noon)])
-        let now = Date()
+        // To the millisecond, as the store keeps it: read back, a food logged now is never after now.
+        let now = Date().roundedToMilliseconds
         model.log([entry("Chicken", kcal: 300, at: now), entry("Coffee", kcal: 5, at: now)])
 
         composer.refreshTiles(now: now)
