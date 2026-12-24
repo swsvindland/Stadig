@@ -241,9 +241,9 @@ public final class MacroApp {
     enum AnalysisDue {
         case no
         /// Only food, a saved meal or a day's mark has changed since, or food for later has come due. The records say what's eaten and
-        /// how a day is marked, so the screens are right about that already, and the rest can wait for `settle`. Or the week's check-in
-        /// waits for a start's first targets, which `settle` and the status try again; a page that did would find something new each
-        /// time it asked.
+        /// how a day is marked, so the screens are right about that already, and the rest can wait for `settle`. Or a start's first
+        /// targets failed again, which `settle` and the status try once more; a page that did would find something new each time it
+        /// asked.
         case settle
         /// There is none yet, or it's from before something it can't be shown without: a weigh-in or a check-in, which the targets
         /// hang on, the plan or the profile.
@@ -301,8 +301,9 @@ public final class MacroApp {
     /// more. However many records that saves, it's one step of `revision`, also when it fails after the first, and one of
     /// `analyses` when all of it is done. The last analysis stands until then.
     ///
-    /// A check-in that's due while a start has its first targets still to save waits for them (`saveFirstTargets`), and the managed
-    /// plan's change with it, which is worked out as if the check-in were made.
+    /// A start with its first targets still to save is tried again (`saveFirstTargets`) once the day of its tap is over, or a check-in is
+    /// due. Until they're in, the check-in waits for them, and the managed plan's change with it, which is worked out as if the check-in
+    /// were made.
     private func analyse(_ held: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> (records: MacroRecords, analysed: Analysed) {
         let before = revision
         defer { if revision > before { revision = before + 1 } }
@@ -320,8 +321,8 @@ public final class MacroApp {
 
         var analysis = analysis(of: state, moment)
         var waits = false
-        if let found = analysis, MacroUpkeep.dueCheckIn(found, plan: state.plan, onboarded: state.onboarded) != nil,
-            hasFirstTargetsToSave
+        if let found = analysis, let tapped = firstTargetsToSave,
+            tapped < moment.today || MacroUpkeep.dueCheckIn(found, plan: state.plan, onboarded: state.onboarded) != nil
         {
             waits = !saveFirstTargets(moment)
             // The plan in force is the started one, before and after.
@@ -430,20 +431,17 @@ public final class MacroApp {
         }
     }
 
-    /// Saves check-ins a day at a time, each day's own first and the ones it replaces (`CheckInSaves`) deleted after, once the
-    /// store says it wrote it. Stopped anywhere, no day is left without a check-in: a save that failed deletes nothing, and
-    /// neither does one the store passed over, being older than its copy or its deletion of that id. Between the two writes a
-    /// day has both, and the new one, stamped later than what it replaces, is in force. What the store did with each day's, by id.
+    /// Saves check-ins, all of them in one commit, so that no Monday has the targets of before the Sunday's. The ones they replace
+    /// (`CheckInSaves`) are deleted after, once the store says it wrote their day's. Stopped anywhere, no day is left without a
+    /// check-in: a save that failed deletes nothing, and neither does one the store passed over, being older than its copy or its
+    /// deletion of that id. Between the two writes a day has both, and the new one, stamped later than what it replaces, is in force.
+    /// What the store did with each day's, by id.
     func save(_ checkIns: CheckInSaves, _ moment: Moment) throws(MacroCoreError) -> [UUID: RecordOutcome] {
         let stored = try all(CheckIn.self)
-        var outcomes: [UUID: RecordOutcome] = [:]
-        for checkIn in checkIns.saves {
-            let outcome = try save([checkIn], moment)[checkIn.id]
-            outcomes[checkIn.id] = outcome
-            guard outcome == .written else { continue }
-            let replaced = stored.filter { $0.day == checkIn.day && checkIns.deletes.contains($0.id) }.map(\.id)
-            try delete(CheckIn.self, ids: replaced, moment)
-        }
+        let outcomes = try save(checkIns.saves, moment)
+        let written = Set(checkIns.saves.filter { outcomes[$0.id] == .written }.map(\.day))
+        let replaced = stored.filter { written.contains($0.day) && checkIns.deletes.contains($0.id) }.map(\.id)
+        try delete(CheckIn.self, ids: replaced, moment)
         return outcomes
     }
 

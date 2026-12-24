@@ -28,8 +28,9 @@ struct PlanSteps {
         case plan(PhasePlan)
         /// The plans it takes the place of. They go once it's in: until then one of them is the plan in force.
         case replaced([UUID])
-        /// Its first targets, in place of what was made on their day.
-        case firstTargets(CheckIn)
+        /// Its first targets, in place of what was made on their day, and next week's check-in made again for it when there was one
+        /// (`PlanStart.nextCheckIn`). In one commit: with the first alone in on the Monday, the old one would be the later of the two.
+        case firstTargets(CheckIn, next: CheckIn?)
         /// The week's check-in put away, and no phase of the person's own over the plan's (`PlanStart.settled`). What else the
         /// settings say may be changed before a second try, so they're read when they're saved.
         case settings
@@ -206,21 +207,22 @@ extension MacroApp {
         return true
     }
 
-    /// Tries again to save a start's first targets, since the week's check-in is due and has to wait for them. Made from the numbers
-    /// they're to take the place of, it would be the later of the two, and would bring those back for the week, a person's own among
-    /// them, with the start said to be finished. Whether they're in: another failure is logged, and no more is said of it than was.
+    /// Tries again to save a start's first targets, on a later day than its tap or when the week's check-in is due, which has to wait for
+    /// them. Made from the numbers they're to take the place of, it would be the later of the two, and would bring those back for the
+    /// week, a person's own among them, with the start said to be finished. Whether they're in: another failure is logged, and no more is
+    /// said of it than was.
     func saveFirstTargets(_ moment: Moment) -> Bool {
         do throws(MacroCoreError) {
             try finishStart(moment)
         } catch {
             Self.planLog.error("A start's first targets fail again, and the week's check-in waits: \(String(describing: error), privacy: .public)")
         }
-        return !hasFirstTargetsToSave
+        return firstTargetsToSave == nil
     }
 
-    /// Whether a start that's in force has its first targets still to save.
-    var hasFirstTargetsToSave: Bool {
-        unfinished.values.contains { $0.steps.isTheRestOfAStart && $0.steps.left.contains(where: \.isTheFirstTargets) }
+    /// The day of the tap on a start that's in force with its first targets still to save. Nil when there's none.
+    var firstTargetsToSave: Day? {
+        unfinished.values.first { $0.steps.isTheRestOfAStart && $0.steps.left.contains(where: \.isTheFirstTargets) }?.steps.day
     }
 
     /// Saves the rest of a start, unless it's the one with the action `id`, which is being tried again itself. There's one at the
@@ -311,10 +313,12 @@ extension MacroApp {
         case .replaced(let ids):
             try delete(PhasePlan.self, ids: ids, moment)
             return true
-        case .firstTargets(var first):
+        case .firstTargets(var first, let next):
             first.updatedAt = try later(than: CheckIn.self, id: first.id, first.updatedAt)
             // Beside what the store has now, which can be more than when the change was worked out.
-            return try save(CheckInSaves.forItsDay(first, stored: try all(CheckIn.self)), moment)[first.id] == .written
+            var saves = CheckInSaves.forItsDay(first, stored: try all(CheckIn.self))
+            if let next { saves.saves.append(next) }
+            return try save(saves, moment)[first.id] == .written
         case .settings:
             let stored = MacroReading.settings(try all(MacroSettings.self))
             var settings = PlanStart.settled(stored, checkIns: try all(CheckIn.self), today: steps.day, now: moment.now)
@@ -369,7 +373,7 @@ extension MacroApp {
         _ moment: Moment
     ) throws(MacroCoreError) -> PlanSteps {
         let stored = try all(PhasePlan.self)
-        let start = PlanStart.make(
+        var start = PlanStart.make(
             plan, fromPlanCheck: fromPlanCheck, analysis: analysis, latestWeighIn: records.weighIns.last { !$0.excluded }, storedPlans: stored,
             current: records.plan, checkIns: records.checkIns, settings: records.settings, today: moment.today, now: moment.now)
         var started = start.plan
@@ -378,8 +382,10 @@ extension MacroApp {
         for other in stored.map(\.updatedAt) { started.updatedAt = PlanEdits.stamp(started.updatedAt, after: other) }
 
         var steps: [PlanSteps.Step] = fromPlanCheck ? [.planCheckUsed] : []
+        start.plan = started
         steps += [.plan(started), .replaced(start.replacedPlans)]
-        steps += start.checkIns.saves.map(PlanSteps.Step.firstTargets)
+        let next = records.macroState(moment).flatMap { start.nextCheckIn(in: $0, calendar: moment.calendar) }
+        steps += start.checkIns.saves.map { .firstTargets($0, next: next) }
         return PlanSteps(steps + [.settings], by: tap, on: moment.today)
     }
 }

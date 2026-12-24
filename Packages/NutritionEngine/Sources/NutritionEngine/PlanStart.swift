@@ -49,6 +49,24 @@ public struct PlanStart: Sendable {
             settings: withoutOverride(settings, now: now))
     }
 
+    /// Next week's check-in made again for this plan, to save with the first targets, for whoever may finish saving on a later day.
+    /// `state` is what the start was made over.
+    ///
+    /// On a Sunday the check-in for Monday is made already, for the phase Monday had, with the person's own numbers on it if those were
+    /// on. The analysis after a start makes it again (`MacroAnalysis.dueCheckIn`), but only until that Sunday is over: on the Monday it's
+    /// the one in force, which would leave the plan's first targets under it and carry the person's numbers on from week to week. This is
+    /// the one that analysis makes. It's stamped from the copy it replaces, so a later change to that one stands.
+    ///
+    /// Nil where the analysis would make none: before the Sunday, or with the phase Monday had.
+    public func nextCheckIn(in state: MacroState, calendar: Calendar = .current) -> CheckIn? {
+        guard !checkIns.saves.isEmpty, state.checkIns.contains(where: { $0.day > state.today }) else { return nil }
+        let replaced = Set(checkIns.deletes + checkIns.saves.map(\.id))
+        var started = state
+        started.plan = plan
+        started.checkIns = MacroReading.checkIns(state.checkIns.filter { !replaced.contains($0.id) } + checkIns.saves)
+        return MacroAnalyst.analyse(started, calendar: calendar).dueCheckIn
+    }
+
     /// The settings to save last, with the week's check-in put away: from the settings and the check-ins the
     /// store has once everything else is in, for whoever saves a step at a time and may finish later. `today`
     /// is the day the plan was started, so a check-in made since is still to be seen.

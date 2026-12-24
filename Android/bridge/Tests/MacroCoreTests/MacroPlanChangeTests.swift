@@ -578,7 +578,7 @@ extension MacroCoreSuites {
                 return (app, id.uuidString.lowercased(), tap)
             }
             var steps = PlanSteps(
-                [.plan(plan)] + (targets ? [.firstTargets(first)] : []) + [.settings],
+                [.plan(plan)] + (targets ? [.firstTargets(first, next: nil)] : []) + [.settings],
                 by: PlansOnOffer.Tap(offer: "its offer", choice: nil), on: HandPlan.day(-7))
             steps.done()
             app.unfinished[id] = UnfinishedChange(action: id.uuidString.lowercased(), asked: "its request", steps: steps)
@@ -691,7 +691,7 @@ extension MacroCoreSuites {
                 for _ in 0..<done { made.done() }
                 return made
             }
-            let started = steps([.plan(plan), .replaced([other.id]), .firstTargets(first), .settings], done: 1)
+            let started = steps([.plan(plan), .replaced([other.id]), .firstTargets(first, next: nil), .settings], done: 1)
             let check = steps([.planCheckUsed, .plan(plan), .settings], done: 1)
             let kept = steps([.planKept, .putAway(HandPlan.day(0))], done: 1)
             let edited = steps([.plan(plan)])

@@ -158,6 +158,71 @@ struct PlanStartTests {
         #expect(kcal(nil) == expected(80))
     }
 
+    // MARK: On a Sunday, with next week's check-in made
+
+    /// The Sunday of the person's second week, and what it has: the week's check-in, and Monday's, made that morning on their own
+    /// numbers and answered.
+    var sunday: Day { person.cutStart.adding(days: 13) }
+
+    private func sundays(madeFor phase: PlannedPhase?) -> MacroState {
+        let week = person.checkIn(on: person.cutStart.adding(days: 7))
+        let numbers = MacroTargets(kcal: 2_000, protein: 180, carbs: 200, fat: 53)
+        var made = OwnTargets.record(numbers, on: sunday.adding(days: 1), expenditure: 2_600, plan: week.own)
+        made.madeFor = phase.map(PhaseStamp.init)
+        made.answers = WeekAnswers(hunger: .some, tiredness: .fine, keepGoing: .yes)
+        made.updatedAt = sunday.date().addingTimeInterval(8 * 3600)
+        var state = person.state(today: sunday, strength: .onPace, checkIns: [week, made], plan: person.cut)
+        state.settings.phaseOverride = .cut
+        return state
+    }
+
+    private func start(_ plan: PhasePlan, over state: MacroState) -> PlanStart {
+        PlanStart.make(
+            plan, fromPlanCheck: false, analysis: MacroAnalyst.analyse(state), latestWeighIn: nil, storedPlans: [person.cut],
+            current: state.plan, checkIns: state.checkIns, settings: state.settings, today: state.today,
+            now: state.today.date().addingTimeInterval(20 * 3600))
+    }
+
+    /// Saved with the first targets, it's what an analysis on the Sunday makes of the store they leave, so it's the same whenever they
+    /// go in. Left to an analysis on the Monday, the old one would stay, with the person's own numbers on it.
+    @Test func nextWeeksCheckInIsMadeAgainForTheStartedPlan() throws {
+        let state = sundays(madeFor: person.cut.phases[0])
+        let made = try #require(state.checkIns.last)
+        let maintenance = plan(.maintenance, from: sunday)
+        let start = start(maintenance, over: state)
+        let next = try #require(start.nextCheckIn(in: state))
+        #expect(next.day == made.day && next.id == made.id && next.madeFor == PhaseStamp(maintenance.phases[0]))
+        #expect(!next.isOwn && next.answers == made.answers && next.updatedAt == made.updatedAt.addingTimeInterval(0.001))
+
+        var after = state
+        after.plan = start.plan
+        after.checkIns = [state.checkIns[0]] + start.checkIns.saves + [made]
+        after.settings = start.settings
+        #expect(next == MacroAnalyst.analyse(after).dueCheckIn)
+        after.checkIns[2] = next
+        #expect(MacroAnalyst.analyse(after).dueCheckIn == nil, "there's nothing left to make again")
+        // The day after: with the old one an analysis has nothing to make, and the person's own numbers stay.
+        after.checkIns[2] = made
+        after.today = made.day
+        let late = MacroAnalyst.analyse(after)
+        #expect(late.dueCheckIn == nil && late.own != nil)
+    }
+
+    @Test func nextWeeksCheckInStaysWhereNoneIsMadeAgain() {
+        let maintenance = plan(.maintenance, from: sunday)
+        // From before check-ins said which phase they were for: an analysis leaves it alone too.
+        let older = sundays(madeFor: nil)
+        #expect(start(maintenance, over: older).nextCheckIn(in: older) == nil)
+        // Made for the phase the started plan has that Monday.
+        let same = sundays(madeFor: maintenance.phases[0])
+        #expect(start(maintenance, over: same).nextCheckIn(in: same) == nil)
+        // Before the Sunday there's none, and it's made when it's due.
+        var saturday = sundays(madeFor: person.cut.phases[0])
+        saturday.checkIns.removeLast()
+        saturday.today = sunday.adding(days: -1)
+        #expect(start(plan(.maintenance, from: saturday.today), over: saturday).nextCheckIn(in: saturday) == nil)
+    }
+
     // MARK: The recommendation
 
     @Test func leanerIsAPlanMacroRuns() throws {
