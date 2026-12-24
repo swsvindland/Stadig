@@ -53,6 +53,7 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.Ruler
+import dev.svindland.stadig.design.dayNumber
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
@@ -273,7 +274,7 @@ private fun DayCell(
                 ),
         )
         BasicText(
-            date.dayOfMonth.toString(),
+            dayNumber(date, locale),
             style =
                 TextStyle(
                     fontSize = 15.sp,

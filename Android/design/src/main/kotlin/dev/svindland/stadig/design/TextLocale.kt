@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
+import java.time.LocalDate
 import java.util.Locale
 
 /**
@@ -25,6 +26,15 @@ fun textLocale(
         .setLanguage(language)
         .setRegion(device.country)
         .build()
+
+/**
+ * A day's number alone, "19", in the digits of [locale]: that's [textLocale], as for the day's name beside it, so the two are of
+ * one language whatever the phone's own digits are.
+ */
+fun dayNumber(
+    day: LocalDate,
+    locale: Locale,
+): String = String.format(locale, "%d", day.dayOfMonth)
 
 @Composable
 fun textLocale(): Locale {
