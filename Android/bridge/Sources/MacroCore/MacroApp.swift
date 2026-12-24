@@ -133,18 +133,18 @@ public final class MacroApp {
             //
             // Half done here, the store has a profile, and it's this setup's own: the person may have changed their answers since.
             if var profile = setup.profile ?? (savedSettings ? answered : nil) {
-                profile.updatedAt = PlanEdits.stamp(moment.now, after: try stamp(of: ProfileRecord.self, id: ProfileRecord.singletonID))
+                profile.updatedAt = try later(than: ProfileRecord.self, id: ProfileRecord.singletonID, moment.now)
                 _ = try save([ProfileRecord(profile)], moment)
             }
             if var settings = setup.settings {
-                settings.updatedAt = PlanEdits.stamp(moment.now, after: try stamp(of: MacroSettings.self, id: settings.id))
+                settings.updatedAt = try later(than: MacroSettings.self, id: settings.id, moment.now)
                 // Without these the person hasn't set up, and has to be told so.
                 guard try save([settings], moment)[settings.id] == .written else { throw .storage("Setup's settings weren't saved") }
                 savedSettings = true
             }
             if var weighIn = setup.weighIn {
                 weighIn.id = setupsWeighIn ?? weighIn.id
-                weighIn.updatedAt = PlanEdits.stamp(moment.now, after: try stamp(of: WeighIn.self, id: weighIn.id))
+                weighIn.updatedAt = try later(than: WeighIn.self, id: weighIn.id, moment.now)
                 if try save([weighIn], moment)[weighIn.id] == .written { setupsWeighIn = weighIn.id }
             }
         }
