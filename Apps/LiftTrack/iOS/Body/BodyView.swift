@@ -178,16 +178,20 @@ struct BodyView: View {
     }
 
     private var header: some View {
-        PageHeader(eyebrow: model.measurements.map(\.day).max().map { "Last check-in \(Self.when($0, today: model.today))" }, title: "Body") {
+        PageHeader(
+            eyebrow: BodyFacts.lastCheckIn(model.measurements, today: model.today).map { "Last check-in \(Self.when($0))" }, title: "Body"
+        ) {
             CircleIconButton(symbol: "camera", label: "Progress photos", identifier: "body.openPhotos") { showPhotos = true }
         }
     }
 
     /// "Saturday" within the week, "10 Nov" before it.
-    private static func when(_ day: Day, today: Day) -> String {
-        let days = day.days(until: today)
-        if days == 0 { return "today" }
-        return days < 7 ? Format.day(day, style: .dateTime.weekday(.wide)) : Format.day(day, style: .dateTime.day().month(.abbreviated))
+    private static func when(_ checkIn: BodyFacts.LastCheckIn) -> String {
+        switch checkIn {
+        case .today: "today"
+        case .thisWeek(let day): Format.day(day, style: .dateTime.weekday(.wide))
+        case .earlier(let day): Format.day(day, style: .dateTime.day().month(.abbreviated))
+        }
     }
 
     /// The one action, over the tab bar: a check-in with the tape.
@@ -210,15 +214,8 @@ struct BodyView: View {
     /// The latest tape, five numbers in a row, each with its change since the first check-in.
     @ViewBuilder
     private var latestTape: some View {
-        let fields: [(String, (BodyMeasurements) -> Double?)] = [
-            ("Chest", { $0.chestCm }), ("Waist", { $0.waistCm }), ("Hips", { $0.hipsCm }), ("Arm", { $0.size(.arm) }), ("Thigh", { $0.size(.thigh) }),
-        ]
         let length = model.units.length
-        let readings = fields.compactMap { name, read -> (name: String, value: Double, change: Double?)? in
-            let values = model.measurements.sorted { $0.day < $1.day }.compactMap(read)
-            guard let last = values.last else { return nil }
-            return (name, last, values.count > 1 ? last - values[0] : nil)
-        }
+        let readings = BodyFacts.latestTape(model.measurements)
         if !readings.isEmpty {
             // Five across, or at the accessibility sizes, where five columns break every word, a line each.
             let layout =
@@ -227,21 +224,21 @@ struct BodyView: View {
                 ForEach(Array(readings.enumerated()), id: \.offset) { index, reading in
                     if index > 0, !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(reading.name).font(.caption).foregroundStyle(Ink.text3)
-                        let change = reading.change.map { change in
+                        Text(reading.field.label).font(.caption).foregroundStyle(Ink.text3)
+                        let change = reading.changeCm.map { change in
                             let shown = length.fromCentimetres(change)
                             return Text(shown == 0 ? "0" : "\(shown > 0 ? "+" : "−")\(Format.number(abs(shown)))")
                                 .font(.caption.monospacedDigit())
                                 // A smaller waist is the change that's good news; the rest just are.
-                                .foregroundStyle(reading.name == "Waist" && change < 0 ? Ink.good : Ink.text3)
+                                .foregroundStyle(reading.field == .waist && change < 0 ? Ink.good : Ink.text3)
                         }
                         if typeSize.isAccessibilitySize {
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                Text(Format.number(length.fromCentimetres(reading.value))).numeral(18).foregroundStyle(Ink.text)
+                                Text(Format.number(length.fromCentimetres(reading.cm))).numeral(18).foregroundStyle(Ink.text)
                                 change
                             }
                         } else {
-                            Text(Format.number(length.fromCentimetres(reading.value))).numeral(18).foregroundStyle(Ink.text)
+                            Text(Format.number(length.fromCentimetres(reading.cm))).numeral(18).foregroundStyle(Ink.text)
                             change
                         }
                     }
@@ -349,8 +346,7 @@ struct BodyView: View {
                 "Physique \(Int(score.rounded())) of 100\(model.physiqueChange.map { ", \($0.spoken(calendar: .current))" } ?? "")")
             if p.waistToHeight != nil { Rectangle().fill(Ink.hairline).frame(height: 1) }
         }
-        if let wth = p.waistToHeight {
-            let healthy = wth < 0.5
+        if let wth = BodyFacts.waistToHeight(p) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -358,9 +354,9 @@ struct BodyView: View {
                         Text("0.40 to 0.49 is the healthy range").font(.caption).foregroundStyle(Ink.text2)
                     }
                     Spacer()
-                    Text(Format.number(wth, digits: 2)).numeral(30).foregroundStyle(healthy ? Ink.good : Ink.ok)
+                    Text(Format.number(wth.ratio, digits: 2)).numeral(30).foregroundStyle(wth.healthy ? Ink.good : Ink.ok)
                 }
-                Ruler(value: (wth - 0.4) / 0.2, color: healthy ? Ink.good : Ink.ok, marker: 0.5)
+                Ruler(value: wth.fraction, color: wth.healthy ? Ink.good : Ink.ok, marker: 0.5)
                 HStack {
                     Text("0.40")
                     Spacer()
@@ -373,7 +369,7 @@ struct BodyView: View {
             }
             .padding(.top, 6)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Waist to height \(Format.number(wth, digits: 2)). 0.40 to 0.49 is the healthy range.")
+            .accessibilityLabel("Waist to height \(Format.number(wth.ratio, digits: 2)). 0.40 to 0.49 is the healthy range.")
             SourcesLink(.body)
         }
     }
@@ -439,7 +435,7 @@ struct BodyView: View {
     /// Left against right for each limb measured on both sides, and any side that's lagging.
     @ViewBuilder
     private func sides(_ p: PhysiqueAnalysis) -> some View {
-        let limbs = Limb.allCases.compactMap { limb in p.latest?.sides(limb).map { (limb, $0) } }
+        let limbs = BodyFacts.sides(p)
         if !limbs.isEmpty {
             let length = model.units.length
             VStack(alignment: .leading, spacing: 10) {
@@ -450,12 +446,11 @@ struct BodyView: View {
                         Text("Left").font(.caption).foregroundStyle(.secondary)
                         Text("Right").font(.caption).foregroundStyle(.secondary)
                     }
-                    ForEach(limbs, id: \.0) { item in
-                        let lagging = p.asymmetries.first { $0.limb == item.0 }?.smaller
+                    ForEach(limbs, id: \.limb) { item in
                         GridRow {
-                            Text(item.0.label).foregroundStyle(.secondary)
-                            Text(Format.length(item.1.left, unit: length)).monospacedDigit().fontWeight(lagging == .left ? .semibold : nil)
-                            Text(Format.length(item.1.right, unit: length)).monospacedDigit().fontWeight(lagging == .right ? .semibold : nil)
+                            Text(item.limb.label).foregroundStyle(.secondary)
+                            Text(Format.length(item.leftCm, unit: length)).monospacedDigit().fontWeight(item.laggingLeft ? .semibold : nil)
+                            Text(Format.length(item.rightCm, unit: length)).monospacedDigit().fontWeight(item.laggingRight ? .semibold : nil)
                         }
                     }
                 }
@@ -476,10 +471,10 @@ struct BodyView: View {
     }
 
     private func caption(_ reading: ProportionReading, sex: BiologicalSex) -> String {
-        switch reading.cause {
-        case .fat: "fat loss closes it"
-        case .build: "target \(reading.rule.targetText(sex: sex))"
-        case nil: reading.magnitude == 0 ? "on target" : "target \(reading.rule.targetText(sex: sex))"
+        switch BodyFacts.caption(reading, sex: sex) {
+        case .fatLoss: "fat loss closes it"
+        case .target(let target): "target \(target)"
+        case .onTarget: "on target"
         }
     }
 
@@ -514,10 +509,8 @@ struct BodyView: View {
     @ViewBuilder
     private var waistTrend: some View {
         let length = model.units.length
-        let points = model.measurements.sorted { $0.day < $1.day }.compactMap { m in m.waistCm.map { (day: m.day, value: length.fromCentimetres($0)) }
-        }
-        if points.count >= 2, let first = points.first, let last = points.last {
-            let weeks = max(1, Int((Double(first.day.days(until: last.day)) / 7).rounded()))
+        if let trend = BodyFacts.waistTrend(model.measurements, unit: length), let first = trend.points.first, let last = trend.points.last {
+            let weeks = trend.weeks
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -528,7 +521,7 @@ struct BodyView: View {
                     Measure(value: Format.number(last.value), unit: length.symbol, size: 30)
                 }
                 Chart {
-                    ForEach(points, id: \.day) { point in
+                    ForEach(trend.points, id: \.day) { point in
                         LineMark(x: .value("Day", point.day.date()), y: .value("Waist", point.value))
                             .foregroundStyle(Color.accentColor)
                             .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
@@ -559,7 +552,7 @@ struct BodyView: View {
                 .font(.system(size: min(scaleSize, 16), weight: .semibold)).textCase(.uppercase).tracking(0.6).foregroundStyle(Ink.text3)
                 .padding(.trailing, 28)
                 .accessibilityHidden(true)
-                waistSentence(change: last.value - first.value, weeks: weeks, unit: length.symbol)
+                waistSentence(trend, unit: length.symbol)
                     .padding(.top, 2)
             }
             .card(padding: 16)
@@ -567,13 +560,14 @@ struct BodyView: View {
     }
 
     /// "Down 3.5 cm in 12 weeks, about 0.3 a week."
-    private func waistSentence(change: Double, weeks: Int, unit: String) -> some View {
+    private func waistSentence(_ trend: BodyFacts.WaistTrend, unit: String) -> some View {
+        let (change, weeks) = (trend.change, trend.weeks)
         let size = Format.number(abs(change))
         let lead =
             change == 0
             ? "Level over \(weeks) \(weeks == 1 ? "week" : "weeks")."
             : "\(change < 0 ? "Down" : "Up") \(size) \(unit) in \(weeks) \(weeks == 1 ? "week" : "weeks"),"
-        let rate = change == 0 ? "" : " about \(Format.number(abs(change) / Double(weeks))) a week."
+        let rate = change == 0 ? "" : " about \(Format.number(trend.perWeek)) a week."
         let first = Text(lead).foregroundStyle(Ink.text).fontWeight(.semibold)
         let second = Text(rate).foregroundStyle(Ink.text2)
         return Text("\(first)\(second)")
@@ -694,6 +688,18 @@ struct BodyView: View {
     }
 }
 
+extension BodyFacts.TapeField {
+    fileprivate var label: String {
+        switch self {
+        case .chest: "Chest"
+        case .waist: "Waist"
+        case .hips: "Hips"
+        case .arm: "Arm"
+        case .thigh: "Thigh"
+        }
+    }
+}
+
 /// An image dropped from Finder, Photos or another app.
 struct DroppedImage: Transferable {
     let data: Data
@@ -793,9 +799,9 @@ private struct PhotoComparison: View {
 /// Progress photo pixels, off the main actor. ImageIO decodes straight to the size asked for, so
 /// a 24 MP original is never held in full; the same on every platform (`ImageData`).
 enum ProgressPhotos {
-    /// What's stored: at most 1400 pixels on the long side, enough to compare and light to sync.
+    /// What's stored (`PhotoRule`): at most 1400 pixels on the long side, enough to compare and light to sync.
     @concurrent nonisolated static func jpeg(from data: Data) async -> Data? {
-        ImageData.resizedJPEG(data, maxPixels: 1400, quality: 0.7)
+        ImageData.resizedJPEG(data, maxPixels: PhotoRule.longestSide, quality: PhotoRule.quality)
     }
 
     /// For the screen, at about the pixels it's shown at.

@@ -400,7 +400,7 @@ struct PlanningTests {
     private func workout(id: UUID = UUID(), hoursAgo: Double) -> ActivityLog {
         ActivityLog(
             id: id, type: .running, start: Date().addingTimeInterval(-hoursAgo * 3600), minutes: 40,
-            source: .health(id, sourceName: "Strava"))
+            source: .health(id, sourceName: "Trail Log"))
     }
 
     @Test("Workouts from Health are imported once")

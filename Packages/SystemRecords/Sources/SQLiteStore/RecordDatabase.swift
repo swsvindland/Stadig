@@ -123,11 +123,15 @@ public final class RecordDatabase {
     }
 
     /// The ids of the records that aren't deleted, without reading their payloads: for records too big to
-    /// read all at once. In the same order every time (the ids' own). One this app version can't read is
-    /// among them, and `get` gives nil for it.
+    /// read all at once. In the same order every time (the ids' own). One written by a newer app version
+    /// is left out, as `all` leaves it out; one whose payload won't decode is among them, and `get` gives
+    /// nil for it.
     public func ids<T: StoredRecord>(_ type: T.Type) throws(SystemStoreError) -> [UUID] {
         var found: [UUID] = []
-        try connection.query("SELECT uuid FROM record WHERE kind = ?1 AND tombstone = 0 ORDER BY uuid", [.text(T.kind)]) { row in
+        try connection.query(
+            "SELECT uuid FROM record WHERE kind = ?1 AND tombstone = 0 AND schemaVersion <= ?2 ORDER BY uuid",
+            [.text(T.kind), .integer(Int64(T.schemaVersion))]
+        ) { row in
             if let id = UUID(uuidString: row.text(0)) {
                 found.append(id)
             } else {

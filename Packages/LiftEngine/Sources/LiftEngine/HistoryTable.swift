@@ -26,7 +26,7 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
     public var workSets: Int
     public var topSet: TopSet?
     /// Where it was recorded: the device a session ran on, or where an activity came from ("Health ·
-    /// Strava", "Logged by hand", "Declared").
+    /// Trail Log", "Logged by hand", "Declared").
     public var source: String
     /// An outside activity's effort, 1–10.
     public var effort: Int?
