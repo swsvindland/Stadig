@@ -72,6 +72,9 @@ class TodayAnswersDeviceTest {
         model.debugSession(checkNotNull(arguments.debugSession))
     }
 
+    /** Today with its page showing: hidden, it asks Swift for nothing. */
+    private fun today() = TodayViewModel(model, SavedStateHandle()).also { scope.launch { it.state.collect {} } }
+
     private suspend fun <T : Any> Flow<T?>.until(
         what: String,
         met: (T) -> Boolean,
@@ -98,7 +101,7 @@ class TodayAnswersDeviceTest {
     fun whatIsTappedOnTodayIsAnswered() =
         runBlocking(Dispatchers.Main) {
             seed()
-            val today = TodayViewModel(model, SavedStateHandle())
+            val today = today()
             val asked = today.page("The questions") { it.weekQuestions != null && it.recovery != null }
             val week = checkNotNull(asked.weekQuestions)
             val session = week.sessions.first()
@@ -146,7 +149,7 @@ class TodayAnswersDeviceTest {
         last: TodayViewModel.(WeekQuestionsView) -> Unit,
     ) {
         seed()
-        val today = TodayViewModel(model, SavedStateHandle())
+        val today = today()
         val asked = today.page("The questions") { it.weekQuestions != null && it.recovery != null }
         val week = checkNotNull(asked.weekQuestions)
         week.classes.forEach { today.answerClass(week.week, it.recurringID, it.day, went = false) }
@@ -182,7 +185,7 @@ class TodayAnswersDeviceTest {
     fun aVacationFromItsSheetToItsBanner() =
         runBlocking(Dispatchers.Main) {
             seed()
-            val today = TodayViewModel(model, SavedStateHandle())
+            val today = today()
             val sheets = TodaySheetsViewModel(model, SavedStateHandle())
             sheets.open(TodaySheet.LifeMode(periodID = null, choice = "vacation"))
             sheets.lifeMode.until("The sheet") { it.screen != null }

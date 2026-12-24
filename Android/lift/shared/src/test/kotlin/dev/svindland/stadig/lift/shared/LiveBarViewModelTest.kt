@@ -70,6 +70,21 @@ class LiveBarViewModelTest {
             assertEquals(PageState(LiveBarScreen(null), null), bar.state.value)
         }
 
+    /** Finished on its page: the bar comes back empty, and not with what it said before for as long as Swift takes to answer. */
+    @Test
+    fun aSessionThatEndedLeavesNothingToShow() =
+        runTest {
+            val bar = viewModel()
+            val shown = world.show(this, bar.state)
+            shown.cancel()
+            bar.sessionEnded()
+            assertEquals(PageState(null, null), bar.state.value)
+            live = null
+            world.show(this, bar.state)
+            assertEquals(2, asked)
+            assertEquals(PageState(LiveBarScreen(null), null), bar.state.value)
+        }
+
     /** A rest that runs out moves nothing in the store. Its alarm still has to ring. */
     @Test
     fun aRestThatRunsOutIsAskedAboutAndKeepsItsAlarm() =

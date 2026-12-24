@@ -21,6 +21,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.InkSmallButton
@@ -72,6 +73,7 @@ internal fun RecoveryPrompt(
     onPutAway: () -> Unit,
 ) {
     val closing = rememberSheetClosing()
+    CoversThePage()
 
     fun answer(rooms: List<String>) = closing.close { onAnswer(rooms) }
     ModalBottomSheet(

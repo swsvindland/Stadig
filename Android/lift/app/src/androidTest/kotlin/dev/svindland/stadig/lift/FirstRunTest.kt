@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -111,16 +112,19 @@ class FirstRunTest {
     /**
      * A double tap on the way on: the second tap is on what stands in its place, in the first frame that shows [step]. The clock
      * goes a frame at a time meanwhile. Waiting for the page to be still, as a test does by itself, would run the bar's
-     * animation to its end first, which takes longer than a double tap.
+     * animation to its end first, which takes longer than a double tap. [second] is what stands there by then.
      */
-    private fun doubleTapNext(step: String) {
+    private fun doubleTapNext(
+        step: String,
+        second: String = "onboarding.next",
+    ) {
         rule.mainClock.autoAdvance = false
         rule.onNodeWithTag("onboarding.next").performClick()
         rule.waitUntil(timeoutMillis = 30_000) {
             rule.mainClock.advanceTimeByFrame()
             exists(step)
         }
-        rule.onNodeWithTag("onboarding.next").performClick()
+        rule.onNodeWithTag(second).performClick()
         rule.mainClock.autoAdvance = true
     }
 
@@ -156,6 +160,37 @@ class FirstRunTest {
         doubleTapNext(step = "onboarding.stage1")
         rule.waitForIdle()
         assertBackShows("onboarding.phaseCutting")
+    }
+
+    /** The tabs' bar comes up where the last step's button was, with Plan under the right half of it. */
+    @Test
+    fun aDoubleTapOnTheLastStepStaysOnToday() {
+        launchGoalsWithOnePicked()
+        for (step in AFTER_THE_GOALS) pressNext(upTo = step)
+        pressNext(upTo = "onboarding.stage1")
+        waitUntilNextIsEnabled()
+        rule.letADoubleTapPass()
+        val button = rule.onNodeWithTag("onboarding.next").fetchSemanticsNode().boundsInWindow
+        doubleTapNext(step = "tab.plan", second = "tab.plan")
+        rule.waitForIdle()
+        val plan = rule.onNodeWithTag("tab.plan").fetchSemanticsNode().boundsInWindow
+        assertTrue("Plan's tab is where the button was: $plan, $button", plan.overlaps(button))
+        rule.onNodeWithTag("tab.today").assertIsSelected()
+        waitFor("today.screen")
+    }
+
+    /** Nothing was in the tabs' place before a launch or a recreate, so there's no second tap to hold back. */
+    @Test
+    fun theFirstTapOnATabIsTaken() {
+        launch("-inMemoryStore", "-skipOnboarding")
+        waitFor("tab.plan")
+        rule.onNodeWithTag("tab.plan").performClick()
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
+        scenario!!.recreate()
+        waitFor("tab.today")
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
+        rule.onNodeWithTag("tab.today").performClick()
+        rule.onNodeWithTag("tab.today").assertIsSelected()
     }
 
     /** Down before the next step was up and let go of long after: it was meant for the button that was there. */

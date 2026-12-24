@@ -61,6 +61,14 @@ internal class PageReader<Screen>(
         if (askedAt == null) pull()
     }
 
+    /** Lets go of what was read, for something that's over: until there's a new answer there's nothing, and not what was there before. */
+    fun forget() {
+        newest += 1
+        askedAt = null
+        mutableState.value = PageState(screen = null, problem = null)
+        mutableLatest.value = mutableState.value
+    }
+
     /** Asks now, whatever has or hasn't moved. The job ends once it's answered. */
     fun pull(): Job {
         val mine = ++newest

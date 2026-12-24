@@ -33,6 +33,12 @@ class LiveBarViewModel(
     /** Asks again after a failed read. */
     fun refresh() = page.retry()
 
+    /**
+     * Its page says the session is over. The bar comes back without what it said of it, which would otherwise show for as long as
+     * Swift takes to say there's none.
+     */
+    fun sessionEnded() = page.forget()
+
     /** Until another answer takes the place of [shown]: one that still has the same rest is no change, and is asked about again. */
     private suspend fun askAtTheRestsEnd(shown: LiveBarState) {
         val end = shown.screen?.live?.restEndsAtMillis

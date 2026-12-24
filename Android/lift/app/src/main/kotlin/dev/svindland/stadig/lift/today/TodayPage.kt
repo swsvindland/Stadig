@@ -121,7 +121,7 @@ fun TodayPage(
     val askForNotifications = rememberNotificationAsk(arguments)
     val state by model.state.collectAsStateWithLifecycle()
     val sheet by sheets.sheet.collectAsStateWithLifecycle()
-    // Each event is delivered once, to whoever is collecting: a Start made while the page was away waits for it.
+    // Each event is delivered once, to whoever is collecting: a Start answered as a rotation has the page away waits for it.
     LaunchedEffect(model) {
         model.events.collect {
             when (it) {

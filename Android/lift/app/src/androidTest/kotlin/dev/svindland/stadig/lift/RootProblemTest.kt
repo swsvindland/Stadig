@@ -49,6 +49,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -141,6 +142,9 @@ class RootProblemTest {
         rule.waitUntil(timeoutMillis = 30_000) { shows(if (session) "session.dock" else "today.date") }
     }
 
+    /** Today with its page showing, to tap what the one on screen doesn't ask. */
+    private fun today() = TodayViewModel(model, SavedStateHandle()).also { scope.launch { it.state.collect {} } }
+
     private fun waitFor(
         words: String,
         shown: Boolean = true,
@@ -151,7 +155,7 @@ class RootProblemTest {
     @Test
     fun aTapThatFailedWasntSavedAndIsSentAgain() {
         host()
-        val today = rule.runOnUiThread { TodayViewModel(model, SavedStateHandle()) }
+        val today = rule.runOnUiThread { today() }
         rule.waitUntil(timeoutMillis = 10_000) { today.state.value.screen != null }
         bridge.tapsToFail.set(1)
         rule.runOnUiThread { today.putWeekAway("2026-11-30") }
@@ -167,7 +171,7 @@ class RootProblemTest {
     @Test
     fun twoTapsThatFailedAreSaidUntilBothAreSaved() {
         host()
-        val today = rule.runOnUiThread { TodayViewModel(model, SavedStateHandle()) }
+        val today = rule.runOnUiThread { today() }
         rule.waitUntil(timeoutMillis = 10_000) { today.state.value.screen != null }
         bridge.tapsToFail.set(2)
         rule.runOnUiThread {
@@ -195,7 +199,7 @@ class RootProblemTest {
     @Test
     fun whatFailsAgainIsStillSaid() {
         host()
-        val today = rule.runOnUiThread { TodayViewModel(model, SavedStateHandle()) }
+        val today = rule.runOnUiThread { today() }
         rule.waitUntil(timeoutMillis = 10_000) { today.state.value.screen != null }
         bridge.tapsToFail.set(2)
         rule.runOnUiThread { today.putWeekAway("2026-11-30") }
@@ -231,7 +235,7 @@ class RootProblemTest {
     @Test
     fun whatIsDismissedIsNotSentWithTheNext() {
         host()
-        val today = rule.runOnUiThread { TodayViewModel(model, SavedStateHandle()) }
+        val today = rule.runOnUiThread { today() }
         rule.waitUntil(timeoutMillis = 10_000) { today.state.value.screen != null }
         bridge.tapsToFail.set(1)
         rule.runOnUiThread { today.putWeekAway("2026-11-30") }
@@ -324,7 +328,7 @@ class RootProblemTest {
     @Test
     fun whatIsSavedAfterAllIsNoLongerSaid() {
         host()
-        val today = rule.runOnUiThread { TodayViewModel(model, SavedStateHandle()) }
+        val today = rule.runOnUiThread { today() }
         rule.waitUntil(timeoutMillis = 10_000) { today.state.value.screen != null }
         bridge.tapsToFail.set(1)
         rule.runOnUiThread { today.putWeekAway("2026-11-30") }
@@ -482,10 +486,12 @@ class RootInsetsTest {
         assertEquals("$page, once it's dismissed", edge(), bounds(page).bottom, 1f)
     }
 
+    /** The tabs are the lowest thing there, and Today ends where they start: it doesn't keep clear of the bar a second time. */
     @Test
-    fun todayEndsAtTheBar() {
+    fun theTabsEndAtTheBarAndTodayAtTheTabs() {
         launch(waitingFor = "today.date")
-        assertEndsAtTheEdge("today.screen")
+        assertEndsAtTheEdge("tab.today")
+        assertEquals(bounds("tab.today").top, bounds("today.screen").bottom, 1f)
     }
 
     @Test

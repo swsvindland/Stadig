@@ -7,8 +7,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -47,12 +50,21 @@ class TodayViewModelTest {
             0L
         }, MutableStateFlow("Europe/Oslo"), {}, CoroutineScope(dispatcher), FakeRestAlarm(fake.log), { true })
 
+    /** Today with its page showing, as it is until the job is cancelled. */
+    private fun TestScope.shown(
+        model: LiftAppModel,
+        handle: SavedStateHandle = SavedStateHandle(),
+    ) = TodayViewModel(model, handle).also { show(it) }
+
+    private fun TestScope.show(today: TodayViewModel): Job =
+        backgroundScope.launch(dispatcher) { today.state.collect {} }
+
     @Test
     fun pullsOnStart() =
         runTest {
             fake.statusAnswers += status()
             fake.todayAnswers += screen("Upper A")
-            val viewModel = TodayViewModel(model(), SavedStateHandle())
+            val viewModel = shown(model())
             assertEquals(
                 "Upper A",
                 viewModel.state.value.screen
@@ -72,11 +84,62 @@ class TodayViewModelTest {
             fake.todayAnswers += screen("Upper A")
             fake.todayAnswers += screen("Lower A")
             val model = model()
-            val viewModel = TodayViewModel(model, SavedStateHandle())
+            val viewModel = shown(model)
             model.refresh()
             assertEquals(
                 "Lower A",
                 viewModel.state.value.screen
+                    ?.session
+                    ?.title,
+            )
+            assertEquals(2, fake.todayCalls.size)
+        }
+
+    /** Behind another tab, or the session: each set logged would have Swift read a page nobody sees. */
+    @Test
+    fun aWriteWithTodayHiddenAsksNothingUntilItsBack() =
+        runTest {
+            for (revision in 1L..4L) fake.statusAnswers += status(revision)
+            for (title in listOf("Upper A", "Lower A")) fake.todayAnswers += screen(title)
+            val model = model()
+            val today = TodayViewModel(model, SavedStateHandle())
+            assertEquals(0, fake.todayCalls.size)
+            val page = show(today)
+            assertEquals(1, fake.todayCalls.size)
+            page.cancel()
+            repeat(3) { model.refresh() }
+            assertEquals(1, fake.todayCalls.size)
+            show(today).cancel()
+            assertEquals(2, fake.todayCalls.size)
+            assertEquals(
+                "Lower A",
+                today.state.value.screen
+                    ?.session
+                    ?.title,
+            )
+            // Nothing has moved since.
+            show(today)
+            assertEquals(2, fake.todayCalls.size)
+        }
+
+    /** The session it said was in progress is over: until Swift has answered again, Today doesn't offer to resume it. */
+    @Test
+    fun aSessionThatEndedLeavesNothingOnToday() =
+        runTest {
+            for (revision in 1L..2L) fake.statusAnswers += status(revision)
+            for (title in listOf("Upper A", "Lower A")) fake.todayAnswers += screen(title)
+            val model = model()
+            val today = TodayViewModel(model, SavedStateHandle())
+            show(today).cancel()
+            assertNotNull(today.state.value.screen)
+            model.refresh()
+            today.sessionEnded()
+            assertNull(today.state.value.screen)
+            assertEquals(1, fake.todayCalls.size)
+            show(today)
+            assertEquals(
+                "Lower A",
+                today.state.value.screen
                     ?.session
                     ?.title,
             )
@@ -91,7 +154,7 @@ class TodayViewModelTest {
             fake.todayAnswers += screen("Upper A")
             fake.todayAnswers += screen("Lower A")
             val model = model()
-            val viewModel = TodayViewModel(model, SavedStateHandle())
+            val viewModel = shown(model)
             model.refresh()
             assertEquals(
                 "Lower A",
@@ -113,7 +176,7 @@ class TodayViewModelTest {
             fake.statusAnswers += status()
             fake.todayAnswers += screen("Upper A")
             val model = model()
-            val viewModel = TodayViewModel(model, SavedStateHandle())
+            val viewModel = shown(model)
             // The same revision and day again: a new status value, and no new screen.
             model.refresh()
             model.refresh()
@@ -135,7 +198,7 @@ class TodayViewModelTest {
             fake.todayAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
             fake.todayAnswers += screen("Upper A, again")
             val model = model()
-            val viewModel = TodayViewModel(model, SavedStateHandle())
+            val viewModel = shown(model)
             model.refresh()
             assertEquals(BridgeProblem.Unexpected, viewModel.state.value.problem)
             assertEquals(
@@ -165,7 +228,7 @@ class TodayViewModelTest {
             fake.todayAnswers += screen("Old")
             fake.todayAnswers += screen("New")
             val model = model()
-            val viewModel = TodayViewModel(model, SavedStateHandle())
+            val viewModel = shown(model)
             model.refresh()
             // The first ask waits; the second has answered. Letting the first go must not put "Old" back.
             assertEquals(
@@ -191,7 +254,7 @@ class TodayViewModelTest {
             fake.statusAnswers += status()
             fake.todayAnswers += screen("Upper A")
             fake.todayAnswers += screen("Upper A, short")
-            val viewModel = TodayViewModel(model(), SavedStateHandle())
+            val viewModel = shown(model())
             viewModel.pick(30)
             assertEquals(listOf<Int?>(null, 30), fake.todayMinutes)
             assertEquals(
@@ -210,10 +273,33 @@ class TodayViewModelTest {
             fake.sessionAnswers += startedSession()
             // The session's answer moves the revision, so Today asks again.
             fake.todayAnswers += screen("Upper A")
-            val viewModel = TodayViewModel(model(), SavedStateHandle())
+            val viewModel = shown(model())
             viewModel.start()
             assertEquals(TodayEvent.OpenSession, viewModel.events.first())
             assertEquals(SessionActions.START, fake.sessionCalls.single().action)
+        }
+
+    /** Left for another tab before Swift had answered, or before the page had heard: it doesn't open as the person comes back (P221). */
+    @Test
+    fun aSessionThatStartsBehindAnotherPageDoesntOpen() =
+        runTest {
+            fake.statusAnswers += status()
+            repeat(3) { fake.todayAnswers += screen("Upper A") }
+            repeat(3) { fake.sessionAnswers += startedSession() }
+            val viewModel = shown(model())
+            val out = CompletableDeferred<Unit>().also { fake.sessionHold = it }
+            viewModel.start()
+            viewModel.showing(false)
+            out.complete(Unit)
+            viewModel.showing(true)
+            assertNull(withTimeoutOrNull(1) { viewModel.events.first() })
+            viewModel.start()
+            viewModel.showing(false)
+            viewModel.showing(true)
+            assertNull(withTimeoutOrNull(1) { viewModel.events.first() })
+            // Back on Today, a Start opens its session as ever.
+            viewModel.start()
+            assertEquals(TodayEvent.OpenSession, viewModel.events.first())
         }
 
     @Test
@@ -224,7 +310,7 @@ class TodayViewModelTest {
             fake.todayAnswers += screen("Upper A, short")
             fake.sessionAnswers += startedSession()
             fake.todayAnswers += screen("Upper A, short")
-            val viewModel = TodayViewModel(model(), SavedStateHandle())
+            val viewModel = shown(model())
             viewModel.pick(30)
             viewModel.start()
             assertEquals(30, fake.sessionCalls.single().minutes)
@@ -238,7 +324,7 @@ class TodayViewModelTest {
             repeat(3) { fake.todayAnswers += screen("Upper A") }
             fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
             val model = model()
-            val viewModel = TodayViewModel(model, SavedStateHandle())
+            val viewModel = shown(model)
             viewModel.pick(30)
             viewModel.start()
             assertNull(viewModel.state.value.problem)
@@ -263,7 +349,7 @@ class TodayViewModelTest {
             fake.todayAnswers += BridgeResult.Ok(SCREEN.copy(live = TodayLive("Upper A", percentDone = 0)))
             fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
             val model = model()
-            val viewModel = TodayViewModel(model, SavedStateHandle())
+            val viewModel = shown(model)
             viewModel.start()
             assertNotNull(model.problem.value)
             model.refresh()
@@ -282,7 +368,7 @@ class TodayViewModelTest {
             fake.todayAnswers += screen("Upper A")
             repeat(4) { fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
             val model = model()
-            val viewModel = TodayViewModel(model, SavedStateHandle())
+            val viewModel = shown(model)
             viewModel.start()
             var out = CompletableDeferred<Unit>().also { fake.sessionHold = it }
             model.tryAgain()
@@ -313,7 +399,7 @@ class TodayViewModelTest {
             fake.todayAnswers += screen("Upper A")
             fake.todayAnswers += screen("Lower A")
             fake.sessionAnswers += LiveFixtures.ok(none)
-            val viewModel = TodayViewModel(model(), SavedStateHandle())
+            val viewModel = shown(model())
             val before = fake.todayCalls.size
             viewModel.start()
             assertEquals(before + 1, fake.todayCalls.size)
@@ -327,7 +413,7 @@ class TodayViewModelTest {
             fake.todayAnswers += screen("Upper A")
             fake.sessionHold = CompletableDeferred()
             fake.sessionAnswers += startedSession()
-            val viewModel = TodayViewModel(model(), SavedStateHandle())
+            val viewModel = shown(model())
             viewModel.start()
             viewModel.start()
             assertEquals(1, fake.sessionCalls.size)
@@ -342,11 +428,11 @@ class TodayViewModelTest {
             fake.todayAnswers += screen("Upper A, short")
             fake.todayAnswers += screen("Upper A, short")
             val handle = SavedStateHandle()
-            TodayViewModel(model(), handle).pick(30)
+            shown(model(), handle).pick(30)
             // A new ViewModel over the same handle (the process came back): it asks for the length picked.
             fake.todayMinutes.clear()
             fake.statusAnswers += status(revision = 2)
-            TodayViewModel(model(), handle)
+            shown(model(), handle)
             assertEquals(30, fake.todayMinutes.first())
         }
 

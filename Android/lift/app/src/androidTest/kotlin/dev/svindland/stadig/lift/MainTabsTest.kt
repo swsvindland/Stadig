@@ -1,0 +1,388 @@
+package dev.svindland.stadig.lift
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.ui.NavDisplay
+import androidx.test.espresso.Espresso
+import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.lift.shared.LiftAppBridge
+import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.LiveSessionScreen
+import dev.svindland.stadig.lift.shared.PlanScreen
+import dev.svindland.stadig.lift.shared.RealLiftAppBridge
+import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.lift.shared.SessionActions
+import dev.svindland.stadig.lift.shared.SessionRequest
+import dev.svindland.stadig.lift.shared.TodayScreen
+import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.DeviceZone
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
+
+/** The real Swift bridge, counting what the tabs ask it for, and keeping a Start waiting while a test says so. */
+private class Watched(
+    private val real: LiftAppBridge,
+) : LiftAppBridge by real {
+    val todays = AtomicInteger()
+    val plans = AtomicInteger()
+
+    @Volatile
+    var startHeld: CompletableDeferred<Unit>? = null
+
+    override suspend fun today(
+        minutes: Int?,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<TodayScreen> = real.today(minutes, nowMillis, zoneId).also { todays.incrementAndGet() }
+
+    override suspend fun plan(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PlanScreen> = real.plan(nowMillis, zoneId).also { plans.incrementAndGet() }
+
+    override suspend fun session(
+        request: SessionRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LiveSessionScreen> {
+        if (request.action == SessionActions.START) startHeld?.await()
+        return real.session(request, nowMillis, zoneId)
+    }
+}
+
+/** What a page keeps while it's open. */
+private class Kept : ViewModel() {
+    var cleared = false
+
+    override fun onCleared() {
+        cleared = true
+    }
+}
+
+/** The two tabs and the stacks behind them, and the running session's bar over them, over the real Swift app model in memory. */
+class MainTabsTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val bridge = Watched(RealLiftAppBridge("", inMemory = true))
+    private val model =
+        LiftAppModel(
+            bridge,
+            System::currentTimeMillis,
+            DeviceZone.zone,
+            { DeviceZone.check().join() },
+            scope,
+            RestAlarm.None,
+            { true },
+        )
+    private val restoring = StateRestorationTester(rule)
+
+    @After
+    fun letGo() {
+        model.close()
+        scope.cancel()
+    }
+
+    /** The main screen of someone set up, with a session at [sessionAt] (or none), at [fontScale], as the debug [flags] open it. */
+    private fun host(
+        sessionAt: String? = null,
+        fontScale: Float = 1f,
+        flags: List<String> = emptyList(),
+    ) {
+        runBlocking {
+            model.skipOnboarding()
+            if (sessionAt != null) {
+                val arguments = LaunchArguments.parse(listOf("-startSession", "-sessionAt", sessionAt), debug = true)
+                model.debugSession(checkNotNull(arguments.debugSession))
+            }
+        }
+        val arguments = LaunchArguments.parse(flags, debug = true).copy(uiTesting = true)
+        restoring.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
+                StadigTheme(accent = Ink.lift) {
+                    MainScreen(model, arguments)
+                }
+            }
+        }
+        waitFor("tab.plan")
+        rule.letADoubleTapPass()
+    }
+
+    private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    // The first call loads the Swift libraries: a slow emulator takes a while.
+    private fun waitFor(tag: String) = rule.waitUntil("$tag is there", 30_000) { exists(tag) }
+
+    private fun waitForNo(tag: String) = rule.waitUntil("$tag is gone", 10_000) { !exists(tag) }
+
+    /** A tap that's meant, not the second of two. */
+    private fun tap(tag: String) {
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag(tag).performClick()
+        rule.waitForIdle()
+    }
+
+    private fun scrolled(tag: String): Float =
+        checkNotNull(
+            rule
+                .onNodeWithTag(tag)
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.VerticalScrollAxisRange),
+        ).value()
+
+    /** Its scroll, what was picked on it, and its ViewModel, which would ask Swift again if it had been made anew. */
+    @Test
+    fun switchingTabsKeepsEachPlace() {
+        host(fontScale = 2f)
+        waitFor("today.hero")
+        rule.onNodeWithTag("today.startSession").performScrollTo()
+        val place = scrolled("today.screen")
+        assertTrue("Today is long enough to scroll", place > 0)
+        val asked = bridge.todays.get()
+        tap("tab.plan")
+        waitFor("plan.screen")
+        assertFalse("Today has gone", exists("today.screen"))
+        rule.waitUntil("Plan is read", 10_000) { bridge.plans.get() == 1 && exists("plan.eyebrow") }
+        tap("tab.today")
+        waitFor("today.screen")
+        assertEquals("Today is where it was", place, scrolled("today.screen"))
+        assertEquals("Today's ViewModel is the one it was", asked, bridge.todays.get())
+        tap("tab.plan")
+        waitFor("plan.eyebrow")
+        assertEquals("Plan's ViewModel is the one it was", 1, bridge.plans.get())
+    }
+
+    /** Each set logged would have Swift read Today again, behind whatever is over it. It reads it as the person comes back. */
+    @Test
+    fun aWriteBehindPlanIsReadOnComingBackToToday() {
+        host()
+        waitFor("today.startSession")
+        val asked = bridge.todays.get()
+        tap("tab.plan")
+        waitFor("plan.eyebrow")
+        runBlocking { model.session(SessionRequest.of(SessionActions.START)) }
+        waitFor("session.accessory")
+        rule.waitForIdle()
+        assertEquals("Nobody sees Today", asked, bridge.todays.get())
+        tap("tab.today")
+        waitFor("today.resumeSession")
+        assertEquals("It asks once", asked + 1, bridge.todays.get())
+    }
+
+    /** An exercise's page can be, from Plan and over a session: closed in one, the other's keeps its ViewModel. */
+    @Test
+    fun aPageOpenInBothTabsIsTwoPages() {
+        val made = mutableListOf<Kept>()
+        lateinit var stacks: MainStacks
+        rule.setContent {
+            stacks = rememberMainStacks(emptyList())
+            val entries =
+                stacks.entries(
+                    entryProvider {
+                        entry<TodayKey> {}
+                        entry<PlanKey> {}
+                        entry<AssessmentKey> { viewModel { Kept().also { made += it } } }
+                    },
+                )
+            NavDisplay(entries, onBack = stacks::back)
+        }
+        rule.runOnIdle { stacks.open(AssessmentKey, from = TodayKey) }
+        rule.waitForIdle()
+        rule.runOnIdle {
+            stacks.select(MainTab.PLAN)
+            stacks.open(AssessmentKey, from = PlanKey)
+        }
+        rule.waitForIdle()
+        assertEquals("Each its own ViewModel", 2, made.size)
+        rule.runOnIdle {
+            stacks.select(MainTab.TODAY)
+            stacks.close(AssessmentKey)
+        }
+        rule.waitUntil("Today's is let go", 10_000) { made[0].cleared }
+        assertFalse("Plan's isn't", made[1].cleared)
+        rule.runOnIdle { stacks.select(MainTab.PLAN) }
+        rule.runOnIdle { assertEquals("Plan's page is as it was", AssessmentKey, stacks.top) }
+        assertEquals(2, made.size)
+    }
+
+    /** A sheet's Save is at its foot, over the tabs: they're under the finger once it has closed. */
+    @Test
+    fun aDoubleTapOnASheetsSaveStaysOnToday() {
+        host(flags = listOf("-sheet", "logActivity"))
+        waitFor("logActivity.save")
+        rule.waitUntil("It can be saved", 10_000) {
+            rule.onAllNodes(hasTestTag("logActivity.save") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.doubleTap("logActivity.save", under = "tab.plan") { !exists("logActivity.save") }
+        waitForNo("logActivity.save")
+        rule.waitForIdle()
+        rule.onNodeWithTag("tab.today").assertIsSelected()
+    }
+
+    @Test
+    fun backGoesFromPlanToToday() {
+        host()
+        tap("tab.plan")
+        waitFor("plan.screen")
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
+        Espresso.pressBack()
+        waitFor("today.screen")
+        rule.onNodeWithTag("tab.today").assertIsSelected()
+        waitForNo("plan.screen")
+    }
+
+    @Test
+    fun aPageHidesTheBar() {
+        host(sessionAt = "set")
+        waitFor("session.accessory")
+        rule.onNodeWithTag("today.assessment").performScrollTo()
+        tap("today.assessment")
+        waitFor("today.assessmentPage")
+        assertFalse("The tabs' bar", exists("tab.plan"))
+        assertFalse("The session's", exists("session.accessory"))
+        tap("today.assessmentBack")
+        waitFor("tab.plan")
+        waitFor("session.accessory")
+    }
+
+    @Test
+    fun aRecreateKeepsTheTabAndItsPages() {
+        host(sessionAt = "set")
+        tap("tab.plan")
+        waitFor("session.accessory")
+        tap("session.accessory")
+        waitFor("session.exerciseName")
+        restoring.emulateSavedInstanceStateRestore()
+        waitFor("session.exerciseName")
+        tap("session.minimize")
+        waitFor("plan.screen")
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
+        restoring.emulateSavedInstanceStateRestore()
+        waitFor("plan.screen")
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
+    }
+
+    @Test
+    fun theSessionBarResumesFromPlan() {
+        host()
+        tap("tab.plan")
+        waitFor("plan.screen")
+        assertFalse("There's no session", exists("session.accessory"))
+        runBlocking { model.session(SessionRequest.of(SessionActions.START)) }
+        waitFor("session.accessory")
+        val name = rule.drawn("session.accessory").removeSuffix(" Resume")
+        assertEquals("Read once, as a button", RowWords(listOf("$name, Resume")), rule.rowWords("session.accessory"))
+        tap("session.accessory")
+        waitFor("session.exerciseName")
+        assertEquals(name, rule.drawn("session.exerciseName"))
+        assertFalse("The bar went as the page opened", exists("session.accessory"))
+        tap("session.minimize")
+        waitFor("plan.screen")
+        waitFor("session.accessory")
+    }
+
+    /** The second tap finds the session's dock where the bar was: on a small phone, a rest's fifteen seconds more. */
+    @Test
+    fun aDoubleTapOnResumePressesNothingInTheSession() {
+        host(sessionAt = "rest")
+        tap("session.accessory")
+        waitFor("rest.length")
+        val length = rule.drawn("rest.length")
+        tap("session.minimize")
+        waitFor("session.accessory")
+        rule.doubleTap("session.accessory", under = "rest.more") { exists("rest.more") }
+        // One that's meant, so the first would have been answered by now too.
+        tap("rest.more")
+        rule.waitUntil("It's longer", 10_000) { rule.drawn("rest.length") != length }
+        val once = rule.drawn("rest.length")
+        tap("rest.less")
+        rule.waitUntil("It's as it was before the one that was meant", 10_000) { rule.drawn("rest.length") != once }
+        assertEquals(length, rule.drawn("rest.length"))
+    }
+
+    @Test
+    fun theSummaryOpensOverPlan() {
+        host(sessionAt = "rest")
+        tap("tab.plan")
+        waitFor("session.accessory")
+        tap("session.accessory")
+        waitFor("session.options")
+        tap("session.options")
+        waitFor("session.finishNow")
+        tap("session.finishNow")
+        waitFor("feedback.save")
+        tap("feedback.save")
+        waitFor("summary.done")
+        assertFalse("The bars are away", exists("tab.plan"))
+        tap("summary.done")
+        waitFor("plan.screen")
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
+        assertFalse("Its bar went with the session", exists("session.accessory"))
+        assertFalse("It opens once", exists("summary.done"))
+    }
+
+    @Test
+    fun aRestCountsDownInTheBar() {
+        host(sessionAt = "rest")
+        waitFor("session.accessory")
+        val clock = Regex("""^Rest (\d+):(\d\d) Resume$""")
+
+        fun left(): Int {
+            val drawn = rule.drawn("session.accessory")
+            val (minutes, seconds) = checkNotNull(clock.find(drawn)) { "It says $drawn" }.destructured
+            return minutes.toInt() * 60 + seconds.toInt()
+        }
+        val first = left()
+        rule.waitUntil("It counts", 10_000) { left() < first }
+    }
+
+    /** Leaving Today drops a session that hasn't opened yet: a page that opens by itself minutes later is worse than Resume. */
+    @Test
+    fun startThenPlanStaysOnPlan() {
+        host()
+        waitFor("today.startSession")
+        val held = CompletableDeferred<Unit>()
+        bridge.startHeld = held
+        rule.onNodeWithTag("today.startSession").performScrollTo()
+        tap("today.startSession")
+        tap("tab.plan")
+        waitFor("plan.screen")
+        held.complete(Unit)
+        waitFor("session.accessory")
+        assertFalse("It didn't open over Plan", exists("session.screen"))
+        tap("tab.today")
+        waitFor("today.resumeSession")
+        rule.waitForIdle()
+        assertFalse("Nor on coming back to Today", exists("session.screen"))
+    }
+}
