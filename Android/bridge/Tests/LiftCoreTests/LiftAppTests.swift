@@ -227,6 +227,25 @@ extension LiftCoreSuites {
             #expect(try app.database.all(Mesocycle.self).isEmpty)
         }
 
+        /// The app was closed before the finish was answered, and what was sent then arrives again: the person is set up, and may have
+        /// changed their profile since.
+        @Test func aFinishThatArrivesAfterSetupChangesNothing() throws {
+            try withFolder { path in
+                let app = try LiftApp(path: path, inMemory: false)
+                _ = try Self.finish(app)
+                var profile = try #require(app.read?.profile)
+                profile.goals = [.leaner]
+                profile.updatedAt = Self.noonDate.addingTimeInterval(60)
+                try app.save([ProfileRecord(profile)])
+                let stored = try app.database.exportBackup(app: .liftTrack, created: Self.noonDate)
+
+                let reopened = try LiftApp(path: path, inMemory: false)
+                let status = try Self.finish(reopened, nowMillis: Self.noon + 120_000)
+                #expect(status.onboarded && status.revision == 0)
+                #expect(try reopened.database.exportBackup(app: .liftTrack, created: Self.noonDate) == stored)
+            }
+        }
+
         @Test func aNewerFileIsNewerData() throws {
             try withFolder { path in
                 // What a newer Stadig Lift would leave: a file at a version this one doesn't know.

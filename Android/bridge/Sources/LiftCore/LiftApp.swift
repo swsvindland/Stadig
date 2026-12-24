@@ -174,8 +174,10 @@ public final class LiftApp {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let answers: OnboardingAnswers = try Self.decode(answersJSON)
         let records = try OnboardingRecords(answers, today: moment.today, now: moment.now)
-        // A setup that was cut off has left copies these go over.
-        try refresh(moment)
+        // A setup that was cut off has left copies these go over. One that was finished hasn't: this is the same finish arriving again, on a
+        // handle that didn't see the first, and the profile may have been changed since.
+        let before = try current(moment)
+        if !savedAnswers, LiftReading.onboarded(profile: before.profile, settings: before.settings) { return BridgeJSON.string(status(moment)) }
 
         if !savedAnswers {
             try save([ProfileRecord(records.profile)])
