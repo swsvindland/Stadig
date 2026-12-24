@@ -175,6 +175,13 @@ class MacroContractTest {
                 emptyYesterday = false,
                 noMeals = true,
                 upcoming = true,
+                checkIn = false,
+                managedCut = false,
+                cutDecision = false,
+                finishLine = false,
+                goalsChanged = false,
+                trip = false,
+                phase = "leanBulk",
                 longHistoryYears = 5,
             ),
         )

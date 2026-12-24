@@ -11,7 +11,6 @@ import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroAppStatus
 import dev.svindland.stadig.macro.shared.MacroChooserRequest
-import dev.svindland.stadig.macro.shared.MacroDebugSeed
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogDay
@@ -340,18 +339,6 @@ class MacroAppDeviceTest {
         const val READY_MILLIS = 30_000L
 
         /** A person with a year of log, for whom no catalog is needed. */
-        val YEAR_OF_LOG =
-            MacroDebugSeed(
-                sample = false,
-                plan = false,
-                today = false,
-                ownTargets = false,
-                imperial = false,
-                processed = false,
-                emptyYesterday = false,
-                noMeals = false,
-                upcoming = false,
-                longHistoryYears = 1,
-            )
+        val YEAR_OF_LOG = NO_SEED.copy(longHistoryYears = 1)
     }
 }

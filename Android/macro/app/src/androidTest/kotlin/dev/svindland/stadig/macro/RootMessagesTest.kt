@@ -17,7 +17,6 @@ import dev.svindland.stadig.macro.catalog.CatalogFile
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppStatus
-import dev.svindland.stadig.macro.shared.MacroDebugSeed
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogRequest
@@ -206,18 +205,6 @@ class RootMessagesTest {
         const val READY_MILLIS = 60_000L
 
         /** `-seedSampleData -seedPlan -seedToday`. */
-        val SAMPLE =
-            MacroDebugSeed(
-                sample = true,
-                plan = true,
-                today = true,
-                ownTargets = false,
-                imperial = false,
-                processed = false,
-                emptyYesterday = false,
-                noMeals = false,
-                upcoming = false,
-                longHistoryYears = null,
-            )
+        val SAMPLE = NO_SEED.copy(sample = true, plan = true, today = true)
     }
 }

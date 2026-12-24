@@ -1188,6 +1188,13 @@ class MacroAppModelTest {
             emptyYesterday = false,
             noMeals = false,
             upcoming = false,
+            checkIn = false,
+            managedCut = false,
+            cutDecision = false,
+            finishLine = false,
+            goalsChanged = false,
+            trip = false,
+            phase = null,
             longHistoryYears = null,
         )
 
@@ -1198,7 +1205,10 @@ class MacroAppModelTest {
     private fun started(
         result: String,
         revision: Long = 4,
-    ) = BridgeResult.Ok(PlanFixtures.STARTED.copy(result = result, status = ok(onboarded = true, revision = revision).value))
+    ): BridgeResult.Ok<MacroPlanResult> {
+        val status = ok(onboarded = true, revision = revision).value
+        return BridgeResult.Ok(PlanFixtures.STARTED.copy(result = result, status = status))
+    }
 
     @Test
     fun startingAPlanIsForTheMomentAndTheZoneAndIsTheStateAfter() =
@@ -1261,8 +1271,7 @@ class MacroAppModelTest {
     @Test
     fun whatTryingAgainComesTo() =
         runTest {
-            val over = mapOf(MacroPlanResults.NOTHING to true, MacroPlanResults.CHANGED to false, MacroPlanResults.NOT_SAVED to false)
-            for ((answer, isOver) in over) {
+            for (answer in listOf(MacroPlanResults.NOTHING, MacroPlanResults.CHANGED, MacroPlanResults.NOT_SAVED)) {
                 val model = readyModel()
                 fake.startAnswers += listOf(STORAGE, started(answer))
                 fake.settleAnswers += ok(onboarded = true, revision = 4)
@@ -1270,7 +1279,7 @@ class MacroAppModelTest {
                 runCurrent()
                 model.tryAgain()
                 advanceUntilIdle()
-                assertEquals(isOver, model.problem.value == null, answer)
+                assertEquals(answer == MacroPlanResults.NOTHING, model.problem.value == null, answer)
                 model.close()
             }
         }

@@ -133,6 +133,7 @@ To change a screen's shape, change the Swift types and the fixtures in `Contract
 - **The forecast is worked out by the first page that needs it** after an analysis, never by a write or `settle`.
 - **Nothing comes from Stadig Lift yet** (`readsLift: false`), and no measurements are shared. So a plan check can only be the one for weight rising too fast in a surplus, `phase.progress` (how far the finish line is) is always nil, and no sentence tells the person to do something in Stadig Lift.
 - **`givesWay` is true only when starting the plan replaces the person's own targets today.** iOS's cards say so of every plan while their own targets are on, a plan check whose change waits for Monday included.
+- **Debug launches put the sample person on a plan** with iOS's arguments (docs/macro.md), after `-seedSampleData`: `-seedPlan`, `-seedCheckIn`, `-seedPhase <kind>`, `-seedManagedCut`, `-seedCutDecision`, `-seedFinishLine`, `-seedGoalsChanged` and `-seedTrip` (`MacroApp+PlanDebug.swift`). Android has nothing from Stadig Lift yet, so where iOS seeds its tape, strength or deload, these are made of check-ins and dates: the decision and the finish line are seeded in the fifth week of the cut, the one it's decided in without a deload, and the decision is the data's (no room left over resting burn) and not falling strength's. The managed cut's page has no distance to its finish line. `-seedDeload` isn't read.
 
 ## Running the package tests
 

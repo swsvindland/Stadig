@@ -1,12 +1,19 @@
 {
+  "checkIn" : false,
+  "cutDecision" : false,
   "emptyYesterday" : false,
+  "finishLine" : false,
+  "goalsChanged" : false,
   "imperial" : true,
   "longHistoryYears" : 5,
+  "managedCut" : false,
   "noMeals" : true,
   "ownTargets" : false,
+  "phase" : "leanBulk",
   "plan" : true,
   "processed" : false,
   "sample" : true,
   "today" : false,
+  "trip" : false,
   "upcoming" : true
 }

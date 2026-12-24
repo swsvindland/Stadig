@@ -31,6 +31,13 @@ class LaunchArgumentsTest {
                 emptyYesterday = false,
                 noMeals = false,
                 upcoming = false,
+                checkIn = false,
+                managedCut = false,
+                cutDecision = false,
+                finishLine = false,
+                goalsChanged = false,
+                trip = false,
+                phase = null,
                 longHistoryYears = null,
             )
         val parts =
@@ -44,11 +51,39 @@ class LaunchArgumentsTest {
                 "-sampleEmptyYesterday" to nothing.copy(emptyYesterday = true),
                 "-sampleNoMeals" to nothing.copy(noMeals = true),
                 "-seedUpcoming" to nothing.copy(upcoming = true),
+                "-seedCheckIn" to nothing.copy(checkIn = true),
+                "-seedManagedCut" to nothing.copy(managedCut = true),
+                "-seedCutDecision" to nothing.copy(cutDecision = true),
+                "-seedFinishLine" to nothing.copy(finishLine = true),
+                "-seedGoalsChanged" to nothing.copy(goalsChanged = true),
+                "-seedTrip" to nothing.copy(trip = true),
+                "-seedPhase leanBulk" to nothing.copy(phase = "leanBulk"),
                 "-seedLongHistory" to nothing.copy(longHistoryYears = 5),
             )
-        for ((flag, seed) in parts) assertEquals(flag, LaunchArguments.NONE.copy(seed = seed), debug(flag))
-        val all = MacroDebugSeed(true, true, true, true, true, true, true, true, true, 5)
-        assertEquals(all, debug(*parts.keys.toTypedArray()).seed)
+        for ((flag, seed) in parts) {
+            assertEquals(flag, LaunchArguments.NONE.copy(seed = seed), debug(*flag.split(" ").toTypedArray()))
+        }
+        val all =
+            MacroDebugSeed(
+                sample = true,
+                plan = true,
+                today = true,
+                ownTargets = true,
+                imperial = true,
+                processed = true,
+                emptyYesterday = true,
+                noMeals = true,
+                upcoming = true,
+                checkIn = true,
+                managedCut = true,
+                cutDecision = true,
+                finishLine = true,
+                goalsChanged = true,
+                trip = true,
+                phase = "leanBulk",
+                longHistoryYears = 5,
+            )
+        assertEquals(all, debug(*parts.keys.flatMap { it.split(" ") }.toTypedArray()).seed)
         assertNull("Nothing to seed", debug("-inMemoryStore").seed)
     }
 
@@ -82,6 +117,7 @@ class LaunchArgumentsTest {
         assertNull(another.onboardingStep)
         assertEquals(true, another.inMemoryStore)
         assertNull(debug("-locale", "-uiTesting").locale)
+        assertNull(debug("-seedPhase", "-seedSampleData").seed?.phase)
     }
 
     @Test
@@ -95,7 +131,8 @@ class LaunchArgumentsTest {
             listOf("-inMemoryStore", "-uiTesting", "-onboardingStep", "weight", "-skipOnboarding", "-locale", "nb-NO") +
                 listOf("-seedSampleData", "-seedPlan", "-seedToday", "-seedOwnTargets", "-imperial") +
                 listOf("-sampleProcessed", "-sampleEmptyYesterday", "-sampleNoMeals") +
-                listOf("-seedUpcoming", "-seedLongHistory", "5")
+                listOf("-seedUpcoming", "-seedLongHistory", "5", "-seedCheckIn", "-seedPhase", "cut", "-seedTrip") +
+                listOf("-seedManagedCut", "-seedCutDecision", "-seedFinishLine", "-seedGoalsChanged")
         assertEquals(LaunchArguments.NONE, LaunchArguments.parse(args, debug = false))
     }
 }

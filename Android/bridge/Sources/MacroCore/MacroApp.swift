@@ -340,7 +340,7 @@ public final class MacroApp {
     }
 
     /// The analysis iOS makes of the same records. Nil without a profile.
-    private func analysis(of state: MacroRecords, _ moment: Moment) -> MacroAnalysis? {
+    func analysis(of state: MacroRecords, _ moment: Moment) -> MacroAnalysis? {
         state.macroState(moment).map { MacroAnalyst.analyse($0, calendar: moment.calendar) }
     }
 
