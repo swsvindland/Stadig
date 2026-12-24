@@ -43,7 +43,10 @@ struct RecordDatabaseUpgradeTests {
         #expect(try database.all(Lift.self).isEmpty)
         #expect(try database.get(Lift.self, id: id) == nil)
         #expect(try database.deletedIDs(Lift.self).isEmpty)
-        try database.save([Lift(id: id, name: "Mine", updatedAt: ms(t, 10))])
+        // It has a stamp, and a save later than that still doesn't take its place.
+        #expect(try database.stamp(of: Lift.self, id: id) == t)
+        #expect(try database.save([Lift(id: id, name: "Mine", updatedAt: ms(t, 10))]) == [id: .newerSchemaStored])
+        #expect(try database.stamp(of: Lift.self, id: id) == t)
         #expect(try database.all(Lift.self).isEmpty)
         let row = try #require(try exported(database).first)
         #expect(row.schemaVersion == 3)

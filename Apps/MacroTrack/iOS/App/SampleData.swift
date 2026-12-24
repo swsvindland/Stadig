@@ -235,8 +235,7 @@ enum SampleData {
         laid.id = stored.id
         laid.created = stored.created
         laid.goals = stored.goals
-        laid.updatedAt = max(Date(), stored.updatedAt.addingTimeInterval(0.001))
-        model.store.save(laid)
+        model.store.save(PlanEdits.saved(laid, over: stored, now: Date()))
         model.reload()
     }
 

@@ -78,15 +78,27 @@ struct PlanOffersTests {
         #expect(PlanOffers.replan(current, analysis: nil, goals: [.leaner]) == nil)
     }
 
+    /// At ten, and again at two with lunch eaten since: the day's own numbers move and the plan doesn't.
     @Test func twoAnalysesOfOneDaySayTheSame() throws {
-        let first = fixture.analysis().recommendedPlan()
-        let second = fixture.analysis().recommendedPlan()
+        var state = fixture.person.state(today: today, strength: .onPace, checkIns: [])
+        state.plan = nil
+        let morning = MacroAnalyst.analyse(state)
+        let noon = today.date().addingTimeInterval(12 * 3600)
+        state.entries.append(
+            FoodEntry(
+                date: noon, name: "Lunch", amountLabel: "1", nutrients: Nutrients(kcal: 900, protein: 50, carbs: 90, fat: 35), source: .search,
+                updatedAt: noon))
+        state.now = today.date().addingTimeInterval(14 * 3600)
+        let afternoon = MacroAnalyst.analyse(state)
+        #expect(morning.todayIntake.kcal == 0 && afternoon.todayIntake.kcal == 900)
+
+        let first = morning.recommendedPlan()
+        let second = afternoon.recommendedPlan()
         #expect(first.isManaged && first.id != second.id && first != second)
         #expect(first.saysTheSame(as: second) && second.saysTheSame(as: first))
         // One the person runs has new ids for its phases too.
-        func usual() throws -> PhasePlan { PhasePlanner.recommend(try #require(fixture.analysis().managedInput).planner) }
-        let mine = try usual()
-        let again = try usual()
+        let mine = PhasePlanner.recommend(try #require(morning.managedInput).planner)
+        let again = PhasePlanner.recommend(try #require(afternoon.managedInput).planner)
         #expect(!mine.isManaged && mine.phases.map(\.id) != again.phases.map(\.id) && mine.saysTheSame(as: again))
         var later = first
         later.created = first.created.addingTimeInterval(3_600)

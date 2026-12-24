@@ -144,8 +144,9 @@ public final class RecordDatabase {
         return Self.decode(T.self, current, SystemJSON.decoder())
     }
 
-    /// When the stored copy was last written, a deletion's stamp included, which a save has to be later
-    /// than to take its place; nil when there's none.
+    /// When the stored copy was last written, a deletion's stamp included, so an edit can be stamped
+    /// later than it; nil when there's none. A copy from a newer app version has one too, but no stamp
+    /// takes its place: a save over it is refused whatever its own (`RecordOutcome.newerSchemaStored`).
     public func stamp<T: StoredRecord>(of type: T.Type, id: UUID) throws(SystemStoreError) -> Date? {
         try stored(kind: T.kind, id: id)?.updatedAt
     }
