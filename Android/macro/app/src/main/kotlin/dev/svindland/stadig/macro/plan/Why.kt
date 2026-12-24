@@ -39,9 +39,6 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.design.R as DesignR
 
-/** The least a finger is given. */
-private val TOUCH_TARGET = 48.dp
-
 /**
  * "Why?" as a word to press, for a card that has something else over it, or [before] it on the line. A finger is given more than the word,
  * and the space between the two is part of that. What it opens is the card's, which holds [open].
@@ -123,17 +120,6 @@ internal fun Reasons(
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Bullets(reasons)
     if (confidence != null) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(
-                painterResource(R.drawable.ic_info),
-                contentDescription = null,
-                modifier = Modifier.size(with(LocalDensity.current) { 18.sp.toDp() }),
-                tint = Ink.text2.resolve(),
-            )
-            BasicText(
-                confidence,
-                style = bodyStyle().copy(fontSize = 13.sp, lineHeight = 18.sp, color = Ink.text2.resolve()),
-            )
-        }
+        Note(R.drawable.ic_info, confidence)
     }
 }

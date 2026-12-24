@@ -31,6 +31,7 @@ import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
+import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
 import dev.svindland.stadig.macro.today.TodayPage
 import kotlinx.coroutines.flow.filterIsInstance
@@ -60,6 +61,7 @@ fun MainScreen(
 ) {
     // The activity's own, and not its page's entry's: it hears of the tab being left, and of the app being away, with no page there.
     val log = viewModel { MacroLogViewModel(model, createSavedStateHandle()) }
+    val starting = viewModel { MacroStartPlanViewModel(model, createSavedStateHandle()) }
     val tabs = rememberMainTabs(asked = MacroTab.named(arguments.tab), log, lastTab)
     TellOfTimeAway(log, clock)
     OpenOnTheDayAsked(model, log, arguments)
@@ -68,7 +70,7 @@ fun MainScreen(
         entryProvider<NavKey> {
             entry<TodayKey> { TodayPage(viewModel { MacroTodayViewModel(model) }) }
             entry<LogKey>(metadata = AT_ONCE) { LogPage(log) }
-            entry<PlanKey>(metadata = AT_ONCE) { PlanPage(viewModel { MacroPlanViewModel(model) }) }
+            entry<PlanKey>(metadata = AT_ONCE) { PlanPage(viewModel { MacroPlanViewModel(model) }, starting) }
         }
     val entries =
         MacroTab.entries.associateWith { tab ->

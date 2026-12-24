@@ -18,7 +18,10 @@ fun dayPatterns(locale: Locale): DayPatterns {
             .setLocale(locale)
             .setUnicodeLocaleKeyword("ca", "gregory")
             .build()
-    return DayPatterns(dayAndMonth = DateFormat.getBestDateTimePattern(gregorian, "MMMd"))
+    return DayPatterns(
+        dayAndMonth = DateFormat.getBestDateTimePattern(gregorian, "MMMd"),
+        weekdayAndDay = DateFormat.getBestDateTimePattern(gregorian, "EEEMMMd"),
+    )
 }
 
 /** For the app's own words, which are in [textLocale]. */

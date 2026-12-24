@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.plan.PlanContent
@@ -57,6 +58,7 @@ import dev.svindland.stadig.macro.shared.MacroPlanScreen
 import dev.svindland.stadig.macro.shared.MacroPlanState
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroRangeBar
+import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroVerdicts
 import dev.svindland.stadig.macro.shared.plan
 import dev.svindland.stadig.swift.BridgeProblem
@@ -86,7 +88,8 @@ class PlanPageTest {
     ) {
         app.seed("-seedSampleData", *seed)
         val viewModel = MacroPlanViewModel(app.model)
-        show(fontScale, width) { PlanPage(viewModel) }
+        val starting = MacroStartPlanViewModel(app.model, SavedStateHandle())
+        show(fontScale, width) { PlanPage(viewModel, starting) }
         waitFor("plan.place")
     }
 
@@ -103,7 +106,8 @@ class PlanPageTest {
         direction: LayoutDirection = LayoutDirection.Ltr,
         problem: BridgeProblem? = null,
         onRetry: () -> Unit = {},
-    ) = show(fontScale, width, direction) { PlanContent(MacroPlanState(page, problem), onRetry) }
+        onStart: (String) -> Unit = {},
+    ) = show(fontScale, width, direction) { PlanContent(MacroPlanState(page, problem), sent = null, onRetry, onStart) }
 
     /** [content] on an American phone, at a font scale and, for a small phone, no wider than [width]. */
     private fun show(
@@ -199,6 +203,7 @@ class PlanPageTest {
                 "Cut, 15 wk · −0.5%/wk",
                 "Cuts with a slow gain between them.",
                 "Why?",
+                "Start cut",
             ),
             saidIn("plan.offer"),
         )
@@ -230,7 +235,8 @@ class PlanPageTest {
     fun theFirstDaysPageHasAnEarlyLook() {
         runBlocking { app.model.skipOnboarding() }
         val viewModel = MacroPlanViewModel(app.model)
-        show { PlanPage(viewModel) }
+        val starting = MacroStartPlanViewModel(app.model, SavedStateHandle())
+        show { PlanPage(viewModel, starting) }
         waitFor("plan.place")
         assertEquals("Assessment · day 1 of 21", heard("plan.place"))
         assertEquals("Day 1 of 21", heard("plan.assessmentDay"))
@@ -328,7 +334,16 @@ class PlanPageTest {
         var percent by mutableStateOf(page.phase!!.percent)
         // Small enough for all three on a line on a small phone.
         show(fontScale = 0.8f) {
-            PlanContent(MacroPlanState(page.copy(phase = page.phase!!.copy(percent = percent)), null), onRetry = {})
+            PlanContent(
+                MacroPlanState(
+                    page.copy(phase = page.phase!!.copy(percent = percent)),
+                    null,
+                ),
+                sent = null,
+                onRetry = {
+                },
+                onStart = {},
+            )
         }
 
         fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
@@ -365,7 +380,8 @@ class PlanPageTest {
                     MacroVerdicts.OFF_COURSE to Ink.words(Ink.bad).resolve(),
                 )
             val trend = targets.trend.copy(verdict = verdict)
-            PlanContent(MacroPlanState(page.copy(targets = targets.copy(trend = trend)), null), onRetry = {})
+            PlanContent(MacroPlanState(page.copy(targets = targets.copy(trend = trend)), null), sent = null, onRetry = {
+            }, onStart = {})
         }
         assertEquals("Each is told from the others", 3, colours.values.toSet().size)
         for ((name, colour) in colours) {
@@ -437,12 +453,13 @@ class PlanPageTest {
 
     // MARK: Everywhere
 
-    /** What has no page yet isn't there: everything that takes a tap changes what the page says. */
+    /** What has no page yet isn't there: everything that takes a tap changes what the page says, or starts the plan. */
     private fun everyTapDoesSomething(
         page: MacroPlanScreen,
         taps: List<String>,
     ) {
-        show(page)
+        val started = mutableListOf<String>()
+        show(page, onStart = started::add)
         val all = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
         val tags = all.fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.TestTag) }
         assertEquals(taps, tags)
@@ -450,12 +467,13 @@ class PlanPageTest {
             val before = saidIn("plan.screen")
             rule.onNodeWithTag(tag).performScrollTo().performClick()
             rule.waitForIdle()
-            assertTrue(tag, saidIn("plan.screen") != before)
+            assertTrue(tag, saidIn("plan.screen") != before || (tag == "plan.start" && started.size == 1))
         }
     }
 
     @Test
-    fun nothingHereDoesNothing() = everyTapDoesSomething(sent("-seedOwnTargets"), listOf("plan.offer.why"))
+    fun nothingHereDoesNothing() =
+        everyTapDoesSomething(sent("-seedOwnTargets"), listOf("plan.offer.why", "plan.start"))
 
     @Test
     fun nothingUnderAPlanDoesNothing() = everyTapDoesSomething(sent("-seedPlan", "-seedOwnTargets"), listOf("plan.why"))
@@ -517,7 +535,7 @@ class PlanPageTest {
         var fontScale by mutableFloatStateOf(1f)
         show(width = 320) {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                PlanContent(MacroPlanState(page, null), onRetry = {})
+                PlanContent(MacroPlanState(page, null), sent = null, onRetry = {}, onStart = {})
             }
         }
 
@@ -555,7 +573,12 @@ class PlanPageTest {
         var direction by mutableStateOf(LayoutDirection.Ltr)
         show {
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                PlanContent(MacroPlanState(page.copy(maintenance = maintenance), null), onRetry = {})
+                PlanContent(
+                    MacroPlanState(page.copy(maintenance = maintenance), null),
+                    sent = null,
+                    onRetry = {},
+                    onStart = {},
+                )
             }
         }
         for (way in LayoutDirection.entries) {

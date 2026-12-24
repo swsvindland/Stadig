@@ -186,14 +186,17 @@ data class MacroAnsweringWeek(
  * Starts what's on offer, or a phase chosen over it. The answer is for whoever asked, who says a refusal
  * ([MacroPlanResults.CHANGED] and [MacroPlanResults.NOT_SAVED], by [ReceiptText.refused]). The model says a failure, and a refusal that
  * nobody else will: what trying again came to, or a tap's whose sheet has closed. Cancelling the call is how it knows, so a sheet asks
- * in a scope that ends when it closes.
+ * in a scope that ends when it closes. With [saysRefusals] it says every one, for a button on a page.
  *
  * It may have failed with the plan in force, so the status is read again, and the page isn't left offering what's running. What it
  * had left is saved by trying again, or by the next [changePlan] or [answerWeek] before its own. Another tap on Start finds nothing
  * to do, which doesn't put it right, and nor does a refusal of one. When the model has to say that, it's said first, and the failure
  * with its Try again after it.
  */
-suspend fun MacroAppModel.startPlan(request: MacroPlanStart): BridgeResult<MacroPlanResult> =
+suspend fun MacroAppModel.startPlan(
+    request: MacroPlanStart,
+    saysRefusals: Boolean = false,
+): BridgeResult<MacroPlanResult> =
     write(
         about = MacroStartingPlan,
         tap = MacroTap(MacroDoing.START, null),
@@ -205,6 +208,7 @@ suspend fun MacroAppModel.startPlan(request: MacroPlanStart): BridgeResult<Macro
         finished = MacroPlanResult::finished,
         putsRight = { it.result == MacroPlanResults.SAVED },
         halfWay = true,
+        saysRefusals = saysRefusals,
     )
 
 /**

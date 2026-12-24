@@ -94,7 +94,7 @@ class NumbersInTextTest {
     /** Plan's, by the same rule: its days and months are in the text's language, and so are their digits. */
     private fun plansWords(): Map<String, List<Any?>> {
         val words = textLocale("en", phone)
-        val days = DayPatterns("d MMM")
+        val days = DayPatterns("d MMM", "EEE d MMM")
         val phase = PlanFixtures.OWN.phase!!
         val maintenance = PlanFixtures.READY.maintenance!!
         val part = MacroYearPart("Cut", now = true, weeks = 12, weight = 5.0, start = "2026-12-07", near = true)
@@ -104,6 +104,7 @@ class NumbersInTextTest {
         val trend = MacroTrend(MacroTrends.AIMS, change, aim = change, verdict = null, words = null)
         return mapOf(
             "DayText.dayAndMonth" to listOf(DayText.dayAndMonth("2026-12-20", days, words)),
+            "DayText.weekdayAndDay" to listOf(DayText.weekdayAndDay("2026-12-20", days, words)),
             "PlanText.eyebrow" to
                 listOf(
                     MacroPlanPlace(MacroPlanPlaces.PHASE, "2026-12-21", "2027-01-17", day = null, of = null),
@@ -126,6 +127,10 @@ class NumbersInTextTest {
                     MacroBases.BLENDED,
                 ).map { PlanText.basis(maintenance.copy(basis = it), strings, locale) },
             "PlanText.chip" to listOf(chip, chip.copy(percent = null)).map { PlanText.chip(it, strings, locale) },
+            "ChooserText.dates" to
+                PlanFixtures.CHOOSER_TRIP.lengths
+                    .take(2)
+                    .map { ChooserText.dates(it, strings, days, words) },
         )
     }
 
@@ -146,7 +151,10 @@ class NumbersInTextTest {
             "DayText.weekday",
             "PlanText.nextPhase",
             "PlanText.offer",
+            "PlanText.start",
             "PlanText.until",
+            "ChooserText.explanation",
+            "ChooserText.detail",
         )
 
     private fun refused(): MacroProblem {
@@ -200,12 +208,20 @@ class NumbersInTextTest {
                 TrendWords::class.java,
             )
         val functions =
-            listOf(LogText, ReceiptText, MacroTodayText, MacroOnboardingText, MacroNumbers, DayText, PlanText)
-                .flatMap { sentences ->
-                    sentences.javaClass.declaredMethods
-                        .filter { Modifier.isPublic(it.modifiers) && it.returnType in types }
-                        .map { "${sentences.javaClass.simpleName}.${it.name}" }
-                }
+            listOf(
+                LogText,
+                ReceiptText,
+                MacroTodayText,
+                MacroOnboardingText,
+                MacroNumbers,
+                DayText,
+                PlanText,
+                ChooserText,
+            ).flatMap { sentences ->
+                sentences.javaClass.declaredMethods
+                    .filter { Modifier.isPublic(it.modifiers) && it.returnType in types }
+                    .map { "${sentences.javaClass.simpleName}.${it.name}" }
+            }
         assertEquals((said.keys + withoutNumbers).sorted(), functions.distinct().sorted())
     }
 }

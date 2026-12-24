@@ -40,16 +40,17 @@ class MacroPlanViewModel(
         viewModelScope.launch {
             combine(model.state, mutableState.subscriptionCount) { state, pages -> state.status.takeIf { pages > 0 } }
                 .distinctUntilChanged()
-                .collect { if (it != null && it != askedAt) pull() }
+                .collect { if (it != null && it != askedAt) readAgain() }
         }
     }
 
     /** After a failure: asks again, once however often it's tapped. */
     fun retry() {
-        if (askedAt == null) pull()
+        if (askedAt == null) readAgain()
     }
 
-    private fun pull() {
+    /** Asks now, whatever has or hasn't moved: what was tapped on the page isn't there any more. */
+    fun readAgain() {
         val mine = ++newest
         askedAt = model.state.value.status
         viewModelScope.launch {
