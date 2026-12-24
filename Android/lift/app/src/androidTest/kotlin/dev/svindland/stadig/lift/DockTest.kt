@@ -200,6 +200,7 @@ class DockTest {
         waitFor("logger.load.entry")
         click("logger.load.entry")
         rule.onNodeWithTag("logger.load.entry").performTextReplacement("82,5")
+        rule.waitForTheKeyboard(checkNotNull(scenario), "logger.ratingOrange")
         // No keyboard Done: the tap on a rating is the only thing that ends the typing.
         click("logger.ratingOrange")
         waitFor("session.loggedSet")
@@ -223,6 +224,7 @@ class DockTest {
         assertEquals("Type the reading", hint)
         click("heat.thermometer.entry")
         rule.onNodeWithTag("heat.thermometer.entry").performTextReplacement("190")
+        rule.waitForTheKeyboard(checkNotNull(scenario), "heat.start")
         click("heat.start")
         waitFor("heat.done")
         rule.waitUntil(timeoutMillis = 10_000) { rule.drawn("heat.thermometer.entry").contains("190") }
@@ -474,6 +476,26 @@ class DockTest {
         click("heat.done")
         waitFor("heat.ratingOrange")
         assertFalse("The question has no link", exists("heat.sources"))
+    }
+
+    /** What coming back from the browser can be on a phone short of memory: the page is made again, and the list stays as it was. */
+    @Test
+    fun everySourceIsStillOpenAfterARecreate() {
+        at("heat", "-gymSauna")
+        waitFor("heat.sources")
+        rule.onNodeWithTag("heat.sources").performScrollTo().performClick()
+        waitFor("sources.all")
+        rule.onNodeWithTag("sources.all").performScrollTo().performClick()
+        waitGone("sources.all")
+        val topics = rule.onAllNodesWithTag("sources.topic").fetchSemanticsNodes().size
+        assertTrue("Every source is more than the sauna's own", topics > 1)
+        scenario!!.recreate()
+        waitFor("sources.topic")
+        rule.waitForIdle()
+        assertEquals(topics, rule.onAllNodesWithTag("sources.topic").fetchSemanticsNodes().size)
+        assertFalse("Asked for, it isn't offered again", exists("sources.all"))
+        click("sources.done")
+        waitGone("sources.sheet")
     }
 
     @Test

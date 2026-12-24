@@ -16,11 +16,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -34,10 +36,12 @@ import dev.svindland.stadig.lift.shared.liftSources
 import dev.svindland.stadig.lift.sources.SourcesLink
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -58,25 +62,25 @@ class SourcesTest {
         browser?.let(instrumentation::removeMonitor)
     }
 
-    /** Stands where a browser would: notes each page asked for, and opens none. [missing] is a phone with no app for a link. */
+    /** Stands where a browser would: notes each page asked for, and opens none, or answers with [refusal] while there is one. */
     private class Browser : Instrumentation.ActivityMonitor() {
         @Volatile
-        var missing = false
+        var refusal: RuntimeException? = null
 
         @Volatile
         var asked: List<Intent> = emptyList()
 
         override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
             if (intent.action != Intent.ACTION_VIEW) return null
-            if (missing) throw ActivityNotFoundException("No app opens ${intent.data}")
+            refusal?.let { throw it }
             asked = asked + intent
             return Instrumentation.ActivityResult(Activity.RESULT_OK, null)
         }
     }
 
-    private fun browser(missing: Boolean = false): Browser =
+    private fun browser(refusal: RuntimeException? = null): Browser =
         Browser().also {
-            it.missing = missing
+            it.refusal = refusal
             browser = it
             instrumentation.addMonitor(it)
         }
@@ -154,8 +158,14 @@ class SourcesTest {
     }
 
     @Test
-    fun withNoAppForALinkTheSheetSaysSoAndWhereItIs() {
-        val browser = browser(missing = true)
+    fun withNoAppForALinkTheSheetSaysSoAndWhereItIs() = saysWhereItIs(ActivityNotFoundException("No app opens it"))
+
+    /** An app can take links and still not let another start it: it's as good as none, and never a crash. */
+    @Test
+    fun anAppThatMayNotBeOpenedIsSaidAsNoneIs() = saysWhereItIs(SecurityException("Not exported"))
+
+    private fun saysWhereItIs(refusal: RuntimeException) {
+        val browser = browser(refusal)
         val first = studies("summary").topics[0].citations[0]
         open("summary")
         rule.onAllNodesWithTag("sources.citation")[0].performScrollTo().performClick()
@@ -163,10 +173,26 @@ class SourcesTest {
         val said = listed("sources.noApp").single().single()
         assertTrue("It gives the address: $said", said.contains(first.url))
         // One is installed since: the next tap opens it, and the line goes.
-        browser.missing = false
+        browser.refusal = null
         rule.onAllNodesWithTag("sources.citation")[0].performScrollTo().performClick()
         waitFor("sources.noApp", there = false)
         assertEquals(listOf(first.url), browser.asked.map { it.dataString })
+    }
+
+    @Test
+    fun aDoubleTapOpensAStudyOnce() {
+        val browser = browser()
+        val first = studies("summary").topics[0].citations[0]
+        open("summary")
+        val row = rule.onAllNodesWithTag("sources.citation")[0].performScrollTo()
+        row.performTouchInput { doubleClick() }
+        rule.waitForIdle()
+        assertEquals(listOf(first.url), browser.asked.map { it.dataString })
+        // Come back to, it opens again.
+        Thread.sleep(700)
+        row.performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(first.url, first.url), browser.asked.map { it.dataString })
     }
 
     @Test
@@ -221,6 +247,37 @@ class SourcesTest {
         assertFalse("The problem is over", exists("sources.problem"))
     }
 
+    /** The same words again would look like a tap that did nothing. */
+    @Test
+    fun aSecondFailureIsSeenToBeOne() {
+        val answers = Channel<BridgeResult<SourcesView>>(Channel.UNLIMITED)
+        rule.setContent { StadigTheme(accent = Ink.lift) { SourcesLink("heat") { answers.receive() } } }
+        rule.onNodeWithTag("heat.sources").performClick()
+        answers.trySend(BridgeResult.Failed(BridgeProblem.Unexpected))
+        waitFor("sources.problem")
+        val first = rule.drawn("sources.problem")
+        rule.onNodeWithTag("heat.sources").performClick()
+        waitFor("sources.problem", there = false)
+        answers.trySend(BridgeResult.Failed(BridgeProblem.Unexpected))
+        waitFor("sources.problem")
+        assertNotEquals(first, rule.drawn("sources.problem"))
+        // One that works is the end of it, so the next that fails is a first again.
+        rule.onNodeWithTag("heat.sources").performClick()
+        answers.trySend(BridgeResult.Ok(studies("heat")))
+        waitFor("sources.sheet")
+        assertFalse("The problem is over", exists("sources.problem"))
+    }
+
+    /** Swift knows every page with a link, so asking again would get the same answer: nothing is left to tap. */
+    @Test
+    fun aPageSwiftHasNoneForSaysSoAndIsntAskedAgain() {
+        rule.setContent { StadigTheme(accent = Ink.lift) { SourcesLink("nowhere") } }
+        rule.onNodeWithTag("nowhere.sources").performClick()
+        waitFor("sources.problem")
+        assertEquals("There are no sources for this page.", rule.drawn("sources.problem"))
+        assertFalse("There's nothing to tap", exists("nowhere.sources"))
+    }
+
     /** The list at twice the text, as the sheet holds it: a sheet is a window of its own, which a test can't give a density. */
     @Test
     fun atTwiceTheFontNoStudyIsCutOff() {
@@ -249,11 +306,7 @@ class SourcesTest {
             val layouts = mutableListOf<TextLayoutResult>()
             val read = text.config[SemanticsActions.GetTextLayoutResult].action
             assertTrue("A text's layout can't be read", read != null && read(layouts))
-            for (layout in layouts) {
-                val widest = (0 until layout.lineCount).maxOf { layout.getLineRight(it) }
-                val room = layout.layoutInput.constraints.maxWidth
-                assertFalse("'${layout.layoutInput.text}' is cut off", layout.didOverflowHeight || widest > room + 0.5f)
-            }
+            for (layout in layouts) assertFalse("'${layout.layoutInput.text}' is cut off", isCut(layout))
         }
     }
 }

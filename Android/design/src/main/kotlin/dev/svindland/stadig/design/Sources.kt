@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -112,14 +115,20 @@ fun SourceRow(
 ) {
     val context = LocalContext.current
     var noApp by rememberSaveable(url) { mutableStateOf(false) }
+    // When it last opened, by the phone's clock: the browser takes a moment to come up, and a second tap opened the page twice.
+    var opened by remember(url) { mutableLongStateOf(-ONE_TAP_MILLIS) }
     Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.hairline.resolve()))
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .testTag("sources.citation")
-            .clickable { noApp = !context.openPage(url) }
-            .padding(vertical = 10.dp),
+            .clickable {
+                if (SystemClock.uptimeMillis() - opened >= ONE_TAP_MILLIS) {
+                    noApp = !context.openPage(url)
+                    if (!noApp) opened = SystemClock.uptimeMillis()
+                }
+            }.padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -160,15 +169,20 @@ fun SourceRow(
     }
 }
 
+/** How long after a page was opened a tap on it is the second half of a double tap. */
+private const val ONE_TAP_MILLIS = 500L
+
 /** A mark's size beside words: it grows with the text, as iOS's symbols do. */
 @Composable
 private fun besideText(size: TextUnit): Dp = with(LocalDensity.current) { size.toDp() }
 
-/** Shows the page at [url] in the app the person opens links with; false when they have none. */
+/** Shows the page at [url] in the app the person opens links with; false when they have none, or it lets no other app open it. */
 private fun Context.openPage(url: String): Boolean =
     try {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         true
     } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
         false
     }
