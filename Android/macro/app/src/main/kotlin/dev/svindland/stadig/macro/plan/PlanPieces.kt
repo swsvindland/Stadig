@@ -8,14 +8,17 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -78,21 +81,29 @@ internal fun CardTitle(
         ),
 )
 
+/** The least a finger is given. */
+internal val TOUCH_TARGET = 48.dp
+
 /** iOS's subheadline, which most of a card's sentences are. */
 internal fun bodyStyle() = TextStyle(fontSize = 15.sp, lineHeight = 21.sp)
+
+/** iOS's footnote. */
+internal fun noteStyle() = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
 
 /** iOS's caption, for what explains a number. */
 internal fun captionStyle() = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
 
 /**
- * Its pieces on one line by their baselines, with the last at the far end, or where they don't fit it (a long phase's name, the larger
- * text sizes) a line each: iOS's `ViewThatFits` over the two. A piece alone on its line has all of the width.
+ * Its pieces on one line by their baselines, or where they don't fit it (a long phase's name, the larger text sizes) a line each: iOS's
+ * `ViewThatFits` over the two. On one line the last is at the far end, unless nothing there [endsTheLine]. A piece alone on its line has
+ * all of the width.
  */
 @Composable
 internal fun LineOrStack(
     modifier: Modifier = Modifier,
     gap: Dp = 10.dp,
     lineGap: Dp = 2.dp,
+    endsTheLine: Boolean = true,
     content: @Composable () -> Unit,
 ) = Layout(content, modifier.fillMaxWidth()) { measurables, constraints ->
     val room = constraints.maxWidth
@@ -105,8 +116,8 @@ internal fun LineOrStack(
         layout(room, height) {
             var x = 0
             pieces.forEachIndexed { index, piece ->
-                val last = index > 0 && index == pieces.lastIndex
-                piece.placeRelative(if (last) room - piece.width else x, baseline - piece[FirstBaseline])
+                val atTheEnd = endsTheLine && index > 0 && index == pieces.lastIndex
+                piece.placeRelative(if (atTheEnd) room - piece.width else x, baseline - piece[FirstBaseline])
                 x += piece.width + gap.roundToPx()
             }
         }
@@ -136,6 +147,21 @@ internal fun Pill(
             .padding(horizontal = 8.dp, vertical = 3.dp),
     style = captionStyle().copy(fontWeight = FontWeight.SemiBold, color = Ink.words(color).resolve()),
 )
+
+/** A quiet sentence after an [icon], for what a card has to say beside its business. */
+@Composable
+internal fun Note(
+    icon: Int,
+    words: String,
+) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Icon(
+        painterResource(icon),
+        contentDescription = null,
+        modifier = Modifier.size(with(LocalDensity.current) { 18.sp.toDp() }),
+        tint = Ink.text2.resolve(),
+    )
+    BasicText(words, style = noteStyle().copy(color = Ink.text2.resolve()))
+}
 
 /** Sentences, each after a dot. */
 @Composable

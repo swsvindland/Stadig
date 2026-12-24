@@ -61,7 +61,24 @@
     <string name="plan_offer_recommended">Recommended</string>
     <string name="plan_offer_early">Early look</string>
     <string name="plan_offer_finished">Plan finished</string>
+    <!-- Its button. %1$s is the phase it starts with, "cut" or "lean bulk"; the second is for a plan with none. -->
+    <string name="plan_start_phase">Start %1$s</string>
+    <string name="plan_start">Start plan</string>
     <!-- Under a phase's name in it: how long it runs, and its pace, "8 wk · −0.5%/wk". -->
     <string name="plan_chip_weeks">%1$d wk</string>
     <string name="plan_chip_weeks_and_pace">%1$d wk · %2$s%%/wk</string>
+
+    <!-- Choosing a phase over it (ChooserText): what each is, then what comes of the person's targets when a plan sets them and when
+         they're their own, then a mini-cut's last day, "Fri, Jan 1". -->
+    <string name="chooser_cut">Lose fat steadily over a few months.</string>
+    <string name="chooser_mini_cut">A short, hard cut of 2 to 6 weeks: for a trip, or to finish a long run.</string>
+    <string name="chooser_maintenance">Hold weight; train and recover well.</string>
+    <string name="chooser_diet_break">Calories back to maintenance for a week or two inside a cut.</string>
+    <string name="chooser_reverse_diet">Raise calories gradually after a long diet while weight stays steady.</string>
+    <string name="chooser_recomp">Around maintenance with high protein: lose fat and build muscle slowly.</string>
+    <string name="chooser_lean_bulk">A slow surplus to build muscle with little fat.</string>
+    <string name="chooser_detail">Your own choice over the recommendation. Targets still adapt each week from your logs and weigh-ins.</string>
+    <string name="chooser_detail_own">Your own choice over the recommendation. Its targets take over from yours, and adapt each week from your logs and weigh-ins.</string>
+    <string name="chooser_dates">From today to %1$s.</string>
+    <string name="chooser_dates_trip">From today to %1$s, the day before your trip.</string>
 </resources>

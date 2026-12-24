@@ -6,10 +6,12 @@ import java.time.format.TextStyle
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-/** How the phone writes a day beside its month, as a pattern: only Android can say. `dayPatterns` in the app has it. */
+/** How the phone writes a day beside its month, as patterns: only Android can say. `dayPatterns` in the app has them. */
 data class DayPatterns(
     /** "d MMM" or "MMM d". */
     val dayAndMonth: String,
+    /** "EEE d MMM" or "EEE, MMM d". */
+    val weekdayAndDay: String,
 )
 
 /**
@@ -25,9 +27,22 @@ object DayText {
         day: String,
         patterns: DayPatterns,
         locale: Locale,
+    ): String = written(day, patterns.dayAndMonth, locale)
+
+    /** "Sun, Dec 20" in the United States, and "Sun 20 Dec" where the day comes first. */
+    fun weekdayAndDay(
+        day: String,
+        patterns: DayPatterns,
+        locale: Locale,
+    ): String = written(day, patterns.weekdayAndDay, locale)
+
+    private fun written(
+        day: String,
+        pattern: String,
+        locale: Locale,
     ): String =
         formatters
-            .getOrPut(patterns.dayAndMonth to locale) { DateTimeFormatter.ofPattern(patterns.dayAndMonth, locale) }
+            .getOrPut(pattern to locale) { DateTimeFormatter.ofPattern(pattern, locale) }
             .format(LocalDate.parse(day))
 
     /** "Monday". */

@@ -93,6 +93,10 @@ struct FoodEntriesTests {
         #expect(two.amountLabel == "2 × 1 serving")
         #expect(two.nutrients.kcal == 1600 && two.micros?["sodium"] == 1800 && two.fluid == 20 && two.grams == 600)
         #expect(FoodEntries.rescaled(plate, food: nil, unit: nil, count: 1) == plate)
+        func half(_ locale: String) -> String {
+            FoodEntries.rescaled(plate, food: nil, unit: nil, count: 0.5, locale: Locale(identifier: locale)).amountLabel
+        }
+        #expect(half("en_US") == "0.5 × 1 serving" && half("nb_NO") == "0,5 × 1 serving")
     }
 
     // MARK: Corrected numbers

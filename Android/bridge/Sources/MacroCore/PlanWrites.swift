@@ -314,11 +314,18 @@ extension MacroApp {
             try delete(PhasePlan.self, ids: ids, moment)
             return true
         case .firstTargets(var first, let next):
-            first.updatedAt = try later(than: CheckIn.self, id: first.id, first.updatedAt)
             // Beside what the store has now, which can be more than when the change was worked out.
-            var saves = CheckInSaves.forItsDay(first, stored: try all(CheckIn.self))
-            if let next { saves.saves.append(next) }
-            return try save(saves, moment)[first.id] == .written
+            let stored = try all(CheckIn.self)
+            first.updatedAt = try later(than: CheckIn.self, id: first.id, first.updatedAt)
+            var saves = CheckInSaves.forItsDay(first, stored: stored)
+            if var next {
+                next.updatedAt = try later(than: CheckIn.self, id: next.id, next.updatedAt)
+                let again = CheckInSaves.madeAgain(next, stored: stored)
+                saves.saves += again.saves
+                saves.deletes += again.deletes
+            }
+            let outcomes = try save(saves, moment)
+            return saves.saves.allSatisfy { outcomes[$0.id] == .written }
         case .settings:
             let stored = MacroReading.settings(try all(MacroSettings.self))
             var settings = PlanStart.settled(stored, checkIns: try all(CheckIn.self), today: steps.day, now: moment.now)

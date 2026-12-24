@@ -1,10 +1,14 @@
 package dev.svindland.stadig.macro.plan
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -18,12 +22,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkColor
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.numberLocale
@@ -37,10 +44,16 @@ import dev.svindland.stadig.macro.shared.MacroPhaseChip
 import dev.svindland.stadig.macro.shared.PlanText
 import dev.svindland.stadig.design.R as DesignR
 
-/** One plan put before the person: what it is, its phases in order, its long view, why, and how sure it is. */
+/**
+ * One plan put before the person: what it is, its phases in order, its long view, why, and how sure it is. Then the button that starts
+ * it, dimmed while the offer is [sent], and [onChoose]'s under it, if there's one. An early look can't be started yet.
+ */
 @Composable
 internal fun OfferCard(
     offer: MacroOffer,
+    sent: Boolean,
+    onStart: () -> Unit,
+    onChoose: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     PlanCard(spacing = 12.dp, modifier.testTag("plan.offer")) {
@@ -61,11 +74,32 @@ internal fun OfferCard(
         if (offer.kind == MacroOffers.EARLY) {
             BasicText(
                 stringResource(R.string.plan_offer_early_note),
-                style = bodyStyle().copy(fontSize = 13.sp, lineHeight = 18.sp, color = Ink.text2.resolve()),
+                style = noteStyle().copy(color = Ink.text2.resolve()),
             )
+        } else {
+            if (offer.givesWay) Note(R.drawable.ic_sliders, stringResource(R.string.plan_offer_gives_way))
+            InkButton(PlanText.start(offer, strings()), enabled = !sent, testTag = "plan.start", onClick = onStart)
+            if (onChoose != null) ChooseAnother(onChoose)
         }
     }
 }
+
+/** A word to press rather than a second button: what's recommended is the one to look at. */
+@Composable
+private fun ChooseAnother(onChoose: () -> Unit) =
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = TOUCH_TARGET)
+            .testTag("plan.choosePhase")
+            .clickable(role = Role.Button, onClick = onChoose),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            stringResource(R.string.plan_offer_choose),
+            style = bodyStyle().copy(color = Ink.words(LocalAccent.current).resolve(), textAlign = TextAlign.Center),
+        )
+    }
 
 /** The phases in order, side by side for as far as they go. */
 @Composable

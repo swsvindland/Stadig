@@ -17,7 +17,10 @@ class ComposerTextTest {
         named: String,
         pattern: String = "MMM d",
         words: Locale = us,
-    ) = ComposerText.placeholder("2026-12-08", named, strings, DayPatterns(pattern), words)
+    ): String {
+        val patterns = DayPatterns(dayAndMonth = pattern, weekdayAndDay = "EEE, MMM d")
+        return ComposerText.placeholder("2026-12-08", named, strings, patterns, words)
+    }
 
     /** Which of them a day has is Swift's to say (MacroCore's `aDayIsNamedForAddingFoodToIt`). */
     @Test

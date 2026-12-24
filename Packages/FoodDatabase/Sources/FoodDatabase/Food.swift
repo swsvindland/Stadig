@@ -65,6 +65,9 @@ public struct Food: Hashable, Codable, Sendable, Identifiable {
         self.fermented = fermented
     }
 
+    /// The brand to say beside the name: none when it only says the name again.
+    public var brandToShow: String? { brand.flatMap { $0.lowercased() == name.lowercased() ? nil : $0 } }
+
     /// Nutrients for an amount in basis units (grams, millilitres, or servings).
     public func nutrients(for amount: Double) -> Nutrients {
         basis == .serving ? nutrients.scaled(amount) : nutrients.scaled(amount / 100)

@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 class PlanTextTest {
     private val strings = XmlStrings()
     private val us = Locale.US
-    private val monthFirst = DayPatterns(dayAndMonth = "MMM d")
+    private val monthFirst = DayPatterns(dayAndMonth = "MMM d", weekdayAndDay = "EEE, MMM d")
     private val norwegian = Locale.forLanguageTag("nb-NO")
 
     private fun eyebrow(
@@ -31,7 +31,13 @@ class PlanTextTest {
     @Test
     fun aDayIsWrittenAsItsRegionDoes() {
         val place = MacroPlanPlace(MacroPlanPlaces.PHASE, "2026-12-21", "2027-01-17", day = null, of = null)
-        val dayFirst = PlanText.eyebrow(place, strings, DayPatterns("d MMM"), Locale.forLanguageTag("en-NO"))
+        val dayFirst =
+            PlanText.eyebrow(
+                place,
+                strings,
+                DayPatterns("d MMM", "EEE d MMM"),
+                Locale.forLanguageTag("en-NO"),
+            )
         assertEquals("21 Dec – 17 Jan", dayFirst)
     }
 
@@ -193,6 +199,22 @@ class PlanTextTest {
         assertEquals("Recommended", PlanText.offer(MacroOffers.RECOMMENDED, strings))
         assertEquals("Early look", PlanText.offer(MacroOffers.EARLY, strings))
         assertEquals("Plan finished", PlanText.offer(MacroOffers.FINISHED, strings))
+    }
+
+    /** By the phase it starts with, and as a sentence has its name. */
+    @Test
+    fun theButtonSaysWhatItStarts() {
+        val offer = PlanFixtures.READY.recommendation!!
+
+        fun start(vararg labels: String) =
+            PlanText.start(
+                offer.copy(phases = labels.map { MacroPhaseChip(it, 8, percent = null, MacroEnergies.DEFICIT) }),
+                strings,
+            )
+        assertEquals("Start cut", PlanText.start(offer, strings))
+        assertEquals("Start lean bulk", start("Lean bulk", "Cut"))
+        assertEquals("Start mini-cut", start("Mini-cut"))
+        assertEquals("Start plan", start())
     }
 
     @Test

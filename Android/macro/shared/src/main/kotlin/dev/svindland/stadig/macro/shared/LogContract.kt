@@ -331,8 +331,8 @@ object MacroReceipts {
     const val NOT_UNDONE = "notUndone"
 
     /**
-     * It can't be done any more: the food it was for has been deleted meanwhile, or what an Undo would take back has been changed by
-     * something newer, or it's too long ago.
+     * It can't be done any more: the food it was for has been deleted meanwhile, or changed by anything but the amount's own sheet
+     * since that opened, or what an Undo would take back has been changed by something newer, or it's too long ago.
      */
     const val TOO_LATE = "tooLate"
 }

@@ -13,11 +13,15 @@ object ReceiptText {
      * aren't receipts to say but problems ([failed]). A kind that's in none of these still needs its words, and ReceiptTextTest
      * lists those.
      */
-    val SILENT = setOf(MacroReceipts.UNDONE, MacroReceipts.NOTHING)
+    val SILENT = setOf(MacroReceipts.SAVED, MacroReceipts.UNDONE, MacroReceipts.NOTHING)
 
-    /** That it failed or was refused: "Couldn't save Oats". Null for a read, which has no tap to say it by. */
+    /**
+     * That it failed or was refused: "Couldn't save Oats". Null for a read, which has no tap to say it by. A start's refusal says that
+     * the plan is here as it stands today only where it is: on the Plan tab, by [planShows].
+     */
     fun failed(
         problem: MacroProblem,
+        planShows: Boolean,
         strings: Strings,
     ): String? {
         val refusal = problem.refusal
@@ -25,7 +29,7 @@ object ReceiptText {
         if (refusal is MacroReceipt && refusal.kind == MacroReceipts.NOT_SAVED) {
             return named(refusal, R.string.receipt_not_saved, R.plurals.receipt_not_saved_foods, strings)
         }
-        if (refusal is MacroPlanResult) return refused(refusal, problem.tap?.doing, strings)
+        if (refusal is MacroPlanResult) return refused(refusal, problem.tap?.doing, planShows, strings)
         return problem.tap?.let { failed(it, strings) }
     }
 
@@ -33,11 +37,12 @@ object ReceiptText {
     fun refused(
         answer: MacroPlanResult,
         strings: Strings,
-    ): String = refused(answer, MacroDoing.START, strings)
+    ): String = refused(answer, MacroDoing.START, planShows = true, strings)
 
     private fun refused(
         answer: MacroPlanResult,
         doing: MacroDoing?,
+        planShows: Boolean,
         strings: Strings,
     ): String {
         val onAPage = doing == MacroDoing.CHANGE || doing == MacroDoing.ANSWER
@@ -48,6 +53,7 @@ object ReceiptText {
                 notSaved -> R.string.receipt_plan_not_saved
                 doing == MacroDoing.CHANGE -> R.string.receipt_change_changed
                 doing == MacroDoing.ANSWER -> R.string.receipt_answer_changed
+                planShows -> R.string.receipt_plan_changed_here
                 else -> R.string.receipt_plan_changed
             },
         )

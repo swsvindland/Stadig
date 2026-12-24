@@ -55,7 +55,8 @@ public struct PlanStart: Sendable {
     /// On a Sunday the check-in for Monday is made already, for the phase Monday had, with the person's own numbers on it if those were
     /// on. The analysis after a start makes it again (`MacroAnalysis.dueCheckIn`), but only until that Sunday is over: on the Monday it's
     /// the one in force, which would leave the plan's first targets under it and carry the person's numbers on from week to week. This is
-    /// the one that analysis makes. It's stamped from the copy it replaces, so a later change to that one stands.
+    /// the one that analysis makes. It's stamped from the copy it's made from, which may not be the store's any more by the time it's
+    /// saved (`CheckInSaves.madeAgain`).
     ///
     /// Nil where the analysis would make none: before the Sunday, or with the phase Monday had.
     public func nextCheckIn(in state: MacroState, calendar: Calendar = .current) -> CheckIn? {

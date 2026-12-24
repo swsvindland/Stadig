@@ -8,8 +8,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -18,7 +24,10 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -27,19 +36,30 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
+import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.plan.PlanContent
 import dev.svindland.stadig.macro.plan.PlanPage
+import dev.svindland.stadig.macro.shared.MacroEnergies
 import dev.svindland.stadig.macro.shared.MacroNextPhase
 import dev.svindland.stadig.macro.shared.MacroNextWeek
+import dev.svindland.stadig.macro.shared.MacroOffer
 import dev.svindland.stadig.macro.shared.MacroOffers
+import dev.svindland.stadig.macro.shared.MacroPhaseChip
 import dev.svindland.stadig.macro.shared.MacroPlanScreen
 import dev.svindland.stadig.macro.shared.MacroPlanState
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
+import dev.svindland.stadig.macro.shared.MacroRangeBar
+import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
+import dev.svindland.stadig.macro.shared.MacroVerdicts
 import dev.svindland.stadig.macro.shared.plan
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -68,7 +88,8 @@ class PlanPageTest {
     ) {
         app.seed("-seedSampleData", *seed)
         val viewModel = MacroPlanViewModel(app.model)
-        show(fontScale, width) { PlanPage(viewModel) }
+        val starting = MacroStartPlanViewModel(app.model, SavedStateHandle())
+        show(fontScale, width) { PlanPage(viewModel, starting) }
         waitFor("plan.place")
     }
 
@@ -85,7 +106,8 @@ class PlanPageTest {
         direction: LayoutDirection = LayoutDirection.Ltr,
         problem: BridgeProblem? = null,
         onRetry: () -> Unit = {},
-    ) = show(fontScale, width, direction) { PlanContent(MacroPlanState(page, problem), onRetry) }
+        onStart: (String) -> Unit = {},
+    ) = show(fontScale, width, direction) { PlanContent(MacroPlanState(page, problem), sent = null, onRetry, onStart) }
 
     /** [content] on an American phone, at a font scale and, for a small phone, no wider than [width]. */
     private fun show(
@@ -139,6 +161,13 @@ class PlanPageTest {
 
     private fun headings() = rule.onAllNodes(isHeading()).fetchSemanticsNodes().map(::words)
 
+    /** The year's phases by name, in its order. */
+    private fun namesInTheYear(): List<SemanticsNode> {
+        val names = hasText("Cut") or hasText("Lean bulk") or hasText("Maintenance")
+        val inTheYear = names and hasAnyAncestor(hasTestTag("plan.year"))
+        return rule.onAllNodes(inTheYear, useUnmergedTree = true).fetchSemanticsNodes()
+    }
+
     /** Down the page, on it or under its foot. */
     private fun assertInOrder(vararg tags: String) {
         val tops =
@@ -174,6 +203,7 @@ class PlanPageTest {
                 "Cut, 15 wk · −0.5%/wk",
                 "Cuts with a slow gain between them.",
                 "Why?",
+                "Start cut",
             ),
             saidIn("plan.offer"),
         )
@@ -205,7 +235,8 @@ class PlanPageTest {
     fun theFirstDaysPageHasAnEarlyLook() {
         runBlocking { app.model.skipOnboarding() }
         val viewModel = MacroPlanViewModel(app.model)
-        show { PlanPage(viewModel) }
+        val starting = MacroStartPlanViewModel(app.model, SavedStateHandle())
+        show { PlanPage(viewModel, starting) }
         waitFor("plan.place")
         assertEquals("Assessment · day 1 of 21", heard("plan.place"))
         assertEquals("Day 1 of 21", heard("plan.assessmentDay"))
@@ -247,6 +278,8 @@ class PlanPageTest {
         assertInOrder("plan.currentPhase", "plan.targets", "plan.year", "plan.maintenance")
         assertNone("plan.assessment", "plan.offer", "plan.nextPhase", "plan.nextWeek", "plan.ownTargets")
         assertNone("plan.finishLineProgress")
+        // It has no sheet to open yet.
+        assertNone("plan.menu")
     }
 
     @Test
@@ -267,14 +300,105 @@ class PlanPageTest {
         assertNone("plan.macro.carbs", "plan.macro.fat")
     }
 
-    /** What comes after a plan that has run out is over it. */
+    /** What comes after a plan that has run out is over all that's left of it: its last phase and targets, and a year with no phases. */
     @Test
     fun aFinishedPlanIsFollowedByWhatComesNext() {
-        val page = sent()
-        val next = page.recommendation!!.copy(kind = MacroOffers.FINISHED)
-        show(page.copy(canReplan = true, recommendation = null, assessment = null, next = next))
+        val running = sent("-seedPlan")
+        val next =
+            MacroOffer(
+                id = "next",
+                kind = MacroOffers.FINISHED,
+                checkIn = null,
+                headline = "A cut at about 0.5% a week.",
+                goals = null,
+                phases = listOf(MacroPhaseChip("Cut", weeks = 15, percent = -0.5, MacroEnergies.DEFICIT)),
+                arc = "Cuts with a slow gain between them.",
+                reasons = listOf("Your goal is a leaner look."),
+                confidence = null,
+                givesWay = false,
+            )
+        show(
+            running.copy(
+                next = next,
+                phase = running.phase!!.copy(label = "Maintenance", percent = null),
+                year = running.year!!.copy(until = null, parts = emptyList()),
+            ),
+        )
         assertEquals("Plan finished", saidIn("plan.offer").first())
-        assertInOrder("plan.offer", "plan.maintenance")
+        assertEquals(listOf("Your year", running.year!!.arc), saidIn("plan.year"))
+        assertInOrder("plan.offer", "plan.currentPhase", "plan.targets", "plan.year", "plan.maintenance")
+    }
+
+    /** Only a pace goes to the far end: a phase that holds weight has its week beside its name, as any has. */
+    @Test
+    fun theWeekStandsBesideThePhasesName() {
+        val page = sent("-seedPlan")
+        var percent by mutableStateOf(page.phase!!.percent)
+        // Small enough for all three on a line on a small phone.
+        show(fontScale = 0.8f) {
+            PlanContent(
+                MacroPlanState(
+                    page.copy(phase = page.phase!!.copy(percent = percent)),
+                    null,
+                ),
+                sent = null,
+                onRetry = {
+                },
+                onStart = {},
+            )
+        }
+
+        fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+        fun assertBesideTheName() {
+            val gap = with(rule.density) { (bounds("plan.week").left - bounds("plan.currentPhase").right).toDp() }
+            assertEquals(10f, gap.value, 1f)
+        }
+        assertBesideTheName()
+        val inset = with(rule.density) { (bounds("plan.trend").left - bounds("plan.screen").left).toDp() }
+        val end = with(rule.density) { (bounds("plan.screen").right - bounds("plan.pace").right).toDp() }
+        assertEquals("The pace is at the far end", inset.value, end.value, 1f)
+
+        percent = null
+        rule.waitForIdle()
+        assertNone("plan.pace")
+        assertBesideTheName()
+    }
+
+    /** As iOS has them: on pace is good, off course is bad, and faster or slower is neither. */
+    @Test
+    fun theVerdictIsInItsColour() {
+        val page = sent("-seedPlan")
+        val targets = page.targets!!
+        var verdict by mutableStateOf(MacroVerdicts.ON_PACE)
+        var colours = emptyMap<String, Color>()
+        show {
+            val passable = Ink.words(Ink.ok).resolve()
+            colours =
+                mapOf(
+                    MacroVerdicts.ON_PACE to Ink.words(Ink.good).resolve(),
+                    MacroVerdicts.FASTER to passable,
+                    MacroVerdicts.SLOWER to passable,
+                    MacroVerdicts.OFF_COURSE to Ink.words(Ink.bad).resolve(),
+                )
+            val trend = targets.trend.copy(verdict = verdict)
+            PlanContent(MacroPlanState(page.copy(targets = targets.copy(trend = trend)), null), sent = null, onRetry = {
+            }, onStart = {})
+        }
+        assertEquals("Each is told from the others", 3, colours.values.toSet().size)
+        for ((name, colour) in colours) {
+            verdict = name
+            rule.waitForIdle()
+            val line =
+                rule
+                    .onNodeWithTag("plan.trend")
+                    .fetchSemanticsNode()
+                    .config[SemanticsProperties.Text]
+                    .single()
+            val last = line.spanStyles.last()
+            assertEquals(targets.trend.words, line.text.substring(last.start, last.end))
+            assertEquals(name, colour, last.item.color)
+        }
     }
 
     /** On a Sunday: next week's numbers, and the phase that Monday starts. */
@@ -303,6 +427,7 @@ class PlanPageTest {
             return (SemanticsActions.Expand in config) to (SemanticsActions.Collapse in config)
         }
         assertTrue(reasons.isNotEmpty() && !shown())
+        rule.onNodeWithTag("plan.why").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         assertEquals(true to false, state())
         rule.onNodeWithTag("plan.why").performScrollTo().performClick()
         rule.waitUntil { shown() }
@@ -316,14 +441,27 @@ class PlanPageTest {
         rule.waitUntil { !shown() }
     }
 
+    /** Under a trend that takes two lines too, which reach further down than Why? beside them. */
+    @Test
+    fun theReasonsKeepClearOfTheTrend() {
+        val page = sent("-seedPlan")
+        show(page, width = 320)
+        rule.onNodeWithTag("plan.why").performScrollTo().performClick()
+        val reason = rule.onNodeWithText(page.targets!!.reasons.first())
+        val trend = rule.onNodeWithTag("plan.trend").fetchSemanticsNode().boundsInRoot
+        val gap = with(rule.density) { (reason.fetchSemanticsNode().boundsInRoot.top - trend.bottom).toDp() }
+        assertTrue("$gap", gap >= 12.dp)
+    }
+
     // MARK: Everywhere
 
-    /** What has no page yet isn't there: everything that takes a tap changes what the page says. */
+    /** What has no page yet isn't there: everything that takes a tap changes what the page says, or starts the plan. */
     private fun everyTapDoesSomething(
         page: MacroPlanScreen,
         taps: List<String>,
     ) {
-        show(page)
+        val started = mutableListOf<String>()
+        show(page, onStart = started::add)
         val all = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
         val tags = all.fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.TestTag) }
         assertEquals(taps, tags)
@@ -331,12 +469,13 @@ class PlanPageTest {
             val before = saidIn("plan.screen")
             rule.onNodeWithTag(tag).performScrollTo().performClick()
             rule.waitForIdle()
-            assertTrue(tag, saidIn("plan.screen") != before)
+            assertTrue(tag, saidIn("plan.screen") != before || (tag == "plan.start" && started.size == 1))
         }
     }
 
     @Test
-    fun nothingHereDoesNothing() = everyTapDoesSomething(sent("-seedOwnTargets"), listOf("plan.offer.why"))
+    fun nothingHereDoesNothing() =
+        everyTapDoesSomething(sent("-seedOwnTargets"), listOf("plan.offer.why", "plan.start"))
 
     @Test
     fun nothingUnderAPlanDoesNothing() = everyTapDoesSomething(sent("-seedPlan", "-seedOwnTargets"), listOf("plan.why"))
@@ -354,25 +493,136 @@ class PlanPageTest {
     @Test
     fun atTwiceTheFontNothingIsCut() {
         show(sent("-seedPlan", "-seedOwnTargets"), fontScale = 2f, width = 320)
+        rule.onNodeWithTag("plan.why").performScrollTo().performClick()
         rule.assertNothingIsCut(atLeast = 30)
     }
 
     @Test
     fun atTwiceTheFontTheAssessmentIsWhole() {
         show(sent("-seedOwnTargets"), fontScale = 2f, width = 320)
+        rule.onNodeWithTag("plan.offer.why").performScrollTo().performClick()
         rule.assertNothingIsCut(atLeast = 30)
+    }
+
+    /** Under one another from the same edge, each whole on its line. */
+    private fun assertTheYearIsAList(vararg labels: String) {
+        val names = namesInTheYear()
+        assertEquals(labels.toList(), names.map(::words))
+        assertEquals("From the same edge", 1, names.map { it.positionInRoot.x }.distinct().size)
+        assertEquals("On a line each", 1, names.map { it.size.height }.distinct().size)
+    }
+
+    /** When a short phase starts has no room under its part of the line. */
+    @Test
+    fun atTwiceTheFontTheYearIsAList() {
+        show(sent("-seedPlan"), fontScale = 2f, width = 320)
+        assertTheYearIsAList("Cut", "Lean bulk", "Cut")
+    }
+
+    /** When it starts has room there and its name hasn't. */
+    @Test
+    fun aNameTooLongForItsPhaseMakesTheYearAList() {
+        val page = sent("-seedPlan")
+        val year = page.year!!
+        val parts = year.parts.map { if (it.label == "Lean bulk") it.copy(label = "Maintenance") else it }
+        show(page.copy(year = year.copy(parts = parts)), width = 320)
+        assertTheYearIsAList("Cut", "Maintenance", "Cut")
+    }
+
+    /** "Week 1" runs on over the weeks without a label, as far as the one that has the next. */
+    @Test
+    fun aLongPhasesLabelsDontRunIntoEachOther() {
+        val page = sent("-seedManagedCut")
+        assertEquals("Week 4 of 15, by Swift", listOf(1, 4), page.phase!!.labels)
+        var fontScale by mutableFloatStateOf(1f)
+        show(width = 320) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                PlanContent(MacroPlanState(page, null), sent = null, onRetry = {}, onStart = {})
+            }
+        }
+
+        fun label(text: String) =
+            rule
+                .onAllNodes(hasText(text) and hasAnyAncestor(hasTestTag("plan.screen")), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .map { it.boundsInRoot }
+        for ((scale, first) in listOf(1f to "WEEK 1", 1.5f to "1", 2f to "1")) {
+            fontScale = scale
+            rule.waitForIdle()
+            assertTrue("$first at $scale", label(first).single().right <= label("4").single().left)
+        }
     }
 
     @Test
     fun rightToLeftTheYearRunsTheOtherWay() {
         val page = sent("-seedPlan")
         show(page, direction = LayoutDirection.Rtl)
-        val inTheYear = (hasText("Cut") or hasText("Lean bulk")) and hasAnyAncestor(hasTestTag("plan.year"))
-        val year = rule.onAllNodes(inTheYear, useUnmergedTree = true).fetchSemanticsNodes()
+        val year = namesInTheYear()
         assertEquals(listOf("Cut", "Lean bulk", "Cut"), year.map(::words))
         val rights = year.map { it.boundsInRoot.right }
         assertEquals("From the right, as it's read", rights.sortedDescending(), rights)
         assertTrue(rights.distinct().size == rights.size)
+    }
+
+    /** The estimate's mark stands out of the range's bar, and the formula's is a quieter one in it. */
+    @Test
+    fun theRangeIsDrawnBothWays() {
+        val page = sent("-seedPlan")
+        val maintenance =
+            page.maintenance!!.copy(
+                bar = MacroRangeBar(low = 0.2, high = 0.9, value = 0.45, formula = 0.65),
+            )
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        show {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                PlanContent(
+                    MacroPlanState(page.copy(maintenance = maintenance), null),
+                    sent = null,
+                    onRetry = {},
+                    onStart = {},
+                )
+            }
+        }
+        for (way in LayoutDirection.entries) {
+            direction = way
+            val card = rule.onNodeWithTag("plan.maintenance").performScrollTo()
+            val pixels = card.captureToImage().toPixelMap()
+            val corner = card.fetchSemanticsNode().boundsInRoot
+            val ends =
+                listOf("2,450", "2,950").map {
+                    rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                }
+            val left = ends.minOf { it.left } - corner.left
+            val width = ends.maxOf { it.right } - ends.minOf { it.left }
+            val foot = ends.minOf { it.top } - corner.top
+
+            fun at(
+                share: Float,
+                over: Dp,
+            ): Color {
+                val x = left + width * if (way == LayoutDirection.Ltr) share else 1 - share
+                return pixels[x.toInt(), (foot - with(rule.density) { over.toPx() }).toInt()]
+            }
+            val inside = 13.dp
+            val above = 21.5.dp
+            val (outside, range, formula, value) = listOf(0.15f, 0.55f, 0.65f, 0.45f).map { at(it, inside) }
+            assertEquals("$way", 4, setOf(outside, range, formula, value).size)
+            assertEquals(
+                "Up to its end, $way",
+                listOf(range, range, outside),
+                listOf(0.25f, 0.85f, 0.95f).map { at(it, inside) },
+            )
+            assertEquals(
+                "Only the estimate's stands out, $way",
+                listOf(
+                    value,
+                    at(0.55f, above),
+                ),
+                listOf(0.45f, 0.65f).map {
+                    at(it, above)
+                },
+            )
+        }
     }
 
     @Test

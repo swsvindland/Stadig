@@ -312,7 +312,7 @@ struct FoodRow: View {
         LoggerRow(
             title: spoken.short, detail: spoken.rest,
             caption: [
-                food.brand.flatMap { $0.lowercased() == food.name.lowercased() ? nil : $0 }, amount, Format.kcal(n.kcal),
+                food.brandToShow, amount, Format.kcal(n.kcal),
                 "\(Format.whole(n.protein)) P",
             ].compactMap { $0 }.joined(separator: " · "),
             best: best, starred: personal?.favorite == true,

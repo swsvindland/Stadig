@@ -447,7 +447,7 @@ struct FoodNameCell: View {
             FoodTile(name: listing.food.name, size: TileSize.table, fill: Ink.raised).padding(.trailing, 2)
             VStack(alignment: .leading, spacing: 1) {
                 Text(listing.food.name).lineLimit(1)
-                if let brand = listing.food.brand, brand.lowercased() != listing.food.name.lowercased() {
+                if let brand = listing.food.brandToShow {
                     Text(brand).font(.caption).foregroundStyle(Ink.text3).lineLimit(1)
                 }
             }

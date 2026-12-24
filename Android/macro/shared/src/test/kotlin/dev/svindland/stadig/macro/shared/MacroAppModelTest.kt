@@ -645,6 +645,75 @@ class MacroAppModelTest {
             assertEquals(oats, model.unsaved)
         }
 
+    // An amount, and a quick add
+
+    private val saved = LogFixtures.DELETED.copy(kind = MacroReceipts.SAVED, name = "Oats", undo = null)
+
+    @Test
+    fun anAmountIsAskedForNow() =
+        runTest {
+            val model = readyModel()
+            fake.amountAnswers += BridgeResult.Ok(AmountFixtures.CUPS)
+            fake.quickAddAnswers += BridgeResult.Ok(AmountFixtures.LUNCH_READ)
+            assertEquals(BridgeResult.Ok(AmountFixtures.CUPS), model.amount(AmountFixtures.HALF))
+            assertEquals(BridgeResult.Ok(AmountFixtures.LUNCH_READ), model.quickAdd(AmountFixtures.LUNCH))
+            val now = fake.statusCalls.last()
+            assertEquals(listOf(AmountFixtures.HALF to now), fake.amountCalls)
+            assertEquals(listOf(AmountFixtures.LUNCH to now), fake.quickAddCalls)
+        }
+
+    /** Its row says it. What was logged before is still on screen, with an Undo that still works. */
+    @Test
+    fun anAmountSavedIsntNews() =
+        runTest {
+            val model = readyModel()
+            val after = ok(onboarded = true, revision = 5).value
+            fake.receipts += listOf(receipt(revision = 4), BridgeResult.Ok(saved.copy(status = after)))
+            fake.settleAnswers += ok(onboarded = true, revision = 5, analysis = 2)
+            model.logAgain(tap, OATS)
+            val logged = assertNotNull(model.news.value)
+            model.saveAmount(AmountFixtures.ADD, "Oats")
+            assertSame(logged, model.news.value)
+            assertEquals(MacroAppState.Ready(after), model.state.value)
+        }
+
+    /** Save pressed again on a sheet that's still open is another action, and the end of what failed. One of another food isn't. */
+    @Test
+    fun savingTheSameFoodAgainSettlesWhatFailed() =
+        runTest {
+            val model = readyModel()
+            fake.receipts += listOf(STORAGE, BridgeResult.Ok(saved), BridgeResult.Ok(saved))
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            val edit = AmountFixtures.ADD.copy(request = AmountFixtures.HALF.copy(food = null), record = null)
+            val other = edit.copy(action = "other", request = edit.request.copy(entry = "another"))
+            model.saveAmount(edit, "Oats")
+            assertEquals(oats, model.unsaved)
+            model.saveAmount(other, "Rice")
+            assertEquals(oats, model.unsaved)
+            model.saveAmount(edit.copy(action = "again"), "Oats")
+            assertNull(model.problem.value)
+        }
+
+    /** The record is what stays the same from one Add to the next. */
+    @Test
+    fun addingAgainSettlesWhatFailed() =
+        runTest {
+            val model = readyModel()
+            fake.receipts += listOf(STORAGE, receipt(revision = 4), STORAGE, receipt(revision = 5))
+            fake.settleAnswers += ok(onboarded = true, revision = 5, analysis = 2)
+            val add = AmountFixtures.ADD.copy(request = AmountFixtures.HALF.copy(entry = null))
+            model.saveAmount(add, "Oats")
+            assertNotNull(model.problem.value)
+            model.saveAmount(add.copy(action = "again"), "Oats")
+            assertNull(model.problem.value)
+
+            model.saveQuickAdd(AmountFixtures.ADD_LUNCH, null)
+            assertEquals(MacroTap(MacroDoing.SAVE, null), model.unsaved)
+            model.saveQuickAdd(AmountFixtures.ADD_LUNCH.copy(action = "again"), null)
+            assertNull(model.problem.value)
+            assertEquals(4, fake.writes.size)
+        }
+
     // Trying again, and letting go
 
     /** The same request with the same action: Swift knows it by that, and logs it once if the first was in after all. */
