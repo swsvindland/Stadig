@@ -125,6 +125,11 @@ And 2026-12-22 (what gets slower as the history grows, both apps, `claude/app-pe
 
 ## Verified by hand, still current
 
+- 2026-12-24, the Android apps in other languages (`claude/android-apps`), on this checkout's emulators (Android 17), the language set as the app's own (`cmd locale set-app-locales`):
+  - On an Arabic phone, looked at: the session's page and its How many did you get? sheet, Today and Stadig Macro's starting point are left to right with English digits throughout.
+  - Material's date picker, in a sheet, starts the week on Saturday in Egypt, Monday in Norway and France and Sunday in the US, and its time picker has 24 hours in Norway and France and 12 in the other two, as the phones do. On the Arabic phone the time picker's large digits are Arabic.
+  - The watch's page looks as before, with its clock. Its image has no language but English.
+  - Not seen: an Android older than 17 (no other image is installed here). That its data has no English for Norway or France is from a Java of 2021, whose `en-NO` writes "1,601.5" and has twelve hours.
 - 2026-12-24, how long Android's snackbar with Undo stays (`claude/android-apps`), on this checkout's emulator (Android 17, 320 by 640 dp) with a throwaway test that logged when it went, by the phone's clock, and looked for 24 s:
   - As the emulator comes: gone at 10 s. With "Time to take action" at a minute (`accessibility_interactive_ui_timeout_ms` 60000): still up at 24 s.
   - With the real TalkBack on (`enabled_accessibility_services`; Android said touch exploration was on, and recommended 10,000 ms for 10,000): still up at 24 s. With Material's own timing it had gone at 10 s.
