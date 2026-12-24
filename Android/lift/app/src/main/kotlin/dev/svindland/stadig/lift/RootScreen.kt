@@ -5,10 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -18,19 +20,17 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -81,55 +81,78 @@ private fun RootContent(
     arguments: LaunchArguments,
     state: AppState,
 ) {
-    val snackbar = remember { SnackbarHostState() }
     val problem by model.problem.collectAsStateWithLifecycle()
-    SayProblem(problem, snackbar, onTryAgain = model::tryAgain)
     val bars = WindowInsets.safeDrawing
     Column(Modifier.fillMaxSize().background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true }) {
         // What it says can stay for long, so it has a place of its own under the page: over it, it would hide the session's dock and
-        // setup's button. The page leaves the system bar at the bottom to it meanwhile.
-        val saying = snackbar.currentSnackbarData != null
-        val taken = if (saying) bars.only(WindowInsetsSides.Bottom) else WindowInsets()
+        // setup's button. Whichever of the two is lowest keeps clear of the system bar and the keyboard, and only that one.
+        val taken = if (problem == null) WindowInsets() else bars.only(WindowInsetsSides.Bottom)
         Box(Modifier.weight(1f).consumeWindowInsets(taken)) {
             Page(model, arguments, state)
         }
-        SnackbarHost(
-            snackbar,
-            Modifier
-                .align(Alignment.CenterHorizontally)
-                .windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
-        ) { data ->
-            Snackbar(
-                data,
-                modifier = Modifier.testTag("root.snackbar"),
-                containerColor = Ink.text.resolve(),
-                contentColor = Ink.ground.resolve(),
-                actionColor = Ink.ground.resolve(),
-            )
+        problem?.let {
+            // A new one each time something fails, so a screen reader says it again.
+            key(it) {
+                ProblemBar(
+                    it,
+                    onDismiss = model::dismiss,
+                    onTryAgain = model::tryAgain,
+                    Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+                )
+            }
         }
     }
 }
 
 /**
- * Says what failed with the app open (P77), with Try again, until the model has nothing left of it: while it's tried again too, so a
- * second failure isn't taken for a success. The model keeps it, so a recreated activity says it again. Only a screen reader can
- * dismiss it before, and then it's said again when something more fails.
+ * Says what failed with the app open (P77) for as long as the model has any of it: until it's put right, or the person dismisses it.
+ * It stays while it's tried again, so a second failure isn't taken for a success, and a recreated activity shows it too. The buttons
+ * go under the words where both don't fit beside them.
  */
 @Composable
-private fun SayProblem(
-    problem: AppProblem?,
-    snackbar: SnackbarHostState,
+private fun ProblemBar(
+    problem: AppProblem,
+    onDismiss: () -> Unit,
     onTryAgain: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val resources by rememberUpdatedState(LocalResources.current)
-    LaunchedEffect(problem) {
-        if (problem == null) return@LaunchedEffect
-        do {
-            val words = resources.getString(problem.wordsRes())
-            val again = resources.getString(SharedR.string.try_again)
-            val result = snackbar.showSnackbar(words, actionLabel = again, duration = SnackbarDuration.Indefinite)
-            if (result == SnackbarResult.ActionPerformed) onTryAgain()
-        } while (result == SnackbarResult.ActionPerformed)
+    val ground = Ink.ground.resolve()
+    // Not material3's Snackbar: it sets the first line at one height whatever the text size, which at the largest is against its edge.
+    Surface(
+        modifier
+            .testTag("root.problem")
+            .padding(12.dp)
+            .widthIn(max = 600.dp)
+            .fillMaxWidth(),
+        shape = SnackbarDefaults.shape,
+        color = Ink.text.resolve(),
+        contentColor = ground,
+    ) {
+        FlowRow(
+            Modifier.padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.End,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(problem.wordsRes()),
+                Modifier
+                    .weight(1f)
+                    .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            FlowRow(horizontalArrangement = Arrangement.End) {
+                val colors = ButtonDefaults.textButtonColors(contentColor = ground)
+                TextButton(onDismiss, Modifier.testTag("root.dismiss"), colors = colors) {
+                    Text(stringResource(R.string.root_dismiss))
+                }
+                TextButton(onTryAgain, Modifier.testTag("root.tryAgain"), colors = colors) {
+                    Text(stringResource(SharedR.string.try_again))
+                }
+            }
+        }
     }
 }
 

@@ -153,10 +153,11 @@
     <string name="root_problem">Couldn\'t open your data.</string>
     <string name="root_newer_data">Your data is from a newer Stadig Lift. Update the app to open it.</string>
 
-    <!-- The root, when a read or a write fails while the app is open: a snackbar over what is already there, with Try again.
+    <!-- The root, when a read or a write fails while the app is open: under the page, with Dismiss and Try again.
          Android's own: iOS has no words for either. -->
     <string name="root_read_problem">Couldn\'t read your data.</string>
     <string name="root_write_problem">That wasn\'t saved.</string>
+    <string name="root_dismiss">Dismiss</string>
 
     <!-- The session page (SessionScreen.swift, SessionFocus.swift). -->
     <string name="session_minimize">Minimize</string>
