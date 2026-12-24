@@ -99,6 +99,13 @@ class MacroContractTest {
         assertMatches("macro-chooser-trip.json", PlanFixtures.CHOOSER_TRIP)
     }
 
+    @Test
+    fun startMatches() {
+        assertMatches("macro-plan-start.json", PlanFixtures.START_MINI_CUT)
+        assertMatches("macro-plan-result.json", PlanFixtures.STARTED)
+        assertEquals("""{"action":"a","offer":"b"}""", BridgeJson.encodeToString(MacroPlanStart("a", "b", null)))
+    }
+
     /** Every name Swift can send in Plan's answers, by the constants words and colours are picked by. */
     @Test
     fun plansNamesMatch() =
@@ -118,6 +125,13 @@ class MacroContractTest {
                     ),
                 "ownSources" to listOf(MacroOwnSources.PLAN, MacroOwnSources.MAINTENANCE),
                 "places" to listOf(MacroPlanPlaces.PHASE, MacroPlanPlaces.ASSESSMENT, MacroPlanPlaces.PLAN),
+                "results" to
+                    listOf(
+                        MacroPlanResults.SAVED,
+                        MacroPlanResults.NOTHING,
+                        MacroPlanResults.CHANGED,
+                        MacroPlanResults.NOT_SAVED,
+                    ),
                 "sureness" to listOf(MacroSureness.GOOD, MacroSureness.FAIR, MacroSureness.WIDE),
                 "trends" to listOf(MacroTrends.NONE, MacroTrends.CHANGE, MacroTrends.AIMS),
                 "verdicts" to
@@ -307,6 +321,8 @@ class MacroContractTest {
                 "macro-plan-running.json" to typeOf<MacroPlanScreen>(),
                 "macro-plan-own.json" to typeOf<MacroPlanScreen>(),
                 "macro-plan-finished.json" to typeOf<MacroPlanScreen>(),
+                "macro-plan-start.json" to typeOf<MacroPlanStart>(),
+                "macro-plan-result.json" to typeOf<MacroPlanResult>(),
                 "macro-replan-request.json" to typeOf<MacroReplanRequest>(),
                 "macro-replan.json" to typeOf<MacroReplanScreen>(),
                 "macro-chooser-request.json" to typeOf<MacroChooserRequest>(),

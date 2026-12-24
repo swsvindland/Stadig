@@ -192,6 +192,29 @@ struct WeeklyCheckInTests {
         #expect(PhasePlanner.check(changed, input: a.plannerInput, from: monday) == nil)
     }
 
+    /// Next week's check-in is made and found the change. Used, its Monday is another phase's, so it's made again, from the plan as
+    /// it is now: the change isn't found a second time, though strength is still falling.
+    @Test("a plan check used on Sunday doesn't come back when Monday's check-in is made again")
+    func usedOnSundayStaysUsed() throws {
+        let sunday = cutStart.adding(days: 20)
+        let monday = sunday.adding(days: 1)
+        let last = checkIn(on: cutStart.adding(days: 14))
+        let due = try #require(MacroAnalyst.analyse(state(today: sunday, strength: .regressing, checkIns: [last])).dueCheckIn)
+        #expect(due.day == monday && due.planCheck != nil)
+        let change = try #require(MacroAnalyst.analyse(state(today: sunday, strength: .regressing, checkIns: [last, due])).planCheck)
+
+        let used = try #require(PlanEdits.usedPlanCheck([last, due], today: sunday, now: sunday.date().addingTimeInterval(11 * 3600)))
+        #expect(used.id == due.id)
+        let after = MacroAnalyst.analyse(state(today: sunday, strength: .regressing, checkIns: [last, used], plan: change))
+        #expect(after.planCheck == nil)
+        let again = try #require(after.dueCheckIn)
+        #expect(again.day == monday && again.madeFor?.kind == .dietBreak && again.planCheck == nil)
+        for today in [sunday, monday] {
+            let settled = MacroAnalyst.analyse(state(today: today, strength: .regressing, checkIns: [last, again], plan: change))
+            #expect(settled.dueCheckIn == nil && settled.planCheck == nil, "\(today)")
+        }
+    }
+
     @Test("used midweek, it waits for the next Monday")
     func changeDayWaits() {
         let monday = cutStart.adding(days: 14)

@@ -185,6 +185,14 @@ extension MacroCoreSuites {
             try check(trip, against: "macro-chooser-trip.json")
         }
 
+        /// Starting a phase over an offer, and what it comes to. An offer started itself has no `choice` at all.
+        @Test func startMatchesTheContract() throws {
+            try check(MacroPlanStart.contractMiniCut, against: "macro-plan-start.json")
+            let offer = MacroPlanStart(action: "a", offer: "b")
+            #expect(BridgeJSON.string(offer) == #"{"action":"a","offer":"b"}"#)
+            try check(MacroPlanResult.contractSaved, against: "macro-plan-result.json")
+        }
+
         /// The names each case goes by, which Kotlin picks words and colours by: its constants are held to the same file.
         ///
         /// `OwnTargets.Source` has a third case that isn't here. `startingPoint` is where setup's own sheet of targets starts, and
@@ -204,6 +212,7 @@ extension MacroCoreSuites {
                 "sureness": cases(from: MaintenanceEstimate.Sureness.good, Self.following, \.rawValue),
                 "bases": cases(from: MaintenanceEstimate.Basis.formula, Self.following, \.rawValue),
                 "nextCheckIns": cases(from: NextCheckInFacts.When.today, Self.following, \.rawValue), "ownSources": own,
+                "results": MacroPlanResultKind.allCases.map(\.rawValue),
             ]
             try check(names, against: "macro-plan-names.json")
             #expect(names.values.allSatisfy { Set($0).count == $0.count }, "no two share a name")
@@ -460,6 +469,16 @@ extension MacroReplanRequest {
 extension MacroChooserRequest {
     /// `macro-chooser-request.json`, and Kotlin's fixture too.
     static let contractOver = MacroChooserRequest(over: contractID(1).uuidString)
+}
+
+extension MacroPlanStart {
+    /// Four weeks of mini-cut over an offer: `macro-plan-start.json`, and Kotlin's fixture too.
+    static let contractMiniCut = MacroPlanStart(action: contractID(4).uuidString, offer: contractID(1).uuidString, choice: "weeks.4")
+}
+
+extension MacroPlanResult {
+    /// `macro-plan-result.json`, and Kotlin's fixture too.
+    static let contractSaved = MacroPlanResult(.saved, .contractOnboarded)
 }
 
 extension MacroOffer {

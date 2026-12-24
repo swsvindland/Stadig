@@ -269,6 +269,9 @@ class MacroAppModel(
      *
      * An action answered before has been said, unless its answer was lost on the way and all that was said is that it failed.
      *
+     * For a call that's several writes, [halfWay] has the status read again when it fails, since some of them may be in, and
+     * [putsRight] is whether an answer is the end of what failed before, given whether it's to trying that again.
+     *
      * It runs in the model's own scope, and the caller only waits for it, as [completeOnboarding] does: what was tapped is done,
      * shown and said even when the screen it was tapped on has gone. The analysis follows once the writes have stopped for
      * [SETTLE_MILLIS], one for all of them.
@@ -279,6 +282,9 @@ class MacroAppModel(
         status: (T) -> MacroAppStatus,
         receipt: (T) -> MacroReceipt?,
         call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<T>,
+        putsRight: (answer: T, again: Boolean) -> Boolean = { _, _ -> true },
+        halfWay: Boolean = false,
+        again: Boolean = false,
     ): BridgeResult<T> =
         scope
             .async {
@@ -290,7 +296,7 @@ class MacroAppModel(
                     when (result) {
                         is BridgeResult.Ok -> {
                             ready(status(result.value))
-                            val saidItFailed = settle(about)
+                            val saidItFailed = putsRight(result.value, again) && settle(about)
                             val receipt = receipt(result.value)
                             if (receipt != null && !receipt.isSilent && (!receipt.repeated || saidItFailed)) {
                                 newest.value = MacroNews(receipt)
@@ -298,8 +304,13 @@ class MacroAppModel(
                         }
 
                         is BridgeResult.Failed -> {
-                            val again: () -> Unit = { scope.launch { write(about, tap, status, receipt, call) } }
-                            say(MacroProblem(about, result.problem, tap, again))
+                            val tryAgain: () -> Unit = {
+                                scope.launch {
+                                    write(about, tap, status, receipt, call, putsRight, halfWay, again = true)
+                                }
+                            }
+                            say(MacroProblem(about, result.problem, tap, tryAgain))
+                            if (halfWay) refresh()
                         }
                     }
                     if (result is BridgeResult.Ok || waiting) analyseSoon()

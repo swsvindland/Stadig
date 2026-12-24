@@ -30,6 +30,12 @@
     "assessment",
     "plan"
   ],
+  "results" : [
+    "saved",
+    "nothing",
+    "changed",
+    "notSaved"
+  ],
   "sureness" : [
     "good",
     "fair",

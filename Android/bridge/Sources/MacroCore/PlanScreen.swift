@@ -176,7 +176,7 @@ extension MacroMaintenance {
 
 extension MacroChooserScreen {
     init(over offer: PlansOnOffer.Offer, records: MacroRecords, analysis: MacroAnalysis?, moment: MacroApp.Moment) {
-        let lengths = MiniCutChoice.all(today: moment.today, trip: MiniCuts.trip(records.lifeModes, today: moment.today))
+        let lengths = records.miniCutLengths(today: moment.today)
         let chosen = MiniCutChoice.standard(in: lengths)
         self.init(
             over: offer.id.uuidString, own: analysis?.own != nil,
@@ -187,6 +187,11 @@ extension MacroChooserScreen {
                 MacroCutLength(id: $0.id, label: $0.label, end: $0.range.end.iso, trip: $0.isTrip, chosen: $0.id == chosen?.id)
             })
     }
+}
+
+extension MacroRecords {
+    /// How long a mini-cut started today can run.
+    func miniCutLengths(today: Day) -> [MiniCutChoice] { MiniCutChoice.all(today: today, trip: MiniCuts.trip(lifeModes, today: today)) }
 }
 
 /// A number as a person reads it.

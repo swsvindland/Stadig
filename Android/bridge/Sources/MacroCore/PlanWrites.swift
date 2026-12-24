@@ -1,0 +1,198 @@
+import BridgeSupport
+import Foundation
+import NutritionEngine
+import SystemCore
+import SystemRecords
+
+// How a change to the plan is saved. What's saved is NutritionEngine's (`PlanStart`, `PlanEdits`, `CheckInSaves`). Here it's put
+// in the store in an order that leaves a plan in force wherever it stops, each record stamped past the store's own copy of it.
+
+/// What a change to the plan has left to save, in order. The store commits one kind of record at a time, so a change can stop half
+/// way. What's left is then held by its action (`MacroApp.unfinished`), and trying again goes on from there: worked out again, it
+/// would find the first half done and the offer gone, and the rest would never be saved.
+///
+/// It's in memory only. The app ended half way loses the rest, as on iOS, and the next week's check-in puts the targets right.
+struct PlanSteps {
+    enum Step {
+        /// The plan that starts, or that changes under its id.
+        case plan(PhasePlan)
+        /// The plans it takes the place of. They go once it's in: until then one of them is the plan in force.
+        case replaced([UUID])
+        /// Its first targets, in place of what was made on their day.
+        case firstTargets(CheckIn)
+        /// The change the week's check-in found has been used (`PlanEdits.usedPlanCheck`).
+        case planCheckUsed
+        /// The week's check-in put away, and no phase of the person's own over the plan's (`PlanStart.settled`). What else the
+        /// settings say may be changed before a second try, so they're read when they're saved.
+        case settings
+
+        /// For the log.
+        var name: String {
+            switch self {
+            case .plan: "plan"
+            case .replaced: "plans it replaces"
+            case .firstTargets: "first targets"
+            case .planCheckUsed: "week's check-in"
+            case .settings: "settings"
+            }
+        }
+    }
+
+    /// The day of the tap, which a second try can come after: what's left is still for the check-ins of that day.
+    let day: Day
+    /// The first is what the tap was for. Without it nothing has changed.
+    private(set) var left: [Step]
+    /// Whether the first is in the store.
+    private(set) var begun = false
+
+    init(_ steps: [Step], on day: Day) {
+        left = steps
+        self.day = day
+    }
+
+    mutating func done() {
+        left.removeFirst()
+        begun = true
+    }
+}
+
+/// What a tap that changes the plan comes to, before anything is saved.
+enum PlanChangeAsked {
+    /// It's done already, or there's nothing on offer that it names.
+    case nothing
+    /// What it names isn't on offer any more.
+    case changed
+    case steps(PlanSteps)
+}
+
+/// A change that stopped half way, and what its action was sent for.
+struct UnfinishedChange {
+    var asked: String
+    var steps: PlanSteps
+}
+
+extension MacroPlanResult: MacroAnswer {
+    init(_ kind: MacroPlanResultKind, _ status: MacroAppStatus) { self.init(result: kind.rawValue, status: status) }
+
+    var wrote: Bool { result == MacroPlanResultKind.saved.rawValue }
+
+    func again(with status: MacroAppStatus) -> MacroPlanResult { MacroPlanResult(result: result, status: status) }
+}
+
+extension MacroApp {
+    static let planLog = StadigLogger(subsystem: "dev.svindland.stadig.macro", category: "plan")
+
+    /// Makes the change to the plan that `action` asks for, once, as `once` does for what's one write. `work` says what there is to
+    /// save, from an analysis of its own, and saves nothing of the change itself.
+    ///
+    /// - The first step fails: it throws, and nothing of the change is saved. Trying again works it out again, by the day it is then.
+    /// - The store won't take the first (a newer version of the app has saved over it): `notSaved`, and nothing after it is done.
+    /// - A later step fails: it throws with the change begun, and the same action goes on from that step.
+    /// - The store won't take a later record, or the reading after the last step fails: `saved` all the same, and logged. The change
+    ///   the person asked for is in force, and to be told that it isn't would have them make it again.
+    ///
+    /// `asked` is what the action is for, the call and its request. The same action sent for anything else is refused: its answer
+    /// would be another's.
+    func change(
+        _ action: String, asked: String, _ moment: Moment, _ work: () throws(MacroCoreError) -> PlanChangeAsked
+    ) throws(MacroCoreError) -> MacroPlanResult {
+        let id = try Self.actionID(action)
+        try records(at: moment)
+        if let given: MacroPlanResult = try answer(to: id, sentTo: asked, moment) { return given }
+
+        var steps: PlanSteps
+        if let held = unfinished[id] {
+            guard held.asked == asked else { throw .invalidRequest("The action \(action) was for \(held.asked), and now for \(asked)") }
+            steps = held.steps
+        } else {
+            switch try work() {
+            case .nothing: return MacroPlanResult(.nothing, status(moment))
+            case .changed: return MacroPlanResult(.changed, status(moment))
+            case .steps(let made): steps = made
+            }
+        }
+
+        while let step = steps.left.first {
+            let landed: Bool
+            do throws(MacroCoreError) {
+                landed = try take(step, on: steps.day, moment)
+            } catch {
+                if steps.begun { unfinished[id] = UnfinishedChange(asked: asked, steps: steps) }
+                throw error
+            }
+            if !landed {
+                guard steps.begun else { return MacroPlanResult(.notSaved, status(moment)) }
+                Self.planLog.error("The store kept its own \(step.name, privacy: .public) over a change to the plan")
+            }
+            // What an earlier change had left was for the plan and the targets as they were.
+            if !steps.begun { unfinished = [:] }
+            steps.done()
+        }
+        unfinished[id] = nil
+
+        do throws(MacroCoreError) {
+            try analysed(at: moment)
+        } catch {
+            Self.planLog.error("The plan is saved, and reading it back failed: \(String(describing: error), privacy: .public)")
+        }
+        let result = MacroPlanResult(.saved, status(moment))
+        actions.keep(result, to: id, sentTo: asked)
+        return result
+    }
+
+    /// Saves one step of a change made on `day`. Whether the store has it now.
+    private func take(_ step: PlanSteps.Step, on day: Day, _ moment: Moment) throws(MacroCoreError) -> Bool {
+        switch step {
+        case .plan(let plan):
+            guard try save([plan], moment)[plan.id] == .written else { return false }
+            offers.planChanged(to: plan, today: day)
+            return true
+        case .replaced(let ids):
+            try delete(PhasePlan.self, ids: ids, moment)
+            return true
+        case .firstTargets(var first):
+            first.updatedAt = try later(than: CheckIn.self, id: first.id, first.updatedAt)
+            // Beside what the store has now, which can be more than when the change was worked out.
+            return try save(CheckInSaves.forItsDay(first, stored: try all(CheckIn.self)), moment)[first.id] == .written
+        case .planCheckUsed:
+            let checkIns = MacroReading.checkIns(try all(CheckIn.self))
+            guard let used = PlanEdits.usedPlanCheck(checkIns, today: day, now: moment.now) else { return true }
+            return try save([used], moment)[used.id] == .written
+        case .settings:
+            let stored = MacroReading.settings(try all(MacroSettings.self))
+            var settings = PlanStart.settled(stored, checkIns: try all(CheckIn.self), today: day, now: moment.now)
+            settings.updatedAt = try later(than: MacroSettings.self, id: settings.id, moment.now)
+            return try save([settings], moment)[settings.id] == .written
+        }
+    }
+
+    /// `date`, or just past the store's copy of the record when that's later, or past its deletion: from a clock ahead of this one,
+    /// or before this one was set back, either would have the store pass over what's saved now.
+    func later<Record: StoredRecord>(than type: Record.Type, id: UUID, _ date: Date) throws(MacroCoreError) -> Date {
+        PlanEdits.stamp(date, after: try stamp(of: type, id: id))
+    }
+
+    /// What starting `plan` saves (`PlanStart`), in Android's order: the plan first and what it replaces after, so that one is in
+    /// force wherever it stops. iOS deletes first, and saves the lot in one go.
+    ///
+    /// The plan is stamped past every other in the store, since the newest is the one in force: over one stamped ahead of the clock
+    /// it would be passed over by the reading, though the store had taken it.
+    func steps(
+        toStart plan: PhasePlan, fromPlanCheck: Bool, _ records: MacroRecords, _ analysis: MacroAnalysis, _ moment: Moment
+    ) throws(MacroCoreError) -> PlanSteps {
+        let stored = try all(PhasePlan.self)
+        let start = PlanStart.make(
+            plan, fromPlanCheck: fromPlanCheck, analysis: analysis, latestWeighIn: records.weighIns.last { !$0.excluded }, storedPlans: stored,
+            current: records.plan, checkIns: records.checkIns, settings: records.settings, today: moment.today, now: moment.now)
+        var started = start.plan
+        // Its days begin with the tap, not when the page worked it out. A plan check's is the running plan, which began long ago.
+        if !fromPlanCheck { started.created = moment.now }
+        for other in stored.map(\.updatedAt) { started.updatedAt = PlanEdits.stamp(started.updatedAt, after: other) }
+
+        var steps = [PlanSteps.Step.plan(started), .replaced(start.replacedPlans)]
+        steps += start.checkIns.saves.map(PlanSteps.Step.firstTargets)
+        // After the first targets, which take the week's check-in's place on its own day, and its check with it.
+        if fromPlanCheck { steps.append(.planCheckUsed) }
+        return PlanSteps(steps + [.settings], on: moment.today)
+    }
+}

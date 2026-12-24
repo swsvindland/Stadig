@@ -1145,6 +1145,90 @@ class MacroAppModelTest {
             longHistoryYears = null,
         )
 
+    // Starting a plan
+
+    private val starting = PlanFixtures.START_MINI_CUT
+
+    private fun started(
+        result: String,
+        revision: Long = 4,
+    ) = BridgeResult.Ok(PlanFixtures.STARTED.copy(result = result, status = ok(onboarded = true, revision = revision).value))
+
+    @Test
+    fun startingAPlanIsForTheMomentAndTheZoneAndIsTheStateAfter() =
+        runTest {
+            val model = readyModel()
+            fake.startAnswers += started(MacroPlanResults.SAVED)
+            fake.settleAnswers += ok(onboarded = true, revision = 4)
+            assertEquals(started(MacroPlanResults.SAVED), model.startPlan(starting))
+            assertEquals(listOf(starting to CallMoment(base + currentTime, OSLO)), fake.startCalls)
+            assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 4).value), model.state.value)
+            assertNull(model.problem.value)
+            assertNull(model.news.value, "the page shows it")
+        }
+
+    /** The plan may be in force, so the page reads itself again; and only the request that failed saves the rest. */
+    @Test
+    fun aStartThatFailedReadsTheStatusAndIsTriedAgainAsItWas() =
+        runTest {
+            val model = readyModel()
+            val reads = fake.statusCalls.size
+            fake.startAnswers += listOf(STORAGE, started(MacroPlanResults.SAVED, revision = 6))
+            fake.statusAnswers += ok(onboarded = true, revision = 5)
+            fake.settleAnswers += ok(onboarded = true, revision = 6)
+            assertEquals(STORAGE, model.startPlan(starting))
+            runCurrent()
+            assertEquals(reads + 1, fake.statusCalls.size)
+            assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 5).value), model.state.value)
+            val said = assertNotNull(model.problem.value)
+            assertEquals(MacroPlanChange, said.about)
+            assertEquals(MacroTap(MacroDoing.START, null), said.tap)
+            model.tryAgain()
+            runCurrent()
+            assertEquals(listOf(starting, starting), fake.startCalls.map { it.first })
+            assertNull(model.problem.value)
+            assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 6).value), model.state.value)
+        }
+
+    /** Another tap that finds nothing to start doesn't save what the first left, so that one is still there to try again. */
+    @Test
+    fun onlyAStartThatsInPutsAnotherRight() =
+        runTest {
+            val answers = listOf(MacroPlanResults.NOTHING, MacroPlanResults.CHANGED, MacroPlanResults.NOT_SAVED)
+            val model = readyModel()
+            fake.startAnswers += STORAGE
+            model.startPlan(starting)
+            runCurrent()
+            val said = assertNotNull(model.problem.value)
+            for (answer in answers) {
+                fake.startAnswers += started(answer)
+                model.startPlan(starting.copy(action = answer))
+                assertSame(said, model.problem.value, answer)
+            }
+            fake.startAnswers += started(MacroPlanResults.SAVED)
+            fake.settleAnswers += ok(onboarded = true, revision = 4)
+            model.startPlan(starting.copy(action = "another"))
+            assertNull(model.problem.value, "another plan is in, and Swift has let go of the first's rest")
+        }
+
+    /** Nothing left to do is the end of it. That what was tapped is gone isn't: they'd be left thinking it had started. */
+    @Test
+    fun whatTryingAgainComesTo() =
+        runTest {
+            val over = mapOf(MacroPlanResults.NOTHING to true, MacroPlanResults.CHANGED to false, MacroPlanResults.NOT_SAVED to false)
+            for ((answer, isOver) in over) {
+                val model = readyModel()
+                fake.startAnswers += listOf(STORAGE, started(answer))
+                fake.settleAnswers += ok(onboarded = true, revision = 4)
+                model.startPlan(starting)
+                runCurrent()
+                model.tryAgain()
+                advanceUntilIdle()
+                assertEquals(isOver, model.problem.value == null, answer)
+                model.close()
+            }
+        }
+
     @Test
     fun seedingIsForTheMomentAndTheZoneAndIsTheStateAfter() =
         runTest {

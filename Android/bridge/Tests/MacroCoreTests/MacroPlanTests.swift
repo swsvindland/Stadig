@@ -91,10 +91,11 @@ enum HandPlan {
 
     /// A slow gain of their own begun two weeks before the Monday, after four weeks at maintenance, the weight going up faster than it
     /// asks, so the Monday's check-in finds a change to it. With `own`, on a coach's numbers since the Tuesday before.
-    static func gainingFast(own: Bool, id: UUID = UUID()) throws -> MacroApp {
+    static func gainingFast(own: Bool, id: UUID = UUID(), through: Int = 0) throws -> MacroApp {
         let gain = made([(.maintenance, 4), (.leanBulk, 12)], from: -42, id: id)
         let numbers = MacroTargets(kcal: 2_800, protein: 165, carbs: 350, fat: 82)
-        return try app(gain, [checkIn(-7, for: gain.phases[1], kcal: 2_800)] + (own ? [Self.own(-6, plan: numbers)] : []), weekly: 0.6)
+        return try app(
+            gain, [checkIn(-7, for: gain.phases[1], kcal: 2_800)] + (own ? [Self.own(-6, plan: numbers)] : []), weekly: 0.6, through: through)
     }
 
     /// A managed cut of five weeks in its last, the week it's decided in, after two check-ins that found maintenance at the resting
@@ -379,7 +380,8 @@ extension MacroCoreSuites {
                 let request = BridgeJSON.string(MacroReplanRequest(held: nil))
                 var pages = try app.planJSON(nowMillis: Self.now, zoneID: HandLog.newYork)
                 pages += try app.replanJSON(requestJSON: request, nowMillis: Self.now, zoneID: HandLog.newYork)
-                pages += BridgeJSON.string(try HandPlan.chooser(app, over: ""))
+                // An early look has no list of phases.
+                if app.offers.recommendation?.kind != .early { pages += BridgeJSON.string(try HandPlan.chooser(app, over: "")) }
                 #expect(onlyLifts.filter(pages.lowercased().contains).isEmpty, "\(pages)")
             }
         }

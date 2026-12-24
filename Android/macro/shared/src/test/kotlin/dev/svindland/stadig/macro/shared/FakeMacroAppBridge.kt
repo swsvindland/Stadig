@@ -25,6 +25,8 @@ class FakeMacroAppBridge : MacroAppBridge {
     val replanAnswers = ArrayDeque<BridgeResult<MacroReplanScreen>>()
     val chooserAnswers = ArrayDeque<BridgeResult<MacroChooserScreen>>()
 
+    val startAnswers = ArrayDeque<BridgeResult<MacroPlanResult>>()
+
     /** The answers of [logAgain], [deleteFoods] and [undo], in the order they're called. */
     val receipts = ArrayDeque<BridgeResult<MacroReceipt>>()
 
@@ -41,6 +43,8 @@ class FakeMacroAppBridge : MacroAppBridge {
     val planCalls = mutableListOf<CallMoment>()
     val replanCalls = mutableListOf<Pair<MacroReplanRequest, CallMoment>>()
     val chooserCalls = mutableListOf<Pair<MacroChooserRequest, CallMoment>>()
+
+    val startCalls = mutableListOf<Pair<MacroPlanStart, CallMoment>>()
 
     /** What [logAgain], [deleteFoods] and [undo] were called with (a request, or a token), in order, and when. */
     val writes = mutableListOf<Pair<Any, CallMoment>>()
@@ -229,6 +233,15 @@ class FakeMacroAppBridge : MacroAppBridge {
     ): BridgeResult<MacroChooserScreen> {
         chooserCalls += request to CallMoment(nowMillis, zoneId)
         return checkNotNull(chooserAnswers.removeFirstOrNull()) { "No answer for the phases queued" }
+    }
+
+    override suspend fun startPlan(
+        request: MacroPlanStart,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroPlanResult> {
+        startCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(startAnswers.removeFirstOrNull()) { "No answer to a start queued" }
     }
 
     override fun close() {

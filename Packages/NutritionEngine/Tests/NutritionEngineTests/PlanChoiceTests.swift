@@ -81,7 +81,7 @@ struct PlanChoiceTests {
         #expect(MiniCutChoice.standard(in: choices) == choices[0])
         // Even one as long as the weeks usually chosen.
         let four = MiniCutChoice.all(today: monday, trip: DayRange(monday, monday.adding(days: 27)))
-        #expect(MiniCutChoice.standard(in: Array(four.reversed()))?.id == "trip", "wherever it is in the list")
+        #expect(MiniCutChoice.standard(in: Array(four.reversed()))?.id == MiniCutChoice.tripID, "wherever it is in the list")
     }
 
     @Test func withoutATripFourWeeksAreChosen() {

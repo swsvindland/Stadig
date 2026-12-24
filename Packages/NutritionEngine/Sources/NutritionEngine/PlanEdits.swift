@@ -49,6 +49,16 @@ public enum PlanEdits {
         return checkIn
     }
 
+    /// The same once the change it found has been used: the week's check has been answered, and the next
+    /// check-in looks again. Left on, the change comes straight back, since using it can make its rule hold
+    /// more strongly: weight rising too fast lowers the plan's rate, which the same three weeks are then
+    /// further over (`PhasePlanner.check`). Called with the check-ins as they are once the plan's are saved:
+    /// nil when its first targets have taken the week's check-in's place, and the check with it.
+    ///
+    /// Stadig Macro on Android saves it as part of using the change. The iPhone's app doesn't, so there the
+    /// change does come back.
+    public static func usedPlanCheck(_ checkIns: [CheckIn], today: Day, now: Date) -> CheckIn? { keptPlan(checkIns, today: today, now: now) }
+
     /// How the week felt, on the week's check-in, where the plan's rules read it: on Sunday, the
     /// week that's ending, on next week's check-in, which the plan's rules read from Monday. All three
     /// answered (`WeekAnswers.complete`) puts its day away on Today, which is the caller's to save.

@@ -27,6 +27,9 @@ object ReceiptText {
 
             // What was taken back has gone from the page, and its name with it.
             MacroDoing.UNDO -> strings.get(R.string.receipt_not_undone)
+
+            // It may be running already, with something left to save.
+            MacroDoing.START -> strings.get(R.string.receipt_plan_not_started)
         }
     }
 

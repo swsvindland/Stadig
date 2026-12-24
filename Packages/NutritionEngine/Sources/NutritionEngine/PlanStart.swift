@@ -44,10 +44,26 @@ public struct PlanStart: Sendable {
         // targets take the check-in's place, on a Sunday next week's is made again for it if Monday's
         // phase changed, and Today needn't show either as the week's. `checkInPutAway` stays as it was
         // here: which one that is depends on what the store takes, so the caller sets it after saving.
-        var s = settings
-        s.phaseOverride = nil
-        s.updatedAt = now
-        return PlanStart(plan: plan, replacedPlans: storedPlans.map(\.id).filter { $0 != plan.id }, checkIns: saves, settings: s)
+        return PlanStart(
+            plan: plan, replacedPlans: storedPlans.map(\.id).filter { $0 != plan.id }, checkIns: saves,
+            settings: withoutOverride(settings, now: now))
+    }
+
+    /// The settings to save last, with the week's check-in put away: from the settings and the check-ins the
+    /// store has once everything else is in, for whoever saves a step at a time and may finish later. `today`
+    /// is the day the plan was started, so a check-in made since is still to be seen.
+    public static func settled(_ settings: MacroSettings, checkIns stored: [CheckIn], today: Day, now: Date) -> MacroSettings {
+        var settled = withoutOverride(settings, now: now)
+        settled.checkInPutAway = CheckInSaves.weekCheckInDay(stored, today: today)
+        return settled
+    }
+
+    /// The plan is what's followed from here, and no phase of the person's own over it.
+    private static func withoutOverride(_ settings: MacroSettings, now: Date) -> MacroSettings {
+        var settings = settings
+        settings.phaseOverride = nil
+        settings.updatedAt = now
+        return settings
     }
 }
 

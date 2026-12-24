@@ -647,6 +647,17 @@ object PlanFixtures {
                 ),
         )
 
+    /** Four weeks of mini-cut, chosen over an offer. */
+    val START_MINI_CUT =
+        MacroPlanStart(action = id(4), offer = id(1), choice = "weeks.4")
+
+    /** What came of it. */
+    val STARTED =
+        MacroPlanResult(
+            result = MacroPlanResults.SAVED,
+            status = MacroAppStatus(onboarded = true, revision = 3, analysis = 2, today = "2026-12-14"),
+        )
+
     /** An id that's the same in every run, as Swift's fixtures have them. */
     private fun id(number: Int) = "00000000-0000-0000-0000-%012X".format(number)
 }

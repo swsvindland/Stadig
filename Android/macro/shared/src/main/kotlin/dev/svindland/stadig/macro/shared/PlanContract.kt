@@ -399,3 +399,40 @@ data class MacroCutLength(
     /** The one chosen to begin with. */
     val chosen: Boolean,
 )
+
+/** Starts what's on offer, or a phase chosen over it. */
+@Serializable
+data class MacroPlanStart(
+    /** The tap's own. Another tap has another, and only trying the same one again sends it once more. */
+    val action: String,
+    /** The offer's id. */
+    val offer: String,
+    /**
+     * What was chosen over it: a [MacroPhaseKind]'s id, or for one that [asks how long][MacroPhaseKind.asksLength] a
+     * [MacroCutLength]'s. Null starts the offer.
+     */
+    val choice: String?,
+)
+
+/** What a tap that changes the plan came to, and the status as it is after it. */
+@Serializable
+data class MacroPlanResult(
+    /** One of [MacroPlanResults]. */
+    val result: String,
+    val status: MacroAppStatus,
+)
+
+/** Swift's names for what a change to the plan came to. */
+object MacroPlanResults {
+    /** The change is in force. */
+    const val SAVED = "saved"
+
+    /** There was nothing to do: it's in force already, or nothing was on offer by that id. */
+    const val NOTHING = "nothing"
+
+    /** What was tapped isn't what's on offer any more. Nothing was saved, and Plan has what is. */
+    const val CHANGED = "changed"
+
+    /** The store has a copy of the plan from a newer version of the app, and kept it. Trying again would come to the same. */
+    const val NOT_SAVED = "notSaved"
+}

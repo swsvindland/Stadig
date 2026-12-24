@@ -36,6 +36,16 @@ interface MacroPlanBridge {
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MacroChooserScreen>
+
+    /**
+     * Starts what's on offer, or a phase chosen over it, once however often the action is sent. It's several writes, so one that
+     * failed may have stopped half way, with the plan in force and the rest to save. The same request sent again saves the rest.
+     */
+    suspend fun startPlan(
+        request: MacroPlanStart,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroPlanResult>
 }
 
 /** Plan's calls over the [app] that [RealMacroAppBridge] opens. */
@@ -68,6 +78,16 @@ internal class RealMacroPlanBridge(
             bridgeJson<MacroChooserScreen>(app.use { it.phaseChooserJSON(sent, nowMillis, zoneId) })
         }
 
+    override suspend fun startPlan(
+        request: MacroPlanStart,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroPlanResult> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<MacroPlanResult>(app.use { it.startPlanJSON(sent, nowMillis, zoneId) })
+        }
+
     private companion object {
         const val TAG = "RealMacroPlanBridge"
     }
@@ -83,3 +103,30 @@ suspend fun MacroAppModel.replan(held: String?): BridgeResult<MacroReplanScreen>
 /** The phases that can be chosen over the offer with the id [over]. */
 suspend fun MacroAppModel.phaseChooser(over: String): BridgeResult<MacroChooserScreen> =
     ask { nowMillis, zoneId -> phaseChooser(MacroChooserRequest(over), nowMillis, zoneId) }
+
+/**
+ * What a change to the plan that failed is about ([MacroProblem.about]), for a sheet that says its own. There's one of it, for every
+ * change: Swift lets go of what one had left to save once another is in.
+ */
+data object MacroPlanChange
+
+/**
+ * Starts what's on offer, or a phase chosen over it. The answer is for whoever asked, to say what [MacroPlanResults] has: only a
+ * failure is said by the model.
+ *
+ * It may have failed with the plan in force, so the status is read again, and the page isn't left offering what's running. What it
+ * had left is saved by trying again, and by nothing else: until then another tap finds nothing to do, which doesn't put it right.
+ * Nor does an answer that what was tapped is gone.
+ */
+suspend fun MacroAppModel.startPlan(request: MacroPlanStart): BridgeResult<MacroPlanResult> =
+    write(
+        about = MacroPlanChange,
+        tap = MacroTap(MacroDoing.START, null),
+        status = MacroPlanResult::status,
+        receipt = { null },
+        call = { nowMillis, zoneId -> startPlan(request, nowMillis, zoneId) },
+        putsRight = { answer, again ->
+            answer.result == MacroPlanResults.SAVED || (again && answer.result == MacroPlanResults.NOTHING)
+        },
+        halfWay = true,
+    )

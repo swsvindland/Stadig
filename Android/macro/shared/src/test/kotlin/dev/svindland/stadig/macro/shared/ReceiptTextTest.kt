@@ -117,6 +117,7 @@ class ReceiptTextTest {
         assertEquals("Couldn't delete Greek yogurt", line(MacroDoing.DELETE, "Greek yogurt"))
         assertEquals("Couldn't delete that", line(MacroDoing.DELETE, null))
         assertEquals("Couldn't undo that", line(MacroDoing.UNDO, null))
+        assertEquals("Couldn't finish starting the plan", line(MacroDoing.START, null))
     }
 
     /** What was to come back has gone from the page, so its name would say little: the Undo is what failed. */

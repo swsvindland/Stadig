@@ -55,6 +55,24 @@ struct PlanStartTests {
         #expect(start.settings == chosen, "nothing else changes: the day put away waits for the save")
     }
 
+    /// For whoever saves a step at a time: from the settings as they are by then, not as they were when the plan was started.
+    @Test func theSettingsAreSettledFromWhatTheStoreHas() {
+        var settings = MacroSettings(onboardedAt: person.start.date(), phaseOverride: .maintenance, updatedAt: person.start.date())
+        settings.showAllMacros = false
+        let first = person.checkIn(on: today)
+        let week = person.checkIn(on: person.cutStart.adding(days: 7))
+        var settled = settings
+        settled.phaseOverride = nil
+        settled.checkInPutAway = today
+        settled.updatedAt = now
+        #expect(PlanStart.settled(settings, checkIns: [first, week], today: today, now: now) == settled, "in any order")
+        // The store kept its own deletion of the first targets: the week's is the newest still.
+        #expect(PlanStart.settled(settings, checkIns: [week], today: today, now: now).checkInPutAway == week.day)
+        // Finished the week after the tap, that week's check-in hasn't been seen.
+        let since = person.checkIn(on: person.cutStart.adding(days: 14))
+        #expect(PlanStart.settled(settings, checkIns: [week, first, since], today: today, now: now).checkInPutAway == today)
+    }
+
     @Test func aSecondPlanReplacesTheFirst() {
         let first = plan(from: person.cutStart)
         let second = plan(.leanBulk, from: today)

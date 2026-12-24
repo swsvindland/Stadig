@@ -44,6 +44,9 @@ public final class MacroApp {
     /// The plans Plan and Replan have put before the person.
     var offers = PlansOnOffer()
 
+    /// Changes to the plan that stopped half way, by their action, with what each has left to save (`change`).
+    var unfinished: [UUID: UnfinishedChange] = [:]
+
     /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
     /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
     /// can, has to put both back to false and `setupsWeighIn` to nil, or the setup after it would save nothing. It needs a new
@@ -63,6 +66,9 @@ public final class MacroApp {
 
     /// Tests: called with the type of each batch of records just before it is saved.
     var beforeSave: ((any StoredRecord.Type) -> Void)?
+
+    /// Tests: the same just before a batch is deleted.
+    var beforeDelete: ((any StoredRecord.Type) -> Void)?
 
     /// Opens the store: the SQLite file at `path` (made, with its folder, if it isn't there), or a database that lives as long
     /// as the handle when `inMemory`, which ignores `path`. A file a newer version of the app wrote is `.newerData` and is left
@@ -355,7 +361,7 @@ public final class MacroApp {
     }
 
     /// When the store's copy was written, a deletion's stamp included.
-    private func stamp<Record: StoredRecord>(of type: Record.Type, id: UUID) throws(MacroCoreError) -> Date? {
+    func stamp<Record: StoredRecord>(of type: Record.Type, id: UUID) throws(MacroCoreError) -> Date? {
         do {
             return try database.stamp(of: type, id: id)
         } catch {
@@ -415,6 +421,7 @@ public final class MacroApp {
     /// Deletes one batch and counts the write, as `save` does.
     func delete<Record: StoredRecord>(_ type: Record.Type, ids: [UUID], _ moment: Moment) throws(MacroCoreError) {
         guard !ids.isEmpty else { return }
+        beforeDelete?(type)
         do {
             try database.delete(type, ids: ids, now: moment.now)
         } catch {

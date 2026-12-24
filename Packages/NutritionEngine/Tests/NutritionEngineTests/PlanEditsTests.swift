@@ -95,6 +95,36 @@ struct PlanEditsTests {
         #expect(PlanEdits.keptPlan([older, newest], today: cut.day(26), now: now)?.id == older.id)
     }
 
+    /// The change the week's check-in found has been used, midweek: it's off that check-in, and nothing else on it moves.
+    @Test func aUsedPlanCheckComesOffTheWeeksCheckIn() throws {
+        var older = cut.checkIn(21)
+        older.planCheck = "Last week's."
+        var week = cut.checkIn(28, answers: cut.saidNo, waist: 90)
+        week.planCheck = "Slow the gain."
+        week.updatedAt = ahead
+        let wednesday = cut.day(30)
+        var expected = week
+        expected.planCheck = nil
+        expected.updatedAt = justAfter
+        #expect(PlanEdits.usedPlanCheck([older, week], today: wednesday, now: now) == expected)
+        #expect(PlanEdits.usedPlanCheck([older, expected], today: wednesday, now: now) == nil, "used once")
+        // On Sunday next week's is made, and it's the one the change was found by.
+        var next = cut.checkIn(35)
+        next.planCheck = "Slow the gain."
+        #expect(PlanEdits.usedPlanCheck([older, week, next], today: cut.day(34), now: now)?.id == next.id)
+        #expect(PlanEdits.usedPlanCheck([older, week, next], today: cut.day(33), now: now)?.id == week.id, "on Saturday this week's is")
+    }
+
+    /// Used on the Monday it starts, the plan's first targets have already taken the check-in's place, and the check with it.
+    @Test func firstTargetsTakeThePlanCheckWithThem() throws {
+        var week = cut.checkIn(28, answers: cut.saidNo)
+        week.planCheck = "Take a break."
+        let saves = CheckInSaves.forItsDay(cut.checkIn(28), stored: [week])
+        #expect(PlanEdits.usedPlanCheck([week], today: today, now: now) != nil)
+        #expect(PlanEdits.usedPlanCheck(saves.saves, today: today, now: now) == nil)
+        #expect(saves.saves.first?.answers == cut.saidNo)
+    }
+
     @Test func onSundayAnAnswerGoesOnNextWeeksCheckIn() throws {
         let last = cut.checkIn(21)
         let next = cut.checkIn(28)

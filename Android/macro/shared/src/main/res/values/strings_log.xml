@@ -33,6 +33,8 @@
     <string name="receipt_not_deleted">Couldn\'t delete %1$s</string>
     <string name="receipt_not_deleted_any">Couldn\'t delete that</string>
     <string name="receipt_not_undone">Couldn\'t undo that</string>
+    <!-- Android's own, as iOS says nothing. The plan may be in force with its first targets still to save, so it isn't "that wasn't saved". -->
+    <string name="receipt_plan_not_started">Couldn\'t finish starting the plan</string>
     <!-- An Undo that brought back only some. %1$d didn't come back, and the quantity is all of them, %2$d. -->
     <plurals name="receipt_not_undone_foods">
         <item quantity="one">Couldn\'t bring back %1$d of %2$d food</item>

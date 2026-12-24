@@ -32,4 +32,5 @@ data class MacroTap(
     val name: String?,
 )
 
-enum class MacroDoing { SAVE, DELETE, UNDO }
+/** [START] is a plan's: it has no name, and may have stopped half way. */
+enum class MacroDoing { SAVE, DELETE, UNDO, START }

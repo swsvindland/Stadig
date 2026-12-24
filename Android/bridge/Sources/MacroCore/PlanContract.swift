@@ -279,3 +279,35 @@ struct MacroCutLength: Codable, Equatable {
     /// The one chosen to begin with.
     var chosen: Bool
 }
+
+// MARK: - Starting a plan
+
+/// Starts what's on offer, or a phase chosen over it.
+struct MacroPlanStart: Codable, Equatable {
+    /// The tap's own. Another tap has another, and only trying the same one again sends it once more.
+    var action: String
+    /// The offer's id.
+    var offer: String
+    /// What was chosen over it: a `MacroPhaseKind`'s id, or for one that asks how long, a `MacroCutLength`'s. Nil starts the offer.
+    var choice: String?
+}
+
+/// What a tap that changes the plan came to.
+enum MacroPlanResultKind: String, CaseIterable {
+    /// The change is in force.
+    case saved
+    /// There was nothing to do: it's in force already, or nothing was on offer by that id.
+    case nothing
+    /// What was tapped isn't what's on offer any more, after a new day, another zone or other numbers. Nothing was saved, and the
+    /// page has what is.
+    case changed
+    /// The store has a copy of the plan from a newer version of the app, and kept it. Trying again would come to the same.
+    case notSaved
+}
+
+struct MacroPlanResult: Codable, Equatable {
+    /// A `MacroPlanResultKind` raw value.
+    var result: String
+    /// As it is after it.
+    var status: MacroAppStatus
+}

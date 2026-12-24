@@ -10,15 +10,20 @@ import dev.svindland.stadig.macro.shared.MacroAgainRequest
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroAppStatus
+import dev.svindland.stadig.macro.shared.MacroChooserRequest
 import dev.svindland.stadig.macro.shared.MacroDebugSeed
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroNowChips
+import dev.svindland.stadig.macro.shared.MacroOffers
 import dev.svindland.stadig.macro.shared.MacroOnboardingAnswers
 import dev.svindland.stadig.macro.shared.MacroOnboardingRequest
+import dev.svindland.stadig.macro.shared.MacroPlanResults
+import dev.svindland.stadig.macro.shared.MacroPlanStart
 import dev.svindland.stadig.macro.shared.MacroReceipts
+import dev.svindland.stadig.macro.shared.MacroReplanRequest
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.macro.shared.logAgain
 import dev.svindland.stadig.swift.BridgeProblem
@@ -235,6 +240,37 @@ class MacroAppDeviceTest {
                 } finally {
                     scope.cancel()
                 }
+            }
+        }
+
+    /** Plan, Replan and the phases to choose from, then one of them started, sent again, and found gone by another tap. */
+    @Test
+    fun thePlanEndToEnd() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                assertTrue(bridge.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded)
+                val before = bridge.plan(NOW, OSLO).ok()
+                assertTrue("There's a plan to plan again", before.canReplan && before.phase != null)
+
+                val offer = requireNotNull(bridge.replan(MacroReplanRequest(null), NOW, OSLO).ok().offer)
+                assertEquals(MacroOffers.REPLAN, offer.kind)
+                assertEquals("Held, it stays", offer, bridge.replan(MacroReplanRequest(offer.id), NOW, OSLO).ok().offer)
+                val chooser = bridge.phaseChooser(MacroChooserRequest(offer.id), NOW, OSLO).ok()
+                assertEquals(offer.id, chooser.over)
+                val phase = chooser.kinds.first { !it.asksLength && it.label != before.phase?.label }
+
+                val tap = MacroPlanStart(newAction(), offer.id, phase.id)
+                val started = bridge.startPlan(tap, NOW, OSLO).ok()
+                assertEquals(MacroPlanResults.SAVED, started.result)
+                assertTrue("Swift wrote nothing", started.status.revision > before.revision)
+                assertEquals("Sent again, it's done once", started, bridge.startPlan(tap, NOW, OSLO).ok())
+                val after = bridge.plan(NOW, OSLO).ok()
+                assertEquals(phase.label to 1, after.phase?.let { it.label to it.week })
+                assertEquals(TODAY, after.place.start)
+
+                val another = bridge.startPlan(tap.copy(action = newAction()), NOW, OSLO).ok()
+                assertEquals(MacroPlanResults.NOTHING, another.result)
+                assertEquals(after, bridge.plan(NOW, OSLO).ok())
             }
         }
 
