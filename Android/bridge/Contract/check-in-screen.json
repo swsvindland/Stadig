@@ -83,5 +83,6 @@
       "test" : "deepSquatHold",
       "timed" : true
     }
-  ]
+  ],
+  "testsSettled" : false
 }

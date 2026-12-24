@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A runner: an activity's mark, drawn in black for the screen to tint (P49: no icon library). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M13.4,8 L10.8,13.4 M13.4,8.2 L16.2,11.2 L19.2,10.2 M13.2,8.2 L9.2,8.4 L7.2,11.4 M10.8,13.4 L14.4,15.8 L13.4,20.8 M10.8,13.4 L9,17.6 L4.4,18.2"
+        android:strokeWidth="2"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M13.1,4.2 a2.1,2.1 0 1 0 4.2,0 a2.1,2.1 0 1 0 -4.2,0 Z" />
+</vector>

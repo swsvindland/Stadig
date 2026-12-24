@@ -44,10 +44,12 @@ import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.activities.activityMark
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.OnboardingText
 import dev.svindland.stadig.lift.shared.RecurringAnswer
 import dev.svindland.stadig.lift.sheets.MenuRow
+import dev.svindland.stadig.lift.sheets.SheetCard
 import dev.svindland.stadig.lift.sheets.StepperRow
 
 /**
@@ -110,14 +112,15 @@ fun RecurringSheet(
                             ),
                         title = if (isNew) stringResource(R.string.recurring_title_new) else activityLabel,
                     )
-                    Box(Modifier.fillMaxWidth().inkCard().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        CompositionLocalProvider(LocalCovers provides covers) {
+                    CompositionLocalProvider(LocalCovers provides covers) {
+                        SheetCard(ofRows = true) {
                             MenuRow(
                                 stringResource(R.string.recurring_activity),
                                 options = screen.activities.map { it.id to it.label },
                                 selected = item.activity,
                                 tag = "recurring.activity",
                                 optionTag = { "recurring.activity${OnboardingText.identifierSuffix(it)}" },
+                                mark = ::activityMark,
                             ) { edit { a -> a.copy(activity = it) } }
                         }
                     }

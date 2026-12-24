@@ -1,6 +1,5 @@
 package dev.svindland.stadig.lift.sheets
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,21 +20,27 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -46,8 +52,11 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CARD_RADIUS
 import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSwitch
@@ -58,20 +67,55 @@ import dev.svindland.stadig.design.repeatingClickable
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.lift.shared.Bounds
+import dev.svindland.stadig.lift.today.Mark
+import kotlinx.coroutines.flow.first
 import dev.svindland.stadig.design.R as DesignR
 
 // The rows the app's sheets are made of, iOS's form rows: a value that opens what picks it, a switch, a stepper, a note.
 
-/** A part of a sheet on the card colour. [ofRows] is one with nothing but rows as tall as a finger, which bring room of their own. */
+/** The room [beside] a row, and [over] and under it, that its card would keep and that is the row's, to be tapped too. */
+private data class CardRoom(
+    val beside: Dp,
+    val over: Dp,
+)
+
+/** None for a row that isn't in a card. */
+private val LocalCardRoom = staticCompositionLocalOf { CardRoom(beside = 0.dp, over = 0.dp) }
+
+/** A part of a sheet on the card colour. [ofRows] is one with nothing but rows, which take all of it between them. */
 @Composable
 internal fun SheetCard(
     ofRows: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
-) = Column(
-    Modifier.fillMaxWidth().inkCard().padding(horizontal = 16.dp, vertical = if (ofRows) 6.dp else 16.dp),
-    verticalArrangement = Arrangement.spacedBy(if (ofRows) 0.dp else 10.dp),
-    content = content,
-)
+) = CompositionLocalProvider(LocalCardRoom provides CardRoom(beside = 16.dp, over = if (ofRows) 4.dp else 0.dp)) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .inkCard()
+            // A pressed row is as wide as the card.
+            .clip(RoundedCornerShape(CARD_RADIUS))
+            .padding(horizontal = 16.dp, vertical = if (ofRows) 0.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (ofRows) 0.dp else 10.dp),
+        content = content,
+    )
+}
+
+/**
+ * A row to tap, by [tapped], out to the edges of the card that has [room] for it: laid out that much wider than it's given, with what's
+ * in it padded back in.
+ */
+private fun Modifier.row(
+    room: CardRoom,
+    tapped: Modifier,
+) = this
+    .fillMaxWidth()
+    .layout { measurable, constraints ->
+        val out = room.beside.roundToPx()
+        val row = measurable.measure(constraints.offset(horizontal = 2 * out))
+        layout(row.width - 2 * out, row.height) { row.place(-out, 0) }
+    }.then(tapped)
+    .padding(horizontal = room.beside, vertical = room.over)
+    .heightIn(min = 48.dp)
 
 /** What a card does, in small under it. */
 @Composable
@@ -99,15 +143,13 @@ internal fun SwitchRow(
     onChange: (Boolean) -> Unit,
 ) {
     val focus = LocalFocusManager.current
+    val tapped =
+        Modifier.testTag(tag).toggleable(value = on, role = Role.Switch) {
+            focus.clearFocus()
+            onChange(it)
+        }
     Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .testTag(tag)
-            .toggleable(value = on, role = Role.Switch) {
-                focus.clearFocus()
-                onChange(it)
-            },
+        Modifier.row(LocalCardRoom.current, tapped),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -118,8 +160,8 @@ internal fun SwitchRow(
 
 /**
  * A row with a value that a tap opens something to change: the [label], and the [value] in the accent at its end. At large text the
- * value goes under the label, where beside it each would be broken into a column. A field that's being typed in is let go of first, so
- * what was typed there isn't lost to what the row opens.
+ * value goes under the label, where beside it each would be broken into a column. [mark] is the value's own, a drawing beside it. A field
+ * that's being typed in is let go of first, so what was typed there isn't lost to what the row opens.
  */
 @Composable
 internal fun ValueRow(
@@ -128,55 +170,46 @@ internal fun ValueRow(
     tag: String,
     role: Role = Role.Button,
     opensMenu: Boolean = false,
+    mark: Int? = null,
     stacks: Boolean = LocalDensity.current.fontScale >= STACKED_FONT_SCALE,
     onClick: () -> Unit,
 ) {
     val focus = LocalFocusManager.current
     val accent = LocalAccent.current.resolve()
-    val row =
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .testTag(tag)
-            .clickable(role = role) {
-                focus.clearFocus()
-                onClick()
-            }
+    val tapped =
+        Modifier.testTag(tag).clickable(role = role) {
+            focus.clearFocus()
+            onClick()
+        }
+    val row = Modifier.row(LocalCardRoom.current, tapped)
     val name: @Composable () -> Unit = {
         BasicText(label, style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()))
     }
-    val picked: @Composable (Modifier, TextAlign) -> Unit = { modifier, align ->
-        BasicText(value, modifier, style = TextStyle(fontSize = 17.sp, color = accent, textAlign = align))
-    }
-    val chevron: @Composable () -> Unit = {
-        if (opensMenu) {
-            Image(
-                painterResource(DesignR.drawable.ic_chevron_down),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(accent),
-                modifier = Modifier.size(with(LocalDensity.current) { 14.sp.toDp() }),
+    val picked: @Composable (Modifier, Alignment.Horizontal, TextAlign) -> Unit = { modifier, side, align ->
+        Row(modifier, Arrangement.spacedBy(8.dp, side), Alignment.CenterVertically) {
+            if (mark != null) Mark(mark, accent, 20.sp)
+            BasicText(
+                value,
+                Modifier.weight(1f, fill = false),
+                style = TextStyle(fontSize = 17.sp, color = accent, textAlign = align),
             )
+            if (opensMenu) Mark(DesignR.drawable.ic_chevron_down, accent, 14.sp)
         }
     }
-    val apart = Arrangement.spacedBy(8.dp)
     if (stacks) {
         Column(row.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             name()
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = apart) {
-                picked(Modifier.weight(1f, fill = false), TextAlign.Start)
-                chevron()
-            }
+            picked(Modifier, Alignment.Start, TextAlign.Start)
         }
     } else {
-        Row(row, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = apart) {
+        Row(row, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             name()
-            picked(Modifier.weight(1f), TextAlign.End)
-            chevron()
+            picked(Modifier.weight(1f), Alignment.End, TextAlign.End)
         }
     }
 }
 
-/** A [ValueRow] that opens a menu of [options], each a value with its words, the one [selected] marked. */
+/** A [ValueRow] that opens a menu of [options], each a value with its words and its [mark] if they have them, the one [selected] in bold. */
 @Composable
 internal fun <T> MenuRow(
     label: String,
@@ -184,6 +217,7 @@ internal fun <T> MenuRow(
     selected: T,
     tag: String,
     optionTag: (T) -> String,
+    mark: ((T) -> Int)? = null,
     stacks: Boolean = LocalDensity.current.fontScale >= STACKED_FONT_SCALE,
     onPick: (T) -> Unit,
 ) {
@@ -195,13 +229,17 @@ internal fun <T> MenuRow(
             tag,
             role = Role.DropdownList,
             opensMenu = true,
+            mark = mark?.invoke(selected),
             stacks = stacks,
         ) { open = true }
-        OptionsMenu(open, options, selected, optionTag, onPick) { open = false }
+        OptionsMenu(open, options, selected, optionTag, onPick, mark) { open = false }
     }
 }
 
-/** The menu a value opens under itself, while it's [open]. */
+/**
+ * The menu a value opens under itself, while it's [open]. One too long for the screen comes up with what's [selected] in the middle: at its
+ * top it would say nothing of what is.
+ */
 @Composable
 internal fun <T> OptionsMenu(
     open: Boolean,
@@ -209,12 +247,33 @@ internal fun <T> OptionsMenu(
     selected: T,
     optionTag: (T) -> String,
     onPick: (T) -> Unit,
+    mark: ((T) -> Int)? = null,
     onClose: () -> Unit,
 ) {
     if (open) CoversThePage()
-    DropdownMenu(expanded = open, onDismissRequest = onClose, containerColor = Ink.surface.resolve()) {
+    val scroll = rememberScrollState()
+    // Where the middle of what's picked is, once this opening of the menu is laid out.
+    val middle = remember(open) { mutableIntStateOf(-1) }
+    DropdownMenu(
+        expanded = open,
+        onDismissRequest = onClose,
+        scrollState = scroll,
+        containerColor = Ink.surface.resolve(),
+    ) {
+        LaunchedEffect(Unit) {
+            val picked = snapshotFlow { middle.intValue }.first { it >= 0 }
+            scroll.scrollTo(picked - scroll.viewportSize / 2)
+        }
         for ((value, words) in options) {
             val on = value == selected
+            val placed =
+                if (on) {
+                    Modifier.onPlaced {
+                        middle.intValue = it.positionInParent().y.toInt() + it.size.height / 2
+                    }
+                } else {
+                    Modifier
+                }
             DropdownMenuItem(
                 text = {
                     BasicText(
@@ -234,7 +293,8 @@ internal fun <T> OptionsMenu(
                         onClose()
                     }
                 },
-                modifier = Modifier.testTag(optionTag(value)).semantics { this.selected = on },
+                modifier = placed.testTag(optionTag(value)).semantics { this.selected = on },
+                leadingIcon = mark?.let { { Mark(it(value), Ink.text.resolve(), 22.sp) } },
             )
         }
     }
@@ -255,7 +315,7 @@ internal fun StepperRow(
     onChange: (Int) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        Modifier.fillMaxWidth().padding(vertical = LocalCardRoom.current.over).heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

@@ -3,13 +3,14 @@ package dev.svindland.stadig.lift.session
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSegmented
+import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -185,7 +187,7 @@ internal fun <T> Choices(
         ) {
             for ((value, label) in options) {
                 val on = value == selected
-                Box(
+                Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -195,10 +197,12 @@ internal fun <T> Choices(
                         .clickable(role = Role.RadioButton) { onSelect(value) }
                         .semantics { this.selected = on }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.CenterStart,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BasicText(
                         label,
+                        Modifier.weight(1f),
                         style =
                             TextStyle(
                                 fontSize = 16.sp,
@@ -206,6 +210,11 @@ internal fun <T> Choices(
                                 color = (if (on) Ink.text else Ink.text2).resolve(),
                             ),
                     )
+                    // The bar lifts what's picked out of its track; a row by itself has only its colour.
+                    if (on) {
+                        val asTheWords = with(LocalDensity.current) { 14.sp.toDp() }
+                        Tick(LocalAccent.current.resolve(), Modifier.testTag("${tagPrefix}Picked").size(asTheWords))
+                    }
                 }
             }
         }

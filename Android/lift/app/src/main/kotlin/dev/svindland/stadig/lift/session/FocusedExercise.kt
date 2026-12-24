@@ -251,7 +251,7 @@ private fun WarmupLine(warmups: WarmupsView) {
             modifier = Modifier.weight(1f).padding(vertical = 6.dp),
             style = TextStyle(fontSize = 15.sp, fontFeatureSettings = "tnum", color = Ink.text2.resolve()),
         )
-        if (warmups.done) Tick(stringResource(R.string.session_done))
+        if (warmups.done) Done()
     }
 }
 
@@ -305,11 +305,20 @@ private fun SetNumber(
     }
 }
 
-/** A check mark, drawn, in the good colour. [description] is what a screen reader says for it. */
+/** A check mark in the good colour: this one's done. */
 @Composable
-private fun Tick(description: String) {
-    val color = Ink.good.resolve()
-    Canvas(Modifier.size(16.dp).semantics { contentDescription = description }) {
+private fun Done() {
+    val done = stringResource(R.string.session_done)
+    Tick(Ink.good.resolve(), Modifier.semantics { contentDescription = done })
+}
+
+/** A check mark, drawn. */
+@Composable
+internal fun Tick(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier.size(16.dp)) {
         val stroke = 2.2f.dp.toPx()
         val s = size.width
         drawLine(color, Offset(s * 0.1f, s * 0.55f), Offset(s * 0.38f, s * 0.82f), stroke, StrokeCap.Round)
@@ -704,7 +713,7 @@ private fun OpensExercise(
                     ),
             )
         } else if (row.done && !row.skipped) {
-            Tick(stringResource(R.string.session_done))
+            Done()
         }
         // Its room stays on the one that shows, so the column lines up.
         Image(

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Someone walking with a pack and a pole: an activity's mark, drawn in black for the screen to tint (P49: no icon library). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12.6,7.6 L11.4,13.4 M12.6,8.2 L15.2,10.8 L18.4,10.2 M11.4,13.4 L14.4,16 L14.2,21.2 M11.4,13.4 L10,17.6 L6.8,21.2"
+        android:strokeWidth="2"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M18,7.4 L20,21.2"
+        android:strokeWidth="1.6"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M11.3,3.7 a2.1,2.1 0 1 0 4.2,0 a2.1,2.1 0 1 0 -4.2,0 Z M8.9,6.9 L6.6,6.6 A1.2,1.2 0 0 0 5.2,7.6 L4.5,11.8 A1.2,1.2 0 0 0 5.5,13.2 L7.8,13.6 Z" />
+</vector>

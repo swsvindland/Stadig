@@ -85,18 +85,20 @@ private fun WhatAndWhen(
     sheets: TodaySheetsViewModel,
 ) {
     val draft = screen.draft
+    val zone by sheets.zone.collectAsStateWithLifecycle()
     MenuRow(
         stringResource(SharedR.string.activity_type),
         options = screen.activities.map { it.id to it.label },
         selected = draft.type,
         tag = "$TAG.activity",
         optionTag = { "$TAG.activity" + it.asSuffix() },
+        mark = ::activityMark,
     ) { type -> sheets.editActivity { it.copy(type = type) } }
     MomentRow(
         stringResource(SharedR.string.activity_when),
         draft.startMillis,
         latest = screen.latestStartMillis,
-        zone = sheets.zone,
+        zone = zone,
         tag = "$TAG.when",
     ) { start -> sheets.editActivity { it.copy(startMillis = start) } }
     StepperRow(

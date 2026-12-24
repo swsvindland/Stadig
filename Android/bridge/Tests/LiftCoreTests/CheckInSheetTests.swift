@@ -195,6 +195,22 @@ extension LiftCoreSuites {
             #expect(try Self.results(app).first { $0.test == squat }?.value == 41 && Self.results(app).count == 2)
         }
 
+        /// What a number still in its field can't put right: with a hold running, or pain and nothing to keep it with, no number makes Save work.
+        @Test func aHoldOrPainIsToBeSettledWhateverIsTyped() throws {
+            let app = try Today.setUp()
+            let opened = try Self.typed(app, "5400", try Self.on(.bike12min, app))
+            #expect(opened.testsSettled && opened.canSave)
+            let empty = try Self.typed(app, "", opened.draft)
+            #expect(empty.testsSettled && !empty.canSave, "nothing to save, but nothing in a number's way")
+            let running = try Self.checkIn(app, Self.request("holdStart", test: MobilityTest.deepSquatHold.rawValue, draft: opened.draft))
+            #expect(!running.testsSettled && !running.canSave)
+            let stopped = try Self.checkIn(
+                app, Self.request("holdStop", test: MobilityTest.deepSquatHold.rawValue, draft: running.draft), at: Self.now + 30_000)
+            #expect(stopped.testsSettled && stopped.canSave)
+            let hurt = try Self.checkIn(app, Self.request(draft: try Self.entry(.toeTouch, stopped.draft) { $0.painful = true }))
+            #expect(!hurt.testsSettled && !hurt.canSave)
+        }
+
         @Test func aTimeIsMinutesAndSeconds() throws {
             let app = try Today.setUp()
             let draft = Self.with(try Self.on(.row2k, app)) {

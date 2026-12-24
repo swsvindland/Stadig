@@ -9,6 +9,7 @@ import android.os.ParcelFileDescriptor
 import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -111,6 +112,12 @@ internal class SheetHost(
     private var largeText = false
     private var inLanguage = false
 
+    /** What [page] shows, for the activity that's made in place of its own. */
+    private var content: (@Composable () -> Unit)? = null
+
+    /** Where the phone is, for [page]. */
+    val zone = MutableStateFlow("Europe/Oslo")
+
     /** Each call is a second after the last, so a newer write is newer. */
     private val clock = AtomicLong(NOON)
 
@@ -142,7 +149,7 @@ internal class SheetHost(
             LiftAppModel(
                 bridge,
                 { if (onThePhonesClock) System.currentTimeMillis() else clock.addAndGet(1_000) },
-                MutableStateFlow("Europe/Oslo"),
+                zone,
                 {},
                 scope,
                 RestAlarm.None,
@@ -154,22 +161,21 @@ internal class SheetHost(
         val today = TodayViewModel(built, SavedStateHandle())
         sheets = TodaySheetsViewModel(built, SavedStateHandle())
         if (open != null) rule.runOnUiThread { sheets.open(open) }
-        scenario =
-            ActivityScenario.launch(ComponentActivity::class.java).onActivity { activity ->
-                activity.setContent {
-                    StadigTheme(accent = Ink.lift) {
-                        TodayPage(
-                            today,
-                            sheets,
-                            onOpenSession = { openedSession.value = true },
-                            onOpenAssessment = {},
-                            arguments = LaunchArguments.NONE.copy(uiTesting = true),
-                            asksRecovery = true,
-                            onRecoveryAsked = {},
-                        )
-                    }
-                }
+        val page: @Composable () -> Unit = {
+            StadigTheme(accent = Ink.lift) {
+                TodayPage(
+                    today,
+                    sheets,
+                    onOpenSession = { openedSession.value = true },
+                    onOpenAssessment = {},
+                    arguments = LaunchArguments.NONE.copy(uiTesting = true),
+                    asksRecovery = true,
+                    onRecoveryAsked = {},
+                )
             }
+        }
+        content = page
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity(::show)
         waitFor("today.scores", timeout = 30_000)
         return built
     }
@@ -198,8 +204,18 @@ internal class SheetHost(
         waitFor("today.scores", timeout = 30_000)
     }
 
+    /** [page]'s clock goes on to [millis], and the app reads what day it is, as it does by the minute. */
+    fun goOnTo(millis: Long) {
+        clock.set(millis)
+        rule.runOnUiThread { checkNotNull(model).refresh() }
+    }
+
+    /** Puts [content] in [activity]. What a page keeps is found again by the place it was made in, so it's this one for each activity. */
+    private fun show(activity: Activity) = (activity as ComponentActivity).setContent { content?.invoke() }
+
     fun recreate() {
-        checkNotNull(scenario).recreate()
+        val made = checkNotNull(scenario).recreate()
+        if (content != null) made.onActivity(::show)
         waitFor("today.scores", timeout = 30_000)
     }
 

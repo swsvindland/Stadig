@@ -10,8 +10,10 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.shared.CheckInDraftView
 import dev.svindland.stadig.lift.shared.CheckInRequest
+import dev.svindland.stadig.lift.shared.CheckInText
 import dev.svindland.stadig.lift.shared.TodaySheet
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -20,6 +22,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.util.Locale
 
 /**
  * The check-in taken from Today, over the real Swift: the holds and ratings, which are the session's own controls, and the benchmark. A
@@ -262,7 +265,7 @@ class CheckInSheetTest {
         assertEquals(5600.0, saved().benchmarkValue)
     }
 
-    /** A Norwegian phone's number has a comma, and is written back with one. */
+    /** A Norwegian phone's number has a comma, and is written back as the app's other numbers are there. */
     @Test
     fun aCommaIsReadAsThePhoneWritesIt() {
         host.launch("-sheet", "checkIn", language = "nb-NO")
@@ -271,10 +274,92 @@ class CheckInSheetTest {
         // It's off while the number is in its field. Tapped on, it's the number that's recorded, which goes first.
         assertFalse(host.isOn("checkIn.record"))
         host.tap("checkIn.record")
-        host.waitUntil("It's read") { host.typed("checkIn.benchmarkValue") == "5400,5" }
+        val written = CheckInText.value(5400.5, textLocale("en", Locale.forLanguageTag("nb-NO")))
+        host.waitUntil("It's read, and written $written") { host.typed("checkIn.benchmarkValue") == written }
         host.waitUntil("It's recorded") { host.isOn("checkIn.record") }
         host.tap("checkIn.save")
         host.waitFor("checkIn.sheet", shown = false)
+    }
+
+    /** Every decimal that was typed, with the thousands apart; without that while it's typed in, and nothing's sent for a look. */
+    @Test
+    fun aValueReadsAsItWasTyped() {
+        host.page(open = TodaySheet.CheckIn)
+        pickBenchmark("Bike12min")
+        type("5400.125")
+        host.tap("checkIn.record")
+        host.waitUntil("It's read") { host.typed("checkIn.benchmarkValue") == "5,400.125" }
+        host.tap("checkIn.benchmarkValue")
+        host.waitUntil("It can be typed in") { host.typed("checkIn.benchmarkValue") == "5400.125" }
+        host.tap("checkIn.toeTouch")
+        host.tap("checkIn.toeTouch.2")
+        host.waitUntil("As it was") { host.typed("checkIn.benchmarkValue") == "5,400.125" }
+        assertEquals(listOf("5400.125"), requests().filter { it.changed == "value" }.map { it.text })
+    }
+
+    /** A number that's being typed may be all there is to save, but none makes up for a hold that's still running, or for no number. */
+    @Test
+    fun aNumberBeingTypedLightsSaveOnlyWhereItCanSave() {
+        host.page(open = TodaySheet.CheckIn, onThePhonesClock = true)
+        pickBenchmark("Bike12min")
+        host.tap("checkIn.deepSquatHold.start")
+        host.waitFor("checkIn.deepSquatHold.clock")
+        type("5400")
+        rule.waitForIdle()
+        assertFalse("A hold is running", host.isEnabled("checkIn.save"))
+        host.tap("checkIn.deepSquatHold.stop")
+        host.waitFor("checkIn.deepSquatHold.held")
+        host.waitForEnabled("checkIn.save")
+    }
+
+    @Test
+    fun anEmptiedFieldHasNothingToSave() {
+        host.page(open = TodaySheet.CheckIn)
+        pickBenchmark("Bike12min")
+        type("5400")
+        host.waitForEnabled("checkIn.save")
+        host.tap("checkIn.record")
+        host.waitUntil("It's recorded") { host.isOn("checkIn.record") }
+        type("")
+        host.waitForEnabled("checkIn.save", enabled = false)
+        host.waitUntil("It isn't recorded") { !host.isOn("checkIn.record") }
+    }
+
+    /** It goes with the next Try again, so it's there to be seen. */
+    @Test
+    fun whatWasTappedShowsThoughItFailed() {
+        host.page(open = TodaySheet.CheckIn)
+        host.bridge.failing = { it is CheckInRequest && it.draft != null }
+        host.tap("checkIn.toeTouch")
+        host.tap("checkIn.toeTouch.2")
+        host.waitFor("checkIn.problem")
+        assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
+        host.bridge.failing = { it is CheckInRequest && it.draft != null }
+        host.tap("checkIn.toeTouch.hurt")
+        host.waitUntil("It failed too") { host.bridge.failing == null }
+        rule.waitForIdle()
+        assertTrue(host.isOn("checkIn.toeTouch.hurt"))
+        host.tap("checkIn.retry")
+        host.waitFor("checkIn.problem", shown = false)
+        assertTrue(host.isOn("checkIn.toeTouch.hurt"))
+    }
+
+    /** It couldn't be sent, and the phone is turned: what was typed is still what shows, and goes with Try again. */
+    @Test
+    fun aNumberSwiftHasntReadIsThereAfterARecreate() {
+        host.page(open = TodaySheet.CheckIn)
+        pickBenchmark("Bike12min")
+        type("5400")
+        host.bridge.failing = { it is CheckInRequest && it.changed == "value" }
+        // A menu that's opened takes the field's focus, and picked from it would send the number again.
+        host.tap("checkIn.toeTouch")
+        host.waitFor("checkIn.problem")
+        assertEquals("5400", host.typed("checkIn.benchmarkValue"))
+        host.recreate()
+        host.waitFor("checkIn.benchmarkValue")
+        assertEquals("5400", host.typed("checkIn.benchmarkValue"))
+        host.tap("checkIn.retry")
+        host.waitUntil("It's read") { host.typed("checkIn.benchmarkValue") == "5,400" }
     }
 
     /** The first Save says it couldn't be read and saves nothing; the next saves what shows. */
@@ -333,7 +418,7 @@ class CheckInSheetTest {
         host.recreate()
         host.waitUntil("What was typed is there") {
             host.exists("checkIn.benchmarkValue") &&
-                host.typed("checkIn.benchmarkValue") == "5400"
+                host.typed("checkIn.benchmarkValue") == "5,400"
         }
         assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
         host.waitUntil("Swift has it") { host.isOn("checkIn.record") }

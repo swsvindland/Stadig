@@ -136,6 +136,9 @@ class OnboardingFinishTest {
         waitFor("outside.add")
         tap("outside.add")
         waitFor("recurring.minutes.up")
+        val (row, card) =
+            listOf("recurring.activity", "recurring.save").map { tag(it).fetchSemanticsNode().boundsInRoot }
+        assertEquals("The whole of its card is the row's to tap", card.left to card.right, row.left to row.right)
         tag("recurring.minutes.up").performClick()
         tag("recurring.effort.down").performClick()
         tag("recurring.save").performClick()
