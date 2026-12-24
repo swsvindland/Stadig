@@ -1,7 +1,6 @@
 package dev.svindland.stadig.design
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,7 +19,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -84,13 +82,11 @@ fun InkTabBar(
     var taken by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val underThePage = remember(density) { BottomPadding { with(density) { taken.toDp() } } }
-    val root = LocalTabBarRoom.current
-    DisposableEffect(root) { onDispose { root?.intValue = 0 } }
     var clearedBelow by remember { mutableStateOf(WindowInsets()) }
     val systemBar = WindowInsets.navigationBars
     Layout(
         content = {
-            Box(Modifier.consumeWindowInsets(underThePage)) { content() }
+            UndoPlace(Modifier.consumeWindowInsets(underThePage)) { content() }
             if (there) Bar(tabs, selected, onSelect)
         },
         modifier = modifier.clipToBounds().onConsumedWindowInsetsChanged { clearedBelow = it },
@@ -102,7 +98,6 @@ fun InkTabBar(
         val lifted = maxOf(0, clearedBelow.getBottom(this) - systemBar.getBottom(this))
         val room = maxOf(0, (bar?.height ?: 0) - lifted)
         taken = room
-        root?.intValue = room
         val height = maxOf(0, constraints.maxHeight - room)
         val page = measurables[0].measure(Constraints.fixed(constraints.maxWidth, height))
         layout(constraints.maxWidth, constraints.maxHeight) {
@@ -220,7 +215,7 @@ private fun keyboardIsUp(): Boolean {
 }
 
 /** Padding at the bottom alone, read as it's needed, so what reads it as it's laid out has it as it is then. */
-internal class BottomPadding(
+private class BottomPadding(
     private val bottom: () -> Dp,
 ) : PaddingValues {
     override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp

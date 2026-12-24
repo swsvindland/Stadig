@@ -8,15 +8,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import android.view.accessibility.AccessibilityManager as AndroidAccessibilityManager
 
 /**
@@ -24,7 +30,8 @@ import android.view.accessibility.AccessibilityManager as AndroidAccessibilityMa
  * where there's nothing to take back. [dismiss] is on another when it waits to be answered.
  *
  * [about] is the app's own record of what was done, and tells one message from the next: the same words about another are a new message,
- * with a time and an Undo of its own, and one about the same is the one that's up. So the app keeps the newest record until it's told
+ * with a time and an Undo of its own, and one about the same is the one that's up. So each needs an id of its own: what Undo goes by
+ * won't do, since a record with nothing to take back has none, and two of those would be one. The app keeps the newest until it's told
  * that it has gone, and makes this of it wherever that's convenient: drawn again it's the same message, and a recreated activity says it
  * again.
  *
@@ -60,30 +67,49 @@ private class Showing(
  * Shows [message], one at a time: a newer one takes the place of the one that's up, and null takes it down. [onAnswer] is called as one
  * of its buttons is pressed, before anything comes of it.
  *
- * It goes by itself after [timeToAct]. Where that has no end it has a Dismiss: Undo would be the only way to be rid of it. Both are
- * settled as it comes, so turning the reader off can't leave a message that neither goes nor can be sent away. Material's host says the
- * words to a reader as they come, so they have no live region of their own: they would be said twice.
+ * It comes up once it's [seen], and goes by itself after [timeToAct] in sight. While something covers it no time runs, and then it has
+ * all of it again: nobody knows how much of the first was seen.
+ *
+ * Where the time has no end it has a Dismiss: Undo would be the only way to be rid of it. Both are settled as it comes, so turning the
+ * reader off can't leave a message that neither goes nor can be sent away. Material's host says the words to a reader as they come, so
+ * they have no live region of their own: they would be said twice.
  *
  * A tap made as it comes isn't for its buttons: it was for what is under it, or for the one before it.
  */
 @Composable
 internal fun UndoSnackbarHost(
     message: UndoMessage?,
+    seen: Boolean,
     onAnswer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state = remember { SnackbarHostState() }
+    val inSight by rememberUpdatedState(seen)
     if (message != null) {
         val context = LocalContext.current
         val settings = LocalAccessibilityManager.current
         key(message.about) {
             val latest = rememberUpdatedState(message)
             LaunchedEffect(Unit) {
+                snapshotFlow { inSight }.first { it }
                 val reader = context.getSystemService(AndroidAccessibilityManager::class.java)
                 val time = timeToAct(message.undo != null, reader.isTouchExplorationEnabled, settings)
                 val showing = Showing(latest, waits = time == Long.MAX_VALUE)
                 try {
-                    withTimeoutOrNull(time) { state.showSnackbar(showing) }
+                    coroutineScope {
+                        val up = launch { state.showSnackbar(showing) }
+                        val clock =
+                            launch {
+                                snapshotFlow { inSight }.collectLatest {
+                                    if (it) {
+                                        delay(time)
+                                        up.cancel()
+                                    }
+                                }
+                            }
+                        up.join()
+                        clock.cancel()
+                    }
                     if (showing.open) latest.value.onGone()
                 } finally {
                     showing.open = false
