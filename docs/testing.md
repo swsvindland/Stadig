@@ -20,6 +20,8 @@ What the package tests cover, suite by suite, is in [package-tests.md](package-t
 
 The app tests of Stadig Lift and Stadig Macro run one at a time (`parallelizable` in their test plans, from the generator). Nearly all of them are on the main actor, so Swift Testing starting them together only queues them for it with each one's clock already running: a test's `eventually`, or the plan's 120-second allowance, could run out behind the rest of the suite. Macro's run took 133 s with 45 timeouts that way, and takes 19 s now; Lift's failed with 14 timeouts at a load average of 66 on the base, and passes in about 23 s.
 
+What a test waits for that a background task does, it waits for by the change itself where it can (`firstValue` and `waitUntil` in Macro's `TestModel.swift`), not for a number of seconds: the personal foods are ranked at utility priority, and on a busy Mac that has started 45 seconds late. The plan's 120 seconds fails a test whose change never comes, and the rest still run. A `.timeLimit` on a test replaces the plan's rather than adding to it, so a longer one only makes a hang longer.
+
 ## Running tests
 
 ```sh

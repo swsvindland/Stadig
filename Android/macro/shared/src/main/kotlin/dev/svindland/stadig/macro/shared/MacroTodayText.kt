@@ -7,8 +7,8 @@ import java.util.Locale
 
 /**
  * The sentences Today builds from what Swift sends, in iOS's words (TodayModel.swift, TodayHero.swift and ThisWeekCard.swift).
- * Which one a day gets, and every number in it, is Swift's. `locale` is the phone's, for numbers; `words` is the text's own, for
- * the names of days.
+ * Which one a day gets, and every number in it, is Swift's. `locale` is the one for numbers (`numberLocale()`), and `words` the text's
+ * (`textLocale()`), for the names of days.
  */
 object MacroTodayText {
     /** "Wed, Nov 11 · Cut, week 1 of 4": [date], and where the plan is, or whose targets the day has. */
@@ -73,18 +73,6 @@ object MacroTodayText {
             }
         }
     }
-
-    /** "1,601 kcal left": the hero as one phrase, for a screen reader. */
-    fun calories(
-        hero: MacroTodayHero,
-        strings: Strings,
-        locale: Locale,
-    ): String =
-        strings.get(
-            R.string.number_with_unit,
-            MacroNumbers.whole(hero.calories, locale),
-            caloriesUnit(hero.reading, strings),
-        )
 
     /** Beside the hero's number: "kcal left". */
     fun caloriesUnit(
@@ -216,7 +204,7 @@ object MacroTodayText {
             when (day.timing) {
                 MacroTimings.PAST -> {
                     listOf(
-                        if (day.eatenShare > 0) {
+                        if (day.logged) {
                             strings.get(R.string.today_week_eaten, eaten)
                         } else {
                             strings.get(R.string.today_week_nothing_logged)

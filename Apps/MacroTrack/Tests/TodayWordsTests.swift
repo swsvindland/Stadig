@@ -12,6 +12,9 @@ import Testing
 struct TodayWordsTests {
     // MARK: The eyebrow
 
+    /// A Wednesday, and the day every model here is held at.
+    static let today = Day(year: 2026, month: 12, day: 16)
+
     /// What the eyebrow says after the date, or nil when that's all of it.
     func place(_ model: AppModel) -> String? {
         let day = Format.day(model.today)
@@ -20,10 +23,11 @@ struct TodayWordsTests {
         return rest.isEmpty ? nil : String(rest)
     }
 
-    /// Someone four weeks into the sample's log, `day` of whose plan's first phase is today.
+    /// Someone who has logged for four weeks, in the first week of a plan's first phase.
     func planned(_ kind: PhaseKind, _ environment: TestEnvironment = TestEnvironment()) -> AppModel {
-        let model = environment.model()
-        SampleData.seedIfEmpty(model)
+        let model = environment.model(on: Self.today)
+        environment.seedSteadyEater(since: Self.today.adding(days: -28), today: Self.today)
+        model.reload()
         let start = model.today.startOfWeek
         model.start(
             PhasePlan(
@@ -33,13 +37,16 @@ struct TodayWordsTests {
     }
 
     @Test func theDateAloneBeforeSetup() {
-        #expect(place(TestEnvironment().model()) == nil)
+        #expect(place(TestEnvironment().model(on: Self.today)) == nil)
     }
 
     @Test func theAssessmentCountsItsDays() {
-        let model = TestEnvironment().model()
-        model.onboard()
-        #expect(place(model) == " · Assessment, day 1 of 21")
+        let environment = TestEnvironment()
+        let since = Self.today.adding(days: -2)
+        environment.store.save(ProfileRecord(SharedProfile.sample(updatedAt: since.date())))
+        environment.store.save(
+            MacroSettings(id: MacroSettings.singletonID, onboardedAt: since.date(), assessmentStart: since, updatedAt: since.date()))
+        #expect(place(environment.model(on: Self.today)) == " · Assessment, day 3 of 21")
     }
 
     @Test func aPhaseCountsItsWeeks() {
@@ -180,11 +187,22 @@ struct TodayWordsTests {
             ])
     }
 
-    /// A sip that rounds to nothing was still logged.
+    /// A sip that rounds to nothing was still logged, and one with no calories at all wasn't, whatever else the week holds.
     @Test func aDaysSliverIsSomething() {
-        let board = WeekDesk.board(
-            WeekLog(entries: [Self.food(0.3, on: Self.monday, at: 8)]), week: Self.monday, now: Self.monday.adding(days: 1).date())
-        #expect(spoken(board).prefix(2) == ["Monday, 0 kcal", "Today, 0 kcal so far"])
+        func said(_ kcal: Double?, target: Double? = nil, biggest: Double = 0) -> [String] {
+            let entries = [kcal.map { Self.food($0, on: Self.monday, at: 8) }, Self.food(biggest, on: Self.monday.adding(days: 1), at: 0)]
+            let targets = target.map { [Self.monday: Self.targets(kcal: $0)] } ?? [:]
+            let board = WeekDesk.board(
+                WeekLog(entries: entries.compactMap(\.self), targets: targets), week: Self.monday,
+                now: Self.monday.adding(days: 1).at(hour: 1, minute: 0))
+            return Array(spoken(board).prefix(2))
+        }
+        #expect(said(0.3) == ["Monday, 0 kcal", "Today, 0 kcal so far"])
+        #expect(said(0.3, target: 2_200, biggest: 9_000) == ["Monday, 0 kcal, target 2,200", "Today, 9,000 kcal so far"])
+        #expect(said(0.5) == ["Monday, 1 kcal", "Today, 0 kcal so far"])
+        #expect(said(0) == ["Monday, nothing logged", "Today, 0 kcal so far"], "black coffee")
+        #expect(said(nil) == ["Monday, nothing logged", "Today, 0 kcal so far"])
+        #expect(said(nil, target: 0) == ["Monday, nothing logged", "Today, 0 kcal so far"])
     }
 
     @Test func theAverageSaysItsDays() {

@@ -75,10 +75,14 @@ public enum UpNext {
     /// questions aren't all answered, it keeps the last place rather than going under what's above
     /// it: on a deload's Monday the decision is there too, and the answers given that week can
     /// still change it.
+    ///
+    /// `offers` says which of them this app can act on. The rest are left out before the limit, not after it, where two it can't
+    /// act on would leave nothing.
     public static func items(
         overLimit: [NutrientReading], connectHealth: Bool = false, weekCheckIn: WeekCheckIn?, decision: PlanDecision? = nil,
         goalsChange: GoalsChange? = nil,
-        asksHowItFelt: Bool = false, actions: [MacroAction], planMeals: [PlanMeal], whatFits: [WhatFits.Option], now: Date
+        asksHowItFelt: Bool = false, actions: [MacroAction], planMeals: [PlanMeal], whatFits: [WhatFits.Option], now: Date,
+        offers: (Item) -> Bool = { _ in true }
     ) -> [Item] {
         var items: [Item] = []
         if let reading = overLimit.first { items.append(.overLimit(reading)) }
@@ -94,9 +98,10 @@ public enum UpNext {
         if let option = whatFits.first { items.append(.whatFits(option)) }
         if case .targets(let checkIn, let previous) = weekCheckIn { items.append(.checkIn(checkIn, previous: previous)) }
         if let action = actions.first(where: { $0.kind == .protein }) { items.append(.protein(action)) }
+        items = items.filter(offers)
         if asksHowItFelt, case .targets(let checkIn, let previous) = weekCheckIn, checkIn.answers?.complete != true {
             let questions = Item.checkIn(checkIn, previous: previous)
-            if !items.prefix(limit).contains(questions) { return Array(items.prefix(limit - 1)) + [questions] }
+            if offers(questions), !items.prefix(limit).contains(questions) { return Array(items.prefix(limit - 1)) + [questions] }
         }
         return Array(items.prefix(limit))
     }

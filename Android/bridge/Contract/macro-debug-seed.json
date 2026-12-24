@@ -1,10 +1,12 @@
 {
   "emptyYesterday" : false,
   "imperial" : true,
+  "longHistoryYears" : 5,
   "noMeals" : true,
   "ownTargets" : false,
   "plan" : true,
   "processed" : false,
   "sample" : true,
-  "today" : false
+  "today" : false,
+  "upcoming" : true
 }

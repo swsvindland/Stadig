@@ -1,0 +1,40 @@
+[
+  {
+    "kind" : "none"
+  },
+  {
+    "kind" : "ownTargets"
+  },
+  {
+    "kind" : "assessment",
+    "number" : 3,
+    "of" : 21
+  },
+  {
+    "kind" : "assessing"
+  },
+  {
+    "kind" : "phase",
+    "label" : "Cut",
+    "number" : 1,
+    "of" : 4
+  },
+  {
+    "kind" : "miniCutMaintenance"
+  },
+  {
+    "kind" : "dietBreak"
+  },
+  {
+    "kind" : "deloadWeek"
+  },
+  {
+    "kind" : "crunch"
+  },
+  {
+    "kind" : "ill"
+  },
+  {
+    "kind" : "vacation"
+  }
+]

@@ -1,5 +1,6 @@
 import FoodDatabase
 import FoodIntelligence
+import FoodLogging
 import Foundation
 import NutritionEngine
 import SystemCore

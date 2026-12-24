@@ -246,8 +246,7 @@ struct SettingsView: View {
         HealthSection()
 
         Section {
-            let modes = model.lifeModes.filter { ($0.end ?? model.today) >= model.today }
-            ForEach(modes) { period in
+            ForEach(MacroLifeModes.listed(model.lifeModes, today: model.today)) { period in
                 Button {
                     editingLifeMode = period
                 } label: {
@@ -262,16 +261,15 @@ struct SettingsView: View {
             }
             Menu {
                 Button("Vacation", systemImage: "airplane") {
-                    editingLifeMode = LifeModePeriod(kind: .vacation, start: model.today, createdBy: .macroTrack).edited(openEnded: false)
+                    start(.vacation)
                 }
                 .accessibilityIdentifier("settings.lifeMode.vacation")
                 Button("Ill", systemImage: "thermometer.medium") {
-                    editingLifeMode = LifeModePeriod(kind: .illness(.systemic), start: model.today, createdBy: .macroTrack)
+                    start(.ill)
                 }
                 .accessibilityIdentifier("settings.lifeMode.ill")
                 Button("Crunch", systemImage: "briefcase.fill") {
-                    editingLifeMode = LifeModePeriod(kind: .crunch(CrunchDials()), start: model.today, createdBy: .macroTrack)
-                        .edited(openEnded: false)
+                    start(.crunch)
                 }
                 .accessibilityIdentifier("settings.lifeMode.crunch")
             } label: {
@@ -289,6 +287,11 @@ struct SettingsView: View {
             )
         }
 
+    }
+
+    /// Opens the editor on a new life mode, which nothing keeps until it's saved.
+    private func start(_ mode: MacroLifeModes) {
+        editingLifeMode = mode.period(from: model.today, id: UUID(), now: Date())
     }
 
     @ViewBuilder
@@ -445,8 +448,7 @@ struct LifeModeEditor: View {
                 .inkRows()
                 if !isNew {
                     Section {
-                        // A period that hasn't started has nothing to end: delete it instead.
-                        if period.start <= model.today {
+                        if MacroLifeModes.canEndToday(period, today: model.today) {
                             FormActionRow("End today", identifier: "lifeMode.endToday") {
                                 var ended = period
                                 ended.moveEnd(to: model.today)

@@ -391,11 +391,12 @@ struct DaySummaryLine: View {
         let targets = model.targets(on: day)
         let missing = model.catchUp
         let counted = intake.counted
+        let summary = DaySummary(intake, targets: targets, day: day, today: model.today)
         VStack(alignment: .leading, spacing: 4) {
             VStack(alignment: .leading, spacing: 7) {
-                line(intake, counted: counted, targets: targets)
-                if let kcal = targets?.kcal, kcal > 0 {
-                    Ruler.thin(counted.kcal / kcal)
+                line(summary)
+                if let fraction = summary.fraction {
+                    Ruler.thin(fraction)
                 }
                 if wide, model.settings.showAllMacros {
                     HStack(spacing: 10) {
@@ -410,7 +411,7 @@ struct DaySummaryLine: View {
             .padding(.horizontal, wide ? 0 : 4)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("log.left")
-            if missing.count > 1 {
+            if CatchUp.offersAll(missing) {
                 Button {
                     model.catchUpAll()
                 } label: {
@@ -428,23 +429,28 @@ struct DaySummaryLine: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// What the calories are. What's left is said once, after the protein when there's some to say it for both.
+    static func caloriesUnit(_ summary: DaySummary) -> String {
+        switch summary.reading {
+        case .left: summary.protein == nil ? "kcal left" : "kcal"
+        case .over: "kcal over"
+        case .eaten: TodayHero.unit(.eaten)
+        case .logged: TodayHero.unit(.logged)
+        case .planned: "kcal planned"
+        }
+    }
+
+    static func proteinUnit(_ summary: DaySummary) -> String { summary.proteinOver ? "g protein over" : "g protein left" }
+
+    static func later(_ summary: DaySummary) -> String? { summary.planned.map { "\($0.formatted()) planned" } }
+
     /// Calories and protein left as numerals with their units, as the canvas has them; the day's
     /// calories (eaten, logged or planned) where there's no calorie target. On today, what's logged
     /// for later is said beside it ("· 624 planned"): counted already, not room to spare.
-    func line(_ intake: DayIntake, counted: Nutrients, targets: DailyTargets?) -> some View {
-        let later = day == model.today && intake.later.kcal >= 0.5 ? intake.later.kcal : nil
-        let kcal: (value: Double, unit: String)
-        if let target = targets?.kcal {
-            let left = target - counted.kcal
-            kcal = (abs(left), left >= 0 ? (targets?.protein == nil ? "kcal left" : "kcal") : "kcal over")
-        } else {
-            kcal = (counted.kcal, day > model.today ? "kcal planned" : TodayHero.unit(intake))
-        }
-        let calories = Measure(value: Format.whole(kcal.value), unit: kcal.unit, size: 20)
-        let protein = targets?.protein.map { protein in
-            let left = protein - counted.protein
-            return Measure(value: Format.whole(abs(left)), unit: left >= 0 ? "g protein left" : "g protein over", size: 20)
-        }
+    func line(_ summary: DaySummary) -> some View {
+        let later = Self.later(summary)
+        let calories = Measure(value: summary.kcal.formatted(), unit: Self.caloriesUnit(summary), size: 20)
+        let protein = summary.protein.map { Measure(value: $0.formatted(), unit: Self.proteinUnit(summary), size: 20) }
         let line = HStack(alignment: .firstTextBaseline, spacing: 5) {
             calories
             if let protein {
@@ -452,7 +458,7 @@ struct DaySummaryLine: View {
                 protein
             }
             if let later {
-                Text("· \(Format.whole(later)) planned").font(.caption.monospacedDigit()).foregroundStyle(Ink.text3)
+                Text("· \(later)").font(.caption.monospacedDigit()).foregroundStyle(Ink.text3)
             }
         }
         .lineLimit(1)
@@ -464,7 +470,7 @@ struct DaySummaryLine: View {
                     VStack(alignment: .leading, spacing: 2) {
                         calories
                         protein
-                        if let later { Text("\(Format.whole(later)) planned").font(.caption.monospacedDigit()).foregroundStyle(Ink.text3) }
+                        if let later { Text(later).font(.caption.monospacedDigit()).foregroundStyle(Ink.text3) }
                     }
                 }
             } else {

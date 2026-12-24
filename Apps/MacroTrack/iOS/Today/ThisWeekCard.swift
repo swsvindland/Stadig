@@ -91,7 +91,7 @@ struct ThisWeekCard: View {
         var parts: [String] = []
         switch day.timing {
         case .past:
-            parts.append(day.eatenShare > 0 ? "\(day.eaten.formatted()) kcal" : "nothing logged")
+            parts.append(day.logged ? "\(day.eaten.formatted()) kcal" : "nothing logged")
         case .today:
             parts.append("\(day.eaten.formatted()) kcal so far")
             if let planned = day.planned { parts.append("\(planned.formatted()) planned") }

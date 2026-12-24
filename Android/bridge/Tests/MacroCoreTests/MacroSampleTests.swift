@@ -30,7 +30,7 @@ extension MacroCoreSuites {
         static func seed(_ change: (inout MacroDebugSeed) -> Void = { _ in }) -> MacroDebugSeed {
             var seed = MacroDebugSeed(
                 sample: true, plan: false, today: false, ownTargets: false, imperial: false, processed: false, emptyYesterday: false,
-                noMeals: false)
+                noMeals: false, upcoming: false)
             change(&seed)
             return seed
         }
@@ -121,7 +121,7 @@ extension MacroCoreSuites {
             let checkIns = try app.database.all(CheckIn.self)
             #expect(checkIns.map(\.day) == [Self.monday])
             #expect(try app.database.all(MacroSettings.self).first?.checkInPutAway == Self.monday)
-            #expect(app.read?.plan?.id == plan.id && app.read?.analysis?.plan?.id == plan.id)
+            #expect(app.records?.plan?.id == plan.id && app.analysed?.analysis?.plan?.id == plan.id)
         }
 
         @Test func ownTargetsOverAPlanHoldFromToday() throws {
@@ -145,7 +145,7 @@ extension MacroCoreSuites {
             let checkIns = try app.database.all(CheckIn.self)
             #expect(checkIns.map(\.day) == [Self.monday.adding(days: -24)] && checkIns.allSatisfy(\.isOwn))
             #expect(checkIns.first?.updatedAt == MacroAppTests.date(Self.evening), "the moment it was given, not the clock's")
-            #expect(app.read?.analysis?.own?.since == Self.monday.adding(days: -24))
+            #expect(app.analysed?.analysis?.own?.since == Self.monday.adding(days: -24))
         }
 
         @Test func todayIsYesterdaysFoodUpToFive() throws {
@@ -196,16 +196,56 @@ extension MacroCoreSuites {
             #expect(try counts(fed) == [0, 0, 1, 0, 0, 0, 0, 0])
         }
 
+        /// Dinner at seven while that's still to come, and lunch and dinner on the two days after, stamped as they're seeded.
+        @Test func foodForLater() throws {
+            for (nowMillis, names) in [
+                (MacroAppTests.now, ["Salmon and rice", "Chicken salad", "Pasta bake", "Chicken salad", "Pasta bake"]),
+                (Self.evening, ["Chicken salad", "Pasta bake", "Chicken salad", "Pasta bake"]),
+            ] {
+                let app = try Self.app()
+                try Self.run(Self.seed { $0.upcoming = true }, on: app, at: nowMillis)
+                let later = try #require(app.records).foodLog.upcoming
+                #expect(later.map(\.name) == names && later.last?.date == Self.monday.adding(days: 2).at(hour: 19, minute: 0))
+                #expect(later.allSatisfy { $0.updatedAt == MacroAppTests.date(nowMillis) && $0.day == Day($0.date) })
+                #expect(later.last?.nutrients == Nutrients(kcal: 720, protein: 48, carbs: 80, fat: 24) && later.last?.amountLabel == "1 serving")
+            }
+        }
+
+        /// The person the timings are measured with, who isn't the sample.
+        @Test func aLongHistory() throws {
+            let app = try Self.app()
+            let status = try Self.run(
+                Self.seed {
+                    $0.sample = false
+                    $0.longHistoryYears = 1
+                }, on: app)
+            #expect(status.onboarded && status.today == Self.monday.iso)
+            let history = LongHistory(years: 1, now: MacroAppTests.date(Self.evening))
+            let read = try #require(app.records)
+            #expect(read.foodLog.all.count == history.entries.count && history.entries.count > 4_300)
+            #expect(read.settings.id == MacroSettings.singletonID && read.plan != nil && read.weighIns.count == history.weighIns.count)
+            #expect(read.supplementLogs.count == history.supplementLogs.count && read.water.count == history.water.count)
+            #expect(read.fasts.count == history.fasts.count && read.savedMeals.count == history.savedMeals.count)
+            // It's a person's store from then on.
+            try Self.run(
+                Self.seed {
+                    $0.sample = false
+                    $0.longHistoryYears = 1
+                }, on: app)
+            #expect(app.records?.foodLog.all.count == history.entries.count)
+        }
+
         @Test func nothingIsSeededWithoutTheSample() throws {
             let app = try Self.app()
             let status = try Self.run(
                 Self.seed {
                     $0.sample = false
+                    $0.upcoming = true
                     $0.plan = true
                     $0.today = true
                     $0.ownTargets = true
                 }, on: app)
-            #expect(status == MacroAppStatus(onboarded: false, revision: 0, today: Self.monday.iso))
+            #expect(status == MacroAppStatus(onboarded: false, revision: 0, analysis: 1, today: Self.monday.iso))
             #expect(try counts(app).allSatisfy { $0 == 0 })
         }
 

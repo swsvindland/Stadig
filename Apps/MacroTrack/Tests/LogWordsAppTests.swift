@@ -48,12 +48,24 @@ struct LogWordsAppTests {
     @Test func aTimeOfLastNightNamesItsDay() {
         let model = model()
         let yesterday = model.today.adding(days: -1)
-        model.loggerTime = yesterday.at(hour: 23, minute: 30)
-        let named = "\(Format.day(yesterday, style: .dateTime.weekday(.abbreviated))) \(Format.time(yesterday.at(hour: 23, minute: 30)))"
-        // Just after midnight 23:30 is a chip's half an hour or so ago; the rest of the day it's named.
-        if Date().timeIntervalSince(yesterday.at(hour: 23, minute: 30)) > 123 * 60 { #expect(LogTime.label(model) == named) }
+        // Two and a half hours before midnight: longer ago than any chip, whatever time these run.
+        let night = yesterday.at(hour: 21, minute: 30)
+        model.loggerTime = night
+        let named = "\(Format.day(yesterday, style: .dateTime.weekday(.abbreviated))) \(Format.time(night))"
+        #expect(LogTime.label(model) == named)
         #expect(LogTime.time(model) == named)
         #expect(LogTime.eyebrow(model).hasPrefix("Yesterday · "))
+    }
+
+    /// "Same as yesterday": a day within a sentence, over a new year too. A day still to come goes by its date.
+    @Test func aDayWithinASentence() {
+        let today = Day(year: 2027, month: 1, day: 1)
+        #expect(Format.relative(today, today: today) == "today")
+        #expect(Format.relative(today.adding(days: -1), today: today) == "yesterday")
+        for days in [-2, 1] {
+            let day = today.adding(days: days)
+            #expect(Format.relative(day, today: today) == Format.day(day))
+        }
     }
 
     @Test func anotherDaysTimeNamesThatDay() {
@@ -123,7 +135,7 @@ struct LogWordsAppTests {
         model.log(foods)
         for entry in foods { model.saveMeal(named: "Just \(entry.name)", from: [entry]) }
         #expect(model.mealSuggestions.filter(\.usualNow).count == 4)
-        let line = model.workOutNowLineMeals(now: Date())
+        let line = model.nowLine(at: Date()).meals
         #expect(line.count == 4, "yesterday's meal, then three of the four saved")
         #expect(line.dropFirst().map(\.id) == model.mealSuggestions.prefix(3).map(\.meal.id.uuidString))
     }

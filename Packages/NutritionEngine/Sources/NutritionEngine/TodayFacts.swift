@@ -92,9 +92,9 @@ public struct TodayHeroFacts: Hashable, Sendable {
             leftToSay = target.map { whole(max(0, $0 - counted)) }
             self.target = target.map(whole)
             if let target, target > 0 {
-                let left = target - counted
-                grams = whole(abs(left))
-                reading = left >= 0 ? .left : .over
+                let left = LeftOfTarget(target, counted: counted)
+                grams = left.amount
+                reading = left.isOver ? .over : .left
                 fraction = share(counted, of: target)
             } else {
                 grams = whole(counted)
@@ -125,16 +125,16 @@ public struct TodayHeroFacts: Hashable, Sendable {
         eaten = whole(intake.eaten.kcal)
         planned = worthSaying(intake.later.kcal)
         if let kcal = targets?.kcal {
-            let left = kcal - counted.kcal
-            calories = whole(abs(left))
-            reading = left >= 0 ? .left : .over
+            let left = LeftOfTarget(kcal, counted: counted.kcal)
+            calories = left.amount
+            reading = left.isOver ? .over : .left
             target = kcal > 0 ? whole(kcal) : nil
             fraction = kcal > 0 ? share(counted.kcal, of: kcal) : nil
         } else {
             calories = whole(counted.kcal)
             reading = planned == nil ? .eaten : .logged
         }
-        if let targets, targets.mode != .phase, !targets.note.isEmpty { note = targets.note }
+        note = targets?.noteOnToday
         macros = [MacroGrams(.protein, counted: counted.protein, target: targets?.protein)]
         if showAllMacros {
             macros.append(MacroGrams(.carbs, counted: counted.carbs, target: targets?.carbs))
@@ -160,8 +160,11 @@ public struct WeekCardFacts: Hashable, Sendable {
         public var eaten: Int
         /// Still to come, once it's enough to round to a calorie.
         public var planned: Int?
+        /// Whether anything with calories has been eaten, however little `eaten` rounds to: a day that's over and isn't had
+        /// nothing logged.
+        public var logged: Bool
         public var target: Int?
-        /// What's eaten, over 0 once anything is, however little it rounds to.
+        /// What's eaten, over 0 once anything is.
         public var eatenShare: Double
         /// What's eaten and still to come.
         public var totalShare: Double
@@ -173,6 +176,7 @@ public struct WeekCardFacts: Hashable, Sendable {
             timing = day.timing
             eaten = whole(day.eaten.kcal)
             planned = worthSaying(day.ahead.kcal)
+            logged = day.eaten.kcal > 0
             eatenShare = share(day.eaten.kcal, of: top)
             totalShare = share(day.total.kcal, of: top)
             if let kcal = day.target?.kcal, kcal > 0 {
@@ -219,8 +223,20 @@ public struct WeekCardFacts: Hashable, Sendable {
     }
 }
 
+/// What's left of a target, or how far past it the day is, as a whole number. A part of one past is over, though it rounds to 0.
+struct LeftOfTarget {
+    let amount: Int
+    let isOver: Bool
+
+    init(_ target: Double, counted: Double) {
+        let left = target - counted
+        amount = whole(abs(left))
+        isOver = left < 0
+    }
+}
+
 /// A number as a person reads it.
-private func whole(_ value: Double) -> Int { Int(value.rounded()) }
+private func whole(_ value: Double) -> Int { Int(whole: value) }
 
 /// Food still to come in whole calories, once there's half of one: less would be said as 0.
 private func worthSaying(_ kcal: Double) -> Int? { kcal >= 0.5 ? whole(kcal) : nil }

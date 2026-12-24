@@ -5,8 +5,9 @@ import SystemCore
 public struct FoodMove: Hashable, Sendable {
     public enum Intent: String, Sendable { case move, copy }
 
-    /// The foods moved, at their new times, to save as edits (``EntryEdits``), which take their days
-    /// from those times. None for a copy.
+    /// The foods moved, at their new times, to save as edits (``EntryEdits``), which take a food's day
+    /// from its time when that changes. One already at that time keeps the day it was on: food logged in
+    /// another time zone, moved to the day its time falls on here, stays where it was. None for a copy.
     public var moved: [FoodEntry]
     /// New entries to log.
     public var copies: [FoodEntry]

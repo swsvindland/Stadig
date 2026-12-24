@@ -39,6 +39,7 @@
         "day" : "2026-12-14",
         "eaten" : 0,
         "eatenShare" : 0,
+        "logged" : false,
         "timing" : "today",
         "totalShare" : 0
       },
@@ -46,6 +47,7 @@
         "day" : "2026-12-15",
         "eaten" : 0,
         "eatenShare" : 0,
+        "logged" : false,
         "timing" : "ahead",
         "totalShare" : 0
       },
@@ -53,6 +55,7 @@
         "day" : "2026-12-16",
         "eaten" : 0,
         "eatenShare" : 0,
+        "logged" : false,
         "timing" : "ahead",
         "totalShare" : 0
       },
@@ -60,6 +63,7 @@
         "day" : "2026-12-17",
         "eaten" : 0,
         "eatenShare" : 0,
+        "logged" : false,
         "timing" : "ahead",
         "totalShare" : 0
       },
@@ -67,6 +71,7 @@
         "day" : "2026-12-18",
         "eaten" : 0,
         "eatenShare" : 0,
+        "logged" : false,
         "timing" : "ahead",
         "totalShare" : 0
       },
@@ -74,6 +79,7 @@
         "day" : "2026-12-19",
         "eaten" : 0,
         "eatenShare" : 0,
+        "logged" : false,
         "timing" : "ahead",
         "totalShare" : 0
       },
@@ -81,6 +87,7 @@
         "day" : "2026-12-20",
         "eaten" : 0,
         "eatenShare" : 0,
+        "logged" : false,
         "timing" : "ahead",
         "totalShare" : 0
       }

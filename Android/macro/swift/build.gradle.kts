@@ -8,7 +8,7 @@ plugins {
 
 swiftBridge {
     library = "MacroCore"
-    packages = listOf("SystemCore", "SystemRecords", "FoodDatabase", "NutritionEngine")
+    packages = listOf("SystemCore", "SystemRecords", "FoodDatabase", "NutritionEngine", "FoodLogging")
 }
 
 android {

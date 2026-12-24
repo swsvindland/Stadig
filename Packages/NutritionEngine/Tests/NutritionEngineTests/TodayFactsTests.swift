@@ -266,6 +266,20 @@ struct TodayFactsTests {
         #expect(sip.eaten == 0 && sip.eatenShare > 0 && sip.target == nil && sip.targetShare == nil)
     }
 
+    /// Whether anything was logged is the food's to say, not the drawing's.
+    @Test func aDayIsLoggedOnceItHasCalories() {
+        #expect(week(Array(repeating: 2_200, count: 7)).days.map(\.logged) == [true, false, true, false, false, false, false])
+        let noon = monday.at(hour: 12, minute: 0, calendar: calendar)
+        func logged(_ kcal: Double, scaleTop: Double? = nil) -> Bool {
+            var board = WeekDesk.board(WeekLog(entries: [food(kcal, at: noon)]), week: monday, now: noon, calendar: calendar)
+            if let scaleTop { board.scaleTop = scaleTop }
+            return WeekCardFacts(board).days[0].logged
+        }
+        #expect(logged(0.3), "however little it rounds to")
+        #expect(!logged(0), "black coffee")
+        #expect(logged(2_180, scaleTop: 0), "with nothing to draw it by")
+    }
+
     @Test func theAverageIsOverTheDaysThatSaySomething() {
         let average = week(Array(repeating: 2_200, count: 7)).average
         // Monday's 2,180, today's 1,239 with dinner, and Thursday's 1,900.

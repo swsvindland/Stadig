@@ -1,5 +1,6 @@
 import FoodDatabase
 import FoodIntelligence
+import FoodLogging
 import Foundation
 import HealthBridge
 import MealPlanner
@@ -171,14 +172,14 @@ final class AppModel {
     /// off the main thread (the history) and need to know when to again.
     private(set) var analysisVersion = 0
     private(set) var logAgain: [LogAgainItem] = []
-    /// Log Again as the Log tab's chips show it, the order taken once a visit: on changing tab and
-    /// on going away, or when the row has nothing yet. It holds still while they're being tapped,
-    /// however the row comes and goes.
-    private(set) var logAgainChips: [LogAgainItem] = []
-    /// The meals leading the Log tab's now line, taken with `logAgainChips` and held the same way:
-    /// one logged stays where it was until the next visit, so the next chip doesn't slide under the
-    /// thumb.
-    private(set) var nowLineMeals: [NowLineMeal] = []
+    /// The Log tab's now line, taken once a visit: on changing tab and on going away, or when it has
+    /// nothing yet. It holds still while its chips are being tapped, however the row comes and goes.
+    private var nowLine = NowLine()
+    /// Log Again as the Log tab's chips show it.
+    var logAgainChips: [LogAgainItem] { nowLine.foods }
+    /// The meals leading the Log tab's now line: one logged stays where it was until the next visit,
+    /// so the next chip doesn't slide under the thumb.
+    var nowLineMeals: [NowLineMeal] { nowLine.meals }
     /// Set when the chips were taken for a time that has passed (a new visit, a new day): the next
     /// recompute takes them again, for the hour it is then. Within a visit it stays false, so they
     /// hold still.
@@ -691,9 +692,12 @@ final class AppModel {
         return Derived(state: state, analysis: state.map(MacroAnalyst.analyse), logAgain: logAgain, meals: ranked, now: now)
     }
 
-    private func takeLogAgainOrder(now: Date = Date()) {
-        logAgainChips = Array(logAgain.prefix(10))
-        nowLineMeals = workOutNowLineMeals(now: now)
+    private func takeLogAgainOrder(now: Date = Date()) { nowLine = nowLine(at: now) }
+
+    /// What's worth a tap on the Log tab's now line at `now`. For today whichever day the Log tab is
+    /// on, since only today's shows it.
+    func nowLine(at now: Date) -> NowLine {
+        NowLine(at: now, logAgain: logAgain, suggestions: mealSuggestions, eaten: suggestionEntries, logged: allEntries(on: today), today: Day(now))
     }
 
     /// All the log on a day and those beside it, food for later included: a time ranked for reaches
@@ -714,7 +718,7 @@ final class AppModel {
         // After a new visit or a new day the order taken on leaving is for a time that has passed.
         // Only here is the flag cleared: a tab change in the gap before this lands takes the chips
         // from the old data, and they're still due.
-        if chipsAreStale || (logAgainChips.isEmpty && nowLineMeals.isEmpty) { takeLogAgainOrder(now: derived.now) }
+        if nowLine.isDue(newVisit: chipsAreStale) { takeLogAgainOrder(now: derived.now) }
         chipsAreStale = false
         analysis = derived.analysis
         guard var state = derived.state, let found = derived.analysis else { return }
@@ -896,12 +900,7 @@ final class AppModel {
 
     /// The same, off the main thread, with the corrections as they were when the search began.
     nonisolated static func corrected(_ matches: [FoodMatch], by corrections: [String: Food]) -> [FoodMatch] {
-        guard !corrections.isEmpty else { return matches }
-        return matches.map { match in
-            var match = match
-            match.food = corrections[match.food.id] ?? match.food
-            return match
-        }
+        FoodEntries.corrected(matches, by: corrections)
     }
 
     func isCorrected(_ foodID: String) -> Bool { corrections[foodID] != nil }
@@ -926,22 +925,9 @@ final class AppModel {
         return food(id: foodID)
     }
 
-    /// An entry with the person's numbers for its food, when they've corrected it since the entry
-    /// was made: a copy logged again (Log Again, a moment, a saved meal, Same as yesterday) or a
-    /// catalog match (a description, a photo) gets the same amount at their numbers. An entry
-    /// whose amount isn't known keeps its own.
-    func withCorrection(_ entry: FoodEntry) -> FoodEntry {
-        guard let id = entry.foodID, let food = corrections[id], entry.grams != nil || entry.count != nil else { return entry }
-        let amount = FoodUnits.logged(for: food, unitID: entry.unitID, count: entry.count, amount: entry.grams)
-        var fresh = self.entry(
-            for: food, count: amount.count, unit: amount.unit, source: entry.source, confidence: entry.confidence, date: entry.date)
-        guard fresh.nutrients != entry.nutrients || fresh.name != entry.name || fresh.brand != entry.brand else { return entry }
-        fresh.id = entry.id
-        fresh.day = entry.day
-        fresh.updatedAt = entry.updatedAt
-        fresh.loggedAt = entry.loggedAt
-        return fresh
-    }
+    /// An entry with the person's numbers for its food, when they've corrected it since the entry was
+    /// made: a copy logged again, or a catalog match (`FoodEntries.withCorrection`).
+    func withCorrection(_ entry: FoodEntry) -> FoodEntry { FoodEntries.withCorrection(entry, from: corrections) }
 
     /// The log as the suggestions read it: entries of a food corrected since carry the person's
     /// numbers, so a Log Again chip or "Same as yesterday" says what a tap logs. The analysis and
@@ -959,45 +945,18 @@ final class AppModel {
         let catalog = catalog
         let known = foodCache
         personalTask = Task.detached(priority: .utility) { [weak self] in
-            let now = Date()
-            var byFood: [String: (score: Double, last: FoodEntry)] = [:]
-            for entry in entries {
-                guard let id = entry.foodID else { continue }
-                if Task.isCancelled { return }
-                let days = max(0, now.timeIntervalSince(entry.date) / 86400)
-                let weight = pow(0.5, days / 30)
-                var current = byFood[id] ?? (0, entry)
-                current.score += weight
-                if entry.date > current.last.date { current.last = entry }
-                byFood[id] = current
-            }
-            // The person's corrections stand in for the catalog's foods, and count as their own
-            // even before they're logged, so a search finds them first.
-            var foods = corrected
-            for food in custom { foods[food.id] = food }
-            var result: [PersonalFood] = []
-            let ids = Set(byFood.keys).union(favorites).union(custom.map(\.id)).union(corrected.keys)
-            for id in ids.sorted(by: { (byFood[$0]?.score ?? 0) > (byFood[$1]?.score ?? 0) }).prefix(400) {
-                if Task.isCancelled { return }
-                guard let food = foods[id] ?? known[id] ?? catalog.food(id: id) else { continue }
-                foods[id] = food
-                let usage = byFood[id]
-                result.append(
-                    PersonalFood(
-                        food: food, score: (usage?.score ?? 0) + (favorites.contains(id) ? 2 : 0), favorite: favorites.contains(id),
-                        lastCount: usage?.last.count, lastUnitID: usage?.last.unitID, lastAmount: usage?.last.grams,
-                        lastLogged: usage?.last.date))
-            }
-            // Only the catalog's foods are cached: a correction taken away gives the catalog's back.
-            let found = foods.filter { corrected[$0.key] == nil }
+            let ranked = PersonalFoods.ranked(
+                entries, favorites: favorites, own: custom, corrections: corrected, known: known, now: Date(), food: { catalog.food(id: $0) },
+                isCancelled: { Task.isCancelled })
+            guard let ranked else { return }
             await MainActor.run {
                 guard let self, !Task.isCancelled else { return }
                 let before = self.personal.map(Self.fixInput)
-                self.personal = result
-                self.foodCache.merge(found) { a, _ in a }
+                self.personal = ranked.foods
+                self.foodCache.merge(ranked.read) { a, _ in a }
                 // A fix found before these foods were known may have a better one now. The current
                 // one stays on screen until the search is done.
-                if result.map(Self.fixInput) != before {
+                if ranked.foods.map(Self.fixInput) != before {
                     self.refreshMicroFix(force: true)
                     self.refreshFermentedFix(force: true)
                 }
@@ -1275,31 +1234,10 @@ final class AppModel {
     /// The selected day at a time of day, for the logger's time choices.
     func onSelectedDay(_ time: Date) -> Date { LogTime.onDay(selectedDay, at: time, calendar: .current) }
 
-    /// A ready-to-save entry for a food and portion, timed for the selected day (or at `date`). A
-    /// drink keeps its fluid, and its caffeine when the catalog didn't list it (a café latte, a can
-    /// without it).
+    /// A ready-to-save entry for a food and portion, timed for the selected day (or at `date`).
     func entry(for food: Food, count: Double, unit: PortionUnit, source: EntrySource, confidence: Double? = nil, date: Date? = nil) -> FoodEntry {
-        let amount = FoodUnits.amount(count, unit)
-        var micros = FoodUnits.micros(food, count: count, unit: unit)
-        let drink =
-            Hydration.isDrink("\(food.name) \(food.brand ?? "")")
-            || (food.basis == .ml && !Self.notDrunk.contains { food.name.localizedCaseInsensitiveContains($0) })
-        if drink, micros["caffeine"] == nil, let mg = Caffeine.estimate(name: food.name, brand: food.brand, grams: amount) {
-            micros["caffeine"] = mg
-        }
-        return FoodEntry(
-            date: date ?? logDate(), name: food.name, brand: food.brand, foodID: food.id,
-            amountLabel: FoodUnits.entryLabel(for: food, count: count, unit: unit, estimate: confidence != nil),
-            grams: amount, unitID: unit.id, count: count, nutrients: FoodUnits.nutrients(food, count: count, unit: unit),
-            micros: micros, processing: food.processing, fermented: food.fermented,
-            fluid: drink ? amount : nil, source: source, confidence: confidence)
+        FoodEntries.entry(for: food, count: count, unit: unit, source: source, confidence: confidence, date: date ?? logDate())
     }
-
-    /// Foods sold by the millilitre that aren't drunk.
-    private static let notDrunk = [
-        "oil", "sauce", "syrup", "vinegar", "dressing", "ketchup", "mayo", "honey", "cream", "creamer", "soup",
-        "spray", "extract", "marinade", "gravy",
-    ]
 
     /// Saves entries, shows "Logged … Undo", and writes them to Health. A meal logged during a fast
     /// ends it, and says so: the Undo puts the fast back with the food. Returns whether they were
@@ -1416,7 +1354,8 @@ final class AppModel {
         self.toast = nil
     }
 
-    /// Deleted entries saved again, stamped past the delete.
+    /// Deleted entries saved again, stamped now: past the delete, unless the clock was set back in
+    /// between, and then the store keeps the delete.
     private func bringBack(_ deleted: [FoodEntry]) {
         let restored = EntryEdits.broughtBack(deleted, at: Date(), calendar: .current)
         store.save(restored)
@@ -1466,11 +1405,7 @@ final class AppModel {
     /// Returns whether it was saved.
     @discardableResult
     func quickAdd(name: String, nutrients: Nutrients, date: Date? = nil) -> Bool {
-        log([
-            FoodEntry(
-                date: date ?? logDate(), name: name.isEmpty ? "Quick add" : name, amountLabel: "1 serving", nutrients: nutrients,
-                source: .quickAdd)
-        ])
+        log([QuickAdd.entry(name: name, nutrients: nutrients, date: date ?? logDate())])
     }
 
     // What goes to Health for each kind of thing logged, here as it's logged and by the backfill for
@@ -1530,11 +1465,13 @@ final class AppModel {
     func state(of day: Day) -> DayState? { dayStatus.first { $0.day == day }?.state }
 
     func setState(_ state: DayState?, for day: Day) {
-        // A day that hasn't happened isn't done, fasted or anything else yet.
-        guard day <= today else { return }
-        let existing = dayStatus.filter { $0.day == day }
-        for e in existing { store.delete(DayStatus.self, id: e.id) }
-        if let state { store.save(DayStatus(id: existing.first?.id ?? UUID(), day: day, state: state)) }
+        guard let change = DayStateEdit.change(to: state, on: day, today: today, now: Date(), stored: dayStatus) else { return }
+        for id in change.delete { store.delete(DayStatus.self, id: id) }
+        if var status = change.save {
+            // It takes the id just deleted, and a save older than the delete is ignored.
+            status.updatedAt = Date()
+            store.save(status)
+        }
         reload()
     }
 
@@ -1563,11 +1500,10 @@ final class AppModel {
 
     // MARK: Weight
 
-    var latestWeighIn: WeighIn? { weighIns.last { !$0.excluded } }
+    var latestWeighIn: WeighIn? { WeighInForm.latest(weighIns) }
 
     func weighIn(kg: Double, date: Date = Date()) {
-        guard date <= Date() else { return }
-        let w = WeighIn(date: date, kg: kg)
+        guard let w = WeighInForm.weighIn(kg: kg, at: date, now: Date()) else { return }
         store.save(w)
         reload()
         toast = Toast(message: "Weighed in · \(Format.weight(kg, unit: units.weight))")
@@ -1578,15 +1514,12 @@ final class AppModel {
 
     /// Ignores (or restores) a weigh-in: a misread, or weighed after a big meal.
     func setExcluded(_ excluded: Bool, weighIn: WeighIn) {
-        var w = weighIn
-        w.excluded = excluded
-        w.updatedAt = Date()
-        store.save(w)
+        store.save(WeighInForm.excluding(excluded, weighIn, at: Date()))
         reload()
     }
 
     func delete(weighIn: WeighIn) {
-        if case .health = weighIn.source {
+        guard WeighInForm.canDelete(weighIn) else {
             setExcluded(true, weighIn: weighIn)
             return
         }
@@ -1601,7 +1534,7 @@ final class AppModel {
         var settings = settings
         // Later than the copy it edits, even one from a device whose clock runs ahead: the store
         // keeps the newest, so an edit stamped before it would be dropped and the toggle snap back.
-        settings.updatedAt = max(Date(), settings.updatedAt.addingTimeInterval(0.001))
+        settings.updatedAt = PlanEdits.stamp(Date(), after: settings.updatedAt)
         store.save(settings)
         reload()
     }
@@ -1740,19 +1673,14 @@ final class AppModel {
 
     /// What comes next once the plan's last phase is over: a new recommendation, offered every day
     /// until one's chosen, since the targets only hold where the plan left them. A change to a plan
-    /// still running is the week's check-in's (`MacroAnalysis.planCheck`). Held with the analysis
-    /// (`holdRecommendations`).
-    private(set) var nextPlan: PhasePlan?
+    /// still running is the week's check-in's (`MacroAnalysis.planCheck`).
+    var nextPlan: PhasePlan? { offers.nextPlan }
 
     /// Keeps the plan as it is over the change the week's check-in found: it goes from Plan and
     /// Today, on every device, until the next check-in looks again. The check-in has been seen to,
-    /// so Today puts it away too. The week's is the newest (`CheckIns.newest`): next week's, from the
-    /// Sunday it's made.
+    /// so Today puts it away too (`PlanEdits.keptPlan`).
     func keepPlan() {
-        guard var checkIn = CheckIns.newest(checkIns, today: today), checkIn.planCheck != nil else { return }
-        checkIn.planCheck = nil
-        // Later than the copy it edits, as with settings: the newest save of a day's check-in wins.
-        checkIn.updatedAt = max(Date(), checkIn.updatedAt.addingTimeInterval(0.001))
+        guard let checkIn = PlanEdits.keptPlan(checkIns, today: today, now: Date()) else { return }
         store.save(checkIn)
         updateSettings { $0.checkInPutAway = checkIn.day }
     }
@@ -1764,32 +1692,25 @@ final class AppModel {
         updateSettings { $0.checkInPutAway = day }
     }
 
-    /// The recommendation, before a plan is started. Held with the analysis (`holdRecommendations`).
-    private(set) var recommendation: PhasePlan?
+    /// The recommendation, before a plan is started.
+    var recommendation: PhasePlan? { offers.recommendation }
+
+    /// `recommendation` and `nextPlan`, held with the analysis (`holdRecommendations`).
+    private var offers = PlanOffers()
 
     /// Works out the recommendation and what follows a finished plan once for each analysis, rather
-    /// than on every read: the forecast isn't free, Plan reads them as it draws, and a new plan id on
-    /// each read would leave the plan a tap starts a different one from the plan on screen.
+    /// than on every read (`PlanOffers`).
     private func holdRecommendations() {
-        guard let analysis else {
-            recommendation = nil
-            nextPlan = nil
-            return
-        }
-        recommendation = plan == nil ? analysis.recommendedPlan() : nil
-        nextPlan = plan.flatMap(\.phases.last).flatMap { today > $0.end ? analysis.recommendedPlan() : nil }
+        offers = PlanOffers(analysis, plan: plan, today: today)
     }
 
-    /// Lets go of what a new plan rules out as soon as it's set, not when its analysis lands (off the
-    /// main thread, a moment later): the recommendation once there's a plan, and what follows a
-    /// finished plan unless this one's over too. Held a moment longer, "Plan finished" would still
-    /// offer what Start has just begun, and a second tap would start it again. What's still to offer
-    /// comes with the analysis (`holdRecommendations`): working it out here would run the forecast on
-    /// the main thread.
+    /// Lets go of what a new plan rules out as soon as it's set (`PlanOffers.dropRuledOut`), not when
+    /// its analysis lands off the main thread, a moment later. Set only when something goes: a change
+    /// in place would redraw what shows the offers each time the plan is read from the store.
     private func dropOffersRuledOut() {
-        if plan != nil, recommendation != nil { recommendation = nil }
-        let finished = plan.flatMap(\.phases.last).map { today > $0.end } ?? false
-        if !finished, nextPlan != nil { nextPlan = nil }
+        var left = offers
+        left.dropRuledOut(plan: plan, today: today)
+        if left != offers { offers = left }
     }
 
     // MARK: Managed plan
@@ -1811,18 +1732,12 @@ final class AppModel {
     /// Replan's plan, from an analysis made for the person's goals as they stand. Nil while the one
     /// for goals just changed (the finish line's offer) is still being worked out off the main
     /// thread: `show` fills it in when that lands, rather than Replan offering a plan for the old goals.
-    private func replanned() -> PhasePlan? {
-        guard let input = analysis?.managedInput, input.planner.profile.goals == profile?.goals else { return nil }
-        return ManagedPlan.replan(plan, input: input)
-    }
+    private func replanned() -> PhasePlan? { PlanOffers.replan(plan, analysis: analysis, goals: profile?.goals) }
 
     /// What the plan's decision week decided, for Plan to explain while the week runs. The stored
     /// plan's, so it stays once the finish line's offer is declined, when Up next's
     /// (`MacroAnalysis.decision`) goes.
-    var planDecision: PlanDecision? {
-        guard let decision = plan?.decision, today <= decision.deload.end else { return nil }
-        return decision
-    }
+    var planDecision: PlanDecision? { PlanEdits.decision(of: plan, today: today) }
 
     /// The answers on the week's check-in (the newest: on Sunday, once it's made, next week's, dated
     /// Monday), for its questions on Today and under Plan's check-ins.
@@ -1832,10 +1747,7 @@ final class AppModel {
     /// week that's ending, on next week's check-in, which the plan's rules read from Monday. All three
     /// answered puts the check-in away on Today, as Got it does; they can be changed until the next is due.
     func answer(_ answers: WeekAnswers) {
-        guard var checkIn = CheckIns.newest(checkIns, today: today) else { return }
-        checkIn.answers = answers
-        // Later than the copy it edits, as with `keepPlan`: the newest save of a day's check-in wins.
-        checkIn.updatedAt = max(Date(), checkIn.updatedAt.addingTimeInterval(0.001))
+        guard let checkIn = PlanEdits.answered(answers, checkIns, today: today, now: Date()) else { return }
         store.save(checkIn)
         if answers.complete {
             updateSettings { $0.checkInPutAway = checkIn.day }
@@ -1846,28 +1758,24 @@ final class AppModel {
 
     /// Keep cutting, over a decision the data made: the cut runs one more block.
     func keepCutting() {
-        guard let stored = storedPlan, let input = analysis?.managedInput, let kept = ManagedPlan.keepCutting(stored, input: input) else { return }
-        save(plan: kept, over: stored)
+        guard let kept = PlanEdits.keptCutting(storedPlan, input: analysis?.managedInput, now: Date()) else { return }
+        store.save(kept)
         reload()
     }
 
     /// Not now, to changing the goal at the finish line: the maintenance runs out into "Plan
     /// finished", and Up next stops offering it, on every device.
     func declineFinishOffer() {
-        guard let stored = storedPlan, var decision = stored.decision, decision.outcome == .finish else { return }
-        decision.offerDeclined = true
-        var declined = stored
-        declined.decision = decision
-        save(plan: declined, over: stored)
+        guard let declined = PlanEdits.declinedFinish(storedPlan, now: Date()) else { return }
+        store.save(declined)
         reload()
     }
 
     /// The finish line's offer taken: Bigger and stronger in place of Leaner in the profile both apps
     /// share, then Replan for the new goals.
     func changeGoalAfterFinish() {
-        guard var profile = newestProfile else { return }
-        profile.replaceGoal(.leaner, with: .biggerAndStronger)
-        save(profile: profile)
+        guard let profile = newestProfile else { return }
+        save(profile: PlanEdits.afterFinish(profile))
         showReplan = true
     }
 
@@ -1896,14 +1804,6 @@ final class AppModel {
 
     /// The plan as the store has it now, for an edit that mustn't undo one synced in a moment before.
     private var storedPlan: PhasePlan? { MacroReading.plan(store.all(PhasePlan.self)) }
-
-    /// A change to the plan under its id, later than the copy it changes (one from a device whose
-    /// clock runs ahead too): the newest save of the plan wins, here and once synced.
-    private func save(plan: PhasePlan, over stored: PhasePlan) {
-        var plan = plan
-        plan.updatedAt = max(Date(), stored.updatedAt.addingTimeInterval(0.001))
-        store.save(plan)
-    }
 
     // MARK: Life modes
 

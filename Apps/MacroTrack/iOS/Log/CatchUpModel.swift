@@ -26,18 +26,19 @@ extension AppModel {
     func name(of moment: Moment) -> String { SavedMeals.name(of: moment, in: savedMeals) }
 
     /// What was last eaten at a usual time, logged at that time on the day being caught up.
-    func catchUp(_ usual: UsualMeal) {
-        let copies = LogAgain.copy(usual.latest, to: usual.time)
-        log(copies, message: copies.count == 1 ? nil : "Logged \(name(of: usual.latest))")
-    }
+    func catchUp(_ usual: UsualMeal) { log(CatchUp([usual], savedMeals: savedMeals)) }
 
     /// Every usual time still to catch up, at once and with one Undo: a typical day.
-    func catchUpAll() {
-        let missing = catchUp
-        guard missing.count > 1 else {
-            if let only = missing.first { catchUp(only) }
-            return
-        }
-        log(missing.flatMap { LogAgain.copy($0.latest, to: $0.time) }, message: "Logged \(missing.count) meals")
+    func catchUpAll() { log(CatchUp(catchUp, savedMeals: savedMeals)) }
+
+    private func log(_ caughtUp: CatchUp?) {
+        guard let caughtUp else { return }
+        let message: String? =
+            switch caughtUp.said {
+            case .food: nil
+            case .meal(let name): "Logged \(name)"
+            case .meals(let count): "Logged \(count) meals"
+            }
+        log(caughtUp.entries, message: message)
     }
 }

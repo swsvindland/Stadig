@@ -2,6 +2,7 @@ import FoodDatabase
 import Foundation
 import HealthBridge
 import NutritionEngine
+import Observation
 import SystemCore
 import SystemStore
 
@@ -125,6 +126,22 @@ func eventually(timeout: Duration = .seconds(5), _ condition: () -> Bool) async 
         try? await Task.sleep(for: .milliseconds(20))
     }
     return true
+}
+
+/// The first value `read` has, woken by a change to what it reads rather than by the clock, however long
+/// that takes: a task of utility priority, as the one that ranks the personal foods is, may not start for
+/// most of a minute on a busy Mac. Nil only once the test is cancelled, which the test plan does at 120
+/// seconds, so one waiting for what never comes fails and the rest still run.
+func firstValue<Value: Sendable>(_ read: @escaping @MainActor @Sendable () -> Value?) async -> Value? {
+    for await value in Observations(read) {
+        if let value { return value }
+    }
+    return nil
+}
+
+/// Waits for `condition` to hold, as `firstValue` waits; false only once the test is cancelled.
+func waitUntil(_ condition: @escaping @MainActor @Sendable () -> Bool) async -> Bool {
+    await firstValue { condition() ? true : nil } ?? false
 }
 
 extension TimeZone {
