@@ -63,14 +63,14 @@ struct FoodLoggingAppTests {
         let old = try (0..<3).map { try model.entry(foodID: Foods.coffeeID, grams: 237, date: now.addingTimeInterval(-Double(60 + $0) * 86_400)) }
         let banana = try model.entry(foodID: Foods.bananaID, grams: 120, date: now.addingTimeInterval(-86_400))
         model.log(old + [banana])
-        #expect(await eventually(timeout: .seconds(30)) { model.personal.count == 2 })
+        #expect(await waitUntil { model.personal.count == 2 })
         #expect(model.personal.map(\.food.id) == [Foods.bananaID, Foods.coffeeID])
         let coffee = try #require(model.personalFood(Foods.coffeeID))
         #expect(coffee.lastCount == 237 && coffee.lastUnitID == "g" && coffee.lastAmount == 237 && !coffee.favorite)
         #expect(abs(coffee.score - 0.737) < 0.01, "a half for each thirty days, added up")
 
         model.toggleFavorite(Foods.coffeeID)
-        #expect(await eventually(timeout: .seconds(30)) { model.personalFood(Foods.coffeeID)?.favorite == true })
+        #expect(await waitUntil { model.personalFood(Foods.coffeeID)?.favorite == true })
         #expect(abs((model.personalFood(Foods.coffeeID)?.score ?? 0) - 2.737) < 0.01, "two more for a favourite")
     }
 
@@ -84,7 +84,7 @@ struct FoodLoggingAppTests {
         #expect(first.amount.unit == usual.unit && first.amount.base == usual.count && first.units.first == usual.unit)
 
         model.log([try model.entry(foodID: Foods.bananaID, grams: 85)])
-        #expect(await eventually(timeout: .seconds(30)) { model.personalFood(Foods.bananaID) != nil })
+        #expect(await firstValue { model.personalFood(Foods.bananaID) } != nil)
         let next = model.draft(for: .add(banana, source: .search))
         #expect(next.amount.unit?.id == "g" && next.amount.count == 85 && next.units.first?.id == "g")
         #expect(next.isOpen && !next.amountChanged)

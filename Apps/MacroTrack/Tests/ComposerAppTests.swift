@@ -19,7 +19,7 @@ struct ComposerAppTests {
         model.onboard()
         for food in own {
             let saved = model.save(customFood: food)
-            #expect(await eventually(timeout: .seconds(30)) { model.personalFood(saved.id) != nil })
+            #expect(await firstValue { model.personalFood(saved.id) } != nil)
         }
         let composer = TodayComposer()
         composer.attach(model)
