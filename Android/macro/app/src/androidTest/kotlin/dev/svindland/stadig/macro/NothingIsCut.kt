@@ -36,6 +36,9 @@ fun ComposeTestRule.assertNothingIsCut(atLeast: Int) {
 /**
  * The same for a list that only has the pieces near the screen: scrolls to each of its [pieces] and looks at every text that's
  * there then. The answer is how many texts it saw.
+ *
+ * It leaves the list at its last piece. A lazy list keeps a row for a while that has gone past its end, and doesn't place it: a test then
+ * finds it, reads it and swipes it where it was last, which may be over another row. So scroll the list to a row before touching it.
  */
 fun ComposeTestRule.assertNothingIsCutIn(
     list: String,
