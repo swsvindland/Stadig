@@ -277,6 +277,43 @@ extension LiftCoreSuites {
             #expect(try Self.status(app.statusJSON(nowMillis: Self.noon, zoneID: Self.oslo)).onboarded)
         }
 
+        /// The block is the last thing a finish saves: a store that can't be read after it has all of it, so the finish is answered as
+        /// done, and isn't asked for again over what the person has changed since.
+        @Test func aFinishIsDoneOnceItsBlockIsSaved() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            var unreadable = false
+            app.beforeSave = { type in if type == Mesocycle.self { unreadable = true } }
+            app.beforeRead = { unreadable ? .storage("read failed") : nil }
+            let status = try Self.finish(app)
+            #expect(status.onboarded)
+            #expect(try app.database.all(Mesocycle.self).count == 1)
+            // The next screen is what says the store can't be read, and reads it when it can.
+            #expect(throws: LiftCoreError.storage("read failed")) { try app.statusJSON(nowMillis: Self.noon, zoneID: Self.oslo) }
+            unreadable = false
+            #expect(try Self.status(app.statusJSON(nowMillis: Self.noon, zoneID: Self.oslo)) == status)
+            #expect(app.read?.mesocycles.count == 1)
+        }
+
+        /// A block that's there before setup is finished, as from another device: none is made, and the finish is over all the same.
+        /// Arriving again, it leaves what the person has changed since.
+        @Test func aFinishWithABlockThereAlreadyIsOverToo() throws {
+            let other = try LiftApp(path: "", inMemory: true)
+            _ = try Self.finish(other)
+            let app = try LiftApp(path: "", inMemory: true)
+            try app.database.save(try other.database.all(Mesocycle.self))
+            let first = try Self.finish(app)
+            #expect(first.onboarded)
+
+            var profile = try #require(app.read?.profile)
+            profile.heightCm = 185
+            profile.updatedAt = Self.noonDate.addingTimeInterval(60)
+            try app.save([ProfileRecord(profile)])
+            let second = try Self.finish(app, nowMillis: Self.noon + 120_000)
+            #expect(second.onboarded && second.revision == first.revision + 1, "the change to the profile alone")
+            #expect(try app.database.all(ProfileRecord.self).map(\.profile.heightCm) == [185])
+            #expect(try app.database.all(Mesocycle.self).count == 1)
+        }
+
         @Test func aRetryPlansFromTheRecordsThatWereSaved() throws {
             let app = try LiftApp(path: "", inMemory: true)
             // The settings and the gym commit, then the read after them fails.
@@ -472,7 +509,7 @@ extension LiftCoreSuites {
             func analysed(at millis: Int64) throws -> Seen {
                 let app = try LiftApp(path: "", inMemory: true)
                 _ = try Self.finish(app, nowMillis: millis)
-                let analysis = try #require(app.read?.analysis)
+                let analysis = try #require(try app.current(LiftApp.Moment(nowMillis: millis, zoneID: Self.oslo)).analysis)
                 return Seen(
                     dayName: analysis.next?.day.name, doneThisWeek: analysis.next?.doneThisWeek, phase: analysis.phase.kind,
                     loadingWeeks: analysis.block?.loadingWeeks, start: analysis.block?.start)

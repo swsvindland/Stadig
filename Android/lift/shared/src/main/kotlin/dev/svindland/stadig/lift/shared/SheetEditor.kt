@@ -22,7 +22,8 @@ data class SheetState<out Screen>(
     val waiting: Boolean = false,
     /**
      * What the person asked to save couldn't be any more, so nothing was, and [screen] has what took its place. The sheet says so, and
-     * a second tap there is of the button that was under it before. Until they ask for this one.
+     * a second tap there is of the button that was under it before. It's over once they ask for this one. If that can't be saved either
+     * it's another again, and a screen that was slow to draw may not see it go between: the plan's own id tells the two apart.
      */
     val another: Boolean = false,
 )

@@ -137,7 +137,8 @@ class NextBlockViewModel(
     ) {
         write.out = true
         write.dismissed = false
-        if (from != null) sheet.update { it?.copy(saving = true) }
+        // A plan that couldn't be started has been read by now: the next one that can't is another again.
+        if (from != null) sheet.update { it?.copy(saving = true, another = false) }
         viewModelScope.launch {
             // What was asked for is saved though the screens go meanwhile.
             val answer = withContext(NonCancellable) { model.nextBlock(write.request) }

@@ -14,9 +14,9 @@ object PlanText {
     fun eyebrow(
         block: PlanBlockView,
         strings: Strings,
-        dayAndMonth: String,
+        patterns: DayPatterns,
         locale: Locale,
-    ): String = strings.get(R.string.plan_current_block, DayText.dayAndMonth(block.end, dayAndMonth, locale))
+    ): String = strings.get(R.string.plan_current_block, DayText.dayAndMonth(block.end, patterns, locale))
 
     /** What the block is for and how far along: "Cut focus · week 2 of 5", "Assessment · week 1 of 3". */
     fun blockLine(
@@ -110,18 +110,18 @@ object PlanText {
     fun lifeDays(
         row: PlanLifeRow,
         strings: Strings,
-        dayAndMonth: String,
+        patterns: DayPatterns,
         locale: Locale,
     ): String =
-        row.end?.let { DayText.range(row.start, it, strings, dayAndMonth, locale) }
-            ?: strings.get(R.string.plan_since, DayText.day(row.start, dayAndMonth, locale))
+        row.end?.let { DayText.range(row.start, it, strings, patterns, locale) }
+            ?: strings.get(R.string.plan_since, DayText.day(row.start, patterns, locale))
 
     // The next block's card, and the one that says the plan is out of step.
 
     fun promptTitle(
         prompt: NextBlockPromptView,
         strings: Strings,
-        dayAndMonth: String,
+        patterns: DayPatterns,
         locale: Locale,
     ): String =
         when (prompt.kind) {
@@ -140,7 +140,7 @@ object PlanText {
             else -> {
                 strings.get(
                     R.string.plan_next_starts,
-                    prompt.start?.let { DayText.day(it, dayAndMonth, locale) }.orEmpty(),
+                    prompt.start?.let { DayText.day(it, patterns, locale) }.orEmpty(),
                 )
             }
         }
@@ -283,9 +283,9 @@ object PlanText {
     fun dates(
         block: PlanBlockView,
         strings: Strings,
-        dayAndMonth: String,
+        patterns: DayPatterns,
         locale: Locale,
-    ): String = DayText.range(block.start, block.end, strings, dayAndMonth, locale)
+    ): String = DayText.range(block.start, block.end, strings, patterns, locale)
 
     /** "3 a week · 60 min". */
     fun sessions(
@@ -333,19 +333,19 @@ object PlanText {
     fun nextBlockDetail(
         screen: NextBlockScreen,
         strings: Strings,
-        dayAndMonth: String,
+        patterns: DayPatterns,
         locale: Locale,
     ): String =
         when (screen.kind) {
             "question" -> strings.get(R.string.next_block_question_detail)
             "nothing" -> strings.get(R.string.next_block_nothing_detail)
-            else -> screen.replan?.let { replanDetail(it, strings, dayAndMonth, locale) } ?: screen.reason.orEmpty()
+            else -> screen.replan?.let { replanDetail(it, strings, patterns, locale) } ?: screen.reason.orEmpty()
         }
 
     private fun replanDetail(
         replan: ReplanEffectView,
         strings: Strings,
-        dayAndMonth: String,
+        patterns: DayPatterns,
         locale: Locale,
     ): String {
         val from =
@@ -356,7 +356,7 @@ object PlanText {
             }
         return when (replan.effect) {
             "afterDeload" -> strings.get(R.string.next_block_after_deload, from)
-            "waiting" -> strings.get(R.string.next_block_waiting, DayText.day(replan.start, dayAndMonth, locale))
+            "waiting" -> strings.get(R.string.next_block_waiting, DayText.day(replan.start, patterns, locale))
             "inPlace" -> strings.get(R.string.next_block_in_place)
             else -> strings.get(R.string.next_block_cut_short, from)
         }

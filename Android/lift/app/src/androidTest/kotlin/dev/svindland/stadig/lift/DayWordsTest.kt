@@ -12,15 +12,15 @@ class DayWordsTest {
         val days =
             mapOf(
                 "en-GB" to "Mon 7 Dec",
-                "en-NO" to "Mon 7 Dec",
-                "en-NZ" to "Mon 7 Dec",
-                "en-IN" to "Mon 7 Dec",
-                "en-BE" to "Mon 7 Dec",
+                "en-NO" to "Mon, 7 Dec",
+                "en-NZ" to "Mon, 7 Dec",
+                "en-IN" to "Mon, 7 Dec",
+                "en-BE" to "Mon, 7 Dec",
                 "en-US" to "Mon, Dec 7",
             )
         for ((tag, words) in days) {
             val locale = Locale.forLanguageTag(tag)
-            assertEquals(tag, words, DayText.day("2026-12-07", dayAndMonthPattern(locale), locale))
+            assertEquals(tag, words, DayText.day("2026-12-07", dayPatterns(locale), locale))
         }
     }
 }

@@ -54,7 +54,7 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
-import dev.svindland.stadig.lift.dayAndMonthPattern
+import dev.svindland.stadig.lift.dayPatterns
 import dev.svindland.stadig.lift.shared.LessonTone
 import dev.svindland.stadig.lift.shared.LessonView
 import dev.svindland.stadig.lift.shared.StrengthMoveView
@@ -151,7 +151,7 @@ private fun SummaryContent(screen: SummaryScreen) {
     val locale = textLocale()
     Column(Modifier.padding(horizontal = 4.dp).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Eyebrow(
-            SummaryText.eyebrow(screen.title, screen.day, strings, dayAndMonthPattern(), locale),
+            SummaryText.eyebrow(screen.title, screen.day, strings, dayPatterns(), locale),
             modifier = Modifier.testTag("summary.eyebrow"),
             color = LocalAccent.current.resolve(),
         )

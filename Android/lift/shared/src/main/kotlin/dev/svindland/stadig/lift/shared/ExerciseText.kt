@@ -122,10 +122,10 @@ object ExerciseText {
     fun scale(
         estimate: EstimateView,
         strings: Strings,
-        dayAndMonth: String,
+        patterns: DayPatterns,
         locale: Locale,
     ): List<String> {
-        val days = estimate.scale.map { DayText.dayAndMonth(it, dayAndMonth, locale) }
+        val days = estimate.scale.map { DayText.dayAndMonth(it, patterns, locale) }
         return if (estimate.endsToday) days.dropLast(1) + strings.get(R.string.exercise_scale_today) else days
     }
 
@@ -154,14 +154,14 @@ object ExerciseText {
     fun sessions(
         best: BestSetsView,
         strings: Strings,
-        dayAndMonth: String,
+        patterns: DayPatterns,
         locale: Locale,
     ): String {
         val count = strings.plural(R.plurals.exercise_sessions, best.sessions, best.sessions)
         val last = best.last ?: return count
         return joined(
             count,
-            strings.get(R.string.exercise_last, DayText.dayAndMonth(last, dayAndMonth, locale)),
+            strings.get(R.string.exercise_last, DayText.dayAndMonth(last, patterns, locale)),
             strings,
         )
     }

@@ -208,8 +208,10 @@ public final class LiftApp {
         if try current(moment).mesocycles.isEmpty {
             guard let snapshot = try current(moment).snapshot else { throw .storage("No profile to plan from") }
             try startAssessment(snapshot, moment)
-            try reload(moment)
         }
+        // Over, with a block it made or one that was there: the same finish arriving again leaves what has been changed since. Nothing is
+        // read again here. All of it is saved, and a store that can't be read now is the next screen's to say.
+        self.setup = nil
         return BridgeJSON.string(status(moment))
     }
 

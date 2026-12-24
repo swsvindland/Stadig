@@ -157,6 +157,27 @@ class NextBlockViewModelTest {
             assertEquals(false, sheet.state.value?.another)
         }
 
+    /** The one that took its place couldn't be started either. Each is said as another, and not still the one before it. */
+    @Test
+    fun aThirdPlanIsAnotherOneAgain() =
+        runTest {
+            val sheet = viewModel()
+            sheet.open(replan = false)
+            kept = null
+            sheet.start()
+            assertEquals("plan-2", sheet.shown)
+            kept = null
+            val hold = CompletableDeferred<Unit>()
+            fake.nextBlockHold = hold
+            sheet.start()
+            assertEquals(true, sheet.state.value?.saving)
+            assertEquals(false, sheet.state.value?.another)
+            hold.complete(Unit)
+            assertEquals("plan-3", sheet.shown)
+            assertEquals(true, sheet.state.value?.another)
+            assertEquals(emptyList(), started)
+        }
+
     /** The screens were made again, and Swift still has the plan. */
     @Test
     fun aRecreateAsksForTheSamePlan() =

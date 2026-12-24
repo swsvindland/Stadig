@@ -15,9 +15,9 @@ object SummaryText {
         title: String,
         day: String,
         strings: Strings,
-        dayAndMonth: String,
+        patterns: DayPatterns,
         locale: Locale,
-    ): String = strings.get(R.string.summary_eyebrow, title, DayText.day(day, dayAndMonth, locale))
+    ): String = strings.get(R.string.summary_eyebrow, title, DayText.day(day, patterns, locale))
 
     /** Under the minutes: "3 under plan", "2 over plan", "on plan", or with no plan to measure against, "minute" or "minutes". */
     fun minutesLine(

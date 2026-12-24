@@ -10,32 +10,40 @@ import java.time.format.TextStyle
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
+/** How the phone writes a day beside its month, as patterns: only Android can say. */
+data class DayPatterns(
+    /** "d MMM" or "MMM d". */
+    val dayAndMonth: String,
+    /** With its weekday, which some regions set off with a comma and some don't: "EEE d MMM", "EEE, d MMM" or "EEE, MMM d". */
+    val weekday: String,
+)
+
 /**
  * Days as the screens write them, in iOS's shapes (Format.day and Format.range). A day comes from Swift as "2026-12-10", already the
  * day it was where it happened, so there is no zone here. The locale is the app's text language with the device's region, which is
  * what puts the month first for American English.
  *
  * iOS names the parts it wants and has the locale order them (a skeleton). Java has no skeletons before 19 and Android does, so the
- * shape of a day beside its month is handed in: "d MMM" or "MMM d" (`dayAndMonthPattern` in the app).
+ * shapes of a day beside its month are handed in ([DayPatterns]; `dayPatterns` in the app).
  */
 object DayText {
     /** Made once for each shape and locale: a page of days asks for the same few on every draw. */
     private val formatters = ConcurrentHashMap<Pair<String, Locale>, DateTimeFormatter>()
     private val dates = ConcurrentHashMap<Locale, DateTimeFormatter>()
 
-    /** "Wed 10 Dec", and "Wed, Dec 10" where the month comes first. */
+    /** "Thu 10 Dec" in the United Kingdom, "Thu, 10 Dec" in Norway and "Thu, Dec 10" in the United States. */
     fun day(
         day: String,
-        dayAndMonth: String,
+        patterns: DayPatterns,
         locale: Locale,
-    ): String = format(day, if (dayAndMonth.startsWith("M")) "EEE, $dayAndMonth" else "EEE $dayAndMonth", locale)
+    ): String = format(day, patterns.weekday, locale)
 
     /** "20 Dec", and "Dec 20" where the month comes first. */
     fun dayAndMonth(
         day: String,
-        dayAndMonth: String,
+        patterns: DayPatterns,
         locale: Locale,
-    ): String = format(day, dayAndMonth, locale)
+    ): String = format(day, patterns.dayAndMonth, locale)
 
     /** A day in a form, with its year: "10 Dec 2026", and "Dec 10, 2026" where the month comes first. */
     fun date(
@@ -79,9 +87,9 @@ object DayText {
         from: String,
         to: String,
         strings: Strings,
-        dayAndMonth: String,
+        patterns: DayPatterns,
         locale: Locale,
-    ): String = strings.get(R.string.day_range, format(from, dayAndMonth, locale), format(to, dayAndMonth, locale))
+    ): String = strings.get(R.string.day_range, dayAndMonth(from, patterns, locale), dayAndMonth(to, patterns, locale))
 
     /** "Mon". */
     fun weekday(

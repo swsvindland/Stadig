@@ -245,9 +245,9 @@ class PlanTextTest {
     fun whatAReplanDoes() {
         fun detail(
             screen: NextBlockScreen,
-            dayAndMonth: String = DAY_FIRST,
+            patterns: DayPatterns = DAY_FIRST,
             locale: Locale = uk,
-        ) = PlanText.nextBlockDetail(screen, strings, dayAndMonth, locale)
+        ) = PlanText.nextBlockDetail(screen, strings, patterns, locale)
         val basis = "from your settings and Stadig Macro's plan as they are now"
         val deload = "The deload ends the day before, and what you've done in it stays in History."
         assertEquals(

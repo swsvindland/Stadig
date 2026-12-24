@@ -10,7 +10,7 @@ import SystemRecords
 // (`Mesocycle.swapping`, `LiftSettings.settingAside`, `LifeModePeriod.togglingOverride`), as iOS's app model calls it.
 //
 // Each answer says what should be true, not what to flip, so the same one twice changes nothing the second time. The page that was tapped
-// can be behind: a block, a day or an injury that has gone, or is over, writes nothing.
+// can be behind: an injury that has gone, or is over, writes nothing, and a swap in a block, day or slot that has gone is refused.
 
 extension LiftApp {
     private enum PlanAction: String { case swap, prioritise, startAssessment, setAside, allowBack, ruleOut, allow }
@@ -63,7 +63,11 @@ extension LiftApp {
         // A block only takes on what the library knows how to plan.
         guard catalog[exercise.id] != nil else { throw .invalidRequest("No exercise '\(exercise.id)'") }
         let stored = state.mesocycles.first { $0.id == blockID }
-        guard var block = stored?.swapping(slot: slotID, day: dayID, to: exercise.id, catalog: catalog) else { return }
+        // The block has been rebuilt since, as when a swap that failed is tried again later: answered as done, it would leave the person
+        // with a lift they think they swapped out.
+        guard let stored, stored.days.contains(where: { $0.id == dayID && $0.blocks.contains { $0.slots.contains { $0.id == slotID } } })
+        else { throw .invalidRequest("No slot '\(slotID)' in the block any more") }
+        guard var block = stored.swapping(slot: slotID, day: dayID, to: exercise.id, catalog: catalog) else { return }
         block.updatedAt = moment.now
         try save([block])
     }
