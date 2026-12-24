@@ -245,6 +245,15 @@ extension MacroCoreSuites {
             #expect(tomorrow.items.map(\.kind) == ["hours"] && !tomorrow.past)
         }
 
+        /// "Add food to Tuesday" within six days either side, and "Add food to Dec 7" from there on. Monday is today's too.
+        @Test func aDayIsNamedForAddingFoodToIt() throws {
+            let app = try HandLog.app()
+            func named(_ day: String?) throws -> String { try HandLog.day(app, day).named }
+            #expect(try named(nil) == "today" && named(HandLog.today) == "today")
+            #expect(try named(HandLog.yesterday) == "weekday" && named("2026-12-08") == "weekday" && named("2026-12-15") == "weekday")
+            #expect(try named("2026-12-07") == "date" && named("2026-12-21") == "date")
+        }
+
         @Test func theOpeningItemIsTheHourItIs() throws {
             let app = try HandLog.app([
                 HandLog.food("Eggs", 210, at: HandLog.at(7)), HandLog.food("Soup", 310, at: HandLog.at(13, daysAgo: 1)),

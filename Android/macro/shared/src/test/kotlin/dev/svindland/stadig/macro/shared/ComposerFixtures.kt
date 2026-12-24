@@ -21,7 +21,7 @@ object ComposerFixtures {
             action = "5C0E7B1A-94D2-4F3B-8A6E-1D2F60C9B7E4",
             text = "300 kcal, greek",
             day = "2026-12-13",
-            pick = "usda:170903",
+            pick = "7F2A9C10-3B5E-4D61-9A84-C0E1B2D3F465",
             tile = "00000000-0000-0000-0000-000000000001-1765537500000",
         )
 
@@ -29,17 +29,40 @@ object ComposerFixtures {
 
     val YOGURT =
         MacroMatch(
-            id = "usda:170903",
+            id = "7F2A9C10-3B5E-4D61-9A84-C0E1B2D3F465",
             kind = MacroMatches.FOOD,
             name = "Greek yogurt, lowfat",
             rest = "plain",
+            fullName = "Yogurt, Greek, plain, lowfat",
             amount = "1 container · 200 g",
             kcal = 146,
             protein = 20,
             marker = "🥣",
         )
-    val QUICK_ADD = MacroMatch("quickAdd", MacroMatches.QUICK_ADD, "Quick add", null, null, 90, 0, null)
-    val UNMATCHED = MacroMatch("unmatched", MacroMatches.UNMATCHED, "flurbx", null, null, 0, 0, null)
+    val QUICK_ADD =
+        MacroMatch(
+            id = "2C9D4E77-61B0-4F0A-8E35-A7D1C6B09F12",
+            kind = MacroMatches.QUICK_ADD,
+            name = "Quick add",
+            rest = null,
+            fullName = "Quick add",
+            amount = null,
+            kcal = 90,
+            protein = 0,
+            marker = null,
+        )
+    val UNMATCHED =
+        MacroMatch(
+            id = "E05B8A3D-9F46-4C2B-B1D7-3A6C8E4F7012",
+            kind = MacroMatches.UNMATCHED,
+            name = "flurbx",
+            rest = null,
+            fullName = "flurbx",
+            amount = null,
+            kcal = 0,
+            protein = 0,
+            marker = null,
+        )
 
     val EGGS = MacroComposerPart("2 eggs", "Eggs", "2 eggs", "🥚", 180, unmatched = false)
 
@@ -48,6 +71,7 @@ object ComposerFixtures {
             id = "00000000-0000-0000-0000-000000000001-1765537500000",
             name = "Apples",
             spokenName = "Apples, raw",
+            fullName = "Apples, raw",
             amount = "1 apple",
             kcal = 95,
             marker = "🍎",
@@ -58,6 +82,7 @@ object ComposerFixtures {
         MacroComposerScreen(
             text = "2 eggs, 300 kcal, flurbx, toast, greek",
             searching = true,
+            hasCatalog = true,
             matches = listOf(YOGURT, QUICK_ADD, UNMATCHED),
             earlier =
                 listOf(
@@ -86,6 +111,7 @@ object ComposerFixtures {
         MacroComposerScreen(
             text = "",
             searching = false,
+            hasCatalog = false,
             matches = emptyList(),
             earlier = emptyList(),
             tiles =
@@ -94,6 +120,7 @@ object ComposerFixtures {
                         id = "00000000-0000-0000-0000-000000000002-1797084000000",
                         name = "Oatmeal",
                         spokenName = "Oatmeal",
+                        fullName = "Oatmeal",
                         amount = "1 serving",
                         kcal = 320,
                         marker = "🥣",
@@ -102,6 +129,7 @@ object ComposerFixtures {
                         id = "00000000-0000-0000-0000-000000000007-1796738700000",
                         name = "Apples",
                         spokenName = "Apples",
+                        fullName = "Apples, raw",
                         amount = "1 serving",
                         kcal = 95,
                         marker = "🍎",

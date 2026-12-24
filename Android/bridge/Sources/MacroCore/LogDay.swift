@@ -46,7 +46,8 @@ extension MacroLogDay {
         let window = LogHours.window(
             first: records.settings.logFirstHour, last: records.settings.logLastHour, bed: records.settings.doseTimes?[.bedtime])
         self.init(
-            day: day.iso, today: today.iso, past: day < today, revision: status.revision, analysis: status.analysis,
+            day: day.iso, named: NearDay(day, today: today).rawValue, today: today.iso, past: day < today, revision: status.revision,
+            analysis: status.analysis,
             week: strip.map { MacroStripDay(day: $0.iso, logged: logged.contains($0)) },
             summary: MacroDaySummary(
                 DaySummary(records.intake(on: day, moment), targets: records.targets(on: day, analysis, moment), day: day, today: today)),

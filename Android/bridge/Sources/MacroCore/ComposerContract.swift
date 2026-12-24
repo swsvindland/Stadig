@@ -23,11 +23,15 @@ struct MacroComposerScreen: Codable, Equatable {
     var text: String
     /// Whether some of the words have no answer yet, so that asking with `search` would say more.
     var searching: Bool
+    /// Whether there's a food catalog to search. Without one only the person's own foods are found, and words that nothing was found for
+    /// aren't said to be in no catalog.
+    var hasCatalog: Bool
     /// What the food being typed could be, best first, at the amount typed.
     var matches: [MacroMatch]
     /// The foods typed before it, as they'd be logged with it.
     var earlier: [MacroComposerPart]
-    /// The one-tap foods, best first. Only with nothing typed, and where the composer logs to today.
+    /// The one-tap foods, best first. Only with nothing typed, and where the composer logs to today. The screens keep the first they get
+    /// while the field is open, and after a log too, as iOS does: the next answer has others, and a second tap would land on one of them.
     var tiles: [MacroTile]
     /// The food the tiles go with, in lower case: "chicken" for "Goes with chicken". Nil when they're what's usually eaten around now.
     var goesWith: String?
@@ -38,7 +42,8 @@ struct MacroComposerScreen: Codable, Equatable {
 
 /// One thing the food being typed could be.
 struct MacroMatch: Codable, Equatable {
-    /// What a tap on it sends back (`MacroComposerLog.pick`).
+    /// What a tap on it sends back (`MacroComposerLog.pick`): that logs what this row says, whatever has been logged or found since. It's
+    /// another in each answer, also for a row that says the same.
     var id: String
     /// "food"; "quickAdd", calories with no food; "unmatched", words that nothing was found for.
     var kind: String
@@ -46,6 +51,8 @@ struct MacroMatch: Codable, Equatable {
     var name: String
     /// The rest of the catalog's name, which tells it from the next one.
     var rest: String?
+    /// As the catalog has it, "Yogurt, Greek, plain, nonfat", for the line that says it couldn't be saved.
+    var fullName: String
     /// Nil for what isn't a food.
     var amount: String?
     var kcal: Int
@@ -74,12 +81,14 @@ struct MacroTile: Codable, Equatable {
     var name: String
     /// The name it's said by, with how it was cooked when the catalog says.
     var spokenName: String
+    /// As the catalog has it, for the line that says it couldn't be saved.
+    var fullName: String
     var amount: String
     var kcal: Int
     var marker: String
 }
 
-/// What's left of the day now, and after what's typed.
+/// What's left of the day now, and after what's typed (`TypingSummary`, field for field).
 struct MacroTypingHeader: Codable, Equatable {
     /// "left", under a calorie target; or "logged".
     var reading: String
@@ -99,7 +108,7 @@ struct MacroTypingHeader: Codable, Equatable {
 struct MacroComposerLog: Codable, Equatable {
     /// A UUID of the tap's own. The same request tried again has the same one, since it can be several foods: none goes in twice.
     var action: String
-    /// What's typed.
+    /// What's typed; for a `pick`, the text its answer was about (`MacroComposerScreen.text`).
     var text: String
     /// The day to log to; nil for today.
     var day: String?
@@ -111,9 +120,10 @@ struct MacroComposerLog: Codable, Equatable {
 
 /// What a tap in the composer logged, and what of its words is still to be logged.
 struct MacroComposerLogged: Codable, Equatable {
-    /// Nil when nothing typed could be logged.
-    var receipt: MacroReceipt?
-    /// What stays in the field, in the order typed.
+    /// "nothing", which isn't said, when nothing typed could be logged.
+    var receipt: MacroReceipt
+    /// What stays in the field: all of it when nothing was logged. Else the words nothing was found for, and after Return a last letter,
+    /// which is a food still being typed. A tap on a match drops that one, and either drops an amount of nothing ("200"), as on iOS.
     var keeping: String
     /// The words nothing was found for, for the logger to open with. They're in `keeping` too, for as long as Android has no logger that
     /// takes them.

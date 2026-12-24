@@ -31,11 +31,20 @@ data class MacroComposerScreen(
     val text: String,
     /** Whether some of the words have no answer yet, so that asking with `search` would say more. */
     val searching: Boolean,
+    /**
+     * Whether there's a food catalog to search. Without one only the person's own foods are found, and words that nothing was found
+     * for aren't said to be in no catalog.
+     */
+    val hasCatalog: Boolean,
     /** What the food being typed could be, best first, at the amount typed. */
     val matches: List<MacroMatch>,
     /** The foods typed before it, as they'd be logged with it. */
     val earlier: List<MacroComposerPart>,
-    /** The one-tap foods, best first. Only with nothing typed, and where the composer logs to today. */
+    /**
+     * The one-tap foods, best first. Only with nothing typed, and where the composer logs to today. The screens keep the first they
+     * get while the field is open, and after a log too, as iOS does: the next answer has others, and a second tap would land on one
+     * of them.
+     */
     val tiles: List<MacroTile>,
     /** The food the tiles go with, in lower case: "chicken" for "Goes with chicken". Null when they're what's usually eaten around now. */
     val goesWith: String?,
@@ -47,7 +56,10 @@ data class MacroComposerScreen(
 /** One thing the food being typed could be. */
 @Serializable
 data class MacroMatch(
-    /** What a tap on it sends back ([MacroComposerLog.pick]). */
+    /**
+     * What a tap on it sends back ([MacroComposerLog.pick]): that logs what this row says, whatever has been logged or found since.
+     * It's another in each answer, also for a row that says the same.
+     */
     val id: String,
     /** One of [MacroMatches]. */
     val kind: String,
@@ -55,6 +67,8 @@ data class MacroMatch(
     val name: String,
     /** The rest of the catalog's name, which tells it from the next one. */
     val rest: String?,
+    /** As the catalog has it, "Yogurt, Greek, plain, nonfat", for the line that says it couldn't be saved. */
+    val fullName: String,
     /** Null for what isn't a food. */
     val amount: String?,
     val kcal: Int,
@@ -96,6 +110,8 @@ data class MacroTile(
     val name: String,
     /** The name it's said by, with how it was cooked when the catalog says. */
     val spokenName: String,
+    /** As the catalog has it, for the line that says it couldn't be saved. */
+    val fullName: String,
     val amount: String,
     val kcal: Int,
     val marker: String,
@@ -123,7 +139,7 @@ data class MacroTypingHeader(
 data class MacroComposerLog(
     /** A UUID of the tap's own. The same request tried again has the same one, since it can be several foods: none goes in twice. */
     val action: String,
-    /** What's typed. */
+    /** What's typed; for a [pick], the text its answer was about ([MacroComposerScreen.text]). */
     val text: String,
     /** The day to log to; null for today. */
     val day: String?,
@@ -136,9 +152,13 @@ data class MacroComposerLog(
 /** What a tap in the composer logged, and what of its words is still to be logged. */
 @Serializable
 data class MacroComposerLogged(
-    /** Null when nothing typed could be logged. */
-    val receipt: MacroReceipt?,
-    /** What stays in the field, in the order typed. */
+    /** [MacroReceipts.NOTHING], which isn't said, when nothing typed could be logged. */
+    val receipt: MacroReceipt,
+    /**
+     * What stays in the field: all of it when nothing was logged. Else the words nothing was found for, and after Return a last
+     * letter, which is a food still being typed. A tap on a match drops that one, and either drops an amount of nothing ("200"), as
+     * on iOS.
+     */
     val keeping: String,
     /**
      * The words nothing was found for, for the logger to open with. They're in [keeping] too, for as long as Android has no logger

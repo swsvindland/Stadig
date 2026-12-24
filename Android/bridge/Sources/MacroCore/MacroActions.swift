@@ -31,12 +31,12 @@ extension MacroAnswer {
 }
 
 extension MacroComposerLogged: MacroAnswer {
-    var wrote: Bool { receipt?.wrote ?? false }
-    var said: MacroReceiptKind? { receipt?.said }
+    var wrote: Bool { receipt.wrote }
+    var said: MacroReceiptKind? { receipt.said }
 
     func again(with status: MacroAppStatus) -> MacroComposerLogged {
         var logged = self
-        logged.receipt = receipt?.again(with: status)
+        logged.receipt = receipt.again(with: status)
         return logged
     }
 }

@@ -82,8 +82,8 @@ class MacroContractTest {
     }
 
     /**
-     * Every kind Swift has, by the names [MacroReceipts], [MacroAgain] and [MacroRelativeDays] have for them, and no name Swift
-     * hasn't.
+     * Every kind Swift has, by the names [MacroReceipts], [MacroAgain], [MacroRelativeDays] and [MacroNamedDays] have for them, and
+     * no name Swift hasn't.
      */
     @Test
     fun theKindsMatch() {
@@ -92,6 +92,8 @@ class MacroContractTest {
         assertEquals(again.toSet(), names(MacroAgain::class.java))
         val days = BridgeJson.decodeFromString<List<String>>(resource("macro-relative-days.json"))
         assertEquals(days.toSet(), names(MacroRelativeDays::class.java))
+        val named = BridgeJson.decodeFromString<List<String>>(resource("macro-named-days.json"))
+        assertEquals(named.toSet(), names(MacroNamedDays::class.java))
     }
 
     /** The values of an object's string constants. */
@@ -384,6 +386,11 @@ class MacroContractTest {
                 "macro-today-first-day.json" to typeOf<MacroTodayScreen>(),
                 "macro-today-places.json" to typeOf<List<MacroTodayPlace>>(),
                 "macro-week-lines.json" to typeOf<List<MacroWeekLine>>(),
+                "macro-composer-request.json" to typeOf<MacroComposerRequest>(),
+                "macro-composer.json" to typeOf<MacroComposerScreen>(),
+                "macro-composer-empty.json" to typeOf<MacroComposerScreen>(),
+                "macro-composer-log.json" to typeOf<MacroComposerLog>(),
+                "macro-composer-logged.json" to typeOf<MacroComposerLogged>(),
             )
     }
 }

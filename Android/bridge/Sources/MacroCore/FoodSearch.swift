@@ -11,6 +11,9 @@ import NutritionEngine
 struct FoodSearch {
     let catalog: FoodCatalog
 
+    /// Whether the catalog's file could be opened. Without it only the person's own foods are found.
+    let hasCatalog: Bool
+
     /// The foods the person eats, best first, each with the amount they last had.
     private(set) var personal: [PersonalFood] = []
 
@@ -29,7 +32,10 @@ struct FoodSearch {
     /// Tests: called with the words just before the catalog is searched for them.
     var beforeSearch: ((String) -> Void)?
 
-    init(catalog: FoodCatalog) { self.catalog = catalog }
+    init(catalog: FoodCatalog) {
+        self.catalog = catalog
+        hasCatalog = !catalog.sources.isEmpty
+    }
 
     /// Food was logged, changed, deleted or eaten: the person's foods are made again when they're next needed.
     mutating func logChanged() { isDue = true }
@@ -64,12 +70,6 @@ struct FoodSearch {
             }
         }
         return found
-    }
-
-    /// The food with this id, as the person has it or else the catalog.
-    func food(_ id: String) -> FoodMatch? {
-        if let own = personal.first(where: { $0.food.id == id }) { return FoodMatch(food: own.food, score: own.score, personal: true) }
-        return catalog.food(id: id).map { FoodMatch(food: $0, score: 0, personal: false) }
     }
 
     /// Lets go of what can be found again: the answers, and what the catalog keeps between searches.

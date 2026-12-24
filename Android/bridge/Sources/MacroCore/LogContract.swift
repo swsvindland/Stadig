@@ -17,6 +17,9 @@ struct MacroLogRequest: Codable, Equatable {
 /// A day of the Log tab: the strip of days over it, its line, and its cards in order.
 struct MacroLogDay: Codable, Equatable {
     var day: String
+    /// How the composer names it, as in "Add food to Tuesday": a `NearDay` raw value, "today", "weekday" or, for one said by its date,
+    /// "date".
+    var named: String
     var today: String
     /// Whether the day is over, which gives it a foot of its own: what was left open, and that day's trackers.
     var past: Bool

@@ -93,7 +93,7 @@ public final class FoodCatalog: Sendable {
         guard limit > 0 else { return [] }
         let known = Self.known(personal)
         // What's typed in place of words is read as the words first (see `Shorthand`).
-        let asked = Shorthand.spelledOut(query)
+        let asked = Shorthand.spelledOut(Self.bounded(query))
         let found = searchCatalog(asked, known: known)
         // The foods the word being typed will go on to are looked up ahead of it, so "milk"
         // has its kinds when its last letter is typed.
@@ -119,6 +119,28 @@ public final class FoodCatalog: Sendable {
                     named: row.name >= 1))
         }
         return results
+    }
+
+    /// The longest word a food may have, in letters. The longest in any catalog is a label's whole name
+    /// in Japanese, 67 without a space, and a search forgives two more.
+    static let longestWord = 80
+
+    /// Whether some word of a search is short enough to be a food's.
+    public static func couldFind(_ query: String) -> Bool { tokens(query).contains { length($0) <= longestWord } }
+
+    /// A search with each longer word cut to a letter more than a food's may have, which finds what it
+    /// does whole. The time to look for one grows with the cube of its length: a line of 3,200 letters
+    /// pasted without its spaces took 40 seconds.
+    static func bounded(_ query: String) -> String {
+        guard query.utf8.count > longestWord else { return query }
+        var letters = 0
+        var bounded = String.UnicodeScalarView()
+        for scalar in query.unicodeScalars {
+            // An accent written apart from its letter ends no word: it's taken off before the words are read.
+            if !(0x300...0x36F).contains(scalar.value) { letters = isWordScalar(scalar) ? letters + 1 : 0 }
+            if letters <= longestWord + 1 { bounded.append(scalar) }
+        }
+        return String(bounded)
     }
 
     /// Candidates for a food a model saw or a person described: specific to broad, ranked. The

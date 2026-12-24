@@ -1,11 +1,11 @@
 import BridgeSupport
-import FoodDatabase
 import FoodLogging
 import Foundation
 import NutritionEngine
 import SystemCore
 import Testing
 
+@testable import FoodDatabase
 @testable import MacroCore
 
 extension HandLog {
@@ -59,7 +59,7 @@ extension MacroCoreSuites {
             let screen = try HandLog.compose(app, "greek yog")
             #expect(!screen.searching && screen.text == "greek yog" && screen.earlier.isEmpty)
             let best = try #require(screen.matches.first)
-            #expect(best.id == "usda:170903" && best.kind == "food")
+            #expect(best.fullName == "Yogurt, Greek, plain, lowfat" && best.kind == "food" && screen.hasCatalog)
             #expect(best.name == "Greek yogurt, lowfat" && best.rest == "plain")
             #expect(best.amount == "1 container · 200 g" && best.kcal == 146 && best.protein == 20)
             #expect(best.marker == FoodMarker.of("Yogurt, Greek, plain, lowfat"))
@@ -74,11 +74,13 @@ extension MacroCoreSuites {
             let first = try HandLog.compose(app, "greek yog", search: false)
             #expect(first.searching && searches.words.isEmpty)
             // Their own food, at the amount they last had.
-            #expect(first.matches.map(\.id) == ["usda:170903"] && first.matches[0].amount == "170 g" && first.matches[0].kcal == 124)
+            #expect(first.matches.map(\.name) == ["Greek yogurt, lowfat"] && first.matches[0].amount == "170 g" && first.matches[0].kcal == 124)
 
             let second = try HandLog.compose(app, "greek yog")
             #expect(!second.searching && searches.words == ["greek yog"])
-            #expect(second.matches.count == 3 && second.matches[0] == first.matches[0], "their own stays first, at their own amount")
+            var best = second.matches[0]
+            best.id = first.matches[0].id
+            #expect(second.matches.count == 3 && best == first.matches[0], "their own stays first, at their own amount")
         }
 
         @Test func aLetterIsntSearchedFor() throws {
@@ -164,18 +166,47 @@ extension MacroCoreSuites {
             app.releaseMemory()
             let first = try HandLog.compose(app, "greek yog", search: false)
             #expect(first.searching && first.matches.map(\.amount) == ["170 g"])
-            #expect(try HandLog.compose(app, "greek yog, toast") == before)
+            let after = try HandLog.compose(app, "greek yog, toast")
+            #expect(after.matches.map(\.fullName) == before.matches.map(\.fullName))
+            #expect(after.earlier == before.earlier && after.header == before.header)
             #expect(searches.words.sorted() == ["greek yog", "toast"])
-            #expect(try HandLog.send(app, "greek yog").receipt?.kcal == 124)
+            #expect(try HandLog.send(app, "greek yog").receipt.kcal == 124)
         }
 
+        /// What the catalog keeps between searches is most of it.
+        @Test func theCatalogLetsGoOfItsMemoryToo() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            _ = try HandLog.compose(app, "chiken")
+            #expect(app.catalog.spellings.withLock { !$0.isEmpty })
+            app.releaseMemory()
+            #expect(app.catalog.spellings.withLock { $0.isEmpty })
+        }
+
+        /// A line pasted without its spaces. No food has a word that long, and looking for this one would take the better part of a minute.
+        @Test(.timeLimit(.minutes(1))) func anEndlessWordIsntSearchedFor() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            let searches = Searches(of: app)
+            let endless = String(repeating: "\u{9BAD}\u{9C7C}\u{7096}\u{8C46}", count: 800)
+            let short = String(endless.prefix(400))
+            for text in [endless, short] {
+                let screen = try HandLog.compose(app, text, search: false)
+                #expect(!screen.searching && screen.matches.map(\.name) == [text] && screen.matches[0].kind == "unmatched")
+                let logged = try HandLog.send(app, "300 kcal, \(text)")
+                #expect(logged.receipt.kcal == 300 && logged.keeping == text)
+            }
+            #expect(searches.words.isEmpty)
+        }
+
+        /// An empty path is how Kotlin says that there's none, and a file that isn't there one that didn't open. The words aren't said to be
+        /// in no catalog then.
         @Test(arguments: ["", "/nonexistent/usda.db"]) func withNoCatalogQuickAddStillWorks(path: String) throws {
             let app = try HandLog.app(catalog: path)
             let screen = try HandLog.compose(app, "toast, 300 kcal")
+            #expect(!screen.hasCatalog)
             #expect(screen.earlier.map(\.unmatched) == [true] && screen.foods == 1)
             #expect(screen.matches.map(\.kind) == ["quickAdd"] && screen.matches[0].kcal == 300 && screen.matches[0].amount == nil)
             let logged = try HandLog.send(app, "300 kcal")
-            #expect(logged.receipt?.kind == "logged" && logged.receipt?.kcal == 300 && logged.keeping.isEmpty)
+            #expect(logged.receipt.kind == "logged" && logged.receipt.kcal == 300 && logged.keeping.isEmpty)
             #expect(try HandLog.stored(app).map(\.source) == [.quickAdd])
         }
 

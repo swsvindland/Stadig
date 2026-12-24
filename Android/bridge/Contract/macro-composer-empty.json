@@ -3,6 +3,7 @@
 
   ],
   "foods" : 0,
+  "hasCatalog" : false,
   "header" : {
     "now" : 0,
     "protein" : 150,
@@ -16,6 +17,7 @@
   "tiles" : [
     {
       "amount" : "1 serving",
+      "fullName" : "Oatmeal",
       "id" : "00000000-0000-0000-0000-000000000002-1797084000000",
       "kcal" : 320,
       "marker" : "🥣",
@@ -24,6 +26,7 @@
     },
     {
       "amount" : "1 serving",
+      "fullName" : "Apples, raw",
       "id" : "00000000-0000-0000-0000-000000000007-1796738700000",
       "kcal" : 95,
       "marker" : "🍎",

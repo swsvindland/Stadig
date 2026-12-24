@@ -22,8 +22,7 @@ extension MacroApp {
 
         let text = request.submitted.map { ComposerSubmission.left(in: request.text, submitted: $0, keeping: request.keeping ?? "") } ?? request.text
         search.follow(records.foodLog.eaten, now: moment.now)
-        let answers = search.answers(to: text, searching: request.search)
-        let reading = ComposerReading(text, answers: answers, personal: search.personal, date: moment.now)
+        let reading = reading(TypedText(text), searching: request.search, moment)
 
         var offered: ComposerTiles?
         if day == moment.today, text.allSatisfy(\.isWhitespace) {
@@ -33,12 +32,17 @@ extension MacroApp {
         }
         return BridgeJSON.string(
             MacroComposerScreen(
-                text: text, searching: !reading.unanswered.isEmpty, matches: reading.matches.map(MacroMatch.init),
+                text: text, searching: !reading.unanswered.isEmpty, hasCatalog: search.hasCatalog,
+                matches: reading.matches.map { match in
+                    MacroMatch(id: matchOffers.offer(MatchOffer(text: text, reading: reading, match: match), as: UUID().uuidString), match)
+                },
                 earlier: reading.earlier.map { MacroComposerPart($0, text: reading.parts[$0.id].text) },
-                tiles: offered?.foods.map { MacroTile(id: tileOffers.offer($0.template), $0.template) } ?? [], goesWith: offered?.goesWith,
+                tiles: offered?.foods.map { MacroTile(id: tileOffers.offer($0.template, as: MacroTile.id($0.template)), $0.template) } ?? [],
+                goesWith: offered?.goesWith,
                 header: MacroTypingHeader(
-                    targets: records.targets(on: day, analysed.analysis, moment), counted: records.intake(on: day, moment).counted,
-                    adding: reading.adding),
+                    TypingSummary(
+                        targets: records.targets(on: day, analysed.analysis, moment), counted: records.intake(on: day, moment).counted,
+                        adding: reading.adding)),
                 foods: reading.earlier.count { $0.entry != nil } + (reading.matches.first.map(TypedFoods.logs) == true ? 1 : 0)))
     }
 
@@ -55,13 +59,19 @@ extension MacroApp {
         }
         let answer = try once(request.action, moment) { records throws(MacroCoreError) in
             if let tile = request.tile {
-                guard let food = tileOffers.food(tile) else { return MacroComposerLogged(receipt: tooLate(moment), keeping: request.text) }
+                guard let food = tileOffers[tile] else { return MacroComposerLogged(receipt: tooLate(moment), keeping: request.text) }
                 return MacroComposerLogged(receipt: try log([LogAgain.copy(food, to: start)]), keeping: request.text)
             }
             search.follow(records.foodLog.eaten, now: moment.now)
-            let typed = try typed(request.text, pick: request.pick, moment)
-            guard !typed.entries.isEmpty else { return typed.nothingLogged(from: request.text) }
-            return typed.logged(try log(typed.entries), from: request.text)
+            let typed: TypedFoods
+            if let pick = request.pick {
+                guard let offer = matchOffers[pick] else { return MacroComposerLogged(receipt: tooLate(moment), keeping: request.text) }
+                guard offer.text == request.text else { throw .invalidRequest("The match '\(pick)' was offered for other words") }
+                typed = picked(offer, moment)
+            } else {
+                typed = submitted(TypedText(request.text), moment)
+            }
+            return typed.logged(typed.entries.isEmpty ? nothing(moment) : try log(typed.entries), from: request.text)
         }
         return BridgeJSON.string(answer)
     }
@@ -70,23 +80,67 @@ extension MacroApp {
     /// again.
     public func releaseMemory() { search.releaseMemory() }
 
-    // MARK: - What a tap logs
+    // MARK: - What's read, and what a tap logs
 
-    /// What Return logs of `text`, or a tap on the match `pick`.
-    private func typed(_ text: String, pick: String?, _ moment: Moment) throws(MacroCoreError) -> TypedFoods {
-        var answers = search.answers(to: text, searching: true)
-        guard let pick else {
-            return TypedFoods(ComposerSubmission(text, answers: answers, personal: search.personal, date: moment.now))
+    private func reading(_ typed: TypedText, searching: Bool, _ moment: Moment) -> ComposerReading {
+        let answers = search.answers(to: typed.read, searching: searching)
+        guard let rest = typed.rest else { return ComposerReading(typed.read, answers: answers, personal: search.personal, date: moment.now) }
+        // With a comma after them the foods read are all before the one being typed, which is somewhere in the rest.
+        var reading = ComposerReading(typed.read + ", ", answers: answers, personal: search.personal, date: moment.now)
+        reading.matches = [.unmatched(rest, date: moment.now)]
+        return reading
+    }
+
+    /// What Return logs.
+    private func submitted(_ typed: TypedText, _ moment: Moment) -> TypedFoods {
+        let answers = search.answers(to: typed.read, searching: true)
+        let made = ComposerSubmission(typed.read, answers: answers, personal: search.personal, date: moment.now)
+        return TypedFoods(entries: made.entries, unmatched: made.unmatched + (typed.rest.map { [$0] } ?? []), unfinished: made.keeping)
+    }
+
+    /// What a tap on a match logs: the foods before it as they were shown with it, and that one. Those that had no answer yet, which were
+    /// shown as words being looked for, are searched for now.
+    private func picked(_ offer: MatchOffer, _ moment: Moment) -> TypedFoods {
+        var earlier = offer.reading.earlier
+        let unknown = earlier.indices.filter { earlier[$0].entry == nil && earlier[$0].unmatched == nil }
+        if !unknown.isEmpty {
+            let words = unknown.map { offer.reading.parts[earlier[$0].id].text }.joined(separator: ", ")
+            let found = reading(TypedText(read: words + ", "), searching: true, moment).earlier
+            for (place, food) in zip(unknown, found) { earlier[place] = food }
         }
-        let reading = ComposerReading(text, answers: answers, personal: search.personal, date: moment.now)
-        if let match = reading.matches.first(where: { $0.id == pick }) { return TypedFoods(reading, picked: match) }
-        // One that was offered before the search was done, and isn't among the best now: it's what was tapped all the same.
-        if let part = reading.parts.last, let food = search.food(pick) {
-            answers[part.query] = [food]
-            let offered = ComposerReading(text, answers: answers, personal: search.personal, date: moment.now).matches
-            if let match = offered.first, match.id == pick { return TypedFoods(reading, picked: match) }
+        var typed = TypedFoods(entries: earlier.compactMap(\.entry), unmatched: earlier.compactMap(\.unmatched), unfinished: "")
+        switch offer.match.kind {
+        case .food, .quickAdd: typed.entries.append(offer.match.entry)
+        case .unmatched(let words): typed.unmatched.append(words)
         }
-        throw .invalidRequest("There's no match '\(pick)' for what's typed")
+        return typed
+    }
+}
+
+/// What's typed, as one call takes it. The foods in the first `most` letters of it are read and searched for, and what comes after them
+/// is answered as words nothing was found for: it stays in the field, where the next Return takes the foods at its front. The store has
+/// one thread, and a page of notes pasted into the field would hold everything else up while each food in it was looked for.
+struct TypedText: Equatable {
+    static let most = 500
+
+    var read: String
+    var rest: String?
+}
+
+extension TypedText {
+    init(_ text: String) {
+        self.init(read: text)
+        guard text.count > Self.most else { return }
+        var room = Self.most
+        let parts = AddFoodText.parse(text).map(\.text)
+        let fitting = parts.prefix {
+            room -= $0.count + 2
+            return room >= 0
+        }
+        let beyond = parts.dropFirst(fitting.count).joined(separator: ", ")
+        guard !beyond.isEmpty else { return }
+        read = fitting.joined(separator: ", ")
+        rest = beyond
     }
 }
 
@@ -96,78 +150,65 @@ struct TypedFoods {
     var entries: [FoodEntry]
     /// The words nothing was found for, as typed.
     var unmatched: [String]
-    /// All the words that don't get logged: those, and what's still being typed.
-    var left: [String]
+    /// What Return leaves as a food still being typed; a tap on a match leaves none.
+    var unfinished: String
 
-    /// What was logged, as `receipt` has it. What the store refused stays in the field with the rest: it was typed all the same.
+    /// What was logged, as `receipt` has it. With nothing logged the field stays as it is: what the store refused was typed all the same.
     func logged(_ receipt: MacroReceipt, from text: String) -> MacroComposerLogged {
-        guard receipt.wrote else { return MacroComposerLogged(receipt: receipt, keeping: text) }
-        // The words nothing was found for are left where they were typed while there's no logger to open with them.
-        return MacroComposerLogged(receipt: receipt, keeping: left.joined(separator: ", "), find: find)
+        let find = unmatched.isEmpty ? nil : unmatched.joined(separator: ", ")
+        guard receipt.wrote else { return MacroComposerLogged(receipt: receipt, keeping: text, find: entries.isEmpty ? find : nil) }
+        // The words nothing was found for are left in it while there's no logger to open with them.
+        return MacroComposerLogged(receipt: receipt, keeping: [find ?? "", unfinished].filter { !$0.isEmpty }.joined(separator: ", "), find: find)
     }
 
     /// Whether a match is something to log, and not words nothing was found for.
     static func logs(_ match: ComposerReading.Candidate) -> Bool { match.kind == .food || match.kind == .quickAdd }
-
-    /// With nothing in it to log the field stays as it is.
-    func nothingLogged(from text: String) -> MacroComposerLogged { MacroComposerLogged(keeping: text, find: find) }
-
-    private var find: String? { unmatched.isEmpty ? nil : unmatched.joined(separator: ", ") }
 }
 
-extension TypedFoods {
-    /// Return's.
-    init(_ made: ComposerSubmission) {
-        self.init(entries: made.entries, unmatched: made.unmatched, left: made.unmatched + (made.keeping.isEmpty ? [] : [made.keeping]))
-    }
-
-    /// A tap's on one of the matches: the foods before it as they'd be logged, and that one.
-    init(_ reading: ComposerReading, picked: ComposerReading.Candidate) {
-        var words: String?
-        if case .unmatched(let picked) = picked.kind { words = picked }
-        let earlier = reading.earlier.filter { $0.entry == nil && reading.parts[$0.id].kind != .typing }
-        self.init(
-            entries: reading.earlier.compactMap(\.entry) + (Self.logs(picked) ? [picked.entry] : []),
-            unmatched: earlier.compactMap(\.unmatched) + (words.map { [$0] } ?? []),
-            left: earlier.map { reading.parts[$0.id].text } + (words.map { [$0] } ?? []))
-    }
+/// A match as it was offered: for which words, and what its row and the ones before it said.
+struct MatchOffer {
+    var text: String
+    var reading: ComposerReading
+    var match: ComposerReading.Candidate
 }
 
-/// The one-tap foods this app has offered, each as it was: a tap on one logs what it said, though the food it came from has been changed
-/// or deleted since. On iOS the button holds the food itself.
-struct TileOffers {
-    /// How many are kept: those of many an open keyboard.
-    static let kept = 64
+/// What this app has offered to log with one tap, each as it was: a tap logs what was said, though the log or the search has come to say
+/// something else since. On iOS the button holds the food itself.
+struct Offers<Offered> {
+    /// How many are kept. An older one is gone, and a tap on it is told so.
+    let kept: Int
 
-    private var foods: [(id: String, food: FoodEntry)] = []
+    private var offered: [(id: String, what: Offered)] = []
 
-    /// Offers a food, and gives the id a tap on it sends back. An edit stamps the food anew, which makes it another.
-    mutating func offer(_ food: FoodEntry) -> String {
-        let id = "\(food.id.uuidString)-\(food.updatedAt.wholeMilliseconds)"
-        foods.removeAll { $0.id == id }
-        foods.append((id, food))
-        if foods.count > Self.kept { foods.removeFirst() }
+    init(kept: Int) { self.kept = kept }
+
+    /// Offers something, and gives the id a tap on it sends back. Offered again it's new again.
+    mutating func offer(_ what: Offered, as id: String) -> String {
+        offered.removeAll { $0.id == id }
+        offered.append((id, what))
+        if offered.count > kept { offered.removeFirst() }
         return id
     }
 
     /// Nil for one that was never offered, or too long ago to know.
-    func food(_ id: String) -> FoodEntry? { foods.first { $0.id == id }?.food }
+    subscript(id: String) -> Offered? { offered.first { $0.id == id }?.what }
 }
 
 // MARK: - As Kotlin receives them
 
 extension MacroMatch {
-    init(_ match: ComposerReading.Candidate) {
+    init(id: String, _ match: ComposerReading.Candidate) {
         let kcal = Int(whole: match.entry.nutrients.kcal)
         let protein = Int(whole: match.entry.nutrients.protein)
         switch match.kind {
         case .food:
             let name = FoodLabel.spoken(match.entry.name)
             self.init(
-                id: match.id, kind: "food", name: name.short, rest: name.rest, amount: match.entry.amountLabel, kcal: kcal, protein: protein,
-                marker: FoodMarker.of(match.entry.name))
-        case .quickAdd: self.init(id: match.id, kind: "quickAdd", name: match.entry.name, kcal: kcal, protein: protein)
-        case .unmatched(let words): self.init(id: match.id, kind: "unmatched", name: words, kcal: kcal, protein: protein)
+                id: id, kind: "food", name: name.short, rest: name.rest, fullName: match.entry.name, amount: match.entry.amountLabel, kcal: kcal,
+                protein: protein, marker: FoodMarker.of(match.entry.name))
+        case .quickAdd:
+            self.init(id: id, kind: "quickAdd", name: match.entry.name, fullName: match.entry.name, kcal: kcal, protein: protein)
+        case .unmatched(let words): self.init(id: id, kind: "unmatched", name: words, fullName: words, kcal: kcal, protein: protein)
         }
     }
 }
@@ -182,24 +223,20 @@ extension MacroComposerPart {
 }
 
 extension MacroTile {
+    /// The food's own id, and the time it was last changed: an edit makes it another.
+    static func id(_ food: FoodEntry) -> String { "\(food.id.uuidString)-\(food.updatedAt.wholeMilliseconds)" }
+
     init(id: String, _ food: FoodEntry) {
         self.init(
-            id: id, name: FoodLabel.title(food.name), spokenName: FoodLabel.short(food.name), amount: food.amountLabel,
+            id: id, name: FoodLabel.title(food.name), spokenName: FoodLabel.short(food.name), fullName: food.name, amount: food.amountLabel,
             kcal: Int(whole: food.nutrients.kcal), marker: FoodMarker.of(food.name))
     }
 }
 
 extension MacroTypingHeader {
-    /// `counted` is all the day's food, what's logged for later included, and `adding` what's typed.
-    init(targets: DailyTargets?, counted: Nutrients, adding: Nutrients?) {
-        let after = counted + (adding ?? .zero)
-        func left(_ target: Double?, _ value: Double) -> Int? { target.map { Int(whole: max(0, $0 - value)) } }
-        let target = targets?.kcal
-        // What's left of a target, or with none what's logged.
-        func reading(_ kcal: Double) -> Int { Int(whole: target.map { $0 - kcal } ?? kcal) }
+    init(_ line: TypingSummary) {
         self.init(
-            reading: (target == nil ? DaySummary.Reading.logged : .left).rawValue, now: reading(counted.kcal),
-            after: adding == nil ? nil : reading(after.kcal), fraction: target.flatMap { $0 > 0 ? min(max(after.kcal / $0, 0), 1) : nil },
-            protein: left(targets?.protein, after.protein), carbs: left(targets?.carbs, after.carbs), fat: left(targets?.fat, after.fat))
+            reading: line.reading.rawValue, now: line.now, after: line.after, fraction: line.fraction, protein: line.protein, carbs: line.carbs,
+            fat: line.fat)
     }
 }
