@@ -70,12 +70,12 @@ class NextBlockViewModel(
      */
     fun open(replan: Boolean) {
         if (handle.get<Boolean>(REPLAN_KEY) == replan) return
-        close()
+        close(of = opening)
         begin(replan)
     }
 
     /** Closes the sheet without starting its plan, unless that was asked for already. [of] is the opening that's down ([SheetState.opening]). */
-    fun close(of: Int = opening) {
+    fun close(of: Int) {
         if (of != opening) return
         forget()
         sheet.value = null

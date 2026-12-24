@@ -25,6 +25,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -849,7 +850,7 @@ class TodaySheetsViewModelTest {
 
     // Failures.
 
-    /** The injury has ended since, on another phone: it can't be saved however often it's sent. */
+    /** What Swift has no meaning for it refuses however often it's sent: there's only to let go of it, and go on with the sheet. */
     @Test
     fun aSaveThatCantWorkIsLetGo() =
         runTest {
@@ -896,6 +897,61 @@ class TodaySheetsViewModelTest {
             sheets.goesDown()
             // It's saved, so nothing says any more that it wasn't.
             assertNull(said.last())
+        }
+
+    /**
+     * A banner tapped, and off to Plan before the answer: it's said there that nothing was read, and put away. The sheet is still open,
+     * so back on Today it says so itself, or the banner would do nothing from then on.
+     */
+    @Test
+    fun anOpeningDismissedAtTheRootIsStillSaidByItsSheet() =
+        runTest {
+            fake.lifeModeAnswers += failed
+            val sheets = opened(BANNER)
+            model.dismiss()
+            assertNull(model.problem.value)
+            val state = checkNotNull(sheets.lifeMode.value)
+            assertNull(state.screen)
+            checkNotNull(state.problem).again()
+            assertNotNull(sheets.lifeMode.value?.screen)
+            assertNull(sheets.lifeMode.value?.problem)
+        }
+
+    /** The injury was deleted on another phone as its banner was tapped here. The sheet has only that to say, until it's closed. */
+    @Test
+    fun anOpeningThatCantWorkIsSaidUntilItsClosed() =
+        runTest {
+            fake.lifeModeAnswers += BridgeResult.Failed(BridgeProblem.InvalidInput)
+            val sheets = opened(BANNER)
+            val problem = checkNotNull(sheets.lifeMode.value?.problem)
+            assertFalse(problem.canTryAgain)
+            model.dismiss()
+            assertSame(problem, sheets.lifeMode.value?.problem)
+            sheets.close()
+            assertNull(sheets.lifeMode.value)
+            assertNull(model.problem.value)
+            sheets.open(BANNER)
+            assertNotNull(sheets.lifeMode.value?.screen)
+        }
+
+    /** The change that Swift refused is let go, and the save behind it can go without it: it's all there is of a sheet that has closed. */
+    @Test
+    fun aSaveBehindAChangeSwiftRefusedCanGoAgain() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.editLifeMode(note("Better"))
+            val changing = hold()
+            fake.lifeModeAnswers += BridgeResult.Failed(BridgeProblem.InvalidInput)
+            sheets.moveStart("no day")
+            sheets.saveLifeMode()
+            sheets.close()
+            changing.complete(Unit)
+            val problem = checkNotNull(model.problem.value)
+            assertTrue(problem.write)
+            assertTrue(problem.canTryAgain)
+            model.tryAgain()
+            assertEquals("Better", ((kept.single() as Pair<*, *>).second as LifeModeDraftView).injury?.note)
+            assertNull(model.problem.value)
         }
 
     /** What failed is still in the sheet, and goes ahead of whatever the person does next. */

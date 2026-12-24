@@ -345,22 +345,23 @@ class RootProblemTest {
     @Test
     fun itAllFitsAtTwiceTheTextSize() {
         host(fontScale = 2f)
+        val both = listOf("Dismiss" to "root.dismiss", "Try again" to "root.tryAgain")
+        val dismiss = both.take(1)
         val problems =
             listOf(
-                NOT_SAVED to AppProblem(BridgeProblem.Storage, write = true) {},
+                Triple(NOT_SAVED, AppProblem(BridgeProblem.Storage, write = true) {}, both),
                 // Nothing to try again: that's to be done in the session.
-                IN_THE_SESSION to AppProblem(BridgeProblem.Storage, write = true, inTheSession = true) {},
+                Triple(
+                    IN_THE_SESSION,
+                    AppProblem(BridgeProblem.Storage, write = true, inTheSession = true) {},
+                    dismiss,
+                ),
                 // Nor would trying again do anything for these.
-                NOT_SAVED to AppProblem(BridgeProblem.InvalidInput, write = true) {},
-                NEWER_DATA to AppProblem(BridgeProblem.NewerData, write = false) {},
-                NOT_READ to AppProblem(BridgeProblem.Storage, write = false) {},
+                Triple(NOT_SAVED, AppProblem(BridgeProblem.InvalidInput, write = true) {}, dismiss),
+                Triple(NEWER_DATA, AppProblem(BridgeProblem.NewerData, write = false) {}, dismiss),
+                Triple(NOT_READ, AppProblem(BridgeProblem.Storage, write = false) {}, both),
             )
-        for ((words, problem) in problems) {
-            val buttons =
-                listOf(
-                    "Dismiss" to "root.dismiss",
-                    "Try again" to "root.tryAgain",
-                ).take(if (problem.canTryAgain) 2 else 1)
+        for ((words, problem, buttons) in problems) {
             rule.runOnUiThread { model.say("it", problem) }
             waitFor(words)
             rule.waitForIdle()

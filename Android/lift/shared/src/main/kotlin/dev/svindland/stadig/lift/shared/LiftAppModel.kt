@@ -237,9 +237,9 @@ class LiftAppModel(
     /** One message says both. */
     private fun AppProblem.isSaidWith(other: AppProblem) = message == other.message
 
-    /** What there are words for: another's data says the same whatever was asked of it. */
+    /** What there are words for: the session's own, and else a newer app's data says the same whatever was asked of it. */
     private val AppProblem.message: Any
-        get() = if (problem == BridgeProblem.NewerData) problem else write to inTheSession
+        get() = if (inTheSession || problem != BridgeProblem.NewerData) write to inTheSession else problem
 
     /** Returns once the app is on screen. */
     internal suspend fun comesToFront() {

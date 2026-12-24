@@ -64,7 +64,7 @@ data object TodayKey : NavKey
 @Serializable
 data object AssessmentKey : NavKey
 
-/** The live session's page, over both tabs. Back minimizes it: the session keeps running, and Today and the bar offer Resume. */
+/** The live session's page, over the tabs. Back minimizes it: the session keeps running, and Today and the bar offer Resume. */
 @Serializable
 data object SessionKey : NavKey
 
@@ -75,7 +75,7 @@ data class SummaryKey(
 ) : NavKey
 
 /**
- * The main screen: the two tabs over their bar, with the session, its summary and each tab's own pages over them ([MainStacks]). It
+ * The main screen: the tabs over their bar, with the session, its summary and each tab's own pages over them ([MainStacks]). It
  * starts as [initial] says: Today alone, unless a debug launch opens more. Each entry keeps its saveable state and its own ViewModel
  * store, so a ViewModel lives as long as its entry: minimizing the session ends its ViewModel, and Resume makes a new one that asks
  * Swift for the session again.

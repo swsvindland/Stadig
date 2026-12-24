@@ -87,6 +87,9 @@ class NextBlockViewModelTest {
                 ?.plan
                 ?.previewID
 
+    /** The page closes the opening that's down. */
+    private fun NextBlockViewModel.close() = close(of = checkNotNull(state.value).opening)
+
     private fun request(
         action: String,
         replan: Boolean = false,

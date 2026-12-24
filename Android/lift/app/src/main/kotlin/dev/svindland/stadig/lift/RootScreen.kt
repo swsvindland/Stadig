@@ -155,7 +155,7 @@ internal fun AppProblem.wordsRes(): Int =
  * Plan (and `-planPage`'s page over it, or `-exercise`'s), and with `-startSession` the session's page over either. A debug launch that goes on to `-sessionAt summary` has finished its
  * session, so there is no page to open: the summary comes from the status (F16).
  */
-private fun LaunchArguments.firstPages(): List<NavKey> =
+internal fun LaunchArguments.firstPages(): List<NavKey> =
     buildList {
         add(TodayKey)
         if (todayPage == "assessment") add(AssessmentKey)

@@ -218,17 +218,18 @@ internal class SheetEditor<Request, Draft, Screen>(
 
     /**
      * What failed is still first in line and goes again. With a save behind it, it's the save the person is told of. A change
-     * Swift has no meaning for is let go: it would fail the next time too, with everything behind it. So is any that would be wrong
-     * by the next time ([Step.keeps]), here or further back.
+     * Swift has no meaning for is let go: it would fail the next time too, with everything behind it, and the save can go without it. So
+     * is any that would be wrong by the next time ([Step.keeps]), here or further back.
      */
     private fun failed(what: BridgeProblem) {
         if (over) return
         val first = steps.firstOrNull()
         val finish = steps.firstOrNull { it.finishes }
-        if (first !== finish && what == BridgeProblem.InvalidInput) steps.removeFirst()
+        val refused = first !== finish && what == BridgeProblem.InvalidInput
+        if (refused) steps.removeFirst()
         steps.removeAll { !it.keeps }
         if (finish == null) return wasntRead(what)
-        wasntSaved(finish, what)
+        wasntSaved(finish, if (refused) BridgeProblem.Unexpected else what)
     }
 
     private fun wasntRead(what: BridgeProblem) {
@@ -287,8 +288,12 @@ internal class SheetEditor<Request, Draft, Screen>(
         publish()
     }
 
-    /** The person dismissed it. What it was for is let go already, or goes with the next change. */
+    /**
+     * The person dismissed it. What it was for is let go already, or goes with the next change. A sheet that never opened still says so
+     * itself, with a way to try again or close it: with nothing on it, it would be open where nobody sees it.
+     */
     private fun letGoOfTheRead() {
+        if (answered == null) return
         unread = null
         publish()
     }
