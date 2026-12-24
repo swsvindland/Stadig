@@ -17,7 +17,7 @@ struct PlanView: View {
             ScrollView {
                 if compact {
                     VStack(alignment: .leading, spacing: 12) {
-                        PageHeader(eyebrow: eyebrow, title: "Plan") { PlanHeaderButtons() }
+                        PageHeader(eyebrow: Self.eyebrow(model.analysis?.planPlace), title: "Plan") { PlanHeaderButtons() }
                         if let analysis = model.analysis { cards(analysis) }
                     }
                     .padding(.horizontal, 16)
@@ -26,7 +26,7 @@ struct PlanView: View {
                 } else if let analysis = model.analysis {
                     // With room: the phase and its reasons, and beside them what feeds and follows it.
                     VStack(alignment: .leading, spacing: 4) {
-                        WideHeader(eyebrow: eyebrow, title: "Plan") { PlanHeaderButtons() }
+                        WideHeader(eyebrow: Self.eyebrow(analysis.planPlace), title: "Plan") { PlanHeaderButtons() }
                         HStack(alignment: .top, spacing: 16) {
                             VStack(alignment: .leading, spacing: 12) { phase(analysis) }
                                 .frame(maxWidth: .infinity)
@@ -50,15 +50,13 @@ struct PlanView: View {
     }
 
     /// The phase's dates, or how far the assessment is.
-    var eyebrow: String {
-        if let phase = model.analysis?.phase {
-            return
-                "\(Format.day(phase.start, style: .dateTime.month(.abbreviated).day())) – \(Format.day(phase.end, style: .dateTime.month(.abbreviated).day()))"
+    static func eyebrow(_ place: PlanPlace?) -> String {
+        switch place {
+        case .phase(let start, let end):
+            "\(Format.day(start, style: .dateTime.month(.abbreviated).day())) – \(Format.day(end, style: .dateTime.month(.abbreviated).day()))"
+        case .assessment(let day, let total): "Assessment · day \(day) of \(total)"
+        case .plan, nil: "Your plan"
         }
-        if let assessment = model.analysis?.assessment, !assessment.complete {
-            return "Assessment · day \(assessment.day) of \(assessment.totalDays)"
-        }
-        return "Your plan"
     }
 }
 
@@ -111,7 +109,7 @@ extension PlanView {
             if let assessment = analysis.assessment { AssessmentCard(assessment: assessment) }
             MaintenanceCard(estimate: analysis.maintenance)
             if let recommendation = model.recommendation {
-                RecommendationCard(plan: recommendation, ready: analysis.assessment?.complete ?? true)
+                RecommendationCard(plan: recommendation, ready: analysis.recommendationIsReady)
             }
             sources
             // Before the first plan too: a managed one is planned to it.
@@ -135,7 +133,7 @@ extension PlanView {
             if analysis.own != nil { TargetsCard(plan: nil, analysis: analysis) }
             if let assessment = analysis.assessment { AssessmentCard(assessment: assessment) }
             if let recommendation = model.recommendation {
-                RecommendationCard(plan: recommendation, ready: analysis.assessment?.complete ?? true)
+                RecommendationCard(plan: recommendation, ready: analysis.recommendationIsReady)
             }
             sources
         }
@@ -858,7 +856,8 @@ struct PhaseChooser: View {
                         : "Your own choice over the recommendation. Its targets take over from yours, and adapt each week from your logs and weigh-ins."
                 )
                 Section {
-                    ForEach(PhaseKind.allCases.filter { $0 != .dietBreak }) { kind in
+                    ForEach(PhaseChoice.all(over: recommended)) { choice in
+                        let kind = choice.kind
                         Button {
                             start(kind)
                         } label: {
@@ -866,7 +865,7 @@ struct PhaseChooser: View {
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 8) {
                                         Text(kind.label).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
-                                        if recommended.phases.first?.kind == kind { Pill(text: "Recommended", color: .accentColor) }
+                                        if choice.isRecommended { Pill(text: "Recommended", color: .accentColor) }
                                     }
                                     Text(kind.explanation).font(.caption).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
                                 }
@@ -925,10 +924,10 @@ struct PlanChangeCard: View {
     var body: some View {
         if let change = model.planGoalsChange { GoalsChangedCard(change: change) }
         if let decision = model.planDecision { DecisionCard(decision: decision) }
-        if let change = analysis.planCheck {
-            ReviewCard(plan: change)
-        } else if let next = model.nextPlan {
-            RecommendationCard(plan: next, ready: true, eyebrow: "Plan finished")
+        switch analysis.planChange(nextPlan: model.nextPlan) {
+        case .check(let change): ReviewCard(plan: change)
+        case .next(let next): RecommendationCard(plan: next, ready: true, eyebrow: "Plan finished")
+        case nil: EmptyView()
         }
     }
 }
@@ -969,7 +968,7 @@ struct ReviewCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Plan check").eyebrow(Color.accentColor)
             Text(plan.headline).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-            PhaseChips(phases: plan.phases.filter { $0.end >= model.today })
+            PhaseChips(phases: plan.phases(from: model.today))
             WhyDisclosure(reasons: plan.reasons, confidence: plan.confidence)
             if model.analysis?.own != nil { OwnTargetsGiveWay() }
             // Side by side, or where they don't fit (the larger text sizes), one over the other.

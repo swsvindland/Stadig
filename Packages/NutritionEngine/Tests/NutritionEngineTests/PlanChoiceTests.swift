@@ -56,6 +56,18 @@ struct PlanChoiceTests {
         #expect(midweek[1] == "This lean bulk runs to Sunday, January 31, so the next phase starts on a Monday.")
     }
 
+    @Test func everyPhaseButADietBreakCanBeChosen() {
+        var over = recommended("Cut for 8 weeks.")
+        over.phases = [
+            PlannedPhase(kind: .leanBulk, weeks: 8, start: monday), PlannedPhase(kind: .cut, weeks: 8, start: monday.adding(days: 56)),
+        ]
+        let choices = PhaseChoice.all(over: over)
+        #expect(choices.map(\.kind) == [.cut, .miniCut, .maintenance, .reverseDiet, .recomp, .leanBulk], "in PhaseKind's order")
+        #expect(choices.filter(\.isRecommended).map(\.kind) == [.leanBulk], "the first phase's, not a later one's")
+        over.phases = []
+        #expect(PhaseChoice.all(over: over).allSatisfy { !$0.isRecommended } && PhaseChoice.all(over: over).count == 6)
+    }
+
     @Test func theTripComesFirstAndIsChosen() {
         let trip = DayRange(monday, monday.adding(days: 19))
         let choices = MiniCutChoice.all(today: monday, trip: trip)

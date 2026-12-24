@@ -55,6 +55,20 @@ extension PhasePlan {
     }
 }
 
+/// A phase on "Choose a different phase".
+public struct PhaseChoice: Identifiable, Hashable, Sendable {
+    public let kind: PhaseKind
+    /// The recommendation it's chosen over starts with one.
+    public let isRecommended: Bool
+
+    public var id: PhaseKind { kind }
+
+    /// Every phase but a diet break, which comes inside a cut and isn't one to start on.
+    public static func all(over recommended: PhasePlan) -> [PhaseChoice] {
+        PhaseKind.allCases.filter { $0 != .dietBreak }.map { PhaseChoice(kind: $0, isRecommended: recommended.phases.first?.kind == $0) }
+    }
+}
+
 /// A mini-cut's length on "Choose a different phase": until the person's trip, or two to six
 /// weeks, each from today.
 public struct MiniCutChoice: Identifiable, Hashable, Sendable {

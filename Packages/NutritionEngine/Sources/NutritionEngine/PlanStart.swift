@@ -13,6 +13,15 @@ public struct PlanStart: Sendable {
     /// from the check-ins the store then holds (`CheckInSaves.weekCheckInDay`).
     public var settings: MacroSettings
 
+    /// Whether starting `plan` over `current`, the plan in force, changes today's targets. A plan check
+    /// used midweek starts its change on the next Monday: today's phase is the one already in force, so
+    /// today's targets and the week's check-in stay, and Monday's is made (or made again) for the new
+    /// phase. Anything else chosen starts from today, even where today's phase carries on under its id
+    /// (Replan over a cut running), as its rate may not.
+    public static func changesToday(_ plan: PhasePlan, fromPlanCheck: Bool, current: PhasePlan?, today: Day) -> Bool {
+        !fromPlanCheck || plan.phase(on: today)?.id != current?.phase(on: today)?.id
+    }
+
     /// `fromPlanCheck` is the week's plan check's Use the updated plan, whose change waits for a
     /// Monday. `current` is the plan in force, `storedPlans`, `checkIns` and `settings` what the store
     /// has now, and `latestWeighIn` the last the person didn't exclude.
@@ -22,14 +31,9 @@ public struct PlanStart: Sendable {
     ) -> PlanStart {
         var plan = plan
         plan.updatedAt = now
-        // A plan check used midweek starts its change on the next Monday: today's phase is the one
-        // already in force, so today's targets and the week's check-in stay, and Monday's is made (or
-        // made again) for the new phase. Anything else chosen starts from today, even where today's
-        // phase carries on under its id (Replan over a cut running), as its rate may not.
-        let changesToday = !fromPlanCheck || plan.phase(on: today)?.id != current?.phase(on: today)?.id
         let weight = analysis.trend.latest?.trend ?? latestWeighIn?.kg ?? 80
         var saves = CheckInSaves(saves: [], deletes: [])
-        if changesToday {
+        if changesToday(plan, fromPlanCheck: fromPlanCheck, current: current, today: today) {
             var first = CheckIns.start(
                 plan, today: today, maintenance: analysis.maintenance.kcal, weightKg: weight, referenceKg: analysis.referenceKg,
                 restingKcal: analysis.restingKcal)

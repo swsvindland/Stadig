@@ -90,6 +90,24 @@ struct PlanStartTests {
         #expect(start(plan(.maintenance, from: today), fromPlanCheck: true).checkIns.saves.map(\.day) == [today])
     }
 
+    @Test func aPlanCheckChangesTodayOnlyWithAnotherPhaseToday() {
+        let current = plan(from: person.cutStart)
+        func changes(_ plan: PhasePlan, fromPlanCheck: Bool, current: PhasePlan?) -> Bool {
+            PlanStart.changesToday(plan, fromPlanCheck: fromPlanCheck, current: current, today: today)
+        }
+        // The change waits for Monday: today's phase is still the one in force, whatever its rate has become.
+        var check = current
+        check.phases[0].ratePerWeek = -0.004
+        check.phases.append(PlannedPhase(kind: .dietBreak, weeks: 2, start: current.phases[0].end.adding(days: 1)))
+        #expect(!changes(check, fromPlanCheck: true, current: current))
+        // Its Monday is today.
+        var due = current
+        due.phases = [PlannedPhase(kind: .dietBreak, weeks: 2, start: today)]
+        #expect(changes(due, fromPlanCheck: true, current: current))
+        // Anything else chosen starts from today, a cut carried on under its id too.
+        #expect(changes(current, fromPlanCheck: false, current: current) && changes(check, fromPlanCheck: false, current: nil))
+    }
+
     @Test func todaysCheckInKeepsItsAnswersAndGivesWay() {
         let answers = WeekAnswers(hunger: .some, tiredness: .fine, keepGoing: .yes)
         var old = person.checkIn(on: today)

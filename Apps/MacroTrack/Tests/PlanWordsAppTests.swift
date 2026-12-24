@@ -42,6 +42,13 @@ struct PlanWordsAppTests {
         #expect(PhaseCard.nextPhase(PlannedPhase(kind: .leanBulk, weeks: 8, start: monday), on: monday) == "Lean bulk from Monday")
     }
 
+    @Test("Over the title Plan says the phase's dates, then how far the assessment is, else whose plan it is")
+    func eyebrow() {
+        #expect(PlanView.eyebrow(.phase(start: monday, end: monday.adding(days: 27))) == "Dec 14 – Jan 10")
+        #expect(PlanView.eyebrow(.assessment(day: 9, of: 21)) == "Assessment · day 9 of 21")
+        #expect(PlanView.eyebrow(.plan) == "Your plan" && PlanView.eyebrow(nil) == "Your plan")
+    }
+
     @Test("Your year says now with its weeks, a date within 45 days, and the month after that")
     func year() {
         func phase(_ kind: PhaseKind, weeks: Int, after days: Int) -> PlannedPhase {

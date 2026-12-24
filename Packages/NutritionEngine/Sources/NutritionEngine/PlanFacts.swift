@@ -1,6 +1,48 @@
 import Foundation
 import SystemCore
 
+/// What the line over Plan's title says.
+public enum PlanPlace: Hashable, Sendable {
+    /// The dates of the phase in force, which a finished plan's last one still is.
+    case phase(start: Day, end: Day)
+    /// How far the assessment is, while it runs.
+    case assessment(day: Int, of: Int)
+    /// Neither: the assessment is over and no plan has started, or a plan starts later.
+    case plan
+}
+
+/// The change to the plan offered at the top of Plan.
+public enum PlanChange: Hashable, Sendable {
+    /// What the week's check-in found (`MacroAnalysis.planCheck`).
+    case check(PhasePlan)
+    /// What comes next, the plan being over (`PlanOffers.nextPlan`).
+    case next(PhasePlan)
+}
+
+extension MacroAnalysis {
+    public var planPlace: PlanPlace {
+        if let phase { return .phase(start: phase.start, end: phase.end) }
+        if let assessment, !assessment.complete { return .assessment(day: assessment.day, of: assessment.totalDays) }
+        return .plan
+    }
+
+    /// Whether the recommendation is ready to start, or an early look while the assessment finishes.
+    public var recommendationIsReady: Bool { assessment?.complete ?? true }
+
+    /// What there is to decide about the plan's phases: the change the week's check-in found, or once
+    /// the plan is over, what comes next. Never both.
+    public func planChange(nextPlan: PhasePlan?) -> PlanChange? {
+        if let planCheck { return .check(planCheck) }
+        return nextPlan.map(PlanChange.next)
+    }
+}
+
+extension PhasePlan {
+    /// The phases still to run on `day`, the one in force then included: what a plan check shows of the
+    /// plan, and the year card.
+    public func phases(from day: Day) -> [PlannedPhase] { phases.filter { $0.end >= day } }
+}
+
 /// The phase in force as Plan's phase card shows it: which week it's in, how full each week's ruler
 /// is, which weeks have a label, and its pace.
 public struct PhaseFacts: Hashable, Sendable {
@@ -68,7 +110,7 @@ public struct YearFacts: Hashable, Sendable {
     public var until: Day?
 
     public init(_ plan: PhasePlan, today: Day) {
-        let phases = plan.phases.filter { $0.end >= today }
+        let phases = plan.phases(from: today)
         parts = phases.map { phase in
             Part(
                 id: phase.id, kind: phase.kind, now: phase.range.contains(today), weeks: phase.weeks, weight: Double(max(5, phase.weeks)),
@@ -118,6 +160,14 @@ extension MacroAnalysis {
             return .change(change, pace, own: true)
         }
         return .change(change, pace, own: false)
+    }
+
+    /// The finish line Plan shows and sets, the waist a managed cut runs to: with Leaner among the
+    /// goals, and only where there's a way to tell how far it is (`FinishLine.canBeSeen`). `own` is the
+    /// waist the person set, in centimetres (`MacroSettings.finishWaistCm`).
+    public func finishWaist(own: Double?, profile: SharedProfile) -> FinishWaist? {
+        guard profile.goals.contains(.leaner), let managedInput, FinishLine.canBeSeen(managedInput) else { return nil }
+        return FinishWaist(own: own, profile: profile)
     }
 
     /// What the phase card says of the finish line in a cut or mini-cut, with Leaner among the
