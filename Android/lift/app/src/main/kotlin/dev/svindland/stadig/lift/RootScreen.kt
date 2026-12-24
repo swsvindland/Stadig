@@ -5,12 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -20,17 +18,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +42,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.MessageButton
+import dev.svindland.stadig.design.ProblemBar
 import dev.svindland.stadig.design.TextLayoutDirection
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
@@ -107,69 +100,17 @@ private fun RootContent(
             }
         }
         problem?.let {
-            // A new one each time something fails, so a screen reader says it again.
-            key(it) {
-                ProblemBar(
-                    it,
-                    onDismiss = model::dismiss,
-                    onTryAgain = model::tryAgain,
-                    Modifier
-                        .ignoringSecondTap(it)
-                        .align(Alignment.CenterHorizontally)
-                        .windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                        .onSizeChanged { size -> messageHeight = size.height },
-                )
-            }
-        }
-    }
-}
-
-/**
- * Says what failed with the app open (P77) for as long as the model has any of it: until it's put right, or the person dismisses it.
- * It stays while it's tried again, so a second failure isn't taken for a success, and a recreated activity shows it too. The buttons
- * go under the words where both don't fit beside them. A tap made as it comes was meant for what was there before it.
- */
-@Composable
-private fun ProblemBar(
-    problem: AppProblem,
-    onDismiss: () -> Unit,
-    onTryAgain: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val ground = Ink.ground.resolve()
-    // Not material3's Snackbar: it sets the first line at one height whatever the text size, which at the largest is against its edge.
-    Surface(
-        modifier
-            .testTag("root.problem")
-            .padding(12.dp)
-            .widthIn(max = 600.dp)
-            .fillMaxWidth(),
-        shape = SnackbarDefaults.shape,
-        color = Ink.text.resolve(),
-        contentColor = ground,
-    ) {
-        FlowRow(
-            Modifier.padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.End,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                stringResource(problem.wordsRes()),
+            ProblemBar(
+                it,
+                stringResource(it.wordsRes()),
+                testTag = "root.problem",
+                dismiss = MessageButton(stringResource(R.string.root_dismiss), "root.dismiss", model::dismiss),
+                tryAgain = MessageButton(stringResource(SharedR.string.try_again), "root.tryAgain", model::tryAgain),
                 Modifier
-                    .weight(1f)
-                    .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodyMedium,
+                    .align(Alignment.CenterHorizontally)
+                    .windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .onSizeChanged { size -> messageHeight = size.height },
             )
-            FlowRow(horizontalArrangement = Arrangement.End) {
-                val colors = ButtonDefaults.textButtonColors(contentColor = ground)
-                TextButton(onDismiss, Modifier.testTag("root.dismiss"), colors = colors) {
-                    Text(stringResource(R.string.root_dismiss))
-                }
-                TextButton(onTryAgain, Modifier.testTag("root.tryAgain"), colors = colors) {
-                    Text(stringResource(SharedR.string.try_again))
-                }
-            }
         }
     }
 }
