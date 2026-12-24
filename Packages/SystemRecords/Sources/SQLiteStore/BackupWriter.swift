@@ -81,7 +81,7 @@ struct BackupLayout {
 /// what went wrong, never a file's name.
 final class ReplacementFile {
     private let destination: String
-    /// The same name every time: what an app killed halfway left is written over by the next one, not added to.
+    /// A name of its own, so two backups to one place at once never write to one file.
     private let partial: String
     /// -1 once closed.
     private var descriptor: Int32
@@ -90,10 +90,30 @@ final class ReplacementFile {
     private(set) var bytes = 0
 
     init(for url: URL) throws(SystemStoreError) {
+        let folder = url.deletingLastPathComponent()
         destination = url.path(percentEncoded: false)
-        partial = url.deletingLastPathComponent().appending(path: url.lastPathComponent + ".partial").path(percentEncoded: false)
-        descriptor = open(partial, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0o600)
+        partial = folder.appending(path: "\(url.lastPathComponent).\(UUID().uuidString).partial").path(percentEncoded: false)
+        Self.clearLeftovers(of: url.lastPathComponent, in: folder)
+        descriptor = open(partial, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw Self.failure(code: 14, errno) }
+        // Held for as long as the file is open, so it goes with an app that's killed: how `clearLeftovers` knows this one is being
+        // written. A backup that starts just before this, or as `finish` has closed the file, can still take it away. This one
+        // then fails, with nothing to put in place.
+        _ = flock(descriptor, LOCK_EX | LOCK_NB)
+    }
+
+    /// Takes away what apps killed halfway through writing `name` left, and not a file that's still being written. It's only
+    /// tidying: what can't be listed or taken away stays, and the backup goes on.
+    private static func clearLeftovers(of name: String, in folder: URL) {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
+        for file in files where file.hasPrefix(name + ".") && file.hasSuffix(".partial") {
+            guard UUID(uuidString: String(file.dropFirst(name.count + 1).dropLast(".partial".count))) != nil else { continue }
+            let path = folder.appending(path: file).path(percentEncoded: false)
+            let leftover = open(path, O_RDWR | O_CLOEXEC)
+            guard leftover >= 0 else { continue }
+            if flock(leftover, LOCK_EX | LOCK_NB) == 0 { unlink(path) }
+            close(leftover)
+        }
     }
 
     func write(_ data: Data) throws(SystemStoreError) {

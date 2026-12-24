@@ -35,6 +35,81 @@ struct BackupGoldenTests {
 
     private func id(_ n: Int) -> UUID { SavedFixture.id(n) }
 
+    /// The records' types. A kind or a schema from a newer app isn't one of them.
+    private static let types: [any StoredRecord.Type] = [
+        LiftSettings.self, Gym.self, Mesocycle.self, SessionRecord.self, ActivityRecord.self, MeasurementRecord.self, ProgressPhoto.self,
+        MobilityRecord.self, BenchmarkRecord.self, WeekAnswers.self, LifeModeRecord.self, ProfileRecord.self, ScoreDayRecord.self,
+    ]
+
+    /// A field that's written and no longer read back is lost at the record's next save, and a record that only comes and goes in
+    /// a backup never shows it. So each is read, written again, and has every field it came with. One from an older app is
+    /// compared as its migration leaves it.
+    ///
+    /// Each is gone through twice, the second time with every yes and no turned round and the empty lists filled: a field that
+    /// isn't read is left as a new record has it, and that may be what this one has.
+    @Test(arguments: ["ios", "android"]) func everyFieldIsReadBack(file: String) throws {
+        var kinds: Set<String> = []
+        for record in try BackupFile(data: golden(file)).records where !record.deleted {
+            guard let type = Self.types.first(where: { $0.kind == record.kind }), record.schemaVersion <= type.schemaVersion else { continue }
+            for changed in [false, true] {
+                let (stored, again) = try fields(record, as: type, changed: changed)
+                #expect(!stored.isEmpty && stored.filter { again[$0.key] != $0.value } == [:], "\(record.kind) \(record.uuid)")
+                // What a current record has besides would be a field written under another name.
+                let added = again.filter { stored[$0.key] == nil }
+                #expect(record.schemaVersion < type.schemaVersion || added == [:], "\(record.kind) \(record.uuid)")
+            }
+            kinds.insert(record.kind)
+        }
+        #expect(kinds == Set(Self.types.map { $0.kind }))
+    }
+
+    /// A record's fields as they're stored, and as they're written again once read: where each is, and its value as text.
+    private func fields<T: StoredRecord>(
+        _ record: BackupRecord, as type: T.Type, changed: Bool
+    ) throws -> (stored: [String: String], again: [String: String]) {
+        var stored = try #require(try JSONSerialization.jsonObject(with: record.payload) as? [String: Any])
+        for version in RecordCoding.steps(from: record.schemaVersion, to: T.schemaVersion) { try T.migrate(&stored, from: version) }
+        if changed { stored = try #require(Self.changed(stored) as? [String: Any]) }
+        let payload = try JSONSerialization.data(withJSONObject: stored)
+        let read = try RecordCoding.decode(T.self, payload: payload, schemaVersion: T.schemaVersion, decoder: SystemJSON.decoder())
+        return try (Self.flat(stored), Self.flat(JSONSerialization.jsonObject(with: SystemJSON.encoder().encode(read))))
+    }
+
+    /// What goes in the lists of plain values that are empty in the files.
+    private static let fillings: [String: [any Sendable]] = ["included": ["leg-press"], "preferredDays": [2, 5]]
+
+    private static func changed(_ value: Any, key: String = "") -> Any {
+        switch value {
+        case let object as [String: Any]: object.reduce(into: [String: Any]()) { $0[$1.key] = changed($1.value, key: $1.key) }
+        case let list as [Any]: list.isEmpty ? fillings[key].map { $0 as [Any] } ?? [] : list.map { changed($0) }
+        // Every number is one of these too, so it's asked how it's written.
+        case let isTrue as Bool where ["true", "false"].contains(try? text(value)): !isTrue
+        default: value
+        }
+    }
+
+    /// JSON as one line for each value in it. A set is written in no order, so a list of plain values is sorted.
+    private static func flat(_ value: Any, at path: String = "") throws -> [String: String] {
+        var parts: [String: Any] = [:]
+        switch value {
+        case let object as [String: Any]: parts = object
+        case let list as [Any]:
+            let isPlain = list.allSatisfy { !($0 is [String: Any]) && !($0 is [Any]) }
+            guard !isPlain else {
+                let texts = try list.map { try text($0) }.sorted()
+                return [path: "[\(texts.joined(separator: ","))]"]
+            }
+            for (index, item) in list.enumerated() { parts["\(index)"] = item }
+        default: return [path: try text(value)]
+        }
+        guard !parts.isEmpty else { return [path: "{}"] }
+        return try parts.reduce(into: [:]) { lines, part in lines.merge(try flat(part.value, at: "\(path)/\(part.key)")) { $1 } }
+    }
+
+    private static func text(_ value: Any) throws -> String {
+        String(decoding: try JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed), as: UTF8.self)
+    }
+
     @Test func iOSsBackupRestores() throws {
         let database = try RecordDatabase.inMemory()
         let summary = try database.importBackup(golden("ios"), app: .liftTrack)

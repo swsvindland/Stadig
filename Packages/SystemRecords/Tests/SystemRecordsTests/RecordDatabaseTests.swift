@@ -650,7 +650,8 @@ struct RecordDatabaseTests {
             database.beforeBackupRecord = { written throws(SystemStoreError) in
                 guard written == 4 else { return }
                 do {
-                    let file = try FileHandle(forWritingTo: folder.appending(path: "lift.liftbackup.partial"))
+                    let partial = try #require(names(in: folder).first { $0.hasSuffix(".partial") })
+                    let file = try FileHandle(forWritingTo: folder.appending(path: partial))
                     try file.truncate(atOffset: 1_000_000)
                     try file.close()
                 } catch {
@@ -688,17 +689,60 @@ struct RecordDatabaseTests {
         #expect(ReplacementFile.failure(code: 10, broken) != ReplacementFile.failure(code: 13, broken))
     }
 
-    /// A backup stopped by the app being killed leaves its unfinished file: the next one writes over it.
-    @Test func whatAKilledBackupLeftIsWrittenOver() throws {
+    /// A backup stopped by the app being killed leaves its unfinished file: the next one of that name takes it away, and nothing
+    /// that only looks like one.
+    @Test func whatAKilledBackupLeftIsTakenAway() throws {
         let database = try RecordDatabase.inMemory()
         try database.save([lift("a", at: t)])
         try withTemporaryFolder { folder in
             let url = folder.appending(path: "lift.liftbackup")
-            try Data(repeating: 0x20, count: 100_000).write(to: folder.appending(path: "lift.liftbackup.partial"))
+            let others = [
+                "lift.liftbackup.copy.partial", "lift.liftbackup.\(UUID())", "lift.liftbackup.\(UUID()).partial.txt",
+                "macro.liftbackup.\(UUID()).partial",
+            ]
+            for name in others + (0..<3).map({ _ in "lift.liftbackup.\(UUID()).partial" }) {
+                try Data(repeating: 0x20, count: 100_000).write(to: folder.appending(path: name))
+            }
             try database.exportBackup(app: .liftTrack, created: t, to: url)
             #expect(try Data(contentsOf: url) == database.exportBackup(app: .liftTrack, created: t))
-            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) == ["lift.liftbackup"])
+            #expect(try Set(FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) == Set(others + ["lift.liftbackup"]))
         }
+    }
+
+    /// A second backup to the same place begins at any point of the first and ends before it or after. Each is whole when it says
+    /// so, the last to end is the one that's there, and neither takes the other's unfinished file for one a killed app left.
+    @Test func twoBackupsToOnePlaceAtOnceAreBothWhole() throws {
+        let database = try RecordDatabase.inMemory()
+        try database.save((0..<4).map { lift("lift \($0)", at: ms(t, Int64($0))) })
+        let first = try database.exportBackup(app: .liftTrack, created: t)
+        let second = Data(repeating: 0x20, count: first.count * 2)
+        for moment in 0..<4 {
+            for endsFirst in [false, true] {
+                try withTemporaryFolder { folder in
+                    let url = folder.appending(path: "lift.liftbackup")
+                    var other: ReplacementFile?
+                    database.beforeBackupRecord = { written throws(SystemStoreError) in
+                        guard written == moment else { return }
+                        other = try ReplacementFile(for: url)
+                        try other?.write(second.prefix(100))
+                        if endsFirst {
+                            try other?.write(second.dropFirst(100))
+                            try other?.finish()
+                        }
+                    }
+                    let receipt = try database.exportBackup(app: .liftTrack, created: t, to: url)
+                    #expect(receipt.bytes == first.count)
+                    #expect(try Data(contentsOf: url) == first, "the second began with \(moment) written")
+                    if !endsFirst {
+                        try other?.write(second.dropFirst(100))
+                        try other?.finish()
+                        #expect(try Data(contentsOf: url) == second)
+                    }
+                    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) == ["lift.liftbackup"])
+                }
+            }
+        }
+        database.beforeBackupRecord = nil
     }
 
     /// The records are listed first and read one by one after, so without one transaction around both, a save in between would

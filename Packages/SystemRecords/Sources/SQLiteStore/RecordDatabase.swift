@@ -339,7 +339,7 @@ public final class RecordDatabase {
 
     /// `exportBackup(app:created:)`'s bytes, written to `url` with one record in memory at a time: with years of photos the
     /// whole of it is more than a phone gives an app. `url` holds the whole backup or, when this throws, whatever it held
-    /// before. Its folder has to be there; while this writes, the file is beside `url` with `.partial` after its name.
+    /// before. Its folder has to be there: while this writes, the file is beside `url`, as `<name>.<uuid>.partial`.
     ///
     /// What's in it is the same too: a row whose id isn't a UUID is left out, a payload that isn't a JSON object or array goes
     /// in as base64, and one that can't be read stops the backup.
