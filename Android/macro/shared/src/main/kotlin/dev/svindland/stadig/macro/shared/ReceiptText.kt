@@ -14,18 +14,8 @@ object ReceiptText {
      */
     val SILENT = setOf(MacroReceipts.UNDONE, MacroReceipts.NOTHING)
 
-    /** What a write came to: its receipt's line, or that it couldn't be done. */
-    fun line(
-        outcome: MacroOutcome,
-        strings: Strings,
-        locale: Locale,
-    ): String? =
-        when (outcome) {
-            is MacroOutcome.Done -> line(outcome.receipt, strings, locale)
-            is MacroOutcome.Failed -> failed(outcome.tap, strings)
-        }
-
-    private fun failed(
+    /** That what was tapped wasn't done: "Couldn't save Oats". */
+    fun failed(
         tap: MacroTap,
         strings: Strings,
     ): String {
@@ -81,6 +71,11 @@ object ReceiptText {
 
             MacroReceipts.DELETED -> {
                 named(receipt, R.string.receipt_deleted, R.plurals.receipt_deleted_foods, strings)
+            }
+
+            // As when Swift couldn't answer ([failed]).
+            MacroReceipts.NOT_UNDONE -> {
+                strings.get(R.string.receipt_not_undone)
             }
 
             MacroReceipts.NOT_SAVED -> {
@@ -150,3 +145,7 @@ object ReceiptText {
         return strings.get(one, name)
     }
 }
+
+/** Whether it has nothing to say ([ReceiptText.SILENT]). An Undo that brought only some of it back does. */
+internal val MacroReceipt.isSilent: Boolean
+    get() = kind in ReceiptText.SILENT && unsaved == null

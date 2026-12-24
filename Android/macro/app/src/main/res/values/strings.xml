@@ -7,8 +7,10 @@
     <string name="root_problem">Couldn\'t open your data.</string>
     <string name="root_newer_data">Your data is from a newer Stadig Macro. Update the app to open it.</string>
 
-    <!-- The root, when a read fails while the app is open: a snackbar over what is already there. -->
+    <!-- The root, when a read fails while the app is open: said over what is already there. -->
     <string name="root_read_problem">Couldn\'t read your data.</string>
+    <!-- Beside what was just logged or deleted: takes it back. -->
+    <string name="root_undo">Undo</string>
 
     <!-- Setup, in iOS's words (OnboardingView.swift). -->
     <string name="onboarding_get_started">Get started</string>

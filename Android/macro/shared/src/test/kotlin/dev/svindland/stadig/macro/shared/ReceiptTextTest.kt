@@ -1,10 +1,12 @@
 package dev.svindland.stadig.macro.shared
 
-import dev.svindland.stadig.swift.BridgeProblem
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** What each action says, word for word as iOS says it. */
 class ReceiptTextTest {
@@ -109,7 +111,7 @@ class ReceiptTextTest {
         fun line(
             doing: MacroDoing,
             name: String?,
-        ) = ReceiptText.line(MacroOutcome.Failed(MacroTap(doing, name), BridgeProblem.Storage), strings, Locale.US)
+        ) = ReceiptText.failed(MacroTap(doing, name), strings)
         assertEquals("Couldn't save Greek yogurt", line(MacroDoing.SAVE, "Greek yogurt"))
         assertEquals("Couldn't save that", line(MacroDoing.SAVE, null))
         assertEquals("Couldn't delete Greek yogurt", line(MacroDoing.DELETE, "Greek yogurt"))
@@ -117,11 +119,25 @@ class ReceiptTextTest {
         assertEquals("Couldn't undo that", line(MacroDoing.UNDO, null))
     }
 
+    /** What was to come back has gone from the page, so its name would say little: the Undo is what failed. */
     @Test
-    fun whatWasDoneIsSaidByItsReceipt() {
-        val yogurt = receipt(MacroReceipts.LOGGED, "Greek yogurt", kcal = 165)
-        assertEquals("Logged Greek yogurt · 165 kcal", ReceiptText.line(MacroOutcome.Done(yogurt), strings, Locale.US))
-        assertNull(ReceiptText.line(MacroOutcome.Done(receipt(MacroReceipts.UNDONE)), strings, Locale.US))
+    fun anUndoTheStoreRefused() {
+        assertEquals("Couldn't undo that", line(receipt(MacroReceipts.NOT_UNDONE, "Soup")))
+        assertEquals("Couldn't undo that", line(receipt(MacroReceipts.NOT_UNDONE, foods = 3)))
+    }
+
+    /** The model keeps the last receipt that has something to say, so it goes by this and not by the words. */
+    @Test
+    fun aSilentReceiptIsOneWithNoLine() {
+        for (kind in ReceiptText.SILENT) {
+            assertTrue(receipt(kind).isSilent)
+            assertNull(line(receipt(kind)))
+        }
+        val some = receipt(MacroReceipts.UNDONE).copy(unsaved = 1)
+        assertFalse(some.isSilent)
+        assertNotNull(line(some))
+        val said = MacroContractTest.RECEIPT_KINDS - ReceiptText.SILENT
+        assertEquals(emptyList(), said.filter { receipt(it).isSilent })
     }
 
     /** One has a name as a rule, and is counted when it has none. */

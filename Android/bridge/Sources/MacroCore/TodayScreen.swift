@@ -21,8 +21,9 @@ extension MacroApp {
 extension MacroTodayScreen {
     /// Today at the moment, from two things handed over apart: the `records` in memory say what's eaten and what's still planned,
     /// and an `analysis` of them the targets, the place in the plan and the note. The analysis must be for the moment's own day and
-    /// zone: yesterday's would put yesterday's place beside today's date, and give yesterday's targets as today's. Only the food may
-    /// be newer than it, so what a tap has just logged can show before the analysis that follows. Nothing is read or analysed here.
+    /// zone: yesterday's would put yesterday's place beside today's date, and give yesterday's targets as today's. The food
+    /// and how a day is marked may be newer than it, so what a tap has just logged can show before the analysis that follows. Nothing
+    /// is read or analysed here.
     init(records: MacroRecords, analysis: MacroAnalysis?, moment: MacroApp.Moment) {
         let today = moment.today
         let intake = DayIntake(

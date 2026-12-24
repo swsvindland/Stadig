@@ -82,7 +82,7 @@ extension MacroApp {
         let records = try records(at: moment)
         guard let step = actions.step(Int(token)) else { return BridgeJSON.string(nothing(moment)) }
         let receipt = try takeBack(step, records, moment)
-        if receipt.kind != MacroReceiptKind.notSaved.rawValue { actions.undone() }
+        if receipt.kind != MacroReceiptKind.notUndone.rawValue { actions.undone() }
         return BridgeJSON.string(receipt)
     }
 
@@ -169,14 +169,14 @@ extension MacroApp {
             return try bringBack(EntryEdits.broughtBack(foods, at: max(moment.now, past), calendar: moment.calendar), moment)
         case .meal(let meal, let past):
             let back = SavedMealEdits.stamped(meal, at: max(moment.now, past))
-            guard try save([back], moment)[back.id] == .written else { return notSaved(meal.foods, moment) }
+            guard try save([back], moment)[back.id] == .written else { return notSaved(meal.foods, as: .notUndone, moment) }
             return receipt(.undone, meal.foods, name: meal.name, moment)
         }
     }
 
     private func bringBack(_ foods: [FoodEntry], _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
         let stored = try store(foods, moment)
-        return stored.isEmpty ? notSaved(foods, moment) : receipt(.undone, stored, unsaved: foods.count - stored.count, moment)
+        return stored.isEmpty ? notSaved(foods, as: .notUndone, moment) : receipt(.undone, stored, unsaved: foods.count - stored.count, moment)
     }
 
     // MARK: - Logging again
@@ -222,9 +222,9 @@ extension MacroApp {
 
     /// The store took none of them. They're named in full, as iOS names what it couldn't save, and have no calories: nothing was
     /// logged, and what can't be stored may have none that can be said.
-    private func notSaved(_ foods: [FoodEntry], _ moment: Moment) -> MacroReceipt {
+    private func notSaved(_ foods: [FoodEntry], as kind: MacroReceiptKind = .notSaved, _ moment: Moment) -> MacroReceipt {
         MacroReceipt(
-            kind: MacroReceiptKind.notSaved.rawValue, name: foods.count == 1 ? foods[0].name : nil, foods: foods.count, kcal: 0, toNow: false,
+            kind: kind.rawValue, name: foods.count == 1 ? foods[0].name : nil, foods: foods.count, kcal: 0, toNow: false,
             status: status(moment))
     }
 
@@ -261,7 +261,7 @@ extension MacroApp {
     func nowChips(visit: Int, _ records: MacroRecords, _ moment: Moment) -> NowLine {
         if let held = nowChips, !held.line.isDue(newVisit: held.visit != visit || held.day != moment.today) { return held.line }
         let made = analysed?.ranking
-        let ranking = made.flatMap { abs(moment.now.timeIntervalSince($0.at)) < NowLine.rankingLasts ? $0 : nil } ?? Ranking(records, moment)
+        let ranking = made.flatMap { abs(moment.now.timeIntervalSince($0.at)) < Ranking.lasts ? $0 : nil } ?? Ranking(records, moment)
         analysed?.ranking = ranking
         let line = NowLine(
             at: moment.now, logAgain: ranking.logAgain, suggestions: ranking.meals, eaten: records.foodLog.eaten,

@@ -193,7 +193,7 @@ struct MacroReceipt: Codable, Equatable {
     var kind: String
     /// The one food's or the meal's; nil for several foods.
     var name: String?
-    /// How many foods it did this to, or for "notSaved" how many it didn't.
+    /// How many foods it did this to, or for "notSaved" and "notUndone" how many it didn't.
     var foods: Int
     /// How many the meal has, when some of them were left out on purpose.
     var of: Int?
@@ -223,8 +223,10 @@ enum MacroReceiptKind: String, CaseIterable {
     case nothing
     /// The store took none of it, and trying again wouldn't change that.
     case notSaved
+    /// The store took none of what an Undo would have brought back. The Undo can still be taken, once the store would have it.
+    case notUndone
 
-    var wrote: Bool { self != .nothing && self != .notSaved }
+    var wrote: Bool { self != .nothing && self != .notSaved && self != .notUndone }
 }
 
 /// A weight as it's shown, with a point for its mark.

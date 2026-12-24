@@ -164,16 +164,28 @@ extension MacroCoreSuites {
             #expect(try app.database.all(WeighIn.self).count == 1)
         }
 
-        /// The store has later settings, of someone who hasn't set up, from a clock ahead of this one. Without its own, setup isn't
-        /// done, and says so instead of closing.
-        @Test func aFinishWhoseSettingsWerePassedOverFails() throws {
+        /// The store has settings later than the clock says it is, which has been set back since: setup's go in over them all the same.
+        @Test func aFinishWithTheClockSetBackIsKept() throws {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             var theirs = MacroSettings()
             theirs.updatedAt = Self.date(Self.now + Self.day)
             try app.database.save([theirs])
+            #expect(try Self.finish(app).onboarded)
+            let kept = try app.database.all(MacroSettings.self)
+            #expect(kept.map(\.onboardedAt) == [Self.date(Self.now)] && kept.map(\.updatedAt) == [Self.date(Self.now + Self.day + 1)])
+        }
+
+        /// The store keeps settings only a newer version of the app can read, whatever this one's stamp: without its own the person
+        /// hasn't set up, and has to be told so.
+        @Test func aFinishWhoseSettingsWerePassedOverFails() throws {
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+            let row = BackupRecord(
+                kind: MacroSettings.kind, uuid: MacroSettings.singletonID, updatedAt: Self.date(Self.now - Self.day),
+                schemaVersion: MacroSettings.schemaVersion + 1, payload: Data(#"{"plates":1}"#.utf8), deleted: false)
+            let file = BackupFile(app: .macroTrack, created: row.updatedAt, records: [row])
+            try app.database.importBackup(SystemJSON.encoder().encode(file), app: .macroTrack)
             #expect(throws: MacroCoreError.self) { try Self.finish(app) }
             #expect(try !Self.status(app).onboarded)
-            #expect(try Self.finish(app, Self.answers, Self.now + 2 * Self.day).onboarded)
         }
 
         /// The settings say onboarded before the weigh-in is saved: a screen that left setup then would never save it.
