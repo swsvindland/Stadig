@@ -103,6 +103,15 @@ class LiftAppModel(
      */
     private var armed: RestAlarmRequest? = null
 
+    /**
+     * The Cancel of a correction that failed, until Swift has had it or the session is over. The correction's sheet is down before
+     * Cancel is sent, so the correction is over all the same. But Swift has it open still, with its numbers as they were left: the
+     * session's page leaves it out, and sends this ahead of whatever it asks next. It's kept here because Swift's session outlives the
+     * page too, and the page opened again would have the correction over it.
+     */
+    var untoldCancel: SessionRequest? = null
+        private set
+
     private var reading = false
     private var readAgain = false
 
@@ -324,8 +333,10 @@ class LiftAppModel(
         val zoneId = knownZone()
         val at = clock()
         val result = bridge.session(request, at, zoneId)
+        val cancelling = request.action == SessionActions.EDIT_CANCEL
         when (result) {
             is BridgeResult.Ok -> {
+                if (cancelling || result.value.live == null) untoldCancel = null
                 ready(result.value.status)
                 lastScreen = result.value
                 if (discarding) armed = null
@@ -333,6 +344,7 @@ class LiftAppModel(
             }
 
             is BridgeResult.Failed -> {
+                if (cancelling) untoldCancel = request
                 if (discarding) lastScreen?.let { matchTheAlarm(it, at) }
             }
         }
@@ -351,6 +363,7 @@ class LiftAppModel(
         val result = bridge.finishSession(request, at, zoneId)
         when (result) {
             is BridgeResult.Ok -> {
+                untoldCancel = null
                 ready(result.value.status)
                 lastScreen = null
                 armed = null

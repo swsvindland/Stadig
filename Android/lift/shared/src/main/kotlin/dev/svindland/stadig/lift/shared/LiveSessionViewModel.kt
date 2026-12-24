@@ -16,8 +16,8 @@ import kotlinx.coroutines.launch
 
 /**
  * What the session page shows: Swift's [screen] as it last sent it (null before the first answer; without a correction that was
- * cancelled, though Swift may not know yet), [problem] when the newest request failed (the screen before it is kept, and
- * [LiveSessionViewModel.retry] asks again), [finishing] while Finish is out, and [ended] once the page has nothing left to show.
+ * cancelled, though Swift may not know yet), [problem] when the newest request failed, or the Cancel of a correction still hasn't got
+ * through (the screen before it is kept, and [LiveSessionViewModel.retry] asks again), [finishing] while Finish is out, and [ended] once the page has nothing left to show.
  */
 data class LiveSessionState(
     val screen: LiveSessionScreen?,
@@ -80,13 +80,6 @@ class LiveSessionViewModel(
     /** The look that failed, while that is the newest thing asked: what [retry] asks for again. */
     private var failedLook: Work.Look? = null
 
-    /**
-     * The Cancel that failed, until Swift has had it. A correction's sheet is down before Cancel is sent, so the correction is over all
-     * the same. But Swift has it open still, with its numbers as they were left, and the same set would open with them: so this goes
-     * ahead of whatever is asked next.
-     */
-    private var untoldCancel: SessionRequest? = null
-
     private var wait: Job? = null
     private var waitTarget: Long? = null
 
@@ -138,6 +131,7 @@ class LiveSessionViewModel(
     }
 
     private suspend fun run(work: Work) {
+        if (work is Work.Moved && !asksAgain(work.status)) return
         if (!cancelledBefore(work)) return
         when (work) {
             is Work.Request -> {
@@ -149,13 +143,8 @@ class LiveSessionViewModel(
                 if (!ask(SessionRequest.of(SessionActions.LOOK), look = work.itemId)) failedLook = work
             }
 
-            // A status that is the one our own answer carried changes nothing: the screen we hold is that write's. One the model
-            // has since moved past is skipped too: requests sent in a run each move it, and a newer Moved follows, so only the
-            // model's current status is worth asking about (F15).
             is Work.Moved -> {
-                val ours = work.status == ownStatus
-                val stale = work.status != model.mark
-                if (!ours && !stale) ask(SessionRequest.of(SessionActions.SHOW))
+                ask(SessionRequest.of(SessionActions.SHOW))
             }
 
             is Work.Finish -> {
@@ -175,15 +164,19 @@ class LiveSessionViewModel(
         look: String? = lookedAt,
     ): Boolean {
         failedLook = null
-        val answer = model.session(request.copy(look = look))
-        val cancels = request.action == SessionActions.EDIT_CANCEL
-        if (cancels) untoldCancel = request.takeIf { answer is BridgeResult.Failed }
-        return answered(answer)
+        return answered(model.session(request.copy(look = look)))
     }
+
+    /**
+     * A status that is the one our own answer carried changes nothing: the screen we hold is that write's. One the model has since moved
+     * past is skipped too: requests sent in a run each move it, and a newer one follows, so only the model's current status is worth
+     * asking about (F15).
+     */
+    private fun asksAgain(status: StatusMark): Boolean = status != ownStatus && status == model.mark
 
     /** Tells Swift of the Cancel that failed before [work] is sent; false when that isn't to be sent at all. */
     private suspend fun cancelledBefore(work: Work): Boolean {
-        val cancel = untoldCancel ?: return true
+        val cancel = model.untoldCancel ?: return true
         val request = (work as? Work.Request)?.request
         // The number that was being typed in the sheet comes after it: cancelled with the rest, and its answer would take the problem away.
         if (request?.draft == SessionActions.DRAFT_EDIT && request.setID == cancel.setID) return false
@@ -193,7 +186,7 @@ class LiveSessionViewModel(
 
     /** Without the correction that was cancelled, if that's the one in it. */
     private fun LiveSessionScreen.withoutCancelled(): LiveSessionScreen =
-        if (edit != null && edit.setID == untoldCancel?.setID) copy(edit = null) else this
+        if (edit != null && edit.setID == model.untoldCancel?.setID) copy(edit = null) else this
 
     private fun answered(answer: BridgeResult<LiveSessionScreen>): Boolean {
         when (answer) {
@@ -202,8 +195,10 @@ class LiveSessionViewModel(
                 ownStatus = screen.status.mark
                 lookedAt = screen.live?.look?.itemID
                 val before = mutableState.value
+                // Another request getting through doesn't put right a Cancel that hasn't: it stays said until it's in.
+                val problem = before.problem.takeIf { model.untoldCancel != null }
                 mutableState.value =
-                    before.copy(screen = screen, problem = null, ended = before.ended ?: endedBy(screen))
+                    before.copy(screen = screen, problem = problem, ended = before.ended ?: endedBy(screen))
                 waitFor(screen)
             }
 

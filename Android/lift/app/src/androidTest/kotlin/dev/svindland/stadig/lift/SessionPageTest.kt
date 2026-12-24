@@ -323,8 +323,6 @@ class SessionPageTest {
             leave()
             waitFor("session.retry")
             rule.waitUntil("$name: the sheet is gone from over the page", 10_000) { !exists("$sheet.sheet") }
-            // Long enough for anything the sheet sent as it went to have been answered.
-            Thread.sleep(500)
             val said = context.getString(R.string.session_problem)
             assertEquals("$name: said once", 1, rule.onAllNodesWithText(said).fetchSemanticsNodes().size)
             rule.onNodeWithTag("session.retry").performClick()

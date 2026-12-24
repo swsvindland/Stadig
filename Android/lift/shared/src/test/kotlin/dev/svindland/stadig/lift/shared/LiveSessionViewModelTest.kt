@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift.shared
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import dev.svindland.stadig.lift.shared.LiveFixtures.START
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -8,6 +9,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -59,6 +61,8 @@ class LiveSessionViewModelTest {
     private fun readyStatus() = BridgeResult.Ok(LiveFixtures.status())
 
     private fun shows() = fake.sessionCalls.count { it.action == SessionActions.SHOW }
+
+    private fun cancels() = fake.sessionCalls.count { it.action == SessionActions.EDIT_CANCEL }
 
     @Test
     fun requestsGoOneAtATimeInOrder() =
@@ -226,11 +230,14 @@ class LiveSessionViewModelTest {
             )
         }
 
-    private fun TestScope.correcting(vararg then: BridgeResult<LiveSessionScreen>): LiveSessionViewModel {
+    private fun TestScope.correcting(
+        vararg then: BridgeResult<LiveSessionScreen>,
+        model: LiftAppModel = model(),
+    ): LiveSessionViewModel {
         fake.statusAnswers += readyStatus()
         fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.correctionScreen("set"))
         fake.sessionAnswers += then
-        return viewModel().also { runCurrent() }
+        return viewModel(model).also { runCurrent() }
     }
 
     private val cancel = SessionRequest.of(SessionActions.EDIT_CANCEL, itemID = "item", setID = "set")
@@ -281,10 +288,13 @@ class LiveSessionViewModelTest {
             viewModel.send(SessionRequest.of(SessionActions.REPS, step = 1))
             runCurrent()
             assertEquals(SessionActions.REPS, fake.sessionCalls.last().action)
-            assertEquals(2, fake.sessionCalls.count { it.action == SessionActions.EDIT_CANCEL })
+            assertEquals(2, cancels())
         }
 
-    /** Something else that goes through brings a screen with the correction still in it, which isn't shown, and Try again tells Swift again. */
+    /**
+     * Something else that goes through brings a screen with the correction still in it. That isn't shown, and doesn't say the Cancel is in:
+     * the problem stays, with its Try again, until it is.
+     */
     @Test
     fun aCorrectionWhoseCancelFailsAgainStaysOver() =
         runTest {
@@ -293,16 +303,81 @@ class LiveSessionViewModelTest {
                     BridgeResult.Failed(BridgeProblem.Storage),
                     BridgeResult.Failed(BridgeProblem.Storage),
                     LiveFixtures.ok(LiveFixtures.correctionScreen("set", revision = 2)),
+                    BridgeResult.Failed(BridgeProblem.Storage),
+                    LiveFixtures.ok(LiveFixtures.correctionScreen("set", revision = 2)),
                     LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 3)),
                 )
             viewModel.send(cancel)
             viewModel.send(SessionRequest.of(SessionActions.REPS, step = 1))
             runCurrent()
+            assertEquals(2, cancels())
+            assertEquals(
+                2L,
+                viewModel.state.value.screen
+                    ?.status
+                    ?.revision,
+            )
             assertNull(viewModel.correction())
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
             viewModel.retry()
             runCurrent()
-            assertEquals(3, fake.sessionCalls.count { it.action == SessionActions.EDIT_CANCEL })
+            assertEquals(3, cancels())
+            assertNull(viewModel.correction())
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+            viewModel.retry()
+            runCurrent()
+            assertEquals(4, cancels())
             assertNull(viewModel.state.value.problem)
+        }
+
+    /** The page goes back to Today and is opened again, while Swift's session is the one it was: the correction isn't over it again. */
+    @Test
+    fun aCancelThatFailedOutlivesItsPage() =
+        runTest {
+            val model = model()
+            val left = correcting(BridgeResult.Failed(BridgeProblem.Storage), model = model)
+            left.send(cancel)
+            runCurrent()
+            left.viewModelScope.cancel()
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.correctionScreen("set"))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            val viewModel = viewModel(model)
+            runCurrent()
+            assertNotNull(viewModel.state.value.screen)
+            assertNull(viewModel.correction())
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+            viewModel.retry()
+            runCurrent()
+            assertEquals(3, cancels())
+            assertNull(viewModel.state.value.problem)
+        }
+
+    /** With the session over there's no correction left to cancel, so the next one's page isn't held up by it. */
+    @Test
+    fun aCancelThatFailedGoesWithItsSession() =
+        runTest {
+            val overs =
+                mapOf<String, suspend (LiftAppModel) -> Unit>(
+                    "finished" to {
+                        fake.finishAnswers +=
+                            BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 2), "session-1"))
+                        it.finish(FinishRequest("session-1", 3, 2, emptyList()))
+                    },
+                    "discarded" to {
+                        fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession())
+                        it.session(SessionRequest.of(SessionActions.DISCARD))
+                    },
+                )
+            for ((name, over) in overs) {
+                val model = model()
+                correcting(BridgeResult.Failed(BridgeProblem.Storage), model = model).send(cancel)
+                runCurrent()
+                assertEquals("set", model.untoldCancel?.setID, name)
+                over(model)
+                assertNull(model.untoldCancel, name)
+                runCurrent()
+            }
         }
 
     /** The field lets go of a half typed number once the sheet is down, which is after Cancel was sent. */
