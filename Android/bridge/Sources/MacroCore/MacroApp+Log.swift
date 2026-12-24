@@ -203,11 +203,11 @@ extension MacroApp {
     }
 
     /// Usual meals at their times, in one write, as they were offered: whatever else the day has had since, and however it's been
-    /// marked. On iOS too the button holds the meal. Those that were logged from their offer already are left alone. Any that was
-    /// never offered, or too long ago to know, makes it too late.
+    /// marked. On iOS too the button holds the meal. Those that are in already (`UsualOffers.isIn`) are left alone. Any that was never
+    /// offered, or too long ago to know, makes it too late.
     private func logUsual(_ ids: [String], _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
         guard !ids.isEmpty, let offered = usualOffers.offers(ids) else { return tooLate(moment) }
-        let out = offered.filter { records.entries($0.logged).isEmpty }
+        let out = offered.filter { !usualOffers.isIn($0, records) }
         guard let caughtUp = CatchUp(out.map(\.meal), savedMeals: records.savedMeals) else { return nothing(moment) }
         let what: Logged =
             switch caughtUp.said {
@@ -217,7 +217,7 @@ extension MacroApp {
             }
         let entries = Self.newEntries(caughtUp.entries, moment)
         let receipt = try log(ready: entries, as: what, moment)
-        usualOffers.log(out, as: entries.map(\.id))
+        usualOffers.log(out, as: entries)
         return receipt
     }
 
@@ -314,19 +314,21 @@ struct NowChips {
 
 // MARK: - The usual meals offered
 
-/// The usual meals this app has offered to log on past days, as they were offered, and what each was logged as. A page that's asked for
-/// again offers what is still missing by then, and a tap on the one before it, or one that couldn't be saved and is tried again, is for
-/// what that one offered.
+/// The usual meals this app has offered to log on past days, as they were offered, and the foods that went in from them. A page that's
+/// asked for again offers what is still missing by then, and a tap on the one before it, or one that couldn't be saved and is tried
+/// again, is for what that one offered.
 ///
-/// The same meal at the same time is one meal, in whatever amounts it's been offered: logged from any of its offers, it's in for all of
-/// them, or what failed for one would go in beside it. Another meal at that time is another.
+/// A tap that does nothing says nothing, so it's only for a meal that is all in: each of its foods, in whatever amount, from any offer
+/// of that time, and whatever went in with them. Any other is logged as it was offered, though some of it, or another meal, is there
+/// already: that's said, and can be undone.
 struct UsualOffers {
     struct Offer {
         /// Its number, from 1.
         var id: String
         var meal: UsualMeal
-        /// The foods the meal was logged as. It's in for as long as any of them is there: one that was deleted can be brought back.
-        var logged: Set<UUID>
+        /// Foods from the offers before this one that were there when it was made, and hadn't kept it from being made: they'd been moved
+        /// away. This is another helping, so they never count for it, wherever they go from there.
+        var leftOut: Set<UUID>
     }
 
     /// How many are kept: weeks of days looked at.
@@ -334,24 +336,23 @@ struct UsualOffers {
 
     private var offers: [Offer] = []
     private var made = 0
+    /// What went in from the offers of each usual time, and the time each food was logged at.
+    private var logged: [Date: [UUID: Date]] = [:]
 
     /// Offers these, which `records` have still to catch up. One keeps the id it was offered under for as long as a tap would log the
-    /// same. When it was logged and is offered all the same, its foods were moved away: then it's another helping, with an id of its
-    /// own, and the one that was moved is still in.
+    /// same. What went in at its time and is offered all the same has been moved away: then it's an offer of its own, for more of it.
     mutating func offer(_ meals: [UsualMeal], _ records: MacroRecords) -> [Offer] {
         let offered = meals.map { meal in
-            let before = offers.filter { Self.areOneMeal($0.meal, meal) }
-            let logged = before.reduce(into: Set<UUID>()) { $0.formUnion($1.logged) }
-            let moved = Set(records.entries(logged).map(\.id))
-            let gone = logged.subtracting(moved)
-            if let same = before.last(where: { Self.logTheSame($0.meal, meal) }), same.logged.isDisjoint(with: moved) {
-                return Offer(id: same.id, meal: meal, logged: gone)
-            }
+            let there = Set(foods(from: meal.time, records).map(\.id))
+            let before = offers.last { $0.meal.time == meal.time && Self.logTheSame($0.meal, meal) }
+            if let before, before.leftOut.isSuperset(of: there) { return Offer(id: before.id, meal: meal, leftOut: before.leftOut) }
             made += 1
-            return Offer(id: String(made), meal: meal, logged: gone)
+            return Offer(id: String(made), meal: meal, leftOut: there)
         }
         let ids = Set(offered.map(\.id))
         offers = (offers.filter { !ids.contains($0.id) } + offered).suffix(Self.kept)
+        let times = Set(offers.map(\.meal.time))
+        logged = logged.filter { times.contains($0.key) }
         return offered
     }
 
@@ -362,22 +363,36 @@ struct UsualOffers {
         return found.count == ids.count ? found.sorted { $0.meal.time < $1.meal.time } : nil
     }
 
-    /// `logged` were logged as `entries`: each one's foods, one offer after another (`CatchUp`). Those the store didn't take are never
+    /// `taken` were logged as `entries`: each one's foods, one offer after another (`CatchUp`). Those the store didn't take are never
     /// found in the log.
-    mutating func log(_ logged: [Offer], as entries: [UUID]) {
+    mutating func log(_ taken: [Offer], as entries: [FoodEntry]) {
         var rest = entries[...]
-        for offer in logged {
+        for offer in taken {
             let foods = offer.meal.latest.entries.count
-            for place in offers.indices where Self.areOneMeal(offers[place].meal, offer.meal) {
-                offers[place].logged.formUnion(rest.prefix(foods))
-            }
+            for food in rest.prefix(foods) { logged[offer.meal.time, default: [:]][food.id] = food.date }
             rest = rest.dropFirst(foods)
         }
     }
 
-    /// The same foods at the same time, in whatever amounts.
-    private static func areOneMeal(_ one: UsualMeal, _ other: UsualMeal) -> Bool {
-        one.time == other.time && one.latest.entries.map { [$0.name, $0.brand] } == other.latest.entries.map { [$0.name, $0.brand] }
+    /// Whether every food of the offer is in from it or another of its time, as many times as the offer has it. One that's been moved so
+    /// far from where it was logged that it isn't that time's meal any more (`UsualMeals.radius`) is not.
+    func isIn(_ offer: Offer, _ records: MacroRecords) -> Bool {
+        let times = logged[offer.meal.time] ?? [:]
+        var there = foods(from: offer.meal.time, records).filter { food in
+            guard !offer.leftOut.contains(food.id), let time = times[food.id] else { return false }
+            return abs(food.date.timeIntervalSince(time)) < UsualMeals.radius
+        }
+        return offer.meal.latest.entries.allSatisfy { food in
+            guard let place = there.firstIndex(where: { $0.name == food.name && $0.brand == food.brand }) else { return false }
+            there.remove(at: place)
+            return true
+        }
+    }
+
+    /// What's still in the log of the foods that went in from a usual time's offers, wherever it is by now.
+    private func foods(from time: Date, _ records: MacroRecords) -> [FoodEntry] {
+        guard let foods = logged[time] else { return [] }
+        return records.entries(Set(foods.keys))
     }
 
     /// Whether a tap logs the same for either, whichever days they were learned from: a day that's caught up has its foods as copies.

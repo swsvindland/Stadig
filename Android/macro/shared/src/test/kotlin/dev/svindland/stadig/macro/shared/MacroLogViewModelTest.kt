@@ -733,7 +733,7 @@ class MacroLogViewModelTest {
 
     /**
      * Logging lunch or the whole day fails, and another day is caught up meanwhile, from which the page offers the same row again
-     * under another id, or with another amount. Logged from there it's in, and nothing is left to say or to try again.
+     * under another id. Logged from there it's in, and nothing is left to say or to try again.
      */
     @Test
     fun aRowLoggedFromANewerPageSettlesWhatFailedOnIt() =
@@ -759,9 +759,7 @@ class MacroLogViewModelTest {
                 assertEquals(sent, fake.writes.size)
             }
             settles({ viewModel.log(usual) }, { viewModel.log(usual.copy(id = "5")) })
-            settles({ viewModel.log(usual) }, { viewModel.log(usual.copy(id = "7", kcal = 185)) })
             settles({ viewModel.log(allUsual) }, { viewModel.log(allUsual.copy(ids = listOf("5", "6"))) })
-            settles({ viewModel.log(allUsual) }, { viewModel.log(MacroCatchUpAll(listOf("7", "6"), 2, 585)) })
             fake.settleAnswers += status()
         }
 
