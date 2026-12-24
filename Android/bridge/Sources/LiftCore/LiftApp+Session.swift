@@ -828,7 +828,7 @@ extension LiftApp {
         }
     }
 
-    /// Closes a session left past the window, which the store hasn't got (`over`). Returns its id when it's kept.
+    /// Closes a session left past the window, which isn't over in the store (`over`). Returns its id when it's kept.
     private func close(_ session: LiveSession, _ moment: Moment) throws(LiftCoreError) -> UUID? {
         let state = try current(moment)
         let ending = SessionEnding.closing(
@@ -836,13 +836,17 @@ extension LiftApp {
         // The record first, then the file, the other way round from iOS (which removes the file first): the record is the one thing that
         // can't be lost, and file-first would lose the session if the save then failed. If the app is closed between the two, the next
         // launch finds the record and only removes the file.
-        let refusal = ending.keeps ? try write([ending.record]) : nil
-        if let refusal { Self.log.error("The session left open isn't kept: \(refusal)") }
-        let keeps = ending.keeps && refusal == nil
+        if ending.keeps, let refusal = try write([ending.record]) {
+            // Not a deletion, which `over` has seen, whatever the store calls it: it says "not newer" of a newer app version's copy too. So
+            // the file may be the only copy that can be read. It stays for the next launch to try again, and the app opens. A session
+            // started before then is written over it.
+            Self.log.error("The session left open isn't kept, and its file stays: \(refusal)")
+            return nil
+        }
         removeStaleFile()
         revision += 1
-        finished[session.id] = Finished(summary: keeps ? session.id : nil)
-        guard keeps else { return nil }
+        finished[session.id] = Finished(summary: ending.keeps ? session.id : nil)
+        guard ending.keeps else { return nil }
         try keep(ending, moment)
         pendingSummary = session.id.uuidString
         return session.id

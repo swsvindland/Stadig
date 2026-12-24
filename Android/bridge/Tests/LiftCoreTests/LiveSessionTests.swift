@@ -7,6 +7,7 @@ import SystemRecords
 import Testing
 
 @testable import LiftCore
+@testable import SQLiteStore
 
 extension LiftCoreSuites {
     /// The live session through the bridge, over a `LiftApp` set up as `TodayScreenTests` sets one up (4 days, 60 minutes, Monday
@@ -792,6 +793,54 @@ extension LiftCoreSuites {
                 #expect(try Self.finish(reopened, id, at: Self.at(later + 1)).summaryID == nil)
                 #expect(try Self.records(reopened).isEmpty)
             }
+        }
+
+        /// The store won't take the session, and it isn't one that was deleted: its file is the only copy this version can read, so it
+        /// stays, for a launch that can keep it. The app opens all the same.
+        @Test func aSessionTheStoreWontTakeKeepsItsFile() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (_, id, file) = try Self.logged(in: folder)
+            let late = Self.at(10 + 7 * 3600)
+            let refused = try Self.openApp(folder)
+            refused.database.nextCommitFailure = .notWritten(kind: SessionRecord.kind, reason: String(describing: RecordOutcome.notEncoded))
+            try Self.expectLeftAlone(refused, file, in: folder, at: late)
+
+            // The next launch, with nothing in the way.
+            let reopened = try Self.openApp(folder)
+            #expect(try LiftAppTests.status(reopened.statusJSON(nowMillis: late, zoneID: Self.oslo)).summary == id)
+            #expect(try Self.records(reopened).count == 1 && !FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+        }
+
+        /// The store's copy is a newer app version's, saved before the file's last change or, as one that was finished is, after it: the
+        /// store then calls the file's not newer, as it does over a deletion.
+        @Test func aSessionANewerVersionSavedKeepsItsFile() throws {
+            for saved in [5, 100] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let (app, id, file) = try Self.logged(in: folder)
+                let row = BackupRecord(
+                    kind: SessionRecord.kind, uuid: try #require(UUID(uuidString: id)),
+                    updatedAt: Date(timeIntervalSince1970: Double(Self.at(saved)) / 1000), schemaVersion: SessionRecord.schemaVersion + 1,
+                    payload: Data(#"{"future":true}"#.utf8), deleted: false)
+                let backup = BackupFile(app: .liftTrack, created: row.updatedAt, records: [row])
+                try app.database.importBackup(try SystemJSON.encoder().encode(backup), app: .liftTrack)
+                let stored = try app.database.exportBackup(app: .liftTrack, created: row.updatedAt)
+
+                let reopened = try Self.openApp(folder)
+                try Self.expectLeftAlone(reopened, file, in: folder, at: Self.at(10 + 7 * 3600))
+                #expect(try reopened.database.exportBackup(app: .liftTrack, created: row.updatedAt) == stored)
+            }
+        }
+
+        /// The app opens with nothing running and no summary, on its first call and the next, and the session's file is as it was.
+        private static func expectLeftAlone(_ app: LiftApp, _ file: Data, in folder: URL, at late: Int64) throws {
+            let status = try LiftAppTests.status(app.statusJSON(nowMillis: late, zoneID: oslo))
+            #expect(status.onboarded && status.summary == nil)
+            let screen = try send(app, request("show"), at: late + 1000)
+            #expect(screen.live == nil && screen.ended == nil && screen.status.summary == nil)
+            #expect(try records(app).isEmpty)
+            #expect(try Data(contentsOf: liveFile(folder)) == file)
         }
 
         @Test func theCallThatClosesASessionLeftOpenNamesItAsEnded() throws {
