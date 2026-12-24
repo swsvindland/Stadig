@@ -498,6 +498,35 @@ class TodayTapsTest {
             assertEquals("easy", today.effort(UPPER))
         }
 
+    /** Dismissed with its second try out, then given again: that's a new answer, not the other half of a double tap. */
+    @Test
+    fun theSameAnswerGivenAgainAfterADismissalIsItsOwn() =
+        runTest {
+            for (lands in listOf(true, false)) {
+                efforts.clear()
+                fake.tapCalls.clear()
+                val today = viewModel()
+                fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+                today.tapEffort(WEEK, UPPER, "easy")
+                val out = CompletableDeferred<Unit>().also { fake.tapHold = it }
+                if (!lands) repeat(2) { fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
+                model.tryAgain()
+                model.dismiss()
+                today.tapEffort(WEEK, UPPER, "easy")
+                out.complete(Unit)
+                if (lands) {
+                    // It got there after all, so the second has nothing left to do.
+                    assertEquals(2, fake.tapCalls.size)
+                    assertNull(model.problem.value)
+                } else {
+                    assertEquals(3, fake.tapCalls.size)
+                    assertEquals(true, model.problem.value?.write)
+                    model.tryAgain()
+                }
+                assertEquals("easy", today.effort(UPPER))
+            }
+        }
+
     /** Its question was answered another way, and that's on its way: Try again doesn't put the older answer over it. */
     @Test
     fun tryAgainLeavesAnAnswerGivenSinceAlone() =

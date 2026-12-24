@@ -56,6 +56,9 @@ class TodayViewModel(
     private var newest = 0
     private var starting = false
 
+    /** The person let go of the Start that failed: if it's out again already and fails, that isn't said. */
+    private var startDismissed = false
+
     /** The model's mark when the screen shown was asked for: the page has caught up while the two are the same. */
     private val shown = MutableStateFlow<StatusMark?>(null)
 
@@ -98,6 +101,7 @@ class TodayViewModel(
      * Swift answers with the session there is when the first one got there after all.
      */
     fun start() {
+        startDismissed = false
         if (starting) return
         starting = true
         viewModelScope.launch {
@@ -109,7 +113,9 @@ class TodayViewModel(
                     }
 
                     is BridgeResult.Failed -> {
-                        problems.say(START, AppProblem(answer.problem, write = true, again = ::start))
+                        val letGo = { startDismissed = true }
+                        val problem = AppProblem(answer.problem, write = true, letGo = letGo, again = ::start)
+                        if (!startDismissed) problems.say(START, problem)
                     }
                 }
             } finally {
@@ -154,7 +160,8 @@ class TodayViewModel(
         // The finger was on a question that has just gone from the page, and Swift would take the answer it has as taken back.
         if (request.toggled != null && asked == null) return
         val takesBack = asked != null && asked.answer == request.toggled
-        val before = last[request.question]
+        // One that was dismissed is let go, though it may be out: the same answer given again is an answer of its own.
+        val before = last[request.question]?.takeUnless { it.dismissed }
         // A double tap: the page hasn't shown the first of them yet.
         if (before != null && before.request == request && before.takesBack == takesBack) return
         // Behind another answer, the one the page still shows is given again, not taken back.
