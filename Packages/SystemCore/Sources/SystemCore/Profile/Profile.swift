@@ -274,6 +274,25 @@ public struct SharedProfile: Hashable, Codable, Sendable {
 }
 
 extension SharedProfile {
+    /// As it was written, but for a stamp that can't be one, which is the oldest there is from here on (`Date.asStamp`). Both apps
+    /// pick the newer of two profiles by it and write it back, from a record or the shared file. A record's own is mended the
+    /// same way (`RecordCoding`), but that one is beside this.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        goals = try c.decode([OutcomeGoal].self, forKey: .goals)
+        schedule = try c.decode(TrainingSchedule.self, forKey: .schedule)
+        equipment = try c.decode(EquipmentAccess.self, forKey: .equipment)
+        experience = try c.decode(TrainingExperience.self, forKey: .experience)
+        recurring = try c.decode([RecurringActivity].self, forKey: .recurring)
+        sex = try c.decode(BiologicalSex.self, forKey: .sex)
+        birthYear = try c.decodeIfPresent(Int.self, forKey: .birthYear)
+        heightCm = try c.decodeIfPresent(Double.self, forKey: .heightCm)
+        units = try c.decode(UnitPreference.self, forKey: .units)
+        createdBy = try c.decode(AppID.self, forKey: .createdBy)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt).asStamp
+    }
+
     /// What Stadig Lift should leave in the shared file: the file as it stands, with Stadig Lift's
     /// training days and classes. Stadig Lift owns those two and edits them nowhere else, and other
     /// apps plan around them, so a copy another app or a freshly set-up device wrote mustn't stand.

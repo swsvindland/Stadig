@@ -244,6 +244,9 @@ struct UnitsTests {
         let water = Self.with([("1 cup", 240)], basis: .ml, kcal: 0)
         let cups = try unit(water, "cup")
         #expect(FoodUnits.entryLabel(for: water, count: 1e17, unit: cups) == "1e+17 cups · 2.4e+19 ml")
+        // Whole ones past what 32 bits hold, which is all a whole number has on some phones.
+        #expect(FoodUnits.entryLabel(for: water, count: 3e9, unit: cups) == "3000000000 cups · 720000000000 ml")
+        #expect(FoodUnits.format(3e9 + 0.5, cups) == "3000000000½")
         #expect(FoodUnits.parseCount("1000000") == 1_000_000)
     }
 

@@ -273,13 +273,15 @@ public struct GymIncrements: LoadIncrements, Hashable {
     /// Bars other than the gym's standard one, in the gym's unit.
     var base: Double {
         switch equipment {
-        // A damaged backup can hold a bar under nothing or past anything lifted: read as the usual one.
-        case .barbell: (0...ceiling).contains(gym.barWeight) ? gym.barWeight : Gym.usualBar(gym.unit)
+        case .barbell: gymBar
         case .ezBar: gym.unit == .kg ? 10 : 25
         case .trapBar: gym.unit == .kg ? 25 : 55
         default: 0
         }
     }
+
+    /// The gym's standard bar, in its unit. A damaged backup can hold one under nothing or past anything lifted: read as the usual one.
+    var gymBar: Double { (0...ceiling).contains(gym.barWeight) ? gym.barWeight : Gym.usualBar(gym.unit) }
 
     /// The empty bar, in kg; nothing for equipment loaded without one (a Smith machine's bar isn't counted).
     public var barKg: Double { gym.unit.toKilograms(base) }

@@ -145,6 +145,16 @@ struct DamagedValuesTests {
         gym.barWeight = bar
         for equipment in [Equipment.barbell, .ezBar, .smith] { same(gym.increments(for: equipment), usual.increments(for: equipment)) }
         #expect(Warmup.plateRamp(to: 100, reps: 5, increments: gym.increments(for: .barbell))?.isEmpty == false)
+        for lift in ["barbell-back-squat", "trap-bar-deadlift"] { #expect(firstLoad(lift, in: gym) == firstLoad(lift, in: usual), "\(lift)") }
+    }
+
+    /// The load the logger starts a lift never done at, for someone it knows nothing of: from the gym's bar.
+    private func firstLoad(_ id: String, in gym: Gym) -> Double {
+        let exercise = Fixture.catalog.resolve(id)
+        let item = LiveItem(plan: DockSupport.item(id, [DockSupport.set(.working, nil, 8)], block: .main))
+        return StartingLoad.forSet(
+            item.sets[0], at: 0, of: item, exercise: exercise, increments: gym.increments(for: exercise), lastLoadKg: nil, bodyweightKg: nil,
+            profile: nil, gymUnit: gym.unit)
     }
 
     @Test(arguments: [1e300, -1e300, 9_007_199_254_740_991, -9_007_199_254_740_991, 0, -1, 3_001, .infinity, .nan])
@@ -196,15 +206,16 @@ struct DamagedValuesTests {
         let wrong = (0...2 * 86_400).filter { minutes(from: start, to: start.addingTimeInterval(Double($0))) != max(1, $0 / 60) }
         #expect(wrong.isEmpty)
         #expect(minutes(from: start, to: start.addingTimeInterval(-3_600)) == 1)
-        #expect(minutes(from: start, to: start.addingTimeInterval(400 * 366 * 86_400)) == 400 * 366 * 1_440)
+        #expect(minutes(from: start, to: start.addingTimeInterval(366 * 86_400)) == 366 * 1_440)
     }
 
-    /// As milliseconds since 1970, the way records keep them.
+    /// As milliseconds since 1970, the way records keep them. A thousand of them still add up to a whole number of 32 bits, which
+    /// is all some phones and watches have.
     @Test(arguments: [1e300, -1e300, 9e18, -9e18]) func aSessionPastAnyDateStillHasItsMinutes(milliseconds: Double) {
         let start = Fixture.start.at(hour: 17, minute: 0)
         let far = Date(timeIntervalSince1970: milliseconds / 1000)
-        #expect((1...1_000_000_000_000).contains(minutes(from: start, to: far)))
-        #expect((1...1_000_000_000_000).contains(minutes(from: far, to: start)))
+        #expect((1...1_000_000).contains(minutes(from: start, to: far)))
+        #expect((1...1_000_000).contains(minutes(from: far, to: start)))
         #expect(minutes(from: far, to: far) == 1)
     }
 

@@ -160,6 +160,25 @@ struct DayTests {
         #expect(throws: DecodingError.self) { try JSONDecoder().decode([Day].self, from: Data(#"["2026-02-30"]"#.utf8)) }
     }
 
+    /// A damaged backup can hold any number of weeks, and a whole number is 32 bits on some phones and watches. Real ones, and
+    /// thousands of years of them, are seven days each.
+    @Test func weeksPastAnyCalendarFitThirtyTwoBits() {
+        let start = Day(year: 2026, month: 10, day: 5)
+        for weeks in [-1_000_000, -5_000, -1, 0, 1, 52, 5_000, 1_000_000] { #expect(start.adding(weeks: weeks) == start.adding(days: weeks * 7)) }
+        for weeks in [306_783_379, Int(Int32.max), Int(Int32.min), .max / 7 + 1, .max, .min] {
+            #expect(Int32(exactly: start.adding(weeks: weeks).ordinal) != nil, "\(weeks)")
+            var block = TrainingBlock(kind: .standard, start: start, loadingWeeks: 4)
+            // Past `init`, which allows no fewer than one and none, as decoding does.
+            block.loadingWeeks = weeks
+            block.deloadWeeks = weeks
+            for block in [block, BlockScheduler.aligned(block)] {
+                #expect(Int32(exactly: block.end.ordinal) != nil && Int32(exactly: block.weeksTotal * 7) != nil, "\(weeks)")
+            }
+            let phase = NutritionPhase(kind: .cut, plannedWeeks: weeks, start: start, source: .macroTrack)
+            #expect(phase.end.flatMap { Int32(exactly: $0.ordinal) } != nil, "\(weeks)")
+        }
+    }
+
     @Test func aCorruptTimestampDoesntTrap() {
         for seconds in [1e300, -1e300, .infinity, .nan] {
             #expect(Day(Date(timeIntervalSince1970: seconds), timeZone: .gmt) == Day(ordinal: 0))

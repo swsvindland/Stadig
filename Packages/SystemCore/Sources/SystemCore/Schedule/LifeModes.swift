@@ -311,6 +311,20 @@ public struct LifeModePeriod: Hashable, Codable, Sendable, Identifiable {
     private static func milliseconds(_ date: Date) -> Double { (date.timeIntervalSince1970 * 1000).rounded() }
 }
 
+extension LifeModePeriod {
+    /// As it was written, but for a stamp that can't be one, which is the oldest there is from here on: `SharedProfile`'s has why.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        kind = try c.decode(LifeModeKind.self, forKey: .kind)
+        start = try c.decode(Day.self, forKey: .start)
+        end = try c.decodeIfPresent(Day.self, forKey: .end)
+        createdBy = try c.decode(AppID.self, forKey: .createdBy)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt).asStamp
+        deletedAt = try c.decodeIfPresent(Date.self, forKey: .deletedAt)
+    }
+}
+
 extension Array where Element == LifeModePeriod {
     /// Without the tombstones: the periods that are in force, for the engines and the screens.
     public var live: [LifeModePeriod] { filter { !$0.isDeleted } }

@@ -57,6 +57,49 @@ struct SharedContainerTests {
         #expect(analysis.actions.contains { $0.kind == .fasting } == sessionToDo)
     }
 
+    // MARK: The profile
+
+    /// `MacroTrackTests` has Stadig Macro's half. A damaged stamp shared as it came, or as the furthest date there is, would have
+    /// every later edit of the profile passed over, in both apps and on every device.
+    @Test(
+        "A restored profile whose stamp is no date is shared as the oldest there is, and every edit after it counts",
+        arguments: DamagedProfile.allCases)
+    func damagedProfileLosesToEdits(damage: DamagedProfile) async throws {
+        let first = TestApp()
+        let exported = try await first.onboarded().exportBackup()
+        defer { try? FileManager.default.removeItem(at: exported) }
+        let app = TestApp()
+        try FileManager.default.createDirectory(at: app.folder, withIntermediateDirectories: true)
+        let backup = app.folder.appending(path: "damaged.liftbackup")
+        try damage.damage(Data(contentsOf: exported)).write(to: backup)
+
+        let model = app.model()
+        try await model.importBackup(from: backup)
+        #expect(model.onboarded && model.profile?.heightCm == 180)
+        #expect(app.shared.read(.profile)?.updatedAt == Date(timeIntervalSince1970: 0))
+
+        // Stadig Macro changes the height, and Stadig Lift leaves that be.
+        let other = TestApp.container(in: app.folder)
+        var theirs = try #require(other.read(.profile))
+        theirs.heightCm = 171
+        theirs.updatedAt = Date()
+        try other.write(theirs, to: .profile, by: .macroTrack)
+        model.readShared()
+        model.recompute()
+        #expect(app.shared.read(.profile)?.heightCm == 171)
+
+        // An edit here is kept and shared, over the file as it was damaged too.
+        try damage.damage(sharedIn: app.shared)
+        model.readShared()
+        var edited = try #require(model.profile)
+        edited.birthYear = 1985
+        edited.schedule = TrainingSchedule(daysPerWeek: 3, minutesPerSession: 60)
+        model.save(profile: edited)
+        #expect(model.profile?.birthYear == 1985 && app.model().profile?.birthYear == 1985)
+        let shared = try #require(app.shared.read(.profile))
+        #expect(shared.birthYear == 1985 && shared.schedule.daysPerWeek == 3 && shared.updatedAt > theirs.updatedAt)
+    }
+
     // MARK: Life modes
 
     private func vacation(by app: AppID = .macroTrack, updatedAt: Date = Date()) -> LifeModePeriod {

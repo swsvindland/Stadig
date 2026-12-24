@@ -124,7 +124,7 @@ public enum FoodUnits {
         if unit.isCounted {
             let whole = (count + 0.005).rounded(.down)
             if let glyph = glyphs.first(where: { abs(count - whole - $0.value) < 0.005 }) {
-                return (whole == 0 ? "" : String(Int(whole))) + glyph.glyph
+                return (whole == 0 ? "" : String(Int64(whole))) + glyph.glyph
             }
         }
         return trimmed(count, places: 2)
@@ -198,11 +198,12 @@ private let separators: [Unicode.Scalar: Unicode.Scalar] = ["\u{FF0F}": "/", "\u
 
 private let glyphs: [(value: Double, glyph: String)] = [(1 / 4, "¼"), (1 / 3, "⅓"), (1 / 2, "½"), (2 / 3, "⅔"), (3 / 4, "¾")]
 
-/// Up to `places` decimals, without trailing zeros: 4.2, 120, 0.33.
+/// Up to `places` decimals, without trailing zeros: 4.2, 120, 0.33. Whole ones through 64 bits, here and in `format`: an `Int` is 32
+/// on some phones, and a count typed with a few digits too many would stop the app there.
 private func trimmed(_ value: Double, places: Int) -> String {
     let scale = pow(10, Double(places))
     let rounded = (value * scale).rounded() / scale
-    if rounded == rounded.rounded(), abs(rounded) < 1e15 { return String(Int(rounded)) }
+    if rounded == rounded.rounded(), abs(rounded) < 1e15 { return String(Int64(rounded)) }
     return String(rounded)
 }
 

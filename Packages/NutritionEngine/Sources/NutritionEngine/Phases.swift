@@ -22,7 +22,7 @@ public struct PlannedPhase: Hashable, Codable, Sendable, Identifiable {
         self.endedEarly = endedEarly
     }
 
-    public var end: Day { endedEarly ?? start.adding(days: weeks * 7 - 1) }
+    public var end: Day { endedEarly ?? start.adding(weeks: weeks).adding(days: -1) }
     public var range: DayRange { DayRange(start, end) }
 
     /// The id a managed plan gives the phase starting on `start`: from the day, so two devices
