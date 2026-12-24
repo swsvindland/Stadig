@@ -121,6 +121,19 @@ struct ReplanTests {
         #expect(rebuilt.block.start == today && rebuilt.block.end == end && rebuilt.phase.kind == .leanBulk)
     }
 
+    @Test("A phase ending partway through a block begun on a Friday is said in the block's own weeks: week 5 of 6")
+    func aPhaseEndingInABlockFromAFriday() {
+        let profile = Fixture.profile(days: 4)
+        let sunday = Day(year: 2026, month: 12, day: 6)
+        let bulk = macro(.leanBulk, weeks: 8, from: sunday.adding(days: 1).adding(weeks: -8))
+        // Week 5 runs from the Friday, December 4, to the 13th; the deload is the week after.
+        var block = plan(profile, start: Day(year: 2026, month: 11, day: 6), phases: [], loadingWeeks: 5)
+        block.phase = bulk
+        let drift = Replan.drift(block, block: block.block, schedule: profile.schedule, phases: [bulk], settings: LiftSettings())
+        #expect(drift == [.phaseEnds(phase: .leanBulk, week: 5, weeks: 6)])
+        #expect(drift.first?.text == "Stadig Macro's lean bulk ends in week 5 of this block's 6, with loading still to go.")
+    }
+
     @Test("A session done today keeps today: the rebuilt block starts tomorrow, and the old one ends tonight")
     func trainedTodayStartsTomorrow() throws {
         let profile = Fixture.profile(days: 5)

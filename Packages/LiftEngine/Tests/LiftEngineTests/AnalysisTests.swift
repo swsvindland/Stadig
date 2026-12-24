@@ -246,6 +246,78 @@ struct AnalysisTests {
         #expect(neither.measuredBodyweight == nil && neither.effectiveBodyweight == 80)
     }
 
+    @Test("an assessment a trip reshapes is counted on Today as Plan counts it", arguments: [(10, 16, 3), (23, 30, 5)])
+    func aTripsAssessmentCountsAsPlanDoes(from: Int, to: Int, weeks: Int) throws {
+        var input = Fixture.input(Fixture.profile(), kind: .assessment)
+        input.loadingWeeks = 4
+        let assessment = ProgramGenerator.generate(input)
+        let start = assessment.block.start
+        // The trip becomes a deload: after two weeks, or in the fourth.
+        let trip = LifeModePeriod(kind: .vacation, start: start.adding(days: from), end: start.adding(days: to), createdBy: .liftTrack)
+        func analysis(_ day: Day) -> LiftAnalysis { Analyst.analyse(state([assessment], today: day, lifeModes: [trip])) }
+        let block = try #require(analysis(start).block)
+        #expect(block.weeksTotal == weeks)
+        for day in block.range.days {
+            let status = try #require(analysis(day).assessment)
+            #expect(status.week == block.weekNumber(on: day) && status.totalWeeks == weeks, "day \(start.days(until: day))")
+        }
+    }
+
+    @Test("an assessment's note says the week its page counts, in a trip's deload too", arguments: [(23, 30), (10, 13)])
+    func theNoteSaysTheWeekThePageCounts(from: Int, to: Int) throws {
+        var input = Fixture.input(Fixture.profile(), kind: .assessment)
+        input.loadingWeeks = 4
+        let assessment = ProgramGenerator.generate(input)
+        let start = assessment.block.start
+        let trip = LifeModePeriod(kind: .vacation, start: start.adding(days: from), end: start.adding(days: to), createdBy: .liftTrack)
+        let block = try #require(Analyst.analyse(state([assessment], today: start, lifeModes: [trip])).block)
+        var said = 0
+        for day in block.range.days {
+            let a = Analyst.analyse(state([assessment], today: day, lifeModes: [trip]))
+            let week = try #require(a.assessment).week
+            let plan = try plan(a, on: day)
+            let when: Comment = "day \(start.days(until: day)): \(plan.notes)"
+            #expect(plan.assessment && plan.notes.first?.hasPrefix("Assessment week \(week): ") == true, when)
+            guard block.week(of: day) == .deload else { continue }
+            #expect(plan.notes.first == "Assessment week \(week): a deload, so the sets are lighter and nowhere near failure.", when)
+            #expect(plan.notes.dropFirst().first?.hasPrefix("Deload: fewer sets, lighter, nowhere near failure.") == true, when)
+            // Home again and still in the deload, a training day's line on Today is the deload's own.
+            if let next = a.next, next.scheduledToday, a.life.trainingExpected {
+                #expect(DayNote.note(plan: plan, next: next, life: a.life) == .plan(plan.notes[1]), when)
+                said += 1
+            }
+        }
+        // The trip in week 4 leaves days of its deload at home; the one on days 10 to 13 is the whole of its own.
+        #expect((said > 0) == (block.end > start.adding(days: to)))
+    }
+
+    @Test("an assessment with no trip says what it always has in each of its weeks")
+    func theLoadingNotesAsTheyWere() throws {
+        var input = Fixture.input(Fixture.profile(), kind: .assessment)
+        input.loadingWeeks = 4
+        let assessment = ProgramGenerator.generate(input)
+        for day in assessment.block.range.days {
+            let week = assessment.block.start.days(until: day) / 7 + 1
+            let note = try plan(Analyst.analyse(state([assessment], today: day)), on: day).notes.first
+            let finding = "for anything new, pick a weight you think you can do for the reps shown, and rate it. The next set adjusts."
+            let checking = "progressive sets to check your ratings and spot imbalances."
+            #expect(note == "Assessment week \(week): \(week < 3 ? finding : checking)", "\(day)")
+        }
+    }
+
+    @Test("an assessment with no trip counts its weeks by sevens, the last with the days it gained", arguments: [7, 11])
+    func anAssessmentCountsAsItDid(from: Int) throws {
+        // From a Monday, and from a Friday, whose fourth week runs on to the Sunday.
+        var input = Fixture.input(Fixture.profile(), kind: .assessment)
+        input.start = Day(year: 2026, month: 12, day: from)
+        input.loadingWeeks = 4
+        let assessment = ProgramGenerator.generate(input)
+        for day in assessment.block.range.days {
+            let status = try #require(Analyst.analyse(state([assessment], today: day)).assessment)
+            #expect(status.week == min(4, input.start.days(until: day) / 7 + 1) && status.totalWeeks == 4, "\(day)")
+        }
+    }
+
     @Test("an assessment snapped past its weeks finishes on its last day")
     func assessmentFinishesOnItsLastDay() {
         var input = Fixture.input(Fixture.profile(), kind: .assessment)
