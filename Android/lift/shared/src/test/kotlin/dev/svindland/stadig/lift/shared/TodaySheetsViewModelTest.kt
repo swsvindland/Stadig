@@ -484,6 +484,22 @@ class TodaySheetsViewModelTest {
             assertEquals(3 to true, entry.rating to entry.painful)
         }
 
+    /** Swift won't have it, now or the next time: it goes back to what it was, and the rest of the sheet can still be saved. */
+    @Test
+    fun aChangeSwiftWontTakeIsLetGo() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            sheets.rate("toeTouch", 3)
+            val before = sheets.taken.seconds
+            fake.checkInAnswers += BridgeResult.Failed(BridgeProblem.InvalidInput)
+            sheets.setSeconds(99)
+            assertNotNull(sheets.checkIn.value?.problem)
+            assertEquals(before, sheets.taken.seconds)
+            sheets.saveCheckIn()
+            val draft = kept.single() as CheckInDraftView
+            assertEquals(3 to before, draft.entry("toeTouch").rating to draft.seconds)
+        }
+
     /** The Save never went, and what the person was told is that it wasn't saved. A change made since doesn't save by itself. */
     @Test
     fun aSaveBehindAFailedChangeWasntSaved() =

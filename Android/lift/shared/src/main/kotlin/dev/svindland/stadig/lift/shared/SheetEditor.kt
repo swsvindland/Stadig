@@ -147,10 +147,14 @@ internal class SheetEditor<Request, Draft, Screen>(
         if (!closed) finished()
     }
 
-    /** What failed is still first in line and goes again. With a save behind it, it's the save the person is told of. */
+    /**
+     * What failed is still first in line and goes again. With a save behind it, it's the save the person is told of. A change
+     * Swift has no meaning for is let go: it would fail the next time too, with everything behind it.
+     */
     private fun failed(what: BridgeProblem) {
         if (over) return
         val finish = steps.firstOrNull { it.finishes }
+        if (what == BridgeProblem.InvalidInput && steps.firstOrNull() !== finish) steps.removeFirst()
         if (finish == null) return say(AppProblem(what, write = false, again = ::run))
         steps.remove(finish)
         wasntSaved(finish, what)
