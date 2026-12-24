@@ -86,12 +86,13 @@ extension LiftApp {
 
     /// What ending the period in the sheet does, with what was changed in it, as iOS's `end(lifeMode:)`; nil when it can't end. An injury
     /// whose joints have all been unticked says nowhere, which can't be kept, and iOS's button then does nothing. Here the stored one ends,
-    /// as the person asked.
+    /// as the person asked, and one that's over already (this End is the second) stays as it ended.
     static func ending(_ period: LifeModePeriod, stored: LifeModePeriod?, today: Day) -> LifeModePeriod.Ending? {
         guard let stored, period.canEnd(today: today) else { return nil }
         let ending = period.ending(today: today)
-        if case .ends(let ended) = ending, !ended.normalized().isValid { return stored.canEnd(today: today) ? stored.ending(today: today) : nil }
-        return ending
+        guard case .ends(let ended) = ending, !ended.normalized().isValid else { return ending }
+        if stored.canEnd(today: today) { return stored.ending(today: today) }
+        return stored.start <= today ? .ends(stored) : nil
     }
 
     /// Ends the period in the sheet (`ending`). Whether it's over.
