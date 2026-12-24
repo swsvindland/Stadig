@@ -1,7 +1,10 @@
 package dev.svindland.stadig.design
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,7 +31,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -137,20 +144,127 @@ fun rememberSheetClosing(): SheetClosing {
 /** The widest a sheet's column gets, centred in a wide window, as iOS reads its sheets at 620 points. */
 private val SHEET_MAX_WIDTH = 620.dp
 
-/** How tall the part of a sheet that scrolls is, which the keyboard and the foot leave it; 0 in anything else. */
+/** How tall the part of a sheet over its foot is, which the keyboard and the foot leave it; 0 in anything else. */
 internal val LocalSheetRoom = compositionLocalOf { 0 }
 
+/** Whether this is in a sheet. */
+private val LocalInASheet = staticCompositionLocalOf { false }
+
 /**
- * A page in a bottom sheet, as iOS's `inkSheet`: the bar with its one word at the start ([barLabel]), the
- * [body] scrolling, and a [foot] with the one action, pinned under it. Opens full height (its content is a page, not a few rows)
- * and goes down with its own motion ([SheetClosing]): `close` hides it, and then calls what it was asked to.
- * [onDismiss] is the sheet being swiped away or backed out of. It's also what is called once what the sheet was for is [done] and it
- * has gone down by itself: cut off there, it would leave the second tap of a double tap to the page behind.
+ * A bottom sheet, as iOS's `inkSheet`: the bar with its one word at the start ([barLabel]), the [body], and a [foot] with the one action,
+ * pinned under it and over the keyboard. The body lays itself out in what's left between the two: a list of its own, say, that grows from
+ * the foot. One that's a column to scroll is a [PageSheet].
+ *
+ * It opens full height (its content is a page, not a few rows) and goes down with its own motion ([SheetClosing]): `close` hides it, and
+ * then calls what it was asked to. [onDismiss] is the sheet being swiped away or backed out of. It's also what is called once what the
+ * sheet was for is [done] and it has gone down by itself: cut off there, it would leave the second tap of a double tap to the page behind.
  *
  * What's under a finger can change with the tap that was made there: a menu or a picker closes ([CoversThePage]), or rows move as one
  * of them becomes something else, which is a new [step] of the sheet's. The second tap of a double tap does nothing to what came up.
+ *
+ * One sheet can have more pages than one, and [page] says which is up. One with another before it has [onBack], which goes there, and the
+ * bar's word and Back do that. Only the first has none, and there they close the sheet, as a swipe down does from any of them. What a page
+ * keeps with `rememberSaveable`, its scroll place too, is its own, and is there again when the page over it has gone. A page that was gone
+ * back from is forgotten: opened again, it's new.
+ *
+ * A sheet over a sheet goes in the [body] of the one under it, which stays as it was, and takes no second tap as the other goes.
  */
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SheetFrame(
+    tag: String,
+    barLabel: String,
+    barTag: String,
+    onBar: () -> Unit,
+    onDismiss: () -> Unit,
+    done: Boolean = false,
+    step: Any = Unit,
+    page: String = "",
+    onBack: (() -> Unit)? = null,
+    foot: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit = {},
+    body: @Composable BoxScope.(close: (() -> Unit) -> Unit) -> Unit,
+) {
+    val closing = rememberSheetClosing()
+    val close = closing::close
+    val covers = remember { Covers() }
+    var room by remember { mutableIntStateOf(0) }
+    val kept = keptOfEachPage(page, isFirst = onBack == null)
+    if (LocalInASheet.current) CoversThePage()
+    LaunchedEffect(done) { if (done) closing.closeDone(onDismiss) }
+    ModalBottomSheet(
+        onDismissRequest = { closing.dismissed(onDismiss) },
+        sheetState = closing.state,
+        sheetGesturesEnabled = closing.takesGestures,
+        containerColor = Ink.ground.resolve(),
+    ) {
+        // Asked before the sheet's own, which closes it. On its way down it's the sheet's again.
+        BackHandler(enabled = onBack != null && closing.takesGestures) { onBack?.invoke() }
+        Column(
+            Modifier
+                .testTag(tag)
+                .fillMaxWidth()
+                .widthIn(max = SHEET_MAX_WIDTH)
+                .align(Alignment.CenterHorizontally)
+                .ignoringSecondTap(Triple(page, step, covers.gone), fromTheFirst = false)
+                .tellsOfEnter()
+                .imePadding()
+                .navigationBarsPadding(),
+        ) {
+            kept.SaveableStateProvider(page) {
+                CompositionLocalProvider(LocalCovers provides covers, LocalInASheet provides true) {
+                    BarWord(barLabel, barTag) { if (onBack == null) close(onBar) else onBack() }
+                    Box(Modifier.weight(1f, fill = false).onSizeChanged { room = it.height }) {
+                        CompositionLocalProvider(LocalSheetRoom provides room) { body(close) }
+                    }
+                    Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 12.dp)) { foot(close) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BarWord(
+    label: String,
+    tag: String,
+    onClick: () -> Unit,
+) = BasicText(
+    label,
+    modifier =
+        Modifier
+            .heightIn(min = 48.dp)
+            .testTag(tag)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp)
+            .padding(vertical = 12.dp),
+    style =
+        TextStyle(
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Medium,
+            color = LocalAccent.current.resolve(),
+        ),
+)
+
+/** What the pages of a sheet keep, up to [page], which is the one that's up. */
+@Composable
+private fun keptOfEachPage(
+    page: String,
+    isFirst: Boolean,
+): SaveableStateHolder {
+    val kept = rememberSaveableStateHolder()
+    val upTo = rememberSaveable { arrayListOf<String>() }
+    // After the page that went has been kept, as it always is on its way out.
+    LaunchedEffect(page, isFirst) {
+        val before = if (isFirst) 0 else upTo.indexOf(page).takeIf { it >= 0 } ?: upTo.size
+        val gone = upTo.drop(before) - page
+        while (upTo.size > before) upTo.removeAt(upTo.lastIndex)
+        upTo += page
+        gone.forEach(kept::removeState)
+    }
+    return kept
+}
+
+/** A [SheetFrame] whose [body] is a column that scrolls, each page from its own place. */
 @Composable
 fun PageSheet(
     tag: String,
@@ -160,58 +274,16 @@ fun PageSheet(
     onDismiss: () -> Unit,
     done: Boolean = false,
     step: Any = Unit,
+    page: String = "",
+    onBack: (() -> Unit)? = null,
     foot: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit = {},
     body: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit,
-) {
-    val closing = rememberSheetClosing()
-    val close = closing::close
-    val covers = remember { Covers() }
-    var room by remember { mutableIntStateOf(0) }
-    LaunchedEffect(done) { if (done) closing.closeDone(onDismiss) }
-    ModalBottomSheet(
-        onDismissRequest = { closing.dismissed(onDismiss) },
-        sheetState = closing.state,
-        sheetGesturesEnabled = closing.takesGestures,
-        containerColor = Ink.ground.resolve(),
-    ) {
-        Column(
-            Modifier
-                .testTag(tag)
-                .fillMaxWidth()
-                .widthIn(max = SHEET_MAX_WIDTH)
-                .align(Alignment.CenterHorizontally)
-                .ignoringSecondTap(step to covers.gone, fromTheFirst = false)
-                .imePadding()
-                .navigationBarsPadding(),
-        ) {
-            BasicText(
-                barLabel,
-                modifier =
-                    Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag(barTag)
-                        .clickable(role = Role.Button) { close(onBar) }
-                        .padding(horizontal = 20.dp)
-                        .padding(vertical = 12.dp),
-                style =
-                    TextStyle(
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = LocalAccent.current.resolve(),
-                    ),
-            )
-            Column(
-                Modifier
-                    .weight(1f, fill = false)
-                    .onSizeChanged { room = it.height }
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                CompositionLocalProvider(LocalCovers provides covers, LocalSheetRoom provides room) { body(close) }
-            }
-            Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 12.dp)) { foot(close) }
-        }
-    }
+) = SheetFrame(tag, barLabel, barTag, onBar, onDismiss, done, step, page, onBack, foot) { close ->
+    Column(
+        Modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) { body(close) }
 }

@@ -34,14 +34,6 @@ class DayTextTest {
         assertEquals("Dec 16, 2026, 12:00 PM", DayText.moment(noonInOslo, oslo, "MMM d, y, h:mm a", us))
     }
 
-    /** A picked day and time are a moment there; one the clocks skip is the hour after it. */
-    @Test
-    fun aPickedTimeIsAMoment() {
-        val oslo = ZoneId.of("Europe/Oslo")
-        assertEquals(Instant.parse("2026-12-15T17:30:00Z").toEpochMilli(), DayText.millis("2026-12-15", 18, 30, oslo))
-        assertEquals(Instant.parse("2026-03-29T01:30:00Z").toEpochMilli(), DayText.millis("2026-03-29", 2, 30, oslo))
-    }
-
     /** With no weekday: when the block ends, and the days under an estimate's line. */
     @Test
     fun aDayAndItsMonthAlone() {

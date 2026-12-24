@@ -40,13 +40,14 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSegmented
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.PageSheet
+import dev.svindland.stadig.design.PickChip
+import dev.svindland.stadig.design.SheetCard
+import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.ChoiceOption
 import dev.svindland.stadig.lift.shared.LiveText
-import dev.svindland.stadig.lift.sheets.PickChip
-import dev.svindland.stadig.lift.sheets.SheetCard
 
 /** From this font scale the five energy words stack as rows: across a phone they no longer fit on a line. */
 private const val FIVE_ACROSS_ROWS_SCALE = 1.2f

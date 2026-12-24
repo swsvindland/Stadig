@@ -38,6 +38,8 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.InkSegmented
 import dev.svindland.stadig.design.LocalCovers
+import dev.svindland.stadig.design.MenuRow
+import dev.svindland.stadig.design.SheetCard
 import dev.svindland.stadig.design.WeekdayChips
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
@@ -49,8 +51,6 @@ import dev.svindland.stadig.lift.activities.activityMark
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.OnboardingText
 import dev.svindland.stadig.lift.shared.RecurringAnswer
-import dev.svindland.stadig.lift.sheets.MenuRow
-import dev.svindland.stadig.lift.sheets.SheetCard
 import dev.svindland.stadig.lift.sheets.StepperRow
 
 /**

@@ -23,38 +23,9 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
-import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
-
-/** A sheet's heading: the eyebrow in the accent over the title, and an optional line of detail. */
-@Composable
-internal fun SheetHeading(
-    eyebrow: String?,
-    title: String,
-    modifier: Modifier = Modifier,
-    detail: String? = null,
-) {
-    Column(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (eyebrow != null) Eyebrow(eyebrow, color = LocalAccent.current.resolve())
-        BasicText(
-            title,
-            modifier = Modifier.semantics { heading() },
-            style =
-                TextStyle(
-                    fontSize = 30.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp,
-                    color = Ink.text.resolve(),
-                ),
-        )
-        if (detail != null) {
-            BasicText(detail, style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()))
-        }
-    }
-}
 
 /** A section's eyebrow, with a line at its end where there is one ("None", "2 picked"). */
 @Composable
