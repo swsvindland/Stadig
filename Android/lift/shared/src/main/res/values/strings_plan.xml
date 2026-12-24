@@ -182,4 +182,14 @@
     <string name="exercise_one_side">One at a time</string>
     <string name="exercise_aliases">Also called</string>
     <string name="exercise_helps">Also helps</string>
+    <!-- An injury's list of exercises, over its sheet (LifeModeViews.swift's InjuryOverrides), and under the row that opens it. "Knee: high, Hip: low". -->
+    <string name="injury_list_open">Add any back, or take more out</string>
+    <string name="injury_list_eyebrow">Injury</string>
+    <string name="injury_list_title">Exercises</string>
+    <string name="injury_list_detail">What loads the injured joints is set aside. Tap one to allow it back, or to set it aside too.</string>
+    <string name="injury_list_search">Search exercises</string>
+    <string name="injury_list_load">%1$s: %2$s</string>
+    <string name="injury_list_out">Set aside</string>
+    <string name="injury_list_allowed">Allowed</string>
+    <string name="injury_list_done">Done</string>
 </resources>

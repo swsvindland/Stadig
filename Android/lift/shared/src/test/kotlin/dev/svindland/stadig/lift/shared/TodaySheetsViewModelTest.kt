@@ -22,6 +22,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -56,12 +57,30 @@ class TodaySheetsViewModelTest {
         var draft = request.draft ?: golden.draft
         // Dates in this form compare as they fall.
         if (request.moved == "start" && (draft.end ?: draft.start) < draft.start) draft = draft.copy(end = draft.start)
+        request.toggle?.let { id -> draft = draft.changing { it.tapped(id) } }
         return golden.copy(
             draft = draft,
             isNew = request.choice != null,
+            exercises = request.query?.let { draft.injury?.listed(it) },
             done = if (request.action == "show") null else saved(request.action to draft),
         )
     }
+
+    private fun LifeModeDraftView.changing(change: (InjuryDraftView) -> InjuryDraftView) =
+        copy(injury = injury?.let(change))
+
+    /** Set aside unless it was tapped: two that load what hurts, and the curl, which was set aside by hand. */
+    private fun InjuryDraftView.isOut(id: String) = changes.lastOrNull { it.exerciseID == id }?.out ?: (id != "db-curl")
+
+    /** A tap turns what the draft has by then, so one that's sent twice is undone. */
+    private fun InjuryDraftView.tapped(id: String) =
+        copy(changes = changes.filter { it.exerciseID != id } + InjuryChangeView(id, out = !isOut(id)))
+
+    /** What loads the joint that hurts, and what's set aside by hand for as long as it is, by name. */
+    private fun InjuryDraftView.listed(query: String): List<InjuryExerciseView> =
+        checkNotNull(golden<LifeModeScreen>("life-mode-screen.json").exercises)
+            .map { it.copy(out = isOut(it.exerciseID)) }
+            .filter { (it.loads.isNotEmpty() || it.out) && it.name.contains(query, ignoreCase = true) }
 
     private fun checkInAnswer(request: CheckInRequest): CheckInScreen {
         val golden = golden<CheckInScreen>("check-in-screen.json")
@@ -166,6 +185,13 @@ class TodaySheetsViewModelTest {
         assertNull(sheet.value)
         assertEquals(emptyList(), listOfNotNull(lifeMode.value, activity.value, checkIn.value))
     }
+
+    /** The rows of the injury's list, and which of them are set aside. */
+    private val TodaySheetsViewModel.rows: Map<String, Boolean>?
+        get() = injuryList.value?.exercises?.associate { it.exerciseID to it.out }
+
+    private val TodaySheetsViewModel.changes: List<InjuryChangeView>
+        get() = checkNotNull(period.injury).changes
 
     private fun CheckInDraftView.entry(test: String) = tests.single { it.test == test }
 
@@ -418,6 +444,293 @@ class TodaySheetsViewModelTest {
             assertEquals(listOf(InjuredPartView("lowerBack", "both"), InjuredPartView("shoulder", "right")), parts)
             sheets.tickJoint("shoulder")
             assertEquals(listOf(InjuredPartView("lowerBack", "both")), sheets.period.injury?.parts)
+        }
+
+    // The injury's list of exercises.
+
+    /** Its rows are the list's own, and the sheet under it has what it had. Nothing is asked for by closing it. */
+    @Test
+    fun theInjurysListIsOpenedSearchedAndClosed() =
+        runTest {
+            val sheets = opened(BANNER)
+            val under = sheets.lifeMode.value
+            assertNull(sheets.injuryList.value)
+            sheets.openInjuryList()
+            assertEquals("", sheets.injuryList.value?.query)
+            assertEquals(mapOf("barbell-back-squat" to true, "db-curl" to true, "leg-press" to false), sheets.rows)
+            sheets.searchInjuryList("press")
+            assertEquals("press", sheets.injuryList.value?.query)
+            assertEquals(setOf("leg-press"), sheets.rows?.keys)
+            assertEquals(under, sheets.lifeMode.value)
+            sheets.closeInjuryList()
+            assertNull(sheets.injuryList.value)
+            // A tap as it slides away.
+            sheets.toggleInjury("leg-press")
+            assertEquals(listOf(null, "", "press"), fake.lifeModeCalls.map { it.query })
+            assertTrue(fake.lifeModeCalls.all { it.action == "show" && it.toggle == null })
+            assertTrue(fake.lifeModeCalls.drop(1).all { it.draft == sheets.period && it.periodID == null })
+
+            sheets.editLifeMode(note("Better"))
+            assertNull(fake.lifeModeCalls.last().query)
+            // Opened again it's a new search, and has none of the older rows meanwhile.
+            val asking = hold()
+            sheets.openInjuryList()
+            assertEquals(InjuryList(query = "", exercises = null), sheets.injuryList.value)
+            asking.complete(Unit)
+            assertEquals(3, sheets.rows?.size)
+        }
+
+    /** Two taps on the row before the list covers it, and a list where there's nothing to list. */
+    @Test
+    fun theListOpensOnceAndOnlyOverAnInjury() =
+        runTest {
+            val opening = hold()
+            val sheets = opened(BANNER)
+            sheets.openInjuryList()
+            assertNull(sheets.injuryList.value, "The sheet has no draft yet")
+            opening.complete(Unit)
+            sheets.openInjuryList()
+            sheets.searchInjuryList("press")
+            sheets.openInjuryList()
+            assertEquals("press", sheets.injuryList.value?.query)
+            assertEquals(3, fake.lifeModeCalls.size)
+            sheets.saveLifeMode()
+            sheets.close()
+            assertNull(sheets.injuryList.value)
+
+            val draft = checkNotNull(fake.lifeModeCalls.last().draft).copy(kind = "vacation", injury = null)
+            fake.lifeModeAnswers += BridgeResult.Ok(golden<LifeModeScreen>("life-mode-screen.json").copy(draft = draft))
+            sheets.open(NEW_VACATION)
+            val asked = fake.lifeModeCalls.size
+            sheets.openInjuryList()
+            sheets.searchInjuryList("press")
+            sheets.toggleInjury("leg-press")
+            assertNull(sheets.injuryList.value)
+            assertEquals(asked, fake.lifeModeCalls.size)
+        }
+
+    /** Every answer brings the rows, whatever it was that was asked. */
+    @Test
+    fun everyRequestHasTheQueryWhileTheListIsOpen() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.openInjuryList()
+            sheets.searchInjuryList("e")
+            val before = fake.lifeModeCalls.size
+            sheets.toggleInjury("leg-press")
+            sheets.editLifeMode(note("Better"))
+            sheets.moveStart("2026-12-12")
+            today = "2026-12-17"
+            model.refresh()
+            fake.lifeModeAnswers += failed
+            sheets.toggleInjury("barbell-back-squat")
+            checkNotNull(sheets.lifeMode.value?.problem).again()
+            fake.lifeModeAnswers += failed
+            sheets.saveLifeMode()
+            checkNotNull(sheets.lifeMode.value?.problem).again()
+            val calls = fake.lifeModeCalls.drop(before)
+            assertEquals(List(8) { "e" }, calls.map { it.query })
+            assertEquals(
+                listOf("show", "show", "show", "show", "show", "show", "save", "save"),
+                calls.map { it.action },
+            )
+        }
+
+    /** The draft has it from then on, so nothing sent after it says it again: Save, a new day and Try again among them. */
+    @Test
+    fun aTapGoesByItselfAndOnce() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.openInjuryList()
+            sheets.toggleInjury("leg-press")
+            assertEquals(true, sheets.rows?.get("leg-press"))
+            assertEquals(InjuryChangeView("leg-press", out = true), sheets.changes.last())
+            sheets.toggleInjury("barbell-back-squat")
+            sheets.editLifeMode(note("Better"))
+            today = "2026-12-17"
+            model.refresh()
+            sheets.closeInjuryList()
+            fake.lifeModeAnswers += failed
+            sheets.saveLifeMode()
+            checkNotNull(sheets.lifeMode.value?.problem).again()
+            assertEquals(listOf("leg-press", "barbell-back-squat"), fake.lifeModeCalls.mapNotNull { it.toggle })
+            assertTrue(fake.lifeModeCalls.filter { it.toggle != null }.all { it.action == "show" && it.moved == null })
+            val saved = (kept.single() as Pair<*, *>).second as LifeModeDraftView
+            assertEquals(
+                mapOf("db-curl" to true, "leg-press" to true, "barbell-back-squat" to false),
+                saved.injury?.changes?.associate { it.exerciseID to it.out },
+            )
+        }
+
+    /** The second of a double tap would turn it back. Another row's tap is another, and waits its turn. */
+    @Test
+    fun aRowTappedTwiceIsTurnedOnce() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.openInjuryList()
+            val tapping = hold()
+            sheets.toggleInjury("leg-press")
+            sheets.toggleInjury("leg-press")
+            sheets.toggleInjury("barbell-back-squat")
+            sheets.toggleInjury("barbell-back-squat")
+            tapping.complete(Unit)
+            assertEquals(listOf("leg-press", "barbell-back-squat"), fake.lifeModeCalls.mapNotNull { it.toggle })
+            assertEquals(mapOf("barbell-back-squat" to false, "db-curl" to true, "leg-press" to true), sheets.rows)
+            // Answered, it can be turned back.
+            sheets.toggleInjury("leg-press")
+            assertEquals(false, sheets.rows?.get("leg-press"))
+        }
+
+    /** The row still shows what it did, so the person taps it again: that's the same tap, and not one more. */
+    @Test
+    fun aTapThatFailedIsMadeOnce() =
+        runTest {
+            for (again in listOf<TodaySheetsViewModel.() -> Unit>(
+                { checkNotNull(lifeMode.value?.problem).again() },
+                { toggleInjury("leg-press") },
+                { searchInjuryList("press") },
+            )) {
+                val sheets = opened(BANNER)
+                sheets.openInjuryList()
+                fake.lifeModeAnswers += failed
+                sheets.toggleInjury("leg-press")
+                assertEquals(false, sheets.rows?.get("leg-press"))
+                assertFalse(checkNotNull(sheets.lifeMode.value?.problem).write)
+                sheets.again()
+                assertNull(sheets.lifeMode.value?.problem)
+                assertEquals(true, sheets.rows?.get("leg-press"))
+                assertEquals(1, sheets.changes.count { it.exerciseID == "leg-press" })
+                sheets.close()
+            }
+        }
+
+    /** Letters typed while an answer is on its way: one more request, for what's in the field by then. */
+    @Test
+    fun aSearchAsksForWhatIsTypedByThen() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.openInjuryList()
+            val asking = hold()
+            sheets.searchInjuryList("p")
+            sheets.searchInjuryList("pr")
+            sheets.searchInjuryList("press")
+            assertEquals("press", sheets.injuryList.value?.query)
+            // The rows there were stay until these are answered: those for "p" are passed over.
+            assertEquals(3, sheets.rows?.size)
+            val last = hold()
+            asking.complete(Unit)
+            assertEquals(3, sheets.rows?.size)
+            last.complete(Unit)
+            assertEquals(setOf("leg-press"), sheets.rows?.keys)
+            assertEquals(listOf(null, "", "p", "press"), fake.lifeModeCalls.map { it.query })
+            sheets.searchInjuryList("press")
+            assertEquals(4, fake.lifeModeCalls.size)
+        }
+
+    /** A search behind a tap goes with the tap that's waiting, and after the one that's out. */
+    @Test
+    fun aSearchDuringATapHasTheTapInItsRows() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.openInjuryList()
+            val tapping = hold()
+            sheets.toggleInjury("leg-press")
+            sheets.searchInjuryList("press")
+            tapping.complete(Unit)
+            assertEquals(mapOf("leg-press" to true), sheets.rows)
+        }
+
+    @Test
+    fun aListThatCouldntBeReadIsAskedForAgain() =
+        runTest {
+            val sheets = opened(BANNER)
+            fake.lifeModeAnswers += failed
+            sheets.openInjuryList()
+            assertEquals(InjuryList(query = "", exercises = null), sheets.injuryList.value)
+            checkNotNull(sheets.lifeMode.value?.problem).again()
+            assertNull(sheets.lifeMode.value?.problem)
+            assertEquals(3, sheets.rows?.size)
+        }
+
+    /** The curl is in the list for as long as it's set aside. Allowed, it goes, and the rows under it move up under the finger. */
+    @Test
+    fun theListsPlacesChangeOnlyWhenItsRowsMove() =
+        runTest {
+            val sheets = opened(BANNER)
+
+            fun places() = sheets.injuryList.value?.places
+            sheets.openInjuryList()
+            val before = places()
+            sheets.toggleInjury("leg-press")
+            assertEquals(before, places())
+            sheets.toggleInjury("db-curl")
+            assertEquals(listOf("barbell-back-squat", "leg-press"), places())
+            assertEquals(InjuryChangeView("db-curl", out = false), sheets.changes.last())
+        }
+
+    /** The answer to a tap on a list that has closed is in the draft. Its rows aren't those of a list opened since. */
+    @Test
+    fun anOlderListsAnswerIsNotTheOpenOnes() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.openInjuryList()
+            val tapping = hold()
+            sheets.toggleInjury("leg-press")
+            sheets.closeInjuryList()
+            tapping.complete(Unit)
+            assertNull(sheets.injuryList.value)
+            assertEquals(InjuryChangeView("leg-press", out = true), sheets.changes.last())
+
+            sheets.openInjuryList()
+            val searching = hold()
+            sheets.toggleInjury("db-curl")
+            sheets.closeInjuryList()
+            sheets.openInjuryList()
+            val asking = hold()
+            searching.complete(Unit)
+            assertEquals(InjuryList(query = "", exercises = null), sheets.injuryList.value)
+            asking.complete(Unit)
+            assertEquals(setOf("barbell-back-squat", "leg-press"), sheets.rows?.keys)
+        }
+
+    /** The sheet was closed over it and another opened: that one's list is its own. */
+    @Test
+    fun aListGoesWithItsSheet() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.openInjuryList()
+            sheets.searchInjuryList("press")
+            fake.lifeModeAnswers += failed
+            sheets.toggleInjury("leg-press")
+            assertEquals(1, fake.lifeModeCalls.mapNotNull { it.toggle }.size)
+            sheets.close()
+            assertNull(sheets.injuryList.value)
+            assertEquals(setOf("sheetDay"), handle.keys())
+            sheets.toggleInjury("leg-press")
+            sheets.open(TodaySheet.LifeMode(periodID = "period-2", choice = null))
+            assertNull(sheets.injuryList.value)
+            assertNull(fake.lifeModeCalls.last().query)
+            assertEquals(1, fake.lifeModeCalls.mapNotNull { it.toggle }.size)
+            assertNull(sheets().injuryList.value)
+        }
+
+    /** A Save that was asked for goes on after its sheet has closed, and the rows of its injury aren't those of the next one's list. */
+    @Test
+    fun aClosedSheetsSaveLeavesTheOpenListAlone() =
+        runTest {
+            val sheets = opened(BANNER)
+            val changing = hold()
+            sheets.editLifeMode(note("Older"))
+            sheets.saveLifeMode()
+            sheets.close()
+            sheets.open(TodaySheet.LifeMode(periodID = "period-2", choice = null))
+            val listing = hold()
+            sheets.openInjuryList()
+            changing.complete(Unit)
+            assertEquals("save" to null, fake.lifeModeCalls.last().let { it.action to it.query })
+            assertEquals(InjuryList(query = "", exercises = null), sheets.injuryList.value)
+            listing.complete(Unit)
+            assertEquals(3, sheets.rows?.size)
         }
 
     // Saving, ending and deleting.
@@ -826,6 +1139,34 @@ class TodaySheetsViewModelTest {
             assertNull(model.problem.value)
         }
 
+    /**
+     * Plan opens the same sheets as Today, with a view model of its own. What Today's couldn't save is still said when Plan's saves,
+     * fails or goes, and the other way around: it's the one that was asked who can try again.
+     */
+    @Test
+    fun plansSheetLeavesWhatTodaysCouldntSave() =
+        runTest {
+            val sheets = opened(NEW_VACATION)
+            sheets.editLifeMode(note("Today's"))
+            sheets.failsOnceClosed { saveLifeMode() }
+            val todays = checkNotNull(model.problem.value)
+
+            val plans = TodaySheetsViewModel(model, SavedStateHandle())
+            val screens = ViewModelStore().apply { put("plan", plans) }
+            plans.open(NEW_VACATION)
+            plans.saveLifeMode()
+            assertEquals(todays, model.problem.value)
+            plans.open(NEW_VACATION)
+            plans.failsOnceClosed { saveLifeMode() }
+            assertNotEquals(todays, model.problem.value)
+            screens.clear()
+            assertEquals(todays, model.problem.value)
+            kept.clear()
+            model.tryAgain()
+            assertEquals("Today's", ((kept.single() as Pair<*, *>).second as LifeModeDraftView).injury?.note)
+            assertNull(model.problem.value)
+        }
+
     /** The number was refused, and the sheet that would have said so was swiped away: the results aren't lost without a word. */
     @Test
     fun aSaveRefusedAfterClosingIsSaid() =
@@ -1027,6 +1368,62 @@ class TodaySheetsViewModelTest {
             before.typeBenchmark("80", benchmark = "stairs10min")
             before.recordIt(false)
             assertNull(sheets().taken.benchmarkValue)
+        }
+
+    /** What was picked and typed comes back, and the rows are asked for: there are too many of them to keep, and Swift has them. */
+    @Test
+    fun theListComesBackAfterARecreate() =
+        runTest {
+            val before = opened(BANNER)
+            before.openInjuryList()
+            before.toggleInjury("leg-press")
+            before.searchInjuryList("press")
+            assertTrue(handle.keys().none { key -> handle.get<String>(key).orEmpty().contains("Leg Press") })
+            val asked = fake.lifeModeCalls.size
+
+            val after = sheets()
+            assertEquals("press", after.injuryList.value?.query)
+            assertEquals(mapOf("leg-press" to true), after.rows)
+            assertEquals(before.changes, after.changes)
+            val asking = fake.lifeModeCalls.drop(asked).single()
+            assertEquals(Triple("press", null, before.period), Triple(asking.query, asking.toggle, asking.draft))
+            after.closeInjuryList()
+            assertNull(sheets().injuryList.value)
+        }
+
+    /** It was out, or had failed, as the process went. The one before it is in the draft: sent again, it would be turned back. */
+    @Test
+    fun aTapSwiftHasntAnsweredOutlivesTheProcess() =
+        runTest {
+            val before = opened(BANNER)
+            before.openInjuryList()
+            before.toggleInjury("leg-press")
+            fake.lifeModeAnswers += failed
+            before.toggleInjury("barbell-back-squat")
+            val asked = fake.lifeModeCalls.size
+
+            val after = sheets()
+            assertEquals(listOf("barbell-back-squat"), fake.lifeModeCalls.drop(asked).mapNotNull { it.toggle })
+            assertEquals(mapOf("barbell-back-squat" to false, "db-curl" to true, "leg-press" to true), after.rows)
+            val answered = fake.lifeModeCalls.size
+            assertEquals(after.changes, sheets().changes)
+            assertEquals(emptyList(), fake.lifeModeCalls.drop(answered).mapNotNull { it.toggle })
+        }
+
+    /** The sheet opens afresh, and so has no list and no tap of the one that was lost. */
+    @Test
+    fun aListOverASheetThatCantBeReadIsGone() =
+        runTest {
+            val before = opened(BANNER)
+            before.openInjuryList()
+            fake.lifeModeAnswers += failed
+            before.toggleInjury("leg-press")
+            handle["sheetScreen"] = """{"draft":{"another":"shape"}}"""
+            val asked = fake.lifeModeCalls.size
+            val after = sheets()
+            assertNull(after.injuryList.value)
+            assertNull(sheets().injuryList.value)
+            assertEquals(listOf(null to null), fake.lifeModeCalls.drop(asked).map { it.query to it.toggle })
         }
 
     /** The one sheet's is no other's. */

@@ -58,8 +58,8 @@ internal class SheetEditor<Request, Draft, Screen>(
     private val opening: Request,
     /** The last answer, or the screen a recreated process had. */
     private var answered: Screen?,
-    /** What to show, each time it changes, while the sheet is open. */
-    private val show: (SheetState<Screen>) -> Unit,
+    /** What to show, each time it changes, while the sheet is open, and the [tap]s that [SheetState.screen] doesn't have yet. */
+    private val show: (SheetState<Screen>, taps: List<String>) -> Unit,
     /** It was saved, ended or deleted while it was open. Nothing is shown or sent after it. */
     private val finished: () -> Unit,
 ) {
@@ -68,6 +68,8 @@ internal class SheetEditor<Request, Draft, Screen>(
         val finishes: Boolean,
         /** Sent again when it failed. */
         val keeps: Boolean,
+        /** Which [tap] it is, if it's one. */
+        val tap: String? = null,
         val request: (Draft) -> Request,
     )
 
@@ -110,14 +112,28 @@ internal class SheetEditor<Request, Draft, Screen>(
         change: (Draft) -> Draft,
         keeps: Boolean = true,
         request: (Draft) -> Request,
-    ) = add(Step(change, finishes = false, keeps, request))
+    ) = add(Step(change, finishes = false, keeps, request = request))
+
+    /**
+     * A change that only Swift can make: the draft has it once [request] is answered, and until then what's shown doesn't. It turns what
+     * it finds, so it's in no request after that one. The same [tap] again before its answer is the second of a double one, or the
+     * person trying again what failed: it goes once.
+     */
+    fun tap(
+        tap: String,
+        request: (Draft) -> Request,
+    ) = if (steps.any { it.tap == tap }) run() else add(Step({ it }, finishes = false, keeps = true, tap, request))
 
     /** A save, an end or a delete. A second while one is on its way is the same tap twice, and is ignored. */
-    fun finish(request: (Draft) -> Request) = add(Step({ it }, finishes = true, keeps = true, request))
+    fun finish(request: (Draft) -> Request) = add(Step({ it }, finishes = true, keeps = true, request = request))
 
-    /** Asks for the sheet as it stands: what Swift says of the same draft has moved. What's on its way brings that back itself. */
+    /**
+     * Asks for the sheet as it stands: what Swift says of the same draft has moved, or what's asked for with it. What still waits to be
+     * sent brings that back itself. The one that's out was asked before.
+     */
     fun ask() {
-        if (steps.isEmpty()) add(asItStands())
+        val waiting = if (sending) steps.drop(1) else steps
+        if (waiting.isEmpty()) add(asItStands()) else run()
     }
 
     /**
@@ -223,7 +239,7 @@ internal class SheetEditor<Request, Draft, Screen>(
         run()
     }
 
-    private fun asItStands(): Step<Request, Draft> = Step({ it }, finishes = false, keeps = false, calls.show)
+    private fun asItStands(): Step<Request, Draft> = Step({ it }, finishes = false, keeps = false, request = calls.show)
 
     /** [finish] is let go, so a change made from here on doesn't save by itself. */
     private fun wasntSaved(
@@ -279,6 +295,7 @@ internal class SheetEditor<Request, Draft, Screen>(
                 calls.with(screen, steps.fold(calls.draft(screen)) { it, step -> step.change(it) })
             }
         val saving = steps.any { it.finishes }
-        show(SheetState(shown, unread ?: unsaved?.problem, saving, waiting = steps.isNotEmpty()))
+        val state = SheetState(shown, unread ?: unsaved?.problem, saving, waiting = steps.isNotEmpty())
+        show(state, steps.mapNotNull { it.tap })
     }
 }
