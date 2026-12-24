@@ -6,6 +6,7 @@ import SystemCore
 import Testing
 
 @testable import LiftCore
+@testable import SQLiteStore
 
 extension LiftCoreSuites {
     /// What a tap on Plan or an exercise's page saves, and the session's bar. Each answer says what should be true, so the revision is what
@@ -190,13 +191,25 @@ extension LiftCoreSuites {
 
         // MARK: No block
 
-        /// A phone whose setup saved its settings and died before the block.
-        @Test func aDeadFinishCanStartItsAssessment() throws {
+        /// A phone whose setup saved its settings, nine days ago, and died before the block.
+        static func deadFinish() throws -> LiftApp {
             let app = try Today.beforeTheQuestion(savingGym: true, planned: false)
+            _ = try Plan.plan(app)
+            var settings = try #require(app.read).settings
+            settings.assessmentStart = Today.december(7)
+            try app.save([settings])
+            return app
+        }
+
+        @Test func aDeadFinishCanStartItsAssessment() throws {
+            let app = try Self.deadFinish()
             #expect(try Plan.plan(app).canStartAssessment)
+            #expect(app.read?.analysis?.adherence.isEmpty == false, "the days since setup, each a session missed")
             let first = try Self.answer(app, "startAssessment")
             #expect(first.onboarded)
             #expect(try !Plan.plan(app).canStartAssessment)
+            #expect(app.read?.settings.assessmentStart == Today.december(16))
+            #expect(app.read?.analysis?.adherence.isEmpty == true, "nothing was planned before it")
             let block = try #require(NextBlockTests.blocks(app).first)
             #expect(block.block.kind == .assessment && block.block.start == Today.december(16) && block.createdAt == Self.date(Self.now))
             #expect(try Self.answer(app, "startAssessment").revision == first.revision)
@@ -205,6 +218,22 @@ extension LiftCoreSuites {
             let empty = try LiftApp(path: "", inMemory: true)
             #expect(try !Self.answer(empty, "startAssessment").onboarded)
             #expect(try NextBlockTests.blocks(empty).isEmpty)
+        }
+
+        /// Two saves, the day it starts and the block: whichever fails, the same tap finishes it.
+        @Test func anAssessmentThatFailsCanBeStartedAgain() throws {
+            for kind in [LiftSettings.kind, Mesocycle.kind] {
+                let app = try Self.deadFinish()
+                app.beforeSave = { type in
+                    if type.kind == kind { app.database.nextCommitFailure = .database(code: 13, message: "disk full") }
+                }
+                #expect(throws: LiftCoreError.self, "\(kind)") { try Self.answer(app, "startAssessment") }
+                app.beforeSave = nil
+                #expect(try Plan.plan(app).canStartAssessment, "\(kind)")
+                try Self.answer(app, "startAssessment")
+                #expect(try NextBlockTests.blocks(app).count == 1 && Plan.plan(app).canStartAssessment == false, "\(kind)")
+                #expect(app.read?.settings.assessmentStart == Today.december(16), "\(kind)")
+            }
         }
 
         /// The handle that ran setup went on taking an empty store for a finish it was in the middle of.

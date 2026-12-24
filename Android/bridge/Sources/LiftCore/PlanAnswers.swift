@@ -31,14 +31,23 @@ extension LiftApp {
             var settings = state.settings
             settings.autoPrioritise = on
             try save(settings, over: state, moment)
-        case .startAssessment:
-            if state.canStartAssessment, let snapshot = state.snapshot { try startAssessment(snapshot, moment) }
+        case .startAssessment: try startLate(state, moment)
         case .setAside, .allowBack:
             let exercise = try exercise(request)
             if let settings = state.settings.settingAside(exercise.id, action == .setAside) { try save(settings, over: state, moment) }
         case .ruleOut, .allow: try overrule(request, out: action == .ruleOut, state, moment)
         }
         return BridgeJSON.string(status(moment))
+    }
+
+    /// The assessment for someone whose setup ended without it, from today. It's what they're counted from: nothing was planned before it,
+    /// so no session was missed. The day is saved first, since once there's a block this can't be asked for again.
+    private func startLate(_ state: ReadState, _ moment: Moment) throws(LiftCoreError) {
+        guard state.canStartAssessment, let snapshot = state.snapshot else { return }
+        var settings = state.settings
+        settings.assessmentStart = moment.today
+        try save(settings, over: state, moment)
+        try startAssessment(snapshot, moment)
     }
 
     private func exercise(_ request: PlanAnswer) throws(LiftCoreError) -> Exercise {
