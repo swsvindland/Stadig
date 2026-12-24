@@ -85,6 +85,9 @@ private val CARD_CORNER = 22.dp
 private val CONTROL_CORNER = 10.dp
 private val TOUCH_TARGET = 48.dp
 
+/** How tall a small button or an answer is drawn, inside its [TOUCH_TARGET]. */
+private val SMALL_CONTROL = 34.dp
+
 /**
  * From this font scale a row that fits at normal size stacks or wraps instead: the weekday chips take two rows, a
  * card's title and what it counts go one over the other, a field's label goes above it.
@@ -456,6 +459,98 @@ fun InkSecondaryButton(
                     textAlign = TextAlign.Center,
                 ),
         )
+    }
+}
+
+/**
+ * The secondary button at its small size, only as wide as its words, for a row that has an answer or two of its own: 34 dp tall and a
+ * fingertip to hit. A mark in front ([icon]) is for the eye alone. [description] is what a screen reader says in place of [text].
+ */
+@Composable
+fun InkSmallButton(
+    text: String,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: Int? = null,
+    description: String? = null,
+) {
+    Box(
+        modifier
+            .heightIn(min = TOUCH_TARGET)
+            .testTag(testTag)
+            .clickable(role = Role.Button, onClick = onClick)
+            .then(if (description != null) Modifier.spokenAs(description) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .heightIn(min = SMALL_CONTROL)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Ink.raised.resolve())
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (icon != null) {
+                Image(
+                    painterResource(icon),
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(Ink.text.resolve()),
+                    modifier = Modifier.size(with(LocalDensity.current) { 16.sp.toDp() }),
+                )
+            }
+            BasicText(
+                text,
+                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink.text.resolve()),
+            )
+        }
+    }
+}
+
+/**
+ * One answer to a question that's asked on a page rather than in a form: filled with ink when it's the one given ([on]), outlined
+ * otherwise, so that the accent stays on the page's one action. Drawn 34 dp tall in a fingertip to hit. [spoken] is the question with
+ * the answer, for a screen reader, which comes to each chip by itself.
+ */
+@Composable
+fun AnswerChip(
+    text: String,
+    on: Boolean,
+    spoken: String,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ink = Ink.text.resolve()
+    val look = if (on) Modifier.background(ink) else Modifier.border(1.dp, ink.copy(alpha = 0.25f), CircleShape)
+    Box(
+        modifier
+            .heightIn(min = TOUCH_TARGET)
+            .testTag(testTag)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .spokenAs(spoken) { selected = on },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .heightIn(min = SMALL_CONTROL)
+                .clip(CircleShape)
+                .then(look)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                text,
+                maxLines = 1,
+                style =
+                    TextStyle(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (on) Ink.ground.resolve() else ink,
+                    ),
+            )
+        }
     }
 }
 

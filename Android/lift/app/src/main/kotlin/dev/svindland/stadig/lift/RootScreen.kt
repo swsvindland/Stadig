@@ -32,7 +32,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -99,10 +98,8 @@ private fun RootContent(
         // setup's button. Whichever of the two is lowest keeps clear of the system bar and the keyboard, and only that one.
         val taken = if (problem == null) WindowInsets() else bars.only(WindowInsetsSides.Bottom)
         // The page moves under the finger as the message comes and goes: the second tap of a double tap on Dismiss would land on the
-        // dock and log a set. There's nothing to hold back before the first message.
-        var moved by remember { mutableStateOf(false) }
-        if (problem != null) moved = true
-        val steady = if (moved) Modifier.ignoringSecondTap(problem?.write ?: Unit) else Modifier
+        // dock and log a set.
+        val steady = Modifier.ignoringSecondTap(problem?.write ?: Unit, fromTheFirst = false)
         var messageHeight by remember { mutableIntStateOf(0) }
         Box(Modifier.weight(1f).consumeWindowInsets(taken).then(steady)) {
             CompositionLocalProvider(LocalMessageHeight provides if (problem == null) 0 else messageHeight) {
@@ -197,10 +194,10 @@ private fun Page(
             if (state.status.onboarded) {
                 MainScreen(
                     model,
+                    arguments,
                     initial = arguments.firstBackStack(),
                     sessionSheet = arguments.sessionSheet,
                     sessionLook = arguments.sessionLook,
-                    arguments = arguments,
                 )
             } else {
                 // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
@@ -223,11 +220,16 @@ private fun Page(
 internal fun AppProblem.wordsRes(): Int = if (write) R.string.root_write_problem else R.string.root_read_problem
 
 /**
- * The back stack a launch starts on: Today, and with `-startSession` the session's page over it. A debug launch that goes
- * on to `-sessionAt summary` has finished its session, so there is no page to open: the summary comes from the status (F16).
+ * The back stack a launch starts on: Today, and with `-startSession` the session's page over it, or with `-todayPage` the assessment's.
+ * A debug launch that goes on to `-sessionAt summary` has finished its session, so there is no page to open: the summary comes from the
+ * status (F16).
  */
 private fun LaunchArguments.firstBackStack(): List<NavKey> =
-    if (startSession && sessionAt != "summary") listOf(TodayKey, SessionKey) else listOf(TodayKey)
+    when {
+        startSession && sessionAt != "summary" -> listOf(TodayKey, SessionKey)
+        todayPage == "assessment" -> listOf(TodayKey, AssessmentKey)
+        else -> listOf(TodayKey)
+    }
 
 /** A store that wouldn't open or read: what happened in words, and a way to try again. */
 @Composable

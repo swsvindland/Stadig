@@ -1,10 +1,10 @@
 package dev.svindland.stadig.lift.today
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,6 +55,7 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.Ruler
 import dev.svindland.stadig.design.dayNumber
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
@@ -66,40 +68,63 @@ import dev.svindland.stadig.lift.shared.TodayEvent
 import dev.svindland.stadig.lift.shared.TodayLive
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodaySession
-import dev.svindland.stadig.lift.shared.TodayState
+import dev.svindland.stadig.lift.shared.TodaySheet
+import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayText
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.shared.WeekDayView
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import dev.svindland.stadig.lift.shared.R as SharedR
 import java.time.format.TextStyle as DayStyle
 
 /** The widest the content gets: on a tablet, a desktop window or an unfolded phone it sits centred at this. */
-private val MAX_CONTENT_WIDTH = 560.dp
+internal val MAX_CONTENT_WIDTH = 560.dp
 
-/** From this font scale the hero's minutes go under its eyebrow, and Short on time's chips under its question, as iOS does at accessibility text sizes. */
+/**
+ * From this font scale the hero's minutes go under its eyebrow, Short on time's chips under its question and the scores in one column, as
+ * iOS does at accessibility text sizes.
+ */
 private const val STACKED_FONT_SCALE = 1.5f
+
+@Composable
+internal fun stacksForLargeText(): Boolean = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
+
+/** A name of Swift's as iOS ends an identifier with it: "steamRoom" in "today.recoverySteamRoom". */
+internal fun String.asSuffix(): String = replaceFirstChar { it.uppercaseChar() }
 
 /** Whole percent to a share, for the ruler. */
 private const val PERCENT = 100f
 
 /**
- * Today: the date, this week, today's session with Start and Short on time (or, with a session running, its Resume) and
- * the line under it, for [model]. Start also asks for notifications the first time ([arguments] says when not to). [onOpenSession] opens the session's page: when Start has begun one, and on Resume. It
- * pads itself for the system bars (`safeDrawingPadding`, which a parent's consumed insets reduce).
+ * Today, for [model]: the date and Add, this week, the life modes in force, today's session with Start and Short on time (or, with one
+ * running, its Resume) and the line under it, the scores, what's worth doing next, and the week's questions.
+ *
+ * [sheets] has the sheets over it; [launchSheet] is one a debug launch opens, and [onLaunched] says it has. [onOpenSession] opens the
+ * session's page: when Start has begun one, and on Resume. [onOpenAssessment] opens the assessment's.
+ *
+ * Start asks for notifications the first time ([arguments] says when not to). While [asksRecovery], the gym's sauna question pops up
+ * too; [onRecoveryAsked] is it being answered or put away.
+ *
+ * It pads itself for the system bars (`safeDrawingPadding`, which a parent's consumed insets reduce).
  */
 @Composable
 fun TodayPage(
     model: TodayViewModel,
+    sheets: TodaySheetsViewModel,
     onOpenSession: () -> Unit,
+    onOpenAssessment: () -> Unit,
     arguments: LaunchArguments,
     modifier: Modifier = Modifier,
+    launchSheet: TodaySheet? = null,
+    onLaunched: () -> Unit = {},
+    asksRecovery: Boolean = true,
+    onRecoveryAsked: () -> Unit = {},
 ) {
     // The first Start asks for notifications, so "Rest's up" can come (P71); the session starts either way.
     val askForNotifications = rememberNotificationAsk(arguments)
     val state by model.state.collectAsStateWithLifecycle()
+    val sheet by sheets.sheet.collectAsStateWithLifecycle()
     // Each event is delivered once, to whoever is collecting: a Start made while the page was away waits for it.
     LaunchedEffect(model) {
         model.events.collect {
@@ -108,29 +133,12 @@ fun TodayPage(
             }
         }
     }
-    TodayContent(
-        state = state,
-        onRetry = model::retry,
-        onPick = model::pick,
-        onStart = {
-            askForNotifications()
-            model.start()
-        },
-        onResume = onOpenSession,
-        modifier = modifier,
-    )
-}
-
-/** [TodayPage]'s content for a [state]: nothing to look up, so a test or a preview can host it directly. */
-@Composable
-fun TodayContent(
-    state: TodayState,
-    onRetry: () -> Unit,
-    onPick: (Int?) -> Unit,
-    onStart: () -> Unit,
-    onResume: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+    LaunchedEffect(launchSheet) {
+        if (launchSheet != null) {
+            sheets.open(launchSheet)
+            onLaunched()
+        }
+    }
     Box(
         modifier
             .fillMaxSize()
@@ -144,80 +152,144 @@ fun TodayContent(
                 .fillMaxSize()
                 .testTag("today.screen")
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (state.problem != null) {
-                BasicText(
-                    stringResource(R.string.today_problem),
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
-                )
-                InkButton(
-                    stringResource(SharedR.string.try_again),
-                    enabled = true,
-                    testTag = "today.retry",
-                    onClick = onRetry,
+            if (state.problem != null) TodayProblem(model::retry)
+            state.screen?.let { screen ->
+                TodayColumn(
+                    screen,
+                    model,
+                    onOpen = sheets::open,
+                    onStart = {
+                        askForNotifications()
+                        model.start()
+                    },
+                    onResume = onOpenSession,
+                    onOpenAssessment = onOpenAssessment,
                 )
             }
-            val screen = state.screen
-            if (screen != null) {
-                Header(screen.today)
-                WeekStrip(screen.week)
-                val session = screen.session
-                val live = screen.live
-                if (live != null) {
-                    LiveHero(live, onResume)
-                } else if (session != null) {
-                    Hero(session, screen, onPick, onStart)
-                } else if (!screen.hasBlock) {
-                    NoBlock()
+        }
+    }
+    val recovery = state.screen?.recovery
+    if (recovery != null && recovery.popUp && asksRecovery && sheet == null) {
+        RecoveryPrompt(
+            recovery,
+            onAnswer = {
+                onRecoveryAsked()
+                model.answerRecovery(it)
+            },
+            onPutAway = onRecoveryAsked,
+        )
+    }
+    TodaySheets(sheets)
+}
+
+/** The page's cards, in iOS's order. */
+@Composable
+private fun TodayColumn(
+    screen: TodayScreen,
+    model: TodayViewModel,
+    onOpen: (TodaySheet) -> Unit,
+    onStart: () -> Unit,
+    onResume: () -> Unit,
+    onOpenAssessment: () -> Unit,
+) {
+    // An answer takes its row away, and what's under it comes up under the finger: a double tap on Didn't would put the week away.
+    Column(
+        Modifier.ignoringSecondTap(screen.places(), fromTheFirst = false),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TodayHeader(screen.today, onOpen)
+        WeekStrip(screen.week)
+        for (banner in screen.banners) {
+            LifeModeBanner(banner) { onOpen(TodaySheet.LifeMode(periodID = banner.id, choice = null)) }
+        }
+        if (screen.reentry) ReentryBanner()
+        SessionHero(screen, model::pick, onStart, onResume)
+        screen.note?.let { note ->
+            BasicText(
+                TodayText.note(note, strings(), textLocale()),
+                modifier = Modifier.padding(horizontal = 4.dp).testTag("today.heroNotes"),
+                style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Ink.text2.resolve()),
+            )
+        }
+        if (screen.scores.isNotEmpty()) ScoresCard(screen.scores)
+        NextRows(
+            screen,
+            onAssessment = onOpenAssessment,
+            onAction = { action ->
+                when (action.kind) {
+                    "deloadEarly" -> model.deloadNow(action.id)
+                    "checkIn" -> onOpen(TodaySheet.CheckIn)
                 }
-                screen.note?.let { note ->
-                    val locale = textLocale()
-                    BasicText(
-                        TodayText.note(note, strings(), locale),
-                        modifier = Modifier.testTag("today.heroNotes"),
-                        style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.text2.resolve()),
-                    )
-                }
-            }
+            },
+            onRooms = model::answerRecovery,
+            onLog = { onOpen(TodaySheet.LogActivity(declaredID = it.recurringID, week = null)) },
+        )
+        screen.weekQuestions?.let { questions ->
+            val week = questions.week
+            WeekQuestionsCard(
+                questions,
+                WeekAnswers(
+                    effort = { session, effort -> model.tapEffort(week, session, effort) },
+                    recovered = { model.tapRecovered(week, it) },
+                    went = { missed, went -> model.answerClass(week, missed.recurringID, missed.day, went) },
+                    logOther = { onOpen(TodaySheet.LogActivity(declaredID = null, week = week)) },
+                    done = { model.putWeekAway(week) },
+                ),
+            )
         }
     }
 }
 
-/** The date as an eyebrow, then "Today". */
+/**
+ * What an answer or a day gone by takes off the page or puts on it, by what it's about: while these are the same, everything is where it
+ * was. The hero isn't in it: Start opens the session over the page, and Resume, which takes its place, would open the same.
+ */
+private fun TodayScreen.places(): List<Any?> =
+    listOf(
+        banners.map { it.id },
+        reentry,
+        assessment != null,
+        actions.map { it.id },
+        recovery != null,
+        quests.map { it.id },
+        declared.map { it.recurringID },
+        logged.map { it.id },
+        weekQuestions?.week,
+        weekQuestions?.classes,
+    )
+
+/** Today couldn't be read: what's here is from before, if anything is. */
 @Composable
-private fun Header(today: String) {
-    val locale = textLocale()
-    val date = remember(today, locale) { dateLine(today, locale) }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Eyebrow(date, modifier = Modifier.testTag("today.date"))
-        BasicText(
-            stringResource(R.string.today_title),
-            modifier = Modifier.semantics { heading() },
-            style =
-                TextStyle(
-                    fontSize = 34.sp,
-                    lineHeight = 38.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp,
-                    color = Ink.text.resolve(),
-                ),
-        )
-    }
+internal fun TodayProblem(onRetry: () -> Unit) {
+    BasicText(
+        stringResource(R.string.today_problem),
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
+    )
+    InkButton(stringResource(SharedR.string.try_again), enabled = true, testTag = "today.retry", onClick = onRetry)
 }
 
-/** "Monday, October 19" in the locale's own order, from the pattern the platform picks for it. */
-private fun dateLine(
-    today: String,
-    locale: Locale,
-): String =
-    DateTimeFormatter
-        .ofPattern(
-            DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd"),
-            locale,
-        ).format(LocalDate.parse(today))
+/** The session that's running, the one to start, or that there's no block for one. */
+@Composable
+private fun SessionHero(
+    screen: TodayScreen,
+    onPick: (Int?) -> Unit,
+    onStart: () -> Unit,
+    onResume: () -> Unit,
+) {
+    val session = screen.session
+    val live = screen.live
+    if (live != null) {
+        LiveHero(live, onResume)
+    } else if (session != null) {
+        Hero(session, screen, onPick, onStart)
+    } else if (!screen.hasBlock) {
+        NoBlock()
+    }
+}
 
 /** Monday to Sunday: a letter, the day's number and a dot (green trained, the accent today's session, grey one to come). */
 @Composable
@@ -229,7 +301,7 @@ private fun WeekStrip(week: List<WeekDayView>) {
     Row(
         Modifier
             .fillMaxWidth()
-            .testTag("today.week")
+            .testTag("today.weekStrip")
             .clearAndSetSemantics {
                 contentDescription = label
                 stateDescription = summary
@@ -289,20 +361,20 @@ private fun DayCell(
 
 /**
  * The accent card all three of Today's session heroes are: its eyebrow and, beside it, the minutes (under it from
- * [STACKED_FONT_SCALE]), its name, one line of what's in it, an optional ruler and then [actions].
+ * [STACKED_FONT_SCALE]), its name, one line of what's in it, an optional ruler and then [actions]. [contents] is that line at each length it has, longest first.
  */
 @Composable
 private fun HeroCard(
     eyebrow: String,
     minutes: String?,
     title: String,
-    contents: String,
+    contents: List<String>,
     progress: Float?,
     actions: @Composable () -> Unit,
 ) {
     val onAccent = Ink.onAccent.resolve()
     val soft = onAccent.copy(alpha = 0.8f)
-    val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
+    val stacked = stacksForLargeText()
     Column(
         Modifier
             .fillMaxWidth()
@@ -335,12 +407,7 @@ private fun HeroCard(
                 color = onAccent,
                 weight = FontWeight.ExtraBold,
             )
-            // No line limit: the line wraps where the text is large, rather than losing what the session offers.
-            BasicText(
-                contents,
-                modifier = Modifier.testTag("today.heroContents"),
-                style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = onAccent.copy(alpha = 0.85f)),
-            )
+            Contents(contents, TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = onAccent.copy(alpha = 0.85f)))
         }
         // "42% done" above says it, so a screen reader doesn't read the ruler too.
         if (progress != null) {
@@ -353,6 +420,27 @@ private fun HeroCard(
             )
         }
         actions()
+    }
+}
+
+/**
+ * The first of [lengths] that fits on one line. Where even the last doesn't, it wraps: no line limit, or large text would lose what the
+ * session offers.
+ */
+@Composable
+private fun Contents(
+    lengths: List<String>,
+    style: TextStyle,
+) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints {
+        val room = constraints.maxWidth
+        val line =
+            remember(lengths, style, measurer, room) {
+                lengths.firstOrNull { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= room }
+                    ?: lengths.last()
+            }
+        BasicText(line, modifier = Modifier.testTag("today.heroContents"), style = style)
     }
 }
 
@@ -370,7 +458,7 @@ private fun Hero(
         eyebrow = TodayText.eyebrow(session, strings),
         minutes = stringResource(R.string.today_minutes, session.minutes),
         title = session.title,
-        contents = TodayText.contents(session, strings, locale),
+        contents = TodayText.contentsByLength(session, strings, locale),
         progress = null,
     ) {
         HeroButton(stringResource(R.string.today_start), "today.startSession", onStart)
@@ -389,7 +477,7 @@ private fun LiveHero(
         eyebrow = TodayText.inProgress(strings),
         minutes = null,
         title = live.title,
-        contents = TodayText.percentDone(live, strings),
+        contents = listOf(TodayText.percentDone(live, strings)),
         progress = live.percentDone / PERCENT,
     ) {
         HeroButton(stringResource(R.string.today_resume), "today.resumeSession", onResume)
@@ -439,7 +527,7 @@ private fun ShortOnTime(
     onPick: (Int?) -> Unit,
 ) {
     val onAccent = Ink.onAccent.resolve()
-    val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
+    val stacked = stacksForLargeText()
     val question = stringResource(R.string.today_short_question)
     val chips: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

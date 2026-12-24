@@ -49,15 +49,30 @@ object TodayText {
         session: TodaySession,
         strings: Strings,
         locale: Locale,
+    ): String = contents(session, LiftNamesView(session.liftNames, session.moreLifts), strings, locale)
+
+    /** The same line with fewer and fewer lifts named, longest first, for the hero to show the longest that fits on one line. */
+    fun contentsByLength(
+        session: TodaySession,
+        strings: Strings,
+        locale: Locale,
+    ): List<String> =
+        listOf(contents(session, strings, locale)) + session.shorterLifts.map { contents(session, it, strings, locale) }
+
+    private fun contents(
+        session: TodaySession,
+        lifts: LiftNamesView,
+        strings: Strings,
+        locale: Locale,
     ): String {
-        val hasLifts = session.liftNames.isNotEmpty()
-        val hasMore = session.moreLifts > 0
+        val hasLifts = lifts.liftNames.isNotEmpty()
+        val hasMore = lifts.moreLifts > 0
         val hasSets = session.sets > 0
-        val names = session.liftNames.joinToString(", ").replaceFirstChar { it.uppercase(locale) }
+        val names = lifts.liftNames.joinToString(", ").replaceFirstChar { it.uppercase(locale) }
         var line =
             when {
                 !hasLifts -> strings.plural(R.plurals.today_exercises, session.exerciseCount, session.exerciseCount)
-                hasMore -> strings.plural(R.plurals.today_and_more, session.moreLifts, names, session.moreLifts)
+                hasMore -> strings.plural(R.plurals.today_and_more, lifts.moreLifts, names, lifts.moreLifts)
                 else -> names
             }
         if (hasSets) {

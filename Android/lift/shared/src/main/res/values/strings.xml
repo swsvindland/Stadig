@@ -167,6 +167,8 @@
     <string name="today_logged">Logged</string>
     <string name="today_log_after">Log it after class: rounds, effort, how long you lasted.</string>
     <string name="today_log">Log</string>
+    <!-- The green dot beside an activity that's logged, to a screen reader. -->
+    <string name="today_logged_spoken">Done</string>
     <string name="today_logged_line">%1$d min · effort %2$d</string>
     <string name="today_scores">Your scores</string>
     <string name="today_score_none">–</string>

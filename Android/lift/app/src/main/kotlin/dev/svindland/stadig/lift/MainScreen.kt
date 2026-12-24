@@ -23,13 +23,19 @@ import dev.svindland.stadig.lift.shared.Ended
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
 import dev.svindland.stadig.lift.shared.SummaryViewModel
+import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
+import dev.svindland.stadig.lift.today.AssessmentPage
 import dev.svindland.stadig.lift.today.TodayPage
 import kotlinx.serialization.Serializable
 
 /** Today's place on the back stack. */
 @Serializable
 data object TodayKey : NavKey
+
+/** What the assessment has learned, over Today. */
+@Serializable
+data object AssessmentKey : NavKey
 
 /** The live session's page, over Today. Back minimizes it: the session keeps running, and Today offers Resume. */
 @Serializable
@@ -43,8 +49,8 @@ data class SummaryKey(
 
 /**
  * The main screen: a Navigation 3 back stack that starts as [initial] (Today alone, unless a debug launch opens the session
- * too). Today is the root, so back leaves the app; the session's page and a summary sit over it, and back from either pops
- * it. Each entry keeps its saveable state and its own ViewModel store, so a ViewModel lives as long as its entry: minimizing
+ * too). Today is the root, so back leaves the app; the session's page, a summary and the assessment sit over it, and back from any of
+ * them pops it. Each entry keeps its saveable state and its own ViewModel store, so a ViewModel lives as long as its entry: minimizing
  * the session ends its ViewModel, and Resume makes a new one that asks Swift for the session again.
  *
  * The summary's page reads the summary of its id (a ViewModel of the entry) and Done pops it. A summary opens once for each id
@@ -56,17 +62,23 @@ data class SummaryKey(
 @Composable
 fun MainScreen(
     model: LiftAppModel,
+    arguments: LaunchArguments,
     modifier: Modifier = Modifier,
     initial: List<NavKey> = listOf(TodayKey),
     sessionSheet: String? = null,
     sessionLook: Int? = null,
-    arguments: LaunchArguments = LaunchArguments.NONE,
 ) {
     val backStack = rememberNavBackStack(*initial.toTypedArray())
     // The ids already opened: kept through a recreate, so a rotation doesn't open the same summary again.
     val opened = rememberSaveable { arrayListOf<String>() }
     // The debug launch's `-sessionSheet` and `-sessionLook` open once, on the first session page, not again when the session is resumed.
     var launched by rememberSaveable { mutableStateOf(false) }
+    // The same for `-sheet` and `-lifeMode`, over Today.
+    var sheetLaunched by rememberSaveable { mutableStateOf(false) }
+    // The sauna question pops up once a visit to Today (P138). Another page over it ends the visit; a rotation doesn't.
+    var recoveryAsked by rememberSaveable { mutableStateOf(false) }
+    val onToday = backStack.lastOrNull() == TodayKey
+    LaunchedEffect(onToday) { if (!onToday) recoveryAsked = false }
     val state by model.state.collectAsStateWithLifecycle()
     val waiting = (state as? AppState.Ready)?.status?.summary
     LaunchedEffect(waiting) {
@@ -88,9 +100,21 @@ fun MainScreen(
                 entry<TodayKey> {
                     TodayPage(
                         viewModel { TodayViewModel(model, createSavedStateHandle()) },
+                        viewModel { TodaySheetsViewModel(model, createSavedStateHandle()) },
                         // A Start or a Resume while the page is already on top opens nothing twice.
                         onOpenSession = { if (backStack.lastOrNull() != SessionKey) backStack.add(SessionKey) },
+                        onOpenAssessment = { if (backStack.lastOrNull() == TodayKey) backStack.add(AssessmentKey) },
                         arguments = arguments,
+                        launchSheet = arguments.todaySheet.takeUnless { sheetLaunched },
+                        onLaunched = { sheetLaunched = true },
+                        asksRecovery = onToday && !recoveryAsked,
+                        onRecoveryAsked = { recoveryAsked = true },
+                    )
+                }
+                entry<AssessmentKey> {
+                    AssessmentPage(
+                        viewModel { TodayViewModel(model, createSavedStateHandle()) },
+                        onBack = { backStack.remove(AssessmentKey) },
                     )
                 }
                 entry<SessionKey> {

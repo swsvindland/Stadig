@@ -62,7 +62,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Taps a button of the message, once it has been up for longer than a double tap takes: one made as it comes isn't for it. */
 private fun ComposeTestRule.tapOnTheMessage(tag: String) {
-    mainClock.advanceTimeBy(1_000)
+    letADoubleTapPass()
     onNodeWithTag(tag).performClick()
 }
 

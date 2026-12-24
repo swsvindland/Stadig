@@ -288,7 +288,7 @@ class SummaryPageTest {
         val shown = mutableStateOf(true)
         rule.setContent {
             StadigTheme(accent = Ink.lift) {
-                if (shown.value) MainScreen(made, initial = listOf(TodayKey))
+                if (shown.value) MainScreen(made, LaunchArguments.NONE, initial = listOf(TodayKey))
             }
         }
         waitFor("summary.done")
