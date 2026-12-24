@@ -60,23 +60,35 @@ public struct FinishWaist: Hashable, Sendable {
 }
 
 extension FinishLine {
-    /// Whether `progress` can only ask for a tape: there's none to go by, or it's too old.
-    var asksForTape: Bool {
-        guard case .waist = measure, toGo != nil else { return true }
-        return stale
+    /// What there is to say how far the line is by: a tape, or the ask for one.
+    private enum Tape {
+        /// None to go by, or one that's too old.
+        case ask(String)
+        case toGo(Double)
     }
+
+    private var tape: Tape {
+        guard case .waist = measure, let toGo else { return .ask("Measure your waist in Stadig Lift to see how far your finish line is.") }
+        if stale { return .ask("Your last waist measurement is over 8 weeks old. Take a new one in Stadig Lift.") }
+        return .toGo(toGo)
+    }
+
+    /// Whether `progress` can only ask for a tape.
+    var asksForTape: Bool { if case .ask = tape { true } else { false } }
 
     /// What Plan's phase card says of the line in a cut: how far there is to go from the latest
     /// tape, in whole centimetres or half inches ("6 cm to your finish line"). With no tape to go by
     /// (body fat may set the pace, but only a tape says how far) or one over eight weeks old
     /// (`stale`), it asks for one in Stadig Lift instead.
     public func progress(in unit: LengthUnit) -> String {
-        guard case .waist = measure, let toGo else { return "Measure your waist in Stadig Lift to see how far your finish line is." }
-        if stale { return "Your last waist measurement is over 8 weeks old. Take a new one in Stadig Lift." }
-        guard toGo > 0 else { return "Your last tape is at your finish line." }
-        let step = unit == .cm ? 1.0 : 0.5
-        // Never "0 cm" short of it: that's for a tape at the line.
-        let distance = max(step, (unit.fromCentimetres(toGo) / step).rounded() * step)
-        return "\(distance.formatted(.number.precision(.fractionLength(0...1)))) \(unit.symbol) to your finish line"
+        switch tape {
+        case .ask(let ask): return ask
+        case .toGo(let toGo):
+            guard toGo > 0 else { return "Your last tape is at your finish line." }
+            let step = unit == .cm ? 1.0 : 0.5
+            // Never "0 cm" short of it: that's for a tape at the line.
+            let distance = max(step, (unit.fromCentimetres(toGo) / step).rounded() * step)
+            return "\(distance.formatted(.number.precision(.fractionLength(0...1)))) \(unit.symbol) to your finish line"
+        }
     }
 }

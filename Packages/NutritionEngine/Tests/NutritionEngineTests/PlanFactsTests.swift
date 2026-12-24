@@ -40,8 +40,9 @@ struct PlanFactsTests {
     }
 
     @Test func overTwelveWeeksTwoAreLabelled() {
-        #expect(facts(phase(weeks: 12), day: 30).labels == Array(1...12))
-        #expect(facts(phase(weeks: 13), day: 30).labels == [1, 5])
+        #expect(facts(phase(weeks: 12), day: 30).labels == Array(1...12) && !facts(phase(weeks: 12), day: 30).sparse)
+        #expect(facts(phase(weeks: 13), day: 30).labels == [1, 5] && facts(phase(weeks: 13), day: 30).sparse)
+        #expect(!facts(phase(weeks: 1), day: 0).sparse, "one label of one is all of them")
         #expect(facts(phase(weeks: 16), day: 0).labels == [1])
         #expect(facts(phase(weeks: 16), day: 200).labels == [1, 16])
     }
@@ -76,6 +77,16 @@ struct PlanFactsTests {
         #expect(PhaseFacts.pace(cut, deliveredRate: -0.0053) == -11 * 0.0005)
         #expect(facts(cut, day: 0, delivered: -0.0053).pace == -11 * 0.0005)
         #expect(facts(cut, day: 0, delivered: -0.0002).pace == 0)
+    }
+
+    /// Rounding a loss too small to show leaves −0, which is equal to 0 but goes into JSON as "-0".
+    @Test func aPaceOfNothingIsPlainZero() throws {
+        for delivered in [0, -0.0, -0.0002, 0.002] {
+            let pace = PhaseFacts.pace(phase(weeks: 8), deliveredRate: delivered)
+            let shown = try #require(facts(phase(weeks: 8), day: 0, delivered: delivered).pace)
+            #expect(pace == 0 && pace.sign == .plus && shown == 0 && shown.sign == .plus, "\(delivered)")
+            #expect(String(decoding: try JSONEncoder().encode([shown]), as: UTF8.self) == "[0]", "\(delivered)")
+        }
     }
 
     // MARK: The year
@@ -116,6 +127,23 @@ struct PlanFactsTests {
         #expect(YearFacts(two, today: two.phases[1].end.adding(days: 1)).parts.isEmpty)
     }
 
+    /// A review can end a phase partway through a week, before its weeks are up, and what counts from
+    /// then on is the day it ended.
+    @Test func aPhaseEndedEarlyIsGoneFromTheDayAfter() {
+        var plan = plan([8, 4])
+        let ended = monday.adding(days: 30)
+        plan.phases[0].endedEarly = ended
+        plan.phases[1].start = ended.adding(days: 1)
+        #expect(YearFacts(plan, today: ended).parts.map(\.now) == [true, false])
+        let after = YearFacts(plan, today: ended.adding(days: 1))
+        #expect(after.parts.map(\.id) == [plan.phases[1].id] && after.parts.map(\.now) == [true] && after.until == nil)
+        // The last one's end is the day it ends, not the end of its weeks.
+        let last = plan.phases[1].start.adding(days: 17)
+        plan.phases[1].endedEarly = last
+        #expect(YearFacts(plan, today: monday).until == last)
+        #expect(YearFacts(plan, today: last).parts.count == 1 && YearFacts(plan, today: last.adding(days: 1)).parts.isEmpty)
+    }
+
     // MARK: Next week
 
     func nextWeek(kcal: Double?, protein: Double?, carbs: Double?, fat: Double?) -> MacroAnalysis.NextWeek {
@@ -138,6 +166,40 @@ struct PlanFactsTests {
         #expect(next.shown(allMacros: true) == .init(kcal: 2_300, protein: 180, carbs: 230, fat: 60))
         #expect(next.shown(allMacros: false) == .init(kcal: 2_300, protein: 180))
         #expect(nextWeek(kcal: nil, protein: 180, carbs: nil, fat: nil).shown(allMacros: true) == .init(protein: 180), "a crunch's protein alone")
+    }
+
+    // MARK: The notes and the person's own targets
+
+    @Test func planLeavesOutTheNotesItsOtherLinesSay() {
+        func targets(_ mode: DailyTargets.Mode, note: String = "A note.") -> DailyTargets {
+            DailyTargets(mode: mode, kcal: 2_300, protein: 180, carbs: 230, fat: 60, note: note)
+        }
+        for mode in [DailyTargets.Mode.assessment, .dietBreak, .bulkDeload, .crunch, .illness, .vacation] {
+            #expect(targets(mode).noteOnPlan == "A note." && targets(mode).noteOnToday == "A note.", "\(mode)")
+            #expect(targets(mode, note: "").noteOnPlan == nil && targets(mode, note: "").noteOnToday == nil, "\(mode)")
+        }
+        #expect(targets(.phase).noteOnPlan == nil && targets(.phase).noteOnToday == nil)
+        // Plan has a line of its own for them; Today has only the note.
+        #expect(targets(.own).noteOnPlan == nil && targets(.own).noteOnToday == "A note.")
+    }
+
+    @Test func ownTargetsFromTodayHaveNoDayToName() {
+        let own = OwnTargets.InForce(numbers: MacroTargets(kcal: 2_100, protein: 180, carbs: 210, fat: 60), since: monday)
+        #expect(own.saidSince(on: monday) == nil)
+        #expect(own.saidSince(on: monday.adding(days: 1)) == monday && own.saidSince(on: monday.adding(days: 40)) == monday)
+    }
+
+    // MARK: The history
+
+    @Test func theHistoryIsTheLastEightNewestFirst() {
+        let person = WeeklyCheckInTests()
+        let checkIns = (0..<10).map { person.checkIn(on: monday.adding(days: $0 * 7)) }
+        let ten = CheckInHistoryFacts(checkIns)
+        #expect(ten.rows.map(\.day) == checkIns[2...].reversed().map(\.day) && ten.more)
+        let eight = CheckInHistoryFacts(Array(checkIns.prefix(8)))
+        #expect(eight.rows.map(\.day) == checkIns[..<8].reversed().map(\.day) && !eight.more, "all there are")
+        #expect(CheckInHistoryFacts(Array(checkIns.prefix(9))).more)
+        #expect(CheckInHistoryFacts([]).rows.isEmpty && !CheckInHistoryFacts([]).more)
     }
 
     // MARK: The trend and the finish line

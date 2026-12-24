@@ -42,6 +42,37 @@ struct PlanWordsAppTests {
         #expect(PhaseCard.nextPhase(PlannedPhase(kind: .leanBulk, weeks: 8, start: monday), on: monday) == "Lean bulk from Monday")
     }
 
+    @Test("Your year says now with its weeks, a date within 45 days, and the month after that")
+    func year() {
+        func phase(_ kind: PhaseKind, weeks: Int, after days: Int) -> PlannedPhase {
+            PlannedPhase(kind: kind, weeks: weeks, start: monday.adding(days: days))
+        }
+        let phases = [phase(.cut, weeks: 4, after: 0), phase(.leanBulk, weeks: 6, after: 28), phase(.maintenance, weeks: 8, after: 70)]
+        let plan = PhasePlan(phases: phases, headline: "", reasons: [], confidence: nil, arc: "")
+        func said(_ days: Int) -> [String] {
+            let today = monday.adding(days: days)
+            return YearFacts(plan, today: today).parts.map(YearCard(plan: plan, today: today).when)
+        }
+        #expect(said(0) == ["Now · 4 weeks", "Jan 11", "February"])
+        #expect(said(25) == ["Now · 4 weeks", "Jan 11", "Feb 22"], "45 days off")
+        #expect(said(28) == ["Now · 6 weeks", "Feb 22"])
+    }
+
+    @Test("The trend says how the weight is changing, then how that sits against the phase, or what the person's own targets aim for")
+    func trend() {
+        func said(_ line: TrendLine, in unit: WeightUnit = .kg) -> [String?] {
+            let words = TargetsCard.trendWords(line, unit: unit)
+            return [words.change, words.rest]
+        }
+        #expect(said(.none) == [nil, "Trend: weigh in each morning and it shows here."])
+        #expect(said(.change(-1.09, nil, own: false)) == ["−1.09 kg a week", nil])
+        #expect(said(.change(0.2, .onPace, own: false), in: .lb) == ["+0.44 lb a week", "On pace."])
+        #expect(said(.change(-1.09, .faster, own: false)) == ["−1.09 kg a week", "Faster than planned."])
+        #expect(said(.change(-1.09, .faster, own: true)) == ["−1.09 kg a week", "Faster than your targets aim for."])
+        #expect(said(.aims(-0.62, 0)) == ["−0.62 kg a week", "Yours aim to hold steady."])
+        #expect(said(.aims(0, -0.5)) == ["0.00 kg a week", "Yours aim for −0.50 kg a week."])
+    }
+
     @Test("The next check-in is today, a weekday up to a week on, and a date after that")
     func nextCheckIn() {
         func said(_ days: Int) -> String { NextCheckInRow.day(monday.adding(days: days), today: monday) }

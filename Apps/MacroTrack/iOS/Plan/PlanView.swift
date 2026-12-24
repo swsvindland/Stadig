@@ -95,7 +95,7 @@ extension PlanView {
     func cards(_ analysis: MacroAnalysis) -> some View {
         if let plan = model.plan {
             PlanChangeCard(analysis: analysis)
-            if let phase = analysis.phase { PhaseCard(phase: phase, today: model.today, next: analysis.nextWeek) }
+            if let facts = model.phaseFacts { PhaseCard(facts: facts, next: analysis.nextWeek) }
             TargetsCard(plan: plan, analysis: analysis)
             sources
             YearCard(plan: plan, today: model.today)
@@ -126,7 +126,7 @@ extension PlanView {
     func phase(_ analysis: MacroAnalysis) -> some View {
         if let plan = model.plan {
             PlanChangeCard(analysis: analysis)
-            if let phase = analysis.phase { PhaseCard(phase: phase, today: model.today, next: analysis.nextWeek) }
+            if let facts = model.phaseFacts { PhaseCard(facts: facts, next: analysis.nextWeek) }
             TargetsCard(plan: plan, analysis: analysis)
             sources
             YearCard(plan: plan, today: model.today)
@@ -167,25 +167,23 @@ extension PlanView {
 /// Sunday next week's check-in is made, the phase Monday starts, when it's another.
 struct PhaseCard: View {
     @Environment(AppModel.self) private var model
-    let phase: PlannedPhase
-    let today: Day
+    let facts: PhaseFacts
     /// Next week, from the Sunday its check-in is made (`MacroAnalysis.nextWeek`).
     var next: MacroAnalysis.NextWeek?
 
     var body: some View {
-        let facts = PhaseFacts(phase, today: today, deliveredRate: model.analysis?.deliveredRate)
         VStack(alignment: .leading, spacing: 12) {
             // The phase, its week and its rate on a line, or where they don't fit (the larger text
             // sizes), a line each.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    heading(facts)
+                    heading
                     Spacer(minLength: 4)
-                    rateLine(facts)
+                    rateLine
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    heading(facts)
-                    rateLine(facts)
+                    heading
+                    rateLine
                 }
             }
             VStack(spacing: 5) {
@@ -194,11 +192,9 @@ struct PhaseCard: View {
                         Ruler(value: facts.filled[index], height: 14, divisions: 0)
                     }
                 }
-                // In a long phase not every week has a label.
-                let sparse = facts.labels.count < facts.weeks
                 HStack(spacing: 4) {
                     ForEach(0..<facts.weeks, id: \.self) { index in
-                        weekLabel(index, current: index + 1 == facts.week, sparse: sparse)
+                        weekLabel(index, current: index + 1 == facts.week, sparse: facts.sparse)
                             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                             .opacity(facts.labels.contains(index + 1) ? 1 : 0)
                     }
@@ -242,7 +238,7 @@ struct PhaseCard: View {
     }
 
     @ViewBuilder
-    func heading(_ facts: PhaseFacts) -> some View {
+    var heading: some View {
         Text(facts.kind.label).numeral(48, weight: .heavy).foregroundStyle(Ink.text)
             .accessibilityIdentifier("plan.currentPhase")
         Text("week \(facts.week) of \(facts.weeks)").font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(Ink.text2)
@@ -252,7 +248,7 @@ struct PhaseCard: View {
 
     /// The pace, as the calories in force deliver it in a cut (`PhaseFacts.pace`).
     @ViewBuilder
-    func rateLine(_ facts: PhaseFacts) -> some View {
+    var rateLine: some View {
         if let pace = facts.pace {
             Text(Self.rate(pace)).font(.caption.monospacedDigit()).foregroundStyle(Ink.text3).lineLimit(1)
                 .accessibilityIdentifier("plan.pace")
@@ -306,8 +302,8 @@ struct TargetsCard: View {
                 nextWeekLine(words)
             }
             if let own = analysis.own { ownLine(own) }
-            if targets.mode != .phase, targets.mode != .own {
-                Text(targets.note).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+            if let note = targets.noteOnPlan {
+                Text(note).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
             }
             Rectangle().fill(Ink.hairline).frame(height: 1)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -438,7 +434,7 @@ struct TargetsCard: View {
     }
 
     func ownWords(_ own: OwnTargets.InForce) -> String {
-        let since = own.since == model.today ? "From today." : "Since \(Format.day(own.since, style: .dateTime.month(.abbreviated).day()))."
+        let since = own.saidSince(on: model.today).map { "Since \(Format.day($0, style: .dateTime.month(.abbreviated).day()))." } ?? "From today."
         let plan = analysis.planNumbers
         switch analysis.planSource {
         case .plan:
@@ -448,23 +444,36 @@ struct TargetsCard: View {
         }
     }
 
-    /// "Trend −1.09 kg a week. On pace." Under the person's own targets, against what they aim for.
+    /// "Trend −1.09 kg a week. On pace.", the verdict in its colour and what isn't one in grey.
     var trend: Text {
-        let unit = model.units.weight
-        func said(_ change: Double) -> Text {
-            Text("\(Text("Trend").foregroundStyle(Ink.text2)) \(Format.weeklyChange(change, unit: unit)).").foregroundStyle(Ink.text)
-        }
-        switch analysis.trendLine {
+        let line = analysis.trendLine
+        let words = Self.trendWords(line, unit: model.units.weight)
+        guard let change = words.change else { return Text(words.rest ?? "").foregroundStyle(Ink.text2) }
+        let said = Text("\(Text("Trend").foregroundStyle(Ink.text2)) \(change).").foregroundStyle(Ink.text)
+        guard let rest = words.rest else { return said }
+        let color = if case .change(_, let verdict?, _) = line { Ink.words(verdict.color) } else { Ink.text2 }
+        return Text("\(said) \(Text(rest).foregroundStyle(color))")
+    }
+
+    /// The trend's line in words: "−1.09 kg a week", said after "Trend", and the sentence that follows it,
+    /// or is all there is before there's a trend.
+    struct TrendWords: Equatable {
+        var change: String?
+        var rest: String?
+    }
+
+    /// The words for the trend, against the phase or, under the person's own targets, against what they
+    /// aim for (`TrendLine`).
+    static func trendWords(_ line: TrendLine, unit: WeightUnit) -> TrendWords {
+        switch line {
         case .none:
-            return Text("Trend: weigh in each morning and it shows here.").foregroundStyle(Ink.text2)
+            return TrendWords(rest: "Trend: weigh in each morning and it shows here.")
         case .aims(let change, let aim):
             // Maintenance is still the formula's guess: what the calories aim for from it, no verdict.
             let aims = aim == 0 ? "Yours aim to hold steady." : "Yours aim for \(Format.weeklyChange(aim, unit: unit))."
-            return Text("\(said(change)) \(Text(aims).foregroundStyle(Ink.text2))")
-        case .change(let change, let verdict?, let own):
-            return Text("\(said(change)) \(Text(own ? verdict.ownLabel : verdict.label).foregroundStyle(Ink.words(verdict.color)))")
-        case .change(let change, nil, _):
-            return said(change)
+            return TrendWords(change: Format.weeklyChange(change, unit: unit), rest: aims)
+        case .change(let change, let verdict, let own):
+            return TrendWords(change: Format.weeklyChange(change, unit: unit), rest: verdict.map { own ? $0.ownLabel : $0.label })
         }
     }
 }
@@ -1000,8 +1009,9 @@ struct CheckInHistory: View {
 
     var body: some View {
         let answerable = model.answerableCheckIn?.id
-        RowCard(title: "Weekly check-ins", detail: checkIns.count > 8 ? "The last 8" : nil) {
-            ForEach(checkIns.suffix(8).reversed()) { c in
+        let history = CheckInHistoryFacts(checkIns)
+        RowCard(title: "Weekly check-ins", detail: history.more ? "The last \(history.rows.count)" : nil) {
+            ForEach(history.rows) { c in
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {

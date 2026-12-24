@@ -134,7 +134,7 @@ public struct TodayHeroFacts: Hashable, Sendable {
             calories = whole(counted.kcal)
             reading = planned == nil ? .eaten : .logged
         }
-        if let targets, targets.mode != .phase, !targets.note.isEmpty { note = targets.note }
+        note = targets?.noteOnToday
         macros = [MacroGrams(.protein, counted: counted.protein, target: targets?.protein)]
         if showAllMacros {
             macros.append(MacroGrams(.carbs, counted: counted.carbs, target: targets?.carbs))

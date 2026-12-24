@@ -14,6 +14,8 @@ public struct PhaseFacts: Hashable, Sendable {
     /// The weeks with a label, from 1. Over 12 weeks only the first and the current, there being no room
     /// for them all, and the first gives way while the current is one it would run into (week 2 or 3).
     public var labels: [Int]
+    /// Over 12 weeks, so not every week has a label, and one can run on over those left out beside it.
+    public var sparse: Bool
     /// The pace the card shows, a fraction of body weight a week (`pace`); nil when it shows none. A
     /// cut's shows at 0 too: resting burn at or over maintenance holds its calories there, and a cut
     /// with no pace on its card would look like one going to plan.
@@ -29,6 +31,7 @@ public struct PhaseFacts: Hashable, Sendable {
         self.week = week
         weeks = phase.weeks
         filled = (0..<phase.weeks).map { min(1, max(0, into - Double($0))) }
+        self.sparse = sparse
         labels = (0..<phase.weeks).filter { !sparse || $0 + 1 == week || ($0 == 0 && !(2...3).contains(week)) }.map { $0 + 1 }
         self.pace = pace != 0 || phase.kind.energy == .deficit ? pace : nil
     }
@@ -38,7 +41,9 @@ public struct PhaseFacts: Hashable, Sendable {
     /// never shown as a gain); else the phase's own.
     public static func pace(_ phase: PlannedPhase, deliveredRate: Double?) -> Double {
         guard let deliveredRate else { return phase.ratePerWeek }
-        return (min(0, deliveredRate) / 0.0005).rounded() * 0.0005
+        let pace = (min(0, deliveredRate) / 0.0005).rounded() * 0.0005
+        // A loss that rounds to nothing leaves −0, which JSON would carry as "-0".
+        return pace == 0 ? 0 : pace
     }
 }
 
@@ -120,7 +125,7 @@ extension MacroAnalysis {
     /// Stadig Lift's measurements can't be had (`MacroState.readsLift`).
     public func finishLineProgress(in unit: LengthUnit) -> String? {
         guard let kind = phase?.kind, kind == .cut || kind == .miniCut, let line = finishLine else { return nil }
-        if line.asksForTape, managedInput?.planner.readsLift == false { return nil }
+        if line.asksForTape, !plannerInput.readsLift { return nil }
         return line.progress(in: unit)
     }
 }
@@ -177,4 +182,23 @@ public struct NextCheckInFacts: Hashable, Sendable {
         day = PhasePace.nextCheckIn(last: CheckIns.newest(checkIns, today: today), today: today)
         when = When(day, today: today)
     }
+}
+
+/// The weekly check-ins so far, as Plan lists them.
+public struct CheckInHistoryFacts: Hashable, Sendable {
+    /// The last eight, newest first.
+    public var rows: [CheckIn]
+    /// There were others before them, so the list says it's the last eight.
+    public var more: Bool
+
+    /// `checkIns` is oldest first.
+    public init(_ checkIns: [CheckIn]) {
+        rows = checkIns.suffix(8).reversed()
+        more = checkIns.count > rows.count
+    }
+}
+
+extension OwnTargets.InForce {
+    /// The day Plan says they've been on since: nil when that's today, which it says as "From today".
+    public func saidSince(on today: Day) -> Day? { since == today ? nil : since }
 }

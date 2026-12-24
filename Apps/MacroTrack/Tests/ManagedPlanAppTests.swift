@@ -536,7 +536,7 @@ struct ManagedPlanAppTests {
         let model = try cutting(environment, managed: true)
         let delivered = try #require(model.analysis?.deliveredRate)
         #expect(delivered < 0)
-        #expect(model.phasePace == (delivered / 0.0005).rounded() * 0.0005, "what the calories deliver, to 0.05%")
+        #expect(model.phaseFacts?.pace == (delivered / 0.0005).rounded() * 0.0005, "what the calories deliver, to 0.05%")
         #expect(model.finishLineProgress == "6 cm to your finish line")
 
         let old = BodyMeasurements(day: Day.today.adding(days: -60), waistCm: 89)

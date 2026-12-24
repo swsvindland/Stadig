@@ -73,24 +73,29 @@ struct PlanWithoutLiftTests {
     }
 
     @Test func nothingSaidNamesStadigLift() throws {
+        var outcomes: Set<PlanDecision.Outcome> = []
         for seed in 1...120 as ClosedRange<UInt64> {
             for made in DrawnPerson(seed: seed, measured: false, readsLift: false).plans() {
                 for said in words(made.plan) {
                     #expect(!said.contains("Stadig Lift") && !said.contains("waist") && !said.contains("deload"), "\(seed) \(made.from): \(said)")
                 }
+                if let decision = made.plan.decision { outcomes.insert(decision.outcome) }
             }
         }
+        // With no measurements a tape on the check-ins can still end one at the finish line, so all four are read.
+        #expect(outcomes == [.carryOn, .slowGain, .cutAgain, .finish])
     }
 
     /// The sample person, analysed as the app does.
-    func analysis(goals: [OutcomeGoal], readsLift: Bool, plan: PhasePlan? = nil) -> MacroAnalysis {
+    func analysis(goals: [OutcomeGoal], readsLift: Bool, plan: PhasePlan? = nil, checkIns: [CheckIn] = []) -> MacroAnalysis {
         let sample = SampleEaterTests.sample(food: SampleEaterTests.anyFood)
         var profile = sample.profile
         profile.goals = goals
         return MacroAnalyst.analyse(
             MacroState(
                 profile: profile, settings: sample.settings, entries: sample.entries, weighIns: sample.weighIns, dayStatus: sample.statuses,
-                plan: plan, today: SampleEaterTests.today, now: SampleEaterTests.now, readsLift: readsLift), calendar: SampleEaterTests.calendar)
+                plan: plan, checkIns: checkIns, today: SampleEaterTests.today, now: SampleEaterTests.now, readsLift: readsLift),
+            calendar: SampleEaterTests.calendar)
     }
 
     @Test func theSamplePersonIsNotSentToStadigLift() throws {
@@ -110,7 +115,11 @@ struct PlanWithoutLiftTests {
         #expect(
             analysis(goals: [.leaner], readsLift: true, plan: cut).finishLineProgress(in: .cm)
                 == "Measure your waist in Stadig Lift to see how far your finish line is.")
-        #expect(analysis(goals: [.leaner], readsLift: false, plan: cut).finishLineProgress(in: .cm) == nil)
+        var alone = analysis(goals: [.leaner], readsLift: false, plan: cut)
+        #expect(alone.finishLineProgress(in: .cm) == nil)
+        // Read from what the plan's made of, which every analysis has.
+        alone.managedInput = nil
+        #expect(alone.finishLineProgress(in: .cm) == nil)
     }
 
     @Test func aTapeToGoByIsSaidEitherWay() {
@@ -178,6 +187,23 @@ struct PlanWithoutLiftTests {
         #expect(FinishLine.canBeSeen(input(tape: true, readsLift: false)))
         #expect(FinishLine.canBeSeen(input(tape: false, readsLift: true)) && FinishLine.canBeSeen(input(tape: true, readsLift: true)))
     }
+
+    /// A tape that came with a check-in (made on an iPhone, say) shows there's a line to set, but how far off it is
+    /// goes by Stadig Lift's latest one alone, so the phase card, with no asking for one, says nothing.
+    @Test func aCheckInsTapeShowsTheLineAndNoDistance() throws {
+        let cut = analysis(goals: [.leaner], readsLift: false).recommendedPlan()
+        let today = SampleEaterTests.today
+        func checkIn(tape: Bool) -> CheckIn {
+            CheckIn(
+                id: CheckIn.id(for: today), day: today, expenditure: 2_600, kcal: 2_100, protein: 170, carbs: 200, fat: 65, status: .updated,
+                reason: "", waist: tape ? TapeReading(cm: 90, day: today.adding(days: -1)) : nil, updatedAt: SampleEaterTests.now)
+        }
+        for tape in [true, false] {
+            let analysis = analysis(goals: [.leaner], readsLift: false, plan: cut, checkIns: [checkIn(tape: tape)])
+            #expect(FinishLine.canBeSeen(try #require(analysis.managedInput)) == tape)
+            #expect(analysis.phase?.kind == .cut && analysis.finishLine != nil && analysis.finishLineProgress(in: .cm) == nil, "\(tape)")
+        }
+    }
 }
 
 /// Somebody drawn from a seed, the same for each `readsLift`, and what the engine plans them: from a
@@ -191,7 +217,6 @@ struct DrawnPerson {
         var plan: PhasePlan
     }
 
-    private var rng: SplitMix
     private let readsLift: Bool
     private let profile: SharedProfile
     private let history: DietHistory
@@ -250,7 +275,6 @@ struct DrawnPerson {
         let tired = pick([Tiredness.fine, .fine, .wipedOut])
         let stops = pick([60, 60, 3, 6])
         answers = (0..<60).map { WeekAnswers(hunger: hungry, tiredness: tired, keepGoing: $0 == stops ? .no : .yes) }
-        self.rng = rng
     }
 
     static func week(_ week: Int) -> Day { monday.adding(days: week * 7) }

@@ -30,10 +30,10 @@ extension AppModel {
         setFinishLine(cm: FinishWaist.kept(value, profile: profile))
     }
 
-    /// The weekly pace of the phase in force, as the calories deliver it in a cut (`PhaseFacts.pace`).
-    var phasePace: Double? {
+    /// The phase in force as Plan's phase card shows it: its week, its rulers and labels, and its pace.
+    var phaseFacts: PhaseFacts? {
         guard let analysis, let phase = analysis.phase else { return nil }
-        return PhaseFacts.pace(phase, deliveredRate: analysis.deliveredRate)
+        return PhaseFacts(phase, today: today, deliveredRate: analysis.deliveredRate)
     }
 
     /// The day the next weekly check-in is made (`NextCheckInFacts`).
