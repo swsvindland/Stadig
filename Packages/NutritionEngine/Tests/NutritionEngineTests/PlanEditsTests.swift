@@ -141,6 +141,23 @@ struct PlanEditsTests {
         #expect(PlanEdits.answered(WeekAnswers(), [expected], today: today, now: now)?.answers == WeekAnswers())
     }
 
+    /// Whichever of the three is still to answer keeps it on Today; what they said doesn't.
+    @Test func onlyAllThreeAnswersPutTheCheckInAway() throws {
+        let all = WeekAnswers(hunger: .aLot, tiredness: .wipedOut, keepGoing: .no)
+        func putAway(_ answers: WeekAnswers) throws -> Day? {
+            PlanEdits.putAway(answered: try #require(PlanEdits.answered(answers, [cut.checkIn(21), cut.checkIn(28)], today: cut.day(27), now: now)))
+        }
+        #expect(try putAway(all) == cut.day(28), "its own day, which on Sunday is the Monday it's dated")
+        #expect(try putAway(WeekAnswers(hunger: .notReally, tiredness: .fine, keepGoing: .yes)) == cut.day(28))
+        for missing in [
+            WeekAnswers(tiredness: .fine, keepGoing: .no), WeekAnswers(hunger: .aLot, keepGoing: .no), WeekAnswers(hunger: .aLot, tiredness: .fine),
+            WeekAnswers(),
+        ] {
+            #expect(try putAway(missing) == nil)
+        }
+        #expect(PlanEdits.putAway(answered: cut.checkIn(28)) == nil, "nobody was asked")
+    }
+
     @Test func theDecisionStaysOnPlanAfterNotNow() throws {
         let line = try atTheLine()
         let decision = try #require(line.decision)
