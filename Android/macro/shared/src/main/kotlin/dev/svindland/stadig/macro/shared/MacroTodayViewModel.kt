@@ -7,9 +7,9 @@ import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -22,9 +22,11 @@ data class MacroTodayState(
 )
 
 /**
- * Today's ViewModel. It asks Swift for the screen when it is made, and again whenever the model's ready status moves to another
- * revision (a write) or another day, and not when a read finds the same ones. Each ask has a number, and an answer to an older
- * one is dropped, so a slow answer never replaces a newer one.
+ * Today's ViewModel. It asks Swift for the screen only while its page is shown, which is while [state] is collected: at first, and
+ * again when the model's ready status is at another revision (a write), another analysis (what follows a write, or food for later
+ * that has come due) or another day than it was asked for at. What moves while another tab is shown is asked for once, as the page
+ * comes back, and a read that finds the same asks for nothing. Each ask has a number, and an answer to an older one is dropped, so a
+ * slow answer never replaces a newer one.
  */
 class MacroTodayViewModel(
     private val model: MacroAppModel,
@@ -36,9 +38,9 @@ class MacroTodayViewModel(
 
     init {
         viewModelScope.launch {
-            model.state
-                .map { (it as? MacroAppState.Ready)?.status?.let { status -> status.revision to status.today } }
-                .filterNotNull()
+            combine(model.state, mutableState.subscriptionCount) { state, pages ->
+                (state as? MacroAppState.Ready)?.status.takeIf { pages > 0 }
+            }.filterNotNull()
                 .distinctUntilChanged()
                 .collect { pull() }
         }

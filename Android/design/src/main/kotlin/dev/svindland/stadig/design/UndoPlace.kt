@@ -1,0 +1,120 @@
+package dev.svindland.stadig.design
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
+
+/** The places an app's snackbar can stand in, for [RootPage]'s [message], and the one that has it. */
+internal class UndoPlaces(
+    val message: State<UndoMessage?>,
+) {
+    /** Whether each is in the window in front, the newest last: one inside another comes after it, and a sheet's after its page's. */
+    private val inFront = linkedMapOf<Any, Boolean>()
+
+    var at by mutableStateOf<Any?>(null)
+        private set
+
+    /** How many have been answered, wherever each stood: no place takes a tap that comes right after one. */
+    var answers by mutableIntStateOf(0)
+
+    fun put(
+        place: Any,
+        isInFront: Boolean,
+    ) {
+        inFront[place] = isInFront
+        settle()
+    }
+
+    fun take(place: Any) {
+        inFront.remove(place)
+        settle()
+    }
+
+    /** With none in front it stays where it was: a menu, or another app beside this one, leaves it in sight. */
+    private fun settle() {
+        at = inFront.keys.lastOrNull { inFront[it] == true } ?: at?.takeIf { it in inFront }
+    }
+}
+
+internal val LocalUndoPlaces = staticCompositionLocalOf<UndoPlaces?> { null }
+
+/**
+ * Where the snackbar stands: over [content], on its foot. [RootPage] is one, and so is what [InkTabBar] holds, so most pages need no
+ * other. A page with something of its own at the foot, a field, puts what's above that in one, and the field after it:
+ *
+ *     Column { UndoPlace(Modifier.weight(1f)) { Rows() }; Field() }
+ *
+ * and so does a sheet whose person should have the snackbar there. That works for any window opened from [RootPage]'s page.
+ *
+ * A place goes around what scrolls, a lazy list or a pager, never inside it. In there its foot is the content's: the snackbar is below the
+ * fold, or goes by with the rows, and in a pager it can be on the page beside the one that's shown. Its time runs all the same, since a
+ * place is taken to be in sight as long as its window is in front.
+ *
+ * The message is in one place at a time: the innermost of the window in front. While what's in front has no place for it, a sheet or
+ * another page of one, it waits: its time doesn't run, it isn't gone, and it has all its time once it's seen.
+ *
+ * It keeps clear of the bars and the keyboard as far as they reach into the place, whoever pads for them. In a place too low for it, it
+ * goes up over what's above rather than be cut. The second tap of a double tap on one of its buttons isn't for what's in a place, any of
+ * them: [RootPage] is one around the whole page, so that holds for what's above a low one too. A sheet has nothing around it, so one whose
+ * place can be too low is a place as a whole besides.
+ */
+@Composable
+fun UndoPlace(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val places = LocalUndoPlaces.current
+    val here = remember { Any() }
+    val inFront = LocalWindowInfo.current.isWindowFocused
+    SideEffect { places?.put(here, inFront) }
+    DisposableEffect(places) { onDispose { places?.take(here) } }
+    val bars = WindowInsets.safeDrawing
+    Layout(
+        content = {
+            Box(content = content)
+            if (places != null && places.at === here) {
+                val clearOfTheSides = Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal))
+                UndoSnackbarHost(places.message.value, inFront, onAnswer = { places.answers++ }, clearOfTheSides)
+            }
+        },
+        modifier = modifier.fillMaxWidth().ignoringSecondTap(places?.answers ?: 0, fromTheFirst = false),
+    ) { measurables, constraints ->
+        val held = measurables[0].measure(constraints)
+        val snackbar = measurables.getOrNull(1)?.measure(Constraints(maxWidth = held.width))
+        layout(held.width, held.height) {
+            held.place(0, 0)
+            if (snackbar != null) {
+                // By where the place is, and not by what has been padded for: a field under it can keep clear of the keyboard itself.
+                val under =
+                    coordinates?.let {
+                        it.findRootCoordinates().size.height -
+                            it.localToRoot(Offset(0f, held.height.toFloat())).y
+                    }
+                val covered = maxOf(0, bars.getBottom(this@Layout) - (under ?: 0f).roundToInt())
+                snackbar.place((held.width - snackbar.width) / 2, held.height - covered - snackbar.height)
+            }
+        }
+    }
+}

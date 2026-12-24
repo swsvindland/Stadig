@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Log tab (LogTab.swift, MealCards.swift). The sentences with numbers in them are :macro:shared's. -->
+    <string name="log_title">Log</string>
+    <string name="log_problem">Couldn\'t load this day.</string>
+    <!-- The way back from another day. -->
+    <string name="log_to_today">Today</string>
+    <string name="log_choose_day">Choose a day</string>
+    <string name="log_cancel">Cancel</string>
+    <!-- Over the hour it is. -->
+    <string name="log_now">Now</string>
+
+    <!-- Hours with nothing in them, each a way to log at it. -->
+    <string name="log_add_at">Add at</string>
+    <string name="log_more">More</string>
+    <string name="log_more_hours">More hours</string>
+    <string name="log_earlier">Earlier</string>
+    <string name="log_later_hours">Later</string>
+    <!-- %1$s is a time, "9:00 AM". -->
+    <string name="log_at">Log at %1$s</string>
+    <string name="log_something_else">Log something else at %1$s</string>
+</resources>

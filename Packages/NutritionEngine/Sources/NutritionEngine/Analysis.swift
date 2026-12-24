@@ -17,6 +17,9 @@ public struct MacroState: Sendable {
     public var calendar: SystemCalendar?
     /// Stadig Lift's summary, when it's installed: strength, measurements, training days.
     public var lift: AppSummary?
+    /// Whether this app can have Stadig Lift's summary and calendar at all, installed or not. Where it
+    /// can't, what's said of the plan doesn't ask for a tape there, which would change nothing.
+    public var readsLift: Bool
     /// Weekly check-ins, oldest first: the targets in force from each day on.
     public var checkIns: [CheckIn]
     /// The supplement stack, and doses taken or skipped.
@@ -33,7 +36,7 @@ public struct MacroState: Sendable {
         profile: SharedProfile, settings: MacroSettings, entries: [FoodEntry] = [], weighIns: [WeighIn] = [],
         dayStatus: [DayStatus] = [], plan: PhasePlan? = nil, lifeModes: [LifeModePeriod] = [], calendar: SystemCalendar? = nil,
         lift: AppSummary? = nil, checkIns: [CheckIn] = [], supplements: [Supplement] = [], supplementLogs: [SupplementLog] = [],
-        water: [WaterLog] = [], fasts: [Fast] = [], today: Day = .today, now: Date = Date()
+        water: [WaterLog] = [], fasts: [Fast] = [], today: Day = .today, now: Date = Date(), readsLift: Bool = true
     ) {
         self.profile = profile
         self.settings = settings
@@ -48,6 +51,7 @@ public struct MacroState: Sendable {
         self.lifeModes = lifeModes.live
         self.calendar = calendar
         self.lift = lift
+        self.readsLift = readsLift
         // Two on one day (a plan started after the day's check-in, or two devices before they
         // synced): the newer one is in force.
         self.checkIns = checkIns.sorted { $0.day != $1.day ? $0.day < $1.day : $0.updatedAt < $1.updatedAt }
@@ -363,7 +367,7 @@ public enum MacroAnalyst {
             today: today, weightKg: weight,
             weeklyChange: trend.weeklyChange(days: 21), maintenance: maintenance, waistCm: liftMeasurements?.waistCm,
             bodyFatPercent: liftMeasurements?.bodyFatPercent, strengthScore: state.lift?.strength?.overall,
-            strengthTrend: state.lift?.stats.first { $0.stat == .strength }?.trend, physique: state.lift?.physique)
+            strengthTrend: state.lift?.stats.first { $0.stat == .strength }?.trend, physique: state.lift?.physique, readsLift: state.readsLift)
 
         let life = LifeModes.effects(on: today, periods: state.lifeModes)
         let restingKcal = Energy.restingEnergy(profile: state.profile, kg: weight, on: today)

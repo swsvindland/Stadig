@@ -1,0 +1,136 @@
+import Foundation
+import NutritionEngine
+import SystemRecords
+
+/// What takes the last action back.
+enum UndoStep: Equatable {
+    /// Foods that were logged: they're deleted.
+    case added([UUID])
+    /// Foods as they were before an edit or a move.
+    case edited([FoodEntry])
+    /// Foods as they were, and a time past their deletion, which bringing them back has to be stamped with at the least.
+    case deleted([FoodEntry], past: Date)
+    /// The same for a saved meal.
+    case meal(SavedMeal, past: Date)
+}
+
+/// An answer to an action, given again when the action is sent again.
+protocol MacroAnswer {
+    /// Whether the action wrote anything.
+    var wrote: Bool { get }
+
+    /// What the line about it says was done; nil for an answer that has none. One with a receipt in it gives that one's.
+    var said: MacroReceiptKind? { get }
+
+    /// Given again: what it did stays as it was, and the status is the one now.
+    func again(with status: MacroAppStatus) -> Self
+}
+
+extension MacroAnswer {
+    var said: MacroReceiptKind? { nil }
+}
+
+extension MacroReceipt: MacroAnswer {
+    var wrote: Bool { said?.wrote ?? false }
+    var said: MacroReceiptKind? { MacroReceiptKind(rawValue: kind) }
+
+    func again(with status: MacroAppStatus) -> MacroReceipt {
+        var receipt = self
+        receipt.repeated = true
+        receipt.status = status
+        return receipt
+    }
+}
+
+/// The last actions that wrote something, by their id with the call each was sent to and its answer, and what takes the last one
+/// back. In memory only: after the app has been ended there's nothing to send again and nothing to undo.
+struct MacroActions {
+    struct Answered {
+        var action: UUID
+        var call: String
+        var answer: any MacroAnswer
+    }
+
+    /// How many answers are kept: enough that a retry finds its own, whatever was tapped meanwhile.
+    static let kept = 32
+
+    private var answers: [Answered] = []
+    private var last: (token: Int, step: UndoStep)?
+    private var tokens = 0
+    /// The tokens that have been used.
+    private var undone: Set<Int> = []
+    /// The foods logged by the action of a token, the last one's or not.
+    private var logged: [Int: Set<UUID>] = [:]
+
+    func answered(_ action: UUID) -> Answered? { answers.first { $0.action == action } }
+
+    mutating func keep(_ answer: any MacroAnswer, to action: UUID, sentTo call: String) {
+        answers.append(Answered(action: action, call: call, answer: answer))
+        if answers.count > Self.kept { answers.removeFirst() }
+    }
+
+    /// Makes `step` what Undo takes back, in place of the action before it, and gives its token. Nil for an action that can't be
+    /// undone, after which nothing can.
+    mutating func undoable(_ step: UndoStep?) -> Int? {
+        last = nil
+        guard let step else { return nil }
+        tokens += 1
+        last = (tokens, step)
+        if case .added(let ids) = step { logged[tokens] = Set(ids) }
+        return tokens
+    }
+
+    /// What `token` takes back, while it's the last action's and hasn't been used.
+    func step(_ token: Int) -> UndoStep? { last?.token == token ? last?.step : nil }
+
+    /// Whether what `token` takes back has been taken back, whatever has been done since.
+    func isUndone(_ token: Int) -> Bool { undone.contains(token) }
+
+    /// The foods that `token` takes back by deleting them, whatever has been done since. Nil for one that takes back something else.
+    func logged(_ token: Int) -> Set<UUID>? { logged[token] }
+
+    /// `token` has been used, and nothing is left to take back.
+    mutating func use(_ token: Int) {
+        undone.insert(token)
+        last = nil
+    }
+
+    /// A time past the deletion, at `moment`, of records with these stamps. The store stamps a deletion with the moment, or a
+    /// millisecond past the copy it replaces when that's later (`RecordRules.deletionStamp`), and ignores what's older than it.
+    static func past(_ stamps: [Date], _ moment: MacroApp.Moment) -> Date {
+        let copy = stamps.max().map { $0.wholeMilliseconds + 1 } ?? .min
+        return Date(wholeMilliseconds: max(moment.now.wholeMilliseconds, copy) + 1)
+    }
+}
+
+extension MacroApp {
+    /// Does what `action` asks for, once: sent again, it gets the answer it got, with the status as it is now. Only the answer to
+    /// what wrote something is kept, so one that threw can be tried again, and so can one that found nothing to do or that the
+    /// store took none of. An id is one call's: another call sent with it is refused, or a delete could be answered with a log's
+    /// receipt. `call` is the calling function's name, and isn't given. `work` is given the records at the moment, and nothing in
+    /// it may throw once it has written.
+    func once<Answer: MacroAnswer>(
+        _ action: String, _ moment: Moment, call: String = #function, _ work: (MacroRecords) throws(MacroCoreError) -> Answer
+    ) throws(MacroCoreError) -> Answer {
+        guard let id = UUID(uuidString: action) else { throw .invalidRequest("An action's id is a UUID, not '\(action)'") }
+        let held = try records(at: moment)
+        if let given = actions.answered(id) {
+            guard given.call == call, let answer = given.answer as? Answer else {
+                throw .invalidRequest("The action \(action) was sent to \(given.call), and now to \(call)")
+            }
+            return answer.again(with: status(moment))
+        }
+        let before = revision
+        let answer: Answer
+        do throws(MacroCoreError) {
+            answer = try work(held)
+        } catch {
+            // The person is told that nothing was done, and may do it again.
+            assert(revision == before, "\(call) wrote and then threw")
+            throw error
+        }
+        assert(!(answer.said.map(MacroReceiptKind.unsent.contains) ?? false), "\(call) answers with a kind that Kotlin has no words for")
+        if answer.wrote { actions.keep(answer, to: id, sentTo: call) }
+        return answer
+    }
+}

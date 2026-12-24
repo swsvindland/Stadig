@@ -54,11 +54,39 @@ struct UpNextTests {
         overLimit: [NutrientReading] = [], connectHealth: Bool = false, weekCheckIn: WeekCheckIn? = nil, decision: PlanDecision? = nil,
         goalsChange: GoalsChange? = nil,
         asksHowItFelt: Bool = false, actions: [MacroAction] = [], planMeals: [UpNext.PlanMeal] = [], whatFits: [WhatFits.Option] = [],
-        now: Date? = nil
+        now: Date? = nil, offers: (UpNext.Item) -> Bool = { _ in true }
     ) -> [UpNext.Item] {
         UpNext.items(
             overLimit: overLimit, connectHealth: connectHealth, weekCheckIn: weekCheckIn, decision: decision, goalsChange: goalsChange,
-            asksHowItFelt: asksHowItFelt, actions: actions, planMeals: planMeals, whatFits: whatFits, now: now ?? at(18))
+            asksHowItFelt: asksHowItFelt, actions: actions, planMeals: planMeals, whatFits: whatFits, now: now ?? at(18),
+            offers: offers)
+    }
+
+    /// An app that can't act on a kind yet leaves it out, and what's under it moves up: not a list cut to two and then emptied.
+    @Test("what the app can't act on is left out before the limit of two")
+    func theFilterComesBeforeTheLimit() {
+        let change = GoalsChange(planned: [.leaner], now: [.stronger], text: "Planned for Leaner; your goals are now Stronger.")
+        let protein = action(.protein)
+        func offered(_ offers: (UpNext.Item) -> Bool) -> [UpNext.Item] {
+            items(weekCheckIn: .planCheck(plan), goalsChange: change, actions: [protein], offers: offers)
+        }
+        #expect(offered { _ in true } == [.planCheck(plan), .goalsChanged(change)])
+        #expect(offered { if case .protein = $0 { true } else { false } } == [.protein(protein)])
+        #expect(offered { if case .goalsChanged = $0 { false } else { true } } == [.planCheck(plan), .protein(protein)])
+        #expect(offered { _ in false }.isEmpty)
+    }
+
+    @Test("the check-in's questions keep the last place only where they're offered")
+    func theQuestionsAreFilteredToo() {
+        let asked = UpNext.Item.checkIn(checkIn, previous: nil)
+        let yesterday = action(.logYesterday)
+        let ready = action(.planReady)
+        func offered(_ offers: (UpNext.Item) -> Bool) -> [UpNext.Item] {
+            items(weekCheckIn: .targets(checkIn, previous: nil), asksHowItFelt: true, actions: [yesterday, ready], offers: offers)
+        }
+        #expect(offered { _ in true } == [.catchUp(yesterday), asked])
+        #expect(offered { $0 != asked } == [.catchUp(yesterday), .plan(ready)])
+        #expect(offered { $0 != .catchUp(yesterday) } == [.plan(ready), asked])
     }
 
     @Test("at most two, most important first")

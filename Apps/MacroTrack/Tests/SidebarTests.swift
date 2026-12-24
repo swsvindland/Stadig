@@ -264,8 +264,7 @@ struct SidebarTests {
         model.onboard()
         let banana = try model.entry(foodID: Foods.bananaID, grams: 120)
         model.log([banana])
-        for _ in 0..<200 where model.personalFood(Foods.bananaID) == nil { try await Task.sleep(for: .milliseconds(20)) }
-        let personal = try #require(model.personalFood(Foods.bananaID))
+        let personal = try #require(await firstValue { model.personalFood(Foods.bananaID) })
         // The store keeps whole milliseconds.
         let logged = try #require(personal.lastLogged)
         #expect(abs(logged.timeIntervalSince(banana.date)) < 0.001)

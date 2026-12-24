@@ -26,6 +26,18 @@ public enum WhatFits {
     /// The most left that "What fits tonight" finishes: more than this is a meal or two to plan.
     public static let mostLeft = 1200.0
 
+    /// How far back the foods eaten together are looked for: what goes with what now, not years ago.
+    public static let historyDays = 56
+
+    /// What's left of the day's targets after what's `counted`, dinner already logged for later included. Nil without a calorie
+    /// target (the assessment, eating as usual): there's no "left" to fit.
+    public static func left(_ targets: DailyTargets, counted: Nutrients) -> Nutrients? {
+        guard let kcal = targets.kcal else { return nil }
+        return Nutrients(
+            kcal: kcal - counted.kcal, protein: max(0, (targets.protein ?? 0) - counted.protein),
+            carbs: max(0, (targets.carbs ?? 0) - counted.carbs), fat: max(0, (targets.fat ?? 0) - counted.fat))
+    }
+
     /// Whether it's the evening at `now`, when the last meal is the one left.
     public static func isEvening(_ now: Date, calendar: Calendar = .current) -> Bool {
         calendar.component(.hour, from: now) >= eveningHour

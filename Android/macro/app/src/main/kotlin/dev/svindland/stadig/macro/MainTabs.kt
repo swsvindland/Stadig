@@ -1,0 +1,115 @@
+package dev.svindland.stadig.macro
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.rememberNavBackStack
+import dev.svindland.stadig.macro.shared.MacroLogViewModel
+import kotlinx.serialization.Serializable
+
+/** Today's own page. */
+@Serializable
+data object TodayKey : NavKey
+
+/** The Log tab's own page. */
+@Serializable
+data object LogKey : NavKey
+
+/**
+ * The app's tabs, in the bar's order, each with the page it starts on. iOS has Supplements, Plan and Progress after these: each comes
+ * here with its page, so that no tab leads nowhere.
+ */
+enum class MacroTab(
+    val root: NavKey,
+    @StringRes val label: Int,
+    @DrawableRes val icon: Int,
+    val testTag: String,
+) {
+    TODAY(TodayKey, R.string.tab_today, R.drawable.ic_tab_today, "tab.today"),
+    LOG(LogKey, R.string.tab_log, R.drawable.ic_tab_log, "tab.log"),
+    ;
+
+    companion object {
+        /** The tab with this name, in capitals or not; null when there's none. */
+        fun named(name: String?): MacroTab? = entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+    }
+}
+
+/**
+ * The tab that's shown, and each tab's own pages, kept while another is shown. Today is under all the others: Back goes to it from
+ * their first page, and from there out of the app.
+ *
+ * Every way to the Log tab and away from it is here, since [log] has to hear of both: left, it goes back to today.
+ */
+@Stable
+class MainTabs(
+    shown: MutableState<MacroTab>,
+    private val stacks: Map<MacroTab, NavBackStack<NavKey>>,
+    private val log: MacroLogViewModel,
+    private val lastTab: LastTab,
+) {
+    var shown by shown
+        private set
+
+    /** Whether the page is a tab's first one, which is where the bar is. */
+    val atRoot get() = pages(shown).size == 1
+
+    fun pages(tab: MacroTab): NavBackStack<NavKey> = stacks.getValue(tab)
+
+    /** A tap in the bar: [tab] as it was left, or the first page of the one that's shown already. */
+    fun choose(tab: MacroTab) = if (tab == shown) toRoot(tab) else show(tab)
+
+    /** Back: the page before in this tab, or Today from another's first page. */
+    fun back() {
+        val pages = pages(shown)
+        if (pages.size > 1) {
+            pages.removeAt(pages.lastIndex)
+        } else if (shown != MacroTab.TODAY) {
+            show(MacroTab.TODAY)
+        }
+    }
+
+    /** [day] on the Log tab, whatever page it was left on. */
+    fun showInLog(day: String) {
+        log.show(day)
+        toRoot(MacroTab.LOG)
+        if (shown != MacroTab.LOG) show(MacroTab.LOG)
+    }
+
+    private fun toRoot(tab: MacroTab) {
+        val pages = pages(tab)
+        while (pages.size > 1) pages.removeAt(pages.lastIndex)
+    }
+
+    private fun show(tab: MacroTab) {
+        if (shown == MacroTab.LOG) log.leave()
+        shown = tab
+        lastTab.keep(tab)
+        if (tab == MacroTab.LOG) log.arrive()
+    }
+}
+
+/**
+ * The tabs, on [asked] to begin with, and otherwise on the one the app was left on, or Today. The one shown and every tab's pages come
+ * through a recreate, and the process being ended.
+ */
+@Composable
+fun rememberMainTabs(
+    asked: MacroTab?,
+    log: MacroLogViewModel,
+    lastTab: LastTab,
+): MainTabs {
+    val shown = rememberSaveable { mutableStateOf(asked ?: lastTab.read() ?: MacroTab.TODAY) }
+    val stacks = MacroTab.entries.associateWith { key(it) { rememberNavBackStack(it.root) } }
+    return remember(log, lastTab) { MainTabs(shown, stacks, log, lastTab) }
+}

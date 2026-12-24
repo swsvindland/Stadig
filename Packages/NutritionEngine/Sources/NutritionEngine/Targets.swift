@@ -42,6 +42,14 @@ public struct DailyTargets: Hashable, Codable, Sendable {
         self.note = note
     }
 
+    /// The note as Today's hero says it: when something other than the phase sets the day, the person's own targets
+    /// among them, since the hero has no other line for why the numbers are what they are.
+    public var noteOnToday: String? { mode == .phase || note.isEmpty ? nil : note }
+
+    /// The note as Plan's targets card says it. Not for the person's own targets, unlike `noteOnToday`: the card has
+    /// a line of its own for them, with the day they began and what the plan would set.
+    public var noteOnPlan: String? { mode == .own ? nil : noteOnToday }
+
     /// Whether the day's intake met the targets: protein at least 90%, calories within 10%.
     public func hits(_ intake: Nutrients) -> (protein: Bool?, calories: Bool?) {
         let p = protein.map { intake.protein >= $0 * 0.9 }

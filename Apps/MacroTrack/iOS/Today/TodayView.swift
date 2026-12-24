@@ -294,7 +294,7 @@ struct DayStateSection: View {
             Section {
                 // One over the other at the accessibility sizes, where side by side breaks the words.
                 (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
-                    ForEach(choices(hasEntries: hasEntries), id: \.self) { choice in
+                    ForEach(DayStateEdit.choices(hasEntries: hasEntries), id: \.self) { choice in
                         Button {
                             model.setState(state == choice ? nil : choice, for: day)
                         } label: {
@@ -324,6 +324,4 @@ struct DayStateSection: View {
     }
 
     static let note = "Complete days teach your maintenance estimate. Partly logged days are left out, never counted as eating less."
-
-    func choices(hasEntries: Bool) -> [DayState] { hasEntries ? [.complete, .partial] : [.fasting, .partial] }
 }

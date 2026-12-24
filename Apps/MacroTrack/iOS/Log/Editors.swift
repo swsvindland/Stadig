@@ -1,4 +1,5 @@
 import FoodDatabase
+import FoodLogging
 import NutritionEngine
 import SwiftUI
 import SystemCore
@@ -77,14 +78,7 @@ struct QuickAddView: View {
         return Field.allCases[index + 1]
     }
 
-    var nutrients: Nutrients {
-        func v(_ s: String) -> Double { Format.parse(s) ?? 0 }
-        let p = v(protein)
-        let c = v(carbs)
-        let f = v(fat)
-        let k = v(kcal) > 0 ? v(kcal) : p * 4 + c * 4 + f * 9
-        return Nutrients(kcal: k, protein: p, carbs: c, fat: f)
-    }
+    var nutrients: Nutrients { QuickAdd.nutrients(kcal: kcal, protein: protein, carbs: carbs, fat: fat) }
 
     /// A number to type, its name on the left and the number large on the right, as the design
     /// sets a value: tabular, with its unit smaller beside it.
@@ -167,8 +161,7 @@ struct WeighInSheet: View {
 
     /// One step lighter or heavier: 0.1 kg, or 0.2 lb.
     static func nudged(_ value: String, by direction: Double, in unit: WeightUnit) -> String {
-        let step = unit == .kg ? 0.1 : 0.2
-        return Format.editable(max(0, (Format.parse(value) ?? 0) + direction * step), digits: 1)
+        Format.editable(WeighInForm.nudged(Format.parse(value), by: direction, in: unit), digits: 1)
     }
 
     @ViewBuilder
@@ -203,7 +196,7 @@ struct WeighInSheet: View {
         } footer: {
             Text("Daily, first thing, after the bathroom and before eating. Single readings are mostly water; the trend is what counts.")
         }
-        let recent = model.weighIns.suffix(10).reversed()
+        let recent = model.weighIns.suffix(WeighInForm.recent).reversed()
         if !recent.isEmpty {
             Section {
                 ForEach(Array(recent)) { w in
@@ -218,7 +211,7 @@ struct WeighInSheet: View {
                     }
                     .swipeActions {
                         Button(w.excluded ? "Use" : "Ignore") { model.setExcluded(!w.excluded, weighIn: w) }.tint(.orange)
-                        if case .manual = w.source {
+                        if WeighInForm.canDelete(w) {
                             Button("Delete", role: .destructive) { model.delete(weighIn: w) }
                         }
                     }
@@ -227,7 +220,7 @@ struct WeighInSheet: View {
                         Button(w.excluded ? "Use" : "Ignore", systemImage: w.excluded ? "checkmark.circle" : "eye.slash") {
                             model.setExcluded(!w.excluded, weighIn: w)
                         }
-                        if case .manual = w.source {
+                        if WeighInForm.canDelete(w) {
                             Button("Delete", systemImage: "trash", role: .destructive) { model.delete(weighIn: w) }
                         }
                     }
@@ -256,22 +249,25 @@ struct WeighInSheet: View {
         .accessibilityIdentifier(direction < 0 ? "weighIn.lighter" : "weighIn.heavier")
     }
 
-    /// The last weight to start from, and the morning of the day being looked at.
+    /// What the sheet has once it appears: the last weight to start from, and the morning of the day being looked at. It can appear
+    /// again, so a weight already there stays, and on today so does `date`: the moment it opened, or the time picked since.
+    static func opening(
+        _ value: String, _ date: Date, weighIns: [WeighIn], in unit: WeightUnit, day: Day, today: Day
+    ) -> (value: String, date: Date) {
+        let start = WeighInForm.start(weighIns, in: unit, day: day, today: today, now: date, calendar: .current)
+        guard value.isEmpty, let weight = start.value else { return (value, start.date) }
+        return (Format.editable(weight, digits: 1), start.date)
+    }
+
     func prefill() {
-        if value.isEmpty, let last = model.latestWeighIn {
-            value = Format.editable(model.units.weight.fromKilograms(last.kg), digits: 1)
-        }
-        if model.selectedDay != model.today {
-            date = model.selectedDay.at(hour: 7, minute: 0)
-        }
+        (value, date) = Self.opening(
+            value, date, weighIns: model.weighIns, in: model.units.weight, day: model.selectedDay, today: model.today)
         // With no weight to start from, type one.
         if model.latestWeighIn == nil { focused = true }
     }
 
-    /// The weight typed, while it's one a person could be (the trend's own rule).
-    var kg: Double? {
-        guard let v = Format.parse(value) else { return nil }
-        let kg = model.units.weight.toKilograms(v)
-        return Weight.isPlausible(kg: kg) ? kg : nil
-    }
+    /// The weight typed, while it's one a person could be.
+    static func kg(_ value: String, in unit: WeightUnit) -> Double? { WeighInForm.kg(Format.parse(value), in: unit) }
+
+    var kg: Double? { Self.kg(value, in: model.units.weight) }
 }

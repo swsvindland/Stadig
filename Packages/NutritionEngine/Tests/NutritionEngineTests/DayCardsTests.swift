@@ -160,6 +160,15 @@ struct LogHoursTests {
         #expect(LogHours.offered(open(0...12), window: 7...20, now: now).map(\.hour) == [10, 11, 12])
     }
 
+    @Test func moreIsForTheHoursLeftOut() {
+        func more(_ range: ClosedRange<Int>) -> Bool {
+            LogHours.hasMore(open(range), offered: LogHours.offered(open(range), window: 7...20))
+        }
+        #expect(!more(10...10) && !more(10...12), "all of them are there")
+        #expect(more(10...13))
+        #expect(more(19...21), "9 PM is outside the window, and only behind More")
+    }
+
     @Test func hoursOutsideTheWindowAreNeverOffered() {
         #expect(LogHours.offered(open(21...23), window: 7...20).isEmpty)
         #expect(LogHours.offered(open(0...7), window: 7...20).map(\.hour) == [7])

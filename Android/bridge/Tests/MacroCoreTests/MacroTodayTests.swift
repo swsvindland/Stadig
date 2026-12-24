@@ -123,7 +123,7 @@ extension MacroCoreSuites {
             var settings = try #require(try app.database.all(MacroSettings.self).first)
             settings.showAllMacros = false
             settings.updatedAt = MacroAppTests.date(Self.morning + 1)
-            try app.save([settings])
+            try app.put([settings], .init(nowMillis: Self.morning, zoneID: Self.newYork))
             #expect(try Self.today(app).hero.macros.map(\.kind) == ["protein"])
         }
 
@@ -131,7 +131,8 @@ extension MacroCoreSuites {
         @Test func foodForLaterIsEatenOnceItsTimeComes() throws {
             let app = try Self.setUp()
             let seven = Self.morning + 10 * Self.hour
-            try app.save([Self.food(500, at: Self.morning), Self.food(700, at: seven)])
+            try app.put(
+                [Self.food(500, at: Self.morning), Self.food(700, at: seven)], .init(nowMillis: Self.morning, zoneID: Self.newYork))
             let noon = try Self.today(app, Self.morning + 3 * Self.hour).hero
             #expect(noon.eaten == 500 && noon.planned == 700 && noon.calories == 1_200 && noon.reading == "logged")
             let evening = try Self.today(app, seven).hero
@@ -139,19 +140,18 @@ extension MacroCoreSuites {
         }
 
         /// What a tap logs has to show before the analysis that follows it, so the food is the records' and the rest the last
-        /// analysis's, whichever `records` itself came with.
+        /// analysis's.
         @Test func theFoodIsTheRecordsAndTheRestTheLastAnalysis() throws {
             let app = try MacroSampleTests.app()
             let evening = Self.morning + 9 * Self.hour
             try MacroSampleTests.run(MacroSampleTests.seed { $0.plan = true }, on: app, at: evening)
             let moment = try MacroApp.Moment(nowMillis: evening, zoneID: Self.newYork)
-            let read = try #require(app.read)
-            let analysis = try #require(read.analysis)
+            let read = try #require(app.records)
+            let analysis = try #require(app.analysed?.analysis)
             let before = MacroTodayScreen(records: read, analysis: analysis, moment: moment)
             #expect(before.hero.eaten == 0)
 
             var records = read
-            records.analysis = nil
             records.foodLog = records.foodLog.inserting(
                 [Self.food(500, at: evening - Self.hour), Self.food(300, at: evening + Self.hour)], now: moment.now)
             var reads = 0
@@ -164,7 +164,7 @@ extension MacroCoreSuites {
             #expect(after.week.days.first?.eaten == 500 && after.week.days.first?.planned == 300)
             #expect(after.hero.target == before.hero.target && after.place == before.place && after.week.line == before.week.line)
 
-            // And targets come from the analysis given, not from the one beside the records.
+            // And targets come from the analysis given, not from the last one made.
             var other = analysis
             other.targets.kcal = 1_000
             let given = MacroTodayScreen(records: read, analysis: other, moment: moment)

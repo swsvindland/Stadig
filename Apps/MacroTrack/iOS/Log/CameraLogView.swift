@@ -1,5 +1,6 @@
 import FoodDatabase
 import FoodIntelligence
+import FoodLogging
 import NutritionEngine
 import SwiftUI
 import SystemCore

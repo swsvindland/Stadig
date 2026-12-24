@@ -40,22 +40,7 @@ struct GlanceTiles: View {
     /// The Weight tile's line under the reading: "−0.45 a week, slower than planned", or `short`,
     /// "−0.45 a week, slower", where the rest doesn't fit beside the other tile.
     static func pace(_ weekly: String, _ verdict: PhasePace.Verdict?, short: Bool = false) -> String {
-        "\(weekly) a week\(verdict.map { ", \(short ? shortWords($0) : words($0))" } ?? "")"
-    }
-
-    /// "on pace", "slower than planned": the verdict as the end of a line.
-    static func words(_ pace: PhasePace.Verdict) -> String {
-        let label = pace.label.hasSuffix(".") ? String(pace.label.dropLast()) : pace.label
-        return label.prefix(1).lowercased() + label.dropFirst()
-    }
-
-    /// The verdict in a word or two: "slower", "off course".
-    static func shortWords(_ pace: PhasePace.Verdict) -> String {
-        switch pace {
-        case .faster: "faster"
-        case .slower: "slower"
-        default: words(pace)
-        }
+        "\(weekly) a week\(verdict.map { ", \(short ? $0.asWord : $0.asEnding)" } ?? "")"
     }
 
     /// "Since lunch", or "Since your snack": the meal by its name on the Log tab's cards.

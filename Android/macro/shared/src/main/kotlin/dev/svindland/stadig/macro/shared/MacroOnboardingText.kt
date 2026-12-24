@@ -6,7 +6,7 @@ import java.util.Locale
 
 /**
  * The sentences setup's screens build from the numbers Swift sends, in iOS's words (OnboardingView.swift). The numbers are
- * Swift's, rounded there; here they only get the locale's digits and separators.
+ * Swift's, rounded there; here they only get the digits and separators of `locale` (`numberLocale()`).
  */
 object MacroOnboardingText {
     /** "4 days a week". */

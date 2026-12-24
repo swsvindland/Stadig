@@ -26,15 +26,12 @@ struct TargetsSheet: View {
     @ScaledMetric(relativeTo: .largeTitle) private var kcalSize: CGFloat = 56
     @ScaledMetric(relativeTo: .title2) private var gramsSize: CGFloat = 24
     @ScaledMetric(relativeTo: .title2) private var gramsWidth: CGFloat = 58
-    @State private var draft: MacroTargets
-    /// The numbers as they were when the calories began to change, which each keystroke and step of
-    /// the calories works from, so typing "2" on the way to "2400" doesn't lose how carbs and fat split.
-    @State private var base: MacroTargets?
+    @State private var draft: TargetsDraft
     /// What's typed in the field being edited; the others show the numbers.
     @State private var typed: [Field: String] = [:]
     @FocusState private var focus: Field?
 
-    enum Field: String, Hashable { case kcal, protein, carbs, fat }
+    typealias Field = TargetsDraft.Field
 
     init(
         eyebrow: String, initial: MacroTargets, reference: MacroTargets, source: OwnTargets.Source, action: String,
@@ -46,7 +43,7 @@ struct TargetsSheet: View {
         self.action = action
         self.back = back
         self.save = save
-        _draft = State(initialValue: initial)
+        _draft = State(initialValue: TargetsDraft(initial))
     }
 
     var body: some View {
@@ -63,27 +60,25 @@ struct TargetsSheet: View {
             } foot: {
                 SheetFoot {
                     Button {
-                        save(draft)
+                        save(draft.numbers)
                         dismiss()
                     } label: {
                         Text(action).frame(maxWidth: .infinity)
                     }
                     .primaryAction()
                     .keyboardShortcut(.defaultAction)
-                    .disabled(problem != nil)
+                    .disabled(draft.problem != nil)
                     .accessibilityIdentifier("targets.save")
                 }
             }
             .onChange(of: focus) { old, new in
                 // Leaving a field shows its number as the draft has it; entering one, as it's typed.
                 if let old { typed[old] = nil }
-                if let new { typed[new] = Format.editable(value(new), digits: 0) }
+                if let new { typed[new] = Format.editable(draft.value(new), digits: 0) }
             }
         }
         .macSheetSize(width: 460, height: 660)
     }
-
-    var problem: String? { OwnTargets.problem(draft) }
 
     @ViewBuilder
     var sections: some View {
@@ -105,21 +100,21 @@ struct TargetsSheet: View {
                         nudge(.kcal, 1, size: 52)
                     }
                 }
-                MacroSplitBar(targets: draft)
+                MacroSplitBar(targets: draft.numbers)
             }
             .padding(.vertical, 8)
             .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         } footer: {
             // In step, and saying so, or why these can't be saved yet; and the reference's calories,
             // to set these against before scrolling to the rest of it.
-            Text(problem ?? "Protein, carbs and fat add up to this. \(referenceTitle): \(Format.kcal(reference.kcal)).")
-                .foregroundStyle(problem == nil ? Ink.text3 : Ink.ok)
+            Text(draft.problem ?? "Protein, carbs and fat add up to this. \(referenceTitle): \(Format.kcal(reference.kcal)).")
+                .foregroundStyle(draft.problem == nil ? Ink.text3 : Ink.ok)
                 .accessibilityIdentifier("targets.note")
         }
         Section {
-            grams(.protein, macro: .protein, grams: draft.protein, share: draft.shares.protein)
-            grams(.carbs, macro: .carbs, grams: draft.carbs, share: draft.shares.carbs)
-            grams(.fat, macro: .fat, grams: draft.fat, share: draft.shares.fat)
+            grams(.protein, macro: .protein, share: draft.numbers.shares.protein)
+            grams(.carbs, macro: .carbs, share: draft.numbers.shares.carbs)
+            grams(.fat, macro: .fat, share: draft.numbers.shares.fat)
         } header: {
             SectionEyebrow("Grams a day", detail: "Share of calories")
         } footer: {
@@ -140,11 +135,10 @@ struct TargetsSheet: View {
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("targets.reference")
-            if draft != reference {
+            if draft.numbers != reference {
                 Button("Start from these") {
                     focus = nil
-                    base = nil
-                    draft = reference
+                    draft.start(from: reference)
                 }
                 .foregroundStyle(Ink.words(.accentColor))
                 .accessibilityIdentifier("targets.startFromReference")
@@ -188,7 +182,7 @@ struct TargetsSheet: View {
 
     // MARK: Rows
 
-    func grams(_ field: Field, macro: Macro, grams: Double, share: Double) -> some View {
+    func grams(_ field: Field, macro: Macro, share: Double) -> some View {
         let name = HStack(spacing: 8) {
             Circle().fill(macro.color).frame(width: 8, height: 8).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
@@ -211,7 +205,7 @@ struct TargetsSheet: View {
                     .frame(minHeight: 44)
                     .macLabelsHidden()
                     .accessibilityLabel("\(macro.label), grams a day")
-                    .accessibilityValue("\(Format.whole(grams)) grams, \(Format.percent(share)) of calories")
+                    .accessibilityValue("\(Format.whole(draft.value(field))) grams, \(Format.percent(share)) of calories")
                     .accessibilityIdentifier("targets.\(field.rawValue)")
                 Text("g").font(.callout.weight(.semibold)).foregroundStyle(Ink.text2)
             }
@@ -243,18 +237,11 @@ struct TargetsSheet: View {
         }
     }
 
-    /// − or +: 50 kcal, or 5 g, onto round numbers. Calories move carbs and fat from where they
-    /// were when the calories began to change.
+    /// − or + (`TargetsDraft.nudge`): 50 kcal, or 5 g, onto round numbers.
     func nudge(_ field: Field, _ direction: Double, size: CGFloat) -> some View {
         Button {
             focus = nil
-            if field == .kcal {
-                let from = base ?? draft
-                base = from
-                draft = from.calories(OwnTargets.stepped(draft.kcal, by: direction, step: OwnTargets.kcalStep))
-            } else {
-                set(field, OwnTargets.stepped(value(field), by: direction, step: OwnTargets.gramStep))
-            }
+            draft.nudge(field, by: direction)
         } label: {
             Image(systemName: direction < 0 ? "minus" : "plus")
                 .font(size > 40 ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
@@ -278,38 +265,13 @@ struct TargetsSheet: View {
     func text(_ field: Field) -> Binding<String> {
         Binding {
             if let typed = typed[field] { return typed }
-            return field == .kcal ? Format.whole(draft.kcal) : Format.editable(value(field), digits: 0)
+            return field == .kcal ? Format.whole(draft.numbers.kcal) : Format.editable(draft.value(field), digits: 0)
         } set: { text in
             // A field not being edited is only ever showing the draft.
             guard focus == field else { return }
             typed[field] = text
-            if field == .kcal {
-                // Whole calories: a grouping mark typed or left in is ignored rather than read as a point.
-                guard let kcal = Format.parse(text.filter { !",.'\u{00A0}\u{202F} ".contains($0) }) else { return }
-                let from = base ?? draft
-                base = from
-                draft = from.calories(kcal)
-            } else if let grams = Format.parse(text) {
-                set(field, grams)
-            }
+            draft.type(text, in: field, read: Format.parse)
         }
-    }
-
-    func value(_ field: Field) -> Double {
-        switch field {
-        case .kcal: draft.kcal
-        case .protein: draft.protein
-        case .carbs: draft.carbs
-        case .fat: draft.fat
-        }
-    }
-
-    /// A macro's grams, the calories following.
-    func set(_ field: Field, _ grams: Double) {
-        base = nil
-        draft = MacroTargets.grams(
-            protein: field == .protein ? grams : draft.protein, carbs: field == .carbs ? grams : draft.carbs,
-            fat: field == .fat ? grams : draft.fat)
     }
 
     // MARK: Words
@@ -337,7 +299,7 @@ struct TargetsSheet: View {
 
     /// "Yours: 150 under", against the reference.
     var difference: String? {
-        let gap = (draft.kcal - reference.kcal).rounded()
+        let gap = draft.gap(from: reference)
         guard abs(gap) >= 1 else { return "The same as these" }
         return "Yours: \(Format.whole(abs(gap))) \(gap < 0 ? "under" : "over")"
     }

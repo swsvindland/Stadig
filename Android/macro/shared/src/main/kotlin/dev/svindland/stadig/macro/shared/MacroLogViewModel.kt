@@ -1,0 +1,308 @@
+package dev.svindland.stadig.macro.shared
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.svindland.stadig.swift.BridgeProblem
+import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/** What the Log tab shows. [screen] and [problem] are one answer's, so a day never stands with another's failure. */
+data class MacroLogState(
+    /** The day chosen, "2026-12-13"; null is today, whichever day that is by now. */
+    val day: String?,
+    /**
+     * The day as Swift last sent it. For a moment after another is chosen it's still the one before, so all of the page under the
+     * strip is drawn from it. Null before the first answer, and when the day chosen couldn't be read.
+     */
+    val screen: MacroLogDay?,
+    /** The strip of days over it, as Swift last sent it: there whatever comes of the day under it. Null before the first answer. */
+    val strip: MacroLogStrip?,
+    /** What came of the newest ask, when it failed. [screen] is that day as it was before, and [MacroLogViewModel.retry] asks again. */
+    val problem: BridgeProblem?,
+    /** Whether the list has yet to be opened at [MacroLogDay.opening]: once for each day, and when today is asked for again. */
+    val opens: Boolean,
+    /**
+     * The foods being deleted: from which revision of the log each is gone, which none is ([Long.MAX_VALUE]) until that's known. A
+     * delete that failed has its foods taken out again.
+     */
+    val deleted: Map<String, Long> = emptyMap(),
+) {
+    /**
+     * Whether [food] is on its way out of the log, though [screen] has it still: that's a day from before it was gone, asked for by
+     * something else. In a day from after that it's back in the log, by an Undo.
+     */
+    fun isGoing(food: MacroFoodRow): Boolean = screen != null && screen.revision < (deleted[food.id] ?: return false)
+}
+
+/** The days over the page, to choose from: a day's own ([MacroLogDay.week]), whichever day it was sent with. */
+data class MacroLogStrip(
+    val today: String,
+    val days: List<MacroStripDay>,
+)
+
+/**
+ * The Log tab's ViewModel: the day chosen, and what its taps have the model do.
+ *
+ * It asks Swift for the day only while its page is shown, which is while [state] is collected: at first, when another day or visit
+ * is due, and when the model's status moves (a write, the analysis after it, another day), but not when a read finds the same.
+ * Each ask has a number, and only the newest one's answer is taken, so none for a day left since is shown.
+ *
+ * A write goes through [MacroAppModel], which holds what it came to and has the root say it. Nothing here does.
+ *
+ * The day chosen is in [saved], with the day it was chosen on: today moves on without it, at midnight or with the app ended.
+ */
+class MacroLogViewModel(
+    private val model: MacroAppModel,
+    private val saved: SavedStateHandle,
+) : ViewModel() {
+    private val mutableState =
+        MutableStateFlow(MacroLogState(day = saved[DAY], screen = null, strip = null, problem = null, opens = false))
+    val state: StateFlow<MacroLogState> = mutableState.asStateFlow()
+
+    private val shown get() = mutableState.subscriptionCount.value > 0
+    private val status get() = (model.state.value as? MacroAppState.Ready)?.status
+
+    /** What the newest ask was for. */
+    private var asked: Asked? = null
+    private var newest = 0
+
+    /** The visit [MacroLogState.screen] was asked for with: its chips are Swift's by that one. */
+    private var visit = 0
+
+    /**
+     * The tab has been left, and its page hasn't gone yet or been shown afresh. What's asked for meanwhile would be the next visit's,
+     * and its Now row the one of this hour when the person comes back.
+     */
+    private var left = false
+
+    /** The next answer opens the list again, though its day is the one shown. */
+    private var opensAgain = false
+
+    /**
+     * Whether something is half done for the day on screen: a sheet is open, or foods are picked. The page says so. It's saved as
+     * those are, since the app can come back to them in another process, and hears that before the page is there to say it again.
+     */
+    var midway: Boolean
+        get() = saved.get<Boolean>(MIDWAY) ?: false
+        set(value) {
+            saved[MIDWAY] = value
+        }
+
+    init {
+        viewModelScope.launch {
+            combine(model.state, mutableState.subscriptionCount.map { it > 0 }) { _, shown -> shown }.collect { shown ->
+                if (!shown) left = false
+                follow()
+            }
+        }
+    }
+
+    /** Has the day be right for the status there is, and asks for it if the page is shown and hasn't. */
+    private fun follow() {
+        val status = status ?: return
+        val chosenOn = saved.get<String>(TODAY)
+        saved[TODAY] = status.today
+        if (chosenOn != null && chosenOn != status.today) choose(null)
+        if (asked != Asked(request(), status)) ask()
+    }
+
+    private fun request() = MacroLogRequest(mutableState.value.day, model.logVisit)
+
+    /** A day of the strip or the calendar. */
+    fun show(day: String) {
+        if (day == status?.today) return showToday()
+        if (day == mutableState.value.day) return
+        left = false
+        choose(day)
+        ask()
+    }
+
+    /** Today, opened at the hour it is, even when it's today that is shown. */
+    fun showToday() {
+        opensAgain = true
+        left = false
+        choose(null)
+        ask()
+    }
+
+    /** Asks again after a failure, which there is only on a page that hasn't been left: [leave] clears it. */
+    fun retry() = ask()
+
+    /** The page has opened the list for [day], a [MacroLogDay.day]. */
+    fun opened(day: String) = mutableState.update { if (it.screen?.day == day) it.copy(opens = false) else it }
+
+    /** The Log tab has been left. It's back on today, and the Now row is another visit's. Nothing is asked for as its page fades. */
+    fun leave() {
+        model.endLogVisit()
+        left = shown
+        choose(null, shown = false)
+    }
+
+    /**
+     * The Log tab has been chosen. Its page asks by itself when it's shown afresh; chosen again while it was still fading, it never
+     * went, and only this says so.
+     */
+    fun arrive() {
+        left = false
+        follow()
+    }
+
+    /**
+     * The app has gone to the background: the activity's `ON_STOP`, unless `isChangingConfigurations` says that it's only making its
+     * screen again. Not `ProcessLifecycleOwner`'s, which comes some 700 ms later: the state has been saved by then, and [AWAY]
+     * wouldn't be in it. The first time is kept, should it be said twice: a while away is counted from there, and from before the
+     * process ended if it did.
+     */
+    fun wentToBackground(nowMillis: Long) {
+        if (saved.get<Long>(AWAY) == null) saved[AWAY] = nowMillis
+        model.endLogVisit()
+    }
+
+    /**
+     * The app is in front again (the activity's `ON_START`): after [AWAY_MILLIS] on today, unless something is [midway]. With the
+     * clock set back meanwhile it stays on the day, as on iOS.
+     */
+    fun cameToFront(nowMillis: Long) {
+        val since = saved.remove<Long>(AWAY) ?: return
+        if (nowMillis - since >= AWAY_MILLIS && !midway) showToday()
+    }
+
+    /** Another day is chosen, or today. With nobody looking, what was shown of another goes now, and else with the answer. */
+    private fun choose(
+        day: String?,
+        shown: Boolean = this.shown,
+    ) {
+        saved[DAY] = day
+        // An answer still to come is for the day before this one.
+        newest += 1
+        asked = null
+        val iso = day ?: status?.today
+        mutableState.update {
+            it.copy(day = day, screen = it.screen?.takeIf { screen -> shown || screen.day == iso }, problem = null)
+        }
+    }
+
+    private fun ask() {
+        val status = status ?: return
+        if (!shown || left) return
+        val request = request()
+        asked = Asked(request, status)
+        val mine = ++newest
+        viewModelScope.launch {
+            val answer = model.logDay(request)
+            if (mine != newest) return@launch
+            when (answer) {
+                is BridgeResult.Ok -> {
+                    visit = request.visit
+                    mutableState.update {
+                        val opens = it.opens || opensAgain || it.screen?.day != answer.value.day
+                        val strip = MacroLogStrip(answer.value.today, answer.value.week)
+                        MacroLogState(request.day, answer.value, strip, problem = null, opens, it.deleted)
+                    }
+                    opensAgain = false
+                }
+
+                is BridgeResult.Failed -> {
+                    val iso = request.day ?: status.today
+                    mutableState.update {
+                        it.copy(screen = it.screen?.takeIf { screen -> screen.day == iso }, problem = answer.problem)
+                    }
+                }
+            }
+        }
+    }
+
+    /** What an answer is for: another of either is another answer. */
+    private data class Asked(
+        val request: MacroLogRequest,
+        val status: MacroAppStatus,
+    )
+
+    // Taps. Each is an action of its own, so another tap logs another.
+
+    /** A food again: now, or on another day that day at this time. */
+    fun again(food: MacroFoodRow) = log(MacroAgain.FOOD, food.fullName, listOf(food.id))
+
+    /** A meal's foods again, now. */
+    fun repeat(meal: MacroMealCard) = log(MacroAgain.MEAL, meal.title, meal.foods.map { it.id })
+
+    /** What a chip of the Now row offers, now. That a food couldn't be saved is said by its full name, as from its row ([again]). */
+    fun log(chip: MacroNowChip) {
+        val name = if (chip.kind == MacroNowChips.FOOD) chip.detail ?: chip.name else chip.name
+        log(MacroAgain.CHIP, name, listOf(chip.id))
+    }
+
+    /** A usual meal, at its time. */
+    fun log(usual: MacroUsualMeal) = log(MacroAgain.USUAL, usual.fullName, listOf(usual.id), usual.timeMillis)
+
+    /** Everything a past day has still to catch up. */
+    fun log(all: MacroCatchUpAll) = log(MacroAgain.ALL_USUAL, name = null, all.ids)
+
+    /** Takes a food out of the log. It [isGoing][MacroLogState.isGoing] from now until the page has a day without it. */
+    fun delete(food: MacroFoodRow) = delete(food.fullName, listOf(food.id))
+
+    /** The same for a meal's foods. */
+    fun delete(meal: MacroMealCard) = delete(meal.title, meal.foods.map { it.id })
+
+    /** It's for the day the tap was made on, which is the one shown and not yet another that has been chosen. */
+    private fun log(
+        kind: String,
+        name: String?,
+        ids: List<String>,
+        toMillis: Long? = null,
+    ) {
+        val screen = mutableState.value.screen ?: return
+        val day = screen.day.takeIf { it != screen.today }
+        val request = MacroAgainRequest(newAction(), day, visit, kind, ids, toMillis)
+        viewModelScope.launch { model.logAgain(request, name) }
+    }
+
+    private fun delete(
+        name: String,
+        ids: List<String>,
+    ) {
+        val request = MacroFoodsRequest(newAction(), ids)
+        mutableState.update { it.copy(deleted = it.deleted + ids.associateWith { Long.MAX_VALUE }) }
+        viewModelScope.launch {
+            val gone =
+                when (val answer = model.deleteFoods(request, name)) {
+                    is BridgeResult.Ok -> {
+                        answer.value
+                            .takeIf { it.canRetry == null }
+                            ?.status
+                            ?.revision
+                    }
+
+                    is BridgeResult.Failed -> {
+                        null
+                    }
+                }
+            mutableState.update {
+                it.copy(deleted = if (gone == null) it.deleted - ids else it.deleted + ids.associateWith { gone })
+            }
+        }
+    }
+
+    private fun newAction() = UUID.randomUUID().toString()
+
+    private companion object {
+        const val DAY = "log.day"
+        const val TODAY = "log.today"
+        const val AWAY = "log.away"
+        const val MIDWAY = "log.midway"
+
+        /**
+         * How long away counts as a new visit: iOS's `awayLimit` (AppModel.swift). It's how the app treats its own comings and
+         * goings, on both platforms, and not a rule about food.
+         */
+        const val AWAY_MILLIS = 10 * 60_000L
+    }
+}

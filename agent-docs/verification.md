@@ -125,6 +125,15 @@ And 2026-12-22 (what gets slower as the history grows, both apps, `claude/app-pe
 
 ## Verified by hand, still current
 
+- 2026-12-24, the Android apps in other languages (`claude/android-apps`), on this checkout's emulators (Android 17), the language set as the app's own (`cmd locale set-app-locales`):
+  - On an Arabic phone, looked at: the session's page and its How many did you get? sheet, Today and Stadig Macro's starting point are left to right with English digits throughout.
+  - Material's date picker, in a sheet, starts the week on Saturday in Egypt, Monday in Norway and France and Sunday in the US, and its time picker has 24 hours in Norway and France and 12 in the other two, as the phones do. On the Arabic phone the time picker's large digits are Arabic.
+  - The watch's page looks as before, with its clock. Its image has no language but English.
+  - Not seen: an Android older than 17 (no other image is installed here). That its data has no English for Norway or France is from a Java of 2021, whose `en-NO` writes "1,601.5" and has twelve hours.
+- 2026-12-24, how long Android's snackbar with Undo stays (`claude/android-apps`), on this checkout's emulator (Android 17, 320 by 640 dp) with a throwaway test that logged when it went, by the phone's clock, and looked for 24 s:
+  - As the emulator comes: gone at 10 s. With "Time to take action" at a minute (`accessibility_interactive_ui_timeout_ms` 60000): still up at 24 s.
+  - With the real TalkBack on (`enabled_accessibility_services`; Android said touch exploration was on, and recommended 10,000 ms for 10,000): still up at 24 s. With Material's own timing it had gone at 10 s.
+  - Not looked at: TalkBack saying the words, the buttons or the tabs. The semantics tests prove the tree, not the speech.
 - 2026-12-15, Stadig Lift's strength blocks and short-day pairs on the iPhone simulator (`claude/lift-pairs-strength`, this checkout's own "Stadig Tests", light, `-inMemoryStore -uiTesting -seedSampleData`, by screenshot only, nothing tapped):
   - `-strengthBlock -startSession -sessionAt set`: Upper A's bench at 3 × 70 kg × 5, then F1 and F2 at 65 kg × 3, each with a Fast pill. `-sessionAt fast`: the three work sets logged Easy with the weight held at 70, F1 now, "Fast 1 of 2" over the dock with 22.5 kg a side and one Done button, no rating asked, and the sentence saying how to do them and that they don't count as hard sets. With `-floorMode`: "Fast 1 of 2", 65 kg × 3, "As fast as good form allows", Done.
   - `-strengthBlock -startSession -sessionMinutes 30 -sessionAt set`: the bench paired with a single-arm dumbbell row, named as Next, one exercise after the pair, and no fast sets. Without `-strengthBlock` the same day is Lower B, the deadlift and one more exercise.

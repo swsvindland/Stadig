@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -29,6 +28,7 @@ import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.Ruler
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
@@ -202,7 +202,7 @@ private fun Filler(name: String) {
 @Composable
 private fun NextSet(next: NextSetView) {
     val strings = strings()
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     val label = LiveText.nextSet(next, strings)
     val target = LiveText.nextTargetRuns(next, strings, locale)
     val plates = LiveText.plates(next.platesPerSide, next.plateUnit, strings, locale)

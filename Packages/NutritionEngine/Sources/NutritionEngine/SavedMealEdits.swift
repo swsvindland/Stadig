@@ -76,10 +76,10 @@ public enum SavedMealEdits {
         return meal
     }
 
-    /// The meals worth a tap on the Log tab's now line at `now`: `usual`, what was eaten around then
-    /// on a recent day, then up to three saved meals eaten around then, best first, as `suggestions`
-    /// ranks them. The recent day's, when it is one of the saved meals, is offered once, by that name.
-    public static func nowLine(at now: Date, usual: Moment?, suggestions: [MealSuggestion]) -> [NowLineMeal] {
+    /// The meals worth a tap on the Log tab's now line: `usual`, what was eaten around now on a recent
+    /// day, then up to three saved meals eaten around now, best first, as `suggestions` ranks them.
+    /// The recent day's, when it is one of the saved meals, is offered once, by that name.
+    public static func nowLine(usual: Moment?, suggestions: [MealSuggestion]) -> [NowLineMeal] {
         let meals = suggestions.filter(\.usualNow).prefix(3).map(\.meal)
         var chips: [NowLineMeal] = []
         if let usual, SavedMeals.meal(for: usual.entries, in: meals) == nil { chips.append(.sameAs(usual)) }
