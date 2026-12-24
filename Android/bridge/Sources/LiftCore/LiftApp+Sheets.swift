@@ -76,7 +76,7 @@ extension LiftApp {
     }
 
     /// Saves a period with its dates in order, unless it's one that can't apply, as iOS's `save(lifeMode:)`. Whether it was saved.
-    private func save(lifeMode period: LifeModePeriod, _ moment: Moment) throws(LiftCoreError) -> Bool {
+    func save(lifeMode period: LifeModePeriod, _ moment: Moment) throws(LiftCoreError) -> Bool {
         var period = period.normalized()
         guard period.isValid else { return false }
         period.updatedAt = moment.now

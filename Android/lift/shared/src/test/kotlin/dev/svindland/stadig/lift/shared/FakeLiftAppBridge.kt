@@ -36,6 +36,11 @@ class FakeLiftAppBridge(
     val planAnswers = ConcurrentLinkedQueue<BridgeResult<PlanScreen>>()
     val planDayAnswers = ConcurrentLinkedQueue<BridgeResult<PlanDayScreen>>()
     val programSwapAnswers = ConcurrentLinkedQueue<BridgeResult<ProgramSwapScreen>>()
+    val nextBlockAnswers = ConcurrentLinkedQueue<BridgeResult<NextBlockScreen>>()
+
+    /** What [planAnswer], a tap on Plan, answers with. */
+    val planTapAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
+    val liveBarAnswers = ConcurrentLinkedQueue<BridgeResult<LiveBarScreen>>()
 
     val sessionAnswers = ConcurrentLinkedQueue<BridgeResult<LiveSessionScreen>>()
     val finishAnswers = ConcurrentLinkedQueue<BridgeResult<FinishResult>>()
@@ -51,6 +56,8 @@ class FakeLiftAppBridge(
     /** The block and the day of each planDay call. */
     val planDayCalls = mutableListOf<Pair<String, String>>()
     val programSwapCalls = mutableListOf<ProgramSwapRequest>()
+    val nextBlockCalls = mutableListOf<NextBlockRequest>()
+    val planTapCalls = mutableListOf<PlanAnswer>()
     val sessionCalls = mutableListOf<SessionRequest>()
     val finishCalls = mutableListOf<FinishRequest>()
     val summaryCalls = mutableListOf<String>()
@@ -264,6 +271,37 @@ class FakeLiftAppBridge(
         programSwapCalls += request
         moments += StatusCall(nowMillis, zoneId)
         return checkNotNull(programSwapAnswers.poll()) { "No program swap answer queued" }
+    }
+
+    override suspend fun nextBlock(
+        request: NextBlockRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<NextBlockScreen> {
+        log += "nextBlock:${request.action}"
+        nextBlockCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(nextBlockAnswers.poll()) { "No next block answer queued" }
+    }
+
+    override suspend fun planAnswer(
+        answer: PlanAnswer,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> {
+        log += "planAnswer:${answer.action}"
+        planTapCalls += answer
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(planTapAnswers.poll()) { "No answer to a tap on Plan queued" }
+    }
+
+    override suspend fun liveBar(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LiveBarScreen> {
+        log += "liveBar"
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(liveBarAnswers.poll()) { "No live bar answer queued" }
     }
 
     /** The last answer repeats once the queue runs dry, so a test queues only what changes. */

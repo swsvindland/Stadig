@@ -647,10 +647,16 @@ data class SwapOption(
     val reason: String?,
 )
 
-/** The debug entry: what `-seedSampleData`, `-forgotClass`, `-askRecovery`, `-startSession`, `-sessionAt` and `-gymSauna` ask for. */
+/**
+ * The debug entry: what `-seedSampleData`, `-outOfStep`, `-strengthBlock`, `-forgotClass`, `-askRecovery`, `-startSession`,
+ * `-sessionAt` and `-gymSauna` ask for.
+ */
 @Serializable
 data class DebugSession(
     val seedSampleData: Boolean,
+    /** The two blocks that take the assessment's place: one whose schedule has moved on since, and one for strength alone. */
+    val outOfStep: Boolean,
+    val strengthBlock: Boolean,
     val forgotClass: Boolean,
     val askRecovery: Boolean,
     val startSession: Boolean,

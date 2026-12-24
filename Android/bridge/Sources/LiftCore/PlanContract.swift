@@ -264,3 +264,108 @@ struct ProgramSwapScreen: Codable, Equatable {
     /// The best fits in the person's usual gym, best first.
     var options: [SwapOption]
 }
+
+// MARK: - The next block
+
+/// What the next block's sheet asks for.
+struct NextBlockRequest: Codable, Equatable {
+    /// "show" a plan, answer the question with "phase", or "start" the plan on screen.
+    var action: String
+    /// To rebuild a block (`PlanOptionsView.replan` says which), not plan the next one.
+    var replan: Bool
+    /// phase: the `id` of one of the question's `phases`.
+    var phase: String?
+    /// The plan on screen, by its `previewID`: with start, and with show when the sheet is made again, for the same plan.
+    var previewID: String?
+}
+
+/// The next block's sheet.
+struct NextBlockScreen: Codable, Equatable {
+    /// "question" (with `phases`), "plan" (with `plan`), or "nothing": there's no block to rebuild, or nobody to plan for.
+    var kind: String
+    /// "Right now, are you…", in order. Empty without the question.
+    var phases: [ChoiceOption]
+    /// Why the next block is planned as it is, in the engine's words. Nil for a replan, which says what it does.
+    var reason: String?
+    /// What a replan does. Nil for the next block.
+    var replan: ReplanEffectView?
+    var plan: NextBlockPlanView?
+    /// The status after this call, always: the question's answer is saved before there's a plan to start.
+    var status: AppStatus
+    /// `plan` is saved, now or by an earlier call: the sheet closes. After the app was killed it comes without `reason` and `replan`.
+    var done: Bool
+}
+
+/// What a replan does to the plan, for its title and the sentence under it.
+struct ReplanEffectView: Codable, Equatable {
+    /// Which block it is, as `PlanOptionsView.replan` names it: "waiting", "startNext" or "thisBlock".
+    var title: String
+    /// Which sentence (`ReplanTarget.Effect`): "afterDeload", "waiting", "inPlace" or "cutShort".
+    var effect: String
+    /// The first day it's rebuilt from.
+    var start: String
+    var startsToday: Bool
+}
+
+/// A block as it's planned, to be read before it's started.
+struct NextBlockPlanView: Codable, Equatable {
+    var previewID: String
+    /// What the split is called.
+    var split: String
+    /// The deload comes after them.
+    var loadingWeeks: Int
+    /// What a session of it is planned for.
+    var minutes: Int
+    var headline: String
+    /// "Why?"
+    var reasons: [String]
+    /// How sure the plan is, when there's little to go on.
+    var confidence: String?
+    /// A week of it, in order.
+    var days: [NextBlockDayView]
+}
+
+struct NextBlockDayView: Codable, Equatable {
+    var name: String
+    /// The session's time. Mobility comes after it.
+    var minutes: Int
+    /// Nil when the day offers none.
+    var mobilityMinutes: Int?
+    /// By name.
+    var lifts: [String]
+}
+
+// MARK: - A tap that writes
+
+/// A tap on Plan or an exercise's page. Each action takes the fields it names, and the rest are nil. It says what should be true, so the
+/// same one twice changes nothing more.
+struct PlanAnswer: Codable, Equatable {
+    /// swap, prioritise, startAssessment, setAside, allowBack, ruleOut or allow.
+    var action: String
+    /// swap: which slot, as `ProgramSwapRequest` names it.
+    var mesocycleID: String?
+    var dayID: String?
+    var slotID: String?
+    /// swap: the exercise to have there. setAside, allowBack, ruleOut and allow: which one.
+    var exerciseID: String?
+    /// ruleOut and allow: the injury that has a say about it.
+    var periodID: String?
+    /// prioritise: on or off.
+    var on: Bool?
+}
+
+// MARK: - The session's bar
+
+/// What the bar over the tabs says of the session in progress.
+struct LiveBarScreen: Codable, Equatable {
+    /// Nil with no session: no bar.
+    var live: LiveBarView?
+}
+
+struct LiveBarView: Codable, Equatable {
+    /// When the rest being taken ends. Nil when there's none.
+    var restEndsAtMillis: Int64?
+    /// The exercise in front, by name: what the bar says once the rest is over, so it's here during one too. Nil when every set is done,
+    /// and it says "Finish session".
+    var next: String?
+}

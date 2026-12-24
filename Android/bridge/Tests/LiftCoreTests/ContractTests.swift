@@ -259,6 +259,34 @@ extension LiftCoreSuites {
                 ])
         }
 
+        /// Between them the files have every optional, as Plan's own do.
+        @Test func whatPlanChangesMatchesTheContract() throws {
+            try check(NextBlockRequest.contractAll, against: "next-block-request.json")
+            try check(NextBlockScreen.contractQuestion, against: "next-block-question.json")
+            try check(NextBlockScreen.contractPlan, against: "next-block-plan.json")
+            try check(NextBlockScreen.contractNothing, against: "next-block-nothing.json")
+            try check(PlanAnswer.contractAll, against: "plan-answer.json")
+            try check(LiveBarScreen.contractResting, against: "live-bar.json")
+
+            func object(_ name: String) throws -> [String: Any] {
+                let bytes = try Data(contentsOf: Self.contract.appendingPathComponent(name))
+                return try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            }
+            #expect(Set(try object("next-block-request.json").keys) == ["action", "replan", "phase", "previewID"])
+            let plan = try object("next-block-plan.json")
+            #expect(Set(plan.keys) == ["kind", "phases", "reason", "replan", "plan", "status", "done"])
+            let block = try #require(plan["plan"] as? [String: Any])
+            #expect(block["confidence"] != nil)
+            #expect(try #require(block["days"] as? [[String: Any]]).map { $0["mobilityMinutes"] != nil } == [true, false])
+            // No plan is left out, not written as null.
+            for name in ["next-block-question.json", "next-block-nothing.json"] {
+                #expect(Set(try object(name).keys) == ["kind", "phases", "status", "done"], "\(name)")
+            }
+            #expect(
+                Set(try object("plan-answer.json").keys) == ["action", "mesocycleID", "dayID", "slotID", "exerciseID", "periodID", "on"])
+            #expect(Set(try #require(object("live-bar.json")["live"] as? [String: Any]).keys) == ["restEndsAtMillis", "next"])
+        }
+
         @Test func theDebugSessionMatchesTheContract() throws {
             try check(DebugSession.contractAll, against: "debug-session.json")
             let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("debug-session.json"))
@@ -570,6 +598,7 @@ extension TodayScreen {
                 id: "measure", kind: "measure", title: "Measurements due", detail: "No tape measurements yet.",
                 action: "Two minutes with a tape.", actionable: false),
         ],
+        replan: TodayReplanView(waiting: false, reason: "Planned for 4 days a week; you now train 5."),
         recovery: RecoveryQuestionView(
             rooms: [ChoiceOption(id: "sauna", label: "Sauna", detail: nil), ChoiceOption(id: "steamRoom", label: "Steam room", detail: nil)],
             popUp: true),
@@ -612,7 +641,7 @@ extension TodayScreen {
         today: "2026-12-12",
         week: (7...13).map { WeekDayView(day: "2026-12-\(String(format: "%02d", $0))", trained: false, planned: false, isToday: $0 == 12) },
         banners: [], reentry: false, session: nil, note: nil, hasBlock: false, live: nil, shortOnTime: [], minutes: nil, scores: [],
-        assessment: nil, actions: [], recovery: nil, quests: [], declared: [], logged: [], weekQuestions: nil)
+        assessment: nil, actions: [], replan: nil, recovery: nil, quests: [], declared: [], logged: [], weekQuestions: nil)
 }
 
 extension OnboardingAnswers {
@@ -1065,7 +1094,8 @@ extension SourcesView {
 extension DebugSession {
     /// A launch with everything asked: `debug-session.json`.
     static let contractAll = DebugSession(
-        seedSampleData: true, forgotClass: true, askRecovery: true, startSession: true, sessionAt: "rest-pause", gymSauna: true)
+        seedSampleData: true, outOfStep: true, strengthBlock: true, forgotClass: true, askRecovery: true, startSession: true,
+        sessionAt: "rest-pause", gymSauna: true)
 }
 
 extension TodayRequest {
@@ -1191,6 +1221,51 @@ extension ProgramSwapScreen {
             SwapOption(exerciseID: "db-bench-press", name: "Dumbbell Bench Press", reason: "Same muscles, easier on the shoulders"),
             SwapOption(exerciseID: "machine-chest-press", name: "Machine Chest Press", reason: nil),
         ])
+}
+
+extension NextBlockRequest {
+    /// A request with both optionals present, which no real one has: `next-block-request.json`.
+    static let contractAll = NextBlockRequest(
+        action: "start", replan: true, phase: "cutting", previewID: "7E1F4A93-2C5B-4D80-9E37-3B8C5E7A0214")
+}
+
+extension NextBlockScreen {
+    fileprivate static let contractStatus = AppStatus(onboarded: true, revision: 7, summary: nil, today: "2026-12-16")
+
+    /// `next-block-question.json`.
+    static let contractQuestion = NextBlockScreen(
+        kind: "question",
+        phases: [("cutting", "Cutting"), ("maintaining", "Maintaining"), ("bulking", "Bulking"), ("notSure", "Not sure")]
+            .map { ChoiceOption(id: $0.0, label: $0.1, detail: nil) }, reason: nil, replan: nil, plan: nil, status: contractStatus, done: false)
+
+    /// A plan that has just been saved, with both a reason and a replan, which no real one has: `next-block-plan.json`.
+    static let contractPlan = NextBlockScreen(
+        kind: "plan", phases: [], reason: "Planned for cutting, as you said.",
+        replan: ReplanEffectView(title: "thisBlock", effect: "cutShort", start: "2026-12-17", startsToday: false),
+        plan: NextBlockPlanView(
+            previewID: "7E1F4A93-2C5B-4D80-9E37-3B8C5E7A0214", split: "Upper / lower", loadingWeeks: 5, minutes: 60,
+            headline: "Four days, upper and lower.", reasons: ["Four days fit an upper and lower split.", "Your pull lags, so it gets more."],
+            confidence: "Based on three weeks of sessions.",
+            days: [
+                NextBlockDayView(name: "Upper A", minutes: 57, mobilityMinutes: 8, lifts: ["Barbell Bench Press", "Cable Row"]),
+                NextBlockDayView(name: "Lower A", minutes: 60, mobilityMinutes: nil, lifts: ["Back Squat"]),
+            ]), status: contractStatus, done: true)
+
+    /// `next-block-nothing.json`.
+    static let contractNothing = NextBlockScreen(
+        kind: "nothing", phases: [], reason: nil, replan: nil, plan: nil, status: contractStatus, done: false)
+}
+
+extension PlanAnswer {
+    /// An answer with every optional present, which no real one has: `plan-answer.json`.
+    static let contractAll = PlanAnswer(
+        action: "swap", mesocycleID: PlanScreen.contractBlock, dayID: PlanScreen.contractDays[0],
+        slotID: "5C9D2E71-0A8B-4F63-B7E4-1D6A3C5F8092", exerciseID: "db-bench-press", periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", on: true)
+}
+
+extension LiveBarScreen {
+    /// `live-bar.json`.
+    static let contractResting = LiveBarScreen(live: LiveBarView(restEndsAtMillis: 1_797_418_890_000, next: "Barbell Bench Press"))
 }
 
 extension LifeModeDraftView {

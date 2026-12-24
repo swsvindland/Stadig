@@ -3,8 +3,8 @@ package dev.svindland.stadig.lift.shared
 import kotlinx.serialization.Serializable
 
 // Plan as Swift has it: the mirror of LiftCore's PlanContract.swift, field for field, decoded strictly with BridgeJson.
-// The plan-*.json and program-swap-*.json files in Android/bridge/Contract hold the two to one shape (ContractTests in Swift,
-// ContractTest here); to change it, change Swift's types first, then these to match.
+// The plan-*.json, program-swap-*.json, next-block-*.json and live-bar.json files in Android/bridge/Contract hold the two to one
+// shape (ContractTests in Swift, ContractTest here); to change it, change Swift's types first, then these to match.
 //
 // Swift decides what is shown: a fact with nothing to show is null here, and a screen draws what isn't. What the engine names or
 // writes (a split, a kind of block, a part of a session, why the block is as it is) comes as text; the sentences made of the
@@ -292,4 +292,117 @@ data class ProgramSwapScreen(
     val current: String?,
     /** The best fits in the person's usual gym, best first. */
     val options: List<SwapOption>,
+)
+
+// The next block's sheet.
+
+/** What the next block's sheet asks for. */
+@Serializable
+data class NextBlockRequest(
+    /** "show" a plan, answer the question with "phase", or "start" the plan on screen. */
+    val action: String,
+    /** To rebuild a block ([PlanOptionsView.replan] says which), not plan the next one. */
+    val replan: Boolean,
+    /** phase: the id of one of the question's [NextBlockScreen.phases]. */
+    val phase: String?,
+    /** The plan on screen, by its [NextBlockPlanView.previewID]: with start, and with show when the sheet is made again, for the same plan. */
+    val previewID: String?,
+)
+
+/** The next block's sheet. */
+@Serializable
+data class NextBlockScreen(
+    /** "question" (with [phases]), "plan" (with [plan]), or "nothing": there's no block to rebuild, or nobody to plan for. */
+    val kind: String,
+    /** "Right now, are you…", in order. Empty without the question. */
+    val phases: List<ChoiceOption>,
+    /** Why the next block is planned as it is, in the engine's words. Null for a replan, which says what it does. */
+    val reason: String?,
+    /** What a replan does. Null for the next block. */
+    val replan: ReplanEffectView?,
+    val plan: NextBlockPlanView?,
+    /** The status after this call, always: the question's answer is saved before there's a plan to start. */
+    val status: AppStatus,
+    /** [plan] is saved, now or by an earlier call: the sheet closes. After the app was killed it comes without [reason] and [replan]. */
+    val done: Boolean,
+)
+
+/** What a replan does to the plan, for its title and the sentence under it. */
+@Serializable
+data class ReplanEffectView(
+    /** Which block it is, as [PlanOptionsView.replan] names it: "waiting", "startNext" or "thisBlock". */
+    val title: String,
+    /** Which sentence: "afterDeload", "waiting", "inPlace" or "cutShort". */
+    val effect: String,
+    /** The first day it's rebuilt from. */
+    val start: String,
+    val startsToday: Boolean,
+)
+
+/** A block as it's planned, to be read before it's started. */
+@Serializable
+data class NextBlockPlanView(
+    val previewID: String,
+    /** What the split is called. */
+    val split: String,
+    /** The deload comes after them. */
+    val loadingWeeks: Int,
+    /** What a session of it is planned for. */
+    val minutes: Int,
+    val headline: String,
+    /** "Why?" */
+    val reasons: List<String>,
+    /** How sure the plan is, when there's little to go on. */
+    val confidence: String?,
+    /** A week of it, in order. */
+    val days: List<NextBlockDayView>,
+)
+
+@Serializable
+data class NextBlockDayView(
+    val name: String,
+    /** The session's time. Mobility comes after it. */
+    val minutes: Int,
+    /** Null when the day offers none. */
+    val mobilityMinutes: Int?,
+    /** By name. */
+    val lifts: List<String>,
+)
+
+/**
+ * A tap on Plan or an exercise's page that writes. Each action takes the fields it names, and the rest are null. It says what
+ * should be true, so the same one twice changes nothing more.
+ */
+@Serializable
+data class PlanAnswer(
+    /** swap, prioritise, startAssessment, setAside, allowBack, ruleOut or allow. */
+    val action: String,
+    /** swap: which slot, as [ProgramSwapRequest] names it. */
+    val mesocycleID: String?,
+    val dayID: String?,
+    val slotID: String?,
+    /** swap: the exercise to have there. setAside, allowBack, ruleOut and allow: which one. */
+    val exerciseID: String?,
+    /** ruleOut and allow: the injury that has a say about it. */
+    val periodID: String?,
+    /** prioritise: on or off. */
+    val on: Boolean?,
+)
+
+/** What the bar over the tabs says of the session in progress. */
+@Serializable
+data class LiveBarScreen(
+    /** Null with no session: no bar. */
+    val live: LiveBarView?,
+)
+
+@Serializable
+data class LiveBarView(
+    /** When the rest being taken ends. Null when there's none. */
+    val restEndsAtMillis: Long?,
+    /**
+     * The exercise in front, by name: what the bar says once the rest is over, so it's here during one too. Null when every set is
+     * done, and it says "Finish session".
+     */
+    val next: String?,
 )

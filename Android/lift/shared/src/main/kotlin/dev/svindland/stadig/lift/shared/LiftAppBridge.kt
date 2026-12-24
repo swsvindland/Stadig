@@ -107,6 +107,30 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<ProgramSwapScreen>
 
+    /**
+     * The next block's sheet after [request]: the phase question, or a plan. Showing one saves nothing, the question's answer is
+     * saved at once, and a start saves the plan on screen, once however often it's asked: [NextBlockScreen.done]. One whose plan
+     * Swift no longer has saves nothing, and answers a new plan to look at.
+     */
+    suspend fun nextBlock(
+        request: NextBlockRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<NextBlockScreen>
+
+    /** A tap on Plan or an exercise's page that writes; returns the status after. One that changes nothing saves nothing. */
+    suspend fun planAnswer(
+        answer: PlanAnswer,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
+
+    /** The session in progress for the bar over the tabs, with no [LiveBarScreen.live] without one. Asking saves nothing, as for [plan]. */
+    suspend fun liveBar(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LiveBarScreen>
+
     /** The live session's screen after [request] (the screen as it stands, for `show`): Swift holds the session and its draft. */
     suspend fun session(
         request: SessionRequest,
@@ -254,6 +278,32 @@ class RealLiftAppBridge(
             val sent = BridgeJson.encodeToString(request)
             bridgeJson<ProgramSwapScreen>(app.use { it.programSwapJSON(sent, nowMillis, zoneId) })
         }
+
+    override suspend fun nextBlock(
+        request: NextBlockRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<NextBlockScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<NextBlockScreen>(app.use { it.nextBlockJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun planAnswer(
+        answer: PlanAnswer,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(answer)
+            bridgeJson<AppStatus>(app.use { it.planAnswerJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun liveBar(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LiveBarScreen> =
+        swiftCall(TAG) { bridgeJson<LiveBarScreen>(app.use { it.liveBarJSON(nowMillis, zoneId) }) }
 
     override suspend fun session(
         request: SessionRequest,

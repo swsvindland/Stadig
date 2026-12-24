@@ -82,6 +82,8 @@ class LaunchArgumentsTest {
         val nothing =
             DebugSession(
                 seedSampleData = false,
+                outOfStep = false,
+                strengthBlock = false,
                 forgotClass = false,
                 askRecovery = false,
                 startSession = false,
@@ -89,6 +91,8 @@ class LaunchArgumentsTest {
                 gymSauna = false,
             )
         assertEquals(nothing.copy(seedSampleData = true), session("-seedSampleData"))
+        assertEquals(nothing.copy(outOfStep = true), session("-outOfStep"))
+        assertEquals(nothing.copy(strengthBlock = true), session("-strengthBlock"))
         assertEquals(nothing.copy(forgotClass = true), session("-forgotClass"))
         assertEquals(nothing.copy(askRecovery = true), session("-askRecovery"))
         assertEquals(nothing.copy(startSession = true), session("-startSession"))

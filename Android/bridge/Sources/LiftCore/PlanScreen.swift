@@ -69,8 +69,7 @@ extension PlanScreen {
         let nextBlockOffered = state.analysis?.nextBlockOffered(today: today) ?? false
         let replan = Replan.offered(state.replanFound, sessionRunning: sessionRunning)
         self.init(
-            block: nil, canStartAssessment: LiftReading.onboarded(profile: state.profile, settings: state.settings) && state.mesocycles.isEmpty,
-            prompt: nil, replan: nil,
+            block: nil, canStartAssessment: state.canStartAssessment, prompt: nil, replan: nil,
             options: PlanOptionsView(
                 planNextBlock: nextBlockOffered,
                 replan: PlanFacts.offersReplan(replan, nextBlockOffered: nextBlockOffered) ? replan?.offer.rawValue : nil,
@@ -138,7 +137,7 @@ extension PlanDayCard {
 
 extension PlannedDay {
     /// Its mobility, when there is any to say.
-    fileprivate var offeredMobility: Int? { mobilityMinutes > 0 ? mobilityMinutes : nil }
+    var offeredMobility: Int? { mobilityMinutes > 0 ? mobilityMinutes : nil }
 }
 
 extension NextBlockPromptView {

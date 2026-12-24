@@ -339,6 +339,32 @@ class LiftAppModel(
     }
 
     /**
+     * The next block's sheet after [request], with the clock and zone of now. Every answer sets [AppState.Ready] with its status, not
+     * only a start's: the phase question's is saved before there's a plan to start. A failure leaves the state as it was and is the
+     * caller's to [say]. The same start can then be made again: it saves the plan once.
+     */
+    suspend fun nextBlock(request: NextBlockRequest): BridgeResult<NextBlockScreen> {
+        val zoneId = knownZone()
+        val result = bridge.nextBlock(request, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value.status)
+        return result
+    }
+
+    /** A tap on Plan or an exercise's page that writes, as [todayAnswer]. Each is one save, so one that fails keeps nothing. */
+    suspend fun planAnswer(answer: PlanAnswer): BridgeResult<AppStatus> {
+        val zoneId = knownZone()
+        val result = bridge.planAnswer(answer, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value)
+        return result
+    }
+
+    /** The session in progress for the bar over the tabs, as [plan]. */
+    suspend fun liveBar(): BridgeResult<LiveBarScreen> {
+        val zoneId = knownZone()
+        return bridge.liveBar(clock(), zoneId)
+    }
+
+    /**
      * The live session's screen after [request], with the clock and zone of now. An answer sets [AppState.Ready] with its
      * status and makes the alarm match the screen: [RestAlarm.set] for the rest it shows, else [RestAlarm.cancel], unless
      * the rest it was set for ran out while the app was in the background (it then rings for itself). A discard takes the

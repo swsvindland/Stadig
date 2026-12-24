@@ -65,11 +65,15 @@ public final class LiftApp {
         var summary: UUID?
     }
 
+    /// The next block's sheet: the plan on it, as it was generated, and whether it's been saved. Kept here, in memory, as iOS's sheet
+    /// keeps it: Kotlin holds its id.
+    var preview: BlockPreview?
+
     /// Whether this handle has saved the person's profile and measurements, so finishing again doesn't save a second
     /// measurement. Set once both are in the store.
     private var savedAnswers = false
-    /// Whether this handle has saved the gym and the settings that mark the person onboarded: what makes the block
-    /// follow, whatever the store says now (the settings are in it).
+    /// Whether this handle has saved the gym and the settings that mark the person onboarded, and not yet the block: what makes the
+    /// block follow, whatever the store says now (the settings are in it).
     private var savedSettings = false
     /// The id of the gym this handle saved, so a retry after a failure before the settings were saved updates that row
     /// rather than adding a second gym.
@@ -197,13 +201,17 @@ public final class LiftApp {
         }
         if try current(moment).mesocycles.isEmpty {
             guard let snapshot = try current(moment).snapshot else { throw .storage("No profile to plan from") }
-            var block = snapshot.generate(kind: .assessment, start: moment.today)
-            block.createdAt = moment.now
-            block.updatedAt = moment.now
-            try save([block])
+            try startAssessment(snapshot, moment)
             try reload(moment)
         }
         return BridgeJSON.string(status(moment))
+    }
+
+    /// Saves the assessment a person who has just set up begins with, from today. Their setup is whole then: a store this handle finds
+    /// without a block later isn't one it's half way through setting up.
+    func startAssessment(_ snapshot: LiftSnapshot, _ moment: Moment) throws(LiftCoreError) {
+        try save([generated(.assessment, from: moment.today, snapshot, moment)])
+        savedSettings = false
     }
 
     // MARK: The moment

@@ -40,6 +40,8 @@ struct TodayScreen: Codable, Equatable {
     var assessment: AssessmentView?
     /// "Do this next": the first three (`TodayRows.actions`).
     var actions: [ActionView]
+    /// A row after them: the plan is out of step, and a tap replans. Nil when it isn't, and while a session runs.
+    var replan: TodayReplanView?
     /// The gym's sauna question, until it's answered. Nil too for a gym that isn't saved: an answer would save a stand-in over it.
     var recovery: RecoveryQuestionView?
     /// Later today: the day's own, then what moved out of today's session (`moved`).
@@ -95,6 +97,14 @@ struct ActionView: Codable, Equatable {
     var action: String
     /// Whether Today does it itself when it's tapped.
     var actionable: Bool
+}
+
+/// The plan is out of step (`ReplanTarget.outOfStep`). Plan's card says all of it; here, the first thing that moved.
+struct TodayReplanView: Codable, Equatable {
+    /// It's the next block that is, not the one running now.
+    var waiting: Bool
+    /// In the engine's words.
+    var reason: String
 }
 
 /// The sauna question.
@@ -273,6 +283,7 @@ extension TodayScreen {
             minutes: minutes, scores: ScoreView.today(lift: lift, analysis: analysis, moment: moment),
             assessment: analysis?.assessment.map { AssessmentView($0, note: TodayRows.assessmentNote(plan: plan)) },
             actions: TodayRows.actions(analysis?.actions ?? []).map(ActionView.init),
+            replan: Replan.offered(state.replanFound, sessionRunning: live != nil).flatMap(TodayReplanView.init),
             recovery: state.gym.asksAboutRecovery(saved: state.gymIsSaved)
                 ? RecoveryQuestionView(popUp: analysis != nil && live == nil) : nil,
             quests: quests.map { QuestView($0, moved: false) }
@@ -284,6 +295,14 @@ extension TodayScreen {
             note = DayNote.note(plan: plan, next: next, life: analysis.life).map(TodayNote.init)
             shortOnTime = SessionLength.shortOnTime(budget: next.mesocycle.minutesPerSession, picked: minutes)
         }
+    }
+}
+
+extension TodayReplanView {
+    /// Nil for a replan that's only there to be asked for.
+    fileprivate init?(_ target: ReplanTarget) {
+        guard target.outOfStep, let first = target.drift.first else { return nil }
+        self.init(waiting: target.waiting, reason: first.text)
     }
 }
 

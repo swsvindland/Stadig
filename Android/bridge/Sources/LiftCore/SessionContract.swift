@@ -495,9 +495,13 @@ struct SwapOption: Codable, Equatable {
     var reason: String?
 }
 
-/// The debug entry: what `-seedSampleData`, `-forgotClass`, `-askRecovery`, `-startSession`, `-sessionAt` and `-gymSauna` ask for.
+/// The debug entry: what `-seedSampleData`, `-outOfStep`, `-strengthBlock`, `-forgotClass`, `-askRecovery`, `-startSession`, `-sessionAt`
+/// and `-gymSauna` ask for.
 struct DebugSession: Codable, Equatable {
     var seedSampleData: Bool
+    /// The two blocks that take the assessment's place: one whose schedule has moved on since, and one for strength alone.
+    var outOfStep: Bool
+    var strengthBlock: Bool
     var forgotClass: Bool
     var askRecovery: Bool
     var startSession: Bool

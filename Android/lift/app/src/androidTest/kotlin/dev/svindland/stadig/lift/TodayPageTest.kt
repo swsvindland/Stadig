@@ -124,6 +124,7 @@ private val REST_DAY =
         scores = emptyList(),
         assessment = null,
         actions = emptyList(),
+        replan = null,
         recovery = null,
         quests = emptyList(),
         declared = emptyList(),

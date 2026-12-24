@@ -1,0 +1,27 @@
+{
+  "done" : false,
+  "kind" : "question",
+  "phases" : [
+    {
+      "id" : "cutting",
+      "label" : "Cutting"
+    },
+    {
+      "id" : "maintaining",
+      "label" : "Maintaining"
+    },
+    {
+      "id" : "bulking",
+      "label" : "Bulking"
+    },
+    {
+      "id" : "notSure",
+      "label" : "Not sure"
+    }
+  ],
+  "status" : {
+    "onboarded" : true,
+    "revision" : 7,
+    "today" : "2026-12-16"
+  }
+}

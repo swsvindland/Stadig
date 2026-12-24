@@ -748,6 +748,53 @@ class LiftAppModelTest {
             assertEquals(state, model.state.value)
         }
 
+    /** The phase question's answer is a write with nothing done yet, so the screens hear of every answer (P218). */
+    @Test
+    fun everyNextBlockAnswerSaysWhereTheAppStands() =
+        runTest {
+            answerTheDay()
+            val model = model()
+            advanceUntilIdle()
+            val asked = golden<NextBlockScreen>("next-block-question.json")
+            val answered = asked.copy(status = asked.status.copy(revision = 8))
+            fake.nextBlockAnswers += BridgeResult.Ok(asked)
+            fake.nextBlockAnswers += BridgeResult.Ok(answered)
+            val show = NextBlockRequest(action = "show", replan = false, phase = null, previewID = null)
+            assertEquals(BridgeResult.Ok(asked), model.nextBlock(show))
+            assertEquals(AppState.Ready(asked.status), model.state.value)
+            val phase = show.copy(action = "phase", phase = "cutting")
+            assertEquals(BridgeResult.Ok(answered), model.nextBlock(phase))
+            assertEquals(AppState.Ready(answered.status), model.state.value)
+            assertEquals(listOf(show, phase), fake.nextBlockCalls)
+
+            val failed = BridgeResult.Failed(BridgeProblem.Storage)
+            fake.nextBlockAnswers += failed
+            assertEquals(failed, model.nextBlock(show))
+            assertEquals(AppState.Ready(answered.status), model.state.value)
+        }
+
+    @Test
+    fun aTapOnPlanSetsTheStateAndTheBarDoesnt() =
+        runTest {
+            answerTheDay()
+            val model = model()
+            advanceUntilIdle()
+            val status = AppStatus(true, 9, null, "2026-12-12")
+            fake.planTapAnswers += BridgeResult.Ok(status)
+            assertEquals(BridgeResult.Ok(status), model.planAnswer(START_ASSESSMENT))
+            assertEquals(AppState.Ready(status), model.state.value)
+            assertEquals(listOf(START_ASSESSMENT), fake.planTapCalls)
+
+            val bar = BridgeResult.Ok(golden<LiveBarScreen>("live-bar.json"))
+            fake.liveBarAnswers += bar
+            assertEquals(bar, model.liveBar())
+            val failed = BridgeResult.Failed(BridgeProblem.Storage)
+            fake.planTapAnswers += failed
+            assertEquals(failed, model.planAnswer(START_ASSESSMENT))
+            assertEquals(AppState.Ready(status), model.state.value)
+            assertEquals(1, fake.statusCalls.size)
+        }
+
     /** "Etc/GMT" is what Foundation answers for a zone it doesn't know: the phone's own name for it never goes to Swift. */
     @Test
     fun everyCallCarriesSwiftsZone() =
@@ -766,6 +813,9 @@ class LiftAppModelTest {
             fake.planAnswers += failed
             fake.planDayAnswers += failed
             fake.programSwapAnswers += failed
+            fake.nextBlockAnswers += failed
+            fake.planTapAnswers += failed
+            fake.liveBarAnswers += failed
             fake.sessionAnswers += failed
             fake.finishAnswers += failed
             fake.summaryAnswers += failed
@@ -782,6 +832,9 @@ class LiftAppModelTest {
                 model.plan()
                 model.planDay("block-1", "day-1")
                 model.programSwap(SWAP_A_LIFT)
+                model.nextBlock(NextBlockRequest("show", false, null, null))
+                model.planAnswer(START_ASSESSMENT)
+                model.liveBar()
                 model.session(SessionRequest.of(SessionActions.SHOW))
                 model.finish(FinishRequest("session-1", 3, 3, emptyList()))
                 model.summary("session-1")
@@ -793,7 +846,7 @@ class LiftAppModelTest {
 
             zone.value = "Etc/GMT"
             advanceUntilIdle()
-            assertEquals(List(15) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
+            assertEquals(List(18) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
             assertEquals(listOf("Etc/GMT"), fake.statusCalls.map { it.zoneId })
         }
 
@@ -843,6 +896,9 @@ class LiftAppModelTest {
             fake.planAnswers += failed
             fake.planDayAnswers += failed
             fake.programSwapAnswers += failed
+            fake.nextBlockAnswers += failed
+            fake.planTapAnswers += failed
+            fake.liveBarAnswers += failed
             fake.sessionAnswers += failed
             fake.finishAnswers += failed
             fake.summaryAnswers += failed
@@ -860,6 +916,9 @@ class LiftAppModelTest {
                     { model.plan() },
                     { model.planDay("block-1", "day-1") },
                     { model.programSwap(SWAP_A_LIFT) },
+                    { model.nextBlock(NextBlockRequest("show", false, null, null)) },
+                    { model.planAnswer(START_ASSESSMENT) },
+                    { model.liveBar() },
                     { model.session(SessionRequest.of(SessionActions.SHOW)) },
                     { model.finish(FinishRequest("session-1", 3, 3, emptyList())) },
                     { model.summary("session-1") },
@@ -1205,6 +1264,8 @@ class LiftAppModelTest {
         val NOTHING_ASKED =
             DebugSession(
                 seedSampleData = false,
+                outOfStep = false,
+                strengthBlock = false,
                 forgotClass = false,
                 askRecovery = false,
                 startSession = false,
@@ -1233,6 +1294,17 @@ class LiftAppModelTest {
             ActivityRequest(save = false, declaredID = null, startMillis = null, week = null, draft = null)
 
         val SWAP_A_LIFT = ProgramSwapRequest(mesocycleID = "block-1", dayID = "day-1", slotID = "slot-1")
+
+        val START_ASSESSMENT =
+            PlanAnswer(
+                action = "startAssessment",
+                mesocycleID = null,
+                dayID = null,
+                slotID = null,
+                exerciseID = null,
+                periodID = null,
+                on = null,
+            )
 
         val OPEN_CHECK_IN =
             CheckInRequest(

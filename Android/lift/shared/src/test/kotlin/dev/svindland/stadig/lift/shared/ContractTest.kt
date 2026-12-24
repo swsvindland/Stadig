@@ -146,6 +146,16 @@ class ContractTest {
     }
 
     @Test
+    fun whatPlanChangesDecodesAndEncodesBack() {
+        assertRoundTrips<NextBlockRequest>("next-block-request.json")
+        assertRoundTrips<NextBlockScreen>("next-block-question.json")
+        assertRoundTrips<NextBlockScreen>("next-block-plan.json")
+        assertRoundTrips<NextBlockScreen>("next-block-nothing.json")
+        assertRoundTrips<PlanAnswer>("plan-answer.json")
+        assertRoundTrips<LiveBarScreen>("live-bar.json")
+    }
+
+    @Test
     fun theDebugSessionDecodesAndEncodesBack() = assertRoundTrips<DebugSession>("debug-session.json")
 
     @Test
@@ -597,6 +607,12 @@ class ContractTest {
                 "plan-day-screen.json" to typeOf<PlanDayScreen>(),
                 "program-swap-request.json" to typeOf<ProgramSwapRequest>(),
                 "program-swap-screen.json" to typeOf<ProgramSwapScreen>(),
+                "next-block-request.json" to typeOf<NextBlockRequest>(),
+                "next-block-question.json" to typeOf<NextBlockScreen>(),
+                "next-block-plan.json" to typeOf<NextBlockScreen>(),
+                "next-block-nothing.json" to typeOf<NextBlockScreen>(),
+                "plan-answer.json" to typeOf<PlanAnswer>(),
+                "live-bar.json" to typeOf<LiveBarScreen>(),
                 "session-request.json" to typeOf<SessionRequest>(),
                 "finish-request.json" to typeOf<FinishRequest>(),
                 "finish-result.json" to typeOf<FinishResult>(),
@@ -687,6 +703,7 @@ class ContractTest {
                             actionable = false,
                         ),
                     ),
+                replan = TodayReplanView(waiting = false, reason = "Planned for 4 days a week; you now train 5."),
                 recovery =
                     RecoveryQuestionView(
                         rooms =
@@ -822,6 +839,7 @@ class ContractTest {
                 scores = emptyList(),
                 assessment = null,
                 actions = emptyList(),
+                replan = null,
                 recovery = null,
                 quests = emptyList(),
                 declared = emptyList(),
