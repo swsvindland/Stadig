@@ -112,6 +112,15 @@ struct RecordRulesTests {
         #expect(RecordRules.needsTombstone([version(at: t, deleted: true), version(at: t)]))
     }
 
+    /// `version(deleted:)` empties a deletion's payload, as a store does, so this one is made by hand: a tombstone from
+    /// a copy that kept what it deleted. Deleting again clears it.
+    @Test func aTombstoneStillHoldingItsPayloadNeedsWriting() {
+        var holding = version(at: t, deleted: true)
+        holding.payload = Data("{}".utf8)
+        #expect(RecordRules.needsTombstone([holding]))
+        #expect(RecordRules.needsTombstone([version(at: t, deleted: true), holding]))
+    }
+
     @Test func anImportReplacesOnlyOlder() {
         let stored = version(at: t)
         #expect(!RecordRules.importReplaces(stored, over: stored))
@@ -133,5 +142,12 @@ struct RecordRulesTests {
             version(at: ms(t, 1), kind: "b", uuid: b),
         ]
         #expect(ordered.reversed().sorted(by: RecordRules.backupOrder) == ordered)
+    }
+
+    @Test func aBackupsOrderIsTimeBeforeId() {
+        let small = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
+        let big = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
+        let (earlier, later) = (version(at: t, uuid: big), version(at: ms(t, 1), uuid: small))
+        #expect([later, earlier].sorted(by: RecordRules.backupOrder) == [earlier, later])
     }
 }

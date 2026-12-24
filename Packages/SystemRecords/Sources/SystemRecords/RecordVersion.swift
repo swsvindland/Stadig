@@ -2,14 +2,20 @@ import Foundation
 
 /// One version of one record, as a row or a backup holds it.
 public struct RecordVersion: Sendable, Equatable {
+    /// The record's type: its `StoredRecord.kind`.
     public var kind: String
+    /// The record's own id, the same in every version of it and on every device.
     public var uuid: UUID
+    /// When this version was made, or the record deleted. Compared to the millisecond, which is what a store keeps.
     public var updatedAt: Date
+    /// The shape `payload` is in: its type's `schemaVersion` when it was written, whatever this app's is.
     public var schemaVersion: Int
     /// The record as SystemJSON. Empty once deleted.
     public var payload: Data
+    /// A tombstone: the record is gone, and this version stays to say so to copies that haven't heard.
     public var deleted: Bool
 
+    /// Everything as given: whoever writes a version rounds its date to the millisecond and empties a deletion's payload.
     public init(kind: String, uuid: UUID, updatedAt: Date, schemaVersion: Int, payload: Data, deleted: Bool) {
         self.kind = kind
         self.uuid = uuid
@@ -32,6 +38,7 @@ public struct RecordVersion: Sendable, Equatable {
     }
 }
 
+/// How a stored payload is read back as its record, whichever store or backup it comes from.
 public enum RecordCoding {
     /// Decodes a payload, running the type's migrations step by step when it was stored at an older
     /// schema version. A payload from a newer version than the type knows throws.
@@ -56,14 +63,18 @@ public enum RecordCoding {
 /// Where a record sits in `all`: the newest `updatedAt` (its row's) first, ties broken by the id's
 /// string, descending, so every read lists the same records in the same order.
 public struct RecordOrder: Sendable {
+    /// Its row's `updatedAt`.
     public var updatedAt: Date
+    /// The record's id, for records of the same moment.
     public var uuid: UUID
 
+    /// The place of the record `version` speaks for, known without decoding it.
     public init(_ version: RecordVersion) {
         updatedAt = version.updatedAt
         uuid = version.uuid
     }
 
+    /// Whether this record is listed ahead of `other`. Neither is only when both are the same record at the same moment.
     public func comesBefore(_ other: RecordOrder) -> Bool {
         if updatedAt != other.updatedAt { return updatedAt > other.updatedAt }
         // The order of their text, which is their bytes' order: foods logged together share a moment, so
@@ -76,9 +87,12 @@ public struct RecordOrder: Sendable {
 
 /// A record's identity across its rows: its kind and id.
 public struct RowKey: Hashable, Sendable {
+    /// The record's type: its `StoredRecord.kind`. Two kinds may use the same id.
     public var kind: String
+    /// The record's own id.
     public var uuid: UUID
 
+    /// The key every row of that record shares.
     public init(kind: String, uuid: UUID) {
         self.kind = kind
         self.uuid = uuid

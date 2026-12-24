@@ -69,6 +69,14 @@ func version(
         payload: deleted ? Data() : Data((payload ?? "{}").utf8), deleted: deleted)
 }
 
+/// Gives `body` a database file's place in a folder of its own, and takes the folder away after, once everything `body`
+/// opened there is closed. The folder isn't made: opening a `RecordDatabase` makes it.
+func withTemporaryFile(_ body: (URL) throws -> Void) throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try body(folder.appending(path: "records.sqlite"))
+}
+
 /// The v1 shape of a lift, as an older app version stored it.
 func v1Payload(id: UUID, title: String, reps: Int, updatedAt: Date) throws -> Data {
     try JSONSerialization.data(

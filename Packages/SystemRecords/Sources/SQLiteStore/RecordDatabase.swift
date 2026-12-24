@@ -31,14 +31,19 @@ public final class RecordDatabase {
     /// `PRAGMA user_version` of a file this version of the app writes.
     public static let fileVersion = 1
 
-    private let connection: SQLiteConnection
+    /// The file, to open it again after a rollback that failed. Nil for a database in memory.
+    private let url: URL?
+    private(set) var connection: SQLiteConnection
     /// Tests: the next write batch rolls back at its commit and throws this.
     var nextCommitFailure: SystemStoreError?
+    /// Tests: the next `ROLLBACK` isn't run and fails with this, so its transaction stays open.
+    var nextRollbackFailure: SystemStoreError?
 
     /// Creates the file and its table, or opens them. A file whose `user_version` is newer than
     /// `fileVersion` was written by a newer app: that throws `.newerDatabase` before anything is
     /// written: the main file and its `-wal` stay byte for byte as they were. (Looking at a file whose
     /// `-wal` holds commits can make a `-shm` beside it; that is only SQLite's index of the `-wal`.)
+    /// Opening a file that has its table and version writes nothing to it.
     public init(url: URL) throws(SystemStoreError) {
         let path = url.path(percentEncoded: false)
         if FileManager.default.fileExists(atPath: path) {
@@ -50,11 +55,8 @@ public final class RecordDatabase {
             let walPath = path + "-wal"
             let walSize = (try? FileManager.default.attributesOfItem(atPath: walPath)[.size] as? Int) ?? nil
             let check = try SQLiteConnection(path: path, immutable: (walSize ?? 0) == 0, readOnly: true)
-            let stored = try check.queryInt("PRAGMA user_version") ?? 0
-            check.close()
-            guard stored <= Int64(Self.fileVersion) else {
-                throw SystemStoreError.newerDatabase(stored: Int(stored), known: Self.fileVersion)
-            }
+            defer { check.close() }
+            _ = try Self.knownVersion(check)
         } else {
             do {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -62,11 +64,13 @@ public final class RecordDatabase {
                 throw SystemStoreError.database(code: 14, message: "Couldn't create the folder: \(error.localizedDescription)")
             }
         }
+        self.url = url
         connection = try SQLiteConnection(path: path)
         try Self.prepare(connection, wal: true)
     }
 
     private init(memory: SQLiteConnection) throws(SystemStoreError) {
+        url = nil
         connection = memory
         try Self.prepare(connection, wal: false)
     }
@@ -76,31 +80,44 @@ public final class RecordDatabase {
         try RecordDatabase(memory: SQLiteConnection(path: ":memory:"))
     }
 
-    /// The version is read again here, through the connection that will write: a guard for a file that
-    /// changed since the look above (another process), so an older app never stamps its version over a newer one.
+    /// Sets a connection up, and the file with it when it lacks the table or the version. The version is read again
+    /// here, through the connection that will write: a guard for a file that changed since the look above (another
+    /// process), so an older app never stamps its version over a newer one.
     static func prepare(_ connection: SQLiteConnection, wal: Bool) throws(SystemStoreError) {
-        let stored = try connection.queryInt("PRAGMA user_version") ?? 0
-        guard stored <= Int64(fileVersion) else {
-            connection.close()
-            throw SystemStoreError.newerDatabase(stored: Int(stored), known: fileVersion)
-        }
         do throws(SystemStoreError) {
+            let stored = try knownVersion(connection)
+            // Both are the connection's own, and asked for each time: a file already in WAL mode isn't written to.
             if wal { try connection.exec("PRAGMA journal_mode = WAL") }
             try connection.exec("PRAGMA synchronous = NORMAL")
-            try connection.exec(
-                """
-                BEGIN IMMEDIATE;
-                CREATE TABLE IF NOT EXISTS record (
-                    kind TEXT NOT NULL, uuid TEXT NOT NULL, updatedAt INTEGER NOT NULL, schemaVersion INTEGER NOT NULL,
-                    payload BLOB NOT NULL, tombstone INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (kind, uuid)) WITHOUT ROWID;
-                PRAGMA user_version = \(fileVersion);
-                COMMIT;
-                """)
+            let tables = try connection.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'record'")
+            if stored < Int64(fileVersion) || tables == 0 { try makeTable(connection) }
         } catch {
             // Closing rolls back whatever the failed setup left open.
             connection.close()
             throw error
         }
+    }
+
+    /// Makes the table if it isn't there and stamps the version, in one transaction. The version is read once more
+    /// inside it, where no other process can change it before the stamp.
+    static func makeTable(_ connection: SQLiteConnection) throws(SystemStoreError) {
+        try connection.exec("BEGIN IMMEDIATE")
+        _ = try knownVersion(connection)
+        try connection.exec(
+            """
+            CREATE TABLE IF NOT EXISTS record (
+                kind TEXT NOT NULL, uuid TEXT NOT NULL, updatedAt INTEGER NOT NULL, schemaVersion INTEGER NOT NULL,
+                payload BLOB NOT NULL, tombstone INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (kind, uuid)) WITHOUT ROWID;
+            PRAGMA user_version = \(fileVersion);
+            COMMIT;
+            """)
+    }
+
+    /// The file's version. One newer than this app knows throws.
+    private static func knownVersion(_ connection: SQLiteConnection) throws(SystemStoreError) -> Int64 {
+        let stored = try connection.queryInt("PRAGMA user_version") ?? 0
+        guard stored <= Int64(fileVersion) else { throw .newerDatabase(stored: Int(stored), known: fileVersion) }
+        return stored
     }
 
     deinit { connection.close() }
@@ -313,7 +330,8 @@ public final class RecordDatabase {
 
     // MARK: Internals
 
-    /// Runs `body` in one transaction: committed if it returns, rolled back if it or the commit throws.
+    /// Runs `body` in one transaction: committed if it returns, rolled back if it or the commit throws. What it throws
+    /// is that first failure, whatever becomes of the rollback.
     private func transaction(_ body: () throws(SystemStoreError) -> Void) throws(SystemStoreError) {
         try connection.exec("BEGIN IMMEDIATE")
         var failure: SystemStoreError?
@@ -328,12 +346,38 @@ public final class RecordDatabase {
             failure = error
         }
         guard let failure else { return }
+        rollBack()
+        throw failure
+    }
+
+    /// Ends the transaction a failure left open, if it did: SQLite rolls some back itself, on a full disk for one, and a
+    /// `ROLLBACK` then could only fail.
+    ///
+    /// A transaction that can't be rolled back can't stay either: every read would show the batch that failed, and every
+    /// write would be refused. So the connection is closed, which drops what wasn't committed, and the file opened again.
+    /// If that fails too, or the database was in memory and went with its connection, the next call says it's closed.
+    private func rollBack() {
+        guard connection.isInTransaction else { return }
         do throws(SystemStoreError) {
+            if let injected = nextRollbackFailure {
+                nextRollbackFailure = nil
+                throw injected
+            }
             try connection.exec("ROLLBACK")
+            return
         } catch {
             databaseLog.error("Couldn't roll back: \(String(describing: error), privacy: .public)")
         }
-        throw failure
+        connection.close()
+        guard let url else { return }
+        do throws(SystemStoreError) {
+            // Never made anew: an empty file in place of the person's would read as nothing ever logged.
+            let again = try SQLiteConnection(path: url.path(percentEncoded: false), createIfMissing: false)
+            try Self.prepare(again, wal: true)
+            connection = again
+        } catch {
+            databaseLog.error("Couldn't open the database again: \(String(describing: error), privacy: .public)")
+        }
     }
 
     private static let columns = "kind, uuid, updatedAt, schemaVersion, payload, tombstone"

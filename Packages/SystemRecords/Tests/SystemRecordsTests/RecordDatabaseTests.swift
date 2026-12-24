@@ -8,6 +8,9 @@ import Testing
 /// RecordDatabase's rules, on an in-memory database and on files.
 @Suite("RecordDatabase")
 struct RecordDatabaseTests {
+    /// What every call says once the connection is closed for good.
+    private let closed = SystemStoreError.database(code: 21, message: "the database is closed")
+
     private func lift(_ name: String, at date: Date, id: UUID = UUID()) -> Lift { Lift(id: id, name: name, updatedAt: date) }
 
     private func backup(_ database: RecordDatabase) throws -> BackupFile {
@@ -222,18 +225,114 @@ struct RecordDatabaseTests {
     }
 
     @Test func reopensAfterARolledBackSave() throws {
-        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)/records.sqlite")
-        var database: RecordDatabase? = try RecordDatabase(url: url)
-        let kept = lift("kept", at: t)
-        try database?.save([kept])
-        database?.nextCommitFailure = .database(code: 13, message: "full")
-        #expect(throws: SystemStoreError.self) { try database?.save([lift("lost", at: ms(t, 1))]) }
-        database = nil
-        let reopened = try RecordDatabase(url: url)
-        #expect(try reopened.all(Lift.self) == [kept])
-        let next = lift("next", at: ms(t, 2))
-        try reopened.save([next])
-        #expect(try reopened.all(Lift.self) == [next, kept])
+        try withTemporaryFile { url in
+            var database: RecordDatabase? = try RecordDatabase(url: url)
+            let kept = lift("kept", at: t)
+            try database?.save([kept])
+            database?.nextCommitFailure = .database(code: 13, message: "full")
+            #expect(throws: SystemStoreError.self) { try database?.save([lift("lost", at: ms(t, 1))]) }
+            database = nil
+            let reopened = try RecordDatabase(url: url)
+            #expect(try reopened.all(Lift.self) == [kept])
+            let next = lift("next", at: ms(t, 2))
+            try reopened.save([next])
+            #expect(try reopened.all(Lift.self) == [next, kept])
+        }
+    }
+
+    /// A disk that fills up, as SQLite sees it: the file may have no more pages than it has. SQLite rolls the whole
+    /// transaction back itself then, and there's nothing left for a `ROLLBACK` to do but fail.
+    @Test func aRollbackSQLiteDidItselfIsNoError() throws {
+        func check(_ database: RecordDatabase) throws {
+            let kept = lift("kept", at: t)
+            try database.save([kept])
+            let pages = try #require(try database.connection.queryInt("PRAGMA page_count"))
+            try database.connection.exec("PRAGMA max_page_count = \(pages)")
+            // Would stand in for a ROLLBACK that failed. Nothing asks for one, so it's still waiting afterwards.
+            let unasked = SystemStoreError.database(code: 1, message: "cannot rollback - no transaction is active")
+            database.nextRollbackFailure = unasked
+            #expect(throws: SystemStoreError.database(code: 13, message: "database or disk is full")) {
+                try database.save([lift("small", at: ms(t, 1)), lift(String(repeating: "x", count: 100_000), at: ms(t, 2))])
+            }
+            #expect(database.nextRollbackFailure == unasked)
+            database.nextRollbackFailure = nil
+            #expect(try database.all(Lift.self) == [kept], "none of the batch, the small one included")
+            #expect(try database.connection.queryInt("PRAGMA max_page_count") == pages, "the same connection, not one opened again")
+            try database.connection.exec("PRAGMA max_page_count = 1000000")
+            let after = lift("after", at: ms(t, 3))
+            try database.save([after])
+            #expect(try database.all(Lift.self) == [after, kept])
+        }
+        try check(.inMemory())
+        try withTemporaryFile { try check(RecordDatabase(url: $0)) }
+    }
+
+    @Test func aFailedRollbackOpensTheFileAgain() throws {
+        try withTemporaryFile { url in
+            let database = try RecordDatabase(url: url)
+            let kept = lift("kept", at: t)
+            try database.save([kept])
+            database.nextCommitFailure = .database(code: 13, message: "full")
+            database.nextRollbackFailure = .database(code: 10, message: "disk I/O error")
+            #expect(throws: SystemStoreError.database(code: 13, message: "full"), "the first error, not the rollback's") {
+                try database.save([lift("lost", at: ms(t, 1)), Lift(id: kept.id, name: "lost too", updatedAt: ms(t, 1))])
+            }
+            #expect(try database.all(Lift.self) == [kept])
+            let after = lift("after", at: ms(t, 2))
+            try database.save([after])
+            #expect(try database.all(Lift.self) == [after, kept])
+            #expect(try RecordDatabase(url: url).all(Lift.self) == [after, kept], "in the file, for whoever opens it next")
+        }
+    }
+
+    /// Opening a file that isn't there makes one. Not here: a new, empty file in place of the person's would look as if
+    /// they'd never logged anything. (The file goes by way of a link to its folder, since the Mac's SQLite won't go on
+    /// with an open file that was deleted.)
+    @Test func aFileGoneWhenItsOpenedAgainIsNotMadeAnew() throws {
+        try withTemporaryFile { real in
+            let files = FileManager.default
+            try files.createDirectory(at: real.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let link = real.deletingLastPathComponent().appending(path: "link")
+            try files.createSymbolicLink(atPath: link.path(percentEncoded: false), withDestinationPath: ".")
+            let url = link.appending(path: "records.sqlite")
+            let database = try RecordDatabase(url: url)
+            let kept = lift("kept", at: t)
+            try database.save([kept])
+            try files.removeItem(atPath: link.path(percentEncoded: false))
+            try files.createDirectory(at: link, withIntermediateDirectories: false)
+            database.nextCommitFailure = .database(code: 13, message: "full")
+            database.nextRollbackFailure = .database(code: 10, message: "disk I/O error")
+            #expect(throws: SystemStoreError.database(code: 13, message: "full")) { try database.save([lift("lost", at: ms(t, 1))]) }
+            #expect(throws: closed) { try database.all(Lift.self) }
+            #expect(throws: closed) { try database.save([lift("next", at: ms(t, 2))]) }
+            #expect(try files.contentsOfDirectory(atPath: link.path(percentEncoded: false)).isEmpty)
+            #expect(try RecordDatabase(url: real).all(Lift.self) == [kept])
+        }
+    }
+
+    @Test func aFailedRollbackInMemoryRefusesTheNextCall() throws {
+        let database = try RecordDatabase.inMemory()
+        try database.save([lift("kept", at: t)])
+        database.nextCommitFailure = .database(code: 13, message: "full")
+        database.nextRollbackFailure = .database(code: 10, message: "disk I/O error")
+        #expect(throws: SystemStoreError.database(code: 13, message: "full")) { try database.save([lift("lost", at: ms(t, 1))]) }
+        #expect(throws: closed) { try database.all(Lift.self) }
+        #expect(throws: closed) { try database.save([lift("next", at: ms(t, 2))]) }
+        #expect(throws: closed) { try database.exportBackup(app: .liftTrack, created: t) }
+    }
+
+    @Test func openingAgainWritesNothing() throws {
+        try withTemporaryFile { url in
+            let kept = lift("kept", at: t)
+            do { try RecordDatabase(url: url).save([kept]) }
+            let path = url.path(percentEncoded: false)
+            // A date of its own, so a write in the same moment as the first shows too.
+            try FileManager.default.setAttributes([.modificationDate: t], ofItemAtPath: path)
+            let before = try Data(contentsOf: url)
+            do { #expect(try RecordDatabase(url: url).all(Lift.self) == [kept]) }
+            #expect(try Data(contentsOf: url) == before)
+            #expect(try FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date == t)
+        }
     }
 
     @Test func eraseAllEmptiesEveryKind() throws {

@@ -19,9 +19,10 @@ public enum RecordRules {
         case newerSchemaStored
     }
 
-    /// A save is ignored when older to the millisecond (a save in a deletion's own millisecond wins,
-    /// unlike in `precedes`: it was made after the delete, as when Stadig Macro's `setState` deletes
-    /// a day's status and saves it again under the same id), or when a live copy has a newer schema.
+    /// A save is ignored when older to the millisecond, or when a live copy has a newer schema. A save in a
+    /// deletion's own millisecond wins, unlike in `precedes`: it was made after the delete, as when Stadig
+    /// Macro's `setState` deletes a day's status and saves it again under the same id. Writing it into every
+    /// row of the record replaces the tombstone, so other devices agree.
     public static func save(_ incoming: RecordVersion, over current: RecordVersion?, knownSchema: Int) -> SaveDecision {
         guard let current else { return .write }
         if incoming.updatedAt.wholeMilliseconds < current.updatedAt.wholeMilliseconds { return .olderThanStored }
