@@ -41,6 +41,7 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.nameAndHint
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
+import dev.svindland.stadig.lift.LocalMessageHeight
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.BackState
 import dev.svindland.stadig.lift.shared.BackView
@@ -57,14 +58,14 @@ private val SHORT_PAGE = 740.dp
 
 /**
  * Whether the page is too short to show another exercise's sets over the dock: its height inside the system's bars and the
- * cutout. The keyboard doesn't count, or typing a load would fold the dock it's typed in.
+ * cutout, less the root's message while it's under it. The keyboard doesn't count, or typing a load would fold the dock it's typed in.
  */
 @Composable
 internal fun tooShort(): Boolean {
     val density = LocalDensity.current
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val height = LocalWindowInfo.current.containerSize.height - bars.getTop(density) - bars.getBottom(density)
-    return with(density) { height.toDp() } < SHORT_PAGE
+    return with(density) { (height - LocalMessageHeight.current).toDp() } < SHORT_PAGE
 }
 
 /**

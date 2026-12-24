@@ -274,6 +274,35 @@ class TodayViewModelTest {
             assertNull(model.problem.value)
         }
 
+    /** Dismissed with its second try out: nothing more is said of it, unless the person taps Start again meanwhile. */
+    @Test
+    fun aStartDismissedOnItsWayIsntSaidAgain() =
+        runTest {
+            fake.statusAnswers += status()
+            fake.todayAnswers += screen("Upper A")
+            repeat(4) { fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
+            val model = model()
+            val viewModel = TodayViewModel(model, SavedStateHandle())
+            viewModel.start()
+            var out = CompletableDeferred<Unit>().also { fake.sessionHold = it }
+            model.tryAgain()
+            model.dismiss()
+            out.complete(Unit)
+            assertEquals(2, fake.sessionCalls.size)
+            assertNull(model.problem.value)
+
+            viewModel.start()
+            assertEquals(true, model.problem.value?.write)
+            out = CompletableDeferred<Unit>().also { fake.sessionHold = it }
+            model.tryAgain()
+            model.dismiss()
+            viewModel.start()
+            out.complete(Unit)
+            // The one that was out is the one that's told of: a second would start nothing more.
+            assertEquals(4, fake.sessionCalls.size)
+            assertEquals(true, model.problem.value?.write)
+        }
+
     /** Swift found nothing to start: the page that offered Start is out of date, so it is read again. */
     @Test
     fun startWithoutASessionPullsAgain() =

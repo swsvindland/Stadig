@@ -7,14 +7,19 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -33,6 +38,8 @@ import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.lift.shared.SessionActions
+import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.TodayRequest
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.swift.BridgeProblem
@@ -52,6 +59,12 @@ import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+
+/** Taps a button of the message, once it has been up for longer than a double tap takes: one made as it comes isn't for it. */
+private fun ComposeTestRule.tapOnTheMessage(tag: String) {
+    letADoubleTapPass()
+    onNodeWithTag(tag).performClick()
+}
 
 /** The real Swift bridge, except for a read that is told to fail once, and the next taps. */
 private class FailsOnce(
@@ -106,18 +119,26 @@ class RootProblemTest {
         scope.cancel()
     }
 
-    private fun host(fontScale: Float? = null) {
-        runBlocking { model.skipOnboarding() }
+    /** [zoom] draws everything smaller than the phone would, which makes its screen a taller one. */
+    private fun host(
+        fontScale: Float? = null,
+        zoom: Float = 1f,
+        session: Boolean = false,
+    ) {
+        runBlocking {
+            model.skipOnboarding()
+            if (session) model.session(SessionRequest.of(SessionActions.START))
+        }
+        val arguments = LaunchArguments.NONE.copy(uiTesting = true, startSession = session)
         rule.setContent {
             val base = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale ?: base.fontScale)) {
-                StadigTheme(accent = Ink.lift) { RootScreen(model, LaunchArguments.NONE.copy(uiTesting = true)) }
+            val density = Density(base.density * zoom, fontScale ?: base.fontScale)
+            CompositionLocalProvider(LocalDensity provides density) {
+                StadigTheme(accent = Ink.lift) { RootScreen(model, arguments) }
             }
         }
         // The first call loads the Swift libraries: a slow emulator takes a while.
-        rule.waitUntil(timeoutMillis = 30_000) {
-            rule.onAllNodesWithTag("today.date").fetchSemanticsNodes().isNotEmpty()
-        }
+        rule.waitUntil(timeoutMillis = 30_000) { shows(if (session) "session.dock" else "today.date") }
     }
 
     private fun waitFor(
@@ -136,7 +157,7 @@ class RootProblemTest {
         rule.runOnUiThread { today.putWeekAway("2026-11-30") }
         waitFor(NOT_SAVED)
         rule.onAllNodesWithText(NOT_READ).assertCountEquals(0)
-        rule.onNodeWithText("Try again").performClick()
+        rule.tapOnTheMessage("root.tryAgain")
         rule.waitUntil(timeoutMillis = 10_000) { bridge.taps.size == 2 }
         assertEquals(bridge.taps[0], bridge.taps[1])
         waitFor(NOT_SAVED, shown = false)
@@ -163,7 +184,7 @@ class RootProblemTest {
         rule.onNodeWithText(NOT_SAVED).assertIsDisplayed()
         rule.onAllNodesWithText(NOT_READ).assertCountEquals(0)
 
-        rule.onNodeWithText("Try again").performClick()
+        rule.tapOnTheMessage("root.tryAgain")
         rule.waitUntil(timeoutMillis = 10_000) { bridge.taps.size == 4 }
         assertEquals(bridge.taps.take(2), bridge.taps.drop(2))
         waitFor(NOT_SAVED, shown = false)
@@ -179,11 +200,11 @@ class RootProblemTest {
         bridge.tapsToFail.set(2)
         rule.runOnUiThread { today.putWeekAway("2026-11-30") }
         waitFor(NOT_SAVED)
-        rule.onNodeWithText("Try again").performClick()
+        rule.tapOnTheMessage("root.tryAgain")
         rule.waitUntil(timeoutMillis = 10_000) { bridge.taps.size == 2 }
         rule.waitForIdle()
         rule.onNodeWithText(NOT_SAVED).assertIsDisplayed()
-        rule.onNodeWithText("Try again").performClick()
+        rule.tapOnTheMessage("root.tryAgain")
         rule.waitUntil(timeoutMillis = 10_000) { bridge.taps.size == 3 }
         waitFor(NOT_SAVED, shown = false)
     }
@@ -215,14 +236,14 @@ class RootProblemTest {
         bridge.tapsToFail.set(1)
         rule.runOnUiThread { today.putWeekAway("2026-11-30") }
         waitFor(NOT_SAVED)
-        rule.onNodeWithTag("root.dismiss").performClick()
+        rule.tapOnTheMessage("root.dismiss")
         waitFor(NOT_SAVED, shown = false)
         assertEquals(1, bridge.taps.size)
 
         bridge.tapsToFail.set(1)
         rule.runOnUiThread { today.putWeekAway("2026-11-23") }
         waitFor(NOT_SAVED)
-        rule.onNodeWithText("Try again").performClick()
+        rule.tapOnTheMessage("root.tryAgain")
         waitFor(NOT_SAVED, shown = false)
         assertEquals(listOf("2026-11-30", "2026-11-23", "2026-11-23"), bridge.taps.map { it.week })
     }
@@ -261,9 +282,43 @@ class RootProblemTest {
                 assertTrue("$button is $size", size.width >= least && size.height >= least)
             }
         }
-        rule.onNodeWithTag("root.dismiss").performClick()
+        rule.tapOnTheMessage("root.dismiss")
         waitFor(NOT_READ, shown = false)
     }
+
+    /** The dock grows with the text until it scrolls. It has the page's height to go by, or it would leave the sets none. */
+    @Test
+    fun theSetsKeepAPlaceOverTheDock() {
+        host(fontScale = 2f, session = true)
+
+        fun assertSetsShow(whether: String) {
+            rule.waitForIdle()
+            val sets = bounds("session.dock").top - bounds("session.strip").bottom
+            assertTrue("$whether, the sets have ${sets}px", sets >= with(rule.density) { 64.dp.toPx() })
+        }
+        assertSetsShow("With nothing said")
+        rule.runOnUiThread { model.say("it", AppProblem(BridgeProblem.Storage, write = true) {}) }
+        waitFor(NOT_SAVED)
+        assertSetsShow("With the message up")
+    }
+
+    /** Another exercise's sets have no room over the dock on a short page, and a tall phone's is one with the message under it. */
+    @Test
+    fun theDockFoldsWhereTheMessageMakesThePageShort() {
+        host(zoom = 0.8f, session = true)
+        rule.onAllNodesWithTag("session.exercise")[2].performScrollTo().performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { shows("session.backToCurrent") }
+        assertTrue("The dock is there on a tall page", shows("session.dock"))
+        rule.runOnUiThread { model.say("it", AppProblem(BridgeProblem.Storage, write = true) {}) }
+        waitFor(NOT_SAVED)
+        rule.waitUntil(timeoutMillis = 10_000) { !shows("session.dock") }
+        rule.runOnUiThread { model.dismiss() }
+        rule.waitUntil(timeoutMillis = 10_000) { shows("session.dock") }
+    }
+
+    private fun shows(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    private fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
     /** Swift took the same answer another way: the words are no longer so, and go without being tapped. */
     @Test
@@ -287,7 +342,7 @@ class RootProblemTest {
         waitFor(NOT_READ)
         rule.onAllNodesWithText(NOT_SAVED).assertCountEquals(0)
         val before = bridge.statuses.get()
-        rule.onNodeWithText("Try again").performClick()
+        rule.tapOnTheMessage("root.tryAgain")
         rule.waitUntil(timeoutMillis = 10_000) { bridge.statuses.get() == before + 1 }
         waitFor(NOT_READ, shown = false)
         assertEquals(emptyList<TodayRequest>(), bridge.taps)
@@ -342,7 +397,7 @@ class RootProblemRecreateTest {
         waitFor("That wasn't saved.")
         launched.recreate()
         waitFor("That wasn't saved.")
-        rule.onNodeWithText("Try again").performClick()
+        rule.tapOnTheMessage("root.tryAgain")
         waitFor("That wasn't saved.", shown = false)
         assertEquals(1, sent.get())
     }
@@ -456,6 +511,40 @@ class RootInsetsTest {
         assertEndsAtTheEdge("session.screen")
         assertTrue("The keyboard stayed up", keyboard() > BAR)
     }
+
+    /**
+     * Dismissed or tried again, the message goes and the dock comes down under the finger. The second tap of a double tap would rate
+     * the set and log it.
+     */
+    @Test
+    fun aSecondTapOnTheMessageDoesntLogASet() {
+        launch("-startSession", "-sessionAt", "set", waitingFor = "logger.load.entry")
+        val model = model()
+        for (button in listOf("root.dismiss", "root.tryAgain")) {
+            rule.runOnUiThread {
+                model.say("a tap", AppProblem(BridgeProblem.Storage, write = true) { model.settle("a tap") })
+            }
+            rule.waitUntil(timeoutMillis = 10_000) { shows(button) }
+            // The message has been up for longer than a double tap takes.
+            rule.mainClock.advanceTimeBy(1_000)
+            val at = bounds(button).center
+            assertTrue("The dock's ratings come down to $at", at.y > bounds("session.dock").bottom)
+            rule.onRoot().performTouchInput {
+                click(at)
+                advanceEventTime(100)
+                click(at)
+            }
+            rule.waitForIdle()
+            assertFalse("$button took the message away", shows("root.problem"))
+            assertTrue("$button's second tap logged a set", shows("logger.panel"))
+        }
+        // The dock is only passing over that one.
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithTag("logger.ratingGreen").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { !shows("logger.panel") }
+    }
+
+    private fun shows(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     private companion object {
         /** The bar's height in pixels: what the three buttons' takes on this emulator's screen. */

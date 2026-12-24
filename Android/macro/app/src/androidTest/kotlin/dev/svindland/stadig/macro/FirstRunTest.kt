@@ -97,6 +97,8 @@ class FirstRunTest {
     ) {
         val place = watch.bounds("onboarding.continue")
         rule.onNodeWithTag(tag).performTextInput(text)
+        // A test's text doesn't come through the keyboard: until the next frame the field still has what it had.
+        rule.onNodeWithTag(tag).assertTextContains(text)
         try {
             rule.waitUntil(timeoutMillis = 10_000) { (watch.keyboard() ?: 0) > 0 }
         } catch (_: ComposeTimeoutException) {
@@ -114,18 +116,6 @@ class FirstRunTest {
         rule.waitUntil(timeoutMillis = 30_000) {
             rule.onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
-
-    /**
-     * Types [text] and waits for the field to show it. A test's text doesn't come through the keyboard, so until the next frame the field
-     * itself still has what it had, and gives that as typed when the activity goes away under it.
-     */
-    private fun type(
-        tag: String,
-        text: String,
-    ) {
-        rule.onNodeWithTag(tag).performTextInput(text)
-        rule.onNodeWithTag(tag).assertTextContains(text)
-    }
 
     /** Setup on About you with a goal picked, so its button goes on. */
     private fun launchAboutWithAGoal() {

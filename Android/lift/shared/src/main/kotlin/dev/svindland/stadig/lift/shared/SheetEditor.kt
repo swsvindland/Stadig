@@ -10,8 +10,8 @@ data class SheetState<out Screen>(
     /** Swift's last answer, with the changes that are still on their way in its draft; null until it has opened. */
     val screen: Screen?,
     /**
-     * What failed: a save until one works, and else a read until something gets through again. The sheet says it itself: the root's
-     * words are behind it.
+     * What failed, the newest first: a read until something gets through again, and then a save until one works. The sheet says it
+     * itself: the root's words are behind it.
      */
     val problem: AppProblem?,
     /** A save, an end or a delete is on its way: the sheet's buttons wait for it. */
@@ -93,8 +93,8 @@ internal class SheetEditor<Request, Draft, Screen>(
 
     /**
      * A change to the draft, and the request that takes it. [change] is made more than once, to the draft shown and to the one
-     * that's sent, so it does nothing else. One that's only right at the moment it's made ([keeps] is false) is let go when it fails,
-     * for the person to make again.
+     * that's sent, so it does nothing else. One that's only right at the moment it's made ([keeps] is false) is let go when it
+     * fails, or one before it does, for the person to make again.
      */
     fun change(
         change: (Draft) -> Draft,
@@ -181,15 +181,15 @@ internal class SheetEditor<Request, Draft, Screen>(
 
     /**
      * What failed is still first in line and goes again. With a save behind it, it's the save the person is told of. A change
-     * Swift has no meaning for is let go: it would fail the next time too, with everything behind it. So is one that would be wrong
-     * by the next time ([Step.keeps]).
+     * Swift has no meaning for is let go: it would fail the next time too, with everything behind it. So is any that would be wrong
+     * by the next time ([Step.keeps]), here or further back.
      */
     private fun failed(what: BridgeProblem) {
         if (over) return
         val first = steps.firstOrNull()
         val finish = steps.firstOrNull { it.finishes }
-        val goesAgain = what != BridgeProblem.InvalidInput && first?.keeps == true
-        if (first !== finish && !goesAgain) steps.removeFirst()
+        if (first !== finish && what == BridgeProblem.InvalidInput) steps.removeFirst()
+        steps.removeAll { !it.keeps }
         if (finish == null) return wasntRead(what)
         wasntSaved(finish, what)
     }
@@ -261,6 +261,6 @@ internal class SheetEditor<Request, Draft, Screen>(
             answered?.let { screen ->
                 calls.with(screen, steps.fold(calls.draft(screen)) { it, step -> step.change(it) })
             }
-        show(SheetState(shown, unsaved?.problem ?: unread, saving = steps.any { it.finishes }))
+        show(SheetState(shown, unread ?: unsaved?.problem, saving = steps.any { it.finishes }))
     }
 }

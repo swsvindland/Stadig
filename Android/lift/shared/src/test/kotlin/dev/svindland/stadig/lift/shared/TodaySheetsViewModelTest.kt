@@ -536,6 +536,49 @@ class TodaySheetsViewModelTest {
             assertEquals(42, sheets.taken.entry("deepSquatHold").held)
         }
 
+    /** Behind a change that failed, it would go again with that one, and be timed then. It's let go too: the words are for both. */
+    @Test
+    fun aHoldsStopBehindAFailedChangeIsntSentLater() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            sheets.startHold("deepSquatHold")
+            val changing = hold()
+            fake.checkInAnswers += failed
+            sheets.rate("toeTouch", 3)
+            sheets.stopHold("deepSquatHold")
+            sheets.hurt("toeTouch", true)
+            changing.complete(Unit)
+            checkNotNull(sheets.checkIn.value?.problem).again()
+            assertNull(sheets.checkIn.value?.problem)
+            assertEquals(listOf(null, "holdStart", null, null, null), fake.checkInCalls.map { it.changed })
+            assertEquals(3 to true, sheets.taken.entry("toeTouch").let { it.rating to it.painful })
+            // Still running, for the person to stop.
+            assertEquals(STARTED, sheets.taken.entry("deepSquatHold").startedMillis)
+            sheets.stopHold("deepSquatHold")
+            assertEquals(42, sheets.taken.entry("deepSquatHold").held)
+        }
+
+    /** The sheet has one line for what failed, and it's the newest's: the person taps Start again. Then it isn't saved, as before. */
+    @Test
+    fun aHoldThatFailsAfterASaveIsSaidFirst() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+
+            fun notSaved(): Boolean? {
+                val shown = sheets.checkIn.value
+                return shown?.problem?.write
+            }
+            fake.checkInAnswers += failed
+            sheets.saveCheckIn()
+            assertEquals(true, notSaved())
+            fake.checkInAnswers += failed
+            sheets.startHold("deepSquatHold")
+            assertEquals(false, notSaved())
+            sheets.startHold("deepSquatHold")
+            assertEquals(STARTED, sheets.taken.entry("deepSquatHold").startedMillis)
+            assertEquals(true, notSaved())
+        }
+
     /** The same for one that didn't start: it isn't started behind the person's back by the next thing they tap. */
     @Test
     fun aHoldThatDidntStartIsntStartedByTheNextTap() =

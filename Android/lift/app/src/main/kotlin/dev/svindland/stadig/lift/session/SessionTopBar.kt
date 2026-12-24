@@ -193,7 +193,7 @@ private fun SessionStrip(live: LiveView) {
 
 /** A round button with a mark in it, [ICON_BUTTON] across, the grey the page's other circles are. */
 @Composable
-private fun RoundButton(
+internal fun RoundButton(
     icon: Int,
     description: String,
     tag: String,
@@ -271,7 +271,7 @@ private fun ItemsMenuButton(
 internal fun ItemOptionsView.offersAnything(): Boolean = doNow || swap || addSet || split || straighten || skip
 
 @Composable
-private fun MenuItem(
+internal fun MenuItem(
     words: Int,
     tag: String,
     destructive: Boolean = false,

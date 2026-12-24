@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.dayNumber
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -233,7 +234,7 @@ private fun DayName(
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
         line(date.dayOfWeek.getDisplayName(DayStyle.NARROW, words), 11f, FontWeight.SemiBold)
-        line(date.dayOfMonth.toString(), 13f, FontWeight.Bold)
+        line(dayNumber(date, words), 13f, FontWeight.Bold)
     }
 }
 
