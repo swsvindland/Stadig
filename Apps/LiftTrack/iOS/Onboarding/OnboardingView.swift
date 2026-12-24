@@ -306,7 +306,7 @@ struct OnboardingView: View {
                     .valueTint()
                 }
                 BirthYearField(year: $profile.birthYear, placeholder: "1990")
-                MeasureField(label: "Height", value: $profile.heightCm, unit: profile.units.length)
+                HeightField(heightCm: $profile.heightCm, unit: profile.units.length, identifier: "onboarding.height")
                 WeightField(label: "Body weight", kg: $bodyweight, unit: profile.units.weight)
             }
             RowCard(title: "Measurements", detail: "Optional") {
@@ -597,6 +597,8 @@ struct MeasureField: View {
     @Binding var value: Double?
     let unit: LengthUnit
     var identifier: String?
+    /// Shows the number as one that wasn't taken.
+    var refused = false
 
     var body: some View {
         HStack {
@@ -612,9 +614,46 @@ struct MeasureField: View {
             .fieldKeyboard(.decimal)
             .multilineTextAlignment(.trailing)
             .frame(width: 80)
+            .foregroundStyle(refused ? AnyShapeStyle(Ink.bad) : AnyShapeStyle(.foreground))
             .accessibilityIdentifier(identifier ?? "")
             Text(unit.symbol).foregroundStyle(.secondary)
         }
+    }
+}
+
+/// A height that only reaches the profile when it's a plausible one, as `BirthYearField`'s year does.
+/// 1.8 typed for metres where centimetres are asked would otherwise be 1.8 cm to the tape's body fat
+/// and to the calories Stadig Macro starts from. The number stays as typed, with what's expected under
+/// it, and the height stays unknown. Empty is fine.
+struct HeightField: View {
+    @Binding var heightCm: Double?
+    let unit: LengthUnit
+    let identifier: String
+    /// What was typed when it can't be a height, in centimetres.
+    @State private var refused: Double?
+
+    var body: some View {
+        let isRefused = heightCm == nil && refused != nil
+        VStack(alignment: .leading, spacing: 4) {
+            MeasureField(
+                label: "Height", value: Binding(get: { heightCm ?? refused }, set: { take($0) }), unit: unit, identifier: identifier,
+                refused: isRefused)
+            if isRefused {
+                let range = SharedProfile.plausibleHeights(in: unit)
+                Text("Enter your height in \(unit == .cm ? "centimetres" : "inches"), \(range.lowerBound) to \(range.upperBound).")
+                    .font(.caption).foregroundStyle(Ink.bad)
+            }
+        }
+        // 180 typed while the unit was inches: the number was meant in the unit picked next.
+        .onChange(of: unit) { old, new in
+            if let refused { take(new.toCentimetres(old.fromCentimetres(refused))) }
+        }
+    }
+
+    private func take(_ cm: Double?) {
+        let height = SharedProfile.plausibleHeight(cm)
+        refused = height == nil ? cm : nil
+        heightCm = height
     }
 }
 
