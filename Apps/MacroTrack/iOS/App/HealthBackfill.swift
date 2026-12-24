@@ -332,8 +332,9 @@ final class HealthBackfill {
 extension Date {
     /// This date as a sample's version in Health: whole milliseconds since 1970, rounded as the
     /// store rounds `updatedAt` when it saves a record. So the version written as something is
-    /// logged and the one the backfill works out from the stored record are the same.
-    var healthVersion: Int { Int((timeIntervalSince1970 * 1000).rounded()) }
+    /// logged and the one the backfill works out from the stored record are the same. A damaged one is
+    /// the oldest, so the next edit's version is past it.
+    var healthVersion: Int { Int((asStamp.timeIntervalSince1970 * 1000).rounded()) }
 }
 
 /// One thing that belongs in Health, from the record it came from.

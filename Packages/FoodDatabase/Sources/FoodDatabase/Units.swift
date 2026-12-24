@@ -99,8 +99,11 @@ public enum FoodUnits {
 
     /// "1½ cups", "150 g", "2 large".
     public static func label(count: Double, unit: PortionUnit) -> String {
-        "\(format(count, unit)) \(count > 1 ? plural(unit.label) : unit.label)"
+        "\(format(count, unit)) \(unitLabel(count: count, unit: unit))"
     }
+
+    /// The unit in `label`, for a screen that writes the count itself: "cups", "g", "large".
+    public static func unitLabel(count: Double, unit: PortionUnit) -> String { count > 1 ? plural(unit.label) : unit.label }
 
     /// How an entry's amount reads: "2 slices · 56 g", "½ serving", "≈ 300 kcal · 167 g". A unit
     /// other than the food's basis also gives the amount in the basis.
@@ -147,6 +150,9 @@ public enum FoodUnits {
     public static func step(for unit: PortionUnit) -> Double {
         unit.isFine ? 10 : 0.5
     }
+
+    /// Where a place on an amount's ruler sets it: the nearest step, never below the first.
+    public static func snapped(_ amount: Double, to step: Double) -> Double { max(step, (amount / step).rounded() * step) }
 
     /// The most an amount can count: nobody logs a million of anything, and the bound keeps every
     /// amount made from a count far below where converting it to a whole number traps.

@@ -7,7 +7,7 @@ public struct AmountEntry: Hashable, Sendable {
     public enum Key: Hashable, Sendable {
         case digit(Int)
         case point
-        /// "¼", "⅓", "½", "⅔" or "¾".
+        /// One of `fractions`.
         case fraction(String)
         case delete
     }
@@ -125,6 +125,7 @@ public struct AmountEntry: Hashable, Sendable {
 
     /// After a whole number; a second fraction takes the place of the first.
     private mutating func addFraction(_ glyph: String) {
+        guard glyph.count == 1, Self.fractions.isSuperset(of: glyph) else { return }
         begin()
         guard !text.contains(".") else { return }
         if endsInFraction { text.removeLast() }
@@ -139,7 +140,8 @@ public struct AmountEntry: Hashable, Sendable {
 
     private var endsInFraction: Bool { text.last.map { Self.fractions.contains($0) } ?? false }
 
-    private static let fractions: Set<Character> = ["¼", "⅓", "½", "⅔", "¾"]
+    /// What an amount can end in.
+    public static let fractions: Set<Character> = ["¼", "⅓", "½", "⅔", "¾"]
 
     private static func plain(_ value: Double) -> String {
         value == value.rounded() ? String(Int(min(value, FoodUnits.maxCount))) : String(format: "%.2f", value).trimmingTrailingZeros

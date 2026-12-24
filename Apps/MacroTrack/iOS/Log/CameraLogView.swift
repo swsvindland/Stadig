@@ -599,9 +599,11 @@ struct FoundFoodCard: View {
 
     /// "Arla · 1 container (150 g) · logged before".
     var caption: String {
-        let brand = found.food.brand.flatMap { $0.lowercased() == found.food.name.lowercased() ? nil : $0 }
         let before = model.personalFood(found.food.id) != nil ? "logged before" : nil
-        return [brand, FoodUnits.label(count: FoodUnits.convert(found.usual, from: found.unit, to: found.unit), unit: found.unit), before]
-            .compactMap { $0 }.joined(separator: " · ")
+        return [
+            found.food.brandToShow, FoodUnits.label(count: FoodUnits.convert(found.usual, from: found.unit, to: found.unit), unit: found.unit),
+            before,
+        ]
+        .compactMap { $0 }.joined(separator: " · ")
     }
 }

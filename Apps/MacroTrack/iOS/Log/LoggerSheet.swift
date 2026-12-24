@@ -727,7 +727,7 @@ struct FoodHeader: View {
             FoodTile(name: food.name, size: TileSize.header, fill: Ink.raised)
             VStack(alignment: .leading, spacing: 3) {
                 Text(food.name).font(nameFont).foregroundStyle(Ink.text)
-                if let brand = food.brand, brand.lowercased() != food.name.lowercased() {
+                if let brand = food.brandToShow {
                     Text(brand).font(.subheadline).foregroundStyle(Ink.text2)
                 }
                 Text(corrected ? "Your numbers, corrected from \(Self.sourceLabel(food))" : Self.sourceLabel(food))

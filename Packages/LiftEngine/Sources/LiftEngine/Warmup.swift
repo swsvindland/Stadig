@@ -82,7 +82,7 @@ public enum Warmup {
         let unit = increments.gym.unit
         let work = unit.fromKilograms(workingKg)
         let base = increments.base
-        let sizes = increments.gym.plates.filter { $0 > 0 }.sorted(by: >)
+        let sizes = increments.plates.sorted(by: >)
         guard let plate = sizes.first(where: { base + 2 * $0 < work - 0.01 }) else { return nil }
         var loads: [Double] = []
         var load = base + 2 * plate

@@ -1,0 +1,26 @@
+{
+  "action" : "3B9F6C52-0D7E-4A18-8C45-E2A1F7D06B93",
+  "day" : "2026-12-14",
+  "record" : "A4D81E07-5C2B-4F96-B3E0-7D19C6F2A548",
+  "request" : {
+    "entry" : "00000000-0000-0000-0000-000000000001",
+    "food" : "usda:168878",
+    "key" : {
+      "kind" : "fraction",
+      "number" : 1.5,
+      "value" : "½"
+    },
+    "state" : {
+      "base" : 1,
+      "copy" : "00000000-0000-0000-0000-000000000001-1797260400000",
+      "openedCount" : 1,
+      "openedUnit" : "cup",
+      "selected" : false,
+      "text" : "1½",
+      "typed" : true,
+      "unit" : "cup"
+    }
+  },
+  "source" : "search",
+  "toMillis" : 1797269400000
+}

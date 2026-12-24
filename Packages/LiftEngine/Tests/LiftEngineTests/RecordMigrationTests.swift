@@ -47,6 +47,25 @@ struct RecordMigrationTests {
         #expect(read.measurements.waistCm == 86)
     }
 
+    @Test func mesocycleV1HasNoFocus() throws {
+        let database = try RecordDatabase.inMemory()
+        let slot = SlotPlan(exerciseID: "barbell-bench-press", role: .main, sets: [3, 4], repRange: RepRange(5, 8), restSeconds: 180)
+        let day = PlannedDay(name: "Upper", focus: .upper, blocks: [SessionBlockPlan(kind: .main, minutes: 30, slots: [slot])])
+        let block = Mesocycle(
+            block: TrainingBlock(kind: .standard, start: Day(year: 2026, month: 5, day: 4), loadingWeeks: 4), split: .upperLower, days: [day],
+            priorities: [], rationale: Rationale(headline: "Four weeks, then a deload"), minutesPerSession: 60, phase: .assumedMaintenance,
+            focus: .strength,
+            createdAt: stamp, updatedAt: stamp)
+        var json = try object(block)
+        #expect(json.removeValue(forKey: "focus") as? String == "strength")
+        try restore(kind: Mesocycle.kind, id: block.id, version: 1, json, into: database)
+        let stored = try database.get(Mesocycle.self, id: block.id)
+        var read = try #require(stored)
+        #expect(read.focus == nil)
+        read.focus = .strength
+        #expect(read == block, "nothing else changed")
+    }
+
     @Test func aSessionRoundTripsWithItsZone() throws {
         let database = try RecordDatabase.inMemory()
         let start = Date(wholeMilliseconds: 1_781_000_123_456)

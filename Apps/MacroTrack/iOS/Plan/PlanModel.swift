@@ -15,9 +15,11 @@ extension AppModel {
     /// The goals change Plan's card shows, for the plan in force as it is (`PlanEdits.goalsChange`).
     var planGoalsChange: GoalsChange? { PlanEdits.goalsChange(analysis, plan: plan, nextPlan: nextPlan) }
 
-    /// The finish line Plan shows and sets, while Leaner is among the goals: the waist a managed
-    /// cut runs to.
-    var leanerFinishWaist: FinishWaist? { profile?.goals.contains(.leaner) == true ? finishWaist : nil }
+    /// The finish line Plan shows and sets, while Leaner is among the goals
+    /// (`MacroAnalysis.finishWaist`). Nil until there's an analysis, as the page is.
+    var leanerFinishWaist: FinishWaist? {
+        profile.flatMap { analysis?.finishWaist(own: settings.finishWaistCm, profile: $0) }
+    }
 
     /// The default line, 0.46 of height, in the person's length unit: what the finish line sheet
     /// offers to go back to.

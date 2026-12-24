@@ -9,12 +9,16 @@ public enum QuickAdd {
     /// calories, they're worked out from the grams: 4, 4 and 9 each.
     public static func nutrients(kcal: String, protein: String, carbs: String, fat: String) -> Nutrients {
         func v(_ s: String) -> Double { FoodUnits.parseCount(s) ?? 0 }
-        let p = v(protein)
-        let c = v(carbs)
-        let f = v(fat)
-        let k = v(kcal) > 0 ? v(kcal) : p * 4 + c * 4 + f * 9
-        return Nutrients(kcal: k, protein: p, carbs: c, fat: f)
+        return nutrients(kcal: v(kcal), protein: v(protein), carbs: v(carbs), fat: v(fat))
     }
+
+    /// The same for numbers already read, 0 for a field with none.
+    public static func nutrients(kcal: Double, protein: Double, carbs: Double, fat: Double) -> Nutrients {
+        Nutrients(kcal: kcal > 0 ? kcal : protein * 4 + carbs * 4 + fat * 9, protein: protein, carbs: carbs, fat: fat)
+    }
+
+    /// Whether there's anything to add: calories, or protein.
+    public static func canAdd(_ nutrients: Nutrients) -> Bool { nutrients.kcal > 0 || nutrients.protein > 0 }
 
     /// An entry for them. Its day is `date`'s in the device's time zone, and its `updatedAt` the
     /// device's clock: a caller answering for another zone or another moment sets both itself.

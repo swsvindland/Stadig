@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.catalog.CatalogFile
 import dev.svindland.stadig.macro.shared.MacroAppModel
-import dev.svindland.stadig.macro.shared.MacroDebugSeed
 import dev.svindland.stadig.macro.shared.MacroKinds
 import dev.svindland.stadig.macro.shared.MacroReadings
 import dev.svindland.stadig.macro.shared.MacroTimings
@@ -297,19 +296,7 @@ class TodayPageTest {
         const val NOW = 1_797_440_400_000L
 
         /** `-seedSampleData -seedPlan -seedToday`. */
-        val PLANNED_SAMPLE =
-            MacroDebugSeed(
-                sample = true,
-                plan = true,
-                today = true,
-                ownTargets = false,
-                imperial = false,
-                processed = false,
-                emptyYesterday = false,
-                noMeals = false,
-                upcoming = false,
-                longHistoryYears = null,
-            )
+        val PLANNED_SAMPLE = NO_SEED.copy(sample = true, plan = true, today = true)
 
         private fun day(
             day: Int,

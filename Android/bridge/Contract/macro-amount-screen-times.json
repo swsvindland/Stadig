@@ -1,0 +1,49 @@
+{
+  "amount" : {
+    "canSave" : true,
+    "carbs" : 64,
+    "changed" : false,
+    "choices" : [
+      {
+        "chosen" : false,
+        "text" : "0.5",
+        "value" : 0.5
+      },
+      {
+        "chosen" : true,
+        "text" : "1",
+        "value" : 1
+      },
+      {
+        "chosen" : false,
+        "text" : "1.5",
+        "value" : 1.5
+      },
+      {
+        "chosen" : false,
+        "text" : "2",
+        "value" : 2
+      }
+    ],
+    "fat" : 24,
+    "fractions" : true,
+    "kcal" : 800,
+    "marker" : "🍝",
+    "name" : "Restaurant pasta",
+    "protein" : 32,
+    "shown" : "1",
+    "state" : {
+      "base" : 1,
+      "copy" : "00000000-0000-0000-0000-000000000002-1797253200000",
+      "openedCount" : 1,
+      "selected" : true,
+      "text" : "1",
+      "typed" : false
+    },
+    "timeMillis" : 1797253200000,
+    "times" : "1 serving",
+    "units" : [
+
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "offer" : {
+    "arc" : "Cuts with a slow gain between them.",
+    "confidence" : "Early read: maintenance is still firming up, so the weekly check-ins will move the calories as it does.",
+    "givesWay" : false,
+    "goals" : "For Leaner, from today.",
+    "headline" : "Your cut carries on at about 0.5% a week.",
+    "id" : "00000000-0000-0000-0000-000000000001",
+    "kind" : "replan",
+    "phases" : [
+      {
+        "energy" : "deficit",
+        "label" : "Cut",
+        "percent" : -0.5,
+        "weeks" : 15
+      },
+      {
+        "energy" : "surplus",
+        "label" : "Lean bulk",
+        "percent" : 0.25,
+        "weeks" : 5
+      },
+      {
+        "energy" : "deficit",
+        "label" : "Cut",
+        "percent" : -0.5,
+        "weeks" : 15
+      }
+    ],
+    "reasons" : [
+      "Counting the weeks you've been cutting, this is block 1 of the cut, so it carries on from there rather than starting over.",
+      "Each cut runs for three training blocks at most, and changes land at the end of every 5 weeks, so a block is never cut short. The forecast is redrawn each time.",
+      "A slow gain between cuts lets hunger and training recover before the next one.",
+      "Maintenance is about 2650 kcal (2050–3250). Targets adjust each week as the estimate sharpens."
+    ]
+  }
+}

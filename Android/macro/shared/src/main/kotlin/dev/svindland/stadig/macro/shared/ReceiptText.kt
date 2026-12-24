@@ -13,19 +13,50 @@ object ReceiptText {
      * aren't receipts to say but problems ([failed]). A kind that's in none of these still needs its words, and ReceiptTextTest
      * lists those.
      */
-    val SILENT = setOf(MacroReceipts.UNDONE, MacroReceipts.NOTHING)
+    val SILENT = setOf(MacroReceipts.SAVED, MacroReceipts.UNDONE, MacroReceipts.NOTHING)
 
-    /** That it failed or was refused: "Couldn't save Oats". Null for a read, which has no tap to say it by. */
+    /**
+     * That it failed or was refused: "Couldn't save Oats". Null for a read, which has no tap to say it by. A start's refusal says that
+     * the plan is here as it stands today only where it is: on the Plan tab, by [planShows].
+     */
     fun failed(
         problem: MacroProblem,
+        planShows: Boolean,
         strings: Strings,
     ): String? {
         val refusal = problem.refusal
         // What the store wouldn't take is known by its name or its number, as iOS says it. For the rest there's what was tapped.
-        if (refusal?.kind == MacroReceipts.NOT_SAVED) {
+        if (refusal is MacroReceipt && refusal.kind == MacroReceipts.NOT_SAVED) {
             return named(refusal, R.string.receipt_not_saved, R.plurals.receipt_not_saved_foods, strings)
         }
+        if (refusal is MacroPlanResult) return refused(refusal, problem.tap?.doing, planShows, strings)
         return problem.tap?.let { failed(it, strings) }
+    }
+
+    /** What a start's refusal says, on the sheet that asked: [MacroPlanResults.CHANGED], or that it wasn't saved. */
+    fun refused(
+        answer: MacroPlanResult,
+        strings: Strings,
+    ): String = refused(answer, MacroDoing.START, planShows = true, strings)
+
+    private fun refused(
+        answer: MacroPlanResult,
+        doing: MacroDoing?,
+        planShows: Boolean,
+        strings: Strings,
+    ): String {
+        val onAPage = doing == MacroDoing.CHANGE || doing == MacroDoing.ANSWER
+        val notSaved = answer.result == MacroPlanResults.NOT_SAVED
+        return strings.get(
+            when {
+                notSaved && onAPage -> R.string.receipt_change_not_saved
+                notSaved -> R.string.receipt_plan_not_saved
+                doing == MacroDoing.CHANGE -> R.string.receipt_change_changed
+                doing == MacroDoing.ANSWER -> R.string.receipt_answer_changed
+                planShows -> R.string.receipt_plan_changed_here
+                else -> R.string.receipt_plan_changed
+            },
+        )
     }
 
     private fun failed(
@@ -40,6 +71,13 @@ object ReceiptText {
 
             // What was taken back has gone from the page, and its name with it.
             MacroDoing.UNDO -> strings.get(R.string.receipt_not_undone)
+
+            // It may be running already, with something left to save.
+            MacroDoing.START -> strings.get(R.string.receipt_plan_not_started)
+
+            MacroDoing.CHANGE -> strings.get(R.string.receipt_change_not_finished)
+
+            MacroDoing.ANSWER -> strings.get(R.string.receipt_answer_not_finished)
         }
     }
 

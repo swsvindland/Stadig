@@ -14,3 +14,18 @@ public enum RelativeDay: String, CaseIterable, Sendable {
             }
     }
 }
+
+/// How a day is said where food is added to it ("Add food to Tuesday"): by its weekday within six days either side, where there's only
+/// one of it, and further off by its date. Today needs no saying.
+public enum NearDay: String, CaseIterable, Sendable {
+    case today, weekday, date
+
+    public init(_ day: Day, today: Day) {
+        self =
+            switch abs(day.days(until: today)) {
+            case 0: .today
+            case 1...6: .weekday
+            default: .date
+            }
+    }
+}

@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import dev.svindland.stadig.macro.shared.MacroAgain
 import dev.svindland.stadig.macro.shared.MacroAgainRequest
 import dev.svindland.stadig.macro.shared.MacroAppModel
-import dev.svindland.stadig.macro.shared.MacroDebugSeed
 import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.macro.shared.logAgain
@@ -119,18 +118,6 @@ class RootLayoutDirectionTest {
         const val NOW = 1_797_440_400_000L
 
         /** `-seedSampleData -seedPlan -seedToday`. */
-        val SAMPLE =
-            MacroDebugSeed(
-                sample = true,
-                plan = true,
-                today = true,
-                ownTargets = false,
-                imperial = false,
-                processed = false,
-                emptyYesterday = false,
-                noMeals = false,
-                upcoming = false,
-                longHistoryYears = null,
-            )
+        val SAMPLE = NO_SEED.copy(sample = true, plan = true, today = true)
     }
 }

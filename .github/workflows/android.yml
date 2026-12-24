@@ -63,6 +63,10 @@ jobs:
       - name: Doctor
         run: Scripts/build.sh android-doctor build
 
+      - name: SQLite's source is the pinned one
+        # Before anything compiles it: the two files are kept out of diffs, so no review sees a change to them.
+        run: Scripts/build.sh android-sqlite-check
+
       - name: Shared packages for every ABI
         run: Scripts/build.sh android-packages
 

@@ -244,18 +244,6 @@ class LogTimingTest {
             listOf(LAUNCH, LOG, DAY, SETTLE, DAY_AGAIN, PAST_DAY, TODAY, UNDO, DELETE) +
                 listOf(WEIGH_IN, MARK).flatMap { listOf(it.save, it.after, it.settle) }
 
-        val SEED =
-            MacroDebugSeed(
-                sample = false,
-                plan = false,
-                today = false,
-                ownTargets = false,
-                imperial = false,
-                processed = false,
-                emptyYesterday = false,
-                noMeals = false,
-                upcoming = false,
-                longHistoryYears = null,
-            )
+        val SEED = NO_SEED
     }
 }

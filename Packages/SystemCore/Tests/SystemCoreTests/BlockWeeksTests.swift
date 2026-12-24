@@ -145,6 +145,23 @@ struct BlockWeeksTests {
         }
     }
 
+    @Test("A damaged block's loading weeks stop at ten years of them, the last with the days that are left", arguments: [100_000, 1_000_000_000])
+    func damagedLoadingWeeks(loadingWeeks: Int) {
+        let far = Day(year: 9999, month: 12, day: 31)
+        let start = day(11, 2)
+        for (deloadStart, end) in [(nil, nil), (far, nil), (nil, far), (far, far)] as [(Day?, Day?)] {
+            let block = TrainingBlock(kind: .standard, start: start, loadingWeeks: loadingWeeks, deloadStart: deloadStart, endOverride: end)
+            let weeks = block.weeks
+            let said: Comment = "\(loadingWeeks) weeks, deload \(deloadStart?.iso ?? "after them"), end \(end?.iso ?? "after that")"
+            #expect(weeks.prefix(TrainingBlock.mostWeeks).map(\.week) == loading(TrainingBlock.mostWeeks), said)
+            #expect(weeks.count <= TrainingBlock.mostWeeks + 1 && block.weeksTotal == weeks.count, said)
+            #expect(weeks.first?.range.start == start && weeks.last?.range.end == block.end, said)
+            #expect(zip(weeks, weeks.dropFirst()).allSatisfy { $0.range.end.adding(days: 1) == $1.range.start }, said)
+            #expect(weeks.allSatisfy { block.week(of: $0.range.start) == $0.week && block.week(of: $0.range.end) == $0.week }, said)
+            #expect(block.weekNumber(on: block.end) == weeks.count, said)
+        }
+    }
+
     @Test("A block a replan cut short ends in the week it had got to, and one with no days left has no weeks")
     func cutShort() {
         var block = TrainingBlock(kind: .standard, start: day(11, 2), loadingWeeks: 5)

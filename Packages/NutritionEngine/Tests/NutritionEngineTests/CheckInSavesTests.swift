@@ -70,6 +70,22 @@ struct CheckInSavesTests {
         #expect(saves.saves.first?.answers == answers)
     }
 
+    /// Made again from the copy there was, and saved once another has been written over that one.
+    @Test func oneMadeAgainTakesWhatWasAnsweredSince() throws {
+        let since = checkIn(on: monday, answers: answers, waist: TapeReading(cm: 88, day: sunday), updatedAt: saved.addingTimeInterval(60))
+        let made = checkIn(
+            on: monday, kcal: 2_000, answers: WeekAnswers(hunger: .aLot), waist: TapeReading(cm: 90, day: sunday), updatedAt: saved)
+        let written = try #require(CheckInSaves.madeAgain(made, stored: [since]).saves.first)
+        #expect(written.kcal == 2_000 && written.answers == answers && written.waist == since.waist)
+        #expect(written.updatedAt == since.updatedAt.addingTimeInterval(0.001))
+
+        // An answer taken back stays so, and with the day's gone there's nothing to go by but its own.
+        let takenBack = checkIn(on: monday, updatedAt: saved.addingTimeInterval(60))
+        let without = try #require(CheckInSaves.madeAgain(made, stored: [takenBack]).saves.first)
+        #expect(without.answers == nil && without.waist == nil)
+        #expect(CheckInSaves.madeAgain(made, stored: [checkIn(on: sunday, updatedAt: saved)]) == CheckInSaves(saves: [made], deletes: []))
+    }
+
     @Test func onASundayNextWeeksFollows() throws {
         let next = checkIn(on: monday, answers: answers, updatedAt: saved.addingTimeInterval(-3600))
         let today = own(on: sunday)

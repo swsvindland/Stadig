@@ -17,6 +17,80 @@ struct PlanFactsTests {
         PhaseFacts(phase, today: monday.adding(days: day), deliveredRate: delivered)
     }
 
+    // MARK: The page
+
+    /// A Wednesday ten days into the person's cut, with what Plan's page reads set by hand.
+    func found(_ phase: PlannedPhase? = nil, assessment: AssessmentProgress? = nil) -> MacroAnalysis {
+        var analysis = PlanStartTests().analysis()
+        analysis.phase = phase
+        analysis.assessment = assessment
+        return analysis
+    }
+
+    func assessed(_ day: Int, complete: Bool = false) -> AssessmentProgress {
+        AssessmentProgress(day: day, totalDays: 21, learned: [], complete: complete)
+    }
+
+    @Test func theLineOverTheTitleIsThePhasesDatesOrHowFarTheAssessmentIs() {
+        #expect(found(assessment: assessed(9)).planPlace == .assessment(day: 9, of: 21))
+        #expect(found(assessment: assessed(21)).planPlace == .assessment(day: 21, of: 21), "its last day is one of it")
+        #expect(found(assessment: assessed(21, complete: true)).planPlace == .plan && found().planPlace == .plan)
+        var cut = phase(weeks: 4)
+        #expect(found(cut).planPlace == .phase(start: monday, end: monday.adding(days: 27)))
+        #expect(found(cut, assessment: assessed(9)).planPlace == .phase(start: monday, end: monday.adding(days: 27)))
+        cut.endedEarly = monday.adding(days: 9)
+        #expect(found(cut).planPlace == .phase(start: monday, end: monday.adding(days: 9)), "the day it ends, not its weeks'")
+    }
+
+    @Test func aRecommendationIsReadyOnceTheAssessmentIsOver() {
+        #expect(!found(assessment: assessed(21)).recommendationIsReady)
+        #expect(found(assessment: assessed(21, complete: true)).recommendationIsReady)
+        #expect(found().recommendationIsReady, "with none to wait for")
+    }
+
+    @Test func aPlanCheckComesBeforeWhatFollowsThePlan() {
+        var analysis = found()
+        let next = plan([8])
+        #expect(analysis.planChange(nextPlan: nil) == nil)
+        #expect(analysis.planChange(nextPlan: next) == .next(next))
+        let check = plan([2, 3])
+        analysis.planCheck = check
+        #expect(analysis.planChange(nextPlan: nil) == .check(check))
+        #expect(analysis.planChange(nextPlan: next) == .check(check), "one of them, never both")
+    }
+
+    @Test func ownTargetsGiveWayOnlyToAPlanThatChangesToday() {
+        let today = monday.adding(days: 2)
+        let cut = phase(weeks: 4)
+        let running = PhasePlan(phases: [cut], headline: "", reasons: [], confidence: nil, arc: "")
+        let other = PhasePlan(phases: [phase(.maintenance, weeks: 4)], headline: "", reasons: [], confidence: nil, arc: "")
+        var analysis = found(cut)
+        analysis.plan = running
+        func gives(_ plan: PhasePlan, fromPlanCheck: Bool = false) -> Bool {
+            analysis.ownTargetsGiveWay(to: plan, fromPlanCheck: fromPlanCheck, today: today)
+        }
+        #expect(!gives(other) && !gives(other, fromPlanCheck: true), "the targets are the plan's already")
+        analysis.own = OwnTargets.InForce(numbers: MacroTargets(kcal: 2_100, protein: 180, carbs: 210, fat: 60), since: monday)
+        #expect(gives(other) && gives(running), "Replan starts today, a cut carried on too")
+        #expect(!gives(running, fromPlanCheck: true), "the check's change waits for Monday, and yours stay until then")
+        #expect(gives(other, fromPlanCheck: true), "its change is today's")
+        analysis.plan = nil
+        analysis.assessment = assessed(9)
+        #expect(!gives(other), "an early look can't be started")
+        analysis.assessment = assessed(21, complete: true)
+        #expect(gives(other))
+    }
+
+    @Test func aPlanCheckShowsThePhasesStillToRun() {
+        let plan = plan([2, 5, 6])
+        func left(_ day: Day) -> [UUID] { plan.phases(from: day).map(\.id) }
+        let ids = plan.phases.map(\.id)
+        #expect(left(monday) == ids && left(monday.adding(days: -9)) == ids)
+        #expect(left(plan.phases[0].end) == ids, "its last day is still to run")
+        #expect(left(plan.phases[1].start) == Array(ids[1...]) && left(plan.phases[2].end) == [ids[2]])
+        #expect(left(plan.phases[2].end.adding(days: 1)).isEmpty)
+    }
+
     // MARK: The phase
 
     @Test func theFirstDayFillsASeventhOfTheFirstWeek() {
@@ -189,6 +263,18 @@ struct PlanFactsTests {
         #expect(own.saidSince(on: monday.adding(days: 1)) == monday && own.saidSince(on: monday.adding(days: 40)) == monday)
     }
 
+    @Test func underOwnTargetsTheLineSaysThePlansNumbersOrMaintenance() {
+        var analysis = PlanStartTests().analysis()
+        analysis.planNumbers = MacroTargets(kcal: 2_150, protein: 165, carbs: 230, fat: 60)
+        analysis.maintenance.kcal = 2_610
+        analysis.planSource = .plan
+        #expect(analysis.ownTargetsLine == .plan(kcal: 2_150, protein: 165))
+        analysis.planSource = .maintenance
+        #expect(analysis.ownTargetsLine == .maintenance(kcal: 2_610), "the assessment sets no calories")
+        analysis.planSource = .startingPoint
+        #expect(analysis.ownTargetsLine == .maintenance(kcal: 2_610), "nor does setup")
+    }
+
     // MARK: The history
 
     @Test func theHistoryIsTheLastEightNewestFirst() {
@@ -220,6 +306,13 @@ struct PlanFactsTests {
         #expect(line(nil, .onPace, aim: -0.5) == .none && line(nil, nil, aim: nil) == .none)
     }
 
+    @Test func aWeeklyChangeHasASignOnceItReadsAsOne() {
+        // Two decimals are shown, so anything up to half of the last of them is "0.00", which goes neither way.
+        #expect([0.0051, 0.44, 12].allSatisfy { TrendLine.sign(of: $0) == .plus })
+        #expect([-0.0051, -1.09, -12].allSatisfy { TrendLine.sign(of: $0) == .minus })
+        #expect([0.005, 0.004, 0, -0.0, -0.004, -0.005].allSatisfy { TrendLine.sign(of: $0) == nil })
+    }
+
     @Test func theFinishLineIsSaidInACutAlone() throws {
         let person = WeeklyCheckInTests()
         let today = person.cutStart.adding(days: 9)
@@ -234,6 +327,48 @@ struct PlanFactsTests {
         #expect(analysis(.miniCut).finishLineProgress(in: .inch) == "2.5 in to your finish line")
         #expect(analysis(.leanBulk).finishLineProgress(in: .cm) == nil)
         #expect(analysis(.cut, goals: [.stronger]).finishLineProgress(in: .cm) == nil)
+    }
+
+    @Test func theFinishLineIsForLeanerWhereATapeCanBeHad() throws {
+        let person = WeeklyCheckInTests()
+        let today = person.cutStart.adding(days: 9)
+        var profile = person.state(today: today, strength: .onPace, checkIns: []).profile
+        func shown(_ goals: [OutcomeGoal], readsLift: Bool, tape: Bool = false, own: Double? = nil) -> FinishWaist? {
+            var checkIn = person.checkIn(on: person.cutStart)
+            checkIn.waist = tape ? TapeReading(cm: 89, day: person.cutStart) : nil
+            var state = person.state(today: today, strength: .onPace, checkIns: [checkIn])
+            state.profile.goals = goals
+            state.readsLift = readsLift
+            profile.goals = goals
+            return MacroAnalyst.analyse(state).finishWaist(own: own, profile: profile)
+        }
+        #expect(shown([.leaner], readsLift: true) == FinishWaist(own: nil, profile: profile))
+        #expect(shown([.stronger, .leaner], readsLift: true, own: 86) == FinishWaist(own: 86, profile: profile))
+        #expect(shown([.stronger], readsLift: true) == nil && shown([], readsLift: true, own: 86) == nil)
+        // Where Stadig Lift's measurements can't be had it's a waist nothing is measured against, until a check-in has a tape.
+        #expect(shown([.leaner], readsLift: false) == nil && shown([.leaner], readsLift: false, own: 86) == nil)
+        #expect(shown([.leaner], readsLift: false, tape: true) == FinishWaist(own: nil, profile: profile))
+        #expect(shown([.stronger], readsLift: false, tape: true) == nil)
+    }
+
+    /// Goals, height and units change in Settings, or in Stadig Lift, before the next analysis is in. Plan's line is of the
+    /// person as they are now, so it follows the profile it's given and not the one the analysis was made with.
+    @Test func theFinishLineIsForTheProfileItsGiven() throws {
+        let person = WeeklyCheckInTests()
+        var state = person.state(today: person.cutStart.adding(days: 9), strength: .onPace, checkIns: [person.checkIn(on: person.cutStart)])
+        state.profile.goals = [.leaner]
+        let leaner = MacroAnalyst.analyse(state)
+        var now = state.profile
+        now.heightCm = 200
+        now.units.length = .inch
+        // 0.46 of 200 cm is 92 cm: 36.2 inches, to the quarter.
+        #expect(leaner.finishWaist(own: nil, profile: now) == FinishWaist(value: 36.25, unit: .inch, isDefault: true))
+        #expect(leaner.finishWaist(own: nil, profile: state.profile) != leaner.finishWaist(own: nil, profile: now))
+        now.goals = [.stronger]
+        #expect(leaner.finishWaist(own: nil, profile: now) == nil, "Leaner was given up since")
+        state.profile.goals = [.stronger]
+        now.goals = [.leaner]
+        #expect(MacroAnalyst.analyse(state).finishWaist(own: nil, profile: now) != nil, "Leaner was chosen since")
     }
 
     // MARK: Maintenance

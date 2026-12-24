@@ -21,7 +21,7 @@ public enum ProgramLayout {
     /// `styles` are the slot's from `SetStyles.byWeek`, by loading week; a deload is never styled.
     public static func setsByWeek(_ slot: SlotPlan, block: TrainingBlock, styles: [Int: SetStyle] = [:]) -> [WeekSets] {
         guard slot.role == .main || slot.role == .accessory else { return [] }
-        let loading = (0..<block.loadingWeeks).map { WeekSets(week: .loading($0), sets: slot.sets(week: $0), style: styles[$0]) }
+        let loading = (0..<block.countedLoadingWeeks).map { WeekSets(week: .loading($0), sets: slot.sets(week: $0), style: styles[$0]) }
         guard block.deloadWeeks > 0 || block.deloadStart != nil else { return loading }
         return loading + [WeekSets(week: .deload, sets: deloadSets(lastLoadingWeek: slot.sets(week: block.loadingWeeks - 1)))]
     }
@@ -89,13 +89,14 @@ public enum ProgramLayout {
 
     /// The block's days, seven to a row from the block's start weekday: which are training days,
     /// which were trained, the vacations, the deload, the check-in and today. A block a vacation cut
-    /// short ends early: the last row's days past the end are outside the block.
+    /// short ends early: the last row's days past the end are outside the block. One that runs on for more
+    /// than ten years, which only a far-off trip or a damaged date makes, has the first ten.
     public static func calendar(
         block: TrainingBlock, trainingDays: Set<Weekday>, trained: Set<Day>, vacations: [DayRange], today: Day
     ) -> [CalendarWeek] {
         let checkIn = block.checkInDay
         // By sevens, unlike the block's own weeks (`TrainingBlock.weeks`): a row is dates.
-        let rows = max(1, (block.start.days(until: block.end) + 7) / 7)
+        let rows = max(1, TrainingBlock.counted((block.start.days(until: block.end) + 7) / 7))
         var named: Set<BlockWeek> = []
         return (0..<rows).map { index in
             let start = block.start.adding(weeks: index)
