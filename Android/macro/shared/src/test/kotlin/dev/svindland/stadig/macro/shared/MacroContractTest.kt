@@ -87,6 +87,20 @@ class MacroContractTest {
     }
 
     @Test
+    fun theLoggersRequestsMatch() {
+        assertMatches("macro-logger-request.json", LoggerFixtures.PICKED)
+        assertMatches("macro-logger-add.json", LoggerFixtures.ADD)
+        assertMatches("macro-picked-time.json", LoggerFixtures.TIME)
+        assertMatches("macro-logger-time.json", LoggerFixtures.AN_HOUR_AGO)
+    }
+
+    @Test
+    fun theLoggerMatches() {
+        assertMatches("macro-logger.json", LoggerFixtures.TYPED)
+        assertMatches("macro-logger-suggested.json", LoggerFixtures.SUGGESTED)
+    }
+
+    @Test
     fun todaysLogMatches() = assertMatches("macro-log-day.json", LogFixtures.TODAY)
 
     @Test
@@ -99,8 +113,8 @@ class MacroContractTest {
     }
 
     /**
-     * Every kind Swift has, by the names [MacroReceipts], [MacroAgain], [MacroRelativeDays], [MacroNamedDays] and [MacroAmountKeys]
-     * have for them, and no name Swift hasn't.
+     * Every kind Swift has, by the names [MacroReceipts], [MacroAgain], [MacroRelativeDays], [MacroNamedDays], [MacroAmountKeys] and the
+     * logger's [MacroLoggerTimes], [MacroLoggerGroups] and [MacroLoggerRows] have for them, and no name Swift hasn't.
      */
     @Test
     fun theKindsMatch() {
@@ -113,6 +127,12 @@ class MacroContractTest {
         assertEquals(named.toSet(), names(MacroNamedDays::class.java))
         val keys = BridgeJson.decodeFromString<List<String>>(resource("macro-amount-keys.json"))
         assertEquals(keys.toSet(), names(MacroAmountKeys::class.java))
+        val times = BridgeJson.decodeFromString<List<String>>(resource("macro-logger-times.json"))
+        assertEquals(times.toSet(), names(MacroLoggerTimes::class.java))
+        val groups = BridgeJson.decodeFromString<List<String>>(resource("macro-logger-groups.json"))
+        assertEquals(groups.toSet(), names(MacroLoggerGroups::class.java))
+        val rows = BridgeJson.decodeFromString<List<String>>(resource("macro-logger-rows.json"))
+        assertEquals(rows.toSet(), names(MacroLoggerRows::class.java))
     }
 
     /** The values of an object's string constants. */
@@ -417,6 +437,12 @@ class MacroContractTest {
                 "macro-quick-add.json" to typeOf<MacroQuickAdd>(),
                 "macro-quick-add-screen.json" to typeOf<MacroQuickAddScreen>(),
                 "macro-quick-add-save.json" to typeOf<MacroQuickAddSave>(),
+                "macro-logger-request.json" to typeOf<MacroLoggerRequest>(),
+                "macro-logger.json" to typeOf<MacroLoggerScreen>(),
+                "macro-logger-suggested.json" to typeOf<MacroLoggerScreen>(),
+                "macro-logger-add.json" to typeOf<MacroLoggerAdd>(),
+                "macro-picked-time.json" to typeOf<MacroPickedTime>(),
+                "macro-logger-time.json" to typeOf<MacroLoggerTime>(),
             )
     }
 }

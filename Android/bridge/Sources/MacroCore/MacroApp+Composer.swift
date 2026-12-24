@@ -55,28 +55,35 @@ extension MacroApp {
         let request: MacroComposerLog = try Self.decode(requestJSON)
         let day = try Self.day(request.day, moment)
         let answer = try once(request.action, moment) { records throws(MacroCoreError) in
-            var made = failedTaps[request.action]
-            if let made, made.request != request { throw Self.anothers(request.action, sentTo: "composerLogJSON", now: "composerLogJSON") }
-            if made == nil { made = try tap(request, on: day, records, moment) }
-            guard let tap = made else { return MacroComposerLogged(receipt: tooLate(moment), keeping: request.text) }
-            // Kept only once the store hasn't taken it. A tap that's done takes no place, not for a moment, or it would push out one
-            // that can still be tried again: its answer is kept (`actions`).
-            let receipt: MacroReceipt
-            do throws(MacroCoreError) {
-                receipt = try log(ready: tap.foods, as: .foods, moment)
-            } catch {
-                _ = failedTaps.offer(tap, as: request.action)
-                throw error
+            let done = try log(request.action, asked: .composer(request), moment) { () throws(MacroCoreError) in
+                try tap(request, on: day, records, moment)
             }
-            if receipt.wrote || tap.foods.isEmpty {
-                failedTaps.remove(request.action)
-            } else {
-                _ = failedTaps.offer(tap, as: request.action)
-            }
+            guard let (tap, receipt) = done else { return MacroComposerLogged(receipt: tooLate(moment), keeping: request.text) }
             // A tile has nothing to do with the words.
             return tap.typed?.logged(receipt, from: request.text) ?? MacroComposerLogged(receipt: receipt, keeping: request.text)
         }
         return BridgeJSON.string(answer)
+    }
+
+    /// Logs what a tap is for, as `making` works it out, and keeps that while it can be tried again. Nil when `making` finds that what was
+    /// tapped isn't known any more.
+    func log(
+        _ action: String, asked: FoodTap.Asked, _ moment: Moment, making: () throws(MacroCoreError) -> FoodTap?
+    ) throws(MacroCoreError) -> (tap: FoodTap, receipt: MacroReceipt)? {
+        var made = failedTaps[action]
+        if let made, made.asked != asked { throw Self.anothers(action, sentTo: made.asked.call, now: asked.call) }
+        if made == nil { made = try making() }
+        guard let tap = made else { return nil }
+        let receipt: MacroReceipt
+        do throws(MacroCoreError) {
+            receipt = try log(ready: tap.foods, as: tap.said, moment)
+        } catch {
+            // Only now: a tap that's answered takes no place, not for a moment, or it would push out one that can still be tried again.
+            _ = failedTaps.offer(tap, as: action)
+            throw error
+        }
+        failedTaps.remove(action)
+        return (tap, receipt)
     }
 
     /// Lets go of what search holds only to be quick, as the app leaves the screen or the phone runs short: the next key has it found
@@ -101,10 +108,12 @@ extension MacroApp {
     }
 
     /// What a tap logs: each food at its time, ready to be saved. Nil for a row or a tile that isn't known any more.
-    private func tap(_ request: MacroComposerLog, on day: Day, _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> ComposerTap? {
+    private func tap(_ request: MacroComposerLog, on day: Day, _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> FoodTap? {
         let start = LogTime.date(picked: nil, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
         if let tile = request.tile {
-            return tileOffers[tile].map { ComposerTap(request: request, foods: Self.newEntries([LogAgain.copy($0, to: start)], moment)) }
+            return tileOffers[tile].map {
+                FoodTap(asked: .composer(request), foods: Self.newEntries([LogAgain.copy($0, to: start, calendar: moment.calendar)], moment))
+            }
         }
         search.follow(records.foodLog.eaten, now: moment.now)
         let typed: TypedFoods
@@ -117,7 +126,7 @@ extension MacroApp {
         }
         // A meal's foods go in a second apart, so that they keep the order they were typed in.
         let foods = ComposerSubmission.timed(typed.entries, from: start, calendar: moment.calendar)
-        return ComposerTap(request: request, foods: Self.newEntries(foods, moment), typed: typed)
+        return FoodTap(asked: .composer(request), foods: Self.newEntries(foods, moment), typed: typed)
     }
 
     /// What Return logs.
@@ -210,12 +219,27 @@ extension TypedText {
     }
 }
 
-/// What a tap in a composer logs, as it was worked out when it was made.
-struct ComposerTap {
-    var request: MacroComposerLog
+/// What a tap in a composer or the logger logs, as it was worked out when it was made.
+struct FoodTap {
+    enum Asked: Equatable {
+        case composer(MacroComposerLog)
+        case logger(MacroLoggerAdd)
+
+        /// The call it's sent to.
+        var call: String {
+            switch self {
+            case .composer: "composerLogJSON"
+            case .logger: "loggerAddJSON"
+            }
+        }
+    }
+
+    var asked: Asked
     /// New entries as they're saved (`MacroApp.newEntries`), with their ids, days and times.
     var foods: [FoodEntry]
-    /// Nil for a tile's.
+    /// What it says it logged.
+    var said = MacroApp.Logged.foods
+    /// What a composer's took of the words. Nil for a tile's, and the logger's.
     var typed: TypedFoods?
 }
 

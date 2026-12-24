@@ -44,7 +44,7 @@ public final class MacroApp {
     /// The usual meals offered on past days.
     var usualOffers = UsualOffers()
 
-    /// What the composer finds food with: `catalog` and the person's own foods.
+    /// What the composer and the logger find food with: `catalog` and the person's own foods.
     var search: FoodSearch
 
     /// The composer's one-tap foods, as they were offered: many times what a field shows.
@@ -54,8 +54,15 @@ public final class MacroApp {
     /// the last thirty keys or more.
     var matchOffers = Offers<MatchOffer>(kept: 192)
 
-    /// The taps in a composer that the store took nothing of, by their action's id: each logs the same when it's tried again.
-    var failedTaps = Offers<ComposerTap>(kept: 16)
+    /// The rows the logger has listed, an answer's at a time: those of the last eight keys or more.
+    var loggerOffers = Offers<[LoggerOffer]>(kept: 16)
+
+    /// What the logger offers at the time it logs at, as last made.
+    var loggerSuggestions: LoggerSuggestions?
+
+    /// The taps in a composer or the logger whose save failed, by their action's id: each logs the same when it's tried again. One that the
+    /// store has answered isn't among them, whatever it answered: what it refused can't be tried again.
+    var failedTaps = Offers<FoodTap>(kept: 16)
 
     /// The logged foods whose amounts have been opened, each as it was then: a day's worth of sheets.
     var openedFoods = Offers<FoodEntry>(kept: 32)
@@ -76,8 +83,9 @@ public final class MacroApp {
     /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
     /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
     /// can, has to put both back to false and `setupsWeighIn` to nil, or the setup after it would save nothing. It has to empty
-    /// `actions`, `nowChips`, `usualOffers`, `tileOffers`, `matchOffers`, `failedTaps` and `openedFoods` as well, which hold food as it was
-    /// logged and offered: an Undo, a chip, a usual meal, a tile, a match or a Try again from before would bring some of it back.
+    /// `actions`, `nowChips`, `usualOffers`, `tileOffers`, `matchOffers`, `loggerOffers`, `loggerSuggestions`, `failedTaps` and `openedFoods`
+    /// as well, which hold food as it was logged and offered: an Undo, a chip, a usual meal, a tile, a match, a row of the logger's or a Try
+    /// again from before would bring some of it back.
     /// `unfinished` and `finishedUnsaid` too, or Try again, or the next change, would save the rest of a change to a plan that's gone. The
     /// last start needs nothing: it's known by its plan (`PlansOnOffer.started`), so its tap has changed once that is erased. What
     /// `MacroAppModel` holds to try again has to go with them: the offers are numbered from 1 again, and an old number would log another

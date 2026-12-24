@@ -1,0 +1,102 @@
+{
+  "clockShows" : false,
+  "completions" : [
+
+  ],
+  "day" : {
+    "day" : "2026-12-14",
+    "said" : "today"
+  },
+  "groups" : [
+    {
+      "day" : {
+        "day" : "2026-12-12",
+        "said" : "date"
+      },
+      "kind" : "sameAs",
+      "rows" : [
+        {
+          "best" : false,
+          "foods" : 2,
+          "fullName" : "Oatmeal and apples",
+          "id" : "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B\/0",
+          "kcal" : 415,
+          "key" : "usual.00000000-0000-0000-0000-000000000002",
+          "kind" : "usual",
+          "name" : "Oatmeal and apples",
+          "timeMillis" : 1797084000000
+        }
+      ]
+    },
+    {
+      "kind" : "myMeals",
+      "rows" : [
+        {
+          "best" : false,
+          "foods" : 2,
+          "fullName" : "Porridge",
+          "id" : "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B\/1",
+          "kcal" : 360,
+          "key" : "meal.00000000-0000-0000-0000-000000000008",
+          "kind" : "meal",
+          "name" : "Porridge",
+          "protein" : 14
+        }
+      ]
+    },
+    {
+      "kind" : "logAgain",
+      "rows" : [
+        {
+          "amount" : "1 serving",
+          "best" : false,
+          "fullName" : "Oatmeal",
+          "id" : "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B\/2",
+          "kcal" : 320,
+          "key" : "again.test:Oatmeal",
+          "kind" : "again",
+          "marker" : "🥣",
+          "name" : "Oatmeal",
+          "protein" : 13
+        },
+        {
+          "amount" : "1 serving",
+          "best" : false,
+          "fullName" : "Apples, raw",
+          "id" : "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B\/3",
+          "kcal" : 95,
+          "key" : "again.test:Apples, raw",
+          "kind" : "again",
+          "marker" : "🍎",
+          "name" : "Apples",
+          "protein" : 4
+        }
+      ]
+    }
+  ],
+  "header" : {
+    "now" : 0,
+    "protein" : 150,
+    "reading" : "logged"
+  },
+  "noMatches" : false,
+  "recent" : [
+    30,
+    60,
+    120
+  ],
+  "searching" : false,
+  "text" : "",
+  "time" : {
+    "away" : false,
+    "day" : {
+      "day" : "2026-12-14",
+      "said" : "today"
+    },
+    "kind" : "now",
+    "millis" : 1797256800000
+  },
+  "usualTimes" : [
+    1797256800000
+  ]
+}

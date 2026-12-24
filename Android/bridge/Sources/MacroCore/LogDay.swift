@@ -122,10 +122,9 @@ extension MacroFoodRow {
 
 extension MacroRelativeDay {
     /// The day `start` is in.
-    init(of start: Date, _ moment: MacroApp.Moment) {
-        let day = Day(start, calendar: moment.calendar)
-        self.init(day: day.iso, said: RelativeDay(day, today: moment.today).rawValue)
-    }
+    init(of start: Date, _ moment: MacroApp.Moment) { self.init(Day(start, calendar: moment.calendar), moment) }
+
+    init(_ day: Day, _ moment: MacroApp.Moment) { self.init(day: day.iso, said: RelativeDay(day, today: moment.today).rawValue) }
 }
 
 extension MacroUsualMeal {

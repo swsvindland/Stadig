@@ -216,7 +216,7 @@ extension MacroApp {
         switch chip {
         case .meal(.sameAs(let usual)): try log(LogAgain.copy(usual, to: moment.now, calendar: moment.calendar), as: .again, moment)
         case .meal(.saved(let meal)): try log(meal.entries(at: moment.now, calendar: moment.calendar), as: .meal(meal.name), moment)
-        case .food(let food): try log([LogAgain.copy(food.template, to: moment.now)], as: .foods, moment)
+        case .food(let food): try log([LogAgain.copy(food.template, to: moment.now, calendar: moment.calendar)], as: .foods, moment)
         case nil: tooLate(moment)
         }
     }

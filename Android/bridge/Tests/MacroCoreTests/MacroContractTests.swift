@@ -11,7 +11,7 @@ extension MacroCoreSuites {
     /// files `macro-*.json` in `Android/bridge/Contract` are what the bridge writes for the fixtures below, and `:macro:shared`'s
     /// MacroContractTest reads the same files on the JVM.
     ///
-    /// They change only one way: change the types in `MacroContract.swift`, `LogContract.swift` or `PlanContract.swift`, run
+    /// They change only one way: change the types in `MacroContract.swift`, `LogContract.swift` and the other contract files, run
     /// `UPDATE_CONTRACT=1 Scripts/build.sh android-bridge-test`, read the diff, and change Kotlin's types to match (the files of
     /// the same names).
     @Suite("Macro's contract")
@@ -197,6 +197,29 @@ extension MacroCoreSuites {
 
         /// Plan at the five times there are: in the assessment, ready to start, in a cut's decision week on its Sunday, in a slow gain
         /// under the person's own targets with a change to it found, and ill the day after the plan is over.
+        @Test func theLoggersRequestsMatchTheContract() throws {
+            try check(MacroLoggerRequest.contractPicked, against: "macro-logger-request.json")
+            try check(MacroLoggerAdd.contractEveryField, against: "macro-logger-add.json")
+            try check(MacroPickedTime.contractEveryField, against: "macro-picked-time.json")
+            try check(MacroLoggerTime.contractAgo, against: "macro-logger-time.json")
+        }
+
+        @Test func whatsTypedInTheLoggerMatchesTheContract() throws {
+            let typed = MacroLoggerScreen.contractTyped
+            try check(typed, against: "macro-logger.json")
+            // Every field is in the file: the first group's and its row's, and the rest that aren't in every answer.
+            let group = try #require(typed.groups.first)
+            let named: [Any] = try [group, #require(group.rows.first), #require(typed.quickAdd), #require(typed.tray)]
+            for child in named.flatMap({ Mirror(reflecting: $0).children }) { #expect(!"\(child.value)".hasPrefix("nil"), "\(child.label ?? "")") }
+            #expect(Set(typed.groups.flatMap(\.rows).map(\.kind)) == Set(MacroLoggerRowKind.allCases.map(\.rawValue)))
+        }
+
+        @Test func theLoggersSuggestionsMatchTheContract() throws {
+            let screen = try MacroLoggerScreen.contractSuggested()
+            #expect(screen.groups.map(\.kind) == ["sameAs", "myMeals", "logAgain"] && screen.tray == nil)
+            try check(screen, against: "macro-logger-suggested.json")
+        }
+
         @Test func planMatchesTheContract() throws {
             let assessment = try MacroPlanScreen.contractAssessment()
             #expect(assessment.place.kind == "assessment" && assessment.recommendation?.kind == "early")
@@ -348,7 +371,8 @@ extension MacroCoreSuites {
         }
 
         /// Every kind there is, under the names Kotlin reads and sends them by: its MacroContractTest holds the same files to
-        /// `MacroReceipts`, `MacroAgain`, `MacroRelativeDays`, `MacroNamedDays` and `MacroAmountKeys`.
+        /// `MacroReceipts`, `MacroAgain`, `MacroRelativeDays`, `MacroNamedDays`, `MacroAmountKeys`, `MacroLoggerTimes`, `MacroLoggerGroups`
+        /// and `MacroLoggerRows`.
         @Test func theKindsMatchTheContract() throws {
             try check(RelativeDay.allCases.map(\.rawValue), against: "macro-relative-days.json")
             try check(NearDay.allCases.map(\.rawValue), against: "macro-named-days.json")
@@ -356,6 +380,9 @@ extension MacroCoreSuites {
             // Kotlin's ReceiptTextTest has words for all but these.
             try check(MacroReceiptKind.allCases.filter(MacroReceiptKind.unsent.contains).map(\.rawValue), against: "macro-receipt-kinds-unsent.json")
             try check(MacroAgainKind.allCases.map(\.rawValue), against: "macro-again-kinds.json")
+            try check(MacroLoggerTimeKind.allCases.map(\.rawValue), against: "macro-logger-times.json")
+            try check(MacroLoggerGroupKind.allCases.map(\.rawValue), against: "macro-logger-groups.json")
+            try check(MacroLoggerRowKind.allCases.map(\.rawValue), against: "macro-logger-rows.json")
         }
 
         @Test func theDebugSeedMatchesTheContract() throws {
@@ -526,6 +553,78 @@ extension MacroQuickAddSave {
 extension MacroQuickAddScreen {
     /// What `MacroQuickAdd.contractLunch` comes to: `macro-quick-add-screen.json`, and Kotlin's fixture too.
     static func contractYesterday() throws -> MacroQuickAddScreen { try HandLog.quick(try HandLog.app(), .contractLunch) }
+}
+
+extension MacroLoggerRequest {
+    /// Typed for one yesterday: `macro-logger-request.json`, and Kotlin's fixture too.
+    static let contractPicked = MacroLoggerRequest(text: "greek yog 200", day: "2026-12-13", pickedMillis: HandLog.at(13, daysAgo: 1), search: true)
+}
+
+extension MacroLoggerAdd {
+    /// `macro-logger-add.json`, and Kotlin's fixture too. No tap is Return's and a row's; this one is, so that the file names every field.
+    static let contractEveryField = MacroLoggerAdd(
+        action: "9D4B7E20-1A6C-4C58-B7F3-60E2A8D5C914", text: "greek yog 200", row: "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B/3", day: "2026-12-13",
+        pickedMillis: HandLog.at(13, daysAgo: 1))
+}
+
+extension MacroPickedTime {
+    /// `macro-picked-time.json`, and Kotlin's fixture too. No time is one on the clock and a while ago; this one is.
+    static let contractEveryField = MacroPickedTime(day: "2026-12-13", hour: 12, minute: 30, ago: 60)
+}
+
+extension MacroLoggerTime {
+    /// `macro-logger-time.json`, and Kotlin's fixture too.
+    static let contractAgo = MacroLoggerTime(
+        kind: "ago", minutes: 60, millis: HandLog.at(8), day: MacroRelativeDay(day: "2026-12-14", said: "today"), away: false)
+}
+
+extension MacroLoggerScreen {
+    /// A row of each kind: `macro-logger.json`, and Kotlin's fixture too. No answer has all of this, nor a row every field; this one has,
+    /// so that the file names them all.
+    static let contractTyped = MacroLoggerScreen(
+        text: "greek 90 kcal", searching: true, day: MacroRelativeDay(day: "2026-12-14", said: "today"),
+        time: MacroLoggerTime(
+            kind: "onDay", millis: HandLog.at(23, 30, daysAgo: 1), day: MacroRelativeDay(day: "2026-12-13", said: "yesterday"), away: true),
+        clockShows: true, recent: [30, 60, 120], usualTimes: [HandLog.at(8)],
+        header: MacroTypingHeader(reading: "left", now: 1_601, after: 1_455, fraction: 0.3125, protein: 82, carbs: 168, fat: 54),
+        groups: [
+            MacroLoggerGroup(
+                kind: "sameAs", day: MacroRelativeDay(day: "2026-12-12", said: "date"),
+                rows: [
+                    MacroLoggerRow(
+                        id: "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B/0", key: "food.usda:170903", kind: "food", name: "Greek yogurt, lowfat",
+                        rest: "plain", fullName: "Yogurt, Greek, plain, lowfat", brand: "Corner Dairy", amount: "1 container · 200 g", kcal: 146,
+                        protein: 20, foods: 1, timeMillis: HandLog.at(8, daysAgo: 2), marker: "🥣", food: "usda:170903", best: true)
+                ]),
+            MacroLoggerGroup(
+                rows: zip(1..., ["quickAdd", "usual", "meal", "again", "favorite", "mine"]).map { place, kind in
+                    MacroLoggerRow(
+                        id: "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B/\(place)", key: kind, kind: kind, name: "Greek bowl", fullName: "Greek bowl",
+                        kcal: 90, best: false)
+                }),
+        ],
+        noMatches: false, completions: ["greek yogurt"], quickAdd: MacroQuickAddDraft(name: "Greek", kcal: "90"),
+        tray: MacroMealTray(
+            name: "Porridge", startMillis: HandLog.at(8), names: ["Oats", "Milk"], fullNames: ["Oats, rolled", "Milk, whole"], kcal: 320))
+
+    /// Nothing typed on Monday, December 14, 2026 at 09:00: `macro-logger-suggested.json`, and Kotlin's fixture too.
+    static func contractSuggested() throws -> MacroLoggerScreen {
+        var usual = (2...4).map { HandLog.food("Oatmeal", 320, at: HandLog.at(9, daysAgo: $0), id: contractID($0)) }
+        usual.append(HandLog.food("Apples, raw", 95, at: HandLog.at(9, 5, daysAgo: 2), id: contractID(7)))
+        let porridge = SavedMeal(
+            id: contractID(8), name: "Porridge",
+            foods: [HandLog.food("Oats", 300, at: HandLog.at(8), id: contractID(9)), HandLog.food("Milk", 60, at: HandLog.at(8), id: contractID(10))])
+        var screen = try HandLog.logger(try HandLog.app(usual, meals: [porridge]))
+        // An answer's own id is another each time.
+        let answer = try #require(screen.groups.first?.rows.first?.id.split(separator: "/").first)
+        for group in screen.groups.indices {
+            for row in screen.groups[group].rows.indices {
+                screen.groups[group].rows[row].id = screen.groups[group].rows[row].id
+                    .replacingOccurrences(of: answer, with: "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B")
+            }
+        }
+        return screen
+    }
 }
 
 /// An id that's the same in every run: "00000000-0000-0000-0000-000000000001".

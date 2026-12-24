@@ -662,6 +662,44 @@ class MacroAppModelTest {
             assertEquals(listOf(AmountFixtures.LUNCH to now), fake.quickAddCalls)
         }
 
+    @Test
+    fun theLoggerIsAskedForNow() =
+        runTest {
+            val model = readyModel()
+            fake.loggerAnswers += BridgeResult.Ok(LoggerFixtures.TYPED)
+            fake.loggerTimeAnswers += BridgeResult.Ok(LoggerFixtures.AN_HOUR_AGO)
+            assertEquals(BridgeResult.Ok(LoggerFixtures.TYPED), model.logger(LoggerFixtures.PICKED))
+            assertEquals(BridgeResult.Ok(LoggerFixtures.AN_HOUR_AGO), model.loggerTime(LoggerFixtures.TIME))
+            val now = fake.statusCalls.last()
+            assertEquals(listOf(LoggerFixtures.PICKED to now), fake.loggerCalls)
+            assertEquals(listOf(LoggerFixtures.TIME to now), fake.loggerTimeCalls)
+        }
+
+    /** Return with nothing found for the words is no answer to the + that failed. Trying that again is the same tap, and whoever made it hears. */
+    @Test
+    fun aFailedAddIsTriedAgainAsItWas() =
+        runTest {
+            val model = readyModel()
+            val nothing = LogFixtures.DELETED.copy(kind = MacroReceipts.NOTHING, undo = null)
+            val logged = receipt(revision = 4)
+            fake.receipts += listOf(STORAGE, BridgeResult.Ok(nothing), logged)
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            val heard = mutableListOf<MacroReceipt>()
+            model.loggerAdd(LoggerFixtures.ADD, about = "the logger", OATS) { heard += it }
+            assertEquals(oats, model.unsaved)
+            assertTrue(heard.isEmpty(), "it had no answer")
+            val another = LoggerFixtures.ADD.copy(action = "return")
+            model.loggerAdd(another, about = "the logger", name = null) { heard += it }
+            assertEquals(oats, model.unsaved)
+            assertNull(model.receipt)
+            model.tryAgain()
+            runCurrent()
+            assertEquals(listOf<Any>(LoggerFixtures.ADD, another, LoggerFixtures.ADD), fake.writes.map { it.first })
+            assertEquals(listOf(nothing, logged.value), heard)
+            assertNull(model.problem.value)
+            assertEquals(logged.value, model.receipt)
+        }
+
     /** Its row says it. What was logged before is still on screen, with an Undo that still works. */
     @Test
     fun anAmountSavedIsntNews() =

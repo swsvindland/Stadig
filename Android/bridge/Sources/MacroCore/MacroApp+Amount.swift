@@ -11,7 +11,7 @@ import SystemCore
 
 extension MacroApp {
     /// Numbers go to Kotlin with a point, and into the store too, whatever the process has for its locale.
-    private static let plain = Locale(identifier: "en_US_POSIX")
+    static let plain = Locale(identifier: "en_US_POSIX")
 
     /// The most a number typed can be, as on iOS (`FoodUnits.parseCount`): nobody eats a million of anything.
     private static let mostTyped = 1_000_000.0

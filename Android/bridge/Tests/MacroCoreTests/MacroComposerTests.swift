@@ -355,6 +355,27 @@ extension MacroCoreSuites {
             #expect(first.day.iso == HandLog.today && first.date.wholeMilliseconds == HandLog.at(23, 50))
         }
 
+        /// The store's refusal is an answer: the tap would only be refused again, and it would push out one that can still go in.
+        @Test func aRefusedTapIsntKept() throws {
+            let app = try HandLog.app()
+            let moment = try HandLog.moment()
+            let failed = (1...app.failedTaps.kept).map { _ in UUID().uuidString }
+            for action in failed {
+                HandLog.failNextSave(app)
+                #expect(throws: MacroCoreError.self) { try HandLog.send(app, "90 kcal", action: action) }
+            }
+            var endless = HandLog.food("Jam", 50, at: HandLog.now)
+            endless.nutrients.kcal = .infinity
+            let asked = FoodTap.Asked.composer(MacroComposerLog(action: UUID().uuidString, text: "jam"))
+            for action in [UUID().uuidString, failed[5]] {
+                app.failedTaps.remove(failed[5])
+                if action == failed[5] { _ = app.failedTaps.offer(FoodTap(asked: asked, foods: [endless]), as: action) }
+                let answer = try app.log(action, asked: asked, moment) { FoodTap(asked: asked, foods: [endless]) }
+                #expect(answer?.receipt.kind == "notSaved" && app.failedTaps[action] == nil)
+            }
+            #expect(app.failedTaps[failed[0]] != nil && app.failedTaps[failed[15]] != nil)
+        }
+
         /// Its id is one tap's. With other words it would log what isn't on the screen.
         @Test func aFailedTapsIdIsRefusedForOtherWords() throws {
             let app = try HandLog.app()

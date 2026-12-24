@@ -32,7 +32,9 @@ public struct SavedMeal: Hashable, Codable, Sendable, Identifiable {
     /// ``foods``, which are unique in a meal).
     public func entries(at date: Date, skipping: Set<UUID> = [], calendar: Calendar = .current) -> [FoodEntry] {
         let eaten = foods.filter { !skipping.contains($0.id) }
-        return zip(eaten, LogTime.apart(eaten.count, from: date, calendar: calendar)).map { LogAgain.copy($0, to: $1, source: .recipe) }
+        return zip(eaten, LogTime.apart(eaten.count, from: date, calendar: calendar)).map {
+            LogAgain.copy($0, to: $1, source: .recipe, calendar: calendar)
+        }
     }
 
     /// Each food once, by catalog id, else by name and brand: what a moment has to hold to be this meal.
