@@ -276,7 +276,9 @@ extension MacroCoreSuites {
         @Test func theChipsAreWhatsUsualNow() throws {
             let porridge = HandLog.food("Oatmeal", 320, at: HandLog.at(8, 50, daysAgo: 2))
             let berries = HandLog.food("Blueberries, raw", 60, at: HandLog.at(8, 51, daysAgo: 2))
-            let wrap = [HandLog.food("Tortilla", 220, at: HandLog.at(9, daysAgo: 4)), HandLog.food("Egg", 140, at: HandLog.at(9, 1, daysAgo: 4))]
+            let wrap = [("Tortilla", 200.0), ("Egg", 140), ("Salsa", 20)].enumerated().map { minute, food in
+                HandLog.food(food.0, food.1, at: HandLog.at(9, minute, daysAgo: 4))
+            }
             let meal = SavedMeal(name: "Breakfast wrap", from: wrap, updatedAt: wrap[0].date)
             let app = try HandLog.app([porridge, berries] + wrap, meals: [meal])
             let chips = try #require(try HandLog.day(app).items.first { $0.kind == "now" }).chips
@@ -285,6 +287,7 @@ extension MacroCoreSuites {
             #expect(chips[1].name == "Breakfast wrap" && chips[1].kcal == 360 && chips[1].id == meal.id.uuidString)
             let blueberries = try #require(chips.first { $0.name == "Blueberries" })
             #expect(blueberries.detail == "Blueberries, raw" && blueberries.kcal == 60 && blueberries.id == berries.foodID)
+            #expect(chips[0].foods == 2 && chips[1].foods == 3 && blueberries.foods == 1)
         }
 
         @Test func theChipsHoldStillForAVisit() throws {

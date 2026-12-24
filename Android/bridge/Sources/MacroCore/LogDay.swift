@@ -124,17 +124,17 @@ extension MacroNowChip {
             case .sameAs(let usual):
                 MacroNowChip(
                     id: chip.id, kind: "sameAs", name: SavedMeals.suggestedName(usual.entries),
-                    detail: usual.entries.map(\.name).joined(separator: ", "), sameAs: Day(usual.start, calendar: calendar).iso,
-                    kcal: Int(whole: usual.nutrients.kcal))
+                    detail: usual.entries.map(\.name).joined(separator: ", "), foods: usual.entries.count,
+                    sameAs: Day(usual.start, calendar: calendar).iso, kcal: Int(whole: usual.nutrients.kcal))
             case .saved(let meal):
                 MacroNowChip(
                     id: chip.id, kind: "meal", name: meal.name, detail: meal.foods.map(\.name).joined(separator: ", "),
-                    kcal: Int(whole: meal.nutrients.kcal))
+                    foods: meal.foods.count, kcal: Int(whole: meal.nutrients.kcal))
             }
         }
             + line.foods.map { food in
                 MacroNowChip(
-                    id: food.id, kind: "food", name: SavedMeals.shortName(food.template.name), detail: food.template.name,
+                    id: food.id, kind: "food", name: SavedMeals.shortName(food.template.name), detail: food.template.name, foods: 1,
                     kcal: Int(whole: food.template.nutrients.kcal))
             }
     }

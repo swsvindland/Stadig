@@ -1,0 +1,634 @@
+package dev.svindland.stadig.macro.shared
+
+import androidx.lifecycle.SavedStateHandle
+import dev.svindland.stadig.swift.BridgeProblem
+import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import java.util.UUID
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The Log tab's ViewModel over a fake bridge: when it asks Swift for a day, which day that is after the tab or the app has been
+ * left, and what each of its taps asks for. Today is Monday, 14 December.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class MacroLogViewModelTest {
+    private val fake = FakeMacroAppBridge()
+    private val dispatcher = UnconfinedTestDispatcher()
+
+    @BeforeTest
+    fun setMain() {
+        Dispatchers.setMain(dispatcher)
+    }
+
+    @AfterTest
+    fun resetMain() = Dispatchers.resetMain()
+
+    private fun status(
+        revision: Long = 3,
+        today: String = TODAY,
+    ) = BridgeResult.Ok(MacroAppStatus(onboarded = true, revision = revision, analysis = 2, today = today))
+
+    /** A day as Swift would send it, told from another answer for the same day by its [kcal]. */
+    private fun day(
+        day: String,
+        kcal: Int = 0,
+        today: String = TODAY,
+    ): BridgeResult<MacroLogDay> {
+        val like = if (day == today) LogFixtures.TODAY else LogFixtures.YESTERDAY
+        return BridgeResult.Ok(like.copy(day = day, today = today, summary = like.summary.copy(kcal = kcal)))
+    }
+
+    /** A model that has read [status], with what a test says it reads after that. */
+    private fun model(vararg later: MacroAppStatus): MacroAppModel {
+        fake.statusAnswers += status()
+        fake.statusAnswers += later.map { BridgeResult.Ok(it) }
+        return MacroAppModel(fake, { 7L }, MutableStateFlow("Europe/Oslo"), {}, CoroutineScope(dispatcher))
+    }
+
+    /** The page on screen: it shows the state for as long as the job runs. */
+    private fun TestScope.show(viewModel: MacroLogViewModel): Job =
+        backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
+
+    /** The days asked for, and in which visit. */
+    private val asked get() = fake.dayCalls.map { it.first.day to it.first.visit }
+
+    private val MacroLogViewModel.onPage get() = state.value.screen?.let { it.day to it.summary.kcal }
+
+    // When it asks
+
+    @Test
+    fun aPageNotShownAsksNothing() =
+        runTest {
+            val model = model(status(revision = 4).value, status(revision = 5).value)
+            val viewModel = MacroLogViewModel(model, SavedStateHandle())
+            assertEquals(emptyList(), asked)
+
+            fake.dayAnswers += listOf(day(TODAY, 100), day(TODAY, 200))
+            val page = show(viewModel)
+            assertEquals(listOf<Pair<String?, Int>>(null to 1), asked)
+            assertEquals(TODAY to 100, viewModel.onPage)
+            page.cancel()
+            model.refresh()
+            model.refresh()
+            assertEquals(1, asked.size)
+            // What it missed meanwhile, once.
+            show(viewModel)
+            assertEquals(2, asked.size)
+            assertEquals(TODAY to 200, viewModel.onPage)
+        }
+
+    /** A rotation, or a page opened over it and closed: there's nothing new to ask for. */
+    @Test
+    fun aPageShownAgainWithNothingNewAsksNothing() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += day(TODAY)
+            show(viewModel).cancel()
+            show(viewModel)
+            assertEquals(1, asked.size)
+        }
+
+    @Test
+    fun aNewRevisionAsksOnce() =
+        runTest {
+            val model = model(status().value, status(revision = 4).value)
+            val viewModel = MacroLogViewModel(model, SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY, 100), day(TODAY, 200))
+            show(viewModel)
+            viewModel.opened(TODAY)
+            model.refresh()
+            assertEquals(1, asked.size, "the same status, read again")
+            model.refresh()
+            model.refresh()
+            assertEquals(2, asked.size)
+            assertEquals(TODAY to 200, viewModel.onPage)
+            assertFalse(viewModel.state.value.opens, "the list stays where it is")
+        }
+
+    /** Two reads of the same day, a write apart: the first can take longer. The list has yet to be opened, whichever came. */
+    @Test
+    fun aSlowAnswerNeverReplacesANewerOne() =
+        runTest {
+            val model = model(status(revision = 4).value, status(revision = 5).value)
+            val viewModel = MacroLogViewModel(model, SavedStateHandle())
+            val slow = CompletableDeferred<Unit>().also { fake.dayHold = it }
+            fake.dayAnswers += listOf(day(TODAY, 100), day(TODAY, 200), day(TODAY, 300))
+            show(viewModel)
+            model.refresh()
+            assertEquals(TODAY to 200, viewModel.onPage)
+            slow.complete(Unit)
+            assertEquals(TODAY to 200, viewModel.onPage)
+            model.refresh()
+            assertEquals(TODAY to 300, viewModel.onPage)
+            assertTrue(viewModel.state.value.opens)
+        }
+
+    // Another day
+
+    /** As a debug launch does, which has the page on another day before the store has been read. */
+    @Test
+    fun aDayChosenBeforeTheStoreIsReadIsAskedForThen() =
+        runTest {
+            val opening = CompletableDeferred<Unit>().also { fake.statusHold = it }
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += day(YESTERDAY)
+            show(viewModel)
+            viewModel.show(YESTERDAY)
+            assertEquals(emptyList(), asked)
+            opening.complete(Unit)
+            assertEquals(listOf<Pair<String?, Int>>(YESTERDAY to 1), asked)
+            assertEquals(YESTERDAY, viewModel.state.value.day)
+        }
+
+    /** The strip marks it at once. The rest is one day whole, and then the other. */
+    @Test
+    fun anotherDayIsShownWhenItsAnswerComes() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY, 100), day(YESTERDAY, 200))
+            show(viewModel)
+            assertTrue(viewModel.state.value.opens)
+            viewModel.opened(TODAY)
+            assertFalse(viewModel.state.value.opens)
+
+            val hold = CompletableDeferred<Unit>().also { fake.dayHold = it }
+            viewModel.show(YESTERDAY)
+            assertEquals(
+                MacroLogState(YESTERDAY, day(TODAY, 100).value(), problem = null, opens = false),
+                viewModel.state.value,
+            )
+            hold.complete(Unit)
+            assertEquals(
+                MacroLogState(YESTERDAY, day(YESTERDAY, 200).value(), problem = null, opens = true),
+                viewModel.state.value,
+            )
+            viewModel.show(YESTERDAY)
+            assertEquals(listOf<Pair<String?, Int>>(null to 1, YESTERDAY to 1), asked)
+            // It's the day before that the page had opened.
+            viewModel.opened(TODAY)
+            assertTrue(viewModel.state.value.opens)
+        }
+
+    @Test
+    fun aLateAnswerForAnotherDayIsDropped() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            val slow = CompletableDeferred<Unit>().also { fake.dayHold = it }
+            fake.dayAnswers += listOf(day(TODAY, 100), day(YESTERDAY, 200))
+            show(viewModel)
+            viewModel.show(YESTERDAY)
+            assertEquals(YESTERDAY to 200, viewModel.onPage)
+            slow.complete(Unit)
+            assertEquals(YESTERDAY to 200, viewModel.onPage)
+            assertEquals(YESTERDAY, viewModel.state.value.day)
+        }
+
+    /** The strip's today and the Today button. On today already, it's back to the hour it is. */
+    @Test
+    fun todayAskedForAgainOpensTheListAgain() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY, 100), day(TODAY, 200), day(YESTERDAY), day(TODAY, 300))
+            show(viewModel)
+            viewModel.opened(TODAY)
+            viewModel.showToday()
+            assertTrue(viewModel.state.value.opens)
+            assertEquals(TODAY to 200, viewModel.onPage)
+            viewModel.show(YESTERDAY)
+            viewModel.show(TODAY)
+            assertNull(viewModel.state.value.day)
+            assertEquals(TODAY to 300, viewModel.onPage)
+            assertEquals(listOf(null, null, YESTERDAY, null), asked.map { it.first })
+            // Once: an answer after it leaves the list where the person has it.
+            viewModel.opened(TODAY)
+            fake.dayAnswers += day(TODAY, 400)
+            viewModel.retry()
+            assertEquals(TODAY to 400, viewModel.onPage)
+            assertFalse(viewModel.state.value.opens)
+        }
+
+    /** From elsewhere in the app, with the page away and an answer still to come: that one is dropped, and it asks when it's back. */
+    @Test
+    fun todayAskedForWithThePageAwayIsAskedWhenItsBack() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            val slow = CompletableDeferred<Unit>().also { fake.dayHold = it }
+            fake.dayAnswers += listOf(day(TODAY, 100), day(TODAY, 200))
+            show(viewModel).cancel()
+            viewModel.showToday()
+            slow.complete(Unit)
+            assertNull(viewModel.onPage)
+            show(viewModel)
+            assertEquals(TODAY to 200, viewModel.onPage)
+        }
+
+    /** Whatever day was looked at: it was for the evening that's over. */
+    @Test
+    fun midnightMovesOnToTheNewToday() =
+        runTest {
+            val model = model(status(today = TUESDAY).value)
+            val viewModel = MacroLogViewModel(model, SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY), day(YESTERDAY), day(TUESDAY, 100, today = TUESDAY))
+            show(viewModel)
+            viewModel.show(YESTERDAY)
+            viewModel.opened(YESTERDAY)
+            model.refresh()
+            assertNull(viewModel.state.value.day)
+            assertEquals(TUESDAY to 100, viewModel.onPage)
+            assertTrue(viewModel.state.value.opens)
+            assertEquals(listOf(null, YESTERDAY, null), asked.map { it.first })
+        }
+
+    // A failure
+
+    @Test
+    fun aFailureKeepsTheDay() =
+        runTest {
+            val model = model(status(revision = 4).value)
+            val viewModel = MacroLogViewModel(model, SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY), day(YESTERDAY, 100), STORAGE, day(YESTERDAY, 200))
+            show(viewModel)
+            viewModel.show(YESTERDAY)
+            model.refresh()
+            assertEquals(YESTERDAY, viewModel.state.value.day)
+            assertEquals(YESTERDAY to 100, viewModel.onPage)
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+            viewModel.retry()
+            assertEquals(YESTERDAY to 200, viewModel.onPage)
+            assertNull(viewModel.state.value.problem)
+        }
+
+    /** A failure stands with its own day or with none: Monday's food under it would be read as Sunday's. */
+    @Test
+    fun aDayThatCouldntBeReadStandsAlone() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY), STORAGE, day(TODAY, 100))
+            show(viewModel)
+            viewModel.show(YESTERDAY)
+            assertEquals(MacroLogState(YESTERDAY, null, BridgeProblem.Storage, opens = true), viewModel.state.value)
+            // Another day hasn't failed yet.
+            val hold = CompletableDeferred<Unit>().also { fake.dayHold = it }
+            viewModel.showToday()
+            assertNull(viewModel.state.value.problem)
+            hold.complete(Unit)
+            assertEquals(
+                MacroLogState(null, day(TODAY, 100).value(), problem = null, opens = true),
+                viewModel.state.value,
+            )
+        }
+
+    // Leaving the tab
+
+    @Test
+    fun leavingTheTabGoesBackToToday() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY), day(YESTERDAY), day(TODAY, 100))
+            val page = show(viewModel)
+            viewModel.show(YESTERDAY)
+            viewModel.opened(YESTERDAY)
+            viewModel.leave()
+            page.cancel()
+            assertNull(viewModel.state.value.day)
+            assertNull(viewModel.onPage, "yesterday isn't there to be seen for a moment on the way back")
+            assertEquals(2, asked.size)
+            show(viewModel)
+            assertEquals(null to 2, asked.last())
+            assertEquals(TODAY to 100, viewModel.onPage)
+            assertTrue(viewModel.state.value.opens)
+        }
+
+    /** The status is the same a moment later, and the visit isn't: the Now row is taken for the hour it is by then. */
+    @Test
+    fun aTabLeftAndComeBackToWithinAMinuteAsksAgain() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY, 100), day(TODAY, 200))
+            val page = show(viewModel)
+            viewModel.opened(TODAY)
+            viewModel.leave()
+            page.cancel()
+            assertEquals(TODAY to 100, viewModel.onPage, "it's today already, so there's something to see at once")
+            show(viewModel)
+            assertEquals(listOf<Pair<String?, Int>>(null to 1, null to 2), asked)
+            assertEquals(TODAY to 200, viewModel.onPage)
+            assertFalse(viewModel.state.value.opens, "the list is where it was left")
+        }
+
+    @Test
+    fun anAnswerThatComesAfterTheTabIsLeftIsDropped() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY), day(YESTERDAY))
+            val page = show(viewModel)
+            val slow = CompletableDeferred<Unit>().also { fake.dayHold = it }
+            viewModel.show(YESTERDAY)
+            viewModel.leave()
+            page.cancel()
+            slow.complete(Unit)
+            assertNull(viewModel.state.value.day)
+            assertEquals(TODAY, viewModel.onPage?.first)
+        }
+
+    // A while away
+
+    /** Yesterday on screen, and the app gone to the background and back [after] so long. */
+    private fun TestScope.awayFor(
+        after: Long,
+        midway: Boolean = false,
+    ): MacroLogViewModel {
+        val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+        fake.dayAnswers +=
+            listOf(day(TODAY), day(YESTERDAY), day(if (after < TEN_MINUTES || midway) YESTERDAY else TODAY))
+        val page = show(viewModel)
+        viewModel.show(YESTERDAY)
+        viewModel.midway = midway
+        page.cancel()
+        viewModel.wentToBackground(NOON)
+        viewModel.cameToFront(NOON + after)
+        show(viewModel)
+        return viewModel
+    }
+
+    @Test
+    fun tenMinutesAwayGoesBackToToday() =
+        runTest {
+            val viewModel = awayFor(TEN_MINUTES)
+            assertNull(viewModel.state.value.day)
+            assertEquals(listOf<Pair<String?, Int>>(null to 1, YESTERDAY to 1, null to 2), asked)
+            assertTrue(viewModel.state.value.opens)
+        }
+
+    /** A glance at a message. The day stays, and the Now row is another visit's all the same. */
+    @Test
+    fun lessThanTenMinutesAwayStaysOnTheDay() =
+        runTest {
+            val viewModel = awayFor(TEN_MINUTES - 1)
+            assertEquals(YESTERDAY, viewModel.state.value.day)
+            assertEquals(YESTERDAY to 2, asked.last())
+        }
+
+    @Test
+    fun tenMinutesAwayWithASheetOpenStays() =
+        runTest {
+            val viewModel = awayFor(10 * TEN_MINUTES, midway = true)
+            assertEquals(YESTERDAY, viewModel.state.value.day)
+            assertEquals(YESTERDAY to 2, asked.last())
+        }
+
+    /** The page can be back before the app is told that it is. */
+    @Test
+    fun theOrderOfComingBackMakesNoDifference() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY), day(YESTERDAY), day(YESTERDAY), day(TODAY, 100))
+            val page = show(viewModel)
+            viewModel.show(YESTERDAY)
+            viewModel.wentToBackground(NOON)
+            page.cancel()
+            show(viewModel)
+            viewModel.cameToFront(NOON + TEN_MINUTES)
+            assertNull(viewModel.state.value.day)
+            assertEquals(TODAY to 100, viewModel.onPage)
+        }
+
+    /** Said twice, it's away from the first. And once it's back, the time away is over. */
+    @Test
+    fun aWhileAwayIsCountedFromTheFirstTime() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY), day(YESTERDAY), day(TODAY), day(YESTERDAY))
+            show(viewModel)
+            viewModel.show(YESTERDAY)
+            viewModel.wentToBackground(NOON)
+            viewModel.wentToBackground(NOON + TEN_MINUTES - 1)
+            viewModel.cameToFront(NOON + TEN_MINUTES)
+            assertNull(viewModel.state.value.day)
+            viewModel.show(YESTERDAY)
+            viewModel.cameToFront(NOON + 3 * TEN_MINUTES)
+            assertEquals(YESTERDAY, viewModel.state.value.day)
+        }
+
+    // The app ended meanwhile
+
+    /** What's saved of a page that showed yesterday when the app went to the background at noon. */
+    private fun TestScope.saved(midway: Boolean = false): SavedStateHandle {
+        val saved = SavedStateHandle()
+        val viewModel = MacroLogViewModel(model(), saved)
+        fake.dayAnswers += listOf(day(TODAY), day(YESTERDAY))
+        val page = show(viewModel)
+        viewModel.show(YESTERDAY)
+        viewModel.midway = midway
+        page.cancel()
+        viewModel.wentToBackground(NOON)
+        fake.dayCalls.clear()
+        return SavedStateHandle(saved.keys().associateWith { saved[it] })
+    }
+
+    @Test
+    fun aRestoredPageIsOnTheDayItWasOn() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), saved())
+            viewModel.cameToFront(NOON + TEN_MINUTES - 1)
+            fake.dayAnswers += day(YESTERDAY, 100)
+            show(viewModel)
+            assertEquals(listOf<Pair<String?, Int>>(YESTERDAY to 1), asked)
+            assertEquals(YESTERDAY to 100, viewModel.onPage)
+            assertTrue(viewModel.state.value.opens)
+        }
+
+    @Test
+    fun aPageRestoredTenMinutesLaterIsOnToday() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), saved())
+            viewModel.cameToFront(NOON + TEN_MINUTES)
+            fake.dayAnswers += day(TODAY)
+            show(viewModel)
+            assertEquals(listOf<Pair<String?, Int>>(null to 1), asked)
+        }
+
+    /** The sheet is restored too, after this has been told that the app is back. */
+    @Test
+    fun aPageRestoredWithItsSheetStaysOnTheDay() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), saved(midway = true))
+            viewModel.cameToFront(NOON + TEN_MINUTES)
+            fake.dayAnswers += day(YESTERDAY)
+            show(viewModel)
+            assertEquals(listOf<Pair<String?, Int>>(YESTERDAY to 1), asked)
+        }
+
+    /** From 23:58 to 00:01: too short to be a while away, and yesterday is another day by now. */
+    @Test
+    fun aPageRestoredOnAnotherDayIsOnToday() =
+        runTest {
+            val saved = saved(midway = true)
+            fake.statusAnswers += status(today = TUESDAY)
+            val tuesday = MacroAppModel(fake, { 7L }, MutableStateFlow("Europe/Oslo"), {}, CoroutineScope(dispatcher))
+            val viewModel = MacroLogViewModel(tuesday, saved)
+            viewModel.cameToFront(NOON + 3 * 60_000)
+            fake.dayAnswers += day(TUESDAY, today = TUESDAY)
+            show(viewModel)
+            assertNull(viewModel.state.value.day)
+            assertEquals(listOf<Pair<String?, Int>>(null to 1), asked)
+        }
+
+    // Taps
+
+    private val food =
+        LogFixtures.TODAY.items
+            .firstNotNullOf { it.meal }
+            .foods[0]
+    private val meal = LogFixtures.TODAY.items.firstNotNullOf { it.meal }
+    private val chip = LogFixtures.TODAY.items.flatMap { it.chips }[0]
+    private val usual =
+        LogFixtures.YESTERDAY.items
+            .flatMap { it.usual }[0]
+            .copy(name = "Yogurt", fullName = "Yogurt, Greek, plain, nonfat")
+
+    /** The requests sent, without the ids that tell one tap from another. */
+    private val sent
+        get() =
+            fake.writes.map { (request, _) ->
+                when (request) {
+                    is MacroAgainRequest -> request.copy(action = "")
+                    is MacroFoodsRequest -> request.copy(action = "")
+                    else -> request
+                }
+            }
+
+    private fun again(
+        kind: String,
+        vararg ids: String,
+        day: String? = null,
+        toMillis: Long? = null,
+    ) = MacroAgainRequest("", day, 1, kind, ids.toList(), toMillis)
+
+    @Test
+    fun eachTapAsksForWhatItSays() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY), day(YESTERDAY))
+            repeat(8) { fake.receipts += STORAGE }
+            show(viewModel)
+            viewModel.again(food)
+            viewModel.repeat(meal)
+            viewModel.log(chip)
+            viewModel.delete(food)
+            viewModel.delete(meal)
+            viewModel.show(YESTERDAY)
+            viewModel.again(food)
+            viewModel.log(usual)
+            viewModel.logAllUsual()
+            val ids = meal.foods.map { it.id }.toTypedArray()
+            assertEquals(
+                listOf(
+                    again(MacroAgain.FOOD, food.id),
+                    again(MacroAgain.MEAL, *ids),
+                    again(MacroAgain.CHIP, chip.id),
+                    MacroFoodsRequest("", listOf(food.id)),
+                    MacroFoodsRequest("", ids.toList()),
+                    again(MacroAgain.FOOD, food.id, day = YESTERDAY),
+                    again(MacroAgain.USUAL, day = YESTERDAY, toMillis = usual.timeMillis),
+                    again(MacroAgain.ALL_USUAL, day = YESTERDAY),
+                ),
+                sent,
+            )
+        }
+
+    /** A tap that couldn't be saved is said by the model, by the name its food or its meal has on the page. */
+    @Test
+    fun whatATapFailsToDoIsTheModelsToSay() =
+        runTest {
+            val model = model()
+            val viewModel = MacroLogViewModel(model, SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY), day(YESTERDAY))
+            show(viewModel)
+
+            fun said(tap: () -> Unit): MacroTap? {
+                fake.receipts += STORAGE
+                tap()
+                return model.problem.value?.tap
+            }
+            assertEquals(MacroTap(MacroDoing.SAVE, "Yogurt, Greek, plain, nonfat"), said { viewModel.again(food) })
+            assertEquals(MacroTap(MacroDoing.SAVE, "Breakfast"), said { viewModel.repeat(meal) })
+            assertEquals(MacroTap(MacroDoing.SAVE, "Oatmeal and milk"), said { viewModel.log(chip) })
+            assertEquals(MacroTap(MacroDoing.DELETE, "Yogurt, Greek, plain, nonfat"), said { viewModel.delete(food) })
+            assertEquals(MacroTap(MacroDoing.DELETE, "Breakfast"), said { viewModel.delete(meal) })
+            viewModel.show(YESTERDAY)
+            assertEquals(MacroTap(MacroDoing.SAVE, usual.fullName), said { viewModel.log(usual) })
+            assertEquals(MacroTap(MacroDoing.SAVE, null), said { viewModel.logAllUsual() })
+            assertNull(viewModel.state.value.problem, "the day is there")
+        }
+
+    @Test
+    fun eachTapIsAnActionOfItsOwn() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += day(TODAY)
+            show(viewModel)
+            repeat(4) { fake.receipts += STORAGE }
+            repeat(2) { viewModel.again(food) }
+            repeat(2) { viewModel.delete(food) }
+            val actions =
+                fake.writes.map { (request, _) ->
+                    (request as? MacroAgainRequest)?.action ?: (request as MacroFoodsRequest).action
+                }
+            assertEquals(4, actions.map(UUID::fromString).toSet().size)
+        }
+
+    /** The day before is still on the page, with its rows and its chips, until the next one's answer comes. */
+    @Test
+    fun aTapIsForTheDayAndTheVisitItWasMadeOn() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY), day(YESTERDAY))
+            show(viewModel)
+            val hold = CompletableDeferred<Unit>().also { fake.dayHold = it }
+            viewModel.wentToBackground(NOON)
+            viewModel.show(YESTERDAY)
+            assertEquals(YESTERDAY to 2, asked.last())
+            repeat(2) { fake.receipts += STORAGE }
+            viewModel.again(food)
+            viewModel.log(chip)
+            assertEquals(listOf<Any>(again(MacroAgain.FOOD, food.id), again(MacroAgain.CHIP, chip.id)), sent)
+
+            hold.complete(Unit)
+            fake.receipts += STORAGE
+            viewModel.again(food)
+            assertEquals(again(MacroAgain.FOOD, food.id, day = YESTERDAY).copy(visit = 2), sent.last())
+        }
+
+    private companion object {
+        const val TODAY = "2026-12-14"
+        const val YESTERDAY = "2026-12-13"
+        const val TUESDAY = "2026-12-15"
+        const val TEN_MINUTES = 600_000L
+
+        /** Whenever the app was left: only the time since then counts. */
+        const val NOON = 1_797_246_000_000L
+
+        val STORAGE = BridgeResult.Failed(BridgeProblem.Storage)
+
+        fun BridgeResult<MacroLogDay>.value() = (this as BridgeResult.Ok).value
+    }
+}

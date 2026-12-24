@@ -16,6 +16,8 @@ class LaunchArgumentsTest {
         assertEquals(none.copy(onboardingStep = "weight"), debug("-onboardingStep", "weight"))
         assertEquals(none.copy(skipOnboarding = true), debug("-skipOnboarding"))
         assertEquals(none.copy(locale = "nb-NO"), debug("-locale", "nb-NO"))
+        assertEquals(none.copy(tab = "log"), debug("-tab", "log"))
+        assertEquals(none.copy(daysAgo = 2), debug("-daysAgo", "2"))
     }
 
     @Test
@@ -82,6 +84,9 @@ class LaunchArgumentsTest {
         assertNull(another.onboardingStep)
         assertEquals(true, another.inMemoryStore)
         assertNull(debug("-locale", "-uiTesting").locale)
+        assertNull(debug("-tab", "-daysAgo", "1").tab)
+        assertNull(debug("-daysAgo", "-tab", "log").daysAgo)
+        assertNull("Not a number of days", debug("-daysAgo", "yesterday").daysAgo)
     }
 
     @Test
@@ -95,7 +100,7 @@ class LaunchArgumentsTest {
             listOf("-inMemoryStore", "-uiTesting", "-onboardingStep", "weight", "-skipOnboarding", "-locale", "nb-NO") +
                 listOf("-seedSampleData", "-seedPlan", "-seedToday", "-seedOwnTargets", "-imperial") +
                 listOf("-sampleProcessed", "-sampleEmptyYesterday", "-sampleNoMeals") +
-                listOf("-seedUpcoming", "-seedLongHistory", "5")
+                listOf("-seedUpcoming", "-seedLongHistory", "5", "-tab", "log", "-daysAgo", "1")
         assertEquals(LaunchArguments.NONE, LaunchArguments.parse(args, debug = false))
     }
 }

@@ -158,6 +158,8 @@ data class MacroNowChip(
     val name: String,
     /** What it is in full, for a screen reader: the food's whole name, or the names of the foods. */
     val detail: String?,
+    /** How many foods a tap logs. */
+    val foods: Int,
     /** The day a [MacroNowChips.SAME_AS] was eaten. */
     val sameAs: String?,
     val kcal: Int,

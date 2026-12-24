@@ -29,6 +29,10 @@ data class LaunchArguments(
      * five without a number. Null when none is given. What each does, and that the others do nothing alone, is Swift's.
      */
     val seed: MacroDebugSeed?,
+    /** `-tab log`: the tab to open on. */
+    val tab: String?,
+    /** `-daysAgo <n>`: the day the Log tab opens on, that many before today. It goes with `-tab log`. */
+    val daysAgo: Int?,
 ) {
     companion object {
         val NONE =
@@ -38,6 +42,8 @@ data class LaunchArguments(
                 skipOnboarding = false,
                 locale = null,
                 seed = null,
+                tab = null,
+                daysAgo = null,
             )
 
         fun parse(
@@ -51,6 +57,8 @@ data class LaunchArguments(
                 skipOnboarding = "-skipOnboarding" in args,
                 locale = valueAfter("-locale", args),
                 seed = seed(args),
+                tab = valueAfter("-tab", args),
+                daysAgo = valueAfter("-daysAgo", args)?.toIntOrNull(),
             )
         }
 

@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 
 /** What each action says, word for word as iOS says it. */
 class ReceiptTextTest {
-    private val strings = XmlStrings("src/main/res/values/strings_log.xml")
+    private val strings = XmlStrings()
 
     private fun receipt(
         kind: String,

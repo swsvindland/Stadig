@@ -135,6 +135,8 @@ struct MacroNowChip: Codable, Equatable {
     var name: String
     /// What it is in full, for TalkBack: the food's whole name, or the names of the foods.
     var detail: String?
+    /// How many foods a tap logs.
+    var foods: Int
     /// The day a "sameAs" was eaten.
     var sameAs: String?
     var kcal: Int
