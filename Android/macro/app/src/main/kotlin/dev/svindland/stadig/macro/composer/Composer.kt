@@ -1,9 +1,7 @@
 package dev.svindland.stadig.macro.composer
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,6 +25,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,9 +35,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -50,6 +55,7 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.MultiContentMeasurePolicy
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -60,6 +66,7 @@ import dev.svindland.stadig.design.UndoPlace
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
+import dev.svindland.stadig.macro.shared.MacroComposerPart
 import dev.svindland.stadig.macro.shared.MacroComposerState
 import dev.svindland.stadig.macro.shared.MacroComposerViewModel
 import dev.svindland.stadig.macro.shared.MacroWordsLeft
@@ -98,7 +105,12 @@ internal fun WithComposer(
     val field = rememberTextFieldState()
     var typing by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
-    val close = remember(focus) { { focus.clearFocus() } }
+    val input = LocalInputModeManager.current
+    val aside = remember { FocusAside() }
+    val close =
+        remember(focus, input, aside) {
+            { if (input.inputMode == InputMode.Touch) focus.clearFocus() else aside.take() }
+        }
     // Before the next touch or key: that logs to the day in sight.
     SideEffect { model.show(day) }
     Tell(model, field, typing)
@@ -110,17 +122,22 @@ internal fun WithComposer(
     val density = LocalDensity.current
     val room = remember(density) { ComposerRoom(density) }
     val bars = WindowInsets.safeDrawing
+    val ime = WindowInsets.ime
     Layout(
         contents =
             listOf(
-                { UndoPlace { Page(state, room, covered = typing, model::retry, close, page) } },
+                { UndoPlace { Page(state, room, covered = typing, aside, close, page) } },
                 { Ground(fades = !typing) },
                 {
                     // There when nothing is over the field too, so that a tap on what goes isn't followed by one on what comes in its
                     // place. A search's answer changes the rows by itself, and so does a log.
                     Box(Modifier.ignoringSecondTap(state.offered(typed) to state.logs, fromTheFirst = false)) {
-                        val screen = state.screen
-                        if (typed && screen != null) {
+                        // As it's drawn: by the time of a tap there can be another.
+                        val drawn = state
+                        val screen = drawn.screen
+                        if (drawn.problem != null) {
+                            ComposerProblem(onRetry = model::retry)
+                        } else if (typed && screen != null) {
                             ComposerMatches(
                                 screen,
                                 tag,
@@ -128,13 +145,12 @@ internal fun WithComposer(
                                 onFind,
                             )
                         } else if (typing && !typed) {
-                            UsualTiles(state, tag, onLog = model::log)
+                            UsualTiles(drawn, tag, onLog = { tile -> model.log(tile, drawn) })
                         }
                     }
                 },
                 {
-                    Column(Modifier.atTheFoot().padding(top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
-                        if (typed) ComposerChips(state.screen?.earlier.orEmpty())
+                    ComposerFoot(if (typed) state.screen?.earlier.orEmpty() else emptyList()) {
                         ComposerField(
                             field,
                             placeholder,
@@ -149,7 +165,7 @@ internal fun WithComposer(
                 { Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) },
             ),
         modifier = modifier.fillMaxSize(),
-        measurePolicy = remember(room, typing, typed, bars) { ComposerLayout(room, typing, typed, bars) },
+        measurePolicy = remember(room, typing, typed, bars, ime) { ComposerLayout(room, typing, typed, bars, ime) },
     )
 }
 
@@ -191,6 +207,29 @@ private fun WhenTheKeyboardGoes(
     }
 }
 
+/**
+ * Where the focus goes as the field is closed with a key. Android leaves no window without it then, and gives it to the first thing
+ * there is: the field again, since the page is still covered. This is the page itself, which nothing else can give the focus to, and the
+ * next Tab goes on to what's in it.
+ */
+@Stable
+private class FocusAside {
+    private val requester = FocusRequester()
+    private var open by mutableStateOf(false)
+
+    val place =
+        Modifier
+            .focusRequester(requester)
+            .onFocusChanged { if (!it.isFocused) open = false }
+            .focusProperties { canFocus = open }
+            .focusTarget()
+
+    fun take() {
+        open = true
+        val _ = requester.requestFocus()
+    }
+}
+
 /** What the rows over the field say, of each: their ids are others in every answer. */
 private fun MacroComposerState.offered(typed: Boolean): List<Any> =
     if (typed) screen?.matches.orEmpty().map { it.copy(id = "") } else tiles
@@ -201,7 +240,7 @@ private fun Page(
     state: MacroComposerState,
     room: ComposerRoom,
     covered: Boolean,
-    onRetry: () -> Unit,
+    aside: FocusAside,
     onClose: () -> Unit,
     page: @Composable () -> Unit,
 ) = Layout(
@@ -210,10 +249,10 @@ private fun Page(
         Box(Modifier.consumeWindowInsets(WindowInsets.ime)) {
             CompositionLocalProvider(LocalFootRoom provides room.underThePage, content = page)
         }
-        if (covered) TypingCover(state, onRetry, onClose)
+        if (covered) TypingCover(state, onClose)
     },
     // The second tap of a double tap that sent the keyboard away isn't for the page that's back.
-    modifier = Modifier.ignoringSecondTap(covered, fromTheFirst = false),
+    modifier = Modifier.ignoringSecondTap(covered, fromTheFirst = false).then(aside.place),
     measurePolicy = remember(room) { PageLayout(room) },
 )
 
@@ -239,6 +278,40 @@ private fun Ground(fades: Boolean) {
                 drawRect(ground)
             },
     )
+}
+
+/**
+ * The [field], and over it the foods typed before the one being typed. They go where there isn't room for both, as on a phone on its side
+ * with a failure's bar up: the field is what can't be done without, and what Return logs says how many go with it.
+ */
+@Composable
+internal fun ComposerFoot(
+    earlier: List<MacroComposerPart>,
+    field: @Composable () -> Unit,
+) = Layout(
+    content = {
+        ComposerChips(earlier)
+        field()
+    },
+    modifier = Modifier.atTheFoot().padding(vertical = 8.dp),
+    measurePolicy = FootLayout,
+)
+
+private object FootLayout : MeasurePolicy {
+    override fun MeasureScope.measure(
+        measurables: List<Measurable>,
+        constraints: Constraints,
+    ): MeasureResult {
+        val loose = constraints.copy(minHeight = 0)
+        val field = measurables.last().measure(loose)
+        val chips = measurables.dropLast(1).firstOrNull()?.measure(loose.copy(maxHeight = Constraints.Infinity))
+        val over = chips?.let { it.height + 8.dp.roundToPx() } ?: 0
+        val fits = over + field.height <= constraints.maxHeight
+        return layout(constraints.maxWidth, field.height + if (fits) over else 0) {
+            if (fits) chips?.place(0, 0)
+            field.place(0, if (fits) over else 0)
+        }
+    }
 }
 
 /** As wide as the page's own things are, clear of the system's bars at the sides. */
@@ -281,6 +354,7 @@ private class ComposerLayout(
     private val typing: Boolean,
     private val typed: Boolean,
     private val bars: WindowInsets,
+    private val ime: WindowInsets,
 ) : MultiContentMeasurePolicy {
     override fun MeasureScope.measure(
         measurables: List<List<Measurable>>,
@@ -290,7 +364,8 @@ private class ComposerLayout(
         val wide = Constraints(minWidth = constraints.maxWidth, maxWidth = constraints.maxWidth)
         val covered = checkNotNull(keyboard).measure(wide).height
         val height = maxOf(0, constraints.maxHeight - covered)
-        if (covered == 0 || room.height == 0) room.height = constraints.maxHeight
+        // By the keyboard itself: with a failure's bar at the window's foot, that is what stands clear of it, and there's nothing left to.
+        if (ime.getBottom(this) == 0 || room.height == 0) room.height = constraints.maxHeight
 
         val field = checkNotNull(foot).measure(wide.copy(maxHeight = height))
         val free = height - field.height

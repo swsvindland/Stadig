@@ -272,11 +272,27 @@ class MacroComposerViewModelTest {
             viewModel.show("2026-12-14")
             viewModel.typing(true)
             fake.composerLogAnswers += logged()
-            viewModel.log(ComposerFixtures.APPLES)
+            viewModel.log(ComposerFixtures.APPLES, viewModel.state.value)
             assertEquals(ComposerFixtures.APPLES.id, sent.single().tile)
             assertEquals("", sent.single().text)
             assertNull(viewModel.state.value.left)
             assertEquals(1, viewModel.state.value.logs)
+        }
+
+    /** The answer can come between two taps, and the screen be drawn after both: a hold that begins as it's drawn is too late for that. */
+    @Test
+    fun aTileTappedTwiceIsLoggedOnce() =
+        runTest {
+            val viewModel = composer()
+            val _ = show(viewModel)
+            viewModel.typing(true)
+            fake.composerLogAnswers += listOf(logged(), logged())
+            val drawn = viewModel.state.value
+            viewModel.log(ComposerFixtures.APPLES, drawn)
+            viewModel.log(ComposerFixtures.APPLES, drawn)
+            assertEquals(1, sent.size)
+            viewModel.log(ComposerFixtures.APPLES, viewModel.state.value)
+            assertEquals(2, sent.size, "a second helping")
         }
 
     // Logging
@@ -342,6 +358,27 @@ class MacroComposerViewModelTest {
             assertEquals("flurbx, bana" to null, last.text to last.submitted)
         }
 
+    /** The person took the words out and put the keyboard away before the answer. What's typed next is asked about by itself. */
+    @Test
+    fun wordsTakenOutMeanwhileAreOver() =
+        runTest {
+            val viewModel = composer()
+            val _ = show(viewModel)
+            viewModel.typing(true)
+            viewModel.type("2 eggs")
+            val slow = CompletableDeferred<Unit>().also { fake.composerLogHold = it }
+            fake.composerLogAnswers += logged()
+            viewModel.log("2 eggs")
+            viewModel.type("")
+            viewModel.typing(false)
+            slow.complete(Unit)
+            assertNull(viewModel.state.value.left)
+            val before = fake.composerCalls.size
+            viewModel.type("toast")
+            val since = fake.composerCalls.drop(before).map { it.first.text to it.first.submitted }
+            assertEquals(listOf<Pair<String, String?>>("toast" to null), since)
+        }
+
     /** Nor again until the field has given up what's in: the second Return of two would log it twice. */
     @Test
     fun whileItLogsNothingElseDoes() =
@@ -355,7 +392,7 @@ class MacroComposerViewModelTest {
             viewModel.log("2 eggs")
             viewModel.log("2 eggs")
             viewModel.log(ComposerFixtures.YOGURT, screen("2 eggs"), "2 eggs")
-            viewModel.log(ComposerFixtures.APPLES)
+            viewModel.log(ComposerFixtures.APPLES, viewModel.state.value)
             assertEquals(1, sent.size)
             slow.complete(Unit)
             viewModel.log("2 eggs")
@@ -429,6 +466,98 @@ class MacroComposerViewModelTest {
             assertEquals(MacroWordsLeft("3 eggs", ""), viewModel.state.value.left)
         }
 
+    /** What's on screen is of the words before, for a moment after each key. */
+    @Test
+    fun aFailureIsntSaidByAnotherFoodsName() =
+        runTest {
+            val model = model()
+            val viewModel = composer(model)
+            val _ = show(viewModel)
+            viewModel.type("yogurt")
+            fake.composerHold = CompletableDeferred()
+            fake.composerLogAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            viewModel.log("banana")
+            assertEquals(MacroTap(MacroDoing.SAVE, name = null), model.problem.value?.tap)
+        }
+
+    /** They're typed for today by now, though they read the same. What's there to see can be taken out, and what's gone can't be got back. */
+    @Test
+    fun lastNightsTriedAgainLeavesTheWords() =
+        runTest {
+            val model = model(status(today = "2026-12-15"))
+            val viewModel = composer(model)
+            val _ = show(viewModel)
+            fake.composerLogAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            viewModel.type("2 eggs")
+            viewModel.log("2 eggs")
+            model.refresh()
+            val after = LogFixtures.EVERY_FIELD.copy(status = status(today = "2026-12-15"), canRetry = null)
+            fake.composerLogAnswers += listOf(logged(receipt = after), logged(receipt = after))
+            model.tryAgain(assertNotNull(model.problem.value))
+            assertEquals(sent[0], sent[1])
+            assertNull(viewModel.state.value.left)
+            assertNull(model.problem.value)
+            viewModel.log("2 eggs")
+            assertNotEquals(sent[0].action, sent[2].action, "breakfast's")
+            assertEquals(MacroWordsLeft("2 eggs", ""), viewModel.state.value.left)
+        }
+
+    @Test
+    fun anotherDaysTriedAgainLeavesTheWords() =
+        runTest {
+            val model = model()
+            val viewModel = composer(model)
+            val _ = show(viewModel)
+            viewModel.show("2026-12-13")
+            fake.composerLogAnswers += listOf(BridgeResult.Failed(BridgeProblem.Storage), logged())
+            viewModel.type("2 eggs")
+            viewModel.log("2 eggs")
+            viewModel.show("2026-12-12")
+            model.tryAgain(assertNotNull(model.problem.value))
+            assertEquals("2026-12-13", sent.last().day)
+            assertNull(viewModel.state.value.left)
+        }
+
+    /** The first Return came before the answer to its words, so the next says something else than it did and would be another log. */
+    @Test
+    fun returnWaitsForWhatsTriedAgain() =
+        runTest {
+            val model = model()
+            val viewModel = composer(model)
+            val _ = show(viewModel)
+            viewModel.typing(true)
+            val lost = BridgeResult.Failed(BridgeProblem.Storage)
+            fake.composerLogAnswers += lost
+            viewModel.type("2 egg")
+            val answer = CompletableDeferred<Unit>().also { fake.composerHold = it }
+            viewModel.log("2 eggs")
+            answer.complete(Unit)
+            assertEquals(
+                "2 eggs",
+                viewModel.state.value.screen
+                    ?.text,
+            )
+            // From the press on: its call can still be waiting for its turn.
+            val turn = CompletableDeferred<Unit>()
+            checkZone = { turn.await() }
+            model.tryAgain(assertNotNull(model.problem.value))
+            checkZone = {}
+            viewModel.log("2 eggs")
+            assertEquals(1, sent.size)
+            val slow = CompletableDeferred<Unit>().also { fake.composerLogHold = it }
+            fake.composerLogAnswers += lost
+            turn.complete(Unit)
+            viewModel.log("2 eggs")
+            assertEquals(listOf(sent[0], sent[0]), sent)
+
+            // It failed again, and Return is taken again.
+            slow.complete(Unit)
+            fake.composerLogAnswers += logged()
+            viewModel.log("2 eggs")
+            assertEquals(3, sent.size)
+            assertEquals(MacroWordsLeft("2 eggs", ""), viewModel.state.value.left)
+        }
+
     /** The row is offered anew in every answer, under another id. It's the same tap while it says the same for the same words. */
     @Test
     fun aMatchTappedAgainIsTheSameLog() =
@@ -480,10 +609,10 @@ class MacroComposerViewModelTest {
             assertNotEquals(sent[0].action, sent[1].action)
 
             // A tile's too, and the field's, which is still held, keeps its own.
-            viewModel.log(ComposerFixtures.APPLES)
+            viewModel.log(ComposerFixtures.APPLES, viewModel.state.value)
             model.dismiss(assertNotNull(model.problem.value))
             fake.composerLogAnswers += lost
-            viewModel.log(ComposerFixtures.APPLES)
+            viewModel.log(ComposerFixtures.APPLES, viewModel.state.value)
             assertNotEquals(sent[2].action, sent[3].action)
             viewModel.log("2 eggs")
             assertEquals(sent[1], sent[4])
@@ -516,7 +645,7 @@ class MacroComposerViewModelTest {
             fake.composerLogAnswers += listOf(lost, lost)
             viewModel.type("2 eggs")
             viewModel.log("2 eggs")
-            viewModel.log(ComposerFixtures.APPLES)
+            viewModel.log(ComposerFixtures.APPLES, viewModel.state.value)
             val evening = model.problem.value
             model.refresh()
             val after =
@@ -526,7 +655,7 @@ class MacroComposerViewModelTest {
                     repeated = false,
                 )
             fake.composerLogAnswers += listOf(logged(receipt = after), logged(receipt = after), logged(receipt = after))
-            viewModel.log(ComposerFixtures.APPLES)
+            viewModel.log(ComposerFixtures.APPLES, viewModel.state.value)
             assertNotEquals(sent[1].action, sent[2].action)
             assertSame(evening, model.problem.value)
             viewModel.log("2 eggs")
@@ -584,11 +713,11 @@ class MacroComposerViewModelTest {
             val viewModel = composer(model)
             val _ = show(viewModel)
             fake.composerLogAnswers += BridgeResult.Failed(BridgeProblem.Storage)
-            viewModel.log(ComposerFixtures.APPLES)
+            viewModel.log(ComposerFixtures.APPLES, viewModel.state.value)
             fake.composerLogAnswers += listOf(logged(), logged())
             model.tryAgain(assertNotNull(model.problem.value))
             assertEquals(sent[0], sent[1])
-            viewModel.log(ComposerFixtures.APPLES)
+            viewModel.log(ComposerFixtures.APPLES, viewModel.state.value)
             assertNotEquals(sent[0].action, sent[2].action)
         }
 
@@ -601,7 +730,7 @@ class MacroComposerViewModelTest {
             val _ = show(viewModel)
             viewModel.typing(true)
             fake.composerLogAnswers += BridgeResult.Failed(BridgeProblem.Storage)
-            viewModel.log(ComposerFixtures.APPLES)
+            viewModel.log(ComposerFixtures.APPLES, viewModel.state.value)
             assertEquals(
                 ComposerFixtures.APPLES.fullName,
                 model.problem.value
@@ -612,7 +741,7 @@ class MacroComposerViewModelTest {
             viewModel.log("2 eggs")
             assertNotNull(model.problem.value)
             fake.composerLogAnswers += logged()
-            viewModel.log(ComposerFixtures.APPLES)
+            viewModel.log(ComposerFixtures.APPLES, viewModel.state.value)
             assertEquals(sent[0], sent[2])
             assertNull(model.problem.value)
         }

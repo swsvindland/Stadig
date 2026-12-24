@@ -34,7 +34,7 @@ data class MacroComposerState(
     val goesWith: String?,
     /** What the field is to have in place of the words that were logged; null when there's nothing to change. */
     val left: MacroWordsLeft?,
-    /** How many times something was logged from here: a tap straight after one is its double tap's second. */
+    /** How many times something was logged from here. A tap on a tile that was drawn before the last is its double tap's second. */
     val logs: Int,
 )
 
@@ -52,9 +52,10 @@ data class MacroWordsLeft(
  * for the words in the field is shown. It asks only while its page is shown, which is while [state] is collected, and only with
  * something typed or the keyboard up.
  *
- * One log at a time goes out, and until the field has given up the words of the last, nothing else does: they'd be logged again. Words
- * typed meanwhile are kept: Swift says what's left ([MacroComposerRequest.submitted]). A log that fails is the model's to say, with Try
- * again, and leaves the words where they are; they go when trying again has them in, whoever asked for that.
+ * One log at a time goes out, be it for the first time or again, and until the field has given up the words of the last, nothing else
+ * does: they'd be logged twice. Words typed meanwhile are kept: Swift says what's left ([MacroComposerRequest.submitted]). A log that
+ * fails is the model's to say, with Try again, and leaves the words where they are. They go when trying again has them in, whoever asked
+ * for that, while the field still logs to the day they were for.
  */
 class MacroComposerViewModel(
     private val model: MacroAppModel,
@@ -145,6 +146,7 @@ class MacroComposerViewModel(
             return true
         }
         if (typed.text.isBlank() && !typed.typing) {
+            if (typed.logged != null) leave(typed.text, typed.text)
             mutableState.update { it.copy(screen = null, problem = null, tiles = emptyList(), goesWith = null) }
             return true
         }
@@ -218,7 +220,8 @@ class MacroComposerViewModel(
     /** Return: every food in [text], which the field has now, whether or not it has said so yet. */
     fun log(text: String) {
         type(text)
-        val screen = mutableState.value.screen
+        // What it says of the words before these is no name for them.
+        val screen = mutableState.value.screen?.takeIf { it.text == text }
         // The one food there is, to say it by if it can't be saved.
         val best = screen?.matches?.firstOrNull()?.takeIf { it.kind != MacroMatches.UNMATCHED }
         val before = screen?.earlier.orEmpty().filter { it.kcal != null }
@@ -242,8 +245,17 @@ class MacroComposerViewModel(
         send(text, about = about(field), name = match.fullName.takeIf { alone }, said, pick = match.id)
     }
 
-    /** A tile: that food by itself. The words stay, and so do those that couldn't be logged: this isn't about them. */
-    fun log(tile: MacroTile) = send(text = "", about = about(tile.id), tile.fullName, listOf(tile), tile = tile.id)
+    /**
+     * A tile, as [drawn]: that food by itself. The words stay, and so do those that couldn't be logged: this isn't about them. With one
+     * logged since it was drawn, this is the second tap of the two, and does nothing: the screen's own hold begins as that is drawn.
+     */
+    fun log(
+        tile: MacroTile,
+        drawn: MacroComposerState,
+    ) {
+        if (drawn.logs != mutableState.value.logs) return
+        send(text = "", about = about(tile.id), tile.fullName, listOf(tile), tile = tile.id)
+    }
 
     /**
      * What a log that failed is about, for as long as it's held: the field it's from, or the tile's id, and the day it was for. The
@@ -268,6 +280,7 @@ class MacroComposerViewModel(
         tile: String? = null,
     ) {
         if (logging || (tile == null && text.isBlank())) return
+        if (unanswered.any { model.isTryingAgain(it.request.action) }) return
         // They have words in them that are in the log. What's left is asked for again, should that be what failed.
         if (tile == null && typed.value.logged != null) return retry()
         unanswered.removeAll { !model.canTryAgain(it.request.action) }
@@ -276,17 +289,18 @@ class MacroComposerViewModel(
         val sent = unanswered.find(log::isAgain) ?: log
         logging = true
         viewModelScope.launch {
-            val answer = model.composerLog(sent.request, about, name) { logged(sent.request, it) }
+            val answer = model.composerLog(sent.request, about, name) { logged(sent, it) }
             if (answer is BridgeResult.Failed && sent !in unanswered) unanswered += sent
             logging = false
         }
     }
 
-    /** [request] is in, by the tap itself or by trying it again. */
+    /** [sent] is in, by the tap itself or by trying it again. */
     private fun logged(
-        request: MacroComposerLog,
+        sent: Sent,
         answer: MacroComposerLogged,
     ) {
+        val request = sent.request
         val receipt = answer.receipt
         // The row was offered too long ago for Swift to know it. The next answer has it anew.
         if (receipt.kind == MacroReceipts.TOO_LATE) retry()
@@ -295,7 +309,9 @@ class MacroComposerViewModel(
         ) {
             mutableState.update { it.copy(logs = it.logs + 1) }
         }
-        if (answer.keeping != request.text) {
+        // Last night's, tried again at breakfast: the same words are typed for today, and are only lost by being taken.
+        val isForTheFieldsDay = request.day == typed.value.day && sent.stretch == model.stretch
+        if (answer.keeping != request.text && isForTheFieldsDay) {
             typed.update { it.copy(logged = Logged(request.text, answer.keeping)) }
         }
     }

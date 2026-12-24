@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -102,6 +104,8 @@ internal fun ComposerField(
                 Modifier
                     .weight(1f)
                     .testTag("$tag.composer")
+                    // By what it says when it's empty, which is also where it logs to: with words in it nothing else does.
+                    .semantics { contentDescription = placeholder }
                     .onFocusChanged { onTyping(it.isFocused) },
             textStyle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, color = Ink.text.resolve()),
             // The names of foods, in any language, and no sentence: iOS corrects and capitalises nothing here either.
@@ -130,6 +134,7 @@ internal fun ComposerField(
                     if (field.text.isEmpty()) {
                         BasicText(
                             placeholder,
+                            Modifier.clearAndSetSemantics {},
                             style = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, color = Ink.text3.resolve()),
                         )
                     }
@@ -174,6 +179,7 @@ private fun RoundKey(
         Modifier
             .size(48.dp)
             .testTag(tag)
+            .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,

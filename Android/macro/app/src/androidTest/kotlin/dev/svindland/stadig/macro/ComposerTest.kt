@@ -1,12 +1,22 @@
 package dev.svindland.stadig.macro
 
+import android.view.KeyEvent
 import android.view.WindowManager.LayoutParams
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,14 +28,19 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
@@ -35,10 +50,16 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.svindland.stadig.design.forgetEnters
+import dev.svindland.stadig.macro.composer.ComposerFoot
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroComposerLog
 import dev.svindland.stadig.macro.shared.MacroComposerLogged
+import dev.svindland.stadig.macro.shared.MacroComposerPart
 import dev.svindland.stadig.macro.shared.MacroComposerRequest
 import dev.svindland.stadig.macro.shared.MacroComposerScreen
 import dev.svindland.stadig.macro.shared.MacroFoodRow
@@ -48,6 +69,7 @@ import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -64,6 +86,9 @@ private class HeldComposer(
     private val real: MacroAppBridge,
 ) : MacroAppBridge by real {
     val failsALog = AtomicBoolean(false)
+
+    /** Whether each ask about what's typed fails. */
+    val failsToAnswer = AtomicBoolean(false)
     val sent = ConcurrentLinkedQueue<MacroComposerLog>()
 
     /** The next logs each wait for one of these before they're made. */
@@ -82,6 +107,7 @@ private class HeldComposer(
         zoneId: String,
     ): BridgeResult<MacroComposerScreen> {
         if (request.search) searchHolds.poll()?.await()
+        if (failsToAnswer.get()) return BridgeResult.Failed(BridgeProblem.Storage)
         val answer = real.composer(request, nowMillis, zoneId)
         if (answer is BridgeResult.Ok && !answer.value.searching) found = answer.value.text
         return answer
@@ -121,6 +147,13 @@ class ComposerTest {
             @Suppress("DEPRECATION")
             rule.activity.window.setSoftInputMode(LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
+
+    /** A key takes the whole phone out of touch mode, and an Enter could pass for the first of two in the next test. */
+    @After
+    fun afterTheKeys() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        forgetEnters()
+    }
 
     private fun open(
         vararg arguments: String,
@@ -303,6 +336,62 @@ class ComposerTest {
         assertTrue("${logged.name} by $tile", tile.startsWith("Log ${logged.name}"))
     }
 
+    /**
+     * The tile stays, and so its second tap is held back from when the answer is drawn. It can also be let go of before that, or come
+     * down after it.
+     */
+    @Test
+    fun aTilesSecondTapLogsNothingWheneverItComes() {
+        open()
+        startTyping()
+        waitFor("today.usual.0")
+        val hold = CompletableDeferred<Unit>().also(bridge.logHolds::add)
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("today.usual.0").performClick()
+        waitUntil { bridge.sent.size == 1 }
+        rule.onNodeWithTag("today.usual.0").performTouchInput { down(center) }
+        hold.complete(Unit)
+        waitUntil { app.model.news.value != null }
+        rule.runOnUiThread {}
+        rule.onNodeWithTag("today.usual.0").performTouchInput { up() }
+        rule.runOnUiThread {}
+        assertEquals("let go of before it's drawn", 1, bridge.sent.size)
+
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.onNodeWithTag("today.usual.0").performClick()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals("right after it's drawn", 1, bridge.sent.size)
+        press("today.usual.0")
+        waitUntil { bridge.sent.size == 2 }
+    }
+
+    /** The way out comes up where the button that logs was. */
+    @Test
+    fun aSecondTapOnSendKeepsTheKeyboard() {
+        open()
+        startTyping()
+        type("banana", best = "Banana")
+        val at = bounds("today.send").center
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("today.send").performClick()
+        advanceUntil { nodes("today.closeKeyboard").isNotEmpty() }
+        assertTrue("it's in its place", bounds("today.closeKeyboard").contains(at))
+        rule.onNodeWithTag("today.closeKeyboard").performClick()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithTag("today.composer").assertIsFocused()
+        press("today.closeKeyboard")
+        rule.onNodeWithTag("today.composer").assertIsNotFocused()
+    }
+
+    /** Frame by frame, with the clock stopped. */
+    private fun advanceUntil(condition: () -> Boolean) =
+        waitUntil {
+            rule.mainClock.advanceTimeByFrame()
+            condition()
+        }
+
     /** From the keyboard on the screen and from one on a desk. The second isn't the way out either. */
     @OptIn(ExperimentalTestApi::class)
     @Test
@@ -422,6 +511,27 @@ class ComposerTest {
         assertEquals(before.size + 2, foods().size)
     }
 
+    /** With the keyboard up and with it gone, and the words stay. */
+    @Test
+    fun wordsThatCouldntBeLookedUpAreSaidOverTheField() {
+        open()
+        startTyping()
+        type("banana", best = "Banana")
+        bridge.failsToAnswer.set(true)
+        rule.onNodeWithTag("today.composer").performTextInput("s")
+        waitFor("composer.retry")
+        back()
+        waitUntil { keyboardHeight() == 0 }
+        rule.onNodeWithTag("today.screen").assertIsDisplayed()
+        rule.onNodeWithTag("composer.retry").assertIsDisplayed()
+        assertTrue(bounds("composer.retry").bottom <= bounds("today.composer").top)
+        assertEquals("bananas", typed())
+        bridge.failsToAnswer.set(false)
+        press("composer.retry")
+        waitFor("today.match.0")
+        assertEquals(emptyList<SemanticsNode>(), nodes("composer.retry"))
+    }
+
     /** There's no logger to open with them yet, so nothing looks or sounds as if it did. */
     @Test
     fun wordsNothingIsFoundForStay() {
@@ -441,7 +551,7 @@ class ComposerTest {
     @Test
     fun theLogTabsFieldLogsToItsDay() {
         openLog(daysAgo = 1)
-        waitUntil { rule.onAllNodes(hasText("Add food to Tuesday")).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil { rule.onAllNodes(hasContentDescription("Add food to Tuesday")).fetchSemanticsNodes().isNotEmpty() }
         val before = foods(TUESDAY)
         startTyping("tab.composer")
         assertEquals("tiles are for today", emptyList<SemanticsNode>(), nodes("tab.usual.0"))
@@ -479,6 +589,43 @@ class ComposerTest {
 
     // MARK: The page and the keyboard
 
+    /** The keyboard's own key for it, or a swipe on it: the app only hears that it's gone. */
+    @Test
+    fun theKeyboardsOwnWayOutClosesItToo() {
+        open()
+        startTyping()
+        waitUntil { keyboardHeight() > 0 }
+        rule.runOnUiThread {
+            val window = rule.activity.window
+            WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+        }
+        waitUntil { keyboardHeight() == 0 }
+        rule.waitForIdle()
+        rule.onNodeWithTag("today.composer").assertIsNotFocused()
+        rule.onNodeWithTag("today.screen").assertIsDisplayed()
+    }
+
+    /** Android gives the focus to the first thing there is as it's given up with a key, and that would be the field again. */
+    @Test
+    fun aKeyClosesItToo() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        open()
+        startTyping()
+        waitUntil { keyboardHeight() > 0 }
+        instrumentation.setInTouchMode(false)
+        rule.onNodeWithTag("today.composer").assertIsFocused()
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        waitUntil { keyboardHeight() == 0 }
+        rule.waitForIdle()
+        rule.onNodeWithTag("today.composer").assertIsNotFocused()
+        rule.onNodeWithTag("today.screen").assertIsDisplayed()
+        // The next key goes on from the page.
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        waitUntil {
+            rule.onAllNodes(isFocused() and hasAnyAncestor(hasTestTag("today.screen"))).fetchSemanticsNodes().size == 1
+        }
+    }
+
     /** The page is back where it was, and a tap that sent the keyboard away does nothing on it. */
     @Test
     fun thePageKeepsItsPlaceUnderIt() {
@@ -497,6 +644,35 @@ class ComposerTest {
         back()
         rule.onNodeWithTag("today.composer").assertIsNotFocused()
         rule.onNodeWithTag("today.screen").assertIsDisplayed()
+    }
+
+    /** A tap beside what's left of the day sends the keyboard away, and the page is under the finger at once. */
+    @Test
+    fun aSecondTapDoesntReachThePage() {
+        openLog()
+        val at =
+            rule
+                .onAllNodesWithTag("log.day")
+                .onFirst()
+                .fetchSemanticsNode()
+                .boundsInRoot.center
+        startTyping("tab.composer")
+        waitUntil { keyboardHeight() > 0 }
+        waitFor("tab.usual")
+        assertTrue("$at is over ${bounds("tab.usual")}", at.y < bounds("tab.usual").top)
+
+        fun tap() = rule.onRoot().performTouchInput { click(at) }
+        rule.mainClock.autoAdvance = false
+        tap()
+        advanceUntil { nodes("today.typingHeader").isEmpty() }
+        tap()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithTag("log.list").assertIsDisplayed()
+        assertEquals("still today's", "Add food", said("tab.composer"))
+        rule.letADoubleTapPass()
+        tap()
+        waitUntil { said("tab.composer").startsWith("Add food to ") }
     }
 
     private fun scrolled(tag: String) =
@@ -523,6 +699,44 @@ class ComposerTest {
         rule.waitForIdle()
         assertEquals(before, bounds("log.left"))
         assertEquals(place, scrolled("log.list"), 0f)
+    }
+
+    /** The bar is what stands over the keyboard then, and the page is as tall as it was all the same. */
+    @Test
+    fun norDoesTheWeekMoveUnderAFailuresBar() {
+        openLog()
+        val inTheList = hasTestTag("log.left") and hasAnyAncestor(hasTestTag("log.list"))
+        startTyping("tab.composer")
+        waitUntil { keyboardHeight() > 0 }
+        type("banana", best = "Banana", tag = "tab")
+        val list = nodes("log.list").single().size
+        bridge.failsALog.set(true)
+        rule.onNodeWithTag("tab.composer").performImeAction()
+        waitFor("root.problem")
+        rule.waitForIdle()
+        assertTrue(keyboardHeight() > 0)
+        assertEquals(0, rule.onAllNodes(inTheList).fetchSemanticsNodes().size)
+        assertEquals(list, nodes("log.list").single().size)
+    }
+
+    /** A phone on its side with a failure's bar up leaves the field and what's over it next to nothing. */
+    @Test
+    fun theChipsMakeWayForTheField() {
+        val earlier = listOf(MacroComposerPart("300 kcal", null, null, null, 300, unmatched = false))
+        var room by mutableStateOf(200.dp)
+        screen.setContent {
+            MacroTheme {
+                Box(Modifier.size(360.dp, room)) {
+                    ComposerFoot(earlier) { Box(Modifier.testTag("field").fillMaxWidth().heightIn(min = 54.dp)) }
+                }
+            }
+        }
+        rule.onNodeWithTag("composer.chips").assertIsDisplayed()
+        val height = bounds("field").height
+        room = 100.dp
+        rule.waitForIdle()
+        rule.onNodeWithTag("composer.chips").assertIsNotDisplayed()
+        assertEquals(height, bounds("field").height)
     }
 
     @Test
@@ -592,6 +806,8 @@ class ComposerTest {
             said("today.typingHeader"),
             Regex("^[\\d,]+ kcal left, [\\d,]+ after it\\. Then ").containsMatchIn(said("today.typingHeader")),
         )
+        assertEquals("With words in it too", "Add food", said("today.composer"))
+        assertEquals("2 eggs, banana", typed())
         assertEquals("Log it", said("today.send"))
         assertNotEquals(null, nodes("today.send").single().config.getOrNull(SemanticsActions.OnClick))
     }

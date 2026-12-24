@@ -186,6 +186,12 @@ class MacroAppModel(
     /** Whether the [action] that failed can still be tried again. For as long as it can, the same tap is that one again, with its id. */
     internal fun canTryAgain(action: String): Boolean = unresolved.values.any { it.action == action }
 
+    /** The actions that are on their way again, from the press on. */
+    private val outAgain = mutableListOf<String>()
+
+    /** Whether the [action] that failed is being tried again: what comes of it isn't known yet. */
+    internal fun isTryingAgain(action: String): Boolean = action in outAgain
+
     private var reading = false
     private var readAgain = false
 
@@ -378,21 +384,23 @@ class MacroAppModel(
                 val result = ask(call)
                 if (!closed) {
                     val tryAgain: () -> Unit = {
-                        scope.launch {
-                            write(
-                                about,
-                                tap,
-                                status,
-                                receipt,
-                                call,
-                                refusal,
-                                action,
-                                finished,
-                                putsRight,
-                                halfWay,
-                                again = true,
-                            )
-                        }
+                        action?.let(outAgain::add)
+                        scope
+                            .launch {
+                                write(
+                                    about,
+                                    tap,
+                                    status,
+                                    receipt,
+                                    call,
+                                    refusal,
+                                    action,
+                                    finished,
+                                    putsRight,
+                                    halfWay,
+                                    again = true,
+                                )
+                            }.invokeOnCompletion { action?.let(outAgain::remove) }
                     }
                     when (result) {
                         is BridgeResult.Ok -> {

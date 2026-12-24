@@ -52,7 +52,6 @@ import dev.svindland.stadig.macro.shared.MacroTypingHeader
 @Composable
 internal fun TypingCover(
     state: MacroComposerState,
-    onRetry: () -> Unit,
     onClose: () -> Unit,
 ) {
     Column(
@@ -65,17 +64,27 @@ internal fun TypingCover(
             // Where the keyboard leaves little, the best match comes before the last of this.
             .verticalScroll(rememberScrollState())
             .padding(top = 12.dp, bottom = 8.dp),
+    ) {
+        state.screen?.let { TypingHeader(it.header) }
+    }
+}
+
+/** That what's typed couldn't be looked up, over the field, where what it could be stands: also with the keyboard gone. */
+@Composable
+internal fun ComposerProblem(onRetry: () -> Unit) {
+    Column(
+        Modifier
+            .atTheFoot()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (state.problem != null) {
-            BasicText(
-                stringResource(R.string.composer_problem),
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
-            )
-            InkButton(stringResource(R.string.try_again), enabled = true, testTag = "composer.retry", onClick = onRetry)
-        }
-        state.screen?.let { TypingHeader(it.header) }
+        BasicText(
+            stringResource(R.string.composer_problem),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
+        )
+        InkButton(stringResource(R.string.try_again), enabled = true, testTag = "composer.retry", onClick = onRetry)
     }
 }
 
