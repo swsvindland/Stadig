@@ -47,16 +47,7 @@ public final class RecordDatabase {
     public init(url: URL) throws(SystemStoreError) {
         let path = url.path(percentEncoded: false)
         if FileManager.default.fileExists(atPath: path) {
-            // Looked at read-only, and closed before anything that changes the file: setting WAL mode on an
-            // existing file rewrites its header. With commits in a `-wal` (a killed process leaves them) the
-            // version may be only there, and only a connection that reads the `-wal` sees it; a read-only
-            // one never checkpoints it into the main file. Without them the lock-free look suffices and
-            // makes no `-shm` at all.
-            let walPath = path + "-wal"
-            let walSize = (try? FileManager.default.attributesOfItem(atPath: walPath)[.size] as? Int) ?? nil
-            let check = try SQLiteConnection(path: path, immutable: (walSize ?? 0) == 0, readOnly: true)
-            defer { check.close() }
-            _ = try Self.knownVersion(check)
+            try Self.refuseNewer(at: path)
         } else {
             do {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -67,6 +58,37 @@ public final class RecordDatabase {
         self.url = url
         connection = try SQLiteConnection(path: path)
         try Self.prepare(connection, wal: true)
+    }
+
+    /// Throws for a file from a newer app, and `SQLiteConnection`'s own error for one that isn't there.
+    ///
+    /// The file is looked at read-only, and closed before anything that changes it: setting WAL mode on an existing file
+    /// rewrites its header. With commits in a `-wal` (a killed process leaves them) the version may be only there, and
+    /// only a connection that reads the `-wal` sees it; a read-only one never checkpoints it into the main file. Without
+    /// them the lock-free look suffices and makes no `-shm` at all.
+    private static func refuseNewer(at path: String) throws(SystemStoreError) {
+        let walSize = (try? FileManager.default.attributesOfItem(atPath: path + "-wal")[.size] as? Int) ?? nil
+        let check = try SQLiteConnection(path: path, immutable: (walSize ?? 0) == 0, readOnly: true)
+        defer { check.close() }
+        _ = try knownVersion(check)
+    }
+
+    /// Opens the file again after a rollback that failed closed it: every call that reads or writes starts here, so a file
+    /// that couldn't be opened is tried again at the next one, without the app being started again.
+    ///
+    /// Only the file that was there. One that's gone throws, and so does one without the table or the version: made anew,
+    /// either would read as nothing ever logged, and the next save would go into it.
+    ///
+    /// Never from inside a transaction (`stored`, `write`): on a connection just opened, each statement of what was left of
+    /// it would commit on its own.
+    private func openAgainIfClosed() throws(SystemStoreError) {
+        guard let url, !connection.isOpen else { return }
+        let path = url.path(percentEncoded: false)
+        try Self.refuseNewer(at: path)
+        let again = try SQLiteConnection(path: path, createIfMissing: false)
+        try Self.prepare(again, wal: true, makingTable: false)
+        connection = again
+        databaseLog.notice("Opened the database again after a rollback that failed")
     }
 
     private init(memory: SQLiteConnection) throws(SystemStoreError) {
@@ -80,17 +102,21 @@ public final class RecordDatabase {
         try RecordDatabase(memory: SQLiteConnection(path: ":memory:"))
     }
 
-    /// Sets a connection up, and the file with it when it lacks the table or the version. The version is read again
-    /// here, through the connection that will write: a guard for a file that changed since the look above (another
-    /// process), so an older app never stamps its version over a newer one.
-    static func prepare(_ connection: SQLiteConnection, wal: Bool) throws(SystemStoreError) {
+    /// Sets a connection up, and the file with it when it lacks the table or the version; without `makingTable`, such a
+    /// file throws, and is left as it is. The version is read again here, through the connection that will write: a guard
+    /// for a file that changed since the look above (another process), so an older app never stamps its version over a
+    /// newer one.
+    static func prepare(_ connection: SQLiteConnection, wal: Bool, makingTable: Bool = true) throws(SystemStoreError) {
         do throws(SystemStoreError) {
             let stored = try knownVersion(connection)
-            // Both are the connection's own, and asked for each time: a file already in WAL mode isn't written to.
-            if wal { try connection.exec("PRAGMA journal_mode = WAL") }
-            try connection.exec("PRAGMA synchronous = NORMAL")
             let tables = try connection.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'record'")
-            if stored < Int64(fileVersion) || tables == 0 { try makeTable(connection) }
+            let lacksSomething = stored < Int64(fileVersion) || tables == 0
+            if lacksSomething, !makingTable { throw .database(code: 1, message: "the file has no record table, or no version") }
+            // WAL mode is kept in the file, and asking for it in one that has it writes nothing.
+            if wal { try connection.exec("PRAGMA journal_mode = WAL") }
+            // This one is the connection's own, so it's asked for each time.
+            try connection.exec("PRAGMA synchronous = NORMAL")
+            if lacksSomething { try makeTable(connection) }
         } catch {
             // Closing rolls back whatever the failed setup left open.
             connection.close()
@@ -128,6 +154,7 @@ public final class RecordDatabase {
     /// deletions excluded. Newest first. Records written by a newer app version (a schema version
     /// this type doesn't know), and ones that won't decode, are left out.
     public func all<T: StoredRecord>(_ type: T.Type) throws(SystemStoreError) -> [T] {
+        try openAgainIfClosed()
         let decoder = SystemJSON.decoder()
         let live = try versions(of: T.kind).filter { !$0.deleted }.sorted { RecordOrder($0).comesBefore(RecordOrder($1)) }
         return live.compactMap { Self.decode(T.self, $0, decoder) }
@@ -136,7 +163,8 @@ public final class RecordDatabase {
     /// The ids of the records of a type whose copy is a deletion. A record that's only missing, or
     /// that this app version can't read, isn't among them.
     public func deletedIDs<T: StoredRecord>(_ type: T.Type) throws(SystemStoreError) -> Set<UUID> {
-        Set(try versions(of: T.kind).filter(\.deleted).map(\.uuid))
+        try openAgainIfClosed()
+        return Set(try versions(of: T.kind).filter(\.deleted).map(\.uuid))
     }
 
     /// The ids of the records that aren't deleted, without reading their payloads: for records too big to
@@ -144,6 +172,7 @@ public final class RecordDatabase {
     /// is left out, as `all` leaves it out; one whose payload won't decode is among them, and `get` gives
     /// nil for it.
     public func ids<T: StoredRecord>(_ type: T.Type) throws(SystemStoreError) -> [UUID] {
+        try openAgainIfClosed()
         var found: [UUID] = []
         try connection.query(
             "SELECT uuid FROM record WHERE kind = ?1 AND tombstone = 0 AND schemaVersion <= ?2 ORDER BY uuid",
@@ -160,6 +189,7 @@ public final class RecordDatabase {
 
     /// One record, or nil if it doesn't exist, was deleted, or can't be read by this app version.
     public func get<T: StoredRecord>(_ type: T.Type, id: UUID) throws(SystemStoreError) -> T? {
+        try openAgainIfClosed()
         guard let current = try stored(kind: T.kind, id: id) else { return nil }
         return Self.decode(T.self, current, SystemJSON.decoder())
     }
@@ -286,6 +316,7 @@ public final class RecordDatabase {
     /// The whole database (one entry per record, deletions included so they carry over) as a
     /// readable `BackupFile` JSON, with no shared files: the shared container isn't this store's.
     public func exportBackup(app: AppID, created: Date) throws(SystemStoreError) -> Data {
+        try openAgainIfClosed()
         let records = try allVersions().sorted(by: RecordRules.backupOrder).map(BackupRecord.init)
         let file = BackupFile(app: app, created: created, records: records, shared: [:])
         do {
@@ -333,6 +364,7 @@ public final class RecordDatabase {
     /// Runs `body` in one transaction: committed if it returns, rolled back if it or the commit throws. What it throws
     /// is that first failure, whatever becomes of the rollback.
     private func transaction(_ body: () throws(SystemStoreError) -> Void) throws(SystemStoreError) {
+        try openAgainIfClosed()
         try connection.exec("BEGIN IMMEDIATE")
         var failure: SystemStoreError?
         do throws(SystemStoreError) {
@@ -354,8 +386,8 @@ public final class RecordDatabase {
     /// `ROLLBACK` then could only fail.
     ///
     /// A transaction that can't be rolled back can't stay either: every read would show the batch that failed, and every
-    /// write would be refused. So the connection is closed, which drops what wasn't committed, and the file opened again.
-    /// If that fails too, or the database was in memory and went with its connection, the next call says it's closed.
+    /// write would be refused. So the connection is closed, which drops what wasn't committed, and the next call opens the
+    /// file again (`openAgainIfClosed`). A database in memory went with its connection, and refuses every call from then on.
     private func rollBack() {
         guard connection.isInTransaction else { return }
         do throws(SystemStoreError) {
@@ -369,15 +401,6 @@ public final class RecordDatabase {
             databaseLog.error("Couldn't roll back: \(String(describing: error), privacy: .public)")
         }
         connection.close()
-        guard let url else { return }
-        do throws(SystemStoreError) {
-            // Never made anew: an empty file in place of the person's would read as nothing ever logged.
-            let again = try SQLiteConnection(path: url.path(percentEncoded: false), createIfMissing: false)
-            try Self.prepare(again, wal: true)
-            connection = again
-        } catch {
-            databaseLog.error("Couldn't open the database again: \(String(describing: error), privacy: .public)")
-        }
     }
 
     private static let columns = "kind, uuid, updatedAt, schemaVersion, payload, tombstone"

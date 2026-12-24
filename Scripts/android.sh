@@ -33,7 +33,8 @@
 #   android_swiftkit_sources <folder>  swiftkit-core's Java sources from the pinned swift-java (for :swiftkit-core)
 #   android_sqlite_update  download the pinned SQLite amalgamation (android-versions.env), check its size and SHA3-256,
 #                         and put its sqlite3.c and sqlite3.h into SystemRecords' CSQLite target, printing their SHA-256
-#   android_sqlite_check  compare those two files, as they are in this checkout, with the SHA-256 in android-versions.env
+#   android_sqlite_check  compare those two files, as they are in this checkout, with the SHA-256 in android-versions.env,
+#                         and fail on any other file beside them
 #   android_prune <live checkout id>...  delete gone checkouts' emulators, AVDs and /tmp folders (Scripts/build.sh
 #                         prune calls it; DRY_RUN=1 lists them)
 # Runs one function, so Gradle and shells can call it. Every pinned version, URL and checksum is in
@@ -507,8 +508,15 @@ android_sqlite_check() {
     print -u2 "$dest/$file isn't SQLite $SQLITE_VERSION's: its SHA-256 is ${sum:-missing}, and android-versions.env pins $pinned"
     differs=1
   done
-  (( differs )) && { print -u2 "Scripts/build.sh android-sqlite-update puts back the pinned version's files"; return 1 }
-  print "SQLite $SQLITE_VERSION: sqlite3.c and sqlite3.h are the pinned ones"
+  (( differs )) && print -u2 "Scripts/build.sh android-sqlite-update puts back the pinned version's files"
+  # SwiftPM compiles every C file in the folder, so one added beside SQLite's two would ship too.
+  for file in $dest/**/*(DN^/); do
+    [[ $file == $dest/sqlite3.c || $file == $dest/include/sqlite3.h ]] && continue
+    print -u2 "$file isn't one of SQLite's two files: take it out"
+    differs=1
+  done
+  (( differs )) && return 1
+  print "SQLite $SQLITE_VERSION: sqlite3.c and sqlite3.h are the pinned ones, with nothing beside them"
 }
 
 # The major version of the JDK at JAVA_HOME (0 when there's none).

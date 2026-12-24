@@ -81,6 +81,9 @@ final class SQLiteConnection {
         self.handle = nil
     }
 
+    /// False from `close()` on.
+    var isOpen: Bool { handle != nil }
+
     /// Whether a transaction is open. A failure doesn't say: SQLite ends the transaction itself on some, and leaves it
     /// open on others.
     var isInTransaction: Bool {

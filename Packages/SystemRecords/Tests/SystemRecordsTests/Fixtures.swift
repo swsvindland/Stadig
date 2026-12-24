@@ -77,6 +77,55 @@ func withTemporaryFile(_ body: (URL) throws -> Void) throws {
     try body(folder.appending(path: "records.sqlite"))
 }
 
+/// Copies a database's files as a killed app leaves them: with its connection still open, since closing one would empty
+/// the `-wal` into the file. Returns the copy's `-wal`.
+func copyAsKilled(_ url: URL, to copy: URL) throws -> URL {
+    try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let (from, to) = (url.path(percentEncoded: false), copy.path(percentEncoded: false))
+    for suffix in ["", "-wal"] { try FileManager.default.copyItem(atPath: from + suffix, toPath: to + suffix) }
+    return URL(filePath: to + "-wal")
+}
+
+/// A database file that can go from its place and come back while a database has it open. `url` reaches it by way of a
+/// link to its folder, and only the link goes: the Mac's SQLite won't go on with an open file that is itself deleted.
+struct MovableFile {
+    let url: URL
+    private let link: URL
+
+    /// `real` is where the file is all along.
+    init(_ real: URL) throws {
+        link = real.deletingLastPathComponent().appending(path: "link")
+        url = link.appending(path: real.lastPathComponent)
+        try FileManager.default.createDirectory(at: real.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try putLink()
+    }
+
+    private func putLink() throws {
+        try FileManager.default.createSymbolicLink(atPath: link.path(percentEncoded: false), withDestinationPath: ".")
+    }
+
+    /// Leaves an empty folder where the file's was.
+    func takeAway() throws {
+        try FileManager.default.removeItem(atPath: link.path(percentEncoded: false))
+        try FileManager.default.createDirectory(at: link, withIntermediateDirectories: false)
+    }
+
+    func putBack() throws {
+        try FileManager.default.removeItem(at: link)
+        try putLink()
+    }
+
+    /// What's in the file's place while it's away: every file there by name, with its bytes. A `-shm` is left out, being
+    /// only SQLite's index of a `-wal`.
+    func inItsPlace() throws -> [String: Data] {
+        var files: [String: Data] = [:]
+        for name in try FileManager.default.contentsOfDirectory(atPath: link.path(percentEncoded: false)) where !name.hasSuffix("-shm") {
+            files[name] = try Data(contentsOf: link.appending(path: name))
+        }
+        return files
+    }
+}
+
 /// The v1 shape of a lift, as an older app version stored it.
 func v1Payload(id: UUID, title: String, reps: Int, updatedAt: Date) throws -> Data {
     try JSONSerialization.data(

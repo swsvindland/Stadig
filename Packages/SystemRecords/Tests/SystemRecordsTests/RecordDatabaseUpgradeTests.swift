@@ -116,19 +116,14 @@ struct RecordDatabaseUpgradeTests {
             try writer.exec("PRAGMA journal_mode = WAL")
             try writer.exec("PRAGMA wal_autocheckpoint = 0")
             try writer.exec("PRAGMA user_version = 2")
-            // What a killed process leaves: copy the files while the writer is still open.
             let copy = url.deletingLastPathComponent().appending(path: "killed/records.sqlite")
-            try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
-            for suffix in ["", "-wal"] {
-                try FileManager.default.copyItem(
-                    atPath: url.path(percentEncoded: false) + suffix, toPath: copy.path(percentEncoded: false) + suffix)
-            }
-            let walBefore = try Data(contentsOf: URL(filePath: copy.path(percentEncoded: false) + "-wal"))
+            let wal = try copyAsKilled(url, to: copy)
+            let walBefore = try Data(contentsOf: wal)
             #expect(!walBefore.isEmpty)
             let mainBefore = try Data(contentsOf: copy)
             #expect(throws: SystemStoreError.newerDatabase(stored: 2, known: 1)) { try RecordDatabase(url: copy) }
             #expect(try Data(contentsOf: copy) == mainBefore)
-            #expect(try Data(contentsOf: URL(filePath: copy.path(percentEncoded: false) + "-wal")) == walBefore)
+            #expect(try Data(contentsOf: wal) == walBefore)
         }
     }
 

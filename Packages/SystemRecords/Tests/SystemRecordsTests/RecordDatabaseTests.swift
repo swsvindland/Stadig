@@ -13,6 +13,16 @@ struct RecordDatabaseTests {
 
     private func lift(_ name: String, at date: Date, id: UUID = UUID()) -> Lift { Lift(id: id, name: name, updatedAt: date) }
 
+    /// SQLite's own word for a file that isn't there.
+    private let gone = SystemStoreError.database(code: 14, message: "unable to open database file")
+
+    /// A save that fails, and then the rollback of it.
+    private func failToRollBack(_ database: RecordDatabase, with batch: [Lift] = [Lift(name: "lost", updatedAt: ms(t, 1))]) {
+        database.nextCommitFailure = .database(code: 13, message: "full")
+        database.nextRollbackFailure = .database(code: 10, message: "disk I/O error")
+        #expect(throws: SystemStoreError.database(code: 13, message: "full"), "the first error, not the rollback's") { try database.save(batch) }
+    }
+
     private func backup(_ database: RecordDatabase) throws -> BackupFile {
         try BackupFile(data: database.exportBackup(app: .liftTrack, created: t))
     }
@@ -272,11 +282,7 @@ struct RecordDatabaseTests {
             let database = try RecordDatabase(url: url)
             let kept = lift("kept", at: t)
             try database.save([kept])
-            database.nextCommitFailure = .database(code: 13, message: "full")
-            database.nextRollbackFailure = .database(code: 10, message: "disk I/O error")
-            #expect(throws: SystemStoreError.database(code: 13, message: "full"), "the first error, not the rollback's") {
-                try database.save([lift("lost", at: ms(t, 1)), Lift(id: kept.id, name: "lost too", updatedAt: ms(t, 1))])
-            }
+            failToRollBack(database, with: [lift("lost", at: ms(t, 1)), Lift(id: kept.id, name: "lost too", updatedAt: ms(t, 1))])
             #expect(try database.all(Lift.self) == [kept])
             let after = lift("after", at: ms(t, 2))
             try database.save([after])
@@ -286,36 +292,144 @@ struct RecordDatabaseTests {
     }
 
     /// Opening a file that isn't there makes one. Not here: a new, empty file in place of the person's would look as if
-    /// they'd never logged anything. (The file goes by way of a link to its folder, since the Mac's SQLite won't go on
-    /// with an open file that was deleted.)
+    /// they'd never logged anything.
     @Test func aFileGoneWhenItsOpenedAgainIsNotMadeAnew() throws {
         try withTemporaryFile { real in
-            let files = FileManager.default
-            try files.createDirectory(at: real.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let link = real.deletingLastPathComponent().appending(path: "link")
-            try files.createSymbolicLink(atPath: link.path(percentEncoded: false), withDestinationPath: ".")
-            let url = link.appending(path: "records.sqlite")
-            let database = try RecordDatabase(url: url)
+            let file = try MovableFile(real)
+            let database = try RecordDatabase(url: file.url)
             let kept = lift("kept", at: t)
             try database.save([kept])
-            try files.removeItem(atPath: link.path(percentEncoded: false))
-            try files.createDirectory(at: link, withIntermediateDirectories: false)
-            database.nextCommitFailure = .database(code: 13, message: "full")
-            database.nextRollbackFailure = .database(code: 10, message: "disk I/O error")
-            #expect(throws: SystemStoreError.database(code: 13, message: "full")) { try database.save([lift("lost", at: ms(t, 1))]) }
-            #expect(throws: closed) { try database.all(Lift.self) }
-            #expect(throws: closed) { try database.save([lift("next", at: ms(t, 2))]) }
-            #expect(try files.contentsOfDirectory(atPath: link.path(percentEncoded: false)).isEmpty)
+            try file.takeAway()
+            failToRollBack(database)
+            #expect(throws: gone) { try database.all(Lift.self) }
+            #expect(throws: gone) { try database.save([lift("next", at: ms(t, 2))]) }
+            #expect(try file.inItsPlace().isEmpty)
             #expect(try RecordDatabase(url: real).all(Lift.self) == [kept])
+        }
+    }
+
+    /// So "Try again" can work without the app being started again.
+    @Test func aFileThatIsBackIsOpenedAtTheNextCall() throws {
+        try withTemporaryFile { real in
+            let file = try MovableFile(real)
+            let database = try RecordDatabase(url: file.url)
+            let kept = lift("kept", at: t)
+            try database.save([kept])
+            try file.takeAway()
+            failToRollBack(database)
+            #expect(throws: gone) { try database.all(Lift.self) }
+            try file.putBack()
+            #expect(try database.all(Lift.self) == [kept], "without the batch that was lost")
+            let after = lift("after", at: ms(t, 2))
+            try database.save([after])
+            #expect(try database.all(Lift.self) == [after, kept])
+            #expect(try RecordDatabase(url: real).all(Lift.self) == [after, kept], "in the file, for whoever opens it next")
+        }
+    }
+
+    /// Any call may be the first after a rollback that failed.
+    @Test func everyCallOpensTheFileAgain() throws {
+        let kept = lift("kept", at: t)
+        let other = lift("other", at: ms(t, 2))
+        let file: Data
+        do {
+            let database = try RecordDatabase.inMemory()
+            try database.save([other])
+            file = try database.exportBackup(app: .liftTrack, created: t)
+        }
+        let calls: [(name: String, call: (RecordDatabase) throws -> Bool)] = [
+            ("all", { try $0.all(Lift.self) == [kept] }),
+            ("deletedIDs", { try $0.deletedIDs(Lift.self).isEmpty }),
+            ("ids", { try $0.ids(Lift.self) == [kept.id] }),
+            ("get", { try $0.get(Lift.self, id: kept.id) == kept }),
+            ("exportBackup", { try backup($0).records.map(\.uuid) == [kept.id] }),
+            ("save", { try $0.save([other]) == [other.id: .written] }),
+            ("insert", { try $0.insert([other]).stored == [other] }),
+            (
+                "delete",
+                { database in
+                    try database.delete(Lift.self, ids: [kept.id], now: ms(t, 2))
+                    return try database.deletedIDs(Lift.self) == [kept.id]
+                }
+            ),
+            ("importBackup", { try $0.importBackup(file, app: .liftTrack).records == 1 }),
+            (
+                "eraseAll",
+                { database in
+                    try database.eraseAll()
+                    return try database.all(Lift.self).isEmpty
+                }
+            ),
+        ]
+        for (name, call) in calls {
+            try withTemporaryFile { url in
+                let database = try RecordDatabase(url: url)
+                try database.save([kept])
+                failToRollBack(database)
+                #expect(try call(database), "\(name)")
+            }
+        }
+    }
+
+    /// A file in its place that isn't the person's, or that has lost its table or its version, is as good as gone. Given a
+    /// table, as an empty file is when the app starts, it too would look as if they'd never logged anything.
+    @Test func aFileWithoutItsRecordsIsNotGivenATableWhenOpenedAgain() throws {
+        func made(at url: URL, then sql: String) throws {
+            do { _ = try RecordDatabase(url: url) }
+            let connection = try SQLiteConnection(path: url.path(percentEncoded: false))
+            defer { connection.close() }
+            try connection.exec(sql)
+        }
+        let strangers: [(name: String, put: (URL) throws -> Void)] = [
+            ("empty", { try Data().write(to: $0) }),
+            ("without the table", { try made(at: $0, then: "DROP TABLE record") }),
+            ("without the version", { try made(at: $0, then: "PRAGMA user_version = 0") }),
+        ]
+        for (name, put) in strangers {
+            try withTemporaryFile { real in
+                let file = try MovableFile(real)
+                let database = try RecordDatabase(url: file.url)
+                let kept = lift("kept", at: t)
+                try database.save([kept])
+                try file.takeAway()
+                failToRollBack(database)
+                try put(file.url)
+                let before = try file.inItsPlace()
+                let refused = SystemStoreError.database(code: 1, message: "the file has no record table, or no version")
+                #expect(throws: refused, "\(name)") { try database.all(Lift.self) }
+                #expect(throws: refused, "\(name)") { try database.save([lift("next", at: ms(t, 2))]) }
+                #expect(try file.inItsPlace() == before, "\(name)")
+                try file.putBack()
+                #expect(try database.all(Lift.self) == [kept], "\(name)")
+            }
+        }
+    }
+
+    /// As at the first opening: refused, and its `-wal` not checkpointed by the look that says so.
+    @Test func aNewerFileInItsPlaceIsRefusedAndUntouched() throws {
+        try withTemporaryFile { real in
+            let file = try MovableFile(real)
+            let database = try RecordDatabase(url: file.url)
+            try database.save([lift("kept", at: t)])
+            try file.takeAway()
+            failToRollBack(database)
+            let writer = try SQLiteConnection(path: real.path(percentEncoded: false))
+            defer { writer.close() }
+            try writer.exec("PRAGMA journal_mode = WAL")
+            try writer.exec("PRAGMA user_version = 2")
+            let wal = try copyAsKilled(real, to: file.url)
+            #expect(try !Data(contentsOf: wal).isEmpty)
+            let before = try file.inItsPlace()
+            #expect(throws: SystemStoreError.newerDatabase(stored: 2, known: 1)) { try database.all(Lift.self) }
+            #expect(throws: SystemStoreError.newerDatabase(stored: 2, known: 1)) { try database.save([lift("next", at: ms(t, 2))]) }
+            #expect(try file.inItsPlace() == before)
         }
     }
 
     @Test func aFailedRollbackInMemoryRefusesTheNextCall() throws {
         let database = try RecordDatabase.inMemory()
         try database.save([lift("kept", at: t)])
-        database.nextCommitFailure = .database(code: 13, message: "full")
-        database.nextRollbackFailure = .database(code: 10, message: "disk I/O error")
-        #expect(throws: SystemStoreError.database(code: 13, message: "full")) { try database.save([lift("lost", at: ms(t, 1))]) }
+        failToRollBack(database)
         #expect(throws: closed) { try database.all(Lift.self) }
         #expect(throws: closed) { try database.save([lift("next", at: ms(t, 2))]) }
         #expect(throws: closed) { try database.exportBackup(app: .liftTrack, created: t) }
@@ -332,6 +446,24 @@ struct RecordDatabaseTests {
             do { #expect(try RecordDatabase(url: url).all(Lift.self) == [kept]) }
             #expect(try Data(contentsOf: url) == before)
             #expect(try FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date == t)
+        }
+    }
+
+    /// Android ends an app by killing it, so this is how a file is mostly found: its newest commits still in the `-wal`.
+    @Test func openingAfterAKillWritesNothing() throws {
+        try withTemporaryFile { url in
+            let running = try RecordDatabase(url: url)
+            let kept = lift("kept", at: t)
+            try running.save([kept])
+            let killed = url.deletingLastPathComponent().appending(path: "killed/records.sqlite")
+            let wal = try copyAsKilled(url, to: killed)
+            let (fileBefore, walBefore) = (try Data(contentsOf: killed), try Data(contentsOf: wal))
+            #expect(!walBefore.isEmpty)
+            let database = try RecordDatabase(url: killed)
+            #expect(try database.all(Lift.self) == [kept])
+            // While it's open: closing it is what moves the `-wal` into the file.
+            #expect(try Data(contentsOf: killed) == fileBefore)
+            #expect(try Data(contentsOf: wal) == walBefore)
         }
     }
 
