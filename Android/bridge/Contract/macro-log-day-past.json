@@ -1,6 +1,10 @@
 {
   "analysis" : 2,
   "catchUpAll" : {
+    "ids" : [
+      "1",
+      "2"
+    ],
     "kcal" : 720,
     "meals" : 2
   },
@@ -51,6 +55,7 @@
             "🥣"
           ],
           "fullName" : "Oatmeal",
+          "id" : "1",
           "kcal" : 320,
           "name" : "Oatmeal",
           "sameAs" : {
@@ -106,6 +111,7 @@
             "🍞"
           ],
           "fullName" : "Soup and bread",
+          "id" : "2",
           "kcal" : 400,
           "name" : "Soup and bread",
           "sameAs" : {

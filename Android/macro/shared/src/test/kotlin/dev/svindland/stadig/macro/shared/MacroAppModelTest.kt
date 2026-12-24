@@ -808,7 +808,8 @@ class MacroAppModelTest {
 
     /**
      * A usual meal is caught up once, some foods are deleted once and only the last action is taken back: a new tap is about the
-     * same, on whichever visit, and puts the first right.
+     * same, on whichever visit, and puts the first right. For a usual meal that's its row, the same day and time, though Swift may
+     * offer it there under another id by now; for the whole day it's the day, though some of it may be in.
      */
     @Test
     fun anotherTapOnWhatIsDoneOnceIsAboutTheSame() =
@@ -826,9 +827,39 @@ class MacroAppModelTest {
             }
             again { model.logAgain(usual.copy(action = it), "Lunch") }
             again { model.logAgain(usual.copy(action = it, visit = it.length), "Lunch") }
+            again { model.logAgain(usual.copy(action = it, ids = listOf(it)), "Lunch") }
             again { model.logAgain(all.copy(action = it, visit = it.length), null) }
+            again { model.logAgain(all.copy(action = it, ids = listOf(it)), null) }
             again { model.deleteFoods(LogFixtures.TWO_FOODS.copy(action = it), "Breakfast") }
             again { model.undo(it.length) }
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            advanceUntilIdle()
+        }
+
+    /** The meal of another row or another day, and the rest of the day, leave a failure as it is: that meal isn't in. */
+    @Test
+    fun aTapOnAnotherMealDoesntSettleAFailure() =
+        runTest {
+            val model = readyModel()
+            val lunch = 1_797_183_000_000
+            val usual = tap.copy(kind = MacroAgain.USUAL, day = "2026-12-13", toMillis = lunch)
+            val all = tap.copy(kind = MacroAgain.ALL_USUAL, day = "2026-12-13")
+            fake.receipts += listOf(STORAGE, STORAGE)
+            model.logAgain(all, null)
+            model.logAgain(usual, "Lunch")
+            val others =
+                listOf(
+                    usual.copy(toMillis = lunch + 5 * 60_000),
+                    usual.copy(day = "2026-12-12"),
+                    all.copy(day = "2026-12-12"),
+                )
+            for (other in others) {
+                fake.receipts += receipt(revision = 4)
+                model.logAgain(other.copy(action = "another"), "Lunch")
+                assertEquals(MacroTap(MacroDoing.SAVE, "Lunch"), model.unsaved)
+            }
+            model.dismiss()
+            assertEquals(MacroTap(MacroDoing.SAVE, null), model.unsaved, "and the day's is still there")
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
             advanceUntilIdle()
         }
@@ -1146,6 +1177,31 @@ class MacroAppModelTest {
             model.endLogVisit()
             model.endLogVisit()
             assertEquals(first + 2, model.logVisit)
+        }
+
+    /**
+     * Midnight ends the visit. It has ended by the time anyone sees the new day, or the Log tab would ask for that with the evening's
+     * number.
+     */
+    @Test
+    fun aNewDayIsANewVisit() =
+        runTest {
+            answerTheDay()
+            base = Instant.parse("2026-12-13T22:59:30Z").toEpochMilli()
+            val model = model()
+            runCurrent()
+            val seen = mutableListOf<Pair<String?, Int>>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                model.state.collect { seen += model.today to model.logVisit }
+            }
+            val following = follow(model)
+            advanceTimeBy(30_000)
+            runCurrent()
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals(listOf<Pair<String?, Int>>("2026-12-13" to 1, "2026-12-14" to 2), seen)
+            assertEquals(2, model.logVisit, "once, and not with each read after it")
+            following.cancelAndJoin()
         }
 
     @Test

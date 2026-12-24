@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift
 
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasTestTag
@@ -12,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
@@ -28,8 +31,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The whole app on a device, launched as the debug arguments say (the intent's `args` extra), over the real Swift: a new
- * person onboards into Today, the step argument opens a step, back from Today leaves, and a store that won't open is a
- * problem with Try again and never onboarding.
+ * person onboards into Today, a double tap goes on one step and not two, the step argument opens a step, back from Today
+ * leaves, and a store that won't open is a problem with Try again and never onboarding.
  */
 class FirstRunTest {
     @get:Rule
@@ -74,23 +77,117 @@ class FirstRunTest {
         // On the welcome, not further on: its own button reads "Get started", and Today isn't there.
         assertEquals("Get started", nextButton())
         assertTrue(!exists("today.screen"))
+        pressNext(upTo = "onboarding.goalStronger")
+        rule.onNodeWithTag("onboarding.goalStronger").performScrollTo().performClick()
+        for (step in AFTER_THE_GOALS) pressNext(upTo = step)
+        pressNext(upTo = "onboarding.stage1")
+        // The last step's button says what it does.
+        assertEquals("Start the assessment", nextButton())
+        pressNext(upTo = "today.screen")
+    }
+
+    private fun waitUntilNextIsEnabled() =
+        rule.waitUntil(timeoutMillis = 30_000) {
+            rule.onAllNodes(hasTestTag("onboarding.next") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+
+    /** Presses the way on as a person would who has seen it, and waits for what it brings, [upTo]. */
+    private fun pressNext(upTo: String) {
+        waitUntilNextIsEnabled()
+        rule.letADoubleTapPass()
         rule.onNodeWithTag("onboarding.next").performClick()
+        waitFor(upTo)
+    }
+
+    /** Setup on the goals with one picked, so its button goes on. */
+    private fun launchGoalsWithOnePicked() {
+        launch("-inMemoryStore", "-onboardingStep", "goals")
         waitFor("onboarding.goalStronger")
         rule.onNodeWithTag("onboarding.goalStronger").performScrollTo().performClick()
-        // Continue until the last step's button says what it does, then press it once more.
-        var presses = 0
-        while (true) {
-            // Enabled again: Swift has answered the last move.
-            rule.waitUntil(timeoutMillis = 10_000) {
-                rule.onAllNodes(hasTestTag("onboarding.next") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
-            }
-            val last = nextButton() == "Start the assessment"
-            rule.onNodeWithTag("onboarding.next").performClick()
-            if (last) break
-            assertTrue("Onboarding went on past 15 steps", ++presses < 15)
-            rule.waitForIdle()
+        waitUntilNextIsEnabled()
+        rule.letADoubleTapPass()
+    }
+
+    /**
+     * A double tap on the way on: the second tap is on what stands in its place, in the first frame that shows [step]. The clock
+     * goes a frame at a time meanwhile. Waiting for the page to be still, as a test does by itself, would run the bar's
+     * animation to its end first, which takes longer than a double tap.
+     */
+    private fun doubleTapNext(step: String) {
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("onboarding.next").performClick()
+        rule.waitUntil(timeoutMillis = 30_000) {
+            rule.mainClock.advanceTimeByFrame()
+            exists(step)
         }
-        waitFor("today.screen", 10_000)
+        rule.onNodeWithTag("onboarding.next").performClick()
+        rule.mainClock.autoAdvance = true
+    }
+
+    /**
+     * Setup is still on the step shown, with nothing sent since: back is taken, and brings up the step before with [tag] on it.
+     * A finish under way or done takes no back, so this fails however late Today would have come.
+     */
+    private fun assertBackShows(tag: String) {
+        assertTrue("Today shows", !exists("today.screen"))
+        rule.onNodeWithTag("onboarding.back").performClick()
+        waitFor(tag)
+        assertTrue("Today shows", !exists("today.screen"))
+    }
+
+    /** Continue is in the same place on every step, and the focus asks for nothing: a second tap would go past it unseen. */
+    @Test
+    fun aDoubleTapOnTheGoalsStopsAtTheFocus() {
+        launchGoalsWithOnePicked()
+        doubleTapNext(step = "onboarding.focusChest")
+        rule.waitForIdle()
+        assertTrue("The focus shows", exists("onboarding.focusChest"))
+        assertBackShows("onboarding.goalStronger")
+    }
+
+    /** The last step's button ends setup, which has no way back in, and it's where the one before had Continue. */
+    @Test
+    fun aDoubleTapBeforeTheLastStepStopsAtIt() {
+        // From the goals: without one Swift takes no finish, and the second tap would come to nothing by itself.
+        launchGoalsWithOnePicked()
+        for (step in AFTER_THE_GOALS) pressNext(upTo = step)
+        waitUntilNextIsEnabled()
+        rule.letADoubleTapPass()
+        doubleTapNext(step = "onboarding.stage1")
+        rule.waitForIdle()
+        assertBackShows("onboarding.phaseCutting")
+    }
+
+    /** Down before the next step was up and let go of long after: it was meant for the button that was there. */
+    @Test
+    fun aTouchHeldAcrossAStepDoesntPressTheNext() {
+        launchGoalsWithOnePicked()
+        rule.onNodeWithTag("onboarding.next").performTouchInput { down(center) }
+        rule.onNodeWithTag("onboarding.next").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("onboarding.focusChest")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("onboarding.next").performTouchInput { up() }
+        rule.waitForIdle()
+        assertBackShows("onboarding.goalStronger")
+    }
+
+    @Test
+    fun aTapAfterADoubleTapsTimeMovesOn() {
+        launchGoalsWithOnePicked()
+        doubleTapNext(step = "onboarding.focusChest")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("onboarding.next").performClick()
+        waitFor("onboarding.days3")
+    }
+
+    /** TalkBack's double tap is one activation, not two touches: it presses at once, however new the step. */
+    @Test
+    fun aScreenReadersPressIsTakenAtOnce() {
+        launchGoalsWithOnePicked()
+        rule.onNodeWithTag("onboarding.next").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("onboarding.focusChest")
+        rule.onNodeWithTag("onboarding.next").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("onboarding.days3")
     }
 
     @Test
@@ -199,5 +296,17 @@ class FirstRunTest {
     private companion object {
         /** 2026-12-16 10:59:59.9 UTC. */
         const val JUST_SHORT_OF_A_MINUTE = 1_797_418_799_900
+
+        /** Something on each step from the goals to the one before the last, in order. */
+        val AFTER_THE_GOALS =
+            listOf(
+                "onboarding.focusChest",
+                "onboarding.days3",
+                "onboarding.equipmentFullGym",
+                "onboarding.experienceNovice",
+                "outside.add",
+                "onboarding.birthYear",
+                "onboarding.phaseCutting",
+            )
     }
 }

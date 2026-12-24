@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +42,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.Ruler
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.shared.Rating
@@ -101,7 +101,7 @@ fun WearSetContent(
 
 @Composable
 private fun SetHero(prompt: SetView) {
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     val strings = strings()
     // The Watch app's set face: the load as a numeral and the word beside it ("70 kg", "BW bodyweight", "– pick a
     // weight"), then the reps; or, for an exercise that takes no load, the reps alone.

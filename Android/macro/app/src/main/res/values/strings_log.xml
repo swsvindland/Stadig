@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Log tab (LogTab.swift). The sentences with numbers in them are :macro:shared's. -->
+    <string name="log_title">Log</string>
+    <string name="log_problem">Couldn\'t load this day.</string>
+</resources>

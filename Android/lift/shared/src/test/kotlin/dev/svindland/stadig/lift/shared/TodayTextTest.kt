@@ -51,6 +51,26 @@ class TodayTextTest {
         assertEquals("Squat, bench press, row and 3 more · 19 sets · +9 min mobility · 10 min sauna", contents(session))
     }
 
+    /** The hero's line is one line of the longest that fits. What follows the hour is easy to miss, so it's in all of them. */
+    @Test
+    fun aNarrowerLineNamesFewerLiftsAndLosesNothingElse() {
+        val fewer =
+            listOf(
+                LiftNamesView(listOf("squat", "bench press"), moreLifts = 4),
+                LiftNamesView(listOf("squat"), moreLifts = 5),
+            )
+        val rest = "19 sets · +9 min mobility · 10 min sauna"
+        assertEquals(
+            listOf(
+                "Squat, bench press, row and 3 more · $rest",
+                "Squat, bench press and 4 more · $rest",
+                "Squat and 5 more · $rest",
+            ),
+            TodayText.contentsByLength(session.copy(shorterLifts = fewer), strings, locale),
+        )
+        assertEquals(listOf(contents(session)), TodayText.contentsByLength(session, strings, locale))
+    }
+
     @Test
     fun withoutExtrasOrMoreLiftsTheLineStopsAtTheSets() {
         val plain = session.copy(moreLifts = 0, mobilityMinutes = null, heatName = null, heatMinutes = null)

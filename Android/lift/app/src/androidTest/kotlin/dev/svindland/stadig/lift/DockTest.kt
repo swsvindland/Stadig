@@ -89,7 +89,7 @@ class DockTest {
         rule.onNodeWithTag(tag).performClick()
     }
 
-    /** Swift takes a tap in a cardio stage's first half second as the second tap of the one before, and ignores it. */
+    /** Swift takes a tap in the first half second of a cardio stage, or of the sauna, as the second tap of the one before, and ignores it. */
     private fun passTheDoubleTap() = Thread.sleep(700)
 
     /** A clock's face, "1:23", in seconds. */
@@ -165,10 +165,10 @@ class DockTest {
     fun stepsMoveTheLoad() {
         at("set")
         waitFor("logger.load.entry")
-        val before = figure(words("logger.load.entry"))
+        val before = figure(rule.drawn("logger.load.entry"))
         click("logger.load.plus")
-        rule.waitUntil(timeoutMillis = 10_000) { figure(words("logger.load.entry")) != before }
-        assertTrue("The next load is more than $before", figure(words("logger.load.entry")) > before)
+        rule.waitUntil(timeoutMillis = 10_000) { figure(rule.drawn("logger.load.entry")) != before }
+        assertTrue("The next load is more than $before", figure(rule.drawn("logger.load.entry")) > before)
     }
 
     @Test
@@ -177,15 +177,15 @@ class DockTest {
         at("set", "-locale", "nb-NO")
         waitFor("logger.load.entry")
         // The unit is the one the screen's own facts carry: whatever the seeded person lifts in.
-        val unit = words("logger.load.entry").substringAfter(' ')
+        val unit = rule.drawn("logger.load.entry").substringAfter(' ')
         click("logger.load.entry")
         rule.onNodeWithTag("logger.load.entry").performTextReplacement("82,5")
         rule.onNodeWithTag("logger.load.entry").performImeAction()
         rule.waitUntil(timeoutMillis = 10_000) {
             exists("logger.load.entry") &&
-                words("logger.load.entry").startsWith("82,5")
+                rule.drawn("logger.load.entry").startsWith("82,5")
         }
-        assertEquals("82,5 $unit", words("logger.load.entry"))
+        assertEquals("82,5 $unit", rule.drawn("logger.load.entry"))
         click("logger.ratingOrange")
         waitFor("session.loggedSet")
         assertTrue(
@@ -200,6 +200,7 @@ class DockTest {
         waitFor("logger.load.entry")
         click("logger.load.entry")
         rule.onNodeWithTag("logger.load.entry").performTextReplacement("82,5")
+        rule.waitForTheKeyboard(checkNotNull(scenario), "logger.ratingOrange")
         // No keyboard Done: the tap on a rating is the only thing that ends the typing.
         click("logger.ratingOrange")
         waitFor("session.loggedSet")
@@ -223,10 +224,11 @@ class DockTest {
         assertEquals("Type the reading", hint)
         click("heat.thermometer.entry")
         rule.onNodeWithTag("heat.thermometer.entry").performTextReplacement("190")
+        rule.waitForTheKeyboard(checkNotNull(scenario), "heat.start")
         click("heat.start")
         waitFor("heat.done")
-        rule.waitUntil(timeoutMillis = 10_000) { words("heat.thermometer.entry").contains("190") }
-        assertTrue("The reading shown is the typed one", words("heat.thermometer.entry").contains("190"))
+        rule.waitUntil(timeoutMillis = 10_000) { rule.drawn("heat.thermometer.entry").contains("190") }
+        assertTrue("The reading shown is the typed one", rule.drawn("heat.thermometer.entry").contains("190"))
     }
 
     @Test
@@ -314,12 +316,12 @@ class DockTest {
     fun aRefusedLoadSaysSo() {
         at("set")
         waitFor("logger.load.entry")
-        val before = words("logger.load.entry")
+        val before = rule.drawn("logger.load.entry")
         click("logger.load.entry")
         rule.onNodeWithTag("logger.load.entry").performTextReplacement("82,5,0")
         rule.onNodeWithTag("logger.load.entry").performImeAction()
         waitFor("logger.load.error")
-        assertEquals("The load is as it was", before, words("logger.load.entry"))
+        assertEquals("The load is as it was", before, rule.drawn("logger.load.entry"))
     }
 
     @Test
@@ -427,8 +429,8 @@ class DockTest {
         at("drop-set")
         waitFor("logger.part.1")
         assertTrue(
-            "The first drop's reps are a guess: ${words("logger.part.1")}",
-            words("logger.part.1").contains("about"),
+            "The first drop's reps are a guess: ${rule.drawn("logger.part.1")}",
+            rule.drawn("logger.part.1").contains("about"),
         )
         assertTrue("A drop has its weight to change", exists("logger.part.1.weight"))
     }
@@ -438,10 +440,10 @@ class DockTest {
         at("rest-pause")
         waitFor("logger.part.1")
         assertTrue("Bursts can be added or taken off", exists("logger.addBurst") || exists("logger.removeBurst"))
-        val before = words("logger.part.1")
+        val before = rule.drawn("logger.part.1")
         click("logger.part.1.plus")
-        rule.waitUntil(timeoutMillis = 10_000) { words("logger.part.1") != before }
-        assertNotEquals(before, words("logger.part.1"))
+        rule.waitUntil(timeoutMillis = 10_000) { rule.drawn("logger.part.1") != before }
+        assertNotEquals(before, rule.drawn("logger.part.1"))
     }
 
     @Test
@@ -450,6 +452,7 @@ class DockTest {
         click("heat.start")
         waitFor("heat.done")
         assertTrue("The countdown runs", exists("heat.clock"))
+        passTheDoubleTap()
         click("heat.done")
         waitFor("heat.ratingOrange")
         click("heat.ratingOrange")
@@ -468,9 +471,31 @@ class DockTest {
         click("sources.done")
         waitGone("sources.sheet")
         click("heat.start")
+        waitFor("heat.done")
+        passTheDoubleTap()
         click("heat.done")
         waitFor("heat.ratingOrange")
         assertFalse("The question has no link", exists("heat.sources"))
+    }
+
+    /** What coming back from the browser can be on a phone short of memory: the page is made again, and the list stays as it was. */
+    @Test
+    fun everySourceIsStillOpenAfterARecreate() {
+        at("heat", "-gymSauna")
+        waitFor("heat.sources")
+        rule.onNodeWithTag("heat.sources").performScrollTo().performClick()
+        waitFor("sources.all")
+        rule.onNodeWithTag("sources.all").performScrollTo().performClick()
+        waitGone("sources.all")
+        val topics = rule.onAllNodesWithTag("sources.topic").fetchSemanticsNodes().size
+        assertTrue("Every source is more than the sauna's own", topics > 1)
+        scenario!!.recreate()
+        waitFor("sources.topic")
+        rule.waitForIdle()
+        assertEquals(topics, rule.onAllNodesWithTag("sources.topic").fetchSemanticsNodes().size)
+        assertFalse("Asked for, it isn't offered again", exists("sources.all"))
+        click("sources.done")
+        waitGone("sources.sheet")
     }
 
     @Test
@@ -481,13 +506,13 @@ class DockTest {
         passTheDoubleTap()
         click("logger.done")
         waitFor("cardio.ratingMissed")
-        val amount = words("cardio.amount.entry")
+        val amount = rule.drawn("cardio.amount.entry")
         passTheDoubleTap()
         click("cardio.ratingMissed")
         waitFor("cardio.logHowFar")
         assertFalse("Only the amount is asked for", exists("cardio.intensity.entry"))
         click("cardio.amount.minus")
-        rule.waitUntil(timeoutMillis = 10_000) { words("cardio.amount.entry") != amount }
+        rule.waitUntil(timeoutMillis = 10_000) { rule.drawn("cardio.amount.entry") != amount }
         passTheDoubleTap()
         click("cardio.logHowFar")
         waitGone("cardio.logHowFar")
@@ -503,7 +528,7 @@ class DockTest {
         passTheDoubleTap()
         click("logger.done")
         waitFor("cardio.amount.entry")
-        assertTrue("It holds the amount asked for", figure(words("cardio.amount.entry")) > 0)
+        assertTrue("It holds the amount asked for", figure(rule.drawn("cardio.amount.entry")) > 0)
         typeOver("cardio.amount", "75")
         launchAgain("set")
         waitFor("logger.load.entry")
@@ -521,9 +546,9 @@ class DockTest {
         rule.onNodeWithTag(entry).performImeAction()
         // Taken, or refused when the old digits are still in it.
         rule.waitUntil(timeoutMillis = 10_000) {
-            exists("$stepper.error") || words(entry).startsWith(text)
+            exists("$stepper.error") || rule.drawn(entry).startsWith(text)
         }
-        assertEquals(text.toDouble(), figure(words(entry)), 0.0)
+        assertEquals(text.toDouble(), figure(rule.drawn(entry)), 0.0)
     }
 
     /** On the emulator's own 320 dp, "Didn't finish" beside the other two lost its second word at a text size of 1.4. */

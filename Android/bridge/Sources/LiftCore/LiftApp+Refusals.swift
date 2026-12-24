@@ -6,11 +6,15 @@ import LiftEngine
 // tap that logs or saves it, just ahead of it: so the refusal is kept, and the tap held, until the person has had it said to them.
 
 extension LiftApp {
+    /// Whether a tap comes within half a second of what an earlier one did, as `CardioDraft` counts it for a button that has just come up:
+    /// longer than between a double tap's two, shorter than anyone reads in. With the clock set back since, nothing waits for it to come
+    /// round.
+    static func isDoubleTap(of moment: Date?, _ now: Date) -> Bool {
+        moment.map { (0..<0.5).contains(now.timeIntervalSince($0)) } ?? false
+    }
+
     /// What was refused of one set's numbers, or one cardio piece's.
     struct Refusals {
-        /// Half a second, as `CardioDraft` gives a button that has just come up: a tap sooner after the one that was held is its double tap.
-        private static let pause: TimeInterval = 0.5
-
         /// Each until it's stepped or typed again. The last is the one to say.
         private(set) var numbers: [RefusedNumber] = []
         /// How many times there has been something to say.
@@ -44,27 +48,22 @@ extension LiftApp {
                 // It's what has to be put right, whatever else was refused since.
                 numbers.removeAll { $0 == holding }
                 numbers.append(holding)
-                if holding != last || !isRecent(saidAt, now) { say(now) }
+                if holding != last || !LiftApp.isDoubleTap(of: saidAt, now) { say(now) }
                 return true
             }
-            if let heldAt, !isRecent(heldAt, now) {
+            if let heldAt, !LiftApp.isDoubleTap(of: heldAt, now) {
                 numbers = []
                 return false
             }
             if heldAt == nil { heldAt = now }
             // The tap that brought the refused number with it: it has only just been said.
-            if !isRecent(saidAt, now) { say(now) }
+            if !LiftApp.isDoubleTap(of: saidAt, now) { say(now) }
             return true
         }
 
         private mutating func say(_ now: Date) {
             news += 1
             saidAt = now
-        }
-
-        /// With the clock set back since, nothing waits for it to come round.
-        private func isRecent(_ moment: Date?, _ now: Date) -> Bool {
-            moment.map { (0..<Self.pause).contains(now.timeIntervalSince($0)) } ?? false
         }
 
         /// A piece keeps its level and its amount together or neither (`CardioResult.numbers`). With one refused and blank, logging it would

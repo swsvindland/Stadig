@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
@@ -131,7 +133,12 @@ private fun SearchField(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (query.isEmpty()) {
-                    BasicText(prompt, style = TextStyle(fontSize = 17.sp, color = Ink.text3.resolve()))
+                    BasicText(
+                        prompt,
+                        // The field is called by it.
+                        modifier = Modifier.clearAndSetSemantics {},
+                        style = TextStyle(fontSize = 17.sp, color = Ink.text3.resolve()),
+                    )
                 }
                 inner()
             }

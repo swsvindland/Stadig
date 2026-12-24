@@ -75,6 +75,14 @@ enum HandLog {
         try decode(app.undoJSON(token: Int32(try #require(token)), nowMillis: millis, zoneID: zone))
     }
 
+    /// The usual meals the page of a day, yesterday's if not said, offers when it's asked for now.
+    static func offered(_ app: MacroApp, on day: String = yesterday, at millis: Int64 = now) throws -> [MacroUsualMeal] {
+        try self.day(app, day, at: millis).items.flatMap(\.usual)
+    }
+
+    /// Has the next write fail, as on a full disk.
+    static func failNextSave(_ app: MacroApp) { app.database.nextCommitFailure = .database(code: 13, message: "disk full") }
+
     static func settle(_ app: MacroApp, at millis: Int64 = now, zone: String = newYork) throws -> MacroAppStatus {
         try decode(app.settleJSON(nowMillis: millis, zoneID: zone))
     }
@@ -198,15 +206,18 @@ extension MacroCoreSuites {
             let day = try HandLog.day(app, HandLog.yesterday)
             try #require(day.items.map(\.kind) == ["hours", "held", "hours", "held", "hours"])
             #expect(day.items[1].timeMillis == HandLog.at(8, daysAgo: 1) && day.items[3].timeMillis == HandLog.at(12, daysAgo: 1))
+            let ids = day.items.flatMap(\.usual).map(\.id)
+            try #require(Set(ids).count == 2)
             let oatmeal = MacroUsualMeal(
-                title: "Breakfast", timeMillis: HandLog.at(8, daysAgo: 1), sameAs: MacroRelativeDay(day: "2026-12-12", said: "date"), kcal: 320,
+                id: ids[0], title: "Breakfast", timeMillis: HandLog.at(8, daysAgo: 1), sameAs: MacroRelativeDay(day: "2026-12-12", said: "date"),
+                kcal: 320,
                 name: "Oatmeal", fullName: "Oatmeal", foods: [FoodMarker.of("Oatmeal")])
             #expect(day.past)
             #expect(day.items[1].usual == [oatmeal])
             let lunch = try #require(day.items[3].usual.first)
             #expect(lunch.title == "Lunch" && lunch.timeMillis == HandLog.at(12, 30, daysAgo: 1) && lunch.kcal == 550)
             #expect(lunch.name == "Chicken and rice" && lunch.fullName == lunch.name && lunch.foods == ["🍗", "🍚"])
-            #expect(day.catchUpAll == MacroCatchUpAll(meals: 2, kcal: 870))
+            #expect(day.catchUpAll == MacroCatchUpAll(ids: ids, meals: 2, kcal: 870))
             #expect(day.items.allSatisfy { $0.chips.isEmpty })
 
             // A food alone is called what it's called on a row, not by all of its name.
@@ -412,23 +423,26 @@ extension MacroCoreSuites {
 
         @Test func aUsualMealGoesInAtItsTime() throws {
             let app = try HandLog.app(Self.usualWeek())
-            let receipt = try HandLog.again(app, "usual", on: HandLog.yesterday, to: HandLog.at(12, 30, daysAgo: 1))
+            let offered = try HandLog.offered(app).map(\.id)
+            try #require(offered.count == 2)
+            let receipt = try HandLog.again(app, "usual", [offered[1]], on: HandLog.yesterday)
             #expect(receipt.kind == "loggedMeal" && receipt.name == "Chicken and rice" && receipt.foods == 2 && receipt.kcal == 550)
             let lunch = try HandLog.stored(app).filter { $0.day.iso == HandLog.yesterday }
             #expect(lunch.map { $0.date.wholeMilliseconds } == [HandLog.at(12, 30, daysAgo: 1), HandLog.at(12, 30, daysAgo: 1) + 1_000])
-            #expect(try HandLog.day(app, HandLog.yesterday).items.flatMap(\.usual).map(\.title) == ["Breakfast"], "logged at once")
+            #expect(try HandLog.offered(app).map(\.title) == ["Breakfast"], "logged at once")
             // The one left, alone, is a food.
-            let rest = try HandLog.again(app, "allUsual", on: HandLog.yesterday)
+            let rest = try HandLog.again(app, "allUsual", offered, on: HandLog.yesterday)
             #expect(rest.kind == "logged" && rest.name == "Oatmeal")
-            // And a time nothing's waiting at logs nothing.
-            let none = try HandLog.again(app, "usual", on: HandLog.yesterday, to: HandLog.at(12, 30, daysAgo: 1))
+            // And one that's in isn't logged twice.
+            let none = try HandLog.again(app, "usual", [offered[1]], on: HandLog.yesterday)
             #expect(none.kind == "nothing" && none.undo == nil)
         }
 
         @Test func aWholeDayIsCaughtUpInOneTap() throws {
             let app = try HandLog.app(Self.usualWeek())
             let revision = app.revision
-            let receipt = try HandLog.again(app, "allUsual", on: HandLog.yesterday)
+            let all = try #require(try HandLog.day(app, HandLog.yesterday).catchUpAll)
+            let receipt = try HandLog.again(app, "allUsual", all.ids, on: HandLog.yesterday)
             #expect(receipt.kind == "loggedMeals" && receipt.meals == 2 && receipt.foods == 3 && receipt.kcal == 870)
             #expect(receipt.status.revision == revision + 1, "one write")
             #expect(try HandLog.day(app, HandLog.yesterday).summary.kcal == 870)
@@ -439,11 +453,12 @@ extension MacroCoreSuites {
         /// It's as the tap would have it already: the day is caught up, and the food is gone.
         @Test func whatIsAlreadySoIsNothing() throws {
             let app = try HandLog.app(Self.usualWeek())
-            _ = try HandLog.again(app, "allUsual", on: HandLog.yesterday)
+            let offered = try HandLog.offered(app).map(\.id)
+            _ = try HandLog.again(app, "allUsual", offered, on: HandLog.yesterday)
             let revision = app.revision
             for receipt in [
-                try HandLog.again(app, "allUsual", on: HandLog.yesterday), try HandLog.again(app, "allUsual"),
-                try HandLog.again(app, "usual", on: HandLog.yesterday, to: HandLog.at(8, daysAgo: 1)),
+                try HandLog.again(app, "allUsual", offered, on: HandLog.yesterday),
+                try HandLog.again(app, "usual", [offered[0]], on: HandLog.yesterday),
                 try HandLog.delete(app, [UUID().uuidString]),
             ] {
                 #expect(receipt.kind == "nothing" && receipt.foods == 0 && receipt.undo == nil && receipt.canRetry == nil)
@@ -451,26 +466,289 @@ extension MacroCoreSuites {
             #expect(app.revision == revision)
         }
 
-        /// A day marked as done has nothing left to catch up either, and that's not for want of the usual time.
-        @Test func aDayMarkedCompleteIsCaughtUp() throws {
+        /// The usual lunch couldn't be saved, and another lunch has been logged by the time it's tried again. The page has no more to
+        /// offer then, and the person pressed Try again for the one it did: iOS's button holds the meal, and logs it whatever has gone in.
+        @Test func aFailedUsualMealIsLoggedWhateverElseHasGoneIn() throws {
+            let soup = HandLog.food("Soup", 310, at: HandLog.at(13, daysAgo: 40))
+            let app = try HandLog.app(Self.usualWeek() + [soup])
+            let lunch = try #require(try HandLog.offered(app).last)
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.again(app, "usual", [lunch.id], on: HandLog.yesterday, action: action) }
+            _ = try HandLog.again(app, "food", [soup.id.uuidString], on: HandLog.yesterday, to: HandLog.at(12, 50, daysAgo: 1))
+            try #require(try HandLog.offered(app).map(\.title) == ["Breakfast"])
+
+            let late = try HandLog.again(app, "usual", [lunch.id], on: HandLog.yesterday, action: action)
+            #expect(late.kind == "loggedMeal" && late.name == "Chicken and rice" && late.foods == 2 && late.canRetry == nil && !late.repeated)
+            let day = try HandLog.stored(app).filter { $0.day.iso == HandLog.yesterday }
+            #expect(day.map(\.nutrients.kcal) == [280, 270, 310])
+            // It's in now.
+            #expect(try HandLog.again(app, "usual", [lunch.id], on: HandLog.yesterday).kind == "nothing")
+        }
+
+        /// Nothing is left to learn the day from, and what was offered was offered.
+        @Test func aFailedDayIsCaughtUpWithoutTheFoodItWasLearnedFrom() throws {
             let app = try HandLog.app(Self.usualWeek())
-            let day = MacroAppTests.monday.adding(days: -1)
+            let all = try #require(try HandLog.day(app, HandLog.yesterday).catchUpAll).ids
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.again(app, "allUsual", all, on: HandLog.yesterday, action: action) }
+            _ = try HandLog.delete(app, try HandLog.stored(app).map(\.id.uuidString))
+            let left = try HandLog.stored(app)
+            try #require(left.isEmpty)
+            #expect(try HandLog.offered(app).isEmpty)
+            let late = try HandLog.again(app, "allUsual", all, on: HandLog.yesterday, action: action)
+            #expect(late.kind == "loggedMeals" && late.meals == 2 && late.foods == 3 && late.kcal == 870)
+            #expect(try HandLog.stored(app).map(\.nutrients.kcal) == [320, 280, 270])
+        }
+
+        /// Breakfast went in by itself meanwhile, and lunch has another beside it.
+        @Test func aFailedDayTriedAgainLeavesWhatIsInAlone() throws {
+            let soup = HandLog.food("Soup", 310, at: HandLog.at(13, daysAgo: 40))
+            let app = try HandLog.app(Self.usualWeek() + [soup])
+            let all = try #require(try HandLog.day(app, HandLog.yesterday).catchUpAll).ids
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.again(app, "allUsual", all, on: HandLog.yesterday, action: action) }
+            #expect(try HandLog.again(app, "usual", [all[0]], on: HandLog.yesterday).name == "Oatmeal")
+            _ = try HandLog.again(app, "food", [soup.id.uuidString], on: HandLog.yesterday, to: HandLog.at(12, 50, daysAgo: 1))
+            let late = try HandLog.again(app, "allUsual", all, on: HandLog.yesterday, action: action)
+            #expect(late.kind == "loggedMeal" && late.name == "Chicken and rice" && late.foods == 2)
+            #expect(try HandLog.stored(app).filter { $0.day.iso == HandLog.yesterday }.map(\.nutrients.kcal) == [320, 280, 270, 310])
+            #expect(try HandLog.again(app, "allUsual", all, on: HandLog.yesterday).kind == "nothing")
+        }
+
+        /// Two days are missing. Logging the first fails, and by the time it's logged again the other has been caught up, so that the
+        /// first is learned from that one now. It's the same meals as before, and what failed has nothing left to log.
+        @Test(arguments: [false, true]) func aMealLearnedFromAnotherDaySinceIsTheSameOffer(whole: Bool) throws {
+            let app = try HandLog.app(Self.usualWeek(skipping: 1...2))
+            let saturday = "2026-12-12"
+            func tap(_ offered: [String], action: String = UUID().uuidString) throws -> MacroReceipt {
+                try HandLog.again(app, whole ? "allUsual" : "usual", whole ? offered : [offered[1]], on: saturday, action: action)
+            }
+            let first = try HandLog.offered(app, on: saturday)
+            try #require(first.count == 2 && first.allSatisfy { $0.sameAs.day == "2026-12-11" })
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try tap(first.map(\.id), action: action) }
+            _ = try HandLog.again(app, "allUsual", try HandLog.offered(app).map(\.id), on: HandLog.yesterday)
+
+            let second = try HandLog.offered(app, on: saturday)
+            #expect(second.map(\.id) == first.map(\.id))
+            #expect(second.allSatisfy { $0.sameAs.day == HandLog.yesterday }, "and the page says where it's from now")
+            #expect(try tap(second.map(\.id)).foods == (whole ? 3 : 2))
+            #expect(try tap(first.map(\.id), action: action).kind == "nothing")
+            #expect(try HandLog.stored(app).filter { $0.day.iso == saturday }.map(\.nutrients.kcal) == (whole ? [320, 280, 270] : [280, 270]))
+        }
+
+        /// The same, but with less rice on the day that was caught up. The first day's lunch is another offer for it, and still the
+        /// same lunch: logged by itself or with the whole day, it's in, and what failed for either of them isn't logged beside it.
+        @Test(arguments: [false, true], [false, true]) func aMealIsInWithAnotherAmountToo(wholeFailed: Bool, wholeLogged: Bool) throws {
+            let app = try HandLog.app(Self.usualWeek(skipping: 1...2))
+            let saturday = "2026-12-12"
+            let first = try HandLog.offered(app, on: saturday).map(\.id)
+            func tryFirst(_ action: String) throws -> MacroReceipt {
+                try HandLog.again(app, wholeFailed ? "allUsual" : "usual", wholeFailed ? first : [first[1]], on: saturday, action: action)
+            }
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try tryFirst(action) }
+            _ = try HandLog.again(app, "allUsual", try HandLog.offered(app).map(\.id), on: HandLog.yesterday)
+            var rice = try #require(try HandLog.stored(app).last)
+            rice.nutrients.kcal = 135
+            #expect(try app.update([rice], as: .saved, try HandLog.moment()).foods == 1)
+
+            let second = try HandLog.offered(app, on: saturday)
+            try #require(second.map(\.kcal) == [320, 415])
+            #expect(second[0].id == first[0] && second[1].id != first[1])
+            if wholeLogged {
+                _ = try HandLog.again(app, "allUsual", second.map(\.id), on: saturday)
+            } else {
+                for meal in second { _ = try HandLog.again(app, "usual", [meal.id], on: saturday) }
+            }
+            #expect(try tryFirst(action).kind == "nothing")
+            #expect(try HandLog.stored(app).filter { $0.day.iso == saturday }.map(\.nutrients.kcal) == [320, 280, 135])
+        }
+
+        /// Another brand at the same time is another meal: one that's in doesn't stand for the other, which was to be logged too.
+        @Test func aMealOfAnotherBrandIsAnotherMeal() throws {
+            let app = try HandLog.app(Self.usualWeek())
+            let plain = try HandLog.offered(app)[0]
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.again(app, "usual", [plain.id], on: HandLog.yesterday) }
+            var branded = HandLog.food("Oatmeal", 320, at: HandLog.at(8))
+            branded.brand = "Mill"
+            _ = try app.log([branded], as: .foods, try HandLog.moment())
+            let other = try HandLog.offered(app)[0]
+            try #require(other.timeMillis == plain.timeMillis && other.id != plain.id)
+            #expect(try HandLog.again(app, "usual", [other.id], on: HandLog.yesterday).kind == "logged")
+            #expect(try HandLog.again(app, "usual", [plain.id], on: HandLog.yesterday).kind == "logged")
+            // Both at eight, so in either order.
+            let brands = try HandLog.stored(app).filter { $0.day.iso == HandLog.yesterday }.map(\.brand)
+            #expect(brands.count == 2 && Set(brands) == ["Mill", nil])
+        }
+
+        /// The day failed, lunch went in by itself and was deleted, so the page offered it again, and then the delete was taken back.
+        /// It's in, though it wasn't when it was last offered.
+        @Test func aMealBroughtBackIsInThoughItWasOfferedAgain() throws {
+            let app = try HandLog.app(Self.usualWeek())
+            let all = try HandLog.offered(app).map(\.id)
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.again(app, "allUsual", all, on: HandLog.yesterday, action: action) }
+            func yesterday() throws -> [FoodEntry] { try HandLog.stored(app).filter { $0.day.iso == HandLog.yesterday } }
+            _ = try HandLog.again(app, "usual", [all[1]], on: HandLog.yesterday)
+            let deleted = try HandLog.delete(app, try yesterday().map(\.id.uuidString))
+            #expect(try HandLog.offered(app).map(\.id) == all)
+            #expect(try HandLog.undo(app, deleted.undo).kind == "undone")
+            #expect(try HandLog.again(app, "allUsual", all, on: HandLog.yesterday, action: action).name == "Oatmeal")
+            #expect(try yesterday().map(\.nutrients.kcal) == [320, 280, 270])
+        }
+
+        /// The same, with less rice on the day before by the time lunch is offered again: it's another offer, and the day fails with it.
+        @Test func aMealBroughtBackIsInWithAnotherAmountToo() throws {
+            let app = try HandLog.app(Self.usualWeek())
+            let lunch = try HandLog.offered(app)[1].id
+            func yesterday() throws -> [FoodEntry] { try HandLog.stored(app).filter { $0.day.iso == HandLog.yesterday } }
+            _ = try HandLog.again(app, "usual", [lunch], on: HandLog.yesterday)
+            var rice = try #require(try HandLog.stored(app).last { $0.day.iso == "2026-12-12" })
+            rice.nutrients.kcal = 135
+            #expect(try app.update([rice], as: .saved, try HandLog.moment()).foods == 1)
+            let deleted = try HandLog.delete(app, try yesterday().map(\.id.uuidString))
+            let all = try HandLog.offered(app).map(\.id)
+            try #require(all.count == 2 && all[1] != lunch)
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.again(app, "allUsual", all, on: HandLog.yesterday) }
+            #expect(try HandLog.undo(app, deleted.undo).kind == "undone")
+            #expect(try HandLog.again(app, "allUsual", all, on: HandLog.yesterday).name == "Oatmeal")
+            #expect(try yesterday().map(\.nutrients.kcal) == [320, 280, 270])
+        }
+
+        /// The page is asked for again once its day is marked, and offers nothing then. A tap on it as it stood before is still logged,
+        /// and the day stays marked.
+        @Test(arguments: [DayState.complete, .fasting]) func aDayMarkedMeanwhileTakesWhatItWasOffered(state: DayState) throws {
+            let app = try HandLog.app(Self.usualWeek())
+            let offered = try HandLog.offered(app).map(\.id)
+            try #require(offered.count == 2)
             let moment = try HandLog.moment()
-            try app.put([DayStatus(day: day, state: .complete, updatedAt: moment.now)], moment)
-            #expect(try HandLog.again(app, "usual", on: day.iso, to: HandLog.at(8, daysAgo: 1)).kind == "nothing")
+            try app.put([DayStatus(day: MacroAppTests.monday.adding(days: -1), state: state, updatedAt: moment.now)], moment)
+            #expect(try HandLog.offered(app).isEmpty)
+            #expect(try HandLog.again(app, "usual", [offered[0]], on: HandLog.yesterday).kind == "logged")
+            #expect(try HandLog.again(app, "allUsual", offered, on: HandLog.yesterday).name == "Chicken and rice")
+            #expect(try HandLog.stored(app).filter { $0.day.iso == HandLog.yesterday }.map(\.nutrients.kcal) == [320, 280, 270])
+            #expect(try app.database.all(DayStatus.self).map(\.state) == [state] && app.records?.dayStatus.map(\.state) == [state])
+        }
+
+        /// Logged from the page as it stood, taken back, and logged from it again.
+        @Test func aUsualMealTakenBackCanBeLoggedAgain() throws {
+            let app = try HandLog.app(Self.usualWeek())
+            let lunch = try #require(try HandLog.offered(app).last)
+            let logged = try HandLog.again(app, "usual", [lunch.id], on: HandLog.yesterday)
+            #expect(try HandLog.undo(app, logged.undo).kind == "undone")
+            #expect(try HandLog.again(app, "usual", [lunch.id], on: HandLog.yesterday).kind == "loggedMeal")
+            #expect(try HandLog.stored(app).filter { $0.day.iso == HandLog.yesterday }.count == 2)
+        }
+
+        /// It's in for as long as any of it is: the person took the rice out, and doesn't get it back by a second tap.
+        @Test func aUsualMealWithAFoodDeletedIsStillIn() throws {
+            let app = try HandLog.app(Self.usualWeek())
+            let lunch = try #require(try HandLog.offered(app).last)
+            _ = try HandLog.again(app, "usual", [lunch.id], on: HandLog.yesterday)
+            let foods = try HandLog.stored(app).filter { $0.day.iso == HandLog.yesterday }.map(\.id.uuidString)
+            _ = try HandLog.delete(app, [foods[1]])
+            #expect(try HandLog.again(app, "usual", [lunch.id], on: HandLog.yesterday).kind == "nothing")
+            _ = try HandLog.delete(app, [foods[0]])
+            #expect(try HandLog.again(app, "usual", [lunch.id], on: HandLog.yesterday).kind == "loggedMeal")
+        }
+
+        /// Two meals went in with one write, and one of them has been deleted since. It's that one that goes in again.
+        @Test(arguments: [["Oatmeal"], ["Chicken, broilers or fryers, breast, meat only", "Rice, white"]])
+        func eachMealOfADayIsInByItsOwnFoods(deleted: [String]) throws {
+            let app = try HandLog.app(Self.usualWeek())
+            let offered = try HandLog.offered(app).map(\.id)
+            func yesterday() throws -> [FoodEntry] { try HandLog.stored(app).filter { $0.day.iso == HandLog.yesterday } }
+            _ = try HandLog.again(app, "allUsual", offered, on: HandLog.yesterday)
+            _ = try HandLog.delete(app, try yesterday().filter { deleted.contains($0.name) }.map(\.id.uuidString))
+            #expect(try HandLog.again(app, "allUsual", offered, on: HandLog.yesterday).foods == deleted.count)
+            #expect(try yesterday().map(\.nutrients.kcal) == [320, 280, 270])
+        }
+
+        /// As the days are looked through, those that were looked at longest ago go. The one on screen never does.
+        @Test func theOffersOfTheLastDaysAreKept() throws {
+            let usual = try #require(
+                UsualMeals.on(
+                    MacroAppTests.monday.adding(days: -1), entries: Self.usualWeek(), today: MacroAppTests.monday,
+                    calendar: try HandLog.moment().calendar
+                ).first)
+            func meal(_ minute: Int) -> UsualMeal {
+                var meal = usual
+                meal.time += Double(minute) * 60
+                return meal
+            }
+            let records = try HandLog.app().records(at: try HandLog.moment())
+            var offers = UsualOffers()
+            let first = offers.offer([meal(0)], records)[0].id
+            let second = offers.offer([meal(1)], records)[0].id
+            for minute in 2..<UsualOffers.kept { _ = offers.offer([meal(minute)], records) }
+            #expect(offers.offers([first, second])?.map(\.meal) == [meal(0), meal(1)])
+            // Looked at again, it's the newest there is.
+            #expect(offers.offer([meal(0)], records)[0].id == first)
+            _ = offers.offer([meal(UsualOffers.kept)], records)
+            #expect(offers.offers([first]) != nil && offers.offers([second]) == nil)
+        }
+
+        /// It was logged and then moved to the afternoon, so the page offers lunch again, and means it. It's another lunch than the one
+        /// that was moved, which is in: what failed for that one isn't logged.
+        @Test func aUsualMealMovedAwayIsOfferedAgain() throws {
+            let app = try HandLog.app(Self.usualWeek())
+            let lunch = try #require(try HandLog.offered(app).last)
+            _ = try HandLog.again(app, "usual", [lunch.id], on: HandLog.yesterday)
+            let moved = try HandLog.stored(app).filter { $0.day.iso == HandLog.yesterday }.map { food in
+                var food = food
+                food.date += 5 * 3_600
+                return food
+            }
+            #expect(try app.update(moved, as: .saved, try HandLog.moment()).foods == 2)
+            let again = try #require(try HandLog.offered(app).last)
+            #expect(again.title == "Lunch" && again.id != lunch.id)
+            #expect(try HandLog.offered(app).last?.id == again.id, "and stays that one")
+            #expect(try HandLog.again(app, "usual", [lunch.id], on: HandLog.yesterday).kind == "nothing")
+            let second = try HandLog.again(app, "usual", [again.id], on: HandLog.yesterday)
+            #expect(second.kind == "loggedMeal")
+            #expect(try HandLog.stored(app).filter { $0.day.iso == HandLog.yesterday }.count == 4)
+            #expect(try HandLog.undo(app, second.undo).kind == "undone")
+            #expect(try HandLog.again(app, "usual", [lunch.id], on: HandLog.yesterday).kind == "nothing", "the first is there all the same")
+        }
+
+        /// Today's lunch has been logged since, and is what the usual time goes by now. The person was told that chicken couldn't be
+        /// saved.
+        @Test func aUsualMealIsLoggedAsItWasOffered() throws {
+            let app = try HandLog.app(Self.usualWeek())
+            let chicken = try #require(try HandLog.offered(app).last)
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.again(app, "usual", [chicken.id], on: HandLog.yesterday) }
+            let one = HandLog.at(13)
+            _ = try app.log([HandLog.food("Pasta", 600, at: HandLog.at(12, 30))], as: .foods, try HandLog.moment(one))
+            let pasta = try #require(try HandLog.offered(app, at: one).last)
+            try #require(pasta.name == "Pasta" && pasta.timeMillis == chicken.timeMillis)
+            #expect(pasta.id != chicken.id)
+            #expect(try HandLog.again(app, "usual", [chicken.id], on: HandLog.yesterday, at: one).name == "Chicken and rice")
+            #expect(try HandLog.again(app, "usual", [pasta.id], on: HandLog.yesterday, at: one).name == "Pasta")
         }
 
         /// Not done, and said so: whoever tapped it would otherwise take it for logged. Trying again wouldn't change it.
         @Test func whatCantBeDoneAnyMoreIsRefused() throws {
             let app = try HandLog.app(Self.usualWeek())
+            let known = try HandLog.offered(app).map(\.id)
             let revision = app.revision
             for receipt in [
                 try HandLog.again(app, "food", [UUID().uuidString]),
                 try HandLog.again(app, "meal", [UUID().uuidString, UUID().uuidString]),
                 try HandLog.again(app, "chip", ["test:Bread"]),
-                // A time that isn't a usual one, and a day that has none to catch up.
-                try HandLog.again(app, "usual", on: HandLog.yesterday, to: HandLog.at(17, daysAgo: 1)),
-                try HandLog.again(app, "usual", to: HandLog.at(8)),
+                // Usual meals that no page has offered, one among others too, and none at all.
+                try HandLog.again(app, "usual", ["7"], on: HandLog.yesterday),
+                try HandLog.again(app, "allUsual", known + ["7"], on: HandLog.yesterday),
+                try HandLog.again(app, "allUsual", on: HandLog.yesterday),
             ] {
                 #expect(receipt.kind == "tooLate" && receipt.foods == 0 && receipt.undo == nil && receipt.canRetry == false)
             }
@@ -526,15 +804,17 @@ extension MacroCoreSuites {
             #expect(try HandLog.again(app, "chip", [same.id], visit: 2, at: noon).kind == "tooLate")
         }
 
-        /// The app stays open over midnight on one visit, and the row is taken again for the new day. Both rows were offered.
+        /// The app stays open over midnight, which ends the visit, and the row is taken again for the new day. Both rows were offered.
         @Test func aChipFromBeforeMidnightIsStillLogged() throws {
             let app = try HandLog.app([
                 HandLog.food("Soup", 310, at: HandLog.at(22, daysAgo: 1)), HandLog.food("Bread", 90, at: HandLog.at(22, 1, daysAgo: 1)),
             ])
-            func chips(at millis: Int64) throws -> [MacroNowChip] { try HandLog.day(app, at: millis).items.flatMap(\.chips) }
-            let before = try #require(try chips(at: HandLog.at(22)).first)
+            func chips(visit: Int, at millis: Int64) throws -> [MacroNowChip] {
+                try HandLog.day(app, visit: visit, at: millis).items.flatMap(\.chips)
+            }
+            let before = try #require(try chips(visit: 1, at: HandLog.at(22)).first)
             let after = HandLog.at(0, 5, daysAgo: -1)
-            let next = try chips(at: after)
+            let next = try chips(visit: 2, at: after)
             try #require(before.kind == "sameAs" && next.map(\.kind) == ["food", "food"])
             let logged = try HandLog.again(app, "chip", [before.id], at: after)
             #expect(logged.kind == "loggedAgain" && logged.foods == 2)
@@ -553,16 +833,23 @@ extension MacroCoreSuites {
             #expect(try HandLog.again(app, "chip", [milk.id], visit: 2).kcal == 240)
         }
 
-        /// Midnight takes the row again on the same visit, and a chip that's in both is the one on screen.
-        @Test func aChipInTwoRowsOfAVisitIsTheNewer() throws {
+        /// Midnight takes the row again, under a visit of its own, so a chip that's in both rows is each row's. Until Kotlin has heard
+        /// that it's another day it asks with the old number, and then the chip is the one on screen.
+        @Test func aChipInTheRowsOnBothSidesOfMidnightIsEachRows() throws {
             let app = try HandLog.app([HandLog.food("Milk", 120, at: HandLog.at(9, daysAgo: 4))])
-            func milk(at millis: Int64) throws -> MacroNowChip { try #require(try HandLog.day(app, at: millis).items.flatMap(\.chips).first) }
-            let before = try milk(at: HandLog.now)
+            func milk(visit: Int, at millis: Int64) throws -> MacroNowChip {
+                try #require(try HandLog.day(app, visit: visit, at: millis).items.flatMap(\.chips).first)
+            }
+            let before = try milk(visit: 1, at: HandLog.now)
             _ = try app.log([HandLog.food("Milk", 240, at: HandLog.now)], as: .foods, try HandLog.moment())
             let midnight = HandLog.at(0, 5, daysAgo: -1)
-            let after = try milk(at: midnight)
+            let after = try milk(visit: 2, at: midnight)
             try #require(before.id == after.id && before.kcal == 120 && after.kcal == 240)
-            #expect(try HandLog.again(app, "chip", [after.id], at: midnight).kcal == 240)
+            #expect(try HandLog.again(app, "chip", [before.id], visit: 1, at: midnight).kcal == 120)
+            #expect(try HandLog.again(app, "chip", [after.id], visit: 2, at: midnight).kcal == 240)
+            let unheard = try milk(visit: 1, at: midnight)
+            try #require(unheard.id == before.id && unheard.kcal == 240)
+            #expect(try HandLog.again(app, "chip", [unheard.id], visit: 1, at: midnight).kcal == 240)
         }
 
         /// The rows of the last visits are kept, which is days of them, and one from before those is refused like any it doesn't know.

@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -33,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -42,7 +45,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -55,7 +57,9 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.nameAndHint
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.DockKind
@@ -64,10 +68,10 @@ import dev.svindland.stadig.lift.shared.DockSpeech
 import dev.svindland.stadig.lift.shared.JustLoggedView
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.LiveView
-import dev.svindland.stadig.lift.shared.LoggerView
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /** From this font scale the dock's rows stack one over the other, as iOS's do at accessibility sizes. */
 internal const val DOCK_STACKED_FONT_SCALE = 1.5f
@@ -76,6 +80,9 @@ private const val MILLIS_A_SECOND = 1_000L
 
 /** The most of the screen the dock takes before it scrolls: the page above it keeps a place to show the set. */
 private const val DOCK_MAX_SHARE = 0.66f
+
+/** What it leaves the sets above it all the same, where the page is shorter than the screen: the root's message is under it. */
+private val SETS_LEAST = 64.dp
 
 /**
  * The bottom of the session page, as iOS's `BottomPanel`: exactly one of the set to log, the rest, the question before
@@ -99,14 +106,13 @@ fun Dock(
     val saved = stringResource(R.string.test_saved)
     val howDidItGo = stringResource(R.string.cardio_how_did_it_go)
     val howFar = stringResource(R.string.cardio_how_far)
-    // What a tap meant to log, until the dock next changes; what is said after it, and how many times something was said.
-    var pending by remember { mutableStateOf<LoggerView?>(null) }
+    // What was last said, and how many times something was.
     var announcement by remember { mutableStateOf(Announcement("", 0)) }
     val place = DockSpeech.place(live)
     var before by remember { mutableStateOf(place) }
     val refusedStepper = remember { BringIntoViewRequester() }
     LaunchedEffect(place, dock.kind) {
-        when (DockSpeech.said(before, live, pending)) {
+        when (DockSpeech.said(before, live)) {
             DockSaying.Logged -> announcement = announcement.say(dock.rest?.message ?: logged)
             DockSaying.Saved -> announcement = announcement.say(saved)
             DockSaying.HowDidItGo -> announcement = announcement.say(howDidItGo)
@@ -114,7 +120,6 @@ fun Dock(
             null -> Unit
         }
         before = place
-        pending = null
     }
     DockSlab {
         when (dock.kind) {
@@ -122,13 +127,9 @@ fun Dock(
                 dock.logger?.let { logger ->
                     key(logger.setID) {
                         val reason = refusedReason(logger.refused, logger.conditioning?.fields)
-                        RefusalNews(logger.refusedNews, reason, refusedStepper) {
-                            // The tap that brought it here logged nothing.
-                            pending = null
-                            announcement = announcement.say(it)
-                        }
+                        RefusalNews(logger.refusedNews, reason, refusedStepper) { announcement = announcement.say(it) }
                     }
-                    SetLogger(logger, send, onLogging = { pending = logger }, refusedStepper)
+                    SetLogger(logger, send, RefusedNumbers(logger.refused, refusedStepper))
                 }
             }
 
@@ -186,18 +187,19 @@ internal fun Said(
 @Composable
 private fun DockSlab(content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(32.dp)
-    val screenHeight =
-        with(LocalDensity.current) {
-            LocalWindowInfo.current.containerSize.height
-                .toDp()
-        }
-    val tallest = screenHeight * DOCK_MAX_SHARE
+    val tallest = (LocalWindowInfo.current.containerSize.height * DOCK_MAX_SHARE).roundToInt()
+    val keyboard = WindowInsets.ime
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 4.dp)
-            .heightIn(max = tallest)
-            .clip(shape)
+            .layout { dock, room ->
+                // The page gives it all that's left under its top. While a number is typed the sets can do without theirs.
+                val sets = (SETS_LEAST.roundToPx() - keyboard.getBottom(this)).coerceAtLeast(0)
+                val most = minOf(tallest, room.maxHeight - sets).coerceAtLeast(0)
+                val placed = dock.measure(room.copy(minHeight = 0, maxHeight = most))
+                layout(placed.width, placed.height) { placed.place(0, 0) }
+            }.clip(shape)
             .background(Ink.surface.resolve())
             .border(1.dp, Ink.hairline.resolve(), shape)
             .testTag("session.dock")
@@ -280,18 +282,15 @@ internal fun UndoButton(
     onClick: () -> Unit,
 ) {
     val strings = strings()
-    val label = LiveText.undoLabel(logged, strings)
-    val hint = LiveText.undoHint(logged, strings)
+    val spoken = nameAndHint(LiveText.undoLabel(logged, strings), LiveText.undoHint(logged, strings))
     Box(
         Modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
             .testTag(tag)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = label
-                stateDescription = hint
-            }.padding(horizontal = 10.dp),
+            .spokenAs(spoken)
+            .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(

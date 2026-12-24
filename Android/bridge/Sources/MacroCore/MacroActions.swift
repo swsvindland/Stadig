@@ -51,6 +51,8 @@ struct MacroActions {
     private var tokens = 0
     /// The tokens that have been used.
     private var undone: Set<Int> = []
+    /// The foods logged by the action of a token, the last one's or not.
+    private var logged: [Int: Set<UUID>] = [:]
 
     func answered(_ action: UUID) -> Answered? { answers.first { $0.action == action } }
 
@@ -66,6 +68,7 @@ struct MacroActions {
         guard let step else { return nil }
         tokens += 1
         last = (tokens, step)
+        if case .added(let ids) = step { logged[tokens] = Set(ids) }
         return tokens
     }
 
@@ -74,6 +77,9 @@ struct MacroActions {
 
     /// Whether what `token` takes back has been taken back, whatever has been done since.
     func isUndone(_ token: Int) -> Bool { undone.contains(token) }
+
+    /// The foods that `token` takes back by deleting them, whatever has been done since. Nil for one that takes back something else.
+    func logged(_ token: Int) -> Set<UUID>? { logged[token] }
 
     /// `token` has been used, and nothing is left to take back.
     mutating func use(_ token: Int) {

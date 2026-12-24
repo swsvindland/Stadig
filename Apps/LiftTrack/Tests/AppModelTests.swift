@@ -253,7 +253,27 @@ struct AppModelTests {
         }
         #expect(model.benchmarks.map(\.day) == [start.adding(days: 4)] && model.benchmarks.map(\.value) == [52])
         // A score each day of the twenty, and today's.
-        #expect(app.store.all(ScoreDayRecord.self).map(\.day).sorted() == days + [today])
+        let recorded = app.store.all(ScoreDayRecord.self).sorted { $0.day < $1.day }
+        #expect(recorded.map(\.day) == days + [today])
+        // The twenty's, written that evening, climb to today's.
+        let before = recorded.dropLast()
+        #expect(before.allSatisfy { $0.updatedAt == $0.day.at(hour: 21, minute: 0) })
+        func exact(_ stat: StatKind) throws -> Double {
+            try #require(model.stats.first { $0.stat == stat }?.sources.first { $0.app == .liftTrack }?.exact, "\(stat)")
+        }
+        for (stat, rise) in [(StatKind.strength, 5.2), (.endurance, 1.4), (.agility, 0.4), (.discipline, 4.3)] {
+            let now = try exact(stat)
+            let first = try #require(before.first?.scores[stat])
+            let last = try #require(before.last?.scores[stat])
+            // Within the day's wobble, 0.3, and the rounding to a tenth.
+            #expect(abs(first - (now - rise)) <= 0.36, "\(stat) began at \(first), and is \(now)")
+            #expect(abs(last - (now - rise / 20)) <= 0.36, "\(stat) was \(last) yesterday, and is \(now)")
+        }
+        let physique = try exact(.physique)
+        #expect(
+            before.map { $0.scores[.physique] }
+                == Array(repeating: ((physique - 1.2) * 10).rounded() / 10, count: 18) + Array(repeating: (physique * 10).rounded() / 10, count: 2),
+            "a point up at the second check-in")
     }
 
     @Test("Plan, start, log and finish records a session that's there after a relaunch")

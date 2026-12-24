@@ -609,8 +609,6 @@ extension LiftCoreSuites {
                     WeekClassView(
                         recurringID: Self.bjjID, day: "2026-12-08", activity: ActivityType.bjj.label, timeOfDay: TimeOfDay.evening.label)
                 ])
-            // "Log something else" starts on the week's last day, Sunday at 18:00.
-            #expect(week.logOtherStartMillis == (try Self.decemberAt(13, 18)))
         }
 
         @Test func theWeeksAnswersCross() throws {

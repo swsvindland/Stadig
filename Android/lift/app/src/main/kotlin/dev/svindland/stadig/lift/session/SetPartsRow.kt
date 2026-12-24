@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -28,10 +27,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -42,10 +41,12 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkStepper
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.repeatingClickable
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.shared.EditNumber
 import dev.svindland.stadig.lift.shared.EditView
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.LoggerView
@@ -87,8 +88,8 @@ private val PART_HEIGHT = 48.dp
  * A rest-pause or drop set's parts, under its first set's weight and reps, filled in as planned: each burst's reps, each
  * drop's weight and reps. − and + change the reps, a tap on a drop's weight opens its stepper, and bursts are added or taken
  * off the end. A drop's reps read "about 8" until they're changed. Every number is Swift's: a tap sends what it did, to the
- * set this was drawn from, and the answer redraws the row. A drop's weight that was [refused] (by its place from 0) says so under its
- * stepper, which stays open for as long and is the [refusedStepper].
+ * set this was drawn from, and the answer redraws the row. A drop's weight that was [refused] says so under its stepper, which stays open
+ * for as long.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -96,8 +97,7 @@ internal fun SetPartsRow(
     parts: PartsView,
     target: PartsTarget,
     send: (SessionRequest) -> Unit,
-    refused: (Int) -> Boolean,
-    refusedStepper: BringIntoViewRequester,
+    refused: RefusedNumbers,
 ) {
     val strings = strings()
     // The weight being changed: the part's place from 0, kept through a recreate.
@@ -182,7 +182,8 @@ internal fun SetPartsRow(
             }
             if (parts.style == SetStyle.DropSet) {
                 parts.parts.forEachIndexed { index, part ->
-                    if (index == changing || refused(index)) {
+                    val isRefused = refused.has(EditNumber.Load, index)
+                    if (index == changing || isRefused) {
                         key(index) {
                             PartWeight(
                                 part = part,
@@ -190,11 +191,11 @@ internal fun SetPartsRow(
                                 target = target,
                                 send = {
                                     // Put right, it stays open to go on with, unless another is.
-                                    if (refused(index) && changing == null) changing = index
+                                    if (isRefused && changing == null) changing = index
                                     send(it)
                                 },
-                                error = refused(index),
-                                modifier = Modifier.refusedStepper(refusedStepper, refused(index)),
+                                error = isRefused,
+                                modifier = Modifier.refusedStepper(refused, EditNumber.Load, index),
                             )
                         }
                     }
@@ -232,7 +233,7 @@ private fun PartControl(
     modifier: Modifier,
 ) {
     val strings = strings()
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     val number = index + 1
     val drop = style == SetStyle.DropSet
     // Swift reads the drop's weight as the exercise's basis words it.
@@ -247,7 +248,7 @@ private fun PartControl(
             .clip(RoundedCornerShape(14.dp))
             .background(Ink.raised.resolve())
             .testTag("${target.tagPrefix}.part.$number")
-            // One element for a screen reader: "Drop 1, 35 kg, about 8 reps"; its buttons stay their own.
+            // One element for a screen reader: "Drop 1, 35 kg, about 8 reps"; its buttons stay their own, so it can't be cleared whole.
             .semantics(mergeDescendants = true) {
                 contentDescription = label
                 stateDescription = value
@@ -282,7 +283,8 @@ private fun PartControl(
             send(request(target, SessionActions.PART_REPS, part = index, step = -1))
         }
         Row(
-            Modifier.weight(1f),
+            // The row's state says the reps.
+            Modifier.weight(1f).clearAndSetSemantics {},
             horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -328,7 +330,7 @@ private fun PartWeight(
     modifier: Modifier,
 ) {
     val strings = strings()
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     val amount = part.amount ?: return
     val weight = part.load ?: return
     val style = SetStyle.DropSet

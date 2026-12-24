@@ -1,0 +1,18 @@
+{
+  "declaredID" : "7C9E6679-7425-40DE-944B-E07FC1F90AE7",
+  "draft" : {
+    "classType" : "sparring",
+    "declaredID" : "7C9E6679-7425-40DE-944B-E07FC1F90AE7",
+    "gassed" : 2,
+    "id" : "5D0A3E71-8C64-4B1F-9E25-3F7B6A2C1D48",
+    "intensity" : 9,
+    "minutes" : 75,
+    "note" : "No gi",
+    "rounds" : 3,
+    "startMillis" : 1797418800000,
+    "type" : "bjj"
+  },
+  "save" : true,
+  "startMillis" : 1797418800000,
+  "week" : "2026-12-07"
+}

@@ -30,12 +30,14 @@ extension MacroApp {
         let day = try Self.day(request.day, moment)
         let (records, analysed) = try analysed(at: moment)
         let chips = day == moment.today ? nowChips(visit: request.visit, records, moment) : nil
+        let usual = usualOffers.offer(records.catchUp(day, moment), records)
         return BridgeJSON.string(
-            MacroLogDay(day: day, records: records, analysis: analysed.analysis, chips: chips, status: status(moment), moment: moment))
+            MacroLogDay(
+                day: day, records: records, analysis: analysed.analysis, chips: chips, usual: usual, status: status(moment), moment: moment))
     }
 
-    /// Logs something again (a `MacroAgainRequest`), and says what was logged as `BridgeJSON` of a `MacroReceipt`. What has been
-    /// caught up meanwhile is "nothing", and food that isn't there any more is "tooLate".
+    /// Logs something again (a `MacroAgainRequest`), and says what was logged as `BridgeJSON` of a `MacroReceipt`. A usual meal that
+    /// has been logged already is "nothing", and food that isn't there any more is "tooLate".
     public func logAgainJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroAgainRequest = try Self.decode(requestJSON)
@@ -53,12 +55,7 @@ extension MacroApp {
                 guard !foods.isEmpty else { return tooLate(moment) }
                 return try log(LogAgain.copy(NutritionEngine.Moment(entries: foods), to: picked ?? moment.now), as: .again, moment)
             case .chip: return try logChip(nowChips.chip(request.ids.first ?? "", visit: request.visit), moment)
-            case .usual:
-                let missing = records.catchUp(day, moment).filter { $0.time == picked }
-                // A usual time still, it's caught up by now. One that isn't any more, with what has been logged since, is another matter.
-                if missing.isEmpty, !records.usualMeals(day, moment).contains(where: { $0.time == picked }) { return tooLate(moment) }
-                return try logUsual(missing, records, moment)
-            case .allUsual: return try logUsual(records.catchUp(day, moment), records, moment)
+            case .usual, .allUsual: return try logUsual(request.ids, records, moment)
             case nil: throw .invalidRequest("There's no logging a '\(request.kind)' again")
             }
         }
@@ -81,12 +78,16 @@ extension MacroApp {
     }
 
     /// Takes back the action whose receipt had this token, as `BridgeJSON` of a `MacroReceipt`: "undone", "nothing" when it's been
-    /// taken back already, or "tooLate" when another action has been made since. One that failed can be tried again.
+    /// taken back already or the food it logged is gone, or "tooLate" when another action has been made since. One that failed can
+    /// be tried again.
     public func undoJSON(token: Int32, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let records = try records(at: moment)
         let token = Int(token)
-        guard let step = actions.step(token) else { return BridgeJSON.string(actions.isUndone(token) ? nothing(moment) : tooLate(moment)) }
+        guard let step = actions.step(token) else {
+            let gone = actions.logged(token).map { records.entries($0).isEmpty } ?? false
+            return BridgeJSON.string(gone || actions.isUndone(token) ? nothing(moment) : tooLate(moment))
+        }
         let receipt = try takeBack(step, records, moment)
         if receipt.canRetry == nil { actions.use(token) }
         return BridgeJSON.string(receipt)
@@ -108,8 +109,11 @@ extension MacroApp {
 
     /// Logs food made by any of the engine's ways of making it, as new entries (`newEntries`), in one write with one Undo.
     func log(_ made: [FoodEntry], as what: Logged, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
-        guard !made.isEmpty else { return nothing(moment) }
-        let entries = Self.newEntries(made, moment)
+        try log(ready: Self.newEntries(made, moment), as: what, moment)
+    }
+
+    private func log(ready entries: [FoodEntry], as what: Logged, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
+        guard !entries.isEmpty else { return nothing(moment) }
         let stored = try store(entries, moment)
         guard !stored.isEmpty else { return notSaved(entries, moment) }
         let undo = actions.undoable(.added(stored.map(\.id)))
@@ -198,16 +202,23 @@ extension MacroApp {
         }
     }
 
-    /// Usual meals at their times, in one write: a day caught up.
-    private func logUsual(_ usual: [UsualMeal], _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
-        guard let caughtUp = CatchUp(usual, savedMeals: records.savedMeals) else { return nothing(moment) }
+    /// Usual meals at their times, in one write, as they were offered: whatever else the day has had since, and however it's been
+    /// marked. On iOS too the button holds the meal. Those that were logged from their offer already are left alone. Any that was
+    /// never offered, or too long ago to know, makes it too late.
+    private func logUsual(_ ids: [String], _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
+        guard !ids.isEmpty, let offered = usualOffers.offers(ids) else { return tooLate(moment) }
+        let out = offered.filter { records.entries($0.logged).isEmpty }
+        guard let caughtUp = CatchUp(out.map(\.meal), savedMeals: records.savedMeals) else { return nothing(moment) }
         let what: Logged =
             switch caughtUp.said {
             case .food: .foods
             case .meal(let name): .meal(name)
             case .meals(let count): .meals(count)
             }
-        return try log(caughtUp.entries, as: what, moment)
+        let entries = Self.newEntries(caughtUp.entries, moment)
+        let receipt = try log(ready: entries, as: what, moment)
+        usualOffers.log(out, as: entries.map(\.id))
+        return receipt
     }
 
     // MARK: - Receipts
@@ -290,13 +301,97 @@ struct NowChips {
         if lines.count > Self.kept { lines.removeFirst() }
     }
 
-    /// The chip a visit was offered under this id, as it last was: midnight takes the row again on the same visit.
+    /// The chip a visit was offered under this id, as it last was. A visit has one row, but for the moment after midnight, when Kotlin
+    /// hasn't heard yet that it's over.
     func chip(_ id: String, visit: Int) -> Chip? {
         for line in lines.reversed() where line.visit == visit {
             if let meal = line.line.meals.first(where: { $0.id == id }) { return .meal(meal) }
             if let food = line.line.foods.first(where: { $0.id == id }) { return .food(food) }
         }
         return nil
+    }
+}
+
+// MARK: - The usual meals offered
+
+/// The usual meals this app has offered to log on past days, as they were offered, and what each was logged as. A page that's asked for
+/// again offers what is still missing by then, and a tap on the one before it, or one that couldn't be saved and is tried again, is for
+/// what that one offered.
+///
+/// The same meal at the same time is one meal, in whatever amounts it's been offered: logged from any of its offers, it's in for all of
+/// them, or what failed for one would go in beside it. Another meal at that time is another.
+struct UsualOffers {
+    struct Offer {
+        /// Its number, from 1.
+        var id: String
+        var meal: UsualMeal
+        /// The foods the meal was logged as. It's in for as long as any of them is there: one that was deleted can be brought back.
+        var logged: Set<UUID>
+    }
+
+    /// How many are kept: weeks of days looked at.
+    static let kept = 128
+
+    private var offers: [Offer] = []
+    private var made = 0
+
+    /// Offers these, which `records` have still to catch up. One keeps the id it was offered under for as long as a tap would log the
+    /// same. When it was logged and is offered all the same, its foods were moved away: then it's another helping, with an id of its
+    /// own, and the one that was moved is still in.
+    mutating func offer(_ meals: [UsualMeal], _ records: MacroRecords) -> [Offer] {
+        let offered = meals.map { meal in
+            let before = offers.filter { Self.areOneMeal($0.meal, meal) }
+            let logged = before.reduce(into: Set<UUID>()) { $0.formUnion($1.logged) }
+            let moved = Set(records.entries(logged).map(\.id))
+            let gone = logged.subtracting(moved)
+            if let same = before.last(where: { Self.logTheSame($0.meal, meal) }), same.logged.isDisjoint(with: moved) {
+                return Offer(id: same.id, meal: meal, logged: gone)
+            }
+            made += 1
+            return Offer(id: String(made), meal: meal, logged: gone)
+        }
+        let ids = Set(offered.map(\.id))
+        offers = (offers.filter { !ids.contains($0.id) } + offered).suffix(Self.kept)
+        return offered
+    }
+
+    /// The offers with these ids, earliest first; nil unless all of them are known.
+    func offers(_ ids: [String]) -> [Offer]? {
+        let ids = Set(ids)
+        let found = offers.filter { ids.contains($0.id) }
+        return found.count == ids.count ? found.sorted { $0.meal.time < $1.meal.time } : nil
+    }
+
+    /// `logged` were logged as `entries`: each one's foods, one offer after another (`CatchUp`). Those the store didn't take are never
+    /// found in the log.
+    mutating func log(_ logged: [Offer], as entries: [UUID]) {
+        var rest = entries[...]
+        for offer in logged {
+            let foods = offer.meal.latest.entries.count
+            for place in offers.indices where Self.areOneMeal(offers[place].meal, offer.meal) {
+                offers[place].logged.formUnion(rest.prefix(foods))
+            }
+            rest = rest.dropFirst(foods)
+        }
+    }
+
+    /// The same foods at the same time, in whatever amounts.
+    private static func areOneMeal(_ one: UsualMeal, _ other: UsualMeal) -> Bool {
+        one.time == other.time && one.latest.entries.map { [$0.name, $0.brand] } == other.latest.entries.map { [$0.name, $0.brand] }
+    }
+
+    /// Whether a tap logs the same for either, whichever days they were learned from: a day that's caught up has its foods as copies.
+    private static func logTheSame(_ one: UsualMeal, _ other: UsualMeal) -> Bool {
+        let foods = LogAgain.copy(one.latest, to: one.time)
+        let others = LogAgain.copy(other.latest, to: other.time)
+        return foods.count == others.count
+            && zip(foods, others).allSatisfy { food, other in
+                // Each copy is made with an id and a stamp of its own.
+                var other = other
+                other.id = food.id
+                other.updatedAt = food.updatedAt
+                return food == other
+            }
     }
 }
 

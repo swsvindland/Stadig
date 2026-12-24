@@ -11,19 +11,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -37,20 +28,25 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.MessageButton
+import dev.svindland.stadig.design.RootPage
+import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.TextLayoutDirection
+import dev.svindland.stadig.design.UndoMessage
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
-import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.onboarding.OnboardingFlow
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
+import dev.svindland.stadig.macro.shared.MacroNews
 import dev.svindland.stadig.macro.shared.MacroOnboardingViewModel
+import dev.svindland.stadig.macro.shared.MacroProblem
 import dev.svindland.stadig.macro.shared.ReceiptText
-import dev.svindland.stadig.macro.shared.undo
 import dev.svindland.stadig.swift.BridgeProblem
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /** The widest the content gets: on a tablet, a desktop window or an unfolded phone it sits centred at this (iOS's readable width). */
 internal val MAX_CONTENT_WIDTH = 560.dp
@@ -58,123 +54,117 @@ internal val MAX_CONTENT_WIDTH = 560.dp
 /**
  * The app's root: what the model's status says to show. Reading it is the plain Ink page; a store that won't open is
  * said in words with Try again (never setup laid over it); a person who hasn't set up gets setup, and one who has gets the
- * main screen. Test tags are exposed as resource ids here, for UI automation.
+ * main screen, which goes by [clock] for how long the app has been away. Test tags are exposed as resource ids here, for UI
+ * automation.
  */
 @Composable
 fun RootScreen(
     model: MacroAppModel,
     arguments: LaunchArguments,
+    clock: () -> Long = System::currentTimeMillis,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     TextLayoutDirection {
-        RootContent(model, arguments, state)
+        RootContent(model, arguments, state, clock)
     }
 }
 
+/**
+ * The page, and what there is to say of the last write and of what failed, whichever page asked. The model holds both until they've been
+ * said, put right or let go of, so a screen made again says them again.
+ */
 @Composable
 private fun RootContent(
     model: MacroAppModel,
     arguments: LaunchArguments,
     state: MacroAppState,
+    clock: () -> Long,
 ) {
-    Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-        when (state) {
-            MacroAppState.Opening -> {
-                Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
-            }
+    val problem by model.problem.collectAsStateWithLifecycle()
+    val news by model.news.collectAsStateWithLifecycle()
+    RootPage(
+        problem?.let { said(it, model) },
+        news?.let { said(it, model) },
+        Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true },
+    ) {
+        Page(model, arguments, state, clock)
+    }
+}
 
-            is MacroAppState.Failed -> {
-                Problem(state.problem, onRetry = model::refresh)
-            }
-
-            is MacroAppState.Ready -> {
-                if (state.status.onboarded) {
-                    MainScreen(model)
-                } else {
-                    // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
-                    val locale = LocalConfiguration.current.locales[0].toLanguageTag()
-                    OnboardingFlow(viewModel { onboarding(model, arguments.onboardingStep, locale) })
-                }
-            }
+/** What the status says to show. */
+@Composable
+private fun Page(
+    model: MacroAppModel,
+    arguments: LaunchArguments,
+    state: MacroAppState,
+    clock: () -> Long,
+) {
+    when (state) {
+        MacroAppState.Opening -> {
+            Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
         }
-        Column(Modifier.align(Alignment.BottomCenter).safeDrawingPadding()) {
-            News(model)
-            Problems(model)
+
+        is MacroAppState.Failed -> {
+            Problem(state.problem, onRetry = model::refresh)
+        }
+
+        is MacroAppState.Ready -> {
+            if (state.status.onboarded) {
+                MainScreen(model, arguments, clock)
+            } else {
+                // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
+                OnboardingFlow(viewModel { onboarding(model, arguments) })
+            }
         }
     }
 }
 
-/**
- * What the last write did, with its Undo, whichever page asked. The model holds it until it has been said here, so a screen made
- * again says it again, and a newer one takes its place.
- */
+/** What failed while the app was open, or was refused. There's no Try again on what Swift has said it wouldn't change. */
 @Composable
-private fun News(model: MacroAppModel) {
-    val snackbar = remember { SnackbarHostState() }
-    val strings = strings()
-    val locale = textLocale()
-    val undo = stringResource(R.string.root_undo)
-    LaunchedEffect(model, strings, locale) {
-        model.news.collectLatest { news ->
-            if (news == null) return@collectLatest
-            val token = news.receipt.undo
-            val words = ReceiptText.line(news.receipt, strings, locale)
-            val action = undo.takeIf { token != null }
-            val result = words?.let { snackbar.showSnackbar(it, action, duration = SnackbarDuration.Long) }
-            if (result == SnackbarResult.ActionPerformed && token != null) model.undo(token) else model.shown(news)
-        }
-    }
-    MessageHost(snackbar, "root.news")
-}
-
-/**
- * What failed while the app was open, or was refused: over what is already there, until it's put right or let go of. There's no Try
- * again on what Swift has said it wouldn't change.
- */
-@Composable
-private fun Problems(model: MacroAppModel) {
-    val snackbar = remember { SnackbarHostState() }
-    val strings = strings()
-    val unread = stringResource(R.string.root_read_problem)
-    val again = stringResource(R.string.try_again)
-    LaunchedEffect(model, strings) {
-        model.problem.collectLatest { problem ->
-            if (problem == null) return@collectLatest
-            val words = ReceiptText.failed(problem, strings) ?: unread
-            val action = again.takeIf { problem.again != null }
-            val result = snackbar.showSnackbar(words, action, withDismissAction = true, SnackbarDuration.Indefinite)
-            if (result == SnackbarResult.ActionPerformed) model.tryAgain(problem) else model.dismiss(problem)
-        }
-    }
-    MessageHost(snackbar, "root.problem")
-}
-
-@Composable
-private fun MessageHost(
-    snackbar: SnackbarHostState,
-    testTag: String,
-) = SnackbarHost(snackbar) { data ->
-    Snackbar(
-        data,
-        modifier = Modifier.testTag(testTag),
-        containerColor = Ink.text.resolve(),
-        contentColor = Ink.ground.resolve(),
-        actionColor = Ink.ground.resolve(),
-        dismissActionContentColor = Ink.ground.resolve(),
+private fun said(
+    problem: MacroProblem,
+    model: MacroAppModel,
+): RootProblem {
+    val again = MessageButton(stringResource(R.string.try_again), "root.tryAgain") { model.tryAgain(problem) }
+    return RootProblem(
+        about = problem,
+        words = ReceiptText.failed(problem, strings()) ?: stringResource(R.string.root_read_problem),
+        testTag = "root.problem",
+        dismiss = MessageButton(stringResource(R.string.root_dismiss), "root.dismiss") { model.dismiss(problem) },
+        tryAgain = again.takeIf { problem.again != null },
     )
 }
 
+/** What the last write did, with its Undo if it has one. */
+@Composable
+private fun said(
+    news: MacroNews,
+    model: MacroAppModel,
+): UndoMessage? =
+    ReceiptText.line(news.receipt, strings(), numberLocale())?.let { words ->
+        UndoMessage(
+            about = news,
+            words = words,
+            undo = stringResource(R.string.root_undo).takeIf { news.receipt.undo != null },
+            dismiss = stringResource(R.string.root_dismiss),
+            onUndo = { model.undo(news) },
+            onGone = { model.shown(news) },
+        )
+    }
+
 /**
- * Setup's ViewModel, on [firstStep] when a debug launch names one. The start needs a weight, so it's reached from the weight's
+ * Setup's ViewModel, on a debug launch's step when it names one. The start needs a weight, so it's reached from the weight's
  * step with 82 kg filled in, as iOS's `-onboardingStep start` has it.
  */
 private fun onboarding(
     model: MacroAppModel,
-    firstStep: String?,
-    locale: String,
+    arguments: LaunchArguments,
 ): MacroOnboardingViewModel {
-    if (firstStep != "start") return MacroOnboardingViewModel(model, firstStep) { locale }
-    return MacroOnboardingViewModel(model, "weight") { locale }.also { setup ->
+    // The phone's own: the window's is the text's, and Swift goes by the phone's region.
+    val locale = { arguments.locale ?: Locale.getDefault().toLanguageTag() }
+    val firstStep = arguments.onboardingStep
+    if (firstStep != "start") return MacroOnboardingViewModel(model, firstStep, locale)
+    return MacroOnboardingViewModel(model, "weight", locale).also { setup ->
         setup.viewModelScope.launch {
             setup.state.first { it.screen != null }
             setup.change { it.copy(weightUnit = "kg", weightText = "82") }

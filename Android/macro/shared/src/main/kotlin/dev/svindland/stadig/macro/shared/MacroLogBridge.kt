@@ -114,9 +114,18 @@ suspend fun MacroAppModel.logAgain(
     return receipt(request.about, tap) { nowMillis, zoneId -> logAgain(request, nowMillis, zoneId) }
 }
 
-/** Another tap on a food or a chip logs another, so each is about itself. A meal is caught up once, however often it's tapped. */
+/**
+ * Another tap on a food or a chip logs another, so each is about itself. A usual meal is caught up once, however often it's tapped,
+ * so it's about its row: the day and the time, whatever is offered there by then ([MacroAgainRequest.ids]). A whole day is about
+ * the day.
+ */
 private val MacroAgainRequest.about: Any
-    get() = if (kind == MacroAgain.USUAL || kind == MacroAgain.ALL_USUAL) copy(action = "", visit = 0) else action
+    get() =
+        if (kind == MacroAgain.USUAL || kind == MacroAgain.ALL_USUAL) {
+            copy(action = "", visit = 0, ids = emptyList())
+        } else {
+            action
+        }
 
 /** Deletes foods. [name] is the one food's, or the meal's they are. */
 suspend fun MacroAppModel.deleteFoods(

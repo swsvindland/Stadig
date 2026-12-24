@@ -20,14 +20,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
-import dev.svindland.stadig.lift.shared.EditNumber
 import dev.svindland.stadig.lift.shared.EditView
 import dev.svindland.stadig.lift.shared.Rating
-import dev.svindland.stadig.lift.shared.RefusedNumber
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SetKind
@@ -53,12 +52,7 @@ internal fun EditSetSheet(
     send: (SessionRequest) -> Unit,
 ) {
     val strings = strings()
-    val refusedStepper = remember { BringIntoViewRequester() }
-
-    fun isRefused(
-        number: EditNumber,
-        part: Int? = null,
-    ) = RefusedNumber(number, part) in edit.refused
+    val refused = RefusedNumbers(edit.refused, remember { BringIntoViewRequester() })
 
     fun about(
         action: String,
@@ -88,7 +82,7 @@ internal fun EditSetSheet(
                 enabled = true,
                 news = edit.refusedNews,
                 reason = refusedReason(edit.refused, cardio = null),
-                refusedStepper = refusedStepper,
+                refusedStepper = refused.stepper,
                 // One that fails leaves the sheet here, with the problem said in it, to Save again.
                 onSave = { send(about(SessionActions.EDIT_SAVE)) },
             )
@@ -120,18 +114,10 @@ internal fun EditSetSheet(
             tagPrefix = "editSet",
             request = { action, step, text -> about(action, step = step, text = text, draft = true) },
             send = sendCommitted,
-            isLoadRefused = isRefused(EditNumber.Load),
-            areRepsRefused = isRefused(EditNumber.Reps),
-            refusedStepper = refusedStepper,
+            refused = refused,
         )
         edit.parts?.let { parts ->
-            SetPartsRow(
-                parts,
-                PartsTarget.edit(edit),
-                sendCommitted,
-                refused = { isRefused(EditNumber.Load, part = it) },
-                refusedStepper = refusedStepper,
-            )
+            SetPartsRow(parts, PartsTarget.edit(edit), sendCommitted, refused)
         }
         BasicText(
             stringResource(R.string.edit_hint),

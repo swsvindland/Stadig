@@ -1,6 +1,7 @@
 import ExerciseLibrary
 import Foundation
 import SystemCore
+import SystemRecords
 import Testing
 
 @testable import LiftEngine
@@ -72,6 +73,67 @@ struct SampleLifeTests {
             ])
         #expect(life.block.block.kind == .assessment && life.block.block.start == life.start && life.block.block.end.weekday == .sunday)
         #expect(life.settings.gymID == life.gym.id && life.settings.assessmentStart == life.start)
+    }
+
+    /// What each session was, with the work sets among all it logged and each lift's heaviest work: a change to the generator, the
+    /// planner or the sample lifter shows here.
+    @Test func itsSessionsArePinned() {
+        let sessions = Self.life().sessions.map { session in
+            let tops = session.exercises.map { log in
+                "\(log.exerciseID) \(log.sets.filter(\.kind.countsAsWork).map(\.loadKg).max() ?? -1)"
+            }
+            return "\(session.day.iso.dropFirst(5)) \(session.title): \(session.workSetCount) of \(session.sets.count) sets, "
+                + tops.joined(separator: ", ")
+        }
+        let expected = [
+            "11-26 Upper A: 9 of 16 sets, barbell-bench-press 67.5, barbell-row 60.0, barbell-overhead-press 40.0",
+            "11-27 Lower A: 11 of 16 sets, barbell-back-squat 102.5, barbell-rdl 80.0, machine-hip-thrust 42.5, donkey-calf-raise 40.0",
+            "11-30 Upper B: 9 of 11 sets, barbell-incline-bench-press 57.5, pull-up 0.0, cable-row 80.0",
+            "12-01 Lower B: 9 of 13 sets, conventional-deadlift 120.0, db-reverse-lunge 24.0, lying-leg-curl 45.0",
+            "12-03 Upper A: 9 of 17 sets, barbell-bench-press 70.0, barbell-row 62.5, barbell-overhead-press 42.5",
+            "12-04 Lower A: 11 of 20 sets, barbell-back-squat 105.0, barbell-rdl 82.5, machine-hip-thrust 45.0, donkey-calf-raise 40.0",
+            "12-07 Upper B: 9 of 13 sets, barbell-incline-bench-press 60.0, pull-up 3.75, cable-row 80.0",
+            "12-08 Lower B: 9 of 16 sets, conventional-deadlift 125.0, db-reverse-lunge 24.0, lying-leg-curl 45.0",
+            "12-10 Upper A: 9 of 17 sets, barbell-bench-press 72.5, barbell-row 62.5, barbell-overhead-press 42.5",
+            "12-11 Lower A: 11 of 21 sets, barbell-back-squat 107.5, barbell-rdl 85.0, machine-hip-thrust 45.0, donkey-calf-raise 40.0",
+            "12-14 Upper B: 9 of 13 sets, barbell-incline-bench-press 62.5, pull-up 3.75, cable-row 80.0",
+            "12-15 Lower B: 9 of 16 sets, conventional-deadlift 127.5, db-reverse-lunge 24.0, lying-leg-curl 45.0",
+        ]
+        #expect(sessions.count == expected.count)
+        for (session, pinned) in zip(sessions, expected) { #expect(session == pinned) }
+    }
+
+    /// The scores behind the sample's changes, on one fixed day.
+    @Test func itsScoresArriveAtTodays() {
+        let start = Self.today.adding(days: -20)
+        let now = Self.december(16, 12)
+        func summary(_ app: AppID, _ scores: KeyValuePairs<StatKind, Double?>) -> AppSummary {
+            AppSummary(
+                app: app, updated: now, stats: scores.map { StatReading(stat: $0.key, score: $0.value, label: "", trend: .onPace, updated: now) })
+        }
+        // Stadig Macro's own readings, and a stat with no score yet, aren't in them.
+        let lines = StatsBoard.lines(
+            lift: summary(.liftTrack, [.strength: 61.34, .physique: 58.26, .endurance: 47.9, .agility: 52.5, .discipline: 88.1]),
+            macro: summary(.macroTrack, [.vitality: 70, .discipline: 40]), today: Self.today, timeZone: Self.oslo)
+        let days = SampleLifter.scores(arrivingAt: lines, since: start, today: Self.today, timeZone: Self.oslo)
+        #expect(days.map(\.day) == (0..<20).map { start.adding(days: $0) })
+        #expect(days.allSatisfy { $0.updatedAt == $0.day.at(hour: 21, minute: 0, timeZone: Self.oslo) && $0.scores.count == 5 })
+        let expected: [StatKind: [Double]] = [
+            .strength: [
+                55.9, 56.1, 56.6, 57.1, 57.5, 57.6, 57.5, 57.7, 58.0, 58.6, 59.0, 59.2, 59.2, 59.2, 59.5, 60.1, 60.6, 60.8, 60.8, 60.8,
+            ],
+            .physique: Array(repeating: 57.1, count: 18) + [58.3, 58.3],
+            .endurance: [
+                46.2, 46.4, 46.8, 47.0, 47.0, 46.8, 46.6, 46.8, 47.1, 47.4, 47.5, 47.3, 47.1, 47.1, 47.4, 47.8, 47.9, 47.8, 47.6, 47.5,
+            ],
+            .agility: [
+                52.1, 51.9, 51.9, 52.1, 52.4, 52.5, 52.3, 52.0, 52.0, 52.2, 52.5, 52.6, 52.5, 52.2, 52.1, 52.2, 52.5, 52.7, 52.7, 52.4,
+            ],
+            .discipline: [
+                83.6, 84.0, 84.5, 84.7, 84.7, 84.6, 84.8, 85.3, 85.7, 86.0, 86.0, 86.0, 86.1, 86.5, 87.0, 87.3, 87.4, 87.3, 87.4, 87.7,
+            ],
+        ]
+        for (stat, scores) in expected { #expect(days.map { $0.scores[stat] } == scores, "\(stat)") }
     }
 
     /// A record saved over one with a later stamp is ignored, so a stamp after the moment of seeding would lose the next edit.

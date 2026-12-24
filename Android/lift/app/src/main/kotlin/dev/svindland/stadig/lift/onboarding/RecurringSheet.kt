@@ -51,6 +51,7 @@ import dev.svindland.stadig.design.InkSegmented
 import dev.svindland.stadig.design.WeekdayChips
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.Bounds
 import dev.svindland.stadig.lift.shared.OnboardingScreen
@@ -386,10 +387,7 @@ private fun StepButton(
             .background(Ink.raised.resolve())
             .testTag(testTag)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = description
-                stateDescription = current
-            },
+            .spokenAs(description) { stateDescription = current },
         contentAlignment = Alignment.Center,
     ) {
         BasicText(

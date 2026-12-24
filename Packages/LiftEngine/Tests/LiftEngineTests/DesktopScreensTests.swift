@@ -312,7 +312,7 @@ struct HistoryRowTests {
                 ExerciseLog(exerciseID: "barbell-bench-press", sets: [warmup, bench]), ExerciseLog(exerciseID: "db-curl", sets: [curl]),
             ], device: "Mac")
         let bjj = ActivityLog(
-            type: .bjj, start: monday.addingTimeInterval(86_400), minutes: 75, intensity: 7, source: .health(UUID(), sourceName: "Strava"))
+            type: .bjj, start: monday.addingTimeInterval(86_400), minutes: 75, intensity: 7, source: .health(UUID(), sourceName: "Trail Log"))
         let rows = HistoryRow.rows(sessions: [session], activities: [bjj], catalog: catalog, trust: TrustState(prior: 0.5))
         #expect(rows.map(\.id) == [bjj.id, session.id])
 
@@ -328,7 +328,7 @@ struct HistoryRowTests {
         let outside = try #require(rows.first)
         #expect(!outside.isSession && outside.kind == .activity(.bjj))
         #expect(outside.workSets == 0 && outside.topSet == nil && outside.topSetE1RM == 0)
-        #expect(outside.source == "Health · Strava" && outside.effort == 7)
+        #expect(outside.source == "Health · Trail Log" && outside.effort == 7)
     }
 
     @Test func searchMatchesTheNameAndTheExercises() throws {

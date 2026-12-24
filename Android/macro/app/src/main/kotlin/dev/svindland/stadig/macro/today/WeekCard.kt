@@ -39,7 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.STACKED_FONT_SCALE
+import dev.svindland.stadig.design.dayNumber
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
@@ -81,7 +84,8 @@ internal fun WeekCard(
     week: MacroTodayWeek,
     modifier: Modifier = Modifier,
 ) {
-    val locale = textLocale()
+    val locale = numberLocale()
+    val words = textLocale()
     val strings = strings()
     Column(
         modifier
@@ -95,7 +99,7 @@ internal fun WeekCard(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             week.days.forEachIndexed { index, day ->
                 val spoken =
-                    remember(day, strings, locale) { MacroTodayText.day(day, strings, locale) }
+                    remember(day, strings, words, locale) { MacroTodayText.day(day, strings, words, locale) }
                 DayRuler(
                     day,
                     Modifier
@@ -231,14 +235,14 @@ private fun DayName(
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
         line(date.dayOfWeek.getDisplayName(DayStyle.NARROW, words), 11f, FontWeight.SemiBold)
-        line(date.dayOfMonth.toString(), 13f, FontWeight.Bold)
+        line(dayNumber(date, words), 13f, FontWeight.Bold)
     }
 }
 
 /** The week's average day: its calories, and protein against the same days' targets where there are some. */
 @Composable
 private fun Averages(average: MacroWeekAverage) {
-    val locale = textLocale()
+    val locale = numberLocale()
     val strings = strings()
     val kcal: @Composable (Modifier) -> Unit = {
         Average(

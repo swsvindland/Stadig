@@ -54,6 +54,13 @@ public struct WeekReview: Hashable, Sendable {
     public var classes: [Class]
     public var answers: WeekAnswers
 
+    public init(week: Day, sessions: [Session], classes: [Class], answers: WeekAnswers) {
+        self.week = week
+        self.sessions = sessions
+        self.classes = classes
+        self.answers = answers
+    }
+
     public var range: DayRange { DayRange(week, week.adding(days: 6)) }
 
     /// Whether "Did you recover between sessions?" is asked: there were sessions to recover between.

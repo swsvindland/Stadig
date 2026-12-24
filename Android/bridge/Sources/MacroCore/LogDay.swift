@@ -6,28 +6,25 @@ import SystemCore
 // it and in what order are NutritionEngine's (`DayCards`, `UsualMeals`, `NowLine`, `DaySummary`).
 
 extension MacroRecords {
-    /// A past day's usual meals, those it has already with them; nothing for today and the days ahead, whose log isn't read for it.
-    func usualMeals(_ day: Day, _ moment: MacroApp.Moment) -> [UsualMeal] {
-        guard day < moment.today else { return [] }
-        return UsualMeals.on(day, entries: foodLog.eaten, today: moment.today, calendar: moment.calendar)
-    }
-
-    /// What a past day has still to catch up.
+    /// What a past day has still to catch up; nothing for today and the days ahead, whose log isn't read for it.
     func catchUp(_ day: Day, _ moment: MacroApp.Moment) -> [UsualMeal] {
-        UsualMeals.missing(usualMeals(day, moment), on: day, today: moment.today, state: dayStatus.first { $0.day == day }?.state)
+        guard day < moment.today else { return [] }
+        let usual = UsualMeals.on(day, entries: foodLog.eaten, today: moment.today, calendar: moment.calendar)
+        return UsualMeals.missing(usual, on: day, today: moment.today, state: dayStatus.first { $0.day == day }?.state)
     }
 }
 
 extension MacroLogDay {
     /// `day` as the Log tab shows it, from the records in memory and the last analysis, which has to be for the moment's own day
-    /// and zone. `chips` are today's.
+    /// and zone. `chips` are today's, and `usual` what a past day has still to catch up.
     init(
-        day: Day, records: MacroRecords, analysis: MacroAnalysis?, chips: NowLine?, status: MacroAppStatus, moment: MacroApp.Moment
+        day: Day, records: MacroRecords, analysis: MacroAnalysis?, chips: NowLine?, usual: [UsualOffers.Offer], status: MacroAppStatus,
+        moment: MacroApp.Moment
     ) {
         let today = moment.today
         let calendar = moment.calendar
         let entries = records.entries(on: day)
-        let missing = records.catchUp(day, moment)
+        let missing = usual.map(\.meal)
         let now = day == today ? moment.now : nil
         let items = DayCards.items(DayHours.groups(on: day, entries: entries, calendar: calendar), held: missing.map(\.time), now: now)
 
@@ -44,7 +41,8 @@ extension MacroLogDay {
             week: strip.map { MacroStripDay(day: $0.iso, logged: logged.contains($0)) },
             summary: MacroDaySummary(DaySummary(intake, targets: targets, day: day, today: today)),
             catchUpAll: CatchUp.offersAll(missing)
-                ? MacroCatchUpAll(meals: missing.count, kcal: Int(whole: missing.map(\.latest.nutrients.kcal).reduce(0, +))) : nil,
+                ? MacroCatchUpAll(
+                    ids: usual.map(\.id), meals: usual.count, kcal: Int(whole: missing.map(\.latest.nutrients.kcal).reduce(0, +))) : nil,
             items: items.map { item in
                 switch item {
                 case .meal(let meal):
@@ -53,7 +51,7 @@ extension MacroLogDay {
                 case .held(let group):
                     MacroDayItem(
                         item, at: DayHours.addTime(group, now: moment.now),
-                        usual: missing.filter { group.start <= $0.time && $0.time < group.end }.map { MacroUsualMeal($0, records, moment) })
+                        usual: usual.filter { group.start <= $0.meal.time && $0.meal.time < group.end }.map { MacroUsualMeal($0, records, moment) })
                 case .now(let group):
                     MacroDayItem(item, at: DayHours.addTime(group, now: moment.now), chips: chips.map { MacroNowChip.row($0, moment) } ?? [])
                 case .hours(let hours):
@@ -120,11 +118,12 @@ extension MacroRelativeDay {
 }
 
 extension MacroUsualMeal {
-    init(_ usual: UsualMeal, _ records: MacroRecords, _ moment: MacroApp.Moment) {
+    init(_ offer: UsualOffers.Offer, _ records: MacroRecords, _ moment: MacroApp.Moment) {
+        let usual = offer.meal
         let foods = usual.latest.entries
         let fullName = SavedMeals.name(of: usual.latest, in: records.savedMeals)
         self.init(
-            title: MealName.of(usual.latest, calendar: moment.calendar), timeMillis: usual.time.wholeMilliseconds,
+            id: offer.id, title: MealName.of(usual.latest, calendar: moment.calendar), timeMillis: usual.time.wholeMilliseconds,
             sameAs: MacroRelativeDay(of: usual.latest.start, moment), kcal: Int(whole: usual.latest.nutrients.kcal),
             // A food alone comes with its full name, which a card has no room for.
             name: foods.count == 1 ? FoodLabel.title(fullName) : fullName, fullName: fullName, foods: foods.prefix(3).map { FoodMarker.of($0.name) })

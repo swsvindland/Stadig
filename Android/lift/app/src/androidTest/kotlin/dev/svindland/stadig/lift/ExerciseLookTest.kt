@@ -101,10 +101,10 @@ class ExerciseLookTest {
         assertFalse("None of them is logged", exists("session.loggedSet"))
         assertFalse("What's next is the current one's", exists("session.next"))
         assertTrue(words("session.doNowNote").first().endsWith("waits until it's done."))
-        val bar = config("session.backToCurrent")
-        val spoken = bar.getOrNull(SemanticsProperties.ContentDescription)?.first().orEmpty()
-        assertTrue("The bar says $spoken", spoken.startsWith("Back to $current"))
-        assertEquals("The exercise you're on", bar.getOrNull(SemanticsProperties.StateDescription))
+        // With the rest's countdown between the two.
+        val spoken = rule.rowWords("session.backToCurrent").words.single()
+        assertTrue("The bar says $spoken", spoken.startsWith("Back to $current, "))
+        assertTrue("The bar says $spoken", spoken.endsWith(". The exercise you're on"))
         // The row that shows says so, and no other does.
         val rows = rule.onAllNodesWithTag("session.exercise").fetchSemanticsNodes()
         assertEquals(listOf(2), rows.indices.filter { rows[it].config.getOrNull(SemanticsProperties.Selected) == true })

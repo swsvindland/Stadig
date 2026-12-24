@@ -14,6 +14,9 @@
     <string name="step_bar_count">%1$d of %2$d</string>
     <string name="step_bar_spoken">Step %1$d of %2$d</string>
 
+    <!-- A control's name with what iOS gives as its hint, which a screen reader says after it. -->
+    <string name="name_and_hint">%1$s. %2$s</string>
+
     <!-- InkStepper: what a screen reader says for its three controls, in iOS's words (Stepperish in SetLogger.swift). The
          buttons take the stepper's label in lower case: "Less weight". -->
     <string name="stepper_decrease">Less %1$s</string>

@@ -3,20 +3,6 @@ import Foundation
 import LiftEngine
 import SystemCore
 
-/// The pages with a Sources link, by the name iOS's `SourcesLink(_:screen:)` gives the screen, each with the topics that link is given.
-/// A page added later that has one is a case here.
-enum SourcesPlace: String, CaseIterable {
-    case onboarding, heat, summary
-
-    var topics: [SourceTopic] {
-        switch self {
-        case .onboarding: [SystemSources.strength] + LiftSources.block
-        case .heat: [LiftSources.heat]
-        case .summary: [SystemSources.strength]
-        }
-    }
-}
-
 /// What a page's numbers rest on, as the Sources sheet lists it: the page's own topics, then the rest of the app's list, which the
 /// sheet shows when asked for every source.
 struct SourcesView: Codable, Equatable {
@@ -59,9 +45,10 @@ extension CitationView {
     }
 }
 
-/// The studies behind the numbers of the page named `screen`, as `BridgeJSON` of a `SourcesView`. They're the app's own text, so this
-/// needs no `LiftApp`, no moment and no store. A page with no Sources link is `.invalidRequest`.
+/// The studies behind the numbers of the page named `screen`, as `BridgeJSON` of a `SourcesView`. The pages and their topics are
+/// LiftEngine's `LiftSources.Page`, the one list iOS's links read too. They're the app's own text, so this needs no `LiftApp`, no
+/// moment and no store. A page with no Sources link is `.invalidRequest`.
 public func sourcesJSON(screen: String) throws(LiftCoreError) -> String {
-    guard let place = SourcesPlace(rawValue: screen) else { throw .invalidRequest("No sources for the page '\(screen)'") }
-    return BridgeJSON.string(SourcesView(topics: place.topics))
+    guard let page = LiftSources.Page(rawValue: screen) else { throw .invalidRequest("No sources for the page '\(screen)'") }
+    return BridgeJSON.string(SourcesView(topics: page.topics))
 }

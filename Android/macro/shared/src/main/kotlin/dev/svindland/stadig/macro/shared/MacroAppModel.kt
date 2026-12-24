@@ -93,6 +93,12 @@ class MacroAppModel(
         newest.compareAndSet(news, null)
     }
 
+    /** The person has pressed Undo on [news]. It's done in the model's scope, so it's done whatever becomes of the screen. */
+    fun undo(news: MacroNews) {
+        val token = news.receipt.undo ?: return
+        scope.launch { undo(token) }
+    }
+
     /** The Undo with [token] has been taken: the receipt that offered it is over, without waiting for the answer. */
     internal fun undoTaken(token: Int) {
         newest.update { if (it?.receipt?.undo == token) null else it }
@@ -155,7 +161,10 @@ class MacroAppModel(
     var logVisit: Int = 1
         private set
 
-    /** The Log tab has been left, or the app has gone to the background: the Now row is taken again for the hour it is then. */
+    /**
+     * The Log tab has been left, or the app has gone to the background: the Now row is taken again for the hour it is then. Another
+     * day ends a visit too ([ready]).
+     */
     fun endLogVisit() {
         logVisit += 1
     }
@@ -260,6 +269,9 @@ class MacroAppModel(
     /** [status] is the newest there is, from a read or with what a call saved: a read that failed before it is over either way. */
     private fun ready(status: MacroAppStatus) {
         if (closed || seedFailed) return
+        // Before anyone sees the new day, so that the Now row they ask for then has a number of its own.
+        val before = (current.value as? MacroAppState.Ready)?.status
+        if (before != null && before.today != status.today) endLogVisit()
         current.value = MacroAppState.Ready(status)
         lastReadWorked = true
         settle(STATUS)

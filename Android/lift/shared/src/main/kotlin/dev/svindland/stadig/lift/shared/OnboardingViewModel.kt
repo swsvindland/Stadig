@@ -133,12 +133,15 @@ class OnboardingViewModel(
      * One step on; ignored while another move is under way. On the last step it finishes onboarding with the answers as
      * they stand, and is ignored while any call is in flight (a double tap on "Start the assessment") and once it has
      * worked. Swift makes one block however many finishes reach it.
+     *
+     * [from] is the step the button was drawn for. A tap let go of between Swift's answer and the next frame is still on the step
+     * before, and is dropped: on the step that has come, it would press a button the person hasn't seen.
      */
-    fun next() {
+    fun next(from: String) {
         val answers = draft ?: return
         val shown = state.value.screen ?: return
-        if (moving || finishing || finished) return
-        if (holdBack(null, ::next)) return
+        if (shown.step != from || moving || finishing || finished) return
+        if (holdBack(null) { next(from) }) return
         if (shown.isLast) {
             if (state.value.busy) return
             send(Sent.Finish(answers))

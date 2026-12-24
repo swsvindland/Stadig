@@ -122,7 +122,7 @@ class MacroLogViewModel(
         ask()
     }
 
-    /** Asks again after a failure. */
+    /** Asks again after a failure, which there is only on a page that hasn't been left: [leave] clears it. */
     fun retry() = ask()
 
     /** The page has opened the list for [day], a [MacroLogDay.day]. */
@@ -230,10 +230,10 @@ class MacroLogViewModel(
     }
 
     /** A usual meal, at its time. */
-    fun log(usual: MacroUsualMeal) = log(MacroAgain.USUAL, usual.fullName, toMillis = usual.timeMillis)
+    fun log(usual: MacroUsualMeal) = log(MacroAgain.USUAL, usual.fullName, listOf(usual.id), usual.timeMillis)
 
     /** Everything a past day has still to catch up. */
-    fun logAllUsual() = log(MacroAgain.ALL_USUAL, name = null)
+    fun log(all: MacroCatchUpAll) = log(MacroAgain.ALL_USUAL, name = null, all.ids)
 
     fun delete(food: MacroFoodRow) = delete(food.fullName, listOf(food.id))
 
@@ -243,7 +243,7 @@ class MacroLogViewModel(
     private fun log(
         kind: String,
         name: String?,
-        ids: List<String> = emptyList(),
+        ids: List<String>,
         toMillis: Long? = null,
     ) {
         val screen = mutableState.value.screen ?: return

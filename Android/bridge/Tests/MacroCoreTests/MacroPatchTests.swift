@@ -57,10 +57,12 @@ extension MacroCoreSuites {
                 }
                 func food(_ name: String) throws -> FoodEntry { try #require(app.records?.foodLog.all.last { $0.name == name }) }
                 _ = try HandLog.day(app)
+                let usual = try HandLog.offered(app).map(\.id)
+                try #require(!usual.isEmpty)
 
                 var undo: Int?
                 try step("a log") { _ = try HandLog.again(app, "food", [try food("Oatmeal").id.uuidString], at: $0) }
-                try step("a meal") { _ = try HandLog.again(app, "allUsual", on: HandLog.yesterday, at: $0) }
+                try step("a meal") { _ = try HandLog.again(app, "allUsual", usual, on: HandLog.yesterday, at: $0) }
                 try step("three at one moment") { now in
                     let made = (0...2).map { HandLog.food("Berry \($0)", 20, at: HandLog.at(8)) }
                     _ = try app.log(made, as: .foods, try HandLog.moment(now))

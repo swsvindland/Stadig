@@ -1,6 +1,5 @@
 package dev.svindland.stadig.macro.shared
 
-import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.swift.BridgeProblem
 import java.util.Locale
 import kotlin.test.Test
@@ -53,7 +52,7 @@ class ReceiptTextTest {
         assertEquals("Logged Lunch · 650 kcal", line(lunch))
         val day = receipt(MacroReceipts.LOGGED_MEALS, foods = 7, kcal = 1840).copy(meals = 3)
         assertEquals("Logged 3 meals · 1,840 kcal", line(day))
-        assertEquals("Logged 3 meals · 1.840 kcal", line(day, textLocale("en", Locale.GERMANY)))
+        assertEquals("Logged 3 meals · 1.840 kcal", line(day, Locale.GERMANY))
     }
 
     /** Some of the meal left out in the logger, which is iOS's line. */

@@ -18,6 +18,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /** Today's ViewModel over a fake bridge: when it asks Swift for the screen, and what a failure leaves. */
@@ -229,15 +230,93 @@ class TodayViewModelTest {
             assertEquals(30, fake.sessionCalls.single().minutes)
         }
 
+    /** Nothing was started, which isn't a page that couldn't be read. Try again starts, for the length that's picked. */
     @Test
-    fun aFailedStartIsTheProblemAndOpensNothing() =
+    fun aFailedStartWasntSavedAndIsStartedAgain() =
+        runTest {
+            fake.statusAnswers += status()
+            repeat(3) { fake.todayAnswers += screen("Upper A") }
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            val model = model()
+            val viewModel = TodayViewModel(model, SavedStateHandle())
+            viewModel.pick(30)
+            viewModel.start()
+            assertNull(viewModel.state.value.problem)
+            val problem = checkNotNull(model.problem.value)
+            assertEquals(BridgeProblem.Unexpected to true, problem.problem to problem.write)
+            assertNull(withTimeoutOrNull(1) { viewModel.events.first() })
+
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            model.tryAgain()
+            assertEquals(TodayEvent.OpenSession, viewModel.events.first())
+            assertEquals(listOf("start" to 30, "start" to 30), fake.sessionCalls.map { it.action to it.minutes })
+            assertNull(model.problem.value)
+        }
+
+    /** It was started, and only the answer was lost: the page has the session and its Resume, and nothing's left to try. */
+    @Test
+    fun aFailedStartIsOverOnceThePageHasASession() =
+        runTest {
+            fake.statusAnswers += status(revision = 1)
+            fake.statusAnswers += status(revision = 2)
+            fake.todayAnswers += BridgeResult.Ok(SCREEN.copy(live = null))
+            fake.todayAnswers += BridgeResult.Ok(SCREEN.copy(live = TodayLive("Upper A", percentDone = 0)))
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            val model = model()
+            val viewModel = TodayViewModel(model, SavedStateHandle())
+            viewModel.start()
+            assertNotNull(model.problem.value)
+            model.refresh()
+            assertNotNull(
+                viewModel.state.value.screen
+                    ?.live,
+            )
+            assertNull(model.problem.value)
+        }
+
+    /** Dismissed with its second try out: nothing more is said of it, unless the person taps Start again meanwhile. */
+    @Test
+    fun aStartDismissedOnItsWayIsntSaidAgain() =
         runTest {
             fake.statusAnswers += status()
             fake.todayAnswers += screen("Upper A")
-            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
-            val viewModel = TodayViewModel(model(), SavedStateHandle())
+            repeat(4) { fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
+            val model = model()
+            val viewModel = TodayViewModel(model, SavedStateHandle())
             viewModel.start()
-            assertEquals(BridgeProblem.Unexpected, viewModel.state.value.problem)
+            var out = CompletableDeferred<Unit>().also { fake.sessionHold = it }
+            model.tryAgain()
+            model.dismiss()
+            out.complete(Unit)
+            assertEquals(2, fake.sessionCalls.size)
+            assertNull(model.problem.value)
+
+            viewModel.start()
+            assertEquals(true, model.problem.value?.write)
+            out = CompletableDeferred<Unit>().also { fake.sessionHold = it }
+            model.tryAgain()
+            model.dismiss()
+            viewModel.start()
+            out.complete(Unit)
+            // The one that was out is the one that's told of: a second would start nothing more.
+            assertEquals(4, fake.sessionCalls.size)
+            assertEquals(true, model.problem.value?.write)
+        }
+
+    /** Swift found nothing to start: the page that offered Start is out of date, so it is read again. */
+    @Test
+    fun startWithoutASessionPullsAgain() =
+        runTest {
+            // The answer carries the status the app has already, so nothing but this asks for the page again.
+            val none = LiveFixtures.noSession()
+            fake.statusAnswers += BridgeResult.Ok(none.status)
+            fake.todayAnswers += screen("Upper A")
+            fake.todayAnswers += screen("Lower A")
+            fake.sessionAnswers += LiveFixtures.ok(none)
+            val viewModel = TodayViewModel(model(), SavedStateHandle())
+            val before = fake.todayCalls.size
+            viewModel.start()
+            assertEquals(before + 1, fake.todayCalls.size)
             assertNull(withTimeoutOrNull(1) { viewModel.events.first() })
         }
 

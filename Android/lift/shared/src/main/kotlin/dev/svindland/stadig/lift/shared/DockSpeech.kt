@@ -15,45 +15,42 @@ enum class DockSaying {
     HowFar,
 }
 
-/** What the dock has in front: the set, and how far a cardio piece has got. */
+/** What the dock has in front (the set, whether it's the mobility test, and how far a cardio piece has got), and the set last logged. */
 data class DockPlace(
     val setID: String?,
     val stage: CardioStage?,
+    val isTest: Boolean,
+    val logged: String?,
 )
 
 object DockSpeech {
     fun place(live: LiveView): DockPlace {
         val logger = live.dock.logger
-        return DockPlace(logger?.setID, logger?.conditioning?.stage)
+        return DockPlace(
+            setID = logger?.setID,
+            stage = logger?.conditioning?.stage,
+            isTest = logger?.test != null,
+            logged = live.dock.logged,
+        )
     }
 
     /**
-     * What to say now that [live] has replaced what was at [before]; [tapped] is the logger a tap meant to log since then, if one
-     * did. Swift ignores a rating in a cardio question's first half second, so with another set in front a piece is logged only
-     * when its row says it's done: skipped, swapped or left for another exercise, it isn't. Nor is a mobility test, which is saved.
+     * What to say now that [live] has replaced what was at [before]. Swift names the set a tap logged ([DockView.logged]), so nothing here
+     * guesses it from a tap, which may have been held or ignored: a set skipped, swapped or left for another exercise isn't logged.
      */
     fun said(
         before: DockPlace,
         live: LiveView,
-        tapped: LoggerView?,
     ): DockSaying? {
         val now = place(live)
-        if (now.setID != before.setID) {
-            if (tapped == null || !isLogged(tapped, live)) return null
-            return if (tapped.test == null) DockSaying.Logged else DockSaying.Saved
+        if (now.logged != null && now.logged != before.logged) {
+            return if (before.isTest && before.setID == now.logged) DockSaying.Saved else DockSaying.Logged
         }
+        if (now.setID != before.setID) return null
         return when (now.stage.takeIf { it != before.stage }) {
             CardioStage.Confirming -> DockSaying.HowDidItGo
             CardioStage.HowFar -> DockSaying.HowFar
             else -> null
         }
-    }
-
-    private fun isLogged(
-        tapped: LoggerView,
-        live: LiveView,
-    ): Boolean {
-        if (tapped.conditioning == null && tapped.test == null) return true
-        return live.others.any { it.itemID == tapped.itemID && it.done }
     }
 }

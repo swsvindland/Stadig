@@ -11,6 +11,12 @@
     <string name="root_read_problem">Couldn\'t read your data.</string>
     <!-- Beside what was just logged or deleted: takes it back. -->
     <string name="root_undo">Undo</string>
+    <!-- Beside what failed, or what was done while a screen reader is on: lets go of it. -->
+    <string name="root_dismiss">Dismiss</string>
+
+    <!-- The tabs (RootView.swift). -->
+    <string name="tab_today">Today</string>
+    <string name="tab_log">Log</string>
 
     <!-- Setup, in iOS's words (OnboardingView.swift). -->
     <string name="onboarding_get_started">Get started</string>
