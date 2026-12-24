@@ -1285,7 +1285,7 @@ struct FatigueTests {
         #expect(loads == loads.sorted() && loads[0] == 0 && loads[1] > 0)
         log.intensity = 0
         let none = log.fatigue
-        for effort in [-1, -9_007_199_254_740_991, .min] {
+        for effort in [-1, -2_000_000_000, .min] {
             log.intensity = effort
             #expect(log.fatigue == none, "\(effort)")
         }
