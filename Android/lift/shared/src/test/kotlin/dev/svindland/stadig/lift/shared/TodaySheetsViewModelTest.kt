@@ -713,7 +713,7 @@ class TodaySheetsViewModelTest {
             val golden = golden<ActivityScreen>("activity-screen.json")
             var opened = 0
             fake.activityNow = { request ->
-                val draft = request.draft ?: golden.draft.copy(id = "activity-${++opened}")
+                val draft = request.draft ?: golden.draft.copy(id = "activity-${++opened}", declaredID = null)
                 BridgeResult.Ok(golden.copy(draft = draft, done = if (request.save) saved(draft) else null))
             }
             kept.clear()
@@ -759,19 +759,140 @@ class TodaySheetsViewModelTest {
             assertEquals(3, (kept.single() as CheckInDraftView).entry("toeTouch").rating)
         }
 
-    /** Cancel, on a sheet that says it wasn't saved: the page behind it doesn't go on about it. */
+    /**
+     * Cancel, on a sheet that says it wasn't saved: it still isn't, and the page says so until it is or it's dismissed. What was changed
+     * after Save was never asked to be saved, and went with the sheet.
+     */
     @Test
-    fun closingTakesBackWhatWasSaid() =
+    fun aFailedSaveIsStillSaidOnceItsSheetIsCancelled() =
         runTest {
-            val said = said()
+            val sheets = opened(BANNER)
+            sheets.editLifeMode(note("Asked for"))
+            fake.lifeModeAnswers += failed
+            sheets.saveLifeMode()
+            sheets.editLifeMode(note("Not asked for"))
+            sheets.close()
+            assertEquals(true, model.problem.value?.write)
+            model.tryAgain()
+            assertEquals("Asked for", ((kept.single() as Pair<*, *>).second as LifeModeDraftView).injury?.note)
+            assertNull(model.problem.value)
+            assertNull(sheets.sheet.value)
+        }
+
+    /** The same with changes still on their way when it's cancelled: one from before the Save is in it, and one from after it isn't. */
+    @Test
+    fun whatIsSavedAgainIsWhatSaveWasAskedFor() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            val changing = hold()
+            fake.checkInAnswers += failed
+            sheets.rate("toeTouch", 3)
+            sheets.saveCheckIn()
+            changing.complete(Unit)
+            val later = hold()
+            sheets.hurt("toeTouch", true)
+            sheets.close()
+            model.tryAgain()
+            later.complete(Unit)
+            val entry = (kept.single() as CheckInDraftView).entry("toeTouch")
+            assertEquals(3 to false, entry.rating to entry.painful)
+            assertNull(model.problem.value)
+        }
+
+    /** A change that gets through saves nothing: the sheet goes on saying that it isn't saved. */
+    @Test
+    fun aChangeThatWorksDoesntSettleAFailedSave() =
+        runTest {
             val sheets = opened(BANNER)
             fake.lifeModeAnswers += failed
             sheets.saveLifeMode()
-            sheets.close()
-            val problem = checkNotNull(said.first())
-            assertEquals(listOf(problem, null), said)
-            problem.again()
+            sheets.editLifeMode(note("Later"))
+            val shown = checkNotNull(sheets.lifeMode.value)
+            assertEquals(true, shown.problem?.write)
+            assertEquals(true, model.problem.value?.write)
+            // On the sheet Try again saves what the sheet shows.
+            checkNotNull(shown.problem).again()
+            assertEquals("Later", ((kept.single() as Pair<*, *>).second as LifeModeDraftView).injury?.note)
+            assertNull(model.problem.value)
+            assertNull(sheets.sheet.value)
+        }
+
+    /** An older save left behind, the same period saved again, and that failed too: whatever is done with the sheet, one of them is said. */
+    @Test
+    fun aSecondFailedSaveDoesntLoseTheFirstWithoutAWord() =
+        runTest {
+            for (after in listOf<TodaySheetsViewModel.() -> Unit>({ }, { editLifeMode(note("Later")) })) {
+                kept.clear()
+                val sheets = opened(BANNER)
+                sheets.editLifeMode(note("Older"))
+                sheets.failsOnceClosed { saveLifeMode() }
+                sheets.open(BANNER)
+                sheets.editLifeMode(note("Newer"))
+                fake.lifeModeAnswers += failed
+                sheets.saveLifeMode()
+                sheets.after()
+                sheets.close()
+                assertEquals(true, model.problem.value?.write)
+                model.tryAgain()
+                assertEquals("Newer", ((kept.single() as Pair<*, *>).second as LifeModeDraftView).injury?.note)
+                assertNull(model.problem.value)
+            }
+        }
+
+    @Test
+    fun aDismissedSaveIsntSent() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.failsOnceClosed { saveLifeMode() }
+            model.dismiss()
+            assertNull(model.problem.value)
+            model.tryAgain()
             assertEquals(emptyList(), kept)
+        }
+
+    /** Tried again, with the change before it on its way when it's dismissed: the save behind that change doesn't go. */
+    @Test
+    fun aSaveDismissedWhileItWaitsIsntSentLater() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            val changing = hold()
+            fake.checkInAnswers += failed
+            sheets.rate("toeTouch", 3)
+            sheets.saveCheckIn()
+            sheets.close()
+            changing.complete(Unit)
+            val again = hold()
+            model.tryAgain()
+            model.dismiss()
+            again.complete(Unit)
+            assertEquals(emptyList(), kept)
+            assertNull(model.problem.value)
+        }
+
+    /** A class held on Mondays and Wednesdays: the one for Wednesday isn't Monday's made again, and another for Monday is. */
+    @Test
+    fun aClassIsMadeAgainOnlyOnItsDay() =
+        runTest {
+            val golden = golden<ActivityScreen>("activity-screen.json")
+            var opened = 0
+            var startsAt = MONDAY_EVENING
+            fake.activityNow = { request ->
+                val new = golden.draft.copy(id = "class-${++opened}", declaredID = "bjj-1", startMillis = startsAt)
+                val draft = request.draft ?: new
+                BridgeResult.Ok(golden.copy(draft = draft, done = if (request.save) saved(draft) else null))
+            }
+            val sheets = opened(BJJ)
+            sheets.failsOnceClosed { saveActivity() }
+            startsAt += 2 * DAY
+            sheets.open(BJJ)
+            sheets.saveActivity()
+            assertEquals(true, model.problem.value?.write)
+
+            // Half past midnight that Monday in Oslo, which is still Sunday in UTC.
+            startsAt = MONDAY_EVENING - 21 * HOUR
+            sheets.open(BJJ)
+            sheets.saveActivity()
+            assertNull(model.problem.value)
         }
 
     @Test
@@ -824,6 +945,12 @@ class TodaySheetsViewModelTest {
         const val TIMED = "row2k"
         val NEW_VACATION = TodaySheet.LifeMode(periodID = null, choice = "vacation")
         val BANNER = TodaySheet.LifeMode(periodID = "period-1", choice = null)
+        val BJJ = TodaySheet.LogActivity(declaredID = "bjj-1", week = null)
+
+        /** Monday 14 December 2026, 21:30 in Oslo. */
+        const val MONDAY_EVENING = 1_797_280_200_000L
+        const val HOUR = 3_600_000L
+        const val DAY = 24 * HOUR
         val OPEN_CHECK_IN =
             CheckInRequest(
                 save = false,

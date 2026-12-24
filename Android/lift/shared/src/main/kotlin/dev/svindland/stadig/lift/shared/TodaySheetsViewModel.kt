@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** A sheet over Today, and what it was opened on. */
 @Serializable
@@ -223,8 +226,8 @@ class TodaySheetsViewModel(
                         { screen, draft -> screen.copy(draft = draft) },
                         { it.done },
                         show = { activityRequest(save = false, draft = it) },
-                        // Another activity is another, except the regular class it's logged for.
-                        about = { if (sheet.declaredID == null) it.id else sheet },
+                        // Another activity is another, except a regular class on the day it's held.
+                        about = { draft -> draft.declaredID?.let { it to day(draft.startMillis) } ?: draft.id },
                     )
                 activityEditor = editor(calls, opening, saved(SCREEN_KEY), activityState)
                 activityEditor?.open()
@@ -245,6 +248,10 @@ class TodaySheetsViewModel(
             }
         }
     }
+
+    /** The day a moment falls on where the person is; the draft's own day, as Swift logs it. */
+    private fun day(millis: Long): LocalDate =
+        Instant.ofEpochMilli(millis).atZone(model.currentZone?.let(ZoneId::of) ?: ZoneId.systemDefault()).toLocalDate()
 
     private inline fun <Request, Draft, reified Screen> editor(
         calls: SheetCalls<Request, Draft, Screen>,

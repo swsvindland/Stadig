@@ -9,7 +9,10 @@ import kotlinx.coroutines.launch
 data class SheetState<out Screen>(
     /** Swift's last answer, with the changes that are still on their way in its draft; null until it has opened. */
     val screen: Screen?,
-    /** What failed last, until something gets through again. The sheet says it itself: the root's words are behind it. */
+    /**
+     * What failed: a save until one works, and else a read until something gets through again. The sheet says it itself: the root's
+     * words are behind it.
+     */
     val problem: AppProblem?,
     /** A save, an end or a delete is on its way: the sheet's buttons wait for it. */
     val saving: Boolean,
@@ -35,7 +38,8 @@ internal class SheetCalls<Request, Draft, Screen>(
  * when its answer comes, the next change is made to the draft in it, and that is sent. The sheet shows the last answer with the
  * waiting changes made to it, so it never waits for Swift to show what was tapped.
  *
- * A save, an end or a delete waits its turn behind every change made before it, and nothing goes after one that worked.
+ * A save, an end or a delete waits its turn behind every change made before it, and nothing goes after one that worked. One that failed
+ * is said until one of the same works or the person dismisses it, whatever becomes of the sheet: closing it saves nothing.
  */
 internal class SheetEditor<Request, Draft, Screen>(
     private val scope: CoroutineScope,
@@ -57,18 +61,28 @@ internal class SheetEditor<Request, Draft, Screen>(
         val request: (Draft) -> Request,
     )
 
+    /** A save, an end or a delete that failed. */
+    private class Unsaved<Request, Draft, Screen>(
+        val finish: Step<Request, Draft>,
+        /** What the sheet had when it was asked for: the last answer, and the changes that were still to go. */
+        val screen: Screen,
+        val changes: List<Step<Request, Draft>>,
+        val about: Any,
+        val problem: AppProblem,
+    )
+
     /** What is still to be answered, oldest first. The first is the one that's out, while one is. */
     private val steps = ArrayDeque<Step<Request, Draft>>()
     private var sending = false
-    private var problem: AppProblem? = null
 
-    /** What [problem] was said about. */
-    private var saidAbout: Any = this
+    /** An answer that never came, to anything but a save. It's this sheet's own, so it's said about the editor itself. */
+    private var unread: AppProblem? = null
+    private var unsaved: Unsaved<Request, Draft, Screen>? = null
 
     /** The sheet has gone from the screen. */
     private var closed = false
 
-    /** Nothing more is sent: it's done, or was closed with nothing asked for. */
+    /** Nothing more is sent: it's done, or was closed with nothing asked for, or what was asked for was let go. */
     private var over = false
 
     /** Shows what there is, and asks for the sheet if there's nothing. */
@@ -91,13 +105,16 @@ internal class SheetEditor<Request, Draft, Screen>(
     /** A save, an end or a delete. A second while one is on its way is the same tap twice, and is ignored. */
     fun finish(request: (Draft) -> Request) = add(Step({ it }, finishes = true, keeps = true, request))
 
-    /** The sheet was closed. What was changed goes with it, unless a save, an end or a delete was asked for: that still goes. */
+    /**
+     * The sheet was closed. What was changed goes with it, unless a save, an end or a delete was asked for: that still goes, and one
+     * that failed can still be tried again from the page.
+     */
     fun close() {
         closed = true
+        settleRead()
         if (steps.any { it.finishes }) return
-        over = true
         steps.clear()
-        settle()
+        over = unsaved == null
     }
 
     private fun add(step: Step<Request, Draft>) {
@@ -131,8 +148,8 @@ internal class SheetEditor<Request, Draft, Screen>(
             val before = answered ?: return
             val step = steps.firstOrNull() ?: return
             val answer = calls.ask(step.request(step.change(calls.draft(before))))
-            // Closed while it was out, with nothing asked for: nobody is waiting for the answer.
-            if (over) return
+            // Closed while it was out: nobody is waiting for the answer, and what goes next, if anything, is what Save was asked for.
+            if (steps.firstOrNull() !== step) continue
             when (answer) {
                 is BridgeResult.Failed -> {
                     return failed(answer.problem)
@@ -151,14 +168,14 @@ internal class SheetEditor<Request, Draft, Screen>(
     private fun took(answer: Screen) {
         if (over) return
         answered = answer
-        val done = calls.done(answer) != null
-        // A sheet that has gone has only its save left to speak of, and that isn't in until it's done.
-        if (done || !closed) settle()
-        if (!done) return publish()
+        settleRead()
+        if (calls.done(answer) == null) return publish()
         over = true
+        steps.clear()
+        unsaved?.let { problems.settle(it.about) }
+        unsaved = null
         // What an older sheet left unsaved of the same is out of date.
         problems.settle(calls.about(calls.draft(answer)))
-        steps.clear()
         if (!closed) finished()
     }
 
@@ -173,9 +190,15 @@ internal class SheetEditor<Request, Draft, Screen>(
         val finish = steps.firstOrNull { it.finishes }
         val goesAgain = what != BridgeProblem.InvalidInput && first?.keeps == true
         if (first !== finish && !goesAgain) steps.removeFirst()
-        if (finish == null) return say(AppProblem(what, write = false, again = ::askAgain))
-        steps.remove(finish)
+        if (finish == null) return wasntRead(what)
         wasntSaved(finish, what)
+    }
+
+    private fun wasntRead(what: BridgeProblem) {
+        val problem = AppProblem(what, write = false, again = ::askAgain)
+        unread = problem
+        publish()
+        problems.say(this, problem)
     }
 
     /** What failed goes again. When it was let go there may be nothing to send: the sheet is asked for as it stands, for the words to go. */
@@ -185,26 +208,51 @@ internal class SheetEditor<Request, Draft, Screen>(
         run()
     }
 
-    /** [finish] is let go, so a change made from here on doesn't save by itself. Try again puts it behind those. */
+    /** [finish] is let go, so a change made from here on doesn't save by itself. */
     private fun wasntSaved(
         finish: Step<Request, Draft>,
         what: BridgeProblem,
-    ) = say(AppProblem(what, write = true) { add(finish) })
-
-    /** Says [what] in place of the last failure. A read's is this sheet's own, so it never takes the place of what an older one left unsaved. */
-    private fun say(what: AppProblem) {
-        settle()
-        problem = what
-        saidAbout = answered?.takeIf { what.write }?.let { calls.about(calls.draft(it)) } ?: this
+    ) {
+        val screen = answered ?: return
+        val changes = steps.takeWhile { it !== finish }.takeIf { finish in steps }.orEmpty()
+        steps.remove(finish)
+        if (closed) steps.clear()
+        settleRead()
+        val about = calls.about(changes.fold(calls.draft(screen)) { draft, step -> step.change(draft) })
+        // The same sheet's, saved again as something else.
+        unsaved?.let { if (it.about != about) problems.settle(it.about) }
+        val problem = AppProblem(what, write = true, letGo = ::letGo, again = ::saveAgain)
+        unsaved = Unsaved(finish, screen, changes, about, problem)
         publish()
-        problems.say(saidAbout, what)
+        problems.say(about, problem)
     }
 
-    /** Something got through, or nobody is asking any more: what was said of the last failure is over. */
-    private fun settle() {
-        if (problem == null) return
-        problem = null
-        problems.settle(saidAbout)
+    /** On the sheet, it saves what the sheet shows. Once that has gone, what it was asked to save, without what was changed since. */
+    private fun saveAgain() {
+        val asked = unsaved ?: return
+        if (!closed) return add(asked.finish)
+        if (over || steps.isNotEmpty()) return
+        answered = asked.screen
+        steps += asked.changes
+        steps += asked.finish
+        run()
+    }
+
+    /** The person dismissed the save that failed. */
+    private fun letGo() {
+        unsaved = null
+        if (closed) {
+            over = true
+            steps.clear()
+        }
+        publish()
+    }
+
+    /** Something got through, or nobody is asking any more. */
+    private fun settleRead() {
+        if (unread == null) return
+        unread = null
+        problems.settle(this)
     }
 
     private fun publish() {
@@ -213,6 +261,6 @@ internal class SheetEditor<Request, Draft, Screen>(
             answered?.let { screen ->
                 calls.with(screen, steps.fold(calls.draft(screen)) { it, step -> step.change(it) })
             }
-        show(SheetState(shown, problem, saving = steps.any { it.finishes }))
+        show(SheetState(shown, unsaved?.problem ?: unread, saving = steps.any { it.finishes }))
     }
 }
