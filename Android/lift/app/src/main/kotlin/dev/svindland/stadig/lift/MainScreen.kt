@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift
 
+import android.os.SystemClock
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
@@ -249,7 +250,14 @@ fun MainScreen(
                 entry<ExerciseKey> { ExerciseEntry(model, stacks, it) }
                 entry<SessionKey> {
                     val session =
-                        viewModel { LiveSessionViewModel(model, createSavedStateHandle(), clock) }
+                        viewModel {
+                            LiveSessionViewModel(
+                                model,
+                                createSavedStateHandle(),
+                                clock,
+                                SystemClock::elapsedRealtime,
+                            )
+                        }
                     DisposableEffect(session) {
                         sessionPage = session
                         onDispose { if (sessionPage === session) sessionPage = null }

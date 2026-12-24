@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.requiredWidth
@@ -195,7 +196,14 @@ class SessionPageTest {
             ) {
                 StadigTheme(accent = Ink.lift) {
                     val session =
-                        viewModel { LiveSessionViewModel(made, createSavedStateHandle(), ::clock) }
+                        viewModel {
+                            LiveSessionViewModel(
+                                made,
+                                createSavedStateHandle(),
+                                ::clock,
+                                SystemClock::elapsedRealtime,
+                            )
+                        }
                     Box(if (on == null) Modifier else Modifier.requiredWidth(on.width.dp)) {
                         SessionPage(
                             session,
@@ -304,6 +312,8 @@ class SessionPageTest {
         rule.onNodeWithTag("editSet.save").performClick()
         // The sheet is still there, says what went wrong and offers Try again.
         waitFor("editSet.problem")
+        val said = context.getString(R.string.root_write_problem)
+        assertEquals("That it wasn't saved", 1, rule.onAllNodesWithText(said).fetchSemanticsNodes().size)
         assertTrue("The correction is still open", exists("editSet.save"))
         assertTrue("Try again is in the sheet", exists("editSet.retry"))
         // And on screen: a sheet that went down before the answer would still be composed, but out of sight.
@@ -718,7 +728,7 @@ class SessionPageTest {
         val rows = live.others.map { if (it.itemID == twin.itemID) it.copy(name = name) else it }
 
         fun state(screen: LiveSessionScreen) =
-            LiveSessionState(screen = screen, problem = null, finishing = false, ended = null)
+            LiveSessionState(screen = screen, problem = null, unsaved = false, finishing = false, ended = null)
         val shown = mutableStateOf(state(start.copy(live = live.copy(others = rows))))
         rule.setContent {
             StadigTheme(accent = Ink.lift) {
@@ -728,7 +738,6 @@ class SessionPageTest {
                     onRetry = {},
                     onMinimize = {},
                     onExercise = {},
-                    onHoldRanOut = {},
                     finish = { _, _, _ -> },
                     swapOptions = { _, _ -> BridgeResult.Failed(BridgeProblem.Unexpected) },
                     look = {},
@@ -776,7 +785,14 @@ class SessionPageTest {
             ) {
                 StadigTheme(accent = Ink.lift) {
                     SessionPage(
-                        viewModel { LiveSessionViewModel(made, createSavedStateHandle(), ::clock) },
+                        viewModel {
+                            LiveSessionViewModel(
+                                made,
+                                createSavedStateHandle(),
+                                ::clock,
+                                SystemClock::elapsedRealtime,
+                            )
+                        },
                         onMinimize = {},
                         onExercise = {},
                     )

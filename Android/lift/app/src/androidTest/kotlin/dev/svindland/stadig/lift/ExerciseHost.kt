@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -87,7 +88,14 @@ internal class ExerciseHost(
                     entry<PlanKey> {}
                     entry<SessionKey> {
                         SessionPage(
-                            viewModel { LiveSessionViewModel(model, createSavedStateHandle(), clock) },
+                            viewModel {
+                                LiveSessionViewModel(
+                                    model,
+                                    createSavedStateHandle(),
+                                    clock,
+                                    SystemClock::elapsedRealtime,
+                                )
+                            },
                             onMinimize = { minimized++ },
                             onExercise = { opened.open(ExerciseKey(it), from = SessionKey) },
                         )

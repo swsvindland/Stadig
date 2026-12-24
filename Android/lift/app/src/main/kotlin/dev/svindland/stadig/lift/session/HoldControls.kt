@@ -57,8 +57,8 @@ internal class Clocks(
  * reading the screen.
  *
  * It's for one [test] wherever that is shown: its buttons are "[tag].start", ".stop" and ".again", and with [prominent] off Start and
- * Stop are plain, for a page whose filled button is another. With [onRanOut] it only tells of its time being up, and whoever hears that
- * stops it and says so: a session's hold goes on while another page is over its clock.
+ * Stop are plain, for a page whose filled button is another. With [stopsItself] off it only counts: a session's hold goes on while another
+ * page is over its clock, so its ViewModel stops it and the root says so.
  */
 @Composable
 internal fun HoldControls(
@@ -68,7 +68,7 @@ internal fun HoldControls(
     onStop: () -> Unit,
     clockSp: Int = HOLD_CLOCK_SP,
     prominent: Boolean = true,
-    onRanOut: (() -> Unit)? = null,
+    stopsItself: Boolean = true,
     clocks: Clocks = remember { Clocks() },
 ) {
     val held = test.heldSeconds
@@ -100,13 +100,13 @@ internal fun HoldControls(
                         clockSp,
                         tag,
                         prominent,
+                        stopsItself,
                         clocks,
                         onStop = onStop,
-                        onEnd =
-                            onRanOut ?: {
-                                ranOut = true
-                                onStop()
-                            },
+                        onEnd = {
+                            ranOut = true
+                            onStop()
+                        },
                     )
                 }
             }
@@ -120,8 +120,8 @@ internal fun HoldControls(
 }
 
 /**
- * The time counting up and Stop. [onEnd] is told once the clock has run out, at once for one that did while nobody was looking; after a
- * Stop by hand it's only that Stop asked for again, in case the first was lost.
+ * The time counting up and Stop. If it [stopsItself], [onEnd] is told once the clock has run out, at once for one that did while nobody was
+ * looking; after a Stop by hand it's only that Stop asked for again, in case the first was lost.
  *
  * It counts on the steady clock from where the phone's stood when it came up, so a phone whose time is set back meanwhile doesn't
  * leave them holding on. One that began later than now was set back before that, and is given its time from now.
@@ -133,6 +133,7 @@ private fun Running(
     clockSp: Int,
     tag: String,
     prominent: Boolean,
+    stopsItself: Boolean,
     clocks: Clocks,
     onStop: () -> Unit,
     onEnd: () -> Unit,
@@ -143,7 +144,7 @@ private fun Running(
     val over = now >= end
     LaunchedEffect(over) {
         when {
-            !over -> Unit
+            !over || !stopsItself -> Unit
             stopped -> onStop()
             else -> onEnd()
         }

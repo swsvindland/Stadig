@@ -10,6 +10,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -467,7 +470,10 @@ class RootProblemTest {
         tap("feedback.save")
         rule.waitUntil("It was sent", 10_000) { bridge.finishes.size == 2 }
         rule.waitForIdle()
-        rule.onAllNodesWithText(NOT_SAVED).assertCountEquals(0)
+        // Its page says that one, with the same words.
+        waitFor(NOT_SAVED)
+        rule.onAllNodesWithText(NOT_SAVED).assertCountEquals(1)
+        rule.onNode(hasText(NOT_SAVED) and hasAnyAncestor(hasTestTag("session.screen"))).assertExists()
         assertTrue("Its page is still there", shows("session.dock"))
     }
 
@@ -783,7 +789,7 @@ class RootInsetsTest {
         assertEndsAtTheEdge("session.screen")
     }
 
-    /** A phone on its side has its three buttons at one, over the end of the bar: Resume keeps clear of them, and its colour doesn't. */
+    /** A phone on its side has its three buttons at one, where the bar would end: it's beside them, Resume and all. */
     @Test
     fun theSessionsBarKeepsClearOfButtonsAtTheSide() {
         launch("-startSession", "-sessionAt", "set", waitingFor = "session.minimize", side = BAR)
@@ -796,7 +802,7 @@ class RootInsetsTest {
                 .onRoot()
                 .fetchSemanticsNode()
                 .boundsInWindow.right
-        assertEquals("The bar goes to the edge", width, bounds("session.accessory").right, 1f)
+        assertEquals("The bar ends at the buttons", width - BAR, bounds("session.accessory").right, 1f)
         val resume = rule.onNodeWithText("Resume", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
         assertTrue("Resume ends at ${resume.right} of $width", resume.right <= width - BAR)
     }

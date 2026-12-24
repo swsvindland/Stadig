@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.session
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -35,7 +35,6 @@ import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
-import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -97,7 +96,7 @@ internal fun CardioDoneLine(
 internal fun CorrectCardioSheet(
     edit: EditView,
     numbers: List<CardioFieldView>,
-    problem: BridgeProblem?,
+    @StringRes problem: Int?,
     onRetry: () -> Unit,
     send: (SessionRequest) -> Unit,
 ) {
@@ -125,11 +124,11 @@ internal fun CorrectCardioSheet(
             )
         },
     ) {
-        val sheetFocus = LocalFocusManager.current
+        val enterTheField = entersTheOpenField()
         SheetHeading(eyebrow = stringResource(R.string.edit_cardio_eyebrow), title = edit.name)
         if (problem != null) {
             BasicText(
-                stringResource(R.string.session_problem),
+                stringResource(problem),
                 modifier = Modifier.testTag("$SCREEN.problem").semantics { liveRegion = LiveRegionMode.Polite },
                 style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
             )
@@ -143,7 +142,7 @@ internal fun CorrectCardioSheet(
             numbers,
             CardioEntry(screen = SCREEN, refused = refused) { action, field, step, text ->
                 // A step first sends what is open in a field.
-                if (action !in TYPED_ACTIONS) sheetFocus.clearFocus()
+                if (action !in TYPED_ACTIONS) enterTheField()
                 send(
                     SessionRequest.of(
                         action,
@@ -176,7 +175,7 @@ internal fun CorrectCardioSheet(
                 chosen = true,
                 screen = SCREEN,
                 onRate = {
-                    sheetFocus.clearFocus()
+                    enterTheField()
                     tap(SessionActions.EDIT_RATING, rating = it.raw)
                 },
             )

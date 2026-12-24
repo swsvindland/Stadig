@@ -100,7 +100,7 @@ class LiveBarViewModel(
         val end = shown.screen?.live?.restEndsAtMillis
         if (end == null || shown.problem != null) return
         while (true) {
-            waitUntil(maxOf(end + REST_GRACE_MILLIS, clock() + MIN_WAIT_MILLIS), clock)
+            model.waitUntil(maxOf(end + REST_GRACE_MILLIS, clock() + MIN_WAIT_MILLIS), clock)
             page.pull().join()
         }
     }

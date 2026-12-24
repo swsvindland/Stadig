@@ -10,14 +10,14 @@ sealed interface SessionNews {
         val ended: Ended,
     ) : SessionNews
 
-    /** A hold ran out while another page was over the session's, whose clock would have said so: all [seconds] of it that count. */
+    /** A hold's time was up and it was stopped, all [seconds] of it that count. Someone holding on isn't looking, whichever page is up. */
     data class HoldRanOut(
         val seconds: Int,
     ) : SessionNews
 
     /**
-     * [work] wasn't saved, and the session goes on. The page of the ViewModel it was done [on] says so itself while it shows; null when the
-     * page has no words for it. [made] is the place it has among all that's done ([LiftAppModel.nextMade]).
+     * [work] wasn't saved, and the session goes on. The page of the ViewModel it was done [on] says so itself while it shows; null when it
+     * hasn't the words, or shows what the set waits for instead. [made] is the place it has among all that's done ([LiftAppModel.nextMade]).
      */
     class NotSaved(
         val work: SessionWork,

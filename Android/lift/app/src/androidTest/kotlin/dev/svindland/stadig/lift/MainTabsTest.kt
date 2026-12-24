@@ -38,6 +38,7 @@ import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.TodayScreen
+import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +54,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** The real Swift bridge, counting what the tabs ask it for, and keeping a session's start or its end waiting while a test says so. */
@@ -64,6 +66,9 @@ private class Watched(
 
     /** How many times the bar has been answered. */
     val bars = AtomicInteger()
+
+    /** Whether the bar can't be read. */
+    val barFails = AtomicBoolean()
 
     /** What Today and the session have been asked and haven't answered. */
     val out = AtomicInteger()
@@ -86,7 +91,10 @@ private class Watched(
     override suspend fun liveBar(
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<LiveBarScreen> = real.liveBar(nowMillis, zoneId).also { bars.incrementAndGet() }
+    ): BridgeResult<LiveBarScreen> {
+        val answer = if (barFails.get()) BridgeResult.Failed(BridgeProblem.Storage) else real.liveBar(nowMillis, zoneId)
+        return answer.also { bars.incrementAndGet() }
+    }
 
     override suspend fun plan(
         nowMillis: Long,
@@ -605,6 +613,18 @@ class MainTabsTest {
     /** The same with a summary, which stands over the tab. */
     @Test
     fun aSessionThatsOverTakesItsExercisesAlongUnderItsSummary() {
+        host(sessionAt = "summary", initial = PUT_BACK, first = "summary.done")
+        waitForNo("library.detail")
+        tap("summary.done")
+        waitFor("today.screen")
+        waitForNo("summary.done")
+        assertFalse(exists("session.screen") || exists("library.detail"))
+    }
+
+    /** Nor does that wait for the bar to say that no session runs. */
+    @Test
+    fun aSummaryTakesTheSessionsPagesAlongThoughTheBarCantBeRead() {
+        bridge.barFails.set(true)
         host(sessionAt = "summary", initial = PUT_BACK, first = "summary.done")
         waitForNo("library.detail")
         tap("summary.done")

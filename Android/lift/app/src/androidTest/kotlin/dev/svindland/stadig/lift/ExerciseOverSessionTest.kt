@@ -60,10 +60,15 @@ private class UnderThePage(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<LiveSessionScreen> {
-        if (request.action == SessionActions.TEST_STOP) stops += request
-        val answer = real.session(request, nowMillis, zoneId)
+        val stops = request.action == SessionActions.TEST_STOP
+        if (stops) this.stops += request
+        val answer = real.session(request, if (stops) minOf(nowMillis, holdEnds) else nowMillis, zoneId)
         return if (answer is BridgeResult.Ok) BridgeResult.Ok(withAShortHold(answer.value)) else answer
     }
+
+    /** When the short hold is over. Swift counts nothing past a hold's end, but it knows only its own: on a busy phone the stop comes late. */
+    @Volatile
+    private var holdEnds = Long.MAX_VALUE
 
     /** Nobody waits a minute here. Swift counts what was held from the times it's given. */
     private fun withAShortHold(screen: LiveSessionScreen): LiveSessionScreen {
@@ -71,7 +76,8 @@ private class UnderThePage(
         val logger = live.dock.logger ?: return screen
         val test = logger.test ?: return screen
         val started = test.holdStartedMillis?.takeIf { test.holdEndsAtMillis != null } ?: return screen
-        val short = test.copy(holdEndsAtMillis = started + HOLD_MILLIS)
+        holdEnds = started + HOLD_MILLIS
+        val short = test.copy(holdEndsAtMillis = holdEnds)
         return screen.copy(live = live.copy(dock = live.dock.copy(logger = logger.copy(test = short))))
     }
 

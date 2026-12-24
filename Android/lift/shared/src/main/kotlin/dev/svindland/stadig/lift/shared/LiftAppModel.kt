@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +70,8 @@ class LiftAppModel(
     private val restAlarm: RestAlarm,
     /** Whether the app is on screen now: a rest that runs out while it is was seen to end, so its alarm has nothing to say. */
     internal val inFront: () -> Boolean,
+    /** Tells of each time the app comes on screen, for what waits for that ([waitUntil]). */
+    private val cameToFront: Flow<Unit> = MutableSharedFlow(),
 ) {
     private val current = MutableStateFlow<AppState>(AppState.Opening)
     val state: StateFlow<AppState> = current.asStateFlow()
@@ -188,7 +191,12 @@ class LiftAppModel(
         only: AppProblem? = null,
     ) {
         if (only != null && unresolved[about] !== only) return
-        if (unresolved.remove(about) != null) saySo()
+        if (forget(about)) saySo()
+    }
+
+    private fun forget(about: Any): Boolean {
+        if (about is SessionWork) saidOfTheSession -= about
+        return unresolved.remove(about) != null
     }
 
     /**
@@ -202,15 +210,29 @@ class LiftAppModel(
     }
 
     /**
-     * The person has let go of what [problem] says, which is all that wasn't saved, or else what wasn't read: none of it is sent
-     * later. With both, the read is said next.
+     * The person has let go of what [problem] says, which is all that wasn't saved, or what of it is left to do in the session, or what
+     * wasn't read: none of that is sent later. What has other words is said next.
      */
     fun dismiss() {
         val shown = said.value ?: return
-        val gone = unresolved.filterValues { it.write == shown.write }
-        gone.keys.forEach(unresolved::remove)
+        val gone = unresolved.filterValues { it.isSaidWith(shown) }
+        gone.keys.forEach(::forget)
         gone.values.forEach { it.letGo() }
         saySo()
+    }
+
+    /** Whether what's said now stands for [news] too. */
+    internal fun isSaying(news: SessionNews.NotSaved): Boolean {
+        val shown = said.value ?: return false
+        return news.problem.isSaidWith(shown) && unresolved.values.any { it === news.problem }
+    }
+
+    /** One message says both. */
+    private fun AppProblem.isSaidWith(other: AppProblem) = write == other.write && inTheSession == other.inTheSession
+
+    /** Returns once the app is on screen. */
+    internal suspend fun comesToFront() {
+        while (!inFront()) cameToFront.first()
     }
 
     /** The place among all that's done in a session of what's done now. */
@@ -276,10 +298,7 @@ class LiftAppModel(
 
     /** None of [all] is said here any longer, unless something newer of the same is. */
     private fun letGoOf(all: List<SessionNews.NotSaved>) {
-        for (news in all) {
-            saidOfTheSession -= news.work
-            settle(news.work, only = news.problem)
-        }
+        for (news in all) settle(news.work, only = news.problem)
     }
 
     /** Runs [work] whether or not the page it's for is still there: what the person did has to get to Swift, though they've left. */

@@ -444,6 +444,19 @@ class LiftAppModelTest {
             assertNull(model.problem.value)
         }
 
+    /** What's still to do in the session has words of its own, which nobody has seen yet. */
+    @Test
+    fun dismissingWhatWasntSavedLeavesWhatIsForTheSession() =
+        runTest {
+            val model = readyModel()
+            model.say("set", AppProblem(BridgeProblem.Storage, write = true, inTheSession = true) {})
+            model.say("effort", unsaved(mutableListOf(), "effort"))
+            model.dismiss()
+            assertEquals(true, model.problem.value?.inTheSession)
+            model.dismiss()
+            assertNull(model.problem.value)
+        }
+
     /** They are two messages: the person has only seen the first, and the read is still to be made. */
     @Test
     fun dismissingWhatWasntSavedLeavesTheFailedRead() =

@@ -385,10 +385,9 @@ class PlanPageTest {
         val card = rule.onNodeWithTag("plan.weeks").fetchSemanticsNode()
         val weeks = rule.onAllNodesWithTag("plan.week").fetchSemanticsNodes()
         assertTrue("They have scrolled to it", weeks[0].positionInRoot.x < card.positionInRoot.x)
-        assertTrue(
-            "All of it shows",
-            weeks[now].positionInRoot.x + weeks[now].size.width <= card.positionInRoot.x + card.size.width,
-        )
+        val start = weeks[now].positionInRoot.x
+        assertTrue("It shows from its start", start >= card.positionInRoot.x)
+        assertTrue("To its end", start + weeks[now].size.width <= card.positionInRoot.x + card.size.width)
         rule.assertTextsUncut("plan.weeks")
         for (tag in listOf(
             "plan.eyebrow",

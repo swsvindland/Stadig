@@ -57,15 +57,13 @@ private val RATING_GAP = 8.dp
 /**
  * The session's mobility test, as iOS's `MobilityTestControls`: a hold's clock or the ratings, whether it hurt, and Save. How it's done
  * is on the page above ([HowItsDone]). Nothing is saved by the tap on a rating, unlike a set's: pain is part of the answer and has to be
- * able to come after it. What is picked, held and still needed is Swift's; each tap is a request that names the test's set. A hold whose
- * time is up is [onHoldRanOut]'s to stop and to tell of.
+ * able to come after it. What is picked, held and still needed is Swift's; each tap is a request that names the test's set.
  */
 @Composable
 internal fun MobilityTestDock(
     test: MobilityTestView,
     logger: LoggerView,
     send: (SessionRequest) -> Unit,
-    onHoldRanOut: () -> Unit,
 ) {
     fun tap(
         action: String,
@@ -99,7 +97,7 @@ internal fun MobilityTestDock(
                         TAG,
                         onStart = { tap(SessionActions.TEST_START) },
                         onStop = { tap(SessionActions.TEST_STOP) },
-                        onRanOut = onHoldRanOut,
+                        stopsItself = false,
                     )
                 }
 
