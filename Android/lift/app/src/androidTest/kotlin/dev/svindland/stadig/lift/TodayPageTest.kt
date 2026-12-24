@@ -144,7 +144,13 @@ private val FULL_DAY =
             ),
         actions =
             listOf(
-                action("deloadEarly", "Fatigue is up", "Take the lighter week now", "Three sessions ran hard."),
+                // The engine's own, which end as sentences do (Analysis.swift).
+                action(
+                    "deloadEarly",
+                    "Fatigue is up",
+                    "Take this week as the deload: lighter and shorter, then a fresh block.",
+                    "Three sessions ran hard.",
+                ),
                 action("checkIn", "Check-in tests are due", "Ten minutes of tests", "They set your mobility."),
                 action("stall", "Bench press has stalled", "Eat a little more", "Two weeks at one weight."),
             ),
@@ -214,12 +220,10 @@ class TodayPageTest {
                 }
             CompositionLocalProvider(LocalConfiguration provides configuration) {
                 StadigTheme(accent = Ink.lift) {
-                    TodayPage(
+                    page(
                         remember { TodayViewModel(built, SavedStateHandle()) },
                         remember { TodaySheetsViewModel(built, SavedStateHandle()) },
                         onOpenSession = { opened.set(true) },
-                        onOpenAssessment = {},
-                        arguments = LaunchArguments.NONE.copy(uiTesting = true),
                     )
                 }
             }
@@ -276,20 +280,32 @@ class TodayPageTest {
         return built
     }
 
+    /** Today's page by itself, with the sauna question asked. */
+    @Composable
+    private fun page(
+        today: TodayViewModel,
+        sheets: TodaySheetsViewModel,
+        onOpenSession: () -> Unit = {},
+        launchSheet: TodaySheet? = null,
+        onLaunched: () -> Unit = {},
+    ) = TodayPage(
+        today,
+        sheets,
+        onOpenSession = onOpenSession,
+        onOpenAssessment = {},
+        arguments = LaunchArguments.NONE.copy(uiTesting = true),
+        launchSheet = launchSheet,
+        onLaunched = onLaunched,
+        asksRecovery = true,
+        onRecoveryAsked = {},
+    )
+
     /** Today's page alone, for what it opens. */
     private fun hostPage(vararg flags: String): TodaySheetsViewModel {
         val built = seeded(*flags)
         val today = TodayViewModel(built, SavedStateHandle())
         val sheets = TodaySheetsViewModel(built, SavedStateHandle())
-        show {
-            TodayPage(
-                today,
-                sheets,
-                onOpenSession = {},
-                onOpenAssessment = {},
-                arguments = LaunchArguments.NONE.copy(uiTesting = true),
-            )
-        }
+        show { page(today, sheets) }
         return sheets
     }
 
@@ -390,6 +406,36 @@ class TodayPageTest {
         tap("today.recoveryPromptSauna")
         waitFor("today.recoveryPrompt", shown = false)
         waitFor("today.recoveryQuestion", shown = false)
+    }
+
+    /** Back on the way down only takes the motion over: the answer was given. */
+    @Test
+    fun backAsTheSaunaQuestionGoesDownKeepsTheAnswer() {
+        hostSeeded("-askRecovery")
+        waitFor("today.recoveryPrompt")
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("today.recoveryPromptSauna").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        assertTrue("It's still on its way down", exists("today.recoveryPrompt"))
+        Espresso.pressBack()
+        rule.mainClock.autoAdvance = true
+        waitFor("today.recoveryPrompt", shown = false)
+        waitFor("today.recoveryQuestion", shown = false)
+    }
+
+    /** One sheet at a time: a launch that opens one, or Log tapped before the question is there, comes first. */
+    @Test
+    fun theSaunaQuestionWaitsForAnotherSheet() {
+        val built = seeded("-askRecovery")
+        val sheets = TodaySheetsViewModel(built, SavedStateHandle())
+        rule.runOnUiThread { sheets.open(TodaySheet.CheckIn) }
+        show { page(TodayViewModel(built, SavedStateHandle()), sheets) }
+        rule.waitForIdle()
+        assertTrue("There's a question to ask", exists("today.recoveryQuestion"))
+        assertFalse("Asked over another sheet", exists("today.recoveryPrompt"))
+        rule.runOnUiThread { sheets.close() }
+        waitFor("today.recoveryPrompt")
     }
 
     /** Put away, it's a row for the rest of the visit, a rotation included. The next visit asks again (P138). */
@@ -543,7 +589,7 @@ class TodayPageTest {
         val sheets = TodaySheetsViewModel(built, SavedStateHandle())
         show {
             Box(Modifier.requiredWidth(width.value)) {
-                TodayPage(today, sheets, {}, {}, LaunchArguments.NONE.copy(uiTesting = true))
+                page(today, sheets)
             }
         }
         val session = checkNotNull(built.today().session)
@@ -593,9 +639,7 @@ class TodayPageTest {
         runBlocking { built.skipOnboarding() }
         val today = TodayViewModel(built, SavedStateHandle())
         val sheets = TodaySheetsViewModel(built, SavedStateHandle())
-        show(fontScale = fontScale) {
-            TodayPage(today, sheets, {}, {}, LaunchArguments.NONE.copy(uiTesting = true))
-        }
+        show(fontScale = fontScale) { page(today, sheets) }
         return sheets to bridge.tapped
     }
 
@@ -605,7 +649,10 @@ class TodayPageTest {
         val (sheets, tapped) = hostFixed(FULL_DAY)
         assertEquals(
             RowWords(
-                listOf("Fatigue is up. Do this next · Take the lighter week now. Three sessions ran hard."),
+                listOf(
+                    "Fatigue is up. Do this next · Take this week as the deload: lighter and shorter, then a fresh " +
+                        "block. Three sessions ran hard.",
+                ),
             ),
             rule.rowWords("today.actionDeloadEarly"),
         )
@@ -674,12 +721,9 @@ class TodayPageTest {
         val sheets = TodaySheetsViewModel(built, SavedStateHandle())
         val launch = mutableStateOf<TodaySheet?>(TodaySheet.CheckIn)
         show {
-            TodayPage(
+            page(
                 viewModel { TodayViewModel(built, SavedStateHandle()) },
                 sheets,
-                onOpenSession = {},
-                onOpenAssessment = {},
-                arguments = LaunchArguments.NONE.copy(uiTesting = true),
                 launchSheet = launch.value,
                 onLaunched = { launch.value = null },
             )

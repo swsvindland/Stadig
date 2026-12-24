@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -195,7 +196,11 @@ fun SessionContent(
                 }
                 // Where the dock and the way back would cover the sets looked at, the dock goes, and comes back as it was: its
                 // numbers are Swift's, and what is only the screen's (the drop whose weight is open, say) is held here meanwhile.
-                val folds = live.look != null && (tooShort() || largeText())
+                val noRoom = live.look != null && (tooShort() || largeText())
+                // The root's message can take the room while a number is being typed, which leaving its field enters: so that goes first.
+                var typing by remember { mutableStateOf(false) }
+                val folds = noRoom && !typing
+                LaunchedEffect(noRoom, typing) { if (noRoom && typing) focusManager.clearFocus() }
                 val held = rememberSaveableStateHolder()
                 live.look?.let {
                     BackToCurrent(
@@ -213,11 +218,13 @@ fun SessionContent(
                 }
                 if (!folds) {
                     held.SaveableStateProvider("dock") {
-                        Dock(
-                            live,
-                            send,
-                            onFinish = { sheet = SHEET_FEEDBACK },
-                        )
+                        Box(Modifier.onFocusChanged { typing = it.hasFocus }) {
+                            Dock(
+                                live,
+                                send,
+                                onFinish = { sheet = SHEET_FEEDBACK },
+                            )
+                        }
                     }
                 }
             }

@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -26,9 +24,9 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
-import kotlinx.coroutines.launch
 
 /** A sheet's heading: the eyebrow in the accent over the title, and an optional line of detail. */
 @Composable
@@ -81,13 +79,12 @@ internal fun DiscardSheet(
     onDiscard: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-
-    fun close(then: () -> Unit) {
-        scope.launch { state.hide() }.invokeOnCompletion { if (it == null) then() }
-    }
-    ModalBottomSheet(onDismissRequest = onCancel, sheetState = state, containerColor = Ink.surface.resolve()) {
+    val closing = rememberSheetClosing()
+    ModalBottomSheet(
+        onDismissRequest = { closing.dismissed(onCancel) },
+        sheetState = closing.state,
+        containerColor = Ink.surface.resolve(),
+    ) {
         Column(
             Modifier
                 .testTag("session.discardSheet")
@@ -109,12 +106,12 @@ internal fun DiscardSheet(
                 stringResource(R.string.discard_confirm),
                 testTag = "session.confirmDiscard",
                 destructive = true,
-                onClick = { close(onDiscard) },
+                onClick = { closing.close(onDiscard) },
             )
             InkSecondaryButton(
                 stringResource(R.string.discard_cancel),
                 testTag = "session.cancelDiscard",
-                onClick = { close(onCancel) },
+                onClick = { closing.close(onCancel) },
             )
         }
     }

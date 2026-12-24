@@ -5,6 +5,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
@@ -19,8 +20,11 @@ import kotlinx.coroutines.launch
 /**
  * For a button that stays in its place while what it does changes, as a flow's way on does from [step] to step. The second tap
  * of a double tap made on one step would land on the next and press it unseen; here a touch that began before [step] had been
- * up for the system's double-tap time never reaches the button. One that begins after it presses as ever, and nothing looks
- * different meanwhile. A touch begins when the finger comes down, however long a busy app takes to get to it.
+ * up for the system's double-tap time presses nothing. One that begins after it presses as ever, and nothing looks different
+ * meanwhile. A touch begins when the finger comes down, however long a busy app takes to get to it.
+ *
+ * Only a tap can be the second half of a double tap. A scroll under way as the step arrives goes on, and one begun right after it
+ * scrolls: a touch loses no more than its release, and not that once something has taken it for a drag.
  *
  * Only touches (and a mouse's clicks) are held back. A screen reader's press, a switch's or a key's is one activation however
  * it was made, and is always taken. It goes before the button's own modifiers, or on what holds the button.
@@ -61,8 +65,11 @@ private class SecondTapNode(
     private var arrived = if (fromTheFirst) Long.MAX_VALUE else LONG_AGO
     private var frame: Job? = null
 
-    /** Whether the touch under way began too early, or on the step before: all of it is taken, its release too. */
+    /** Whether the touch under way began too early, or on the step before: its release is taken, and so it's no tap. */
     private var dropping = false
+
+    /** Whether the touch under way is being dragged by something here or around it. Its release is what ends that, with its fling. */
+    private var dragging = false
 
     override fun onAttach() {
         if (fromTheFirst) arrive()
@@ -94,14 +101,22 @@ private class SecondTapNode(
         pass: PointerEventPass,
         bounds: IntSize,
     ) {
-        // The first pass goes from the outside in, so what is taken in it never reaches the button.
-        if (pass != PointerEventPass.Initial) return
         val touches = pointerEvent.changes
-        val down = touches.firstOrNull { it.pressed }
-        if (down != null && touches.none { it.previousPressed }) {
-            dropping = down.uptimeMillis - arrived < currentValueOf(LocalViewConfiguration).doubleTapTimeoutMillis
+        // The first pass goes from the outside in, so a release taken in it never reaches the button.
+        if (pass == PointerEventPass.Initial) {
+            val down = touches.firstOrNull { it.pressed }
+            if (down != null && touches.none { it.previousPressed }) {
+                dragging = false
+                dropping = down.uptimeMillis - arrived < currentValueOf(LocalViewConfiguration).doubleTapTimeoutMillis
+            }
+            if (dropping && !dragging) touches.forEach { if (it.changedToUpIgnoreConsumed()) it.consume() }
         }
-        if (dropping) touches.forEach { if (it.pressed || it.previousPressed) it.consume() }
+        // By the last, whatever drags has taken the move, the page this is in too.
+        if (pass == PointerEventPass.Final &&
+            touches.any { it.pressed && it.previousPressed && it.isConsumed }
+        ) {
+            dragging = true
+        }
     }
 
     override fun onCancelPointerInput() = Unit
