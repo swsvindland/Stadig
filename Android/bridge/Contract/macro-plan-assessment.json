@@ -1,0 +1,70 @@
+{
+  "analysis" : 2,
+  "assessment" : {
+    "day" : 9,
+    "fraction" : 0.42857142857142855,
+    "learned" : [
+      "Log what you eat today; nothing needs to change yet.",
+      "Early estimate, still learning: maintenance about 2650 kcal (2050–3250).",
+      "Daily weigh-ins sharpen this fastest: first thing, after the bathroom."
+    ],
+    "of" : 21,
+    "own" : false
+  },
+  "canReplan" : false,
+  "maintenance" : {
+    "bar" : {
+      "formula" : 0.5,
+      "high" : 0.9,
+      "low" : 0.1,
+      "value" : 0.5
+    },
+    "basis" : "formula",
+    "days" : 0,
+    "high" : 3250,
+    "kcal" : 2650,
+    "label" : "Early estimate, still learning",
+    "low" : 2050,
+    "sureness" : "wide"
+  },
+  "place" : {
+    "day" : 9,
+    "kind" : "assessment",
+    "of" : 21
+  },
+  "recommendation" : {
+    "arc" : "Cuts with a slow gain between them.",
+    "confidence" : "Early read: maintenance is still firming up, so the weekly check-ins will move the calories as it does.",
+    "givesWay" : false,
+    "headline" : "A cut at about 0.5% a week.",
+    "id" : "00000000-0000-0000-0000-000000000001",
+    "kind" : "early",
+    "phases" : [
+      {
+        "energy" : "deficit",
+        "label" : "Cut",
+        "percent" : -0.5,
+        "weeks" : 15
+      },
+      {
+        "energy" : "surplus",
+        "label" : "Lean bulk",
+        "percent" : 0.25,
+        "weeks" : 5
+      },
+      {
+        "energy" : "deficit",
+        "label" : "Cut",
+        "percent" : -0.5,
+        "weeks" : 15
+      }
+    ],
+    "reasons" : [
+      "Each cut runs for three training blocks at most, and changes land at the end of every 5 weeks, so a block is never cut short. The forecast is redrawn each time.",
+      "A slow gain between cuts lets hunger and training recover before the next one.",
+      "Maintenance is about 2650 kcal (2050–3250). Targets adjust each week as the estimate sharpens."
+    ]
+  },
+  "revision" : 3,
+  "today" : "2026-12-14"
+}

@@ -35,6 +35,15 @@ extension MacroAnalysis {
         if let planCheck { return .check(planCheck) }
         return nextPlan.map(PlanChange.next)
     }
+
+    /// Whether starting `plan`, one on offer, puts the plan's targets in place of the person's own
+    /// today: theirs are on, and the start changes today (`PlanStart.changesToday`), which a plan check
+    /// used midweek leaves for Monday. An early look can't be started, so nothing gives way to it. The
+    /// iPhone's cards say it of every plan that can be started while the person's own are on.
+    public func ownTargetsGiveWay(to plan: PhasePlan, fromPlanCheck: Bool, today: Day) -> Bool {
+        guard own != nil, recommendationIsReady else { return false }
+        return PlanStart.changesToday(plan, fromPlanCheck: fromPlanCheck, current: self.plan, today: today)
+    }
 }
 
 extension PhasePlan {

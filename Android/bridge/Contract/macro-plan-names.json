@@ -1,0 +1,49 @@
+{
+  "bases" : [
+    "formula",
+    "blended",
+    "data"
+  ],
+  "energies" : [
+    "deficit",
+    "maintenance",
+    "surplus"
+  ],
+  "nextCheckIns" : [
+    "today",
+    "week",
+    "later"
+  ],
+  "offers" : [
+    "recommended",
+    "early",
+    "finished",
+    "check",
+    "replan"
+  ],
+  "ownSources" : [
+    "plan",
+    "maintenance"
+  ],
+  "places" : [
+    "phase",
+    "assessment",
+    "plan"
+  ],
+  "sureness" : [
+    "good",
+    "fair",
+    "wide"
+  ],
+  "trends" : [
+    "none",
+    "change",
+    "aims"
+  ],
+  "verdicts" : [
+    "onPace",
+    "faster",
+    "slower",
+    "offCourse"
+  ]
+}

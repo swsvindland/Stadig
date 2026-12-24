@@ -21,6 +21,9 @@ class FakeMacroAppBridge : MacroAppBridge {
     val todayAnswers = ArrayDeque<BridgeResult<MacroTodayScreen>>()
     val settleAnswers = ArrayDeque<BridgeResult<MacroAppStatus>>()
     val dayAnswers = ArrayDeque<BridgeResult<MacroLogDay>>()
+    val planAnswers = ArrayDeque<BridgeResult<MacroPlanScreen>>()
+    val replanAnswers = ArrayDeque<BridgeResult<MacroReplanScreen>>()
+    val chooserAnswers = ArrayDeque<BridgeResult<MacroChooserScreen>>()
 
     /** The answers of [logAgain], [deleteFoods] and [undo], in the order they're called. */
     val receipts = ArrayDeque<BridgeResult<MacroReceipt>>()
@@ -35,6 +38,9 @@ class FakeMacroAppBridge : MacroAppBridge {
     val todayCalls = mutableListOf<CallMoment>()
     val settleCalls = mutableListOf<CallMoment>()
     val dayCalls = mutableListOf<Pair<MacroLogRequest, CallMoment>>()
+    val planCalls = mutableListOf<CallMoment>()
+    val replanCalls = mutableListOf<Pair<MacroReplanRequest, CallMoment>>()
+    val chooserCalls = mutableListOf<Pair<MacroChooserRequest, CallMoment>>()
 
     /** What [logAgain], [deleteFoods] and [undo] were called with (a request, or a token), in order, and when. */
     val writes = mutableListOf<Pair<Any, CallMoment>>()
@@ -63,6 +69,9 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /** The next call for a day of the log waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var dayHold: CompletableDeferred<Unit>? = null
+
+    /** The next call for Plan waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    var planHold: CompletableDeferred<Unit>? = null
 
     /** The next write waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var writeHold: CompletableDeferred<Unit>? = null
@@ -190,6 +199,36 @@ class FakeMacroAppBridge : MacroAppBridge {
         val answer = checkNotNull(receipts.removeFirstOrNull()) { "No receipt queued" }
         gate?.await()
         return answer
+    }
+
+    override suspend fun plan(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroPlanScreen> {
+        planCalls += CallMoment(nowMillis, zoneId)
+        val gate = planHold
+        planHold = null
+        val answer = checkNotNull(planAnswers.removeFirstOrNull()) { "No answer for Plan queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun replan(
+        request: MacroReplanRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroReplanScreen> {
+        replanCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(replanAnswers.removeFirstOrNull()) { "No answer for Replan queued" }
+    }
+
+    override suspend fun phaseChooser(
+        request: MacroChooserRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroChooserScreen> {
+        chooserCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(chooserAnswers.removeFirstOrNull()) { "No answer for the phases queued" }
     }
 
     override fun close() {

@@ -1,0 +1,68 @@
+{
+  "analysis" : 1,
+  "assessment" : {
+    "day" : 21,
+    "fraction" : 1,
+    "learned" : [
+      "22 full days logged so far.",
+      "Getting there: maintenance about 2700 kcal (2450–2950).",
+      "Trend: −0.84 kg a week while eating as usual.",
+      "Protein has averaged 117 g a day."
+    ],
+    "of" : 21,
+    "own" : false
+  },
+  "canReplan" : false,
+  "maintenance" : {
+    "bar" : {
+      "formula" : 0.5,
+      "high" : 0.8125,
+      "low" : 0.1875,
+      "value" : 0.5
+    },
+    "basis" : "data",
+    "days" : 16,
+    "high" : 2950,
+    "kcal" : 2700,
+    "label" : "Getting there",
+    "low" : 2450,
+    "sureness" : "fair"
+  },
+  "place" : {
+    "kind" : "plan"
+  },
+  "recommendation" : {
+    "arc" : "Cuts with a slow gain between them.",
+    "givesWay" : false,
+    "headline" : "A cut at about 0.5% a week.",
+    "id" : "00000000-0000-0000-0000-000000000001",
+    "kind" : "recommended",
+    "phases" : [
+      {
+        "energy" : "deficit",
+        "label" : "Cut",
+        "percent" : -0.5,
+        "weeks" : 15
+      },
+      {
+        "energy" : "surplus",
+        "label" : "Lean bulk",
+        "percent" : 0.25,
+        "weeks" : 5
+      },
+      {
+        "energy" : "deficit",
+        "label" : "Cut",
+        "percent" : -0.5,
+        "weeks" : 15
+      }
+    ],
+    "reasons" : [
+      "Each cut runs for three training blocks at most, and changes land at the end of every 5 weeks, so a block is never cut short. The forecast is redrawn each time.",
+      "A slow gain between cuts lets hunger and training recover before the next one.",
+      "Maintenance is about 2700 kcal (2450–2950). Targets adjust each week as the estimate sharpens."
+    ]
+  },
+  "revision" : 6,
+  "today" : "2026-12-14"
+}

@@ -758,6 +758,29 @@ class MacroAppModelTest {
             assertEquals(listOf(LogFixtures.YESTERDAYS_REQUEST to CallMoment(base + 2_000, OSLO)), fake.dayCalls)
         }
 
+    @Test
+    fun plansPagesAreForTheMomentAndTheZone() =
+        runTest {
+            val model = readyModel()
+            fake.planAnswers += BridgeResult.Ok(PlanFixtures.RUNNING)
+            fake.replanAnswers += List(2) { BridgeResult.Ok(PlanFixtures.REPLAN) }
+            fake.chooserAnswers += BridgeResult.Ok(PlanFixtures.CHOOSER)
+            advanceTimeBy(2_000)
+            assertEquals(BridgeResult.Ok(PlanFixtures.RUNNING), model.plan())
+            val offer = checkNotNull(PlanFixtures.REPLAN.offer).id
+            assertEquals(BridgeResult.Ok(PlanFixtures.REPLAN), model.replan(held = null))
+            assertEquals(BridgeResult.Ok(PlanFixtures.REPLAN), model.replan(held = offer))
+            assertEquals(BridgeResult.Ok(PlanFixtures.CHOOSER), model.phaseChooser(over = offer))
+
+            val moment = CallMoment(base + 2_000, OSLO)
+            assertEquals(listOf(moment), fake.planCalls)
+            assertEquals(
+                listOf(MacroReplanRequest(null) to moment, MacroReplanRequest(offer) to moment),
+                fake.replanCalls,
+            )
+            assertEquals(listOf(MacroChooserRequest(offer) to moment), fake.chooserCalls)
+        }
+
     // The sample person
 
     private val seed =

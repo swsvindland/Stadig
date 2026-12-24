@@ -72,6 +72,55 @@ class MacroContractTest {
     }
 
     @Test
+    fun planMatches() {
+        assertMatches("macro-plan-assessment.json", PlanFixtures.ASSESSMENT)
+        assertMatches("macro-plan-ready.json", PlanFixtures.READY)
+        assertMatches("macro-plan-running.json", PlanFixtures.RUNNING)
+        assertMatches("macro-plan-own.json", PlanFixtures.OWN)
+        assertMatches("macro-plan-finished.json", PlanFixtures.FINISHED)
+    }
+
+    @Test
+    fun replanAndTheListOfPhasesMatch() {
+        assertMatches("macro-replan-request.json", PlanFixtures.REPLAN_HELD)
+        assertMatches("macro-replan.json", PlanFixtures.REPLAN)
+        assertMatches("macro-chooser-request.json", PlanFixtures.CHOOSER_REQUEST)
+        assertMatches("macro-chooser.json", PlanFixtures.CHOOSER)
+        assertMatches("macro-chooser-trip.json", PlanFixtures.CHOOSER_TRIP)
+    }
+
+    /** Every name Swift can send in Plan's answers, by the constants words and colours are picked by. */
+    @Test
+    fun plansNamesMatch() =
+        assertMatches(
+            "macro-plan-names.json",
+            mapOf(
+                "bases" to listOf(MacroBases.FORMULA, MacroBases.BLENDED, MacroBases.DATA),
+                "energies" to listOf(MacroEnergies.DEFICIT, MacroEnergies.MAINTENANCE, MacroEnergies.SURPLUS),
+                "nextCheckIns" to listOf(MacroNextCheckIns.TODAY, MacroNextCheckIns.WEEK, MacroNextCheckIns.LATER),
+                "offers" to
+                    listOf(
+                        MacroOffers.RECOMMENDED,
+                        MacroOffers.EARLY,
+                        MacroOffers.FINISHED,
+                        MacroOffers.CHECK,
+                        MacroOffers.REPLAN,
+                    ),
+                "ownSources" to listOf(MacroOwnSources.PLAN, MacroOwnSources.MAINTENANCE),
+                "places" to listOf(MacroPlanPlaces.PHASE, MacroPlanPlaces.ASSESSMENT, MacroPlanPlaces.PLAN),
+                "sureness" to listOf(MacroSureness.GOOD, MacroSureness.FAIR, MacroSureness.WIDE),
+                "trends" to listOf(MacroTrends.NONE, MacroTrends.CHANGE, MacroTrends.AIMS),
+                "verdicts" to
+                    listOf(
+                        MacroVerdicts.ON_PACE,
+                        MacroVerdicts.FASTER,
+                        MacroVerdicts.SLOWER,
+                        MacroVerdicts.OFF_COURSE,
+                    ),
+            ),
+        )
+
+    @Test
     fun theRequestMatches() =
         assertMatches(
             "macro-onboarding-request.json",
@@ -235,6 +284,16 @@ class MacroContractTest {
                 "macro-log-day-past.json" to typeOf<MacroLogDay>(),
                 "macro-receipt.json" to typeOf<MacroReceipt>(),
                 "macro-receipt-deleted.json" to typeOf<MacroReceipt>(),
+                "macro-plan-assessment.json" to typeOf<MacroPlanScreen>(),
+                "macro-plan-ready.json" to typeOf<MacroPlanScreen>(),
+                "macro-plan-running.json" to typeOf<MacroPlanScreen>(),
+                "macro-plan-own.json" to typeOf<MacroPlanScreen>(),
+                "macro-plan-finished.json" to typeOf<MacroPlanScreen>(),
+                "macro-replan-request.json" to typeOf<MacroReplanRequest>(),
+                "macro-replan.json" to typeOf<MacroReplanScreen>(),
+                "macro-chooser-request.json" to typeOf<MacroChooserRequest>(),
+                "macro-chooser.json" to typeOf<MacroChooserScreen>(),
+                "macro-chooser-trip.json" to typeOf<MacroChooserScreen>(),
                 "macro-today-screen.json" to typeOf<MacroTodayScreen>(),
                 "macro-today-first-day.json" to typeOf<MacroTodayScreen>(),
                 "macro-today-places.json" to typeOf<List<MacroTodayPlace>>(),

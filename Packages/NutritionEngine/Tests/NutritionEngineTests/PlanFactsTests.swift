@@ -59,6 +59,28 @@ struct PlanFactsTests {
         #expect(analysis.planChange(nextPlan: next) == .check(check), "one of them, never both")
     }
 
+    @Test func ownTargetsGiveWayOnlyToAPlanThatChangesToday() {
+        let today = monday.adding(days: 2)
+        let cut = phase(weeks: 4)
+        let running = PhasePlan(phases: [cut], headline: "", reasons: [], confidence: nil, arc: "")
+        let other = PhasePlan(phases: [phase(.maintenance, weeks: 4)], headline: "", reasons: [], confidence: nil, arc: "")
+        var analysis = found(cut)
+        analysis.plan = running
+        func gives(_ plan: PhasePlan, fromPlanCheck: Bool = false) -> Bool {
+            analysis.ownTargetsGiveWay(to: plan, fromPlanCheck: fromPlanCheck, today: today)
+        }
+        #expect(!gives(other) && !gives(other, fromPlanCheck: true), "the targets are the plan's already")
+        analysis.own = OwnTargets.InForce(numbers: MacroTargets(kcal: 2_100, protein: 180, carbs: 210, fat: 60), since: monday)
+        #expect(gives(other) && gives(running), "Replan starts today, a cut carried on too")
+        #expect(!gives(running, fromPlanCheck: true), "the check's change waits for Monday, and yours stay until then")
+        #expect(gives(other, fromPlanCheck: true), "its change is today's")
+        analysis.plan = nil
+        analysis.assessment = assessed(9)
+        #expect(!gives(other), "an early look can't be started")
+        analysis.assessment = assessed(21, complete: true)
+        #expect(gives(other))
+    }
+
     @Test func aPlanCheckShowsThePhasesStillToRun() {
         let plan = plan([2, 5, 6])
         func left(_ day: Day) -> [UUID] { plan.phases(from: day).map(\.id) }

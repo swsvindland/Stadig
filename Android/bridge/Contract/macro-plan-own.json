@@ -1,0 +1,127 @@
+{
+  "analysis" : 2,
+  "canReplan" : true,
+  "check" : {
+    "confidence" : "Based on four weeks of logs.",
+    "givesWay" : false,
+    "headline" : "Weight is rising faster than planned, so the surplus comes down a little.",
+    "id" : "00000000-0000-0000-0000-000000000001",
+    "kind" : "check",
+    "phases" : [
+      {
+        "energy" : "surplus",
+        "label" : "Lean bulk",
+        "percent" : 0.18,
+        "weeks" : 12
+      }
+    ],
+    "reasons" : [
+      "Weight is rising faster than planned, so the surplus comes down a little.",
+      "Your goal is a leaner look."
+    ]
+  },
+  "maintenance" : {
+    "bar" : {
+      "formula" : 0.5,
+      "high" : 0.9,
+      "low" : 0.1,
+      "value" : 0.5
+    },
+    "basis" : "formula",
+    "days" : 0,
+    "high" : 3300,
+    "kcal" : 2700,
+    "label" : "Early estimate, still learning",
+    "low" : 2100,
+    "sureness" : "wide"
+  },
+  "nextCheckIn" : {
+    "day" : "2026-12-20",
+    "keepsYours" : true,
+    "when" : "week"
+  },
+  "phase" : {
+    "filled" : [
+      1,
+      1,
+      0.1428571428571428,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "label" : "Lean bulk",
+    "labels" : [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "percent" : 0.25,
+    "sparse" : false,
+    "week" : 3,
+    "weeks" : 12
+  },
+  "place" : {
+    "end" : "2027-02-21",
+    "kind" : "phase",
+    "start" : "2026-11-30"
+  },
+  "revision" : 4,
+  "targets" : {
+    "allMacros" : true,
+    "carbs" : 210,
+    "confidence" : "Based on four weeks of logs.",
+    "fat" : 60,
+    "hasPlan" : true,
+    "kcal" : 2100,
+    "own" : {
+      "kcal" : 2830,
+      "protein" : 145,
+      "since" : "2026-12-08",
+      "source" : "plan"
+    },
+    "protein" : 180,
+    "reasons" : [
+      "Your goal is a leaner look."
+    ],
+    "trend" : {
+      "aim" : {
+        "text" : "-0.55",
+        "unit" : "kg"
+      },
+      "change" : {
+        "text" : "+0.68",
+        "unit" : "kg"
+      },
+      "kind" : "aims"
+    }
+  },
+  "today" : "2026-12-14",
+  "year" : {
+    "arc" : "Lean by spring.",
+    "parts" : [
+      {
+        "label" : "Lean bulk",
+        "near" : true,
+        "now" : true,
+        "start" : "2026-11-30",
+        "weeks" : 12,
+        "weight" : 12
+      }
+    ]
+  }
+}

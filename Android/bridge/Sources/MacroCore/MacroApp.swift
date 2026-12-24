@@ -41,6 +41,9 @@ public final class MacroApp {
     /// The Now row's chips, as the Log tab's visit took them.
     var nowChips: NowChips?
 
+    /// The plans Plan and Replan have put before the person.
+    var offers = PlansOnOffer()
+
     /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
     /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
     /// can, has to put both back to false and `setupsWeighIn` to nil, or the setup after it would save nothing. It needs a new

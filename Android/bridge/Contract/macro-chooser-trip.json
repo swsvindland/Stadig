@@ -1,0 +1,80 @@
+{
+  "kinds" : [
+    {
+      "id" : "cut",
+      "label" : "Cut",
+      "recommended" : true
+    },
+    {
+      "id" : "miniCut",
+      "label" : "Mini-cut",
+      "recommended" : false
+    },
+    {
+      "id" : "maintenance",
+      "label" : "Maintenance",
+      "recommended" : false
+    },
+    {
+      "id" : "reverseDiet",
+      "label" : "Reverse diet",
+      "recommended" : false
+    },
+    {
+      "id" : "recomp",
+      "label" : "Recomp",
+      "recommended" : false
+    },
+    {
+      "id" : "leanBulk",
+      "label" : "Lean bulk",
+      "recommended" : false
+    }
+  ],
+  "lengths" : [
+    {
+      "chosen" : true,
+      "end" : "2027-01-03",
+      "id" : "trip",
+      "label" : "Until your trip · 3 weeks",
+      "trip" : true
+    },
+    {
+      "chosen" : false,
+      "end" : "2026-12-27",
+      "id" : "weeks.2",
+      "label" : "2 weeks",
+      "trip" : false
+    },
+    {
+      "chosen" : false,
+      "end" : "2027-01-03",
+      "id" : "weeks.3",
+      "label" : "3 weeks",
+      "trip" : false
+    },
+    {
+      "chosen" : false,
+      "end" : "2027-01-10",
+      "id" : "weeks.4",
+      "label" : "4 weeks",
+      "trip" : false
+    },
+    {
+      "chosen" : false,
+      "end" : "2027-01-17",
+      "id" : "weeks.5",
+      "label" : "5 weeks",
+      "trip" : false
+    },
+    {
+      "chosen" : false,
+      "end" : "2027-01-24",
+      "id" : "weeks.6",
+      "label" : "6 weeks",
+      "trip" : false
+    }
+  ],
+  "over" : "00000000-0000-0000-0000-000000000001",
+  "own" : false
+}
