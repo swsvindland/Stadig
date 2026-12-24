@@ -68,14 +68,15 @@ public enum LoggerList {
 
     /// Nothing typed: what's usual for the time being logged at. `meals` and `again` are ranked for that
     /// time, which `time` says where it isn't now. A `usual` moment that's one of the `saved` meals is in
-    /// My meals, and isn't offered as well. The day of ``Title/sameAs(_:)`` is read in the device's time
-    /// zone: a caller in another sets its own.
+    /// My meals, and isn't offered as well; the day it's named for is `calendar`'s. `favorites` come
+    /// already filtered to the person's favourites: `PersonalFood.favorite` isn't looked at here.
     public static func suggested(
-        usual: Moment?, meals: [SavedMeal], again: [LogAgainItem], at time: Date?, favorites: [PersonalFood], own: [Food], saved: [SavedMeal]
+        usual: Moment?, meals: [SavedMeal], again: [LogAgainItem], at time: Date?, favorites: [PersonalFood], own: [Food], saved: [SavedMeal],
+        calendar: Calendar
     ) -> [Group] {
         var groups: [Group] = []
         if let usual, SavedMeals.meal(for: usual.entries, in: saved) == nil {
-            groups.append(Group(title: .sameAs(Day(usual.start)), items: [.usual(usual)]))
+            groups.append(Group(title: .sameAs(Day(usual.start, calendar: calendar)), items: [.usual(usual)]))
         }
         if !meals.isEmpty { groups.append(Group(title: .myMeals, items: meals.prefix(20).map(Item.meal))) }
         if !again.isEmpty {

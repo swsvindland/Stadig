@@ -5,7 +5,8 @@ import SystemCore
 
 /// What the words typed come to, from the answers known so far: the person's own foods at once, the
 /// catalogs' once they've been searched. An answer is what ``search(_:in:personal:)`` found for a
-/// query, with the person's corrections in it; one with nothing in it says the food isn't there.
+/// query, once the caller has put the person's corrections in it; one with nothing in it says the food
+/// isn't there.
 public struct ComposerReading: Sendable {
     /// A food the composer could log, with the entry it would make.
     public struct Candidate: Hashable, Identifiable, Sendable {
@@ -62,8 +63,9 @@ public struct ComposerReading: Sendable {
         unanswered = KnownFoods.unanswered(parts, answers: answers)
     }
 
-    /// The catalogs' answer for a query, with the person's own foods ahead for the same words. Slow
-    /// enough to keep off the main thread.
+    /// The catalogs' answer for a query, with the person's own foods ahead for the same words. The foods
+    /// have the catalogs' numbers: put them through ``FoodEntries/corrected(_:by:)`` before keeping them as
+    /// an answer. Slow enough to keep off the main thread.
     public static func search(_ query: String, in catalog: FoodCatalog, personal: [PersonalFood]) -> [FoodMatch] {
         let found = catalog.search(query, personal: personal, limit: 12)
         let words = AddFoodText.parse(query).first?.words ?? []

@@ -43,6 +43,13 @@ extension Nutrients {
     func isAbout(kcal: Double) -> Bool { abs(self.kcal - kcal) < 0.01 }
 }
 
+/// A calendar somewhere else, so a rule that reads the device's own is caught.
+func calendar(in zone: String) throws -> Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: zone))
+    return calendar
+}
+
 /// Answers as the catalogs give them, best first, no two at the same score.
 func found(_ foods: Food...) -> [FoodMatch] {
     foods.enumerated().map { FoodMatch(food: $0.element, score: 10 - Double($0.offset), personal: false) }

@@ -54,6 +54,17 @@ struct ComposerSubmissionTests {
         }
     }
 
+    /// A food never searched for isn't one that isn't there, though both are in `unmatched`.
+    @Test func aFoodNeverSearchedForIsToldFromOneThatIsntThere() {
+        let made = submit("2 eggs, 3 zorps, toast", answers: ["eggs": found(egg), "zorps": []])
+        #expect(made.entries.map(\.name) == ["Egg"])
+        #expect(made.unmatched == ["3 zorps", "toast"])
+        #expect(made.unanswered == ["toast"])
+        let own = submit("eggs", personal: [PersonalFood(food: egg, score: 1)])
+        #expect(own.unmatched == ["eggs"] && own.unanswered == ["eggs"], "their own egg isn't the catalogs' answer")
+        #expect(submit("2 eggs, zorps, t, 300 kcal", answers: ["eggs": found(egg), "zorps": []]).unanswered.isEmpty)
+    }
+
     @Test func whatsUnansweredIsWhatsLeftToSearchFor() {
         func unanswered(_ text: String, _ answers: [String: [FoodMatch]] = [:]) -> Set<String> {
             ComposerSubmission.unanswered(text, answers: answers)
@@ -70,8 +81,7 @@ struct ComposerSubmissionTests {
     // MARK: Times
 
     @Test func aMealsFoodsAreASecondApart() throws {
-        var auckland = Calendar(identifier: .gregorian)
-        auckland.timeZone = try #require(TimeZone(identifier: "Pacific/Auckland"))
+        let auckland = try calendar(in: "Pacific/Auckland")
         // 10:59:59 UTC is a second before midnight there.
         let start = noon.addingTimeInterval(-3601)
         let made = submit("eggs, toast, 300 kcal", answers: ["eggs": found(egg), "toast": found(toast)])
@@ -96,6 +106,13 @@ struct ComposerSubmissionTests {
         #expect(ComposerSubmission.left(in: "2 eggs, t", submitted: "2 eggs, t", keeping: "t") == "t")
         #expect(ComposerSubmission.left(in: "2 eggs", submitted: "2 eggs", keeping: "") == "")
         #expect(ComposerSubmission.left(in: "2 eggs, t, rice", submitted: "2 eggs, t", keeping: "t") == "t, rice")
+    }
+
+    /// Nothing was logged, so there's nothing to take out of the field.
+    @Test(arguments: [", ", "  ", "200", ""])
+    func theFieldStaysWhenNothingWasTyped(submitted: String) {
+        #expect(ComposerSubmission.left(in: submitted, submitted: submitted, keeping: "") == submitted)
+        #expect(ComposerSubmission.left(in: submitted + "eggs", submitted: submitted, keeping: "") == submitted + "eggs")
     }
 
     @Test func whatWasTypedOverStaysAsItIs() {

@@ -72,38 +72,56 @@ struct LoggerListTests {
 
     // MARK: Nothing typed
 
-    @Test func whatsUsualForTheTimeComesFirst() {
+    @Test func whatsUsualForTheTimeComesFirst() throws {
+        let auckland = try calendar(in: "Pacific/Auckland")
         let usual = Moment(entries: [entry("Rice"), entry("Beans", minutes: 2)])
         let lunch = meal("Lunch", "Turkey", "Bread")
         let favorite = PersonalFood(food: chicken, score: 3, favorite: true)
         let oats = again("Oats")
         let groups = LoggerList.suggested(
-            usual: usual, meals: [lunch], again: oats, at: nil, favorites: [favorite], own: [soup], saved: [lunch])
+            usual: usual, meals: [lunch], again: oats, at: nil, favorites: [favorite], own: [soup], saved: [lunch],
+            calendar: auckland)
         #expect(
             groups == [
-                .init(title: .sameAs(Day(noon)), items: [.usual(usual)]), .init(title: .myMeals, items: [.meal(lunch)]),
+                .init(title: .sameAs(Day(noon, calendar: auckland)), items: [.usual(usual)]), .init(title: .myMeals, items: [.meal(lunch)]),
                 .init(title: .logAgain, items: oats.map(Item.again)), .init(title: .favorites, items: [.favorite(favorite)]),
                 .init(title: .myFoods, items: [.mine(soup)]),
             ])
         #expect(
-            LoggerList.suggested(usual: nil, meals: [], again: [], at: nil, favorites: [], own: [], saved: []).isEmpty,
+            LoggerList.suggested(usual: nil, meals: [], again: [], at: nil, favorites: [], own: [], saved: [], calendar: auckland).isEmpty,
             "no group without anything in it")
     }
 
+    /// Noon UTC is on a different day in each, so reading the device's zone gets at least one wrong.
+    @Test(arguments: [("Pacific/Auckland", "2026-03-27"), ("Pacific/Pago_Pago", "2026-03-26")])
+    func aUsualMomentsDayIsTheCalendars(zone: String, day: String) throws {
+        let groups = LoggerList.suggested(
+            usual: Moment(entries: [entry("Rice")]), meals: [], again: [], at: nil, favorites: [], own: [], saved: [],
+            calendar: try calendar(in: zone))
+        guard groups.count == 1, case .sameAs(let named) = groups[0].title else {
+            Issue.record("\(groups.map(\.title))")
+            return
+        }
+        #expect(named.description == day)
+    }
+
     @Test func atATimePickedLogAgainSaysTheTime() {
-        let groups = LoggerList.suggested(usual: nil, meals: [], again: again("Oats"), at: noon, favorites: [], own: [], saved: [])
+        let groups = LoggerList.suggested(
+            usual: nil, meals: [], again: again("Oats"), at: noon, favorites: [], own: [], saved: [], calendar: .current)
         #expect(groups.map(\.title) == [.logAgainFor(noon)])
     }
 
     /// It's in My meals, whether or not it's near enough to its time to be listed there.
-    @Test func aUsualMomentThatsASavedMealIsntOfferedTwice() {
+    @Test func aUsualMomentThatsASavedMealIsntOfferedTwice() throws {
+        let auckland = try calendar(in: "Pacific/Auckland")
         let usual = Moment(entries: [entry("Turkey"), entry("Bread", minutes: 1)])
         let lunch = meal("Lunch", "Turkey", "Bread")
         func titles(saved: [SavedMeal]) -> [LoggerList.Title?] {
-            LoggerList.suggested(usual: usual, meals: [], again: [], at: nil, favorites: [], own: [], saved: saved).map(\.title)
+            LoggerList.suggested(usual: usual, meals: [], again: [], at: nil, favorites: [], own: [], saved: saved, calendar: auckland)
+                .map(\.title)
         }
         #expect(titles(saved: [lunch]).isEmpty)
-        #expect(titles(saved: [meal("Toast", "Bread")]) == [.sameAs(Day(noon))])
+        #expect(titles(saved: [meal("Toast", "Bread")]) == [.sameAs(Day(noon, calendar: auckland))])
     }
 
     @Test func eachGroupHasItsMost() {
@@ -113,7 +131,7 @@ struct LoggerListTests {
             again: LogAgain.rank(many.map { entry("Food \($0)") }, now: noon, limit: 50), at: nil,
             favorites: many.map { PersonalFood(food: Foods.plain("Food \($0)"), score: 1, favorite: true) },
             own: many.map { Foods.plain("Food \($0)") },
-            saved: [])
+            saved: [], calendar: .current)
         #expect(groups.map(\.items.count) == [20, 12, 20, 30])
         let results = many.map { FoodMatch(food: Foods.plain("Food \($0)"), score: 100 - Double($0), personal: false) }
         let more = results + (50..<70).map { FoodMatch(food: Foods.plain("Food \($0)"), score: 100 - Double($0), personal: false) }

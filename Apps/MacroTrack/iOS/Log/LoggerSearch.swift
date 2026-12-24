@@ -115,7 +115,8 @@ struct SearchLogView: View {
         return LoggerList.suggested(
             usual: finding ? nil : model.loggerUsual, meals: finding ? [] : model.loggerMeals.map(\.meal),
             again: session.again(model.loggerLogAgain), at: model.timedSuggestions == nil ? nil : model.logDate(),
-            favorites: model.personal.filter(\.favorite), own: model.customFoods.map(\.food), saved: model.savedMeals)
+            favorites: model.personal.filter(\.favorite), own: model.customFoods.map(\.food), saved: model.savedMeals,
+            calendar: .current)
     }
 
     // MARK: Rows

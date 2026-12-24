@@ -4,15 +4,18 @@ import NutritionEngine
 import SystemCore
 
 /// What Return logs: every part typed, each as its best food at the amount typed. Search for what's
-/// ``unanswered(_:answers:)`` first, since here a query with no answer is a food that isn't there.
-/// All three are empty when nothing was typed, and then there's nothing to log and the field stays.
+/// ``unanswered(_:answers:)`` first, since here a query with no answer counts as a food that isn't there.
+/// With nothing typed there's nothing to log, and the field stays as it is.
 public struct ComposerSubmission: Sendable {
     /// The foods and quick adds, in the order typed.
     public var entries: [FoodEntry]
-    /// The parts nothing matched, as typed.
+    /// The parts nothing matched, as typed, those never searched for included.
     public var unmatched: [String]
     /// What's still being typed, which stays in the field.
     public var keeping: String
+    /// The queries it was made without an answer for. Empty once everything was searched for first; while
+    /// it isn't, `unmatched` has foods that may well be there.
+    public let unanswered: Set<String>
 
     /// The queries to search for before Return can log.
     public static func unanswered(_ text: String, answers: [String: [FoodMatch]]) -> Set<String> {
@@ -51,6 +54,7 @@ public struct ComposerSubmission: Sendable {
         self.entries = entries
         self.unmatched = unmatched
         keeping = unfinished.joined(separator: ", ")
+        unanswered = Self.unanswered(text, answers: answers)
     }
 
     /// A second apart from `start`, so a meal keeps the order it was typed in, each on its day in
@@ -66,8 +70,9 @@ public struct ComposerSubmission: Sendable {
 
     /// What stays in the field once `submitted` is logged: `keeping`, the part of it that wasn't. Typed
     /// on while Return's foods were found, it keeps what came after too: left whole, a second Return
-    /// would log them again. Typed over, it's left as it is.
+    /// would log them again. Typed over, or with nothing in `submitted` to log, it's left as it is.
     public static func left(in text: String, submitted: String, keeping: String) -> String {
+        guard !AddFoodText.loggable(AddFoodText.parse(submitted)).isEmpty else { return text }
         guard text != submitted else { return keeping }
         guard text.hasPrefix(submitted) else { return text }
         let after = String(text.dropFirst(submitted.count).drop { $0 == "," || $0.isWhitespace })
