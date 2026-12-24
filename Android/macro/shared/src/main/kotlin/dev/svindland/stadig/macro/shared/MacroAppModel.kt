@@ -3,21 +3,25 @@ package dev.svindland.stadig.macro.shared
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-/** What a refusal that nobody waited for is held by, so that something [about] the same that failed is held too. */
+/** What a tap's refusal is held by, so that something [about] the same that failed is held too. */
 private data class Refused(
     val about: Any,
 )
@@ -64,8 +68,8 @@ class MacroAppModel(
     val state: StateFlow<MacroAppState> = current.asStateFlow()
 
     /**
-     * What failed while the app was open and hasn't been put right, by what it was about, in the order it failed. A refusal that nobody
-     * waited for is by a key of its own ([Refused]).
+     * What failed while the app was open and hasn't been put right, by what it was about, in the order it failed. A tap's refusal is by
+     * a key of its own ([Refused]).
      */
     private val unresolved = LinkedHashMap<Any, MacroProblem>()
     private val said = MutableStateFlow<MacroProblem?>(null)
@@ -76,9 +80,32 @@ class MacroAppModel(
      * asked and a rotation. It's another [MacroProblem] each time something fails, and when the same fails again.
      *
      * The words name one thing ("Couldn't save Oats"), so [tryAgain] and [dismiss] are for that one, and another that failed is said
-     * after it. The root says it; the page that asked has its answer too, to stay open by, and says nothing itself.
+     * after it. The root says it; the page that asked has its answer too, to stay open by, and says nothing itself. A sheet that's open
+     * is over what the root says, so it can say what it's [about][sheetProblem] itself, and then it isn't here.
      */
     val problem: StateFlow<MacroProblem?> = said.asStateFlow()
+
+    /** All of [unresolved], for the sheets to find their own in. */
+    private val held = MutableStateFlow<List<MacroProblem>>(emptyList())
+
+    /** What the open sheets say themselves, once for each that does. */
+    private val saidBySheets = mutableListOf<Any>()
+
+    /**
+     * What there is to say [about] something, as [problem] has it, for an open sheet to say. For as long as this is collected the root
+     * doesn't, and after that it says what's left of it.
+     */
+    fun sheetProblem(about: Any): Flow<MacroProblem?> =
+        flow {
+            saidBySheets += about
+            saySo()
+            try {
+                emitAll(held.map { all -> all.lastOrNull { it.about == about } }.distinctUntilChanged())
+            } finally {
+                saidBySheets -= about
+                saySo()
+            }
+        }
 
     private val newest = MutableStateFlow<MacroNews?>(null)
 
@@ -152,11 +179,19 @@ class MacroAppModel(
         keyOf(problem)?.let { end(it, putRight = false) }
     }
 
+    /** Lets go of every refusal of something [about] the same. What failed stays, since there's something to do about it. */
+    fun dismissRefusals(about: Any) {
+        val refused = unresolved.filterValues { it.about == about && it.refusal != null && it.again == null }.keys
+        if (refused.isNotEmpty()) end(*refused.toTypedArray(), putRight = false)
+    }
+
     /** What [problem] is held by, for as long as it is. */
     private fun keyOf(problem: MacroProblem): Any? = unresolved.entries.find { it.value === problem }?.key
 
     private fun saySo() {
-        said.value = unresolved.values.lastOrNull { it.tap != null } ?: unresolved.values.lastOrNull()
+        held.value = unresolved.values.toList()
+        val forTheRoot = unresolved.values.filterNot { it.about in saidBySheets }
+        said.value = forTheRoot.lastOrNull { it.tap != null } ?: forTheRoot.lastOrNull()
     }
 
     /**
@@ -174,6 +209,9 @@ class MacroAppModel(
     fun endLogVisit() {
         logVisit += 1
     }
+
+    /** The actions of the starts that haven't been answered. */
+    internal val starts = MacroStarts()
 
     private var reading = false
     private var readAgain = false
@@ -324,10 +362,8 @@ class MacroAppModel(
      *
      * An action answered before has been said, unless its answer was lost on the way and all that was said is that it failed.
      *
-     * An answer without a receipt can be a [refusal] too. The caller gets it and says it, as a sheet that's still open does. The model
-     * says it, with nothing to try again, where nobody else will: when it's what trying again came to, and when the caller has gone.
-     * With [saysRefusals] it says it to any tap, and the caller has nothing to say: a button on a page has nowhere to say it. A
-     * failure that can be tried again isn't lost to either: that's said next.
+     * An answer without a receipt can be a [refusal] too, which is a [problem] with nothing to try again, whoever asked. A failure that
+     * can be tried again isn't lost to it: that's said next.
      *
      * For a call that's several writes, [halfWay] has the status read again when it fails, since some of them may be in, and
      * [putsRight] is whether an answer to a new tap is the end of what failed before. One to trying again is, unless it's a refusal.
@@ -349,7 +385,6 @@ class MacroAppModel(
         finished: (T) -> List<String> = { emptyList() },
         putsRight: (T) -> Boolean = { true },
         halfWay: Boolean = false,
-        saysRefusals: Boolean = false,
         again: Boolean = false,
     ): BridgeResult<T> {
         val sent =
@@ -387,7 +422,7 @@ class MacroAppModel(
                                 val retry = tryAgain.takeIf { canRetry }
                                 say(MacroProblem(about, problem = null, tap, answer, again = retry))
                             } else if (refused != null) {
-                                if (again || saysRefusals) refuse(about, tap, refused, inItsPlace = again)
+                                refuse(about, tap, refused, inItsPlace = again)
                             } else {
                                 val saidItFailed =
                                     when {
@@ -413,17 +448,7 @@ class MacroAppModel(
                 }
                 result
             }
-        try {
-            return sent.await()
-        } catch (gone: CancellationException) {
-            if (!saysRefusals) {
-                scope.launch {
-                    val refused = (sent.await() as? BridgeResult.Ok)?.let { refusal(it.value) } ?: return@launch
-                    refuse(about, tap, refused, inItsPlace = false)
-                }
-            }
-            throw gone
-        }
+        return sent.await()
     }
 
     /**

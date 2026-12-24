@@ -53,14 +53,13 @@ class MacroPlanViewModel(
     }
 
     /**
-     * What was tapped on the page isn't there any more, whatever has or hasn't moved. Asks again, unless the answer to the status as it
-     * is now is on its way already. A page that isn't shown asks as it comes back.
+     * What was tapped on the page isn't there any more, whatever has or hasn't moved. Asks again, unless an answer is on its way already:
+     * should the status have moved since that was asked for, it's asked for again by itself. A page that isn't shown asks as it comes back.
      */
     fun readAgain() {
-        val isOnItsWay = answered != newest && askedAt == model.state.value.status
         when {
             mutableState.subscriptionCount.value == 0 -> askedAt = null
-            !isOnItsWay -> ask()
+            answered == newest -> ask()
         }
     }
 

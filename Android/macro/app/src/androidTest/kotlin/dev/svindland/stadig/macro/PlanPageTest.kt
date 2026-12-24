@@ -55,6 +55,7 @@ import dev.svindland.stadig.macro.shared.MacroOffer
 import dev.svindland.stadig.macro.shared.MacroOffers
 import dev.svindland.stadig.macro.shared.MacroPhaseChip
 import dev.svindland.stadig.macro.shared.MacroPlanScreen
+import dev.svindland.stadig.macro.shared.MacroPlanSheetsViewModel
 import dev.svindland.stadig.macro.shared.MacroPlanState
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroRangeBar
@@ -88,8 +89,9 @@ class PlanPageTest {
     ) {
         app.seed("-seedSampleData", *seed)
         val viewModel = MacroPlanViewModel(app.model)
-        val starting = MacroStartPlanViewModel(app.model, SavedStateHandle())
-        show(fontScale, width) { PlanPage(viewModel, starting) }
+        val starting = MacroStartPlanViewModel(app.model)
+        val sheets = MacroPlanSheetsViewModel(app.model, SavedStateHandle())
+        show(fontScale, width) { PlanPage(viewModel, starting, sheets) }
         waitFor("plan.place")
     }
 
@@ -107,7 +109,11 @@ class PlanPageTest {
         problem: BridgeProblem? = null,
         onRetry: () -> Unit = {},
         onStart: (String) -> Unit = {},
-    ) = show(fontScale, width, direction) { PlanContent(MacroPlanState(page, problem), sent = null, onRetry, onStart) }
+        onChoose: (String) -> Unit = {},
+        onReplan: () -> Unit = {},
+    ) = show(fontScale, width, direction) {
+        PlanContent(MacroPlanState(page, problem), sent = null, onRetry, onStart, onChoose, onReplan)
+    }
 
     /** [content] on an American phone, at a font scale and, for a small phone, no wider than [width]. */
     private fun show(
@@ -204,6 +210,7 @@ class PlanPageTest {
                 "Cuts with a slow gain between them.",
                 "Why?",
                 "Start cut",
+                "Choose a different phase",
             ),
             saidIn("plan.offer"),
         )
@@ -235,8 +242,9 @@ class PlanPageTest {
     fun theFirstDaysPageHasAnEarlyLook() {
         runBlocking { app.model.skipOnboarding() }
         val viewModel = MacroPlanViewModel(app.model)
-        val starting = MacroStartPlanViewModel(app.model, SavedStateHandle())
-        show { PlanPage(viewModel, starting) }
+        val starting = MacroStartPlanViewModel(app.model)
+        val sheets = MacroPlanSheetsViewModel(app.model, SavedStateHandle())
+        show { PlanPage(viewModel, starting, sheets) }
         waitFor("plan.place")
         assertEquals("Assessment · day 1 of 21", heard("plan.place"))
         assertEquals("Day 1 of 21", heard("plan.assessmentDay"))
@@ -278,8 +286,7 @@ class PlanPageTest {
         assertInOrder("plan.currentPhase", "plan.targets", "plan.year", "plan.maintenance")
         assertNone("plan.assessment", "plan.offer", "plan.nextPhase", "plan.nextWeek", "plan.ownTargets")
         assertNone("plan.finishLineProgress")
-        // It has no sheet to open yet.
-        assertNone("plan.menu")
+        assertTrue("Replan is beside the title", exists("plan.menu"))
     }
 
     @Test
@@ -342,9 +349,10 @@ class PlanPageTest {
                     null,
                 ),
                 sent = null,
-                onRetry = {
-                },
+                onRetry = {},
                 onStart = {},
+                onChoose = {},
+                onReplan = {},
             )
         }
 
@@ -382,8 +390,14 @@ class PlanPageTest {
                     MacroVerdicts.OFF_COURSE to Ink.words(Ink.bad).resolve(),
                 )
             val trend = targets.trend.copy(verdict = verdict)
-            PlanContent(MacroPlanState(page.copy(targets = targets.copy(trend = trend)), null), sent = null, onRetry = {
-            }, onStart = {})
+            PlanContent(
+                MacroPlanState(page.copy(targets = targets.copy(trend = trend)), null),
+                sent = null,
+                onRetry = {},
+                onStart = {},
+                onChoose = {},
+                onReplan = {},
+            )
         }
         assertEquals("Each is told from the others", 3, colours.values.toSet().size)
         for ((name, colour) in colours) {
@@ -455,30 +469,33 @@ class PlanPageTest {
 
     // MARK: Everywhere
 
-    /** What has no page yet isn't there: everything that takes a tap changes what the page says, or starts the plan. */
+    /** What has no page yet isn't there: everything that takes a tap changes what the page says, or asks for something. */
     private fun everyTapDoesSomething(
         page: MacroPlanScreen,
         taps: List<String>,
     ) {
-        val started = mutableListOf<String>()
-        show(page, onStart = started::add)
+        val asked = mutableListOf<String>()
+        show(page, onStart = asked::add, onChoose = asked::add, onReplan = { asked += "replan" })
         val all = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
         val tags = all.fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.TestTag) }
         assertEquals(taps, tags)
         for (tag in taps) {
-            val before = saidIn("plan.screen")
+            val before = saidIn("plan.screen") to asked.size
             rule.onNodeWithTag(tag).performScrollTo().performClick()
             rule.waitForIdle()
-            assertTrue(tag, saidIn("plan.screen") != before || (tag == "plan.start" && started.size == 1))
+            if (tag == "plan.menu") rule.onNodeWithTag("plan.replan").performClick()
+            rule.waitForIdle()
+            assertTrue(tag, saidIn("plan.screen") to asked.size != before)
         }
     }
 
     @Test
     fun nothingHereDoesNothing() =
-        everyTapDoesSomething(sent("-seedOwnTargets"), listOf("plan.offer.why", "plan.start"))
+        everyTapDoesSomething(sent("-seedOwnTargets"), listOf("plan.offer.why", "plan.start", "plan.choosePhase"))
 
     @Test
-    fun nothingUnderAPlanDoesNothing() = everyTapDoesSomething(sent("-seedPlan", "-seedOwnTargets"), listOf("plan.why"))
+    fun nothingUnderAPlanDoesNothing() =
+        everyTapDoesSomething(sent("-seedPlan", "-seedOwnTargets"), listOf("plan.menu", "plan.why"))
 
     @Test
     fun aFailureKeepsThePageAndOffersToTryAgain() {
@@ -537,7 +554,14 @@ class PlanPageTest {
         var fontScale by mutableFloatStateOf(1f)
         show(width = 320) {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                PlanContent(MacroPlanState(page, null), sent = null, onRetry = {}, onStart = {})
+                PlanContent(
+                    MacroPlanState(page, null),
+                    sent = null,
+                    onRetry = {},
+                    onStart = {},
+                    onChoose = {},
+                    onReplan = {},
+                )
             }
         }
 
@@ -580,6 +604,8 @@ class PlanPageTest {
                     sent = null,
                     onRetry = {},
                     onStart = {},
+                    onChoose = {},
+                    onReplan = {},
                 )
             }
         }

@@ -116,6 +116,9 @@ class FakeMacroAppBridge : MacroAppBridge {
     /** The same for the next start. */
     var startHold: CompletableDeferred<Unit>? = null
 
+    /** Every call for Replan's plan or the phases waits for it, for as long as it's here. */
+    var sheetHold: CompletableDeferred<Unit>? = null
+
     /** The same for the next [changePlan] or [answerWeek]. */
     var changeHold: CompletableDeferred<Unit>? = null
 
@@ -336,7 +339,9 @@ class FakeMacroAppBridge : MacroAppBridge {
         zoneId: String,
     ): BridgeResult<MacroReplanScreen> {
         replanCalls += request to CallMoment(nowMillis, zoneId)
-        return checkNotNull(replanAnswers.removeFirstOrNull()) { "No answer for Replan queued" }
+        val answer = checkNotNull(replanAnswers.removeFirstOrNull()) { "No answer for Replan queued" }
+        sheetHold?.await()
+        return answer
     }
 
     override suspend fun phaseChooser(
@@ -345,7 +350,9 @@ class FakeMacroAppBridge : MacroAppBridge {
         zoneId: String,
     ): BridgeResult<MacroChooserScreen> {
         chooserCalls += request to CallMoment(nowMillis, zoneId)
-        return checkNotNull(chooserAnswers.removeFirstOrNull()) { "No answer for the phases queued" }
+        val answer = checkNotNull(chooserAnswers.removeFirstOrNull()) { "No answer for the phases queued" }
+        sheetHold?.await()
+        return answer
     }
 
     override suspend fun startPlan(

@@ -30,13 +30,17 @@ import dev.svindland.stadig.design.TabPage
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.macro.log.LogPage
 import dev.svindland.stadig.macro.plan.PlanPage
+import dev.svindland.stadig.macro.plan.PlanSheets
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
+import dev.svindland.stadig.macro.shared.MacroPlanSheetsViewModel
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
+import dev.svindland.stadig.macro.shared.plan
 import dev.svindland.stadig.macro.today.TodayPage
+import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
@@ -67,12 +71,14 @@ fun MainScreen(
 ) {
     // The activity's own, and not its page's entry's: it hears of the tab being left, and of the app being away, with no page there.
     val log = viewModel { MacroLogViewModel(model, createSavedStateHandle()) }
-    val starting = viewModel { MacroStartPlanViewModel(model, createSavedStateHandle()) }
+    val starting = viewModel { MacroStartPlanViewModel(model) }
+    val sheets = viewModel { MacroPlanSheetsViewModel(model, createSavedStateHandle()) }
     val tabs = rememberMainTabs(asked = MacroTab.named(arguments.tab), log, lastTab)
     val planShows = tabs.shown == MacroTab.PLAN && tabs.atRoot
     SideEffect { onPlanShows(planShows) }
     TellOfTimeAway(log, clock)
     OpenOnTheDayAsked(model, log, arguments)
+    OpenTheSheetAsked(model, sheets, arguments)
 
     val pages =
         entryProvider<NavKey> {
@@ -81,7 +87,7 @@ fun MainScreen(
             }
             entry<LogKey>(metadata = AT_ONCE) { TabPage { LogPage(log) } }
             entry<PlanKey>(metadata = AT_ONCE) {
-                TabPage { PlanPage(viewModel { MacroPlanViewModel(model) }, starting) }
+                TabPage { PlanPage(viewModel { MacroPlanViewModel(model) }, starting, sheets) }
             }
         }
     val entries =
@@ -110,6 +116,7 @@ fun MainScreen(
         // Another tab's page stands under the finger at once: a double tap on a day of this week would log what's there on Log.
         NavDisplay(shown, Modifier.ignoringSecondTap(tabs.shown, fromTheFirst = false), onBack = tabs::back)
     }
+    PlanSheets(sheets)
 }
 
 /**
@@ -142,5 +149,35 @@ private fun OpenOnTheDayAsked(
         done = true
         val ready = model.state.filterIsInstance<MacroAppState.Ready>().first()
         log.show(LocalDate.parse(ready.status.today).minusDays(daysAgo.toLong()).toString())
+    }
+}
+
+/**
+ * A debug launch's `-sheet replan`, or `-sheet phase`: the phases over what's on offer, and on to a mini-cut's length with
+ * `-miniCutLength`. Once, as [OpenOnTheDayAsked].
+ */
+@Composable
+private fun OpenTheSheetAsked(
+    model: MacroAppModel,
+    sheets: MacroPlanSheetsViewModel,
+    arguments: LaunchArguments,
+) {
+    val sheet = arguments.sheet ?: return
+    var done by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (done) return@LaunchedEffect
+        done = true
+        when (sheet) {
+            "replan" -> {
+                sheets.replan()
+            }
+
+            "phase" -> {
+                val page = (model.plan() as? BridgeResult.Ok)?.value
+                val offer = page?.recommendation ?: page?.next ?: return@LaunchedEffect
+                sheets.chooseOver(offer.id)
+                if (arguments.miniCutLength) sheets.askLength()
+            }
+        }
     }
 }

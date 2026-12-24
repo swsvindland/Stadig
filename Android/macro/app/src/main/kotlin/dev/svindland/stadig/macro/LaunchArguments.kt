@@ -35,6 +35,10 @@ data class LaunchArguments(
     val tab: String?,
     /** `-daysAgo <n>`: the day the Log tab opens on, that many before today. It goes with `-tab log`. */
     val daysAgo: Int?,
+    /** `-sheet <name>`: the sheet to open on, `replan`, or `phase` for the phases to choose from. The others open nothing yet. */
+    val sheet: String?,
+    /** `-miniCutLength`, with `-sheet phase`: on to how long a mini-cut runs. */
+    val miniCutLength: Boolean,
 ) {
     companion object {
         val NONE =
@@ -46,6 +50,8 @@ data class LaunchArguments(
                 seed = null,
                 tab = null,
                 daysAgo = null,
+                sheet = null,
+                miniCutLength = false,
             )
 
         fun parse(
@@ -61,6 +67,8 @@ data class LaunchArguments(
                 seed = seed(args),
                 tab = valueAfter("-tab", args),
                 daysAgo = valueAfter("-daysAgo", args)?.toIntOrNull(),
+                sheet = valueAfter("-sheet", args),
+                miniCutLength = "-miniCutLength" in args,
             )
         }
 

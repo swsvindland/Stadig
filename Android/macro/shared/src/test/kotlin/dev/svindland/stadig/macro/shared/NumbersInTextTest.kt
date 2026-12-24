@@ -147,7 +147,6 @@ class NumbersInTextTest {
             "LogText.mealTime",
             "LogText.spokenFood",
             "LogText.spokenDay",
-            "ReceiptText.refused",
             "MacroTodayText.caloriesUnit",
             "MacroTodayText.macro",
             "MacroTodayText.gramsUnit",

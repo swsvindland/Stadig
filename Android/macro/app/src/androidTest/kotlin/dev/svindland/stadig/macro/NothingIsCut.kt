@@ -22,14 +22,18 @@ import org.junit.Assert.assertTrue
 
 /**
  * Every text on the page, brought into view where it scrolls, is laid out whole and none of it is hidden by what holds it.
- * [atLeast] is how many there are to find, so a page that drew nothing doesn't pass.
+ * [atLeast] is how many there are to find, so a page that drew nothing doesn't pass. A sheet is a window of its own, and [sheet] its tag.
  */
-fun ComposeTestRule.assertNothingIsCut(atLeast: Int) {
+fun ComposeTestRule.assertNothingIsCut(
+    atLeast: Int,
+    sheet: String? = null,
+) {
     waitForIdle()
-    val texts = onAllNodes(hasLayout, useUnmergedTree = true)
+    val here = if (sheet == null) hasLayout else hasLayout and hasAnyAncestor(hasTestTag(sheet))
+    val texts = onAllNodes(here, useUnmergedTree = true)
     val count = texts.fetchSemanticsNodes().size
     assertTrue("Only $count texts on the page", count >= atLeast)
-    val page = onRoot().fetchSemanticsNode().boundsInRoot
+    val page = (if (sheet == null) onRoot() else onNodeWithTag(sheet)).fetchSemanticsNode().boundsInRoot
     repeat(count) { index -> assertWhole(texts[index], page) }
 }
 

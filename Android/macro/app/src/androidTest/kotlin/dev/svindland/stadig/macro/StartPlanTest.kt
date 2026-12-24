@@ -17,10 +17,17 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -32,13 +39,17 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso
 import dev.svindland.stadig.macro.plan.PlanContent
 import dev.svindland.stadig.macro.shared.MacroAppBridge
+import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroOffers
 import dev.svindland.stadig.macro.shared.MacroPlanResult
 import dev.svindland.stadig.macro.shared.MacroPlanScreen
 import dev.svindland.stadig.macro.shared.MacroPlanStart
 import dev.svindland.stadig.macro.shared.MacroPlanState
+import dev.svindland.stadig.macro.shared.MacroReplanRequest
+import dev.svindland.stadig.macro.shared.MacroReplanScreen
 import dev.svindland.stadig.macro.shared.plan
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -53,11 +64,14 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** The real Swift bridge, except for a start that's told to fail, or whose answer waits. */
+/** The real Swift bridge, noting what's asked, except for a start that's told to fail, or whose answer waits. */
 private class Starts(
     private val real: MacroAppBridge,
 ) : MacroAppBridge by real {
     val sent = CopyOnWriteArrayList<MacroPlanStart>()
+
+    /** The plan Replan had each time it asked, and the one it was given. */
+    val replans = CopyOnWriteArrayList<Pair<String?, String?>>()
     val failsOne = AtomicBoolean(false)
 
     /** A start's answer waits for it, with the plan in force by then. */
@@ -73,6 +87,15 @@ private class Starts(
         if (failsOne.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
         return real.startPlan(request, nowMillis, zoneId).also { hold?.await() }
     }
+
+    override suspend fun replan(
+        request: MacroReplanRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroReplanScreen> =
+        real.replan(request, nowMillis, zoneId).also {
+            replans += request.held to (it as? BridgeResult.Ok)?.value?.offer?.id
+        }
 }
 
 /** Starting a plan from Plan, over the real Swift core with the sample person, whose assessment is over. */
@@ -85,14 +108,47 @@ class StartPlanTest {
     @get:Rule(order = 1)
     val rule = createComposeRule()
 
-    /** The app on its Plan tab, over the sample person with [seed] besides. */
-    private fun open(vararg seed: String) {
+    private val screen by lazy { StateRestorationTester(rule) }
+
+    /** The app on its Plan tab, over the sample person with [seed] besides, once [shows] is there. */
+    private fun open(
+        vararg seed: String,
+        shows: String = "plan.start",
+        fontScale: Float = 1f,
+    ) {
         app.seed("-seedSampleData", *seed)
         val arguments = LaunchArguments.parse(listOf("-tab", "plan"), debug = true)
-        show { RootScreen(app.model, arguments, clock = { app.now }) }
-        waitFor("plan.start")
+        show(fontScale) { RootScreen(app.model, arguments, clock = { app.now }) }
+        waitFor(shows)
         rule.letADoubleTapPass()
     }
+
+    /** On to the phases over what's on offer. */
+    private fun choosePhase() {
+        rule.onNodeWithTag("plan.choosePhase").performScrollTo().performClick()
+        waitFor("phaseChooser.maintenance")
+        rule.letADoubleTapPass()
+    }
+
+    /** Over a plan in its fourth week, on to Replan. */
+    private fun replan() {
+        rule.onNodeWithTag("plan.menu").performScrollTo().performClick()
+        rule.onNodeWithTag("plan.replan").performClick()
+        waitFor("replan.goals")
+        rule.letADoubleTapPass()
+    }
+
+    private fun tap(tag: String) = rule.onNodeWithTag(tag).performScrollTo().performClick()
+
+    private fun doubleTap(tag: String) =
+        rule.onNodeWithTag(tag).performTouchInput {
+            click()
+            advanceEventTime(60)
+            click()
+        }
+
+    private fun waitUntilGone(vararg tags: String) =
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { tags.none(::exists) }
 
     /** What Swift sends for the sample person. */
     private fun sent(vararg seed: String): MacroPlanScreen {
@@ -104,7 +160,7 @@ class StartPlanTest {
         fontScale: Float = 1f,
         width: Int? = null,
         content: @Composable () -> Unit,
-    ) = rule.setContent {
+    ) = screen.setContent {
         val base = LocalConfiguration.current
         val phones = remember(base) { Configuration(base).apply { setLocales(LocaleList(Locale.US)) } }
         CompositionLocalProvider(
@@ -116,6 +172,8 @@ class StartPlanTest {
             }
         }
     }
+
+    private fun revision() = (app.model.state.value as MacroAppState.Ready).status.revision
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
@@ -252,6 +310,276 @@ class StartPlanTest {
         assertTrue(!isSaid(CHANGED_ELSEWHERE))
     }
 
+    // MARK: Another phase
+
+    @Test
+    fun choosingMaintenanceMakesItThePlan() {
+        open()
+        choosePhase()
+        for (words in listOf("Choose a phase", OVER_WHATS_RECOMMENDED, "Hold weight; train and recover well.")) {
+            assertTrue(words, isSaid(words))
+        }
+        rule.onNodeWithTag("phaseChooser.cut").assertTextEquals("Cut", "Recommended", CUT)
+        rule.onNodeWithTag("phaseChooser.maintenance").performScrollTo()
+        doubleTap("phaseChooser.maintenance")
+        waitFor("plan.currentPhase")
+        waitUntilGone("phaseChooser.sheet", "plan.offer")
+        rule.onNodeWithTag("plan.currentPhase").assertTextEquals("Maintenance")
+        assertEquals("A double tap is a start", listOf("maintenance"), bridge.sent.map { it.choice })
+        assertTrue("The page says it", !exists("toast") && !exists("root.problem"))
+    }
+
+    /** The sheet comes up over the finger that asked for it, and a phase's row or the page behind would take the second tap. */
+    @Test
+    fun aDoubleTapOpensThePhasesAndStartsNothing() {
+        open()
+        rule.onNodeWithTag("plan.choosePhase").performScrollTo()
+        doubleTap("plan.choosePhase")
+        waitFor("phaseChooser.maintenance")
+        rule.letADoubleTapPass()
+        rule.waitForIdle()
+        assertTrue(exists("phaseChooser.maintenance") && !exists("phaseChooser.miniCut.start"))
+        doubleTap("phaseChooser.miniCut")
+        waitFor("phaseChooser.miniCut.start")
+        rule.letADoubleTapPass()
+        rule.waitForIdle()
+        assertTrue(exists("phaseChooser.miniCut.start"))
+        assertEquals(emptyList<MacroPlanStart>(), bridge.sent)
+    }
+
+    @Test
+    fun aMiniCutUntilTheTrip() {
+        open("-seedTrip")
+        choosePhase()
+        tap("phaseChooser.miniCut")
+        waitFor("phaseChooser.miniCut.trip")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("phaseChooser.miniCut.trip").assertIsSelected()
+        assertTrue(isSaid("From today to Tue, Jan 5, the day before your trip."))
+        tap("phaseChooser.miniCut.weeks.2")
+        rule.onNodeWithTag("phaseChooser.miniCut.trip").assertIsNotSelected()
+        assertTrue(isSaid("From today to Sun, Dec 27."))
+        tap("phaseChooser.miniCut.trip")
+        rule.onNodeWithTag("phaseChooser.miniCut.start").performClick()
+        waitFor("plan.currentPhase")
+        waitUntilGone("phaseChooser.sheet", "plan.offer")
+        rule.onNodeWithTag("plan.currentPhase").assertTextEquals("Mini-cut")
+        rule.onNodeWithTag("plan.week").assertTextEquals("week 1 of 3")
+        assertEquals(listOf("trip"), bridge.sent.map { it.choice })
+    }
+
+    /** By its word, and by the phone's Back. Only from the phases do they close the sheet. */
+    @Test
+    fun backFromTheLengthReturnsToThePhases() {
+        open()
+        choosePhase()
+        for (back in listOf({ tapTheBar("phaseChooser.back") }, { Espresso.pressBack() })) {
+            tap("phaseChooser.miniCut")
+            waitFor("phaseChooser.miniCut.start")
+            rule.letADoubleTapPass()
+            tap("phaseChooser.miniCut.weeks.6")
+            back()
+            waitFor("phaseChooser.maintenance")
+            assertTrue(!exists("phaseChooser.miniCut.start"))
+            rule.letADoubleTapPass()
+        }
+        tapTheBar("phaseChooser.cancel")
+        waitUntilGone("phaseChooser.sheet")
+        assertTrue(exists("plan.start") && bridge.sent.isEmpty())
+    }
+
+    private fun tapTheBar(tag: String) {
+        rule.onNodeWithTag(tag).performClick()
+    }
+
+    @Test
+    fun backFromTheLengthKeepsTheListsPlace() {
+        open(fontScale = 2f)
+        choosePhase()
+        val top = bounds("phaseChooser.miniCut")
+        // Not as far as the end, which is nearer for a moment as the sheet grows back.
+        rule
+            .onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("phaseChooser.sheet")))
+            .performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy -> assertTrue(scrollBy(0f, 40f)) }
+        rule.waitForIdle()
+        val place = bounds("phaseChooser.miniCut")
+        assertTrue("$place, from $top", place.top < top.top)
+        rule.onNodeWithTag("phaseChooser.miniCut").performClick()
+        waitFor("phaseChooser.miniCut.start")
+        rule.letADoubleTapPass()
+        tapTheBar("phaseChooser.back")
+        waitFor("phaseChooser.miniCut")
+        rule.waitForIdle()
+        assertEquals(place, bounds("phaseChooser.miniCut"))
+    }
+
+    /** It's said once, over the phases, and only its own Try again ends it. */
+    @Test
+    fun aFailureStaysInTheSheet() {
+        open()
+        choosePhase()
+        bridge.failsOne.set(true)
+        tap("phaseChooser.maintenance")
+        waitFor("phaseChooser.problem")
+        rule.onNodeWithTag("phaseChooser.problem").assertTextEquals("Couldn't finish starting the plan")
+        assertTrue("The root is behind it", !exists("root.problem"))
+
+        // Let go of with the failure in it, the page has it.
+        rule.letADoubleTapPass()
+        tapTheBar("phaseChooser.cancel")
+        waitUntilGone("phaseChooser.sheet")
+        waitFor("root.problem")
+        rule.letADoubleTapPass()
+        choosePhase()
+        rule.waitUntil { exists("phaseChooser.problem") && !exists("root.problem") }
+        rule.letADoubleTapPass()
+        tap("phaseChooser.tryAgain")
+        waitFor("plan.currentPhase")
+        waitUntilGone("phaseChooser.sheet", "root.problem")
+        assertEquals(2, bridge.sent.size)
+        assertEquals("The same start", 1, bridge.sent.distinct().size)
+    }
+
+    // MARK: Replan
+
+    @Test
+    fun replanSavesNothingUntilUsed() {
+        open("-seedManagedCut", shows = "plan.currentPhase")
+        rule.onNodeWithTag("plan.week").assertTextEquals("week 4 of 15")
+        val before = revision()
+        replan()
+        rule.onNodeWithTag("replan.goals").assertTextEquals("For Bigger and stronger and Leaner, from today.")
+        tapTheBar("replan.cancel")
+        waitUntilGone("replan.sheet")
+        rule.onNodeWithTag("plan.week").assertTextEquals("week 4 of 15")
+        assertTrue(bridge.sent.isEmpty())
+        assertEquals(before, revision())
+
+        rule.letADoubleTapPass()
+        replan()
+        assertEquals("It's planned again as it opens", listOf(null, null), bridge.replans.map { it.first })
+        doubleTap("replan.use")
+        waitUntilGone("replan.sheet")
+        assertTrue("It's in", revision() > before)
+        rule.waitForIdle()
+        rule.onNodeWithTag("plan.week").assertTextEquals("week 4 of 15")
+        assertEquals(listOf(bridge.replans.last().second to null), bridge.sent.map { it.offer to it.choice })
+        assertTrue(!exists("root.problem"))
+    }
+
+    @Test
+    fun aPhaseOverReplanClosesBoth() {
+        open("-seedManagedCut", shows = "plan.currentPhase")
+        replan()
+        rule.onNodeWithTag("replan.choose").performClick()
+        waitFor("phaseChooser.recomp")
+        rule.letADoubleTapPass()
+        Espresso.pressBack()
+        waitUntilGone("phaseChooser.sheet")
+        assertTrue("Back to Replan", exists("replan.goals"))
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("replan.choose").performClick()
+        waitFor("phaseChooser.recomp")
+        rule.letADoubleTapPass()
+        tap("phaseChooser.recomp")
+        waitUntilGone("phaseChooser.sheet", "replan.sheet")
+        rule.waitUntil { exists("plan.currentPhase") && !isSaid("week 4 of 15") }
+        rule.onNodeWithTag("plan.currentPhase").assertTextEquals("Recomp")
+        assertEquals(listOf(bridge.replans.last().second to "recomp"), bridge.sent.map { it.offer to it.choice })
+    }
+
+    @Test
+    fun replanSurvivesARecreate() {
+        open("-seedManagedCut", shows = "plan.currentPhase")
+        replan()
+        rule.onNodeWithTag("replan.choose").performClick()
+        waitFor("phaseChooser.miniCut")
+        rule.letADoubleTapPass()
+        tap("phaseChooser.miniCut")
+        waitFor("phaseChooser.miniCut.start")
+        rule.letADoubleTapPass()
+        tap("phaseChooser.miniCut.weeks.6")
+        screen.emulateSavedInstanceStateRestore()
+        waitFor("phaseChooser.miniCut.start")
+        rule.onNodeWithTag("phaseChooser.miniCut.weeks.6").assertIsSelected()
+        assertTrue(exists("replan.goals"))
+        assertEquals("It's the plan there was", 1, bridge.replans.size)
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("phaseChooser.miniCut.start").performClick()
+        waitUntilGone("phaseChooser.sheet", "replan.sheet")
+        rule.waitUntil { isSaid("week 1 of 6") }
+        assertEquals(1, bridge.sent.size)
+    }
+
+    /** Yesterday's plan isn't one to use: it's worked out again, and what's then used is what's read. */
+    @Test
+    fun replanPastMidnightIsTodays() {
+        open("-seedManagedCut", shows = "plan.currentPhase")
+        replan()
+        app.now += TimeUnit.DAYS.toMillis(1)
+        rule.runOnUiThread { app.model.refresh() }
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { bridge.replans.size == 2 }
+        val (yesterdays, todays) = bridge.replans.map { it.second }
+        assertEquals("It's asked for by the one it had", yesterdays, bridge.replans[1].first)
+        assertTrue(todays != null && todays != yesterdays)
+        rule.waitUntil { isEnabled("replan.use") }
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("replan.use").performClick()
+        waitUntilGone("replan.sheet")
+        assertEquals(listOf(todays), bridge.sent.map { it.offer })
+        assertTrue(!exists("root.problem"))
+    }
+
+    @Test
+    fun theirOwnTargetsGiveWayToReplansToo() {
+        open("-seedPlan", "-seedOwnTargets", shows = "plan.currentPhase")
+        replan()
+        assertTrue(isSaid(GIVES_WAY))
+        rule.onNodeWithTag("replan.choose").performClick()
+        waitFor("phaseChooser.maintenance")
+        assertTrue(isSaid(OVER_THEIR_OWN))
+    }
+
+    /** The foot stays under what scrolls, whole, with its buttons in the window. */
+    @Test
+    fun atTwiceTheFontTheFootIsReachable() {
+        open("-seedPlan", "-seedOwnTargets", "-seedTrip", shows = "plan.currentPhase", fontScale = 2f)
+        replan()
+        for (tag in listOf("replan.use", "replan.choose")) rule.onNodeWithTag(tag).assertIsDisplayed()
+        tap("replan.why")
+        rule.letADoubleTapPass()
+        rule.assertNothingIsCut(atLeast = 12, sheet = "replan.sheet")
+        for (tag in listOf("replan.use", "replan.choose")) rule.onNodeWithTag(tag).assertIsDisplayed()
+        rule.onNodeWithTag("replan.choose").performClick()
+        waitFor("phaseChooser.miniCut")
+        rule.letADoubleTapPass()
+        rule.assertNothingIsCut(atLeast = 15, sheet = "phaseChooser.sheet")
+        tap("phaseChooser.miniCut")
+        waitFor("phaseChooser.miniCut.start")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("phaseChooser.miniCut.start").assertIsDisplayed()
+        rule.assertNothingIsCut(atLeast = 11, sheet = "phaseChooser.sheet")
+    }
+
+    /** A debug launch opens on each of them (docs/macro.md has iOS's). */
+    @Test
+    fun aLaunchOpensTheSheetItNames() {
+        app.seed("-seedSampleData")
+        val arguments = LaunchArguments.parse(listOf("-tab", "plan", "-sheet", "phase", "-miniCutLength"), debug = true)
+        show { RootScreen(app.model, arguments, clock = { app.now }) }
+        waitFor("phaseChooser.miniCut.start")
+        rule.onNodeWithTag("phaseChooser.miniCut.weeks.4").assertIsSelected()
+        rule.letADoubleTapPass()
+        tapTheBar("phaseChooser.back")
+        waitFor("phaseChooser.maintenance")
+        rule.letADoubleTapPass()
+        tapTheBar("phaseChooser.cancel")
+        waitUntilGone("phaseChooser.sheet")
+        screen.emulateSavedInstanceStateRestore()
+        waitFor("plan.start")
+        assertTrue("Once", !exists("phaseChooser.sheet"))
+    }
+
     // MARK: On the page
 
     /** Another offer comes to where the tapped one was: the second tap of a double tap mustn't start what nobody has read. */
@@ -270,6 +598,8 @@ class StartPlanTest {
                     started += it
                     now = offer.copy(id = "another")
                 },
+                onChoose = {},
+                onReplan = {},
             )
         }
         start()
@@ -296,6 +626,8 @@ class StartPlanTest {
                 sent = null,
                 onRetry = { problem = null },
                 onStart = started::add,
+                onChoose = {},
+                onReplan = {},
             )
         }
         // The two are a page apart here, so it's pressed without going to it.
@@ -321,6 +653,8 @@ class StartPlanTest {
                 sent = null,
                 onRetry = {},
                 onStart = started::add,
+                onChoose = {},
+                onReplan = {},
             )
         }
         start().assertTextEquals("Start cut")
@@ -341,14 +675,14 @@ class StartPlanTest {
                 onRetry = {},
                 onStart = {},
                 onChoose = {},
+                onReplan = {},
             )
         }
         assertTrue(exists("plan.offer") && !exists("plan.start") && !exists("plan.choosePhase"))
     }
 
-    /** Neither has a sheet to open yet, so the app hands the page nothing for them (`nothingHereDoesNothing`). */
     @Test
-    fun choosingAndPlanningAgainAreThereForAPageThatCan() {
+    fun choosingAndPlanningAgainAreAskedForByThePage() {
         val page = sent()
         val offer = page.recommendation!!
         var hasPlan by mutableStateOf(false)
@@ -412,6 +746,12 @@ class StartPlanTest {
     private companion object {
         const val GIVES_WAY = "Starting it uses the plan's targets in place of your own."
         const val CHANGED = "This plan has changed since you opened it. Here it is as it stands today."
+        const val OVER_WHATS_RECOMMENDED =
+            "Your own choice over the recommendation. Targets still adapt each week from your logs and weigh-ins."
+        const val OVER_THEIR_OWN =
+            "Your own choice over the recommendation. Its targets take over from yours, and adapt each week from " +
+                "your logs and weigh-ins."
+        const val CUT = "Lose fat steadily over a few months."
         const val CHANGED_ELSEWHERE = "This plan has changed since you opened it."
     }
 }

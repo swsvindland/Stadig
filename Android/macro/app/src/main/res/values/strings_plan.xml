@@ -36,6 +36,24 @@
     <!-- Over a plan's button, when the person's own targets are on. -->
     <string name="plan_offer_gives_way">Starting it uses the plan\'s targets in place of your own.</string>
     <string name="plan_offer_choose">Choose a different phase</string>
+
+    <!-- The word at the top of a sheet of Plan's: out of it, or to the page before. -->
+    <string name="plan_sheet_cancel">Cancel</string>
+    <string name="plan_sheet_back">Back</string>
+
+    <!-- Replan (ReplanSheet.swift). -->
+    <string name="replan_title">Replan</string>
+    <string name="replan_working">Working out a plan for your goals…</string>
+    <string name="replan_use">Use this plan</string>
+
+    <!-- "Choose a different phase" (PhaseChooser in PlanView.swift). What the phases are is :macro:shared's. -->
+    <string name="chooser_title">Choose a phase</string>
+    <!-- How long a mini-cut runs, behind it (MiniCutLength.swift). -->
+    <string name="mini_cut_title">Mini-cut</string>
+    <string name="mini_cut_detail" formatted="false">A short, hard cut at about 1.5% a week, as far as your resting burn allows, then maintenance or a slow gain. It\'s meant to be over quickly, not a way to eat for long.</string>
+    <string name="mini_cut_how_long">How long</string>
+    <string name="mini_cut_start">Start mini-cut</string>
+
     <!-- Under an early look at a plan. -->
     <string name="plan_offer_early_note">This firms up as the assessment finishes. Keep eating as usual until then.</string>
 </resources>

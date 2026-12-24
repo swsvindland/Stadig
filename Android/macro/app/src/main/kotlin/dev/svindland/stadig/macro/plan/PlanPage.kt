@@ -39,16 +39,18 @@ import dev.svindland.stadig.macro.dayPatterns
 import dev.svindland.stadig.macro.shared.MacroOffer
 import dev.svindland.stadig.macro.shared.MacroPlanPlace
 import dev.svindland.stadig.macro.shared.MacroPlanScreen
+import dev.svindland.stadig.macro.shared.MacroPlanSheetsViewModel
 import dev.svindland.stadig.macro.shared.MacroPlanState
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.PlanText
 
-/** The Plan tab: the assessment while it runs, then a plan to start, then the plan in force. */
+/** The Plan tab: the assessment while it runs, then a plan to start, then the plan in force. [sheets] has what its buttons open. */
 @Composable
 fun PlanPage(
     model: MacroPlanViewModel,
     starting: MacroStartPlanViewModel,
+    sheets: MacroPlanSheetsViewModel,
     modifier: Modifier = Modifier,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
@@ -58,13 +60,15 @@ fun PlanPage(
         sent,
         onRetry = model::retry,
         onStart = { starting.start(it, onRefused = model::readAgain) },
+        onChoose = sheets::chooseOver,
+        onReplan = sheets::replan,
         modifier = modifier,
     )
 }
 
 /**
  * [PlanPage]'s content for a [state]: nothing to look up, so a test or a preview can host it directly. [sent] is the id of the offer
- * whose Start takes no tap ([MacroStartPlanViewModel.sent]). There's no button for [onChoose] and [onReplan] when they're null.
+ * whose Start takes no tap ([MacroStartPlanViewModel.sent]).
  */
 @Composable
 fun PlanContent(
@@ -72,9 +76,9 @@ fun PlanContent(
     sent: String?,
     onRetry: () -> Unit,
     onStart: (offer: String) -> Unit,
+    onChoose: (offer: String) -> Unit,
+    onReplan: () -> Unit,
     modifier: Modifier = Modifier,
-    onChoose: ((offer: String) -> Unit)? = null,
-    onReplan: (() -> Unit)? = null,
 ) {
     Box(
         modifier
@@ -117,7 +121,7 @@ fun PlanContent(
                         offer,
                         sent = sent == offer.id,
                         onStart = { onStart(offer.id) },
-                        onChoose = onChoose?.let { { it(offer.id) } },
+                        onChoose = { onChoose(offer.id) },
                     )
                 }
             }

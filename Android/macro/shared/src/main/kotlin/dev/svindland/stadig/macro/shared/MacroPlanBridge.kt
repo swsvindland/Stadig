@@ -6,6 +6,7 @@ import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftHandle
 import dev.svindland.stadig.swift.bridgeJson
 import dev.svindland.stadig.swift.swiftCall
+import java.util.UUID
 
 /**
  * Plan's calls: a part of [MacroAppBridge], which says what every call has in common.
@@ -159,7 +160,7 @@ suspend fun MacroAppModel.phaseChooser(over: String): BridgeResult<MacroChooserS
     ask { nowMillis, zoneId -> phaseChooser(MacroChooserRequest(over), nowMillis, zoneId) }
 
 /**
- * What a start that failed is about ([MacroProblem.about]), for a sheet that says its own. There's one of it, for every start: Swift
+ * What a start that failed or was refused is about ([MacroProblem.about]), for the sheets that say their own. There's one of it, for every start: Swift
  * lets go of what one had left to save once another plan is in. It goes by itself once a later change has finished the start.
  *
  * A second start that fails at its first write takes the first one's place here too, though Swift still holds what the first had
@@ -183,32 +184,60 @@ data class MacroAnsweringWeek(
 )
 
 /**
- * Starts what's on offer, or a phase chosen over it. The answer is for whoever asked, who says a refusal
- * ([MacroPlanResults.CHANGED] and [MacroPlanResults.NOT_SAVED], by [ReceiptText.refused]). The model says a failure, and a refusal that
- * nobody else will: what trying again came to, or a tap's whose sheet has closed. Cancelling the call is how it knows, so a sheet asks
- * in a scope that ends when it closes. With [saysRefusals] it says every one, for a button on a page.
+ * The action each start goes under, by what was tapped: the offer, and what was chosen over it, if anything was. A start can stop half
+ * way, and only the same action goes on with it, so every tap on the same sends the same one until Swift has answered. After that
+ * another tap is another start. They're the model's, which lasts for as long as Swift remembers them.
+ */
+internal class MacroStarts {
+    private val actions = mutableMapOf<Pair<String, String?>, String>()
+
+    fun request(
+        offer: String,
+        choice: String?,
+    ): MacroPlanStart {
+        val action = actions.getOrPut(offer to choice) { UUID.randomUUID().toString() }
+        return MacroPlanStart(action, offer, choice)
+    }
+
+    fun answered(request: MacroPlanStart) {
+        val tapped = request.offer to request.choice
+        if (actions[tapped] == request.action) actions -= tapped
+    }
+}
+
+/**
+ * Starts what's on [offer], or what was chosen over it: a phase, or a mini-cut's length ([MacroPlanStart.choice]). The answer is for
+ * whoever asked, to close a sheet by. A failure and a refusal ([MacroPlanResults.CHANGED], [MacroPlanResults.NOT_SAVED]) are about
+ * [MacroStartingPlan], for the root to say, or an open sheet ([MacroAppModel.sheetProblem]).
+ */
+suspend fun MacroAppModel.startPlan(
+    offer: String,
+    choice: String?,
+): BridgeResult<MacroPlanResult> = startPlan(starts.request(offer, choice))
+
+/**
+ * Sends this very start.
  *
  * It may have failed with the plan in force, so the status is read again, and the page isn't left offering what's running. What it
  * had left is saved by trying again, or by the next [changePlan] or [answerWeek] before its own. The same action sent by another tap
  * goes on with it too. One with an action of its own finds nothing to do, which doesn't put it right, and nor does a refusal of one.
  * When the model has to say that, it's said first, and the failure with its Try again after it.
  */
-suspend fun MacroAppModel.startPlan(
-    request: MacroPlanStart,
-    saysRefusals: Boolean = false,
-): BridgeResult<MacroPlanResult> =
+internal suspend fun MacroAppModel.startPlan(request: MacroPlanStart): BridgeResult<MacroPlanResult> =
     write(
         about = MacroStartingPlan,
         tap = MacroTap(MacroDoing.START, null),
         status = MacroPlanResult::status,
         receipt = { null },
-        call = { nowMillis, zoneId -> startPlan(request, nowMillis, zoneId) },
+        call = { nowMillis, zoneId ->
+            // Trying again comes by here too.
+            startPlan(request, nowMillis, zoneId).also { if (it is BridgeResult.Ok) starts.answered(request) }
+        },
         refusal = { it.refusal() },
         action = request.action,
         finished = MacroPlanResult::finished,
         putsRight = { it.result == MacroPlanResults.SAVED },
         halfWay = true,
-        saysRefusals = saysRefusals,
     )
 
 /**
@@ -246,7 +275,6 @@ private suspend fun MacroAppModel.changing(
         finished = MacroPlanResult::finished,
         putsRight = { it.result == MacroPlanResults.SAVED },
         halfWay = true,
-        saysRefusals = true,
     )
 
 private fun MacroPlanResult.refusal(): MacroPlanResult? =
