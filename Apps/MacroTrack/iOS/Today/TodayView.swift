@@ -156,10 +156,8 @@ struct TodayView: View {
     /// column with room.
     @ViewBuilder
     func firstColumn(upNext: [UpNext.Item], glances: [Glance], showDrinks: @escaping () -> Void) -> some View {
-        let targets = model.analysis?.targets
         TodayHero(
-            targets: targets, intake: model.dayIntake(on: model.today), showAllMacros: model.settings.showAllMacros,
-            note: TodayHero.note(targets)
+            targets: model.analysis?.targets, intake: model.dayIntake(on: model.today), showAllMacros: model.settings.showAllMacros
         )
         .padding(.horizontal, 4)
         UpNextSection(items: upNext)

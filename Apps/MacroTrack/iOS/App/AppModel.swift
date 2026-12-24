@@ -69,16 +69,6 @@ struct LoggerRequest: Equatable {
     var mode: LogMode?
 }
 
-/// A day's food: what's been eaten by now, and what's logged for later.
-struct DayIntake: Equatable {
-    var eaten: Nutrients
-    var later: Nutrients
-
-    /// What the day's macros count, on any day: all its food, the food for later included. Food
-    /// logged ahead is the plan for the day, and leaving it out would show room the day hasn't got.
-    var counted: Nutrients { eaten + later }
-}
-
 /// A short confirmation after logging, with Undo.
 struct Toast: Identifiable, Equatable {
     var id = UUID()
@@ -1523,8 +1513,7 @@ final class AppModel {
     /// moves on: working one out reads the plan and every check-in.
     func targets(on day: Day) -> DailyTargets? {
         guard let analysis else { return nil }
-        if day == today { return analysis.targets }
-        if let known = analysis.dayTargets[day] { return known }
+        if let kept = analysis.keptTargets(on: day, today: today) { return kept }
         if targetsByDay.version != analysisVersion { targetsByDay = (analysisVersion, [:]) }
         if let kept = targetsByDay.targets[day] { return kept }
         guard let state = state(now: Date()) else { return nil }
@@ -1535,8 +1524,7 @@ final class AppModel {
 
     /// A day's food by whether it's happened yet, with the doses taken counted as eaten.
     func dayIntake(on day: Day, now: Date = Date()) -> DayIntake {
-        let split = FoodLog(allEntries(on: day), now: now)
-        return DayIntake(eaten: Intake.total(split.eaten, doses: supplementLogs.filter { $0.day == day }), later: Intake.total(split.upcoming))
+        DayIntake(allEntries(on: day), doses: supplementLogs.filter { $0.day == day }, now: now)
     }
 
     func state(of day: Day) -> DayState? { dayStatus.first { $0.day == day }?.state }

@@ -40,20 +40,17 @@ extension AppModel {
     /// "Wed, Nov 11 · Cut, week 1 of 4": the day, and where the plan is, or whose targets these are.
     var todayEyebrow: String {
         let day = Format.day(today)
-        guard let analysis else { return day }
-        switch analysis.targets.mode {
-        case .own: return "\(day) · Your targets"
-        case .assessment:
-            return analysis.assessment.map { "\(day) · Assessment, day \($0.day) of \($0.totalDays)" } ?? "\(day) · Assessment"
-        case .phase:
-            guard let phase = analysis.phase else { return day }
-            return "\(day) · \(phase.kind.label), week \(phase.week(on: today)) of \(phase.weeks)"
-        // A managed mini-cut's last week is at maintenance too, but it ends the mini-cut rather than
-        // breaking it, and the targets' note says what it's for.
-        case .dietBreak: return ManagedPlan.miniCutEnds(analysis.plan, on: today) ? "\(day) · Mini-cut, maintenance week" : "\(day) · Diet break"
-        case .bulkDeload: return "\(day) · Deload week"
+        switch TodayPlace(analysis, today: today) {
+        case .none: return day
+        case .ownTargets: return "\(day) · Your targets"
+        case .assessment(let number, let total): return "\(day) · Assessment, day \(number) of \(total)"
+        case .assessing: return "\(day) · Assessment"
+        case .phase(let label, let week, let weeks): return "\(day) · \(label), week \(week) of \(weeks)"
+        case .miniCutMaintenance: return "\(day) · Mini-cut, maintenance week"
+        case .dietBreak: return "\(day) · Diet break"
+        case .deloadWeek: return "\(day) · Deload week"
         case .crunch: return "\(day) · Crunch"
-        case .illness: return "\(day) · Ill"
+        case .ill: return "\(day) · Ill"
         case .vacation: return "\(day) · Vacation"
         }
     }
