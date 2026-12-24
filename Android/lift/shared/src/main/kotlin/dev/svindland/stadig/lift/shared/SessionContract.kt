@@ -171,6 +171,11 @@ data class LiveSessionScreen(
     val ended: String?,
     /** The correction that is open, with its numbers as they stand. */
     val edit: EditView?,
+    /**
+     * Whether what the request logs or corrects is in; null for one that does neither. One that isn't has been answered all the same: its
+     * set isn't in front, a refused number holds it, or Missed asks how many.
+     */
+    val saved: Boolean?,
 )
 
 /**

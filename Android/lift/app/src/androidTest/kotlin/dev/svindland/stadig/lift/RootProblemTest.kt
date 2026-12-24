@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift
 import android.content.Intent
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
@@ -341,12 +342,25 @@ class RootProblemTest {
     @Test
     fun itAllFitsAtTwiceTheTextSize() {
         host(fontScale = 2f)
-        for ((words, write) in listOf(NOT_SAVED to true, NOT_READ to false)) {
-            rule.runOnUiThread { model.say("it", AppProblem(BridgeProblem.Storage, write) {}) }
+        val problems =
+            listOf(
+                NOT_SAVED to AppProblem(BridgeProblem.Storage, write = true) {},
+                // Nothing to try again: that's to be done in the session.
+                IN_THE_SESSION to AppProblem(BridgeProblem.Storage, write = true, inTheSession = true) {},
+                NOT_READ to AppProblem(BridgeProblem.Storage, write = false) {},
+            )
+        for ((words, problem) in problems) {
+            val buttons =
+                listOf(
+                    "Dismiss" to "root.dismiss",
+                    "Try again" to "root.tryAgain",
+                ).take(if (problem.inTheSession) 1 else 2)
+            rule.runOnUiThread { model.say("it", problem) }
             waitFor(words)
             rule.waitForIdle()
             val bar = rule.onNodeWithTag("root.problem").fetchSemanticsNode().boundsInRoot
-            for (text in listOf(words, "Dismiss", "Try again")) {
+            rule.onAllNodesWithTag("root.tryAgain").assertCountEquals(buttons.size - 1)
+            for (text in listOf(words) + buttons.map { it.first }) {
                 val node = rule.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
                 val laidOut = mutableListOf<TextLayoutResult>()
                 val layout = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
@@ -356,7 +370,7 @@ class RootProblemTest {
                 val inside = bar.contains(bounds.topLeft) && bar.contains(bounds.bottomRight)
                 assertTrue("$text at $bounds isn't in $bar", inside)
             }
-            for (button in listOf("root.dismiss", "root.tryAgain")) {
+            for ((_, button) in buttons) {
                 val size = rule.onNodeWithTag(button).fetchSemanticsNode().touchBoundsInRoot
                 val least = with(rule.density) { 48.dp.toPx() }
                 assertTrue("$button is $size", size.width >= least && size.height >= least)
@@ -469,11 +483,12 @@ class RootProblemTest {
         rule.waitUntil("It's on its way", 10_000) { bridge.finishes.size == 1 }
         Espresso.pressBack()
         tap("session.accessory")
-        waitForTag("session.dock")
+        // What it shows is asked for behind the finish.
+        waitForTag("session.screen")
         rule.waitForIdle()
         held.complete(Unit)
         waitFor(NOT_SAVED)
-        assertTrue("The session goes on", shows("session.dock"))
+        waitForTag("session.dock")
         rule.tapOnTheMessage("root.dismiss")
         waitFor(NOT_SAVED, shown = false)
     }
@@ -496,6 +511,43 @@ class RootProblemTest {
         assertEquals("The same set, once more", List(2) { bridge.logs[0] }, bridge.logs.toList())
         tap("session.accessory")
         waitForTag("rest.length")
+    }
+
+    /** The session would be recorded without the set, so it isn't yet: Try again saves the one and then the other. */
+    @Test
+    fun aFinishBehindASetThatFailedWaitsForIt() {
+        host(session = true, atASet = true)
+        val held = CompletableDeferred<Unit>().also { bridge.logHeld = it }
+        bridge.logsToFail.set(1)
+        tap("logger.ratingGreen")
+        rule.waitUntil("It's on its way", 10_000) { bridge.logs.size == 1 }
+        tap("session.options")
+        tap("session.finishNow")
+        tap("feedback.save")
+        Espresso.pressBack()
+        waitForTag("session.accessory")
+        held.complete(Unit)
+        waitFor(NOT_SAVED)
+        rule.waitForIdle()
+        assertEquals(emptyList<FinishRequest>(), bridge.finishes.toList())
+        assertTrue("The session goes on", shows("session.accessory"))
+        rule.tapOnTheMessage("root.tryAgain")
+        waitForTag("summary.screen")
+        waitFor(NOT_SAVED, shown = false)
+        assertEquals(2 to 1, bridge.logs.size to bridge.finishes.size)
+    }
+
+    /** What couldn't be read comes in its button's place: here the header, with its menu under the finger. */
+    @Test
+    fun theSecondTapOnTryAgainIsntForWhatCameUpUnderIt() {
+        host(session = true)
+        bridge.todayFails.set(true)
+        tap("session.minimize")
+        waitForTag("today.retry")
+        bridge.todayFails.set(false)
+        rule.doubleTapInPlace("today.retry", within = "today.screen", at = Offset(0.93f, 0.1f)) { shows("today.add") }
+        assertFalse("The menu opened", shows("today.addVacation"))
+        assertTrue(shows("today.date"))
     }
 
     /** The page under it was read, so nothing else says that there's a session to go back to. */
@@ -582,6 +634,7 @@ class RootProblemTest {
 
     private companion object {
         const val NOT_SAVED = "That wasn't saved."
+        const val IN_THE_SESSION = "That wasn't saved. Check the session."
         const val NOT_READ = "Couldn't read your data."
     }
 }

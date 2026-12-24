@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
@@ -54,7 +53,8 @@ sealed interface Ended {
  * given it by the model with every request.
  *
  * What the person did gets to Swift though they've left the page, in the order they did it; what only reads isn't sent then. How ending
- * the session went is told to the model, for the root, and so is a set that wasn't saved ([LiftAppModel.sessionNews]).
+ * the session went is told to the model, for the root, and so is a set that wasn't saved ([LiftAppModel.sessionNews]). A finish behind
+ * such a set isn't sent, since the session would be recorded without it: only one tapped once that was said is.
  *
  * Another exercise can be looked at in place of the one in front of you ([look]). It is the page's alone and never saved with the
  * session: its id lives in [handle], so a recreate keeps it, every request names it, and each answer says whether it still shows
@@ -88,25 +88,21 @@ class LiveSessionViewModel(
     /** The page has gone, for good. */
     private var left = false
 
-    /** What failed and the person let go of: if it's out again already and fails, that isn't said. */
-    private val dismissed = mutableListOf<Work>()
-
-    /** One [run] at a time, in the order asked: what's tried again once the page has gone comes after the queue is closed. */
-    private val turn = Mutex()
-
     private var wait: Job? = null
     private var waitTarget: Long? = null
 
     init {
         model.outlastingThePage { for (work in queue) run(work) }
-        queue.trySend(Work.Request(SessionRequest.of(SessionActions.SHOW)))
+        queue.trySend(request(SessionActions.SHOW))
         viewModelScope.launch { model.marks.collect { queue.trySend(Work.Moved(it)) } }
     }
 
     /** Sends [request], after the ones already sent have been answered. */
     fun send(request: SessionRequest) {
-        queue.trySend(Work.Request(request))
+        queue.trySend(Work.Request(request, model.nextMade()))
     }
+
+    private fun request(action: String) = Work.Request(SessionRequest.of(action), model.nextMade())
 
     /** Shows the exercise [itemId] in place of the one in front of you, or goes back to that one with null. */
     fun look(itemId: String?) {
@@ -126,12 +122,13 @@ class LiveSessionViewModel(
         val id = current.screen?.live?.id ?: return
         if (current.finishing) return
         mutableState.value = current.copy(finishing = true, problem = null)
-        queue.trySend(Work.Finish(FinishRequest(sessionID = id, energy = energy, soreness = soreness, joints = joints)))
+        val request = FinishRequest(sessionID = id, energy = energy, soreness = soreness, joints = joints)
+        queue.trySend(Work.Finish(request, model.nextMade(), knows = model.unsavedSet))
     }
 
     /** After a failure: asks again for the look that failed, or for the screen when it was something else that did. */
     fun retry() {
-        queue.trySend(failedLook ?: Work.Request(SessionRequest.of(SessionActions.SHOW)))
+        queue.trySend(failedLook ?: request(SessionActions.SHOW))
     }
 
     /** What the exercise [itemId] can be swapped for, searching [query] (empty for the best fits). Asked in its turn, like the rest. */
@@ -150,27 +147,31 @@ class LiveSessionViewModel(
     }
 
     private suspend fun run(work: Work) =
-        turn.withLock {
-            val wanted = if (work is Work.Moved) !left && asksAgain(work.status) else !left || work.saves
+        model.sessionTurn.withLock {
+            val wanted =
+                when {
+                    work is Work.Moved -> !left && asksAgain(work.status)
+                    work is Work.Done && work.letGo -> false
+                    else -> !left || work.saves
+                }
             if (wanted && cancelledBefore(work)) answer(work)
         }
 
     private suspend fun answer(work: Work) {
         when (work) {
             is Work.Request -> {
-                val logs = work.request.action in SessionActions.LOGGING
-                if (ask(work.request)) {
-                    if (logs) model.sessionWentOn()
-                } else if (logs) {
-                    notSaved(work, SessionWork.Logged(work.request.setID))
-                } else if (work.request.action == SessionActions.DISCARD) {
-                    notSaved(work, SessionWork.End)
+                val answer = ask(work.request)
+                if (work.request.action in SessionActions.LOGGING) {
+                    logged(work, answer)
+                } else if (work.request.action == SessionActions.DISCARD && answer is BridgeResult.Failed) {
+                    notSaved(work, SessionWork.End, answer.problem)
                 }
             }
 
             // Only an answer changes the exercise looked at: until then, and if this fails, the page shows the one it did.
             is Work.Look -> {
-                if (!ask(SessionRequest.of(SessionActions.LOOK), look = work.itemId)) failedLook = work
+                val answer = ask(SessionRequest.of(SessionActions.LOOK), look = work.itemId)
+                if (answer is BridgeResult.Failed) failedLook = work
             }
 
             is Work.Moved -> {
@@ -178,8 +179,15 @@ class LiveSessionViewModel(
             }
 
             is Work.Finish -> {
-                failedLook = null
-                if (!finished(model.finish(work.request))) notSaved(work, SessionWork.End)
+                val lost = model.unsavedSet
+                if (lost != null && lost !== work.knows) {
+                    heldBack(work, lost)
+                } else {
+                    failedLook = null
+                    val answer = model.finish(work.request)
+                    finished(answer)
+                    if (answer is BridgeResult.Failed) notSaved(work, SessionWork.End, answer.problem)
+                }
             }
 
             is Work.Swap -> {
@@ -188,13 +196,13 @@ class LiveSessionViewModel(
         }
     }
 
-    /** Sends [request] with the exercise looked at now, which the answer before it may have ended. Whether it was answered. */
+    /** Sends [request] with the exercise looked at now, which the answer before it may have ended. */
     private suspend fun ask(
         request: SessionRequest,
         look: String? = lookedAt,
-    ): Boolean {
+    ): BridgeResult<LiveSessionScreen> {
         failedLook = null
-        return answered(model.session(request.copy(look = look)))
+        return model.session(request.copy(look = look)).also(::answered)
     }
 
     /**
@@ -211,14 +219,14 @@ class LiveSessionViewModel(
         // The number that was being typed in the sheet comes after it: cancelled with the rest, and its answer would take the problem away.
         if (request?.draft == SessionActions.DRAFT_EDIT && request.setID == cancel.setID) return false
         // A correction opened over the one still open would be hidden with it, or have its numbers.
-        return ask(cancel) || request?.action != SessionActions.EDIT_OPEN
+        return ask(cancel) is BridgeResult.Ok || request?.action != SessionActions.EDIT_OPEN
     }
 
     /** Without the correction that was cancelled, if that's the one in it. */
     private fun LiveSessionScreen.withoutCancelled(): LiveSessionScreen =
         if (edit != null && edit.setID == model.untoldCancel?.setID) copy(edit = null) else this
 
-    private fun answered(answer: BridgeResult<LiveSessionScreen>): Boolean {
+    private fun answered(answer: BridgeResult<LiveSessionScreen>) {
         when (answer) {
             is BridgeResult.Ok -> {
                 val screen = answer.value.withoutCancelled()
@@ -239,11 +247,9 @@ class LiveSessionViewModel(
                 mutableState.value = before.copy(screen = before.screen?.withoutCancelled(), problem = answer.problem)
             }
         }
-        return answer is BridgeResult.Ok
     }
 
-    /** Whether it's finished. */
-    private fun finished(answer: BridgeResult<FinishResult>): Boolean {
+    private fun finished(answer: BridgeResult<FinishResult>) {
         val before = mutableState.value
         when (answer) {
             is BridgeResult.Ok -> {
@@ -258,16 +264,50 @@ class LiveSessionViewModel(
                 mutableState.value = before.copy(problem = answer.problem, finishing = false)
             }
         }
-        return answer is BridgeResult.Ok
     }
 
-    /** [work] failed, which was [what]. The page's own words are for whoever is still on it. */
-    private fun notSaved(
-        work: Work,
-        what: SessionWork,
+    /**
+     * What came of a set, or of the correction of one. Answered isn't in yet: Swift says which. The first time it isn't, the page shows why.
+     * Tried again, the person has been told it wasn't saved, and it still isn't: what it waits for now is on that page.
+     */
+    private fun logged(
+        work: Work.Request,
+        answer: BridgeResult<LiveSessionScreen>,
     ) {
-        val problem = mutableState.value.problem ?: return
-        if (dismissed.any { it === work }) return
+        val what = SessionWork.Logged(work.request.setID)
+        val before = work.failed
+        when {
+            answer is BridgeResult.Failed -> notSaved(work, what, answer.problem)
+            answer is BridgeResult.Ok && answer.value.saved == true -> model.sessionWentOn(work.made)
+            before != null -> notSaved(work, what, before, inTheSession = true)
+        }
+    }
+
+    /**
+     * [work] was tapped, or tried again, before the person could know that the set in [lost] wasn't saved, so it isn't sent. The two are said
+     * together: Try again is for both, and Dismiss lets go of both.
+     */
+    private fun heldBack(
+        work: Work.Finish,
+        lost: SessionNews.NotSaved,
+    ) {
+        val inTheSession = lost.problem.inTheSession
+        val before = mutableState.value
+        mutableState.value =
+            before.copy(problem = if (inTheSession) before.problem else lost.problem.problem, finishing = false)
+        if (lost !in model.sessionNews.value) model.tell(lost)
+        notSaved(work, SessionWork.End, lost.problem.problem, inTheSession)
+    }
+
+    /** [work], which was [what], isn't in. The page's own words are for whoever is still on it, and it has none for what's [inTheSession]. */
+    private fun notSaved(
+        work: Work.Done,
+        what: SessionWork,
+        problem: BridgeProblem,
+        inTheSession: Boolean = false,
+    ) {
+        work.failed = problem
+        if (work.letGo || model.isSettled(work.made)) return
         var sentAgain = false
         val again = {
             if (!sentAgain) {
@@ -275,8 +315,14 @@ class LiveSessionViewModel(
                 if (queue.trySend(work).isFailure) model.outlastingThePage { run(work) }
             }
         }
-        val said = AppProblem(problem, write = true, letGo = { dismissed += work }, again = again)
-        model.tell(SessionNews.NotSaved(what, on = this, said))
+        val letGo = {
+            work.letGo = true
+            if (model.unsavedSet?.made == work.made) model.unsavedSet = null
+        }
+        val said = AppProblem(problem, write = true, letGo, inTheSession, again)
+        val news = SessionNews.NotSaved(what, on = this.takeUnless { inTheSession }, said, work.made)
+        if (what is SessionWork.Logged) model.unsavedSet = news
+        model.tell(news)
     }
 
     /** A screen with no session has nothing to show: its summary when Swift closed the session just now, else nothing. */
@@ -302,7 +348,7 @@ class LiveSessionViewModel(
                 delay((target - clock()).coerceAtLeast(MIN_WAIT_MILLIS))
                 // Done waiting: a screen that still shows the same thing makes a new wait, never none.
                 waitTarget = null
-                queue.send(Work.Request(SessionRequest.of(SessionActions.SHOW)))
+                queue.send(request(SessionActions.SHOW))
             }
     }
 
@@ -317,9 +363,21 @@ class LiveSessionViewModel(
         val saves: Boolean
             get() = this is Finish || (this is Request && request.action != SessionActions.SHOW)
 
-        data class Request(
+        /** What can be said not to have been saved, and sent again. [made] is its place among all that's done ([LiftAppModel.nextMade]). */
+        sealed class Done(
+            val made: Long,
+        ) : Work {
+            /** Why it wasn't saved, once it hasn't been. */
+            var failed: BridgeProblem? = null
+
+            /** The person has let go of it. It isn't sent if it still waits, and if it's out already and fails, that isn't said. */
+            var letGo = false
+        }
+
+        class Request(
             val request: SessionRequest,
-        ) : Work
+            made: Long,
+        ) : Done(made)
 
         data class Look(
             val itemId: String?,
@@ -329,9 +387,12 @@ class LiveSessionViewModel(
             val status: StatusMark,
         ) : Work
 
-        data class Finish(
+        /** [knows] is the set that was already said not to be saved as this was tapped: the person finishes without it. */
+        class Finish(
             val request: FinishRequest,
-        ) : Work
+            made: Long,
+            val knows: SessionNews.NotSaved?,
+        ) : Done(made)
 
         data class Swap(
             val request: SwapRequest,

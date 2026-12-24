@@ -10,11 +10,15 @@ sealed interface SessionNews {
         val ended: Ended,
     ) : SessionNews
 
-    /** [work] wasn't saved, and the session goes on. The page of the ViewModel it was done [on] says so itself while it shows. */
+    /**
+     * [work] wasn't saved, and the session goes on. The page of the ViewModel it was done [on] says so itself while it shows; null when the
+     * page has no words for it. [made] is the place it has among all that's done ([LiftAppModel.nextMade]).
+     */
     class NotSaved(
         val work: SessionWork,
-        val on: LiveSessionViewModel,
+        val on: LiveSessionViewModel?,
         val problem: AppProblem,
+        val made: Long,
     ) : SessionNews
 }
 

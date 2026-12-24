@@ -150,6 +150,8 @@ fun TodayPage(
                 .widthIn(max = MAX_CONTENT_WIDTH)
                 .fillMaxSize()
                 .testTag("today.screen")
+                // Read at last, the cards take the place of Try again, and the second tap of two would land on them.
+                .ignoringSecondTap(state.problem != null, fromTheFirst = false)
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -13,6 +13,11 @@ class AppProblem(
     val write: Boolean,
     /** The person dismissed it: whatever of it still waits to be sent is let go. What is out already can't be called back. */
     val letGo: () -> Unit = {},
+    /**
+     * It can't be sent again as it was, and what's left is for the person to do in the session: put a number right, say how many it was,
+     * or see that the set isn't there any more. Nothing offers to try it again.
+     */
+    val inTheSession: Boolean = false,
     /** What trying again does with this one: sends the same answer again, or reads again. */
     val again: () -> Unit,
 )

@@ -1,32 +1,41 @@
 package dev.svindland.stadig.lift
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.plan.OnPlan
 import dev.svindland.stadig.lift.plan.PlanContent
+import dev.svindland.stadig.lift.plan.WeekBars
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.NextBlockPromptView
 import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.shared.PlanLifeRow
 import dev.svindland.stadig.lift.shared.PlanOptionsView
 import dev.svindland.stadig.lift.shared.PlanScreen
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
+import dev.svindland.stadig.lift.shared.ReplanPromptView
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.lift.shared.WeekBarView
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CoroutineScope
@@ -46,17 +55,23 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
-/** The real Swift bridge, except that Plan can't be read while a test says so. */
+/** The real Swift bridge, except that Plan can't be read while a test says so, and is [made] into what no launch has. */
 private class PlanFails(
     private val real: LiftAppBridge,
 ) : LiftAppBridge by real {
     val failing = AtomicBoolean(false)
 
+    @Volatile
+    var made: (PlanScreen) -> PlanScreen = { it }
+
     override suspend fun plan(
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<PlanScreen> =
-        if (failing.get()) BridgeResult.Failed(BridgeProblem.Storage) else real.plan(nowMillis, zoneId)
+    ): BridgeResult<PlanScreen> {
+        if (failing.get()) return BridgeResult.Failed(BridgeProblem.Storage)
+        val answer = real.plan(nowMillis, zoneId)
+        return if (answer is BridgeResult.Ok) BridgeResult.Ok(made(answer.value)) else answer
+    }
 }
 
 /** Plan and the pages under it on a device: the sample lifter's block on Wednesday 16 December 2026, from the real Swift. */
@@ -282,22 +297,72 @@ class PlanPageTest {
         assertFalse(exists("plan.retry"))
     }
 
+    /** A day is where the button was, and opens on a tap. */
+    @Test
+    fun theSecondTapOnTryAgainOpensNoDay() {
+        bridge.failing.set(true)
+        host(initial = listOf(PlanKey, PlanDaysKey), first = "plan.retry")
+        bridge.failing.set(false)
+        rule.doubleTapInPlace("plan.retry", within = "plan.daysPage") { exists("plan.blockDay") }
+        rule.waitForIdle()
+        assertFalse("A day opened", exists("plan.dayPage"))
+        assertTrue(exists("plan.daysPage"))
+    }
+
+    /** No week of it is this one, and what it came to is at its end. */
+    @Test
+    fun aBlockThatsOverShowsItsLastWeek() {
+        val bars =
+            (1..6).map {
+                WeekBarView(
+                    number = it,
+                    deload = it == 6,
+                    height = 0.8,
+                    state = "done",
+                    current = false,
+                    done = true,
+                    away = false,
+                )
+            }
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                StadigTheme(accent = Ink.lift) { Box(Modifier.width(280.dp)) { WeekBars(bars) } }
+            }
+        }
+        rule.onAllNodesWithTag("plan.week")[5].assertIsDisplayed()
+        rule.onAllNodesWithTag("plan.week")[0].assertIsNotDisplayed()
+    }
+
+    /** With every card there is, and in the block's third week: at this size its bars scroll, and to this week. */
     @Test
     fun atTwiceTheFontNothingIsCut() {
-        host(fontScale = 2f, flags = listOf("-outOfStep"))
+        bridge.made = { it.withEveryCard() }
+        host(fontScale = 2f, flags = listOf("-gymSauna"))
         // The weeks scroll sideways at this size, inside the page that scrolls down.
         rule.onNodeWithTag("plan.weeks").performScrollTo()
+        val now = (0 until count("plan.week")).single { "Now" in rule.rowWords("plan.week", it).words.single() }
+        assertEquals("The third week", 2, now)
+        val card = rule.onNodeWithTag("plan.weeks").fetchSemanticsNode()
+        val weeks = rule.onAllNodesWithTag("plan.week").fetchSemanticsNodes()
+        assertTrue("They have scrolled to it", weeks[0].positionInRoot.x < card.positionInRoot.x)
+        assertTrue(
+            "All of it shows",
+            weeks[now].positionInRoot.x + weeks[now].size.width <= card.positionInRoot.x + card.size.width,
+        )
         rule.assertTextsUncut("plan.weeks")
         for (tag in listOf(
             "plan.eyebrow",
             "plan.split",
             "plan.blockLine",
+            "plan.nextBlockCard",
             "plan.outOfStep",
             "plan.priorities",
             "plan.thisWeek",
         )) {
             rule.assertTextsUncut(tag)
         }
+        assertEquals("Each life mode has a row", 2, count("plan.lifeMode"))
+        for (row in 0..1) rule.assertUncut("plan.lifeMode", row)
         tap("plan.why")
         waitFor("plan.whyCard")
         rule.assertTextsUncut("plan.whyPage")
@@ -307,9 +372,25 @@ class PlanPageTest {
         waitFor("plan.blockDay")
         rule.assertTextsUncut("plan.daysPage")
         tap("plan.blockDay")
-        waitFor("day.slot")
+        waitFor("day.heat")
         rule.assertTextsUncut("plan.dayPage")
     }
+
+    private fun PlanScreen.withEveryCard() =
+        copy(
+            prompt = NextBlockPromptView("waiting", start = "2027-01-04", headline = "Your chest gets the extra sets."),
+            replan =
+                ReplanPromptView(
+                    waiting = true,
+                    fromToday = false,
+                    reasons = listOf("Planned for 4 days a week; you now train 5."),
+                ),
+            life =
+                listOf(
+                    PlanLifeRow("1", "injury", "2026-12-10", end = null),
+                    PlanLifeRow("2", "vacation", "2026-12-28", end = "2027-01-03"),
+                ),
+        )
 
     private companion object {
         /** Noon in Oslo. */

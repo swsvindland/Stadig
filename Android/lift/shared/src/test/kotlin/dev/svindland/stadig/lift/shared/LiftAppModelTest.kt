@@ -427,6 +427,23 @@ class LiftAppModelTest {
             assertEquals(2, gone.size)
         }
 
+    /** What Try again can do nothing for is said once the rest is over, and Try again leaves it alone. */
+    @Test
+    fun whatIsForTheSessionIsSaidAfterTheRest() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            model.say("effort", unsaved(sent, "effort"))
+            model.say("set", AppProblem(BridgeProblem.Storage, write = true, inTheSession = true) { sent += "set" })
+            assertEquals(false, model.problem.value?.inTheSession)
+            model.tryAgain()
+            assertEquals(listOf("effort"), sent)
+            model.settle("effort")
+            assertEquals(true, model.problem.value?.inTheSession)
+            model.dismiss()
+            assertNull(model.problem.value)
+        }
+
     /** They are two messages: the person has only seen the first, and the read is still to be made. */
     @Test
     fun dismissingWhatWasntSavedLeavesTheFailedRead() =

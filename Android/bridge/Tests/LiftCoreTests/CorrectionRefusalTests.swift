@@ -116,14 +116,16 @@ extension LiftCoreSuites {
             for millis in [5, 200] as [Int64] {
                 screen = try correction.send("editSave", at: millis)
                 #expect(try screen.edit?.refused == [Self.number(sheet)] && Self.shown(sheet, screen) == before)
-                #expect(screen.edit?.rating == "green" && screen.status.revision == revision)
+                #expect(screen.edit?.rating == "green" && screen.status.revision == revision && screen.saved == false)
             }
             #expect(try Data(contentsOf: Session.liveFile(folder)) == file && Self.rating(sheet, correction) == .orange)
 
             // Read, a Save is of the numbers as they show, with the rest of what was changed.
             screen = try correction.send("editSave", at: 900)
             #expect(try screen.edit == nil && Self.saved(sheet, correction) == before && Self.rating(sheet, correction) == .green)
-            #expect(screen.status.revision == revision + 1)
+            #expect(screen.status.revision == revision + 1 && screen.saved == true)
+            // With no correction open there's nothing to save.
+            #expect(try correction.send("editSave", at: 2000).saved == false)
         }
 
         /// Not only right behind it: one refused a while ago, and scrolled past, is still not saved over at the first tap.

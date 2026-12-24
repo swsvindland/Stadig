@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import java.util.Locale
 
 /** What the app knows of the person's setup: still reading it, read, or unable to. */
@@ -104,6 +105,27 @@ class LiftAppModel(
      */
     val sessionNews: StateFlow<List<SessionNews>> = unheard.asStateFlow()
 
+    /** What of [sessionNews] wasn't saved and is said here, by what it was. */
+    private val saidOfTheSession = mutableMapOf<SessionWork, SessionNews.NotSaved>()
+
+    /**
+     * One request of the session's at a time, in the order asked, whichever page's ViewModel asks: what's tried again can be from two, and a
+     * finish waits to hear of the set before it.
+     */
+    internal val sessionTurn = Mutex()
+
+    private var made = 0L
+
+    /** Whatever was done in the session up to this is over: it, or something done after it, has been logged, or the session has ended. */
+    private var settledTo = 0L
+
+    /**
+     * The last set that wasn't saved, for as long as it could still be: until it or something after it has been, the session is over or the
+     * person lets go of it. A finish made before they could know of it isn't sent.
+     */
+    internal var unsavedSet: SessionNews.NotSaved? = null
+        get() = field?.takeUnless { isSettled(it.made) }
+
     /** The last session screen an answer carried: what the alarm is set again from when a finish or a discard fails. */
     private var lastScreen: LiveSessionScreen? = null
 
@@ -169,10 +191,14 @@ class LiftAppModel(
         if (unresolved.remove(about) != null) saySo()
     }
 
-    /** Makes all that failed again, in the order it did, and what wasn't saved before what wasn't read. */
+    /**
+     * Makes all that failed again, in the order it did, and what wasn't saved before what wasn't read. The session's end is the last of
+     * what wasn't saved: what else there is of the session goes in it.
+     */
     fun tryAgain() {
-        val (unsaved, unread) = unresolved.values.partition { it.write }
-        (unsaved + unread).forEach { it.again() }
+        val (unsaved, unread) = unresolved.entries.partition { it.value.write }
+        val all = (unsaved.sortedBy { it.key == SessionWork.End } + unread).map { it.value }
+        all.filterNot { it.inTheSession }.forEach { it.again() }
     }
 
     /**
@@ -187,8 +213,14 @@ class LiftAppModel(
         saySo()
     }
 
+    /** The place among all that's done in a session of what's done now. */
+    internal fun nextMade(): Long = ++made
+
+    internal fun isSettled(made: Long): Boolean = made <= settledTo
+
     /** For the session's ViewModel, which goes on until it has an answer: see [outlastingThePage]. */
     internal fun tell(news: SessionNews) {
+        if (news is SessionNews.Over) settledTo = made
         unheard.value += news
     }
 
@@ -203,8 +235,15 @@ class LiftAppModel(
     ) {
         unheard.value = unheard.value.filterNot { it === news }
         when (news) {
-            is SessionNews.Over -> settleTheSession()
-            is SessionNews.NotSaved -> if (!itsPageShows) say(news.work, news.problem)
+            is SessionNews.Over -> {
+                unresolved.keys.filterIsInstance<SessionWork>().forEach(::settle)
+            }
+
+            is SessionNews.NotSaved -> {
+                if (itsPageShows && news.on != null) return
+                saidOfTheSession[news.work] = news
+                say(news.work, news.problem)
+            }
         }
     }
 
@@ -212,12 +251,18 @@ class LiftAppModel(
     fun sessionOpened() = settle(SessionWork.End)
 
     /**
-     * Something more was logged, so nothing that failed before it is said any longer: Try again would discard that too, and a set that
-     * wasn't in has been, or has been passed by.
+     * What has the place [made] was logged, so nothing done before it is said any longer, heard or not: Try again would discard this too,
+     * and a set that wasn't in has been, or has been passed by. An end that waited for a set tried again was made after it, and stays.
      */
-    internal fun sessionWentOn() = settleTheSession()
-
-    private fun settleTheSession() = unresolved.keys.filterIsInstance<SessionWork>().forEach(::settle)
+    internal fun sessionWentOn(made: Long) {
+        settledTo = maxOf(settledTo, made)
+        unheard.value = unheard.value.filterNot { it is SessionNews.NotSaved && isSettled(it.made) }
+        val over = saidOfTheSession.values.filter { isSettled(it.made) }
+        for (news in over) {
+            saidOfTheSession -= news.work
+            settle(news.work, only = news.problem)
+        }
+    }
 
     /** Runs [work] whether or not the page it's for is still there: what the person did has to get to Swift, though they've left. */
     internal fun outlastingThePage(work: suspend () -> Unit) {
@@ -225,7 +270,9 @@ class LiftAppModel(
     }
 
     private fun saySo() {
-        said.value = unresolved.values.lastOrNull { it.write } ?: unresolved.values.lastOrNull()
+        val (unsaved, unread) = unresolved.values.partition { it.write }
+        // First what the button under it can do something for.
+        said.value = unsaved.lastOrNull { !it.inTheSession } ?: unsaved.lastOrNull() ?: unread.lastOrNull()
     }
 
     /** [status] is the newest there is, from a read or with what a call saved: a read that failed before it is over either way. */

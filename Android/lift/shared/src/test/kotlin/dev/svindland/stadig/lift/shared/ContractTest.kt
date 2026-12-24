@@ -183,6 +183,8 @@ class ContractTest {
         assertEquals(DockKind.Mobility, live("live-session-mobility.json").live?.dock?.kind)
         assertEquals(DockKind.Done, live("live-session-done.json").live?.dock?.kind)
         assertEquals(null, live("live-session-none.json").live)
+        // A set that's in, and a Missed that asks how many.
+        assertEquals(listOf(true, false), listOf("rest", "logger").map { live("live-session-$it.json").saved })
         // How a superset goes is a field of its own, there only while one warms up.
         val logger = live("live-session-logger.json").live?.focus
         assertEquals("Warm up both, then alternate", logger?.supersetWarmup)

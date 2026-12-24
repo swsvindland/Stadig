@@ -128,6 +128,7 @@ extension LiftCoreSuites {
                 "timerStartedMillis", "empty", "lastTime", "number", "count", "filler", "logged", "message", "upNext", "repOutReps", "bar",
                 "exercise", "edit", "conditioningDone", "averageHeartRate", "heat", "startedMillis", "endsAtMillis", "shown", "change", "today",
                 "noteForTheEnd", "missingNumbers", "symbol", "look", "doNow", "instructions", "test", "testBest", "cardio", "howTo", "fillerID",
+                "saved",
             ]
             for key in optionals { #expect(keys.contains(key), "No golden carries \(key)") }
         }
@@ -846,7 +847,7 @@ extension LiveSessionScreen {
                 mobility: nil,
                 undo: nil, logged: "0F7A3B5C-6E2D-4C1B-9A8E-7D6C5B4A3F21"),
             options: contractOptions, joints: [ChoiceOption(id: "knee", label: "Knee", detail: nil)]),
-        ended: nil, edit: nil)
+        ended: nil, edit: nil, saved: false)
 
     /// The rest after a set: `live-session-rest.json`.
     static let contractRest = LiveSessionScreen(
@@ -868,7 +869,7 @@ extension LiveSessionScreen {
                         platesPerSide: [20, 1.25], plateUnit: "kg", bar: 20), upNext: "Barbell Row"), mobility: nil, undo: nil,
                 logged: contractSetID),
             options: nil, joints: []),
-        ended: nil, edit: nil)
+        ended: nil, edit: nil, saved: true)
 
     /// An exercise with one of its three sets done, looked at while the rest runs, with the superset it's in to do now:
     /// `live-session-look.json`.

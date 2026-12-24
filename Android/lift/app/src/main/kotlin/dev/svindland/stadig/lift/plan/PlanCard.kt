@@ -42,6 +42,7 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.RoundButton
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
@@ -54,6 +55,7 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 @Composable
 internal fun PlanColumn(
     tag: String,
+    problem: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -64,6 +66,8 @@ internal fun PlanColumn(
                 .widthIn(max = MAX_CONTENT_WIDTH)
                 .fillMaxSize()
                 .testTag(tag)
+                // Read at last, what's on the page takes the place of Try again, and the second tap of two would open it.
+                .ignoringSecondTap(problem, fromTheFirst = false)
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -84,7 +88,7 @@ internal fun PlanSubpage(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PlanColumn(tag, modifier) {
+    PlanColumn(tag, problem, modifier) {
         RoundButton(
             icon = DesignR.drawable.ic_chevron_left,
             description = stringResource(R.string.session_back),

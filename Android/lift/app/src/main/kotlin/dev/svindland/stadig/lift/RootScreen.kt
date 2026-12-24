@@ -77,12 +77,13 @@ private fun RootContent(
     val problem by model.problem.collectAsStateWithLifecycle()
     val said =
         problem?.let {
+            val again = MessageButton(stringResource(SharedR.string.try_again), "root.tryAgain", model::tryAgain)
             RootProblem(
                 it,
                 stringResource(it.wordsRes()),
                 testTag = "root.problem",
                 dismiss = MessageButton(stringResource(R.string.root_dismiss), "root.dismiss", model::dismiss),
-                tryAgain = MessageButton(stringResource(SharedR.string.try_again), "root.tryAgain", model::tryAgain),
+                tryAgain = if (it.inTheSession) null else again,
             )
         }
     val root = Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true }
@@ -140,7 +141,12 @@ private fun Page(
 
 /** What a problem says, here and in the sheet it happened in: whether something wasn't saved, or wasn't read. */
 @StringRes
-internal fun AppProblem.wordsRes(): Int = if (write) R.string.root_write_problem else R.string.root_read_problem
+internal fun AppProblem.wordsRes(): Int =
+    when {
+        inTheSession -> R.string.root_session_problem
+        write -> R.string.root_write_problem
+        else -> R.string.root_read_problem
+    }
 
 /**
  * The pages a launch starts on, for [MainScreen] to put on its stacks: Today, with `-todayPage` the assessment's over it, with `-tab plan`

@@ -47,7 +47,8 @@ import dev.svindland.stadig.design.R as DesignR
  * are grey and a week away carries a plane; the words under each say the same.
  *
  * They share the card's width while the longest word fits its share, a little smaller if it has to be. At large text, or with many
- * weeks on a small phone, each is as wide as that word needs and the row scrolls sideways, from this week.
+ * weeks on a small phone, each is as wide as that word needs and the row scrolls sideways, from this week. Once the block is over that's
+ * its last.
  */
 @Composable
 internal fun WeekBars(bars: List<WeekBarView>) {
@@ -76,7 +77,7 @@ internal fun WeekBars(bars: List<WeekBarView>) {
         val width = maxOf(share, widest * SMALLEST + 1.dp)
         val scroll = rememberScrollState()
         if (width > share) {
-            val now = bars.indexOfFirst { it.current }.coerceAtLeast(0)
+            val now = bars.indexOfLast { it.current || it.done }.coerceAtLeast(0)
             val start = with(density) { ((width + GAP) * now).roundToPx() }
             LaunchedEffect(start) { scroll.scrollTo(start) }
         }
