@@ -8,7 +8,7 @@ import Testing
 @testable import SQLiteStore
 
 extension MacroCoreSuites {
-    /// Taking the last action back: a token for each, good once, and only for the last.
+    /// Taking an action back: a token for each, good once, and until something else is done to the same food.
     @Suite("Macro's Undo")
     struct MacroUndoTests {
         static let soup = HandLog.food("Soup", 310, at: HandLog.at(13, daysAgo: 1))
@@ -67,31 +67,59 @@ extension MacroCoreSuites {
             #expect(try HandLog.stored(app).count == 1)
         }
 
-        @Test func onlyTheLastActionCanBeUndone() throws {
+        /// The page offers the first one's until the second one's receipt is there, and it can be pressed in between.
+        @Test func theOneBeforeTheLastCanBeUndoneToo() throws {
             let app = try HandLog.app([Self.soup, Self.eggs])
             let first = try HandLog.delete(app, [Self.soup.id.uuidString])
             let second = try HandLog.delete(app, [Self.eggs.id.uuidString])
             #expect(first.undo != second.undo)
-            let late = try HandLog.undo(app, first.undo)
-            #expect(late.kind == "tooLate" && late.canRetry == false && late.foods == 0)
-            #expect(try HandLog.stored(app).isEmpty)
-            #expect(try HandLog.undo(app, second.undo).kind == "undone", "still there after the one before it was refused")
-            #expect(try HandLog.stored(app).map(\.id) == [Self.eggs.id])
-            // Each is as it was: the one that was never taken back, and the one that was.
-            #expect(try HandLog.undo(app, first.undo).kind == "tooLate")
+            #expect(try HandLog.undo(app, first.undo).kind == "undone")
+            #expect(try HandLog.stored(app).map(\.id) == [Self.soup.id])
+            #expect(try HandLog.undo(app, first.undo).kind == "nothing")
+            #expect(try HandLog.undo(app, second.undo).kind == "undone", "still there after the one before it was taken back")
+            #expect(try HandLog.stored(app).map(\.id) == [Self.eggs.id, Self.soup.id])
             #expect(try HandLog.undo(app, second.undo).kind == "nothing")
         }
 
-        /// It couldn't be taken back, and something newer was logged before it was tried again.
-        @Test func aFailedUndoOvertakenIsRefused() throws {
+        @Test func theLastEightCanBeUndone() throws {
+            let app = try HandLog.app([Self.soup])
+            let logged = try (0..<9).map { _ in try HandLog.again(app, "food", [Self.soup.id.uuidString]) }
+            let late = try HandLog.undo(app, logged[0].undo)
+            #expect(late.kind == "tooLate" && late.canRetry == false && late.foods == 0)
+            for receipt in logged[1...] { #expect(try HandLog.undo(app, receipt.undo).kind == "undone") }
+            #expect(try HandLog.stored(app).count == 2, "the soup, and the first of the nine")
+        }
+
+        /// Taking the first edit back would take the second with it, also once that has been taken back itself.
+        @Test func whatALaterActionChangedStays() throws {
+            let app = try HandLog.app([Self.soup, Self.eggs])
+            let moment = try HandLog.moment()
+            func edit(_ kcal: Double) throws -> MacroReceipt {
+                var soup = Self.soup
+                soup.nutrients.kcal = kcal
+                return try app.update([soup], as: .saved, moment)
+            }
+            let first = try edit(400)
+            let other = try HandLog.delete(app, [Self.eggs.id.uuidString])
+            let second = try edit(500)
+            #expect(try HandLog.undo(app, first.undo).kind == "tooLate")
+            #expect(try HandLog.stored(app).map(\.nutrients.kcal) == [500])
+            #expect(try HandLog.undo(app, second.undo).kind == "undone")
+            #expect(try HandLog.undo(app, first.undo).kind == "tooLate")
+            #expect(try HandLog.stored(app).map(\.nutrients.kcal) == [400])
+            #expect(try HandLog.undo(app, other.undo).kind == "undone", "that was another food")
+        }
+
+        /// It couldn't be taken back, and something else was logged before it was tried again.
+        @Test func aFailedUndoIsThereAfterTheNextAction() throws {
             let app = try HandLog.app([Self.soup, Self.eggs])
             let deleted = try HandLog.delete(app, [Self.soup.id.uuidString])
             app.database.nextCommitFailure = .database(code: 13, message: "disk full")
             #expect(throws: MacroCoreError.self) { try HandLog.undo(app, deleted.undo) }
             let logged = try HandLog.again(app, "food", [Self.eggs.id.uuidString])
-            #expect(try HandLog.undo(app, deleted.undo).kind == "tooLate")
+            #expect(try HandLog.undo(app, deleted.undo).kind == "undone")
             #expect(try HandLog.undo(app, logged.undo).kind == "undone")
-            #expect(try HandLog.stored(app) == [Self.eggs])
+            #expect(try HandLog.stored(app).map(\.id) == [Self.eggs.id, Self.soup.id])
         }
 
         /// Taken back, and then something else done: it's still taken back, and not overtaken.
@@ -117,7 +145,7 @@ extension MacroCoreSuites {
             let revision = app.revision
             let late = try HandLog.undo(app, logged.undo)
             #expect(late.kind == "nothing" && late.canRetry == nil && app.revision == revision)
-            #expect(try HandLog.undo(app, deleted.undo).kind == "undone", "the delete is still the last action")
+            #expect(try HandLog.undo(app, deleted.undo).kind == "undone", "the delete can still be taken back")
             #expect(try HandLog.undo(app, logged.undo).kind == "tooLate")
             #expect(try HandLog.stored(app).count == 2)
         }

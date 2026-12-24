@@ -59,12 +59,12 @@ public struct ComposerSubmission: Sendable {
         unanswered = Self.unanswered(text, answers: answers)
     }
 
-    /// A second apart from `start`, so a meal keeps the order it was typed in, each on its day in
-    /// `calendar`.
+    /// A second apart from `start`, so a meal keeps the order it was typed in, and all on its day in
+    /// `calendar` (`LogTime.apart`).
     public static func timed(_ entries: [FoodEntry], from start: Date, calendar: Calendar) -> [FoodEntry] {
-        entries.enumerated().map { index, entry in
+        zip(entries, LogTime.apart(entries.count, from: start, calendar: calendar)).map { entry, date in
             var entry = entry
-            entry.date = start.addingTimeInterval(Double(index))
+            entry.date = date
             entry.day = Day(entry.date, calendar: calendar)
             return entry
         }

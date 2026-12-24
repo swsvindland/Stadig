@@ -93,9 +93,11 @@ public enum LogAgain {
         return nearby ? nil : usualMoment(near: time, entries: entries, calendar: calendar, through: today)
     }
 
-    /// Copies of a moment's entries at `date`, a second apart so they keep their order.
-    public static func copy(_ moment: Moment, to date: Date, source: EntrySource = .copied) -> [FoodEntry] {
-        moment.entries.enumerated().map { i, e in copy(e, to: date.addingTimeInterval(Double(i)), source: source) }
+    /// Copies of a moment's entries at `date`, a second apart so they keep their order
+    /// (``LogTime/apart(_:from:calendar:)``).
+    public static func copy(_ moment: Moment, to date: Date, source: EntrySource = .copied, calendar: Calendar = .current) -> [FoodEntry] {
+        let times = LogTime.apart(moment.entries.count, from: date, calendar: calendar)
+        return zip(moment.entries, times).map { copy($0, to: $1, source: source) }
     }
 
     /// How far ahead of the clock a batch can end and still mean now.

@@ -12,6 +12,15 @@ enum UndoStep: Equatable {
     case deleted([FoodEntry], past: Date)
     /// The same for a saved meal.
     case meal(SavedMeal, past: Date)
+
+    /// The records it changes.
+    var ids: Set<UUID> {
+        switch self {
+        case .added(let ids): Set(ids)
+        case .edited(let foods), .deleted(let foods, _): Set(foods.map(\.id))
+        case .meal(let meal, _): [meal.id]
+        }
+    }
 }
 
 /// An answer to an action, given again when the action is sent again.
@@ -53,7 +62,7 @@ extension MacroReceipt: MacroAnswer {
     }
 }
 
-/// The last actions that wrote something, by their id with the call each was sent to and its answer, and what takes the last one
+/// The last actions that wrote something, by their id with the call each was sent to and its answer, and what takes the last few
 /// back. In memory only: after the app has been ended there's nothing to send again and nothing to undo.
 struct MacroActions {
     struct Answered {
@@ -65,8 +74,12 @@ struct MacroActions {
     /// How many answers are kept: enough that a retry finds its own, whatever was tapped meanwhile.
     static let kept = 32
 
+    /// How many actions can still be taken back. The page offers one's Undo until the next one's receipt is there, which is after that was
+    /// written, and an Undo that failed is tried again whenever the person likes.
+    static let keptSteps = 8
+
     private var answers: [Answered] = []
-    private var last: (token: Int, step: UndoStep)?
+    private var steps: [(token: Int, step: UndoStep)] = []
     private var tokens = 0
     /// The tokens that have been used.
     private var undone: Set<Int> = []
@@ -80,19 +93,19 @@ struct MacroActions {
         if answers.count > Self.kept { answers.removeFirst() }
     }
 
-    /// Makes `step` what Undo takes back, in place of the action before it, and gives its token. Nil for an action that can't be
-    /// undone, after which nothing can.
-    mutating func undoable(_ step: UndoStep?) -> Int? {
-        last = nil
-        guard let step else { return nil }
+    /// Keeps `step`, and gives the token that takes it back. An earlier action on any of the same records can't be taken back any more: it
+    /// would undo this one with it.
+    mutating func undoable(_ step: UndoStep) -> Int {
+        steps.removeAll { !$0.step.ids.isDisjoint(with: step.ids) }
         tokens += 1
-        last = (tokens, step)
+        steps.append((tokens, step))
+        if steps.count > Self.keptSteps { steps.removeFirst() }
         if case .added(let ids) = step { logged[tokens] = Set(ids) }
         return tokens
     }
 
-    /// What `token` takes back, while it's the last action's and hasn't been used.
-    func step(_ token: Int) -> UndoStep? { last?.token == token ? last?.step : nil }
+    /// What `token` takes back, while it's kept and hasn't been used.
+    func step(_ token: Int) -> UndoStep? { steps.first { $0.token == token }?.step }
 
     /// Whether what `token` takes back has been taken back, whatever has been done since.
     func isUndone(_ token: Int) -> Bool { undone.contains(token) }
@@ -100,10 +113,10 @@ struct MacroActions {
     /// The foods that `token` takes back by deleting them, whatever has been done since. Nil for one that takes back something else.
     func logged(_ token: Int) -> Set<UUID>? { logged[token] }
 
-    /// `token` has been used, and nothing is left to take back.
+    /// `token` has been used.
     mutating func use(_ token: Int) {
         undone.insert(token)
-        last = nil
+        steps.removeAll { $0.token == token }
     }
 
     /// A time past the deletion, at `moment`, of records with these stamps. The store stamps a deletion with the moment, or a

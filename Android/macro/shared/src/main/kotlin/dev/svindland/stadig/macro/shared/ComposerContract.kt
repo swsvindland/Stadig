@@ -137,7 +137,10 @@ data class MacroTypingHeader(
 /** A tap that logs from the composer. With neither [pick] nor [tile] it's Return: every food typed. */
 @Serializable
 data class MacroComposerLog(
-    /** A UUID of the tap's own. The same request tried again has the same one, since it can be several foods: none goes in twice. */
+    /**
+     * A UUID of the tap's own. The same request tried again has the same one, since it can be several foods: none goes in twice. It then
+     * logs on the first tap's day and at its time, however much later it is, so anything typed or tapped anew has an id of its own.
+     */
     val action: String,
     /** What's typed; for a [pick], the text its answer was about ([MacroComposerScreen.text]). */
     val text: String,
@@ -155,9 +158,9 @@ data class MacroComposerLogged(
     /** [MacroReceipts.NOTHING], which isn't said, when nothing typed could be logged. */
     val receipt: MacroReceipt,
     /**
-     * What stays in the field: all of it when nothing was logged. Else the words nothing was found for, and after Return a last
-     * letter, which is a food still being typed. A tap on a match drops that one, and either drops an amount of nothing ("200"), as
-     * on iOS.
+     * What stays in the field. With nothing logged it's all of it, with what hasn't been read yet in front for the next Return: a
+     * field takes this then too. Else it's that, the words nothing was found for, and after Return a last letter, which is a food
+     * still being typed. A tap on a match drops that one, and either drops an amount of nothing ("200"), as on iOS.
      */
     val keeping: String,
     /**

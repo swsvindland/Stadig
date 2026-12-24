@@ -29,6 +29,16 @@ public enum LogTime {
         return day.at(sameTimeAs: now, calendar: calendar)
     }
 
+    /// When each of a meal's `count` foods was eaten: a second apart from `start`, so they keep their
+    /// order, and all of them on the day it's on. Logged in a day's last seconds, the meal ends with the
+    /// day rather than running into the next.
+    public static func apart(_ count: Int, from start: Date, calendar: Calendar) -> [Date] {
+        let midnight = Day(start, calendar: calendar).adding(days: 1).date(calendar: calendar)
+        let runsOver = start.addingTimeInterval(Double(count - 1)) >= midnight
+        let first = runsOver ? midnight.addingTimeInterval(-Double(count)) : start
+        return (0..<count).map { first.addingTimeInterval(Double($0)) }
+    }
+
     /// A day at a time of day, to the minute, for the time choices.
     public static func onDay(_ day: Day, at time: Date, calendar: Calendar) -> Date {
         var gregorian = Calendar(identifier: .gregorian)

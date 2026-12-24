@@ -17,9 +17,9 @@ public struct CatchUp: Hashable, Sendable {
     public var said: Said
 
     /// `usual` is the one meal tapped, or everything still missing. Nil when that's nothing.
-    public init?(_ usual: [UsualMeal], savedMeals: [SavedMeal]) {
+    public init?(_ usual: [UsualMeal], savedMeals: [SavedMeal], calendar: Calendar = .current) {
         guard let first = usual.first else { return nil }
-        entries = usual.flatMap { LogAgain.copy($0.latest, to: $0.time) }
+        entries = usual.flatMap { LogAgain.copy($0.latest, to: $0.time, calendar: calendar) }
         if usual.count > 1 {
             said = .meals(usual.count)
         } else {

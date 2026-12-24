@@ -125,14 +125,23 @@ And 2026-12-22 (what gets slower as the history grows, both apps, `claude/app-pe
 
 ## Verified by hand, still current
 
+- 2026-12-24, Stadig Macro's composer on Android (M5b Task 8, `claude/android-apps`), the debug build on this checkout's phone emulator (Android 17, its own keyboard) with `-seedSampleData -seedPlan -seedToday`, at a phone's 411 by 923 dp unless it says otherwise; shots in the git-ignored `.superpowers/sdd/shots/` (`t8-*`):
+  - "2 eggs, toa" typed on Today and on the Log tab's yesterday, light, at night and at 200%: what's left before and after it (on yesterday what was logged), three breads with the best nearest the field, the egg as a chip, "return · logs 2" on the best. An empty field with the keyboard: four one-tap foods. Without it: "Add food", and "Add food to Wednesday" on the Log tab's yesterday, over a page that fades out under the field.
+  - At 200% on 320 by 640 dp the best match is whole and the header gives way to it, down to its first line; it scrolls.
+  - On its side a phone's keyboard leaves room for the field and the foods before it alone. The matches are there once the keyboard is closed.
+  - Twenty foods pasted at once, in the debug build on a busy Mac: 1.6 s to the header, the chips as typed with the person's own foods already known, and no row to tap; 2.4 s to all twenty found.
+  - Not looked at: a tablet, and iOS's own typing header and placeholder beside these.
+
 - 2026-12-24, the Android apps in other languages (`claude/android-apps`), on this checkout's emulators (Android 17), the language set as the app's own (`cmd locale set-app-locales`):
   - On an Arabic phone, looked at: the session's page and its How many did you get? sheet, Today and Stadig Macro's starting point are left to right with English digits throughout.
   - Material's date picker, in a sheet, starts the week on Saturday in Egypt, Monday in Norway and France and Sunday in the US, and its time picker has 24 hours in Norway and France and 12 in the other two, as the phones do. On the Arabic phone the time picker's large digits are Arabic.
   - The watch's page looks as before, with its clock. Its image has no language but English.
   - Not seen: an Android older than 17 (no other image is installed here). That its data has no English for Norway or France is from a Java of 2021, whose `en-NO` writes "1,601.5" and has twelve hours.
 - 2026-12-24, where the focus goes in an Android sheet as what's pressed lets go of it (`claude/android-apps`), on this checkout's emulator (Android 17, 320 by 640 dp), with the phone's own Enter sent to throwaway tests and then the ones that stayed (`SheetFrameTest`, `CorrectionRefusalTest`):
-  - After Undo, Save, Try again, a row with a switch or a value and one that opens a page, Android gives it to the first thing in the sheet's window: Material's handle, over the bar. Enter there closes the sheet. Before the hold on Enter, two quick ones on Save in "Correct a set" with a refused number sent Save and then Cancel.
-  - With the hold, a second Enter within 300 ms presses nothing. One after that closes the sheet: left so, as the focus shows on the handle.
+  - After Undo, Save, Try again, a row with a switch or a value and one that opens a page, Android gave it to the first thing in the sheet's window: Material's handle, over the bar. Enter there closes the sheet. Two quick ones on Save in "Correct a set" with a refused number sent Save and then Cancel.
+  - A step let go of it too. With the phone's own Enter on the reps' + in "Correct a set", twice and a second apart: 5 became 6, and then the sheet closed and the correction was gone. Now that what's pressed lets go of a field alone, both presses count and the focus stays on the +.
+  - Undo, a row that opens a page and a Try again under way can't keep it. There a second Enter within 300 ms presses nothing, and one after that closes the sheet: left so, as the focus shows on the handle.
+  - A field tells its whole box as the focus's place, not its caret. The keyboard lifts a short sheet with a field in it 235 dp as it comes up.
   - Not tried: a real keyboard. The keys were a test's, which go the same way from the sheet's window on.
 - 2026-12-24, how long Android's snackbar with Undo stays (`claude/android-apps`), on this checkout's emulator (Android 17, 320 by 640 dp) with a throwaway test that logged when it went, by the phone's clock, and looked for 24 s:
   - As the emulator comes: gone at 10 s. With "Time to take action" at a minute (`accessibility_interactive_ui_timeout_ms` 60000): still up at 24 s.
@@ -293,6 +302,7 @@ On Android, the owner's (M2a and M2b, pending):
 
 - The stair-machine name in the exercise catalog: whether the catalog's name for it is the one you want shown. It is a brand name that has been in the catalog since before Android: 18 places on `main`, so removing it is a separate change.
 - A real phone: onboarding to Today and now the session on hardware: typing with the real keyboards (a decimal comma keyboard on a load), 200% font, the system's back gesture with its preview (Back on the session page shows Today behind it), and a real fold (the emulator's fold is `wm size`, not a hinge).
+- Stadig Macro's composer on a real phone: typing with the phone's own keyboard and its suggestions, and one run of `LogTimingTest` with `OPTIMIZED=1` (the command is over the class), whose numbers so far are an emulator's on a busy Mac.
 - The rest notification on a real phone, asleep and in Doze, and with Android 14's exact-alarm setting off, its default: the emulator's alarm was exact only after `appops set <package> SCHEDULE_EXACT_ALARM allow`, and without it the alarm came 103 s late (a window of up to 2 minutes 37 seconds); on a sleeping phone it can be later still. M3's foreground service is the fix. Whether the app should send people to the exact-alarm setting before then is a product call for you (P69 chose not to).
 - Play Console: the app's listing and an internal test track; nothing has been uploaded.
 - One TalkBack pass on a real device over onboarding's number fields and the recurring activity's sheet, and the session. The semantics tests prove the tree, not the speech. The final review's minors for that pass: the clock's semantics each second, the session's announcement, Stats not merged, the ruler's tick labels being read, the choices (Energy, Soreness) without `selectableGroup`, and the exercise search field's description.

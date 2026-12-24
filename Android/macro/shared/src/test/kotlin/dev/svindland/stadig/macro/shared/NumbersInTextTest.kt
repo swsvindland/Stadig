@@ -92,7 +92,7 @@ class NumbersInTextTest {
             "MacroNumbers.whole" to listOf(MacroNumbers.whole(2670, locale)),
             "MacroNumbers.marked" to
                 listOf(MacroNumbers.marked("1200.5", locale), MacroNumbers.marked("1200", locale, grouped = true)),
-        ) + plansWords()
+        ) + plansWords() + composersWords()
     }
 
     /** Plan's, by the same rule: its days and months are in the text's language, and so are their digits. */
@@ -138,6 +138,42 @@ class NumbersInTextTest {
         )
     }
 
+    /** The composer's: a count of foods goes by the text, and grams and calories by the phone's marks. */
+    private fun composersWords(): Map<String, List<Any?>> {
+        val header = ComposerFixtures.TYPED.header.copy(after = 1511, carbs = 1168)
+        val food = ComposerFixtures.YOGURT.copy(kcal = 1146)
+        val part = ComposerFixtures.TYPED.earlier[1].copy(kcal = 1300)
+        val tile = ComposerFixtures.APPLES.copy(kcal = 1095)
+        return mapOf(
+            "ComposerText.now" to listOf(ComposerText.now(header, locale)),
+            "ComposerText.after" to listOf(ComposerText.after(header, strings, locale)),
+            "ComposerText.macros" to listOf(ComposerText.macros(header, strings, locale)),
+            "ComposerText.spokenHeader" to listOf(ComposerText.spokenHeader(header, strings, locale)),
+            "ComposerText.part" to listOf(ComposerText.part(part, strings, locale)),
+            "ComposerText.spokenParts" to listOf(ComposerText.spokenParts(listOf(part), strings, locale)),
+            "ComposerText.title" to
+                listOf(ComposerText.title(ComposerFixtures.QUICK_ADD.copy(kcal = 1250), strings, locale)),
+            "ComposerText.detail" to listOf(ComposerText.detail(food, hasCatalog = true, strings, locale)),
+            "ComposerText.spokenMatch" to
+                listOf(ComposerText.spokenMatch(food, hasCatalog = true, strings, locale)),
+            "ComposerText.key" to listOf(ComposerText.key(food, 12, strings)),
+            "ComposerText.spokenKey" to
+                listOf(food, ComposerFixtures.UNMATCHED).map { ComposerText.spokenKey(it, 12, strings) },
+            "ComposerText.tile" to listOf(ComposerText.tile(tile, strings, locale)),
+            "ComposerText.spokenTile" to listOf(ComposerText.spokenTile(tile, strings, locale)),
+            "ComposerText.placeholder" to
+                listOf(
+                    ComposerText.placeholder(
+                        "2026-11-12",
+                        MacroNamedDays.DATE,
+                        strings,
+                        DayPatterns(dayAndMonth = "d MMM", weekdayAndDay = "EEE d MMM"),
+                        textLocale("en", phone),
+                    ),
+                ),
+        )
+    }
+
     /** Those with no number of their own: a time, a date and an amount come to them written. */
     private val withoutNumbers =
         setOf(
@@ -160,6 +196,7 @@ class NumbersInTextTest {
             "PlanText.until",
             "ChooserText.explanation",
             "ChooserText.detail",
+            "ComposerText.tiles",
         )
 
     private fun refused(): MacroProblem {
@@ -222,6 +259,7 @@ class NumbersInTextTest {
                 DayText,
                 PlanText,
                 ChooserText,
+                ComposerText,
             ).flatMap { sentences ->
                 sentences.javaClass.declaredMethods
                     .filter { Modifier.isPublic(it.modifiers) && !it.isSynthetic && it.returnType in types }

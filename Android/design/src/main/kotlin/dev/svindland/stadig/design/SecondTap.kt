@@ -87,8 +87,8 @@ private data class SecondTapElement(
  * there. The hold on taps goes on what's in the sheet.)
  *
  * A second Enter is held back here also when the focus is somewhere else than where the first found it, and no other key came between. A
- * button lets go of the focus as it's pressed, or goes with it, and Android gives it to the first thing in the window. In a sheet that's
- * the handle, where Enter closes the sheet.
+ * button can go as it's pressed, or can't be pressed again yet, and Android gives the focus to the first thing in the window. In a sheet
+ * that's the handle, where Enter closes the sheet.
  */
 fun Modifier.ignoringSecondEnter(step: Any): Modifier = this then SecondEnterElement(step)
 
@@ -341,7 +341,7 @@ private class SheetEnterNode(
     /** Where the focus was as Enter came down. Null once another key has: that one can be what took it elsewhere. */
     private var focusWas: Rect? = null
 
-    /** Whether nothing in the sheet has had it since, if only for a moment. */
+    /** Whether something in the sheet has lost it since, for good or for a moment. */
     private var focusWent = false
 
     fun show(next: Any) {
@@ -359,7 +359,10 @@ private class SheetEnterNode(
         focusWent = false
     }
 
-    /** Compose doesn't tell what has the focus, only where that is. The place alone won't do: a field's is its caret, which a new line moves. */
+    /**
+     * Compose doesn't tell what has the focus, only where that is. The place alone won't do: what keeps the focus can be moved, a field by the
+     * keyboard as it comes up, or a button by the rows its own press puts over it.
+     */
     override fun hasChanged(): Boolean {
         val was = focusWas
         return super.hasChanged() || (focusWent && was != null && !Rect.intersects(was, focused()))

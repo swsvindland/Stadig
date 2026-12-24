@@ -38,12 +38,21 @@ data class MacroLogState(
     private val cards: Map<String, String> = emptyMap(),
 ) {
     /**
+     * Where the composer under the page logs, null for today: the day that's on the page, and not yet the one chosen while that's being
+     * read. Its field says which day it is, by what Swift says of it.
+     */
+    val logsTo: String? get() = if (screen == null) day else screen.day.takeIf { it != screen.today }
+
+    /**
      * What the page tells the pieces of [screen] apart by. A card's id is its first food's, and another once that has gone or one is
      * eaten before it. It's the same card all the while, and keeps its place and the finger that's on it.
      */
     fun key(item: MacroDayItem): String = cards[item.id] ?: item.id
 
-    /** This with [next] on the page, its cards known by what they were for as long as one of their foods is left. */
+    /**
+     * This with [next] on the page, its cards known by what they were for as long as one of their foods is left. One that's there under
+     * its own id is that card, whichever of its foods an earlier one has now.
+     */
     internal fun with(next: MacroLogDay): MacroLogState {
         val known = HashMap<String, String>()
         for (item in screen?.items.orEmpty()) {
@@ -51,7 +60,15 @@ data class MacroLogState(
         }
         val taken = HashSet<String>()
         val keys = HashMap<String, String>()
+        val before =
+            screen
+                ?.items
+                .orEmpty()
+                .filter { it.meal != null }
+                .associate { it.id to key(it) }
+        for (item in next.items) before[item.id]?.takeIf(taken::add)?.let { keys[item.id] = it }
         for (item in next.items) {
+            if (item.id in keys) continue
             val was =
                 item.meal
                     ?.foods

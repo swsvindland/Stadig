@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -125,7 +126,7 @@ class StartPlanTest {
 
     /** On to the phases over what's on offer. */
     private fun choosePhase() {
-        rule.onNodeWithTag("plan.choosePhase").performScrollTo().performClick()
+        onThePage("plan.choosePhase").performClick()
         waitFor("phaseChooser.maintenance")
         rule.letADoubleTapPass()
     }
@@ -183,7 +184,22 @@ class StartPlanTest {
 
     private fun bounds(tag: String): Rect = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
-    private fun start() = rule.onNodeWithTag("plan.start").performScrollTo()
+    /** The button on the page, scrolled into sight, and in the app clear of the tab's composer, which the page goes under. */
+    private fun onThePage(tag: String): SemanticsNodeInteraction {
+        val button = rule.onNodeWithTag(tag).performScrollTo()
+        val composer = rule.onAllNodesWithTag("tab.composer").fetchSemanticsNodes().firstOrNull() ?: return button
+        val under = bounds(tag).bottom - composer.boundsInRoot.top
+        if (under > 0) {
+            rule
+                .onNodeWithTag(
+                    "plan.screen",
+                ).performSemanticsAction(SemanticsActions.ScrollBy) { val _ = it(0f, under) }
+            rule.waitForIdle()
+        }
+        return button
+    }
+
+    private fun start() = onThePage("plan.start")
 
     // MARK: In the app
 
@@ -333,7 +349,7 @@ class StartPlanTest {
     @Test
     fun aDoubleTapOpensThePhasesAndStartsNothing() {
         open()
-        rule.onNodeWithTag("plan.choosePhase").performScrollTo()
+        val _ = onThePage("plan.choosePhase")
         doubleTap("plan.choosePhase")
         waitFor("phaseChooser.maintenance")
         rule.letADoubleTapPass()

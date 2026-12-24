@@ -121,7 +121,8 @@ class MainTabsTest {
                 .fetchSemanticsNode()
                 .config[SemanticsProperties.VerticalScrollAxisRange]
                 .value()
-        rule.onNodeWithTag("today.screen").performTouchInput { swipeUp() }
+        // From its middle: the composer is over its foot.
+        rule.onNodeWithTag("today.screen").performTouchInput { swipeUp(startY = centerY) }
         rule.waitForIdle()
         val place = scrolled()
         assertTrue("Today doesn't scroll here", place > 0)

@@ -9,6 +9,8 @@ import dev.svindland.stadig.macro.core.MacroApp
 import dev.svindland.stadig.macro.shared.MacroAgain
 import dev.svindland.stadig.macro.shared.MacroAgainRequest
 import dev.svindland.stadig.macro.shared.MacroAppStatus
+import dev.svindland.stadig.macro.shared.MacroComposerLog
+import dev.svindland.stadig.macro.shared.MacroComposerRequest
 import dev.svindland.stadig.macro.shared.MacroDebugSeed
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
@@ -43,8 +45,8 @@ import java.util.UUID
  *   -Pandroid.testInstrumentationRunnerArguments.timings=1
  * ```
  *
- * The lines are the log's under [TAG], first whether the Swift was optimized, then each call's with its p50, p95 and longest in milliseconds, then the same of Swift's own thread's
- * processor time, which a busy Mac disturbs less. An emulator is quicker than a phone.
+ * The lines are the log's under [TAG], first whether the Swift was optimized, then each call's with its p50, p95 and longest in
+ * milliseconds, then the same of Swift's own thread's processor time, which a busy Mac disturbs less. An emulator is quicker than a phone.
  */
 @RunWith(AndroidJUnit4::class)
 class LogTimingTest {
@@ -84,6 +86,8 @@ class LogTimingTest {
             bridge(store) { it.debugSeed(seed, NOW, OSLO).ok() }
             // Opened again, as a launch does.
             bridge(store) { measure(it) }
+            // And once more, for the first search there is to find nothing warm.
+            bridge(store) { measureTheComposer(it) }
             measureTheOtherWrites(store)
         }
         val optimized = runBlocking { optimized(store) }
@@ -122,6 +126,57 @@ class LogTimingTest {
             val last = day.filter { !it.later }.maxBy { it.timeMillis }
             val gone = MacroFoodsRequest(newAction(), listOf(last.id))
             check(time(DELETE) { bridge.deleteFoods(gone, now, OSLO) }.foods == 1)
+        }
+    }
+
+    /**
+     * What typing in a composer asks for at each letter of [TYPED]: at once, and then, for words there's no answer to yet, with a
+     * search, as [dev.svindland.stadig.macro.shared.MacroComposerViewModel] does when somebody types slowly. The first empty field
+     * ranks the person's foods, the first word's letters open the catalog, the rest of the first round reads what it hasn't read before,
+     * and the second finds that again: only the last forty answers are kept.
+     */
+    private suspend fun measureTheComposer(bridge: RealMacroAppBridge) {
+        val now = NOW + 1_000 * 60_000L
+        val empty = MacroComposerRequest("", day = null, search = false, submitted = null, keeping = null)
+        // The app has always read this by the time there's a field.
+        val _ = bridge.status(now, OSLO).ok()
+        time(FIRST_FIELD) { bridge.composer(empty, now, OSLO) }
+
+        suspend fun type(
+            words: String,
+            search: String,
+        ) {
+            for (end in 1..words.length) {
+                val ask = empty.copy(text = words.take(end))
+                val known = time(KEY) { bridge.composer(ask, now, OSLO) }
+                if (known.searching) {
+                    check(
+                        !time(search) { bridge.composer(ask.copy(search = true), now, OSLO) }.searching,
+                    )
+                }
+            }
+        }
+        type(TYPED.first(), FIRST_SEARCH)
+        for (words in TYPED.drop(1)) type(words, SEARCH)
+        for (words in TYPED) type(words, SEARCH_AGAIN)
+
+        for (run in 0 until RUNS) {
+            val at = now + (run + 1) * 60_000L
+            val log = MacroComposerLog(newAction(), "2 eggs, 150 g rice", day = null, pick = null, tile = null)
+            val logged = time(RETURN) { bridge.composerLog(log, at, OSLO) }
+            check(logged.receipt.foods == 2 && logged.keeping.isEmpty())
+            // The foods are ranked anew after a log, at the first ask.
+            time(TILES) { bridge.composer(empty, at, OSLO) }
+            time(KEY_BY_HOURS) { bridge.composer(empty.copy(text = "rice, 2 egg"), at, OSLO) }
+            val _ = bridge.settle(at, OSLO).ok()
+        }
+
+        // Pasted in one go, with none of it looked for since the app was out of sight.
+        val many = empty.copy(text = TYPED.take(PASTED).joinToString())
+        for (run in 0 until PASTES) {
+            bridge.releaseMemory().ok()
+            check(time(PASTE) { bridge.composer(many, now, OSLO) }.searching)
+            check(time(PASTE_SEARCH) { bridge.composer(many.copy(search = true), now, OSLO) }.foods == PASTED)
         }
     }
 
@@ -238,10 +293,79 @@ class LogTimingTest {
         const val TODAY = "Today"
         const val UNDO = "undo it"
         const val DELETE = "delete one"
+        const val FIRST_FIELD = "the empty field, the first time"
+        const val KEY = "a letter typed"
+        const val FIRST_SEARCH = "a search, of the first word's"
+        const val SEARCH = "a search"
+        const val SEARCH_AGAIN = "a search, the second time round"
+        const val RETURN = "Return on two foods"
+        const val TILES = "the empty field after it"
+        const val KEY_BY_HOURS = "a letter of the second food"
+        const val PASTED = 20
+        const val PASTES = 5
+        const val PASTE = "twenty foods pasted"
+        const val PASTE_SEARCH = "the search for them"
+
+        /** What people type: words of the catalog's and of the sample's log, short, long, several at once, and one that isn't food. */
+        val TYPED =
+            listOf(
+                "eggs",
+                "banana",
+                "chicken breast",
+                "greek yogurt",
+                "oatmeal",
+                "white rice",
+                "olive oil",
+                "peanut butter",
+                "salmon",
+                "ground beef",
+                "sweet potato",
+                "broccoli",
+                "cottage cheese",
+                "whole milk",
+                "apple",
+                "almonds",
+                "avocado",
+                "black beans",
+                "tuna",
+                "bread",
+                "cheddar cheese",
+                "spinach",
+                "strawberries",
+                "pasta",
+                "tofu",
+                "turkey breast",
+                "orange juice",
+                "coffee",
+                "honey",
+                "butter",
+                "carrots",
+                "blueberries",
+                "lentils",
+                "ham",
+                "protein powder",
+                "potato",
+                "tomato",
+                "2 slices bacon",
+                "150 g cooked rice",
+                "flurbx",
+            )
         private val WEIGH_IN = Write("weighIn", "a weigh-in")
         private val MARK = Write("mark", "a day's mark")
         val CALLS =
             listOf(LAUNCH, LOG, DAY, SETTLE, DAY_AGAIN, PAST_DAY, TODAY, UNDO, DELETE) +
+                listOf(
+                    FIRST_FIELD,
+                    KEY,
+                    FIRST_SEARCH,
+                    SEARCH,
+                    SEARCH_AGAIN,
+                    RETURN,
+                    TILES,
+                    KEY_BY_HOURS,
+                    PASTE,
+                    PASTE_SEARCH,
+                ) +
                 listOf(WEIGH_IN, MARK).flatMap { listOf(it.save, it.after, it.settle) }
 
         val SEED = NO_SEED
