@@ -195,6 +195,28 @@ extension LiftCoreSuites {
             #expect(try app.database.all(MeasurementRecord.self).count == 1)
         }
 
+        /// A finish that was cut off left its profile, and the clock has been set back since.
+        @Test func aFinishGoesOverAProfileFromAheadOfTheClock() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            let ahead = Self.noonDate.addingTimeInterval(60)
+            try app.database.save([ProfileRecord(SharedProfile(createdBy: .liftTrack, createdAt: ahead, updatedAt: ahead))])
+            #expect(try Self.finish(app).onboarded)
+            let stored = try #require(app.database.all(ProfileRecord.self).first)
+            #expect(stored.profile.goals == app.read?.profile?.goals && !stored.profile.goals.isEmpty)
+            #expect(stored.updatedAt > ahead && stored.profile.updatedAt == stored.updatedAt)
+        }
+
+        /// The same record saved twice before the store is read again, the second time by a clock that's behind the first.
+        @Test func aSecondSaveBeatsThisHandlesFirst() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            var settings = LiftSettings(id: LiftSettings.singletonID, updatedAt: Self.noonDate.addingTimeInterval(60))
+            try app.save([settings])
+            settings.autoPrioritise = false
+            settings.updatedAt = Self.noonDate
+            try app.save([settings])
+            #expect(try app.database.all(LiftSettings.self).map(\.autoPrioritise) == [false])
+        }
+
         @Test func aStoreSetUpBeforeGetsNoSecondBlock() throws {
             let app = try LiftApp(path: "", inMemory: true)
             // Another device finished first: its settings are here, and its block has not arrived yet.

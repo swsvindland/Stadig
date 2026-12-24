@@ -247,12 +247,94 @@ extension LiftCoreSuites {
             #expect(blocks.count == 3 && blocks.last?.id == waiting.id && blocks.last?.days.count == 5 && waiting.days.count == 4)
         }
 
+        @Test func theBlockAfterADeloadEndsItOnTheSunday() throws {
+            let app = try Plan.seeded()
+            try Plan.addTrainingBlock(app, from: Today.december(16))
+            let inTheDeload = Self.now + 34 * Self.day
+            let plan = try #require(Self.ask(app, replan: true, at: inTheDeload).plan)
+            #expect(try Self.ask(app, "start", replan: true, plan: plan.previewID, at: inTheDeload).done)
+            let blocks = try Self.blocks(app)
+            try #require(blocks.count == 3)
+            #expect(blocks[1].block.end == Day(year: 2027, month: 1, day: 24) && blocks[2].block.start == Day(year: 2027, month: 1, day: 25))
+        }
+
         /// `theEffectNamesItsStart` is what says there's ever anything else.
         @Test func replanningAnAssessmentIsNothing() throws {
             let app = try Plan.seeded()
             let screen = try Self.ask(app, replan: true)
             #expect(screen.kind == "nothing" && screen.plan == nil && screen.replan == nil && !screen.done && screen.status.onboarded)
             #expect(try Self.ask(try LiftApp(path: "", inMemory: true)).kind == "nothing", "nobody to plan for")
+        }
+
+        // MARK: A clock that was set back
+
+        /// The last block as it was saved a minute later than `millis`: the phone's clock has been set back since.
+        static func savedAhead(_ app: LiftApp, of millis: Int64 = now) throws -> Mesocycle {
+            var block = try #require(blocks(app).last)
+            block.updatedAt = date(millis + 60_000)
+            try app.save([block])
+            return try #require(blocks(app).last)
+        }
+
+        @Test func aReplanInPlaceBeatsACopyFromAheadOfTheClock() throws {
+            let app = try Plan.seeded { $0.outOfStep = true }
+            let old = try Self.savedAhead(app)
+            let plan = try #require(Self.ask(app, replan: true).plan)
+            #expect(try Self.ask(app, "start", replan: true, plan: plan.previewID).done)
+            let blocks = try Self.blocks(app)
+            #expect(blocks.count == 2 && blocks.last?.id == old.id && blocks.last?.days.count == 5)
+            #expect(blocks.last?.updatedAt == Self.date(Self.now + 60_001), "past the copy it replaces, by no more than it takes")
+        }
+
+        @Test func aCutBeatsACopyFromAheadOfTheClock() throws {
+            let app = try Plan.seeded { $0.outOfStep = true }
+            let later = Self.now + Self.day
+            let old = try Self.savedAhead(app, of: later)
+            let plan = try #require(Self.ask(app, replan: true, at: later).plan)
+            #expect(try Self.ask(app, "start", replan: true, plan: plan.previewID, at: later).done)
+            let blocks = try Self.blocks(app)
+            try #require(blocks.count == 3)
+            #expect(blocks[1].id == old.id && blocks[1].block.end == Today.december(16) && blocks[2].block.start == Today.december(17))
+        }
+
+        /// A copy that came from elsewhere since the store was read, which the plan on screen knows nothing of: it stays, whole, and
+        /// Start says it failed. The next one is over a plan made from it.
+        @Test func aCopyThisHandleNeverReadIsKept() throws {
+            let app = try Plan.seeded { $0.outOfStep = true }
+            let later = Self.now + Self.day
+            let plan = try #require(Self.ask(app, replan: true, at: later).plan)
+            let before = app.revision
+            var newer = try #require(Self.blocks(app).last)
+            newer.rationale.headline = "Changed elsewhere"
+            newer.updatedAt = Self.date(later + 60_000)
+            try app.database.save([newer])
+            let error = #expect(throws: LiftCoreError.self) { try Self.ask(app, "start", replan: true, plan: plan.previewID, at: later) }
+            guard case .storage = error else {
+                Issue.record("It was \(String(describing: error))")
+                return
+            }
+            #expect(try Self.blocks(app).count == 2 && Self.blocks(app).last == newer, "neither block is written without the other")
+
+            let again = try Self.ask(app, "start", replan: true, plan: plan.previewID, at: later)
+            let next = try #require(again.plan)
+            #expect(!again.done && next.previewID != plan.previewID && again.status.revision != before, "what the pages show is behind")
+            #expect(try Self.ask(app, "start", replan: true, plan: next.previewID, at: later).done)
+            let blocks = try Self.blocks(app)
+            #expect(blocks.count == 3 && blocks[1].rationale.headline == "Changed elsewhere" && blocks[1].block.end == Today.december(16))
+        }
+
+        /// The waiting block brought forward to the end of the deload, whose own block has changed since the plan was made.
+        @Test func aDeloadThatChangedIsntCutAsItWas() throws {
+            let app = try Plan.seeded()
+            try Plan.addTrainingBlock(app, from: Today.december(16))
+            try Plan.addTrainingBlock(app, from: Day(year: 2027, month: 2, day: 1))
+            let inTheDeload = Self.now + 34 * Self.day
+            let plan = try #require(Self.ask(app, replan: true, at: inTheDeload).plan)
+            var deload = try Self.blocks(app)[1]
+            deload.rationale.headline = "Changed since"
+            try app.save([deload])
+            #expect(try !Self.ask(app, "start", replan: true, plan: plan.previewID, at: inTheDeload).done)
+            #expect(try Self.blocks(app).map(\.rationale.headline).contains("Changed since"))
         }
 
         // MARK: What's refused

@@ -168,6 +168,27 @@ struct RecordDatabaseTests {
         #expect(try database.save([Weight]()).isEmpty)
     }
 
+    @Test func allOrNoneWritesNothingWhenOneIsRefused() throws {
+        let database = try RecordDatabase.inMemory()
+        let taken = Weight(kilos: 80, updatedAt: ms(t, 10))
+        let newer = UUID()
+        try database.save([taken])
+        try addNewer(Weight.kind, id: newer, at: t, to: database)
+        let before = try database.exportBackup(app: .liftTrack, created: t)
+        let refused: [(Weight, String)] = [
+            (Weight(id: taken.id, kilos: 82, updatedAt: ms(t, 9)), "notNewer"),
+            (Weight(id: newer, kilos: 83, updatedAt: ms(t, 50)), "newerSchemaStored"), (Weight(kilos: .nan, updatedAt: t), "notEncoded"),
+        ]
+        for (record, reason) in refused {
+            #expect(throws: SystemStoreError.notWritten(kind: Weight.kind, reason: reason)) {
+                try database.save([Weight(kilos: 81, updatedAt: t), record], allOrNone: true)
+            }
+            #expect(try database.exportBackup(app: .liftTrack, created: t) == before, "\(reason): not the one beside it either")
+        }
+        let changed = Weight(id: taken.id, kilos: 82, updatedAt: ms(t, 11))
+        #expect(try database.save([changed], allOrNone: true) == [taken.id: .written])
+    }
+
     /// `Int32` stands in for the `Int` of a 32-bit phone, where such a version used to trap.
     @Test func aVersionTooBigReadsAsNewer() throws {
         #expect(RecordDatabase.schemaVersion(3, as: Int.self) == 3)

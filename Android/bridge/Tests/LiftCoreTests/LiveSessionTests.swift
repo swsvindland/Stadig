@@ -697,6 +697,27 @@ extension LiftCoreSuites {
             #expect(reopened.staleFileRemains == false)
         }
 
+        /// Its record was deleted while its file stayed: the deletion stands, and the app still opens.
+        @Test func aSessionDeletedWhileItsFileStayedDoesNotStopTheAppOpening() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let first = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let id = try #require(first.live?.id)
+            _ = try Self.send(app, Self.request("log", set: try Self.logger(first).setID), at: Self.at(10))
+            let file = try Data(contentsOf: Self.liveFile(folder))
+            let late = Self.at(10 + 7 * 3600)
+            let closing = try Self.openApp(folder)
+            #expect(try LiftAppTests.status(closing.statusJSON(nowMillis: late, zoneID: Self.oslo)).summary == id)
+            try closing.delete(SessionRecord.self, ids: [try #require(UUID(uuidString: id))], now: Date(timeIntervalSince1970: Double(late) / 1000))
+            try file.write(to: Self.liveFile(folder))
+
+            let reopened = try Self.openApp(folder)
+            let status = try LiftAppTests.status(reopened.statusJSON(nowMillis: late, zoneID: Self.oslo))
+            #expect(status.onboarded && status.summary == nil)
+            #expect(try Self.records(reopened).isEmpty && !FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+        }
+
         @Test func theCallThatClosesASessionLeftOpenNamesItAsEnded() throws {
             let folder = try TodayScreenTests.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }

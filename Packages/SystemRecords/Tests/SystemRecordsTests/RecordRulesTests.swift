@@ -98,6 +98,13 @@ struct RecordRulesTests {
         #expect(RecordRules.deletionStamp(now: ms(t, 10), after: version(at: t)) == ms(t, 10))
     }
 
+    @Test func aChangeStampsPastTheCopyItWasMadeFrom() {
+        #expect(RecordRules.changeStamp(now: t, after: ms(t, 60_000)) == ms(t, 60_001), "a clock set back since")
+        #expect(RecordRules.changeStamp(now: t, after: t) == ms(t, 1), "in the copy's own millisecond")
+        #expect(RecordRules.changeStamp(now: ms(t, 10), after: t) == ms(t, 10))
+        #expect(RecordRules.changeStamp(now: t, after: nil) == t, "a new record")
+    }
+
     @Test func deletingNothingDoesNothing() {
         #expect(!RecordRules.needsTombstone([]))
         #expect(!RecordRules.needsTombstone([version(at: t, deleted: true)]))

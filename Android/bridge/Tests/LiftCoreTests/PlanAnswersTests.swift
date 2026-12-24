@@ -145,6 +145,49 @@ extension LiftCoreSuites {
             #expect(try app.revision == 0 && app.database.all(LiftSettings.self).isEmpty)
         }
 
+        // MARK: A clock that was set back
+
+        /// The block, the settings and the injury were each saved a minute later than the clock says it is now.
+        @Test func aTapBeatsACopyFromAheadOfTheClock() throws {
+            let app = try Plan.seeded()
+            let ahead = Self.date(Self.now + 60_000)
+            _ = try NextBlockTests.savedAhead(app)
+            var settings = try #require(app.read).settings
+            settings.updatedAt = ahead
+            try app.save([settings])
+            var period = Today.lifeMode(.injury(Self.knee), 10, nil).period
+            period.updatedAt = ahead
+            try app.save([LifeModeRecord(period)])
+
+            let (day, slot, option) = try Self.firstSwap(app)
+            try Self.answer(app, "swap") {
+                ($0.mesocycleID, $0.dayID, $0.slotID, $0.exerciseID) = (day.mesocycleID, day.dayID, slot.slotID, option.exerciseID)
+            }
+            #expect(try Plan.nextDay(app).blocks.first?.slots.first?.exerciseID == option.exerciseID)
+            try Self.answer(app, "prioritise") { $0.on = false }
+            #expect(try !Plan.plan(app).options.autoPrioritise)
+            let exercise = try #require(app.catalog.of(kind: .strength).first { !Self.knee.excludes($0) })
+            try Self.answer(app, "ruleOut") { ($0.periodID, $0.exerciseID) = (period.id.uuidString, exercise.id) }
+            #expect(try Self.injury(app, period.id).excludes(exercise))
+            // The period has a time of its own, which is the one Stadig Macro's copy of it is merged by.
+            let stored = try #require(app.database.all(LifeModeRecord.self).first { $0.id == period.id })
+            #expect(stored.updatedAt > ahead && stored.period.updatedAt == stored.updatedAt)
+        }
+
+        @Test func settingsThisHandleNeverReadAreKept() throws {
+            let app = try Plan.seeded()
+            var newer = try #require(app.read).settings
+            newer.avoid = ["barbell-bench-press"]
+            newer.updatedAt = Self.date(Self.now + 60_000)
+            try app.database.save([newer])
+            #expect(throws: LiftCoreError.self) { try Self.answer(app, "prioritise") { $0.on = false } }
+            #expect(try app.database.all(LiftSettings.self) == [newer])
+            // Read again since, so the same tap changes that copy.
+            try Self.answer(app, "prioritise") { $0.on = false }
+            let settings = try #require(app.database.all(LiftSettings.self).first)
+            #expect(settings.avoid == newer.avoid && !settings.autoPrioritise)
+        }
+
         // MARK: No block
 
         /// A phone whose setup saved its settings and died before the block.

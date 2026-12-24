@@ -83,6 +83,10 @@ public final class LiftApp {
     /// plans from what was there before the write that did land.
     private var stale = false
 
+    /// When each record this handle has was made, by kind and id: as `read` has it, or as this handle has saved it since. What `save`
+    /// stamps a change past.
+    private var copies: [String: [UUID: Date]] = [:]
+
     /// Tests: called at the start of every read of the store; an error it returns fails that read.
     var beforeRead: (() -> LiftCoreError?)?
 
@@ -170,6 +174,8 @@ public final class LiftApp {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let answers: OnboardingAnswers = try Self.decode(answersJSON)
         let records = try OnboardingRecords(answers, today: moment.today, now: moment.now)
+        // A setup that was cut off has left copies these go over.
+        try refresh(moment)
 
         if !savedAnswers {
             try save([ProfileRecord(records.profile)])
@@ -307,22 +313,31 @@ public final class LiftApp {
     /// Reads every record again, then analyses them.
     func reload(_ moment: Moment) throws(LiftCoreError) {
         if let failure = beforeRead?() { throw failure }
-        let profile = LiftReading.profile(try all(ProfileRecord.self))
-        let settings = LiftReading.settings(try all(LiftSettings.self))
+        // Kept with the records they're of, once every kind has been read.
+        var copies: [String: [UUID: Date]] = [:]
+        func noted<Record: StoredRecord>(_ type: Record.Type) throws(LiftCoreError) -> [Record] {
+            let records = try all(type)
+            copies[Record.kind] = Dictionary(records.map { ($0.id, $0.updatedAt) }, uniquingKeysWith: max)
+            return records
+        }
+        let profile = LiftReading.profile(try noted(ProfileRecord.self))
+        let settings = LiftReading.settings(try noted(LiftSettings.self))
         // Blocks planned before weeks began on Mondays are moved to a Sunday end once, before they're read.
         let aligned = LiftReading.weekAligned(LiftReading.mesocycles(try all(Mesocycle.self)), today: moment.today)
         if !aligned.isEmpty { try save(aligned) }
         let (gym, gymIsSaved) = LiftReading.gym(
-            try all(Gym.self), settings: settings, profile: profile, units: profile?.units ?? UnitPreference())
+            try noted(Gym.self), settings: settings, profile: profile, units: profile?.units ?? UnitPreference())
         read = ReadState(
-            profile: profile, settings: settings, gym: gym, gymIsSaved: gymIsSaved, sessions: LiftReading.sessions(try all(SessionRecord.self)),
-            activities: LiftReading.activities(try all(ActivityRecord.self)),
-            measurements: LiftReading.measurements(try all(MeasurementRecord.self)),
-            mobility: LiftReading.mobility(try all(MobilityRecord.self)),
-            benchmarks: LiftReading.benchmarks(try all(BenchmarkRecord.self)),
-            mesocycles: LiftReading.mesocycles(try all(Mesocycle.self)), weeks: LiftReading.weeks(try all(WeekAnswers.self)),
-            lifeModes: LiftReading.lifeModesInForce(LifeModePeriod.merge([try all(LifeModeRecord.self).map(\.period)])),
+            profile: profile, settings: settings, gym: gym, gymIsSaved: gymIsSaved,
+            sessions: LiftReading.sessions(try noted(SessionRecord.self)),
+            activities: LiftReading.activities(try noted(ActivityRecord.self)),
+            measurements: LiftReading.measurements(try noted(MeasurementRecord.self)),
+            mobility: LiftReading.mobility(try noted(MobilityRecord.self)),
+            benchmarks: LiftReading.benchmarks(try noted(BenchmarkRecord.self)),
+            mesocycles: LiftReading.mesocycles(try noted(Mesocycle.self)), weeks: LiftReading.weeks(try noted(WeekAnswers.self)),
+            lifeModes: LiftReading.lifeModesInForce(LifeModePeriod.merge([try noted(LifeModeRecord.self).map(\.period)])),
             analysedOn: moment.today, analysedIn: moment.zone)
+        self.copies = copies
         stale = false
         try recompute(moment)
     }
@@ -366,16 +381,51 @@ public final class LiftApp {
 
     // MARK: Writing
 
-    /// Saves one batch and counts the write. A failed commit writes none of it, and isn't counted.
+    /// Saves one batch and counts the write. A failed commit writes none of it, and isn't counted. A batch the store refused (`write`) is a
+    /// failed save too, with none of it written: nobody is told a change was kept when it wasn't.
     func save<Record: StoredRecord>(_ records: [Record]) throws(LiftCoreError) {
+        if let refusal = try write(records) { throw refusal }
+    }
+
+    /// As `save`, but a batch the store refused is answered, not thrown.
+    ///
+    /// The store ignores a record older than its copy, and the phone's clock can have been set back since that was saved. So a record
+    /// this handle has is stamped past the copy it has, and not past whatever the store holds: a copy this handle hasn't read (or a
+    /// deletion) is one the change was made without, and it stands. The records are then read again, for the next try to start from it;
+    /// the revision moves for that, as what the screens show is behind.
+    func write<Record: StoredRecord>(_ records: [Record]) throws(LiftCoreError) -> LiftCoreError? {
         beforeSave?(Record.self)
+        let known = copies[Record.kind] ?? [:]
+        let stamped = records.map { record in
+            known[record.id].map { Self.stamped(record, RecordRules.changeStamp(now: record.updatedAt, after: $0)) } ?? record
+        }
+        var refusal: LiftCoreError?
         do {
-            try database.save(records)
+            try database.save(stamped, allOrNone: true)
+            copies[Record.kind] = known.merging(stamped.map { ($0.id, $0.updatedAt) }) { $1 }
         } catch {
-            throw LiftCoreError(error)
+            guard case .notWritten = error else { throw LiftCoreError(error) }
+            refusal = LiftCoreError(error)
         }
         revision += 1
         stale = true
+        return refusal
+    }
+
+    /// `record` as made at `time`. A period and a profile have a time of their own inside the record, which Stadig Macro's copy of them is
+    /// merged by: it's the same one.
+    private static func stamped<Record: StoredRecord>(_ record: Record, _ time: Date) -> Record {
+        var record = record
+        record.updatedAt = time
+        if var mode = record as? LifeModeRecord {
+            mode.period.updatedAt = time
+            return mode as? Record ?? record
+        }
+        if var person = record as? ProfileRecord {
+            person.profile.updatedAt = time
+            return person as? Record ?? record
+        }
+        return record
     }
 
     /// Deletes records and counts the write, as `save` does.

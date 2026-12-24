@@ -350,7 +350,7 @@ class LiftAppModel(
         return result
     }
 
-    /** A tap on Plan or an exercise's page that writes, as [todayAnswer]. Each is one save, so one that fails keeps nothing. */
+    /** A tap on Plan or an exercise's page that writes, as [todayAnswer]. One that fails can be taken again. */
     suspend fun planAnswer(answer: PlanAnswer): BridgeResult<AppStatus> {
         val zoneId = knownZone()
         val result = bridge.planAnswer(answer, clock(), zoneId)

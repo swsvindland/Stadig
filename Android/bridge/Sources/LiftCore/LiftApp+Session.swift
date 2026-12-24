@@ -804,11 +804,14 @@ extension LiftApp {
             // one thing that can't be lost: it upserts by id and `SessionEnding.closing` gives the same record again, so a crash
             // between the two steps saves the same row on the next launch, where file-first would lose the session if the save
             // then failed. Once the record is kept a file that won't go is logged, not thrown, so the app still opens.
-            if ending.keeps { try save([ending.record]) }
+            // One the store refuses was deleted since, while its file stayed: the deletion stands, and the file goes with it.
+            let refusal = ending.keeps ? try write([ending.record]) : nil
+            if let refusal { Self.log.error("The session left open isn't kept: \(refusal)") }
+            let keeps = ending.keeps && refusal == nil
             removeStaleFile()
             revision += 1
-            finished[session.id] = Finished(summary: ending.keeps ? session.id : nil)
-            if ending.keeps {
+            finished[session.id] = Finished(summary: keeps ? session.id : nil)
+            if keeps {
                 try keep(ending, moment)
                 pendingSummary = session.id.uuidString
                 closed = session.id

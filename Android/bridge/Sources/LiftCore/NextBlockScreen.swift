@@ -27,8 +27,8 @@ extension LiftApp {
 
     /// The next block's sheet after a `NextBlockRequest`, as `BridgeJSON` of a `NextBlockScreen`: the phase question while it's
     /// unanswered, else a plan. Showing one saves nothing, the question's answer is saved at once, and Start saves the plan on screen: once,
-    /// however often it's sent. A plan that's been lost (the app was killed before Start) isn't started unseen: a new one comes back, and
-    /// nothing is saved.
+    /// however often it's sent. A plan that's been lost (the app was killed before Start), or rebuilds a block that has changed since, isn't
+    /// started: a new one comes back to be read, and nothing is saved.
     public func nextBlockJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: NextBlockRequest = try Self.decode(requestJSON)
@@ -88,10 +88,16 @@ extension LiftApp {
     }
 
     /// Saves the plan on screen, unless it has been. Nothing is read again after the save, as for a tap on Today: a read that failed would
-    /// report a block that was kept as one that wasn't.
+    /// report a block that was kept as one that wasn't. A plan that rebuilds a block which has changed since isn't saved but forgotten:
+    /// it would put the block back as it was when the plan was made.
     private func startPreview(_ moment: Moment) throws(LiftCoreError) {
         guard let held = preview, !held.saved else { return }
         if let target = held.target {
+            let stored = try current(moment).mesocycles
+            guard [target.mesocycle, target.deload].allSatisfy({ $0.map(stored.contains) ?? true }) else {
+                preview = nil
+                return
+            }
             try save(Replan.stamped(Replan.records(replacing: target, with: held.block), now: moment.now))
         } else {
             try accept(next: held.block, moment)
@@ -99,7 +105,7 @@ extension LiftApp {
         preview?.saved = true
     }
 
-    /// Saves the next block, with the one running now cut short the day before when it starts sooner: both or neither, with one time.
+    /// Saves the next block, with the one running now cut short the day before when it starts sooner: both or neither.
     func accept(next block: Mesocycle, _ moment: Moment) throws(LiftCoreError) {
         try save(Replan.stamped(Replan.records(next: block, current: try current(moment).analysis?.mesocycle), now: moment.now))
     }

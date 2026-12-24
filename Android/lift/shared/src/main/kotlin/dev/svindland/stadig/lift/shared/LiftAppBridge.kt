@@ -110,7 +110,7 @@ interface LiftAppBridge {
     /**
      * The next block's sheet after [request]: the phase question, or a plan. Showing one saves nothing, the question's answer is
      * saved at once, and a start saves the plan on screen, once however often it's asked: [NextBlockScreen.done]. One whose plan
-     * Swift no longer has saves nothing, and answers a new plan to look at.
+     * Swift no longer has, or that rebuilds a block which has changed since, saves nothing and answers a new plan to look at.
      */
     suspend fun nextBlock(
         request: NextBlockRequest,
