@@ -28,6 +28,9 @@ import dev.svindland.stadig.design.InkTab
 import dev.svindland.stadig.design.InkTabBar
 import dev.svindland.stadig.design.LocalCovers
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.lift.plan.BlockDaysPage
+import dev.svindland.stadig.lift.plan.BlockWhyPage
+import dev.svindland.stadig.lift.plan.PlanDayPage
 import dev.svindland.stadig.lift.plan.PlanPage
 import dev.svindland.stadig.lift.session.SessionPage
 import dev.svindland.stadig.lift.session.SummaryPage
@@ -36,6 +39,7 @@ import dev.svindland.stadig.lift.shared.Ended
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiveBarViewModel
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
+import dev.svindland.stadig.lift.shared.PlanDayViewModel
 import dev.svindland.stadig.lift.shared.PlanViewModel
 import dev.svindland.stadig.lift.shared.SessionEnd
 import dev.svindland.stadig.lift.shared.SummaryViewModel
@@ -115,7 +119,10 @@ fun MainScreen(
 
     // They stand for as long as the tabs do. Today and the bar are told that the session is over, whether or not they show.
     val today = viewModel { TodayViewModel(model, createSavedStateHandle()) }
+    // Plan and the two pages drawn from the same screen: one ViewModel, so a page has it as it opens.
     val plan = viewModel { PlanViewModel(model) }
+    // `-planPage day` opens once too, when Plan knows which day is next.
+    var dayLaunched by rememberSaveable { mutableStateOf(false) }
     val bar = viewModel { LiveBarViewModel(model, clock) }
     val inSession = stacks.isOpen(SessionKey)
     LaunchedEffect(model, inSession) { if (inSession) model.sessionOpened() }
@@ -167,10 +174,29 @@ fun MainScreen(
                 entry<PlanKey>(metadata = AT_ONCE) {
                     PlanPage(
                         plan,
+                        onWhy = { stacks.open(PlanWhyKey, from = PlanKey) },
+                        onEveryDay = { stacks.open(PlanDaysKey, from = PlanKey) },
+                        onDay = { block, day -> stacks.open(PlanDayKey(block, day), from = PlanKey) },
+                        launchDay = arguments.planPage in listOf("day", "swap") && !dayLaunched,
+                        onLaunched = { dayLaunched = true },
                         onRetry = {
                             plan.retry()
                             bar.refresh()
                         },
+                    )
+                }
+                entry<PlanWhyKey> { BlockWhyPage(plan, onBack = { stacks.close(PlanWhyKey) }) }
+                entry<PlanDaysKey> {
+                    BlockDaysPage(
+                        plan,
+                        onDay = { block, day -> stacks.open(PlanDayKey(block, day), from = PlanDaysKey) },
+                        onBack = { stacks.close(PlanDaysKey) },
+                    )
+                }
+                entry<PlanDayKey> { key ->
+                    PlanDayPage(
+                        viewModel { PlanDayViewModel(model, key.mesocycleID, key.dayID, createSavedStateHandle()) },
+                        onBack = { stacks.close(key) },
                     )
                 }
                 entry<SessionKey> {

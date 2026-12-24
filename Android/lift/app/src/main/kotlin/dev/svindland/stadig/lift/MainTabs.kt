@@ -24,6 +24,21 @@ enum class MainTab { TODAY, PLAN }
 @Serializable
 data object PlanKey : NavKey
 
+/** Why the block looks as it does, over Plan. */
+@Serializable
+data object PlanWhyKey : NavKey
+
+/** Every day of the block, over Plan. */
+@Serializable
+data object PlanDaysKey : NavKey
+
+/** A day of a block in full, over Plan or the block's days. */
+@Serializable
+data class PlanDayKey(
+    val mesocycleID: String,
+    val dayID: String,
+) : NavKey
+
 /**
  * The main screen's back stacks: one for each tab, which keeps its pages while the other shows, and one [over] both for the session and
  * its summary, which belong to neither. What shows is Today's, then Plan's when it's the tab, then the one over them; so back goes from
@@ -136,6 +151,6 @@ internal fun rememberMainStacks(initial: List<NavKey>): MainStacks {
     return remember(today, plan, over, tab) { MainStacks(today, plan, over, tab) }
 }
 
-private fun NavKey.isPlans() = this is PlanKey
+private fun NavKey.isPlans() = this is PlanKey || this is PlanWhyKey || this is PlanDaysKey || this is PlanDayKey
 
 private fun NavKey.isOverBoth() = this is SessionKey || this is SummaryKey
