@@ -44,12 +44,14 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** The real Swift bridge, except for the next read or the next delete that is told to fail. */
 private class FailsOnce(
     private val real: MacroAppBridge,
 ) : MacroAppBridge by real {
     val failsAStatus = AtomicBoolean(false)
+    val statuses = AtomicInteger()
     val failsADelete = AtomicBoolean(false)
     val deletes = CopyOnWriteArrayList<MacroFoodsRequest>()
 
@@ -57,6 +59,7 @@ private class FailsOnce(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MacroAppStatus> {
+        statuses.incrementAndGet()
         if (failsAStatus.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
         return real.status(nowMillis, zoneId)
     }
@@ -217,13 +220,26 @@ class RootMessagesTest {
         rule.waitUntil(timeoutMillis = READY_MILLIS) { foods().any { it.id == other.id } }
     }
 
+    /** The words go with the press, whatever it does: that it read again shows in the calls, and in the words when that fails too. */
     @Test
     fun aFailedReadIsSaidUntilOneWorks() {
+        val words = "Couldn't read your data."
         bridge.failsAStatus.set(true)
         rule.runOnUiThread { model.refresh() }
-        waitFor("Couldn't read your data.")
+        waitFor(words)
+        val first = model.problem.value
+        val read = bridge.statuses.get()
+
+        bridge.failsAStatus.set(true)
         button("root.problem", "Try again").performClick()
-        waitFor("Couldn't read your data.", shown = false)
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { model.problem.value.let { it != null && it !== first } }
+        assertEquals(read + 1, bridge.statuses.get())
+        waitFor(words)
+
+        button("root.problem", "Try again").performClick()
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { model.problem.value == null }
+        assertEquals(read + 2, bridge.statuses.get())
+        waitFor(words, shown = false)
     }
 
     private companion object {

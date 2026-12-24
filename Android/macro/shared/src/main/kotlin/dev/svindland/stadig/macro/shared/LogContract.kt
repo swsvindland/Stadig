@@ -19,6 +19,8 @@ data class MacroLogRequest(
 data class MacroLogDay(
     val day: String,
     val today: String,
+    /** Whether the day is over, which gives it a foot of its own: what was left open, and that day's trackers. */
+    val past: Boolean,
     /** What the store's writes and the finished analyses had come to ([MacroAppStatus]) when this was made. */
     val revision: Long,
     val analysis: Long,
@@ -100,8 +102,9 @@ data class MacroMealCard(
     val startMillis: Long,
     val kcal: Int,
     val protein: Int,
-    val carbs: Int,
-    val fat: Int,
+    /** Null for a person who has carbs and fat hidden: then a card has its protein alone. */
+    val carbs: Int?,
+    val fat: Int?,
     /** Whether all of it is still to come. */
     val later: Boolean,
     /** In the order eaten. */
@@ -130,6 +133,23 @@ data class MacroFoodRow(
     val timeMillis: Long,
 )
 
+/** A day within a sentence, as in "Same as yesterday". */
+@Serializable
+data class MacroRelativeDay(
+    val day: String,
+    /** One of [MacroRelativeDays]. */
+    val said: String,
+)
+
+/** How a [MacroRelativeDay] is said. */
+object MacroRelativeDays {
+    const val TODAY = "today"
+    const val YESTERDAY = "yesterday"
+
+    /** By its date, as the page writes it. */
+    const val DATE = "date"
+}
+
 /** A usual time with nothing logged near it yet, and what was last eaten then. */
 @Serializable
 data class MacroUsualMeal(
@@ -138,7 +158,7 @@ data class MacroUsualMeal(
     /** Where a tap logs it, and what says which it is to [MacroAgainRequest]. */
     val timeMillis: Long,
     /** The day it was last eaten. */
-    val sameAs: String,
+    val sameAs: MacroRelativeDay,
     val kcal: Int,
     /** What it was: the saved meal's name, the food's when it was one, else its biggest foods ("Fish, potatoes and oil"). */
     val name: String,
@@ -161,7 +181,7 @@ data class MacroNowChip(
     /** How many foods a tap logs. */
     val foods: Int,
     /** The day a [MacroNowChips.SAME_AS] was eaten. */
-    val sameAs: String?,
+    val sameAs: MacroRelativeDay?,
     val kcal: Int,
 )
 
@@ -180,6 +200,8 @@ object MacroNowChips {
 data class MacroHours(
     /** The few offered before the rest are asked for. */
     val offered: List<Long>,
+    /** Whether there are others, for More beside those offered. */
+    val more: Boolean,
     /** All of them, by where they fall against the hours the Log tab shows. */
     val earlier: List<Long>,
     val shown: List<Long>,

@@ -146,9 +146,10 @@ extension MacroCoreSuites {
             #expect(try keys("macro-receipt-deleted.json")["toDay"] == nil, "left out, not null")
         }
 
-        /// Every kind there is, under the names Kotlin reads and sends them by: its MacroContractTest holds the same two files to
-        /// `MacroReceipts` and `MacroAgain`.
+        /// Every kind there is, under the names Kotlin reads and sends them by: its MacroContractTest holds the same files to
+        /// `MacroReceipts`, `MacroAgain` and `MacroRelativeDays`.
         @Test func theKindsMatchTheContract() throws {
+            try check(RelativeDay.allCases.map(\.rawValue), against: "macro-relative-days.json")
             try check(MacroReceiptKind.allCases.map(\.rawValue), against: "macro-receipt-kinds.json")
             try check(MacroAgainKind.allCases.map(\.rawValue), against: "macro-again-kinds.json")
         }
@@ -255,7 +256,13 @@ extension MacroLogDay {
             ]
         }
         let snack = food(1, "Apples, raw", 95, "1 apple", at: HandLog.at(15, 10, daysAgo: 1))
-        return try HandLog.day(try HandLog.app(usual + [snack]), HandLog.yesterday)
+        let app = try HandLog.app(usual + [snack])
+        // With carbs and fat hidden, which leaves them out of the file.
+        var settings = try #require(try app.database.all(MacroSettings.self).first)
+        settings.showAllMacros = false
+        settings.updatedAt = MacroCoreSuites.MacroAppTests.date(HandLog.now)
+        try app.put([settings], try HandLog.moment())
+        return try HandLog.day(app, HandLog.yesterday)
     }
 }
 

@@ -19,14 +19,22 @@ data class MacroLogState(
     /** The day chosen, "2026-12-13"; null is today, whichever day that is by now. */
     val day: String?,
     /**
-     * The day as Swift last sent it. For a moment after another is chosen it's still the one before, so all of the page but the
-     * strip's mark is drawn from it. Null before the first answer, and when the day chosen couldn't be read.
+     * The day as Swift last sent it. For a moment after another is chosen it's still the one before, so all of the page under the
+     * strip is drawn from it. Null before the first answer, and when the day chosen couldn't be read.
      */
     val screen: MacroLogDay?,
+    /** The strip of days over it, as Swift last sent it: there whatever comes of the day under it. Null before the first answer. */
+    val strip: MacroLogStrip?,
     /** What came of the newest ask, when it failed. [screen] is that day as it was before, and [MacroLogViewModel.retry] asks again. */
     val problem: BridgeProblem?,
     /** Whether the list has yet to be opened at [MacroLogDay.opening]: once for each day, and when today is asked for again. */
     val opens: Boolean,
+)
+
+/** The days over the page, to choose from: a day's own ([MacroLogDay.week]), whichever day it was sent with. */
+data class MacroLogStrip(
+    val today: String,
+    val days: List<MacroStripDay>,
 )
 
 /**
@@ -45,7 +53,7 @@ class MacroLogViewModel(
     private val saved: SavedStateHandle,
 ) : ViewModel() {
     private val mutableState =
-        MutableStateFlow(MacroLogState(day = saved[DAY], screen = null, problem = null, opens = false))
+        MutableStateFlow(MacroLogState(day = saved[DAY], screen = null, strip = null, problem = null, opens = false))
     val state: StateFlow<MacroLogState> = mutableState.asStateFlow()
 
     private val shown get() = mutableState.subscriptionCount.value > 0
@@ -57,6 +65,12 @@ class MacroLogViewModel(
 
     /** The visit [MacroLogState.screen] was asked for with: its chips are Swift's by that one. */
     private var visit = 0
+
+    /**
+     * The tab has been left, and its page hasn't gone yet or been shown afresh. What's asked for meanwhile would be the next visit's,
+     * and its Now row the one of this hour when the person comes back.
+     */
+    private var left = false
 
     /** The next answer opens the list again, though its day is the one shown. */
     private var opensAgain = false
@@ -73,7 +87,10 @@ class MacroLogViewModel(
 
     init {
         viewModelScope.launch {
-            combine(model.state, mutableState.subscriptionCount.map { it > 0 }) { _, _ -> }.collect { follow() }
+            combine(model.state, mutableState.subscriptionCount.map { it > 0 }) { _, shown -> shown }.collect { shown ->
+                if (!shown) left = false
+                follow()
+            }
         }
     }
 
@@ -92,6 +109,7 @@ class MacroLogViewModel(
     fun show(day: String) {
         if (day == status?.today) return showToday()
         if (day == mutableState.value.day) return
+        left = false
         choose(day)
         ask()
     }
@@ -99,6 +117,7 @@ class MacroLogViewModel(
     /** Today, opened at the hour it is, even when it's today that is shown. */
     fun showToday() {
         opensAgain = true
+        left = false
         choose(null)
         ask()
     }
@@ -109,22 +128,37 @@ class MacroLogViewModel(
     /** The page has opened the list for [day], a [MacroLogDay.day]. */
     fun opened(day: String) = mutableState.update { if (it.screen?.day == day) it.copy(opens = false) else it }
 
-    /** The Log tab has been left. It's back on today, and the Now row is another visit's. */
+    /** The Log tab has been left. It's back on today, and the Now row is another visit's. Nothing is asked for as its page fades. */
     fun leave() {
         model.endLogVisit()
+        left = shown
         choose(null, shown = false)
     }
 
     /**
-     * The app has gone to the background, and not only to make its screen again. The first time is kept, should it be said twice:
-     * a while away is counted from there, and from before the process ended if it did.
+     * The Log tab has been chosen. Its page asks by itself when it's shown afresh; chosen again while it was still fading, it never
+     * went, and only this says so.
+     */
+    fun arrive() {
+        left = false
+        follow()
+    }
+
+    /**
+     * The app has gone to the background: the activity's `ON_STOP`, unless `isChangingConfigurations` says that it's only making its
+     * screen again. Not `ProcessLifecycleOwner`'s, which comes some 700 ms later: the state has been saved by then, and [AWAY]
+     * wouldn't be in it. The first time is kept, should it be said twice: a while away is counted from there, and from before the
+     * process ended if it did.
      */
     fun wentToBackground(nowMillis: Long) {
         if (saved.get<Long>(AWAY) == null) saved[AWAY] = nowMillis
         model.endLogVisit()
     }
 
-    /** The app is in front again: after [AWAY_MILLIS] on today, unless something is [midway]. */
+    /**
+     * The app is in front again (the activity's `ON_START`): after [AWAY_MILLIS] on today, unless something is [midway]. With the
+     * clock set back meanwhile it stays on the day, as on iOS.
+     */
     fun cameToFront(nowMillis: Long) {
         val since = saved.remove<Long>(AWAY) ?: return
         if (nowMillis - since >= AWAY_MILLIS && !midway) showToday()
@@ -147,7 +181,7 @@ class MacroLogViewModel(
 
     private fun ask() {
         val status = status ?: return
-        if (!shown) return
+        if (!shown || left) return
         val request = request()
         asked = Asked(request, status)
         val mine = ++newest
@@ -159,7 +193,8 @@ class MacroLogViewModel(
                     visit = request.visit
                     mutableState.update {
                         val opens = it.opens || opensAgain || it.screen?.day != answer.value.day
-                        MacroLogState(request.day, answer.value, problem = null, opens)
+                        val strip = MacroLogStrip(answer.value.today, answer.value.week)
+                        MacroLogState(request.day, answer.value, strip, problem = null, opens)
                     }
                     opensAgain = false
                 }
@@ -188,8 +223,11 @@ class MacroLogViewModel(
     /** A meal's foods again, now. */
     fun repeat(meal: MacroMealCard) = log(MacroAgain.MEAL, meal.title, meal.foods.map { it.id })
 
-    /** What a chip of the Now row offers, now. */
-    fun log(chip: MacroNowChip) = log(MacroAgain.CHIP, chip.name, listOf(chip.id))
+    /** What a chip of the Now row offers, now. That a food couldn't be saved is said by its full name, as from its row ([again]). */
+    fun log(chip: MacroNowChip) {
+        val name = if (chip.kind == MacroNowChips.FOOD) chip.detail ?: chip.name else chip.name
+        log(MacroAgain.CHIP, name, listOf(chip.id))
+    }
 
     /** A usual meal, at its time. */
     fun log(usual: MacroUsualMeal) = log(MacroAgain.USUAL, usual.fullName, toMillis = usual.timeMillis)

@@ -109,7 +109,7 @@ extension MacroCoreSuites {
             let toast = HandLog.food("Bread, whole-wheat, toasted", 160, at: HandLog.at(7, 31))
             let app = try HandLog.app([eggs, toast])
             let day = try HandLog.day(app)
-            #expect(day.day == HandLog.today && day.today == HandLog.today)
+            #expect(day.day == HandLog.today && day.today == HandLog.today && !day.past)
             try #require(day.items.map(\.kind) == ["hours", "meal", "hours", "now", "hours"])
 
             let card = try #require(day.items[1].meal)
@@ -130,6 +130,7 @@ extension MacroCoreSuites {
             #expect(day.items[4].timeMillis == HandLog.at(10))
             #expect(ahead.offered == [10, 11, 12].map { HandLog.at($0) } && ahead.earlier.isEmpty)
             #expect(ahead.shown == (10...20).map { HandLog.at($0) } && ahead.later == (21...23).map { HandLog.at($0) })
+            #expect(ahead.more, "beside the three offered")
             let before = try #require(day.items[0].hours)
             #expect(before.earlier == (0...6).map { HandLog.at($0) } && before.shown.isEmpty && before.offered.isEmpty)
         }
@@ -198,8 +199,9 @@ extension MacroCoreSuites {
             try #require(day.items.map(\.kind) == ["hours", "held", "hours", "held", "hours"])
             #expect(day.items[1].timeMillis == HandLog.at(8, daysAgo: 1) && day.items[3].timeMillis == HandLog.at(12, daysAgo: 1))
             let oatmeal = MacroUsualMeal(
-                title: "Breakfast", timeMillis: HandLog.at(8, daysAgo: 1), sameAs: "2026-12-12", kcal: 320, name: "Oatmeal", fullName: "Oatmeal",
-                foods: [FoodMarker.of("Oatmeal")])
+                title: "Breakfast", timeMillis: HandLog.at(8, daysAgo: 1), sameAs: MacroRelativeDay(day: "2026-12-12", said: "date"), kcal: 320,
+                name: "Oatmeal", fullName: "Oatmeal", foods: [FoodMarker.of("Oatmeal")])
+            #expect(day.past)
             #expect(day.items[1].usual == [oatmeal])
             let lunch = try #require(day.items[3].usual.first)
             #expect(lunch.title == "Lunch" && lunch.timeMillis == HandLog.at(12, 30, daysAgo: 1) && lunch.kcal == 550)
@@ -227,8 +229,9 @@ extension MacroCoreSuites {
                 let ahead = try HandLog.day(app, day)
                 #expect(ahead.catchUpAll == nil && ahead.items.allSatisfy { $0.usual.isEmpty && $0.kind != "held" })
             }
-            // And no hour it is, nor chips, on another day than today.
-            #expect(try HandLog.day(app, "2026-12-15").items.map(\.kind) == ["hours"])
+            // And no hour it is, nor chips, on another day than today. It isn't over, so it has nothing under it either.
+            let tomorrow = try HandLog.day(app, "2026-12-15")
+            #expect(tomorrow.items.map(\.kind) == ["hours"] && !tomorrow.past)
         }
 
         @Test func theOpeningItemIsTheHourItIs() throws {
@@ -251,6 +254,26 @@ extension MacroCoreSuites {
             let hours = try #require(try HandLog.day(app, HandLog.yesterday).items.first?.hours)
             #expect(hours.shown == (11...14).map { HandLog.at($0, daysAgo: 1) } && hours.earlier.count == 11 && hours.later.count == 9)
             #expect(hours.offered == [11, 12, 13].map { HandLog.at($0, daysAgo: 1) })
+        }
+
+        /// An hour between two meals has nothing behind it, so More isn't there to show it.
+        @Test func moreIsThereForHoursLeftOut() throws {
+            let app = try HandLog.app([10, 12, 16].map { HandLog.food("Eggs", 210, at: HandLog.at($0, daysAgo: 1)) })
+            let hours = try HandLog.day(app, HandLog.yesterday).items.compactMap(\.hours)
+            #expect(hours.map(\.offered.count) == [3, 1, 3, 3] && hours.map(\.more) == [true, false, false, true])
+        }
+
+        /// The settings' "Show carbs and fat", which iOS's card reads too.
+        @Test func carbsAndFatAreThereWhenThePersonHasThemShown() throws {
+            let app = try HandLog.app([HandLog.food("Eggs", 200, at: HandLog.at(7))])
+            func card() throws -> MacroMealCard { try #require(try HandLog.day(app).items.compactMap(\.meal).first) }
+            #expect(try card().carbs == 16 && card().fat == 6)
+            var settings = try #require(try app.database.all(MacroSettings.self).first)
+            settings.showAllMacros = false
+            settings.updatedAt = MacroAppTests.date(HandLog.now)
+            try app.put([settings], try HandLog.moment())
+            let plain = try card()
+            #expect(plain.carbs == nil && plain.fat == nil && plain.protein == 8)
         }
 
         @Test func aPastDaysTargetsAreAsTheyStood() throws {
@@ -283,7 +306,9 @@ extension MacroCoreSuites {
             let app = try HandLog.app([porridge, berries] + wrap, meals: [meal])
             let chips = try #require(try HandLog.day(app).items.first { $0.kind == "now" }).chips
             try #require(chips.prefix(2).map(\.kind) == ["sameAs", "meal"] && chips.dropFirst(2).allSatisfy { $0.kind == "food" })
-            #expect(chips[0].sameAs == "2026-12-12" && chips[0].kcal == 380 && chips[0].detail == "Oatmeal, Blueberries, raw")
+            #expect(chips[0].sameAs == MacroRelativeDay(day: "2026-12-12", said: "date"))
+            #expect(chips.dropFirst().allSatisfy { $0.sameAs == nil })
+            #expect(chips[0].kcal == 380 && chips[0].detail == "Oatmeal, Blueberries, raw")
             #expect(chips[1].name == "Breakfast wrap" && chips[1].kcal == 360 && chips[1].id == meal.id.uuidString)
             let blueberries = try #require(chips.first { $0.name == "Blueberries" })
             #expect(blueberries.detail == "Blueberries, raw" && blueberries.kcal == 60 && blueberries.id == berries.foodID)
@@ -295,6 +320,7 @@ extension MacroCoreSuites {
                 HandLog.food("Oatmeal", 320, at: HandLog.at(9, daysAgo: 1)), HandLog.food("Coffee", 5, at: HandLog.at(9, 1, daysAgo: 1)),
                 HandLog.food("Soup", 310, at: HandLog.at(13, daysAgo: 3)),
             ])
+            #expect(try HandLog.day(app).items.flatMap(\.chips).first?.sameAs == MacroRelativeDay(day: HandLog.yesterday, said: "yesterday"))
             func chips(visit: Int, at millis: Int64 = HandLog.now) throws -> [MacroNowChip] {
                 try #require(try HandLog.day(app, visit: visit, at: millis).items.first { $0.kind == "now" }).chips
             }

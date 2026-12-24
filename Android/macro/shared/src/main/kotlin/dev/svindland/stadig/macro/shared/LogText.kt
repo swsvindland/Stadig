@@ -98,19 +98,15 @@ object LogText {
 
     /** "yesterday", within a sentence, or [date]: the day as the page writes it. */
     fun relative(
-        day: String,
-        today: String,
+        day: MacroRelativeDay,
         strings: Strings,
         date: (LocalDate) -> String,
-    ): String {
-        val said = LocalDate.parse(day)
-        val now = LocalDate.parse(today)
-        return when (said) {
-            now -> strings.get(R.string.log_today)
-            now.minusDays(1) -> strings.get(R.string.log_yesterday)
-            else -> date(said)
+    ): String =
+        when (day.said) {
+            MacroRelativeDays.TODAY -> strings.get(R.string.log_today)
+            MacroRelativeDays.YESTERDAY -> strings.get(R.string.log_yesterday)
+            else -> date(LocalDate.parse(day.day))
         }
-    }
 
     // The Now row
 

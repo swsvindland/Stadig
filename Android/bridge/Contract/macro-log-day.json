@@ -19,6 +19,7 @@
         "later" : [
 
         ],
+        "more" : true,
         "offered" : [
 
         ],
@@ -92,6 +93,7 @@
         "later" : [
 
         ],
+        "more" : false,
         "offered" : [
           1797253200000
         ],
@@ -115,7 +117,10 @@
           "kcal" : 440,
           "kind" : "sameAs",
           "name" : "Oatmeal and milk",
-          "sameAs" : "2026-12-12"
+          "sameAs" : {
+            "day" : "2026-12-12",
+            "said" : "date"
+          }
         },
         {
           "detail" : "Tortillas, ready-to-bake or -fry, flour, Egg, whole, cooked, scrambled",
@@ -192,6 +197,7 @@
         "later" : [
 
         ],
+        "more" : true,
         "offered" : [
           1797260400000,
           1797264000000,
@@ -264,6 +270,7 @@
           1797303600000,
           1797307200000
         ],
+        "more" : true,
         "offered" : [
           1797296400000
         ],
@@ -280,6 +287,7 @@
     }
   ],
   "opening" : "now-1797256800.0",
+  "past" : false,
   "revision" : 4,
   "summary" : {
     "fraction" : 0.4166666666666667,

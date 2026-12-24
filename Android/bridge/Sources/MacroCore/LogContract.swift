@@ -18,6 +18,8 @@ struct MacroLogRequest: Codable, Equatable {
 struct MacroLogDay: Codable, Equatable {
     var day: String
     var today: String
+    /// Whether the day is over, which gives it a foot of its own: what was left open, and that day's trackers.
+    var past: Bool
     /// What the store's writes and the finished analyses had come to (`MacroAppStatus`) when this was made.
     var revision: Int
     var analysis: Int
@@ -80,8 +82,9 @@ struct MacroMealCard: Codable, Equatable {
     var startMillis: Int64
     var kcal: Int
     var protein: Int
-    var carbs: Int
-    var fat: Int
+    /// Nil for a person who has carbs and fat hidden (`MacroSettings.showAllMacros`): then a card has its protein alone.
+    var carbs: Int?
+    var fat: Int?
     /// Whether all of it is still to come.
     var later: Bool
     /// In the order eaten.
@@ -109,6 +112,13 @@ struct MacroFoodRow: Codable, Equatable {
     var timeMillis: Int64
 }
 
+/// A day within a sentence, as in "Same as yesterday".
+struct MacroRelativeDay: Codable, Equatable {
+    var day: String
+    /// A `RelativeDay` raw value: "today" and "yesterday", or "date" for one said by its date.
+    var said: String
+}
+
 /// A usual time with nothing logged near it yet, and what was last eaten then.
 struct MacroUsualMeal: Codable, Equatable {
     /// "Lunch".
@@ -116,7 +126,7 @@ struct MacroUsualMeal: Codable, Equatable {
     /// Where a tap logs it, and what says which it is to `logAgain`.
     var timeMillis: Int64
     /// The day it was last eaten.
-    var sameAs: String
+    var sameAs: MacroRelativeDay
     var kcal: Int
     /// What it was: the saved meal's name, the food's when it was one, else its biggest foods ("Fish, potatoes and oil").
     var name: String
@@ -138,7 +148,7 @@ struct MacroNowChip: Codable, Equatable {
     /// How many foods a tap logs.
     var foods: Int
     /// The day a "sameAs" was eaten.
-    var sameAs: String?
+    var sameAs: MacroRelativeDay?
     var kcal: Int
 }
 
@@ -146,6 +156,8 @@ struct MacroNowChip: Codable, Equatable {
 struct MacroHours: Codable, Equatable {
     /// The few offered before the rest are asked for.
     var offered: [Int64]
+    /// Whether there are others, for More beside those offered.
+    var more: Bool
     /// All of them, by where they fall against the hours the Log tab shows.
     var earlier: [Int64]
     var shown: [Int64]

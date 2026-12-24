@@ -702,6 +702,69 @@ class MacroAppModelTest {
             assertNull(model.problem.value, "there's one of it")
         }
 
+    /** Two presses on Try again before the first is answered: one action, which Swift does once, and it's said once. */
+    @Test
+    fun tryingAgainTwiceAtOnceIsOneAction() =
+        runTest {
+            val model = readyModel()
+            val done = receipt(revision = 4).value
+            fake.receipts += listOf(STORAGE, BridgeResult.Ok(done), BridgeResult.Ok(done.copy(repeated = true)))
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            model.logAgain(tap, OATS)
+            val holds =
+                List(2) {
+                    CompletableDeferred<Unit>().also { hold ->
+                        fake.writeHold = hold
+                        model.tryAgain()
+                        runCurrent()
+                    }
+                }
+            assertEquals(listOf<Any>(tap, tap, tap), fake.writes.map { it.first })
+            holds[0].complete(Unit)
+            runCurrent()
+            assertNull(model.problem.value)
+            assertEquals(done, model.receipt)
+            model.shown(assertNotNull(model.news.value))
+            holds[1].complete(Unit)
+            advanceUntilIdle()
+            assertNull(model.news.value)
+        }
+
+    /** What's out can't be called back. That it's in is news as ever, with its Undo. */
+    @Test
+    fun whatIsDismissedAsItsTriedAgainIsSaidWhenItsIn() =
+        runTest {
+            val model = readyModel()
+            fake.receipts += listOf(STORAGE, receipt(revision = 4))
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            model.logAgain(tap, OATS)
+            val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+            model.tryAgain()
+            runCurrent()
+            model.dismiss()
+            assertNull(model.problem.value)
+            hold.complete(Unit)
+            runCurrent()
+            assertNull(model.problem.value)
+            assertEquals(receipt(revision = 4).value, model.receipt)
+        }
+
+    /** And that it failed again is said again: they let go of the first failure, and not of what they'd just asked for. */
+    @Test
+    fun whatIsDismissedAsItsTriedAgainAndFailsIsSaidAgain() =
+        runTest {
+            val model = readyModel()
+            fake.receipts += listOf(STORAGE, STORAGE)
+            model.logAgain(tap, OATS)
+            val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+            model.tryAgain()
+            runCurrent()
+            model.dismiss()
+            hold.complete(Unit)
+            runCurrent()
+            assertEquals(oats, model.unsaved)
+        }
+
     /** Each tap on + logs another, so neither stands for the other. Each has words of its own and is tried again alone. */
     @Test
     fun twoTapsThatFailedAreSaidOneAfterTheOther() =

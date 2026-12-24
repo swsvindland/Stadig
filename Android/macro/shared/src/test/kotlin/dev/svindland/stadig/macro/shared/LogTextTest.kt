@@ -76,24 +76,24 @@ class LogTextTest {
 
     // Catching up
 
-    private fun relative(day: String) =
-        LogText.relative(day, today = "2026-12-14", strings) { date: LocalDate -> "the ${date.dayOfMonth}th" }
-
+    /** Which it is, is Swift's to say: whatever the date beside it. */
     @Test
     fun aDayWithinASentence() {
-        assertEquals("today", relative("2026-12-14"))
-        assertEquals("yesterday", relative("2026-12-13"))
-        assertEquals("the 12th", relative("2026-12-12"))
-        assertEquals("the 15th", relative("2026-12-15"))
-        val newYear = LogText.relative("2026-12-31", today = "2027-01-01", strings) { "another day" }
-        assertEquals("yesterday", newYear)
+        fun relative(said: String) =
+            LogText.relative(
+                MacroRelativeDay("2026-12-12", said),
+                strings,
+            ) { date: LocalDate -> "the ${date.dayOfMonth}th" }
+        assertEquals("today", relative(MacroRelativeDays.TODAY))
+        assertEquals("yesterday", relative(MacroRelativeDays.YESTERDAY))
+        assertEquals("the 12th", relative(MacroRelativeDays.DATE))
     }
 
     private val usual =
         MacroUsualMeal(
             title = "Lunch",
             timeMillis = 0,
-            sameAs = "2026-12-13",
+            sameAs = MacroRelativeDay("2026-12-13", MacroRelativeDays.YESTERDAY),
             kcal = 1650,
             name = "Yogurt",
             fullName = "Yogurt, Greek, plain, nonfat",

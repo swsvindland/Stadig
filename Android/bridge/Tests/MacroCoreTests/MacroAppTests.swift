@@ -229,6 +229,34 @@ extension MacroCoreSuites {
             #expect(try profiles().map(\.goals) == [[.stronger, .healthier]])
         }
 
+        /// The same with the clock set back an hour between the two: what this setup saved before is later than now, and what the
+        /// person has typed since still goes in over it.
+        @Test func answersChangedWithTheClockSetBackAreSaved() throws {
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+            app.beforeRead = { .storage("disk I/O error") }
+            #expect(throws: MacroCoreError.self) { try Self.finish(app) }
+
+            app.beforeRead = nil
+            var changed = Self.answers
+            changed.goals = ["stronger", "healthier"]
+            changed.heightText = "171"
+            changed.weightText = "64"
+            #expect(try Self.finish(app, changed, Self.now - 3_600_000).onboarded)
+            let profile = try #require(try app.database.all(ProfileRecord.self).first)
+            #expect(profile.profile.goals == [.stronger, .healthier] && profile.profile.heightCm == 171)
+            #expect(profile.updatedAt == Self.date(Self.now + 1) && profile.profile.updatedAt == profile.updatedAt)
+            #expect(try app.database.all(WeighIn.self).map(\.kg) == [64])
+        }
+
+        /// A profile deleted at a time that's still to come, by a clock set back since: setup's is new, and not to be taken for it.
+        @Test func aProfileOverALaterDeletionIsSaved() throws {
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+            try app.database.save([ProfileRecord(SharedProfile(createdBy: .macroTrack, updatedAt: Self.date(Self.now)))])
+            try app.database.delete(ProfileRecord.self, ids: [ProfileRecord.singletonID], now: Self.date(Self.now + Self.day))
+            #expect(try Self.finish(app).onboarded)
+            #expect(try app.database.all(ProfileRecord.self).map(\.profile.goals) == [[.leaner]])
+        }
+
         /// Everything saved, and only the read after it failed: the finish hasn't returned, so the person is still in setup, and
         /// what they change there before trying again is what's saved.
         @Test func answersChangedAfterAFinishWhoseReadFailedAreSaved() throws {
