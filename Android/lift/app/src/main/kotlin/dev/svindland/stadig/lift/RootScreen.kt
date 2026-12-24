@@ -5,10 +5,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -47,7 +53,6 @@ import dev.svindland.stadig.lift.shared.AppState
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
 import dev.svindland.stadig.swift.BridgeProblem
-import kotlinx.coroutines.flow.collectLatest
 import java.util.Locale
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -76,53 +81,24 @@ private fun RootContent(
     arguments: LaunchArguments,
     state: AppState,
 ) {
-    // A read or a write that fails while the app is open (P77): said over what is already there, with Try again. The model's
-    // problems have no replay, so this collects from the first frame, whatever the state. One that is taken back goes away.
     val snackbar = remember { SnackbarHostState() }
-    val resources by rememberUpdatedState(LocalResources.current)
-    LaunchedEffect(model) {
-        model.problems.collectLatest { problem ->
-            if (problem == null) return@collectLatest
-            val words = resources.getString(problem.wordsRes())
-            val again = resources.getString(SharedR.string.try_again)
-            val result = snackbar.showSnackbar(words, actionLabel = again, duration = SnackbarDuration.Long)
-            if (result == SnackbarResult.ActionPerformed) problem.again()
+    val problem by model.problem.collectAsStateWithLifecycle()
+    SayProblem(problem, snackbar, onTryAgain = model::tryAgain)
+    val bars = WindowInsets.safeDrawing
+    Column(Modifier.fillMaxSize().background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true }) {
+        // What it says can stay for long, so it has a place of its own under the page: over it, it would hide the session's dock and
+        // setup's button. The page leaves the system bar at the bottom to it meanwhile.
+        val saying = snackbar.currentSnackbarData != null
+        val taken = if (saying) bars.only(WindowInsetsSides.Bottom) else WindowInsets()
+        Box(Modifier.weight(1f).consumeWindowInsets(taken)) {
+            Page(model, arguments, state)
         }
-    }
-    Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-        when (val now = state) {
-            AppState.Opening -> {
-                Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
-            }
-
-            is AppState.Failed -> {
-                Problem(now.problem, onRetry = model::refresh)
-            }
-
-            is AppState.Ready -> {
-                if (now.status.onboarded) {
-                    MainScreen(
-                        model,
-                        initial = arguments.firstBackStack(),
-                        sessionSheet = arguments.sessionSheet,
-                        sessionLook = arguments.sessionLook,
-                        arguments = arguments,
-                    )
-                } else {
-                    // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
-                    val onboarding =
-                        viewModel {
-                            OnboardingViewModel(
-                                model,
-                                arguments.onboardingStep,
-                                { Locale.getDefault().toLanguageTag() },
-                            )
-                        }
-                    OnboardingFlow(onboarding)
-                }
-            }
-        }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding()) { data ->
+        SnackbarHost(
+            snackbar,
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+        ) { data ->
             Snackbar(
                 data,
                 modifier = Modifier.testTag("root.snackbar"),
@@ -130,6 +106,70 @@ private fun RootContent(
                 contentColor = Ink.ground.resolve(),
                 actionColor = Ink.ground.resolve(),
             )
+        }
+    }
+}
+
+/**
+ * Says what failed with the app open (P77), with Try again, until the model has nothing left of it: while it's tried again too, so a
+ * second failure isn't taken for a success. The model keeps it, so a recreated activity says it again. Only a screen reader can
+ * dismiss it before, and then it's said again when something more fails.
+ */
+@Composable
+private fun SayProblem(
+    problem: AppProblem?,
+    snackbar: SnackbarHostState,
+    onTryAgain: () -> Unit,
+) {
+    val resources by rememberUpdatedState(LocalResources.current)
+    LaunchedEffect(problem) {
+        if (problem == null) return@LaunchedEffect
+        do {
+            val words = resources.getString(problem.wordsRes())
+            val again = resources.getString(SharedR.string.try_again)
+            val result = snackbar.showSnackbar(words, actionLabel = again, duration = SnackbarDuration.Indefinite)
+            if (result == SnackbarResult.ActionPerformed) onTryAgain()
+        } while (result == SnackbarResult.ActionPerformed)
+    }
+}
+
+/** What the status says to show. */
+@Composable
+private fun Page(
+    model: LiftAppModel,
+    arguments: LaunchArguments,
+    state: AppState,
+) {
+    when (state) {
+        AppState.Opening -> {
+            Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
+        }
+
+        is AppState.Failed -> {
+            Problem(state.problem, onRetry = model::refresh)
+        }
+
+        is AppState.Ready -> {
+            if (state.status.onboarded) {
+                MainScreen(
+                    model,
+                    initial = arguments.firstBackStack(),
+                    sessionSheet = arguments.sessionSheet,
+                    sessionLook = arguments.sessionLook,
+                    arguments = arguments,
+                )
+            } else {
+                // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
+                val onboarding =
+                    viewModel {
+                        OnboardingViewModel(
+                            model,
+                            arguments.onboardingStep,
+                            { Locale.getDefault().toLanguageTag() },
+                        )
+                    }
+                OnboardingFlow(onboarding)
+            }
         }
     }
 }

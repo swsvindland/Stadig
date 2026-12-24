@@ -58,6 +58,8 @@ class TodaySheetsViewModel(
     private var activityEditor: SheetEditor<ActivityRequest, ActivityDraftView, ActivityScreen>? = null
     private var checkInEditor: SheetEditor<CheckInRequest, CheckInDraftView, CheckInScreen>? = null
 
+    private val problems = OwnProblems(model)
+
     init {
         saved<TodaySheet>(SHEET_KEY)?.let(::start)
     }
@@ -146,10 +148,11 @@ class TodaySheetsViewModel(
         painful: Boolean,
     ) = editCheckIn { draft -> draft.changing(test) { it.copy(painful = painful) } }
 
-    fun startHold(test: String) = changeCheckIn(CHECK_IN.copy(changed = "holdStart", test = test))
+    /** Swift times a hold when it's asked to, so a start or a stop that failed isn't sent again later: the person is told, and taps it again. */
+    fun startHold(test: String) = changeCheckIn(CHECK_IN.copy(changed = "holdStart", test = test), keeps = false)
 
     /** Stop, and the end of the longest hold there is (the page's `holdEndsAtMillis`). */
-    fun stopHold(test: String) = changeCheckIn(CHECK_IN.copy(changed = "holdStop", test = test))
+    fun stopHold(test: String) = changeCheckIn(CHECK_IN.copy(changed = "holdStop", test = test), keeps = false)
 
     /** Swift sees that the value was entered for another, and drops it. */
     fun pickBenchmark(id: String) = editCheckIn { it.copy(benchmark = id) }
@@ -174,13 +177,14 @@ class TodaySheetsViewModel(
         checkInEditor?.finish { CHECK_IN.copy(save = true, draft = it) }
     }
 
-    private fun editCheckIn(change: (CheckInDraftView) -> CheckInDraftView) = changeCheckIn(CHECK_IN, change)
+    private fun editCheckIn(change: (CheckInDraftView) -> CheckInDraftView) = changeCheckIn(CHECK_IN, change = change)
 
     private fun changeCheckIn(
         request: CheckInRequest,
+        keeps: Boolean = true,
         change: (CheckInDraftView) -> CheckInDraftView = { it },
     ) {
-        checkInEditor?.change(change) { request.copy(draft = it) }
+        checkInEditor?.change(change, keeps) { request.copy(draft = it) }
     }
 
     private fun CheckInDraftView.changing(
@@ -201,6 +205,9 @@ class TodaySheetsViewModel(
                         { it.draft },
                         { screen, draft -> screen.copy(draft = draft) },
                         { it.done },
+                        show = { lifeModeRequest("show", it, moved = null) },
+                        // A new one of the kind that's made again is the same one: the first mustn't be saved beside it.
+                        about = { sheet },
                     )
                 lifeModeEditor = editor(calls, opening, saved(SCREEN_KEY), lifeModeState)
                 lifeModeEditor?.open()
@@ -215,6 +222,9 @@ class TodaySheetsViewModel(
                         { it.draft },
                         { screen, draft -> screen.copy(draft = draft) },
                         { it.done },
+                        show = { activityRequest(save = false, draft = it) },
+                        // Another activity is another, except the regular class it's logged for.
+                        about = { if (sheet.declaredID == null) it.id else sheet },
                     )
                 activityEditor = editor(calls, opening, saved(SCREEN_KEY), activityState)
                 activityEditor?.open()
@@ -227,6 +237,8 @@ class TodaySheetsViewModel(
                         { it.draft },
                         { screen, draft -> screen.copy(draft = draft) },
                         { it.done },
+                        show = { CHECK_IN.copy(draft = it) },
+                        about = { sheet },
                     )
                 checkInEditor = editor(calls, CHECK_IN, saved(SCREEN_KEY), checkInState)
                 checkInEditor?.open()
@@ -241,7 +253,7 @@ class TodaySheetsViewModel(
         state: MutableStateFlow<SheetState<Screen>?>,
     ) = SheetEditor(
         viewModelScope,
-        model,
+        problems,
         calls,
         opening,
         restored,
@@ -264,6 +276,8 @@ class TodaySheetsViewModel(
         handle.remove<String>(SHEET_KEY)
         handle.remove<String>(SCREEN_KEY)
     }
+
+    override fun onCleared() = problems.letGo()
 
     /** What a recreated process had; null for nothing, and for what an app from before an update wrote in another shape. */
     private inline fun <reified Saved> saved(key: String): Saved? =

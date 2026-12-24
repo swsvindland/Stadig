@@ -12,12 +12,14 @@ import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodaySheet
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
+import dev.svindland.stadig.lift.shared.WeekQuestionsView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
@@ -43,7 +45,7 @@ class TodayAnswersDeviceTest {
 
     /** Each call is a second after the last, so a newer write is newer. */
     private val clock = AtomicLong(NOW)
-    private val said = CopyOnWriteArrayList<AppProblem?>()
+    private val said = CopyOnWriteArrayList<AppProblem>()
 
     private val model =
         LiftAppModel(
@@ -64,7 +66,7 @@ class TodayAnswersDeviceTest {
 
     /** The sample lifter on Wednesday 16 December 2026: last week's class unlogged, and a gym nobody asked about a sauna. */
     private suspend fun seed() {
-        scope.launch { model.problems.collect { said += it } }
+        scope.launch { model.problem.filterNotNull().collect { said += it } }
         val arguments = LaunchArguments.parse(listOf("-seedSampleData", "-forgotClass", "-askRecovery"), debug = true)
         model.debugSession(checkNotNull(arguments.debugSession))
     }
@@ -76,7 +78,7 @@ class TodayAnswersDeviceTest {
         try {
             withTimeout(TIMEOUT) { mapNotNull { it }.first(met) }
         } catch (late: kotlinx.coroutines.TimeoutCancellationException) {
-            throw AssertionError("$what never came; said: ${said.map { it?.problem }}", late)
+            throw AssertionError("$what never came; said: ${said.map { it.problem }}", late)
         }
 
     private suspend fun TodayViewModel.page(
@@ -124,7 +126,47 @@ class TodayAnswersDeviceTest {
             today.deloadNow("deload-nobody-offered")
             today.putWeekAway(week.week)
             today.page("The week put away") { it.weekQuestions == null }
-            assertEquals(emptyList<AppProblem?>(), said)
+            assertEquals(emptyList<AppProblem>(), said)
+        }
+
+    /**
+     * Every question of the week but the last answered, and [last] tapped twice before the page has caught up. The sauna's answer goes
+     * behind it, so the page that shows that in shows what became of both taps: with one taken back, the questions would be there again.
+     */
+    private suspend fun answerAllBut(
+        recovered: Boolean,
+        last: TodayViewModel.(WeekQuestionsView) -> Unit,
+    ) {
+        seed()
+        val today = TodayViewModel(model, SavedStateHandle())
+        val asked = today.page("The questions") { it.weekQuestions != null && it.recovery != null }
+        val week = checkNotNull(asked.weekQuestions)
+        week.classes.forEach { today.answerClass(week.week, it.recurringID, it.day, went = false) }
+        week.sessions.drop(if (recovered) 1 else 0).forEach { today.tapEffort(week.week, it.id, "aboutRight") }
+        if (recovered) today.tapRecovered(week.week, "yes")
+        today.page("All but the last") { page ->
+            page.weekQuestions?.let { left ->
+                val open = left.sessions.count { it.effort == null } + (if (left.recovered == null) 1 else 0)
+                left.classes.isEmpty() && open == 1
+            } == true
+        }
+        today.last(week)
+        today.last(week)
+        today.answerRecovery(listOf("sauna"))
+        assertNull(today.page("The sauna") { it.recovery == null }.weekQuestions)
+        assertEquals(emptyList<AppProblem>(), said)
+    }
+
+    @Test
+    fun aDoubleTapOnTheWeeksLastEffortKeepsIt() =
+        runBlocking(Dispatchers.Main) {
+            answerAllBut(recovered = true) { tapEffort(it.week, it.sessions.first().id, "hard") }
+        }
+
+    @Test
+    fun aDoubleTapOnHowTheWeekWentKeepsItWhenItsTheLast() =
+        runBlocking(Dispatchers.Main) {
+            answerAllBut(recovered = false) { tapRecovered(it.week, "mostly") }
         }
 
     /** Dates that give way, a banner's own sheet, End and Delete. A new vacation starts a week from today, so this one is moved. */
@@ -171,7 +213,7 @@ class TodayAnswersDeviceTest {
             sheets.deleteLifeMode()
             today.page("The vacation gone") { it.banners.isEmpty() && !it.reentry }
             assertNull(sheets.sheet.value)
-            assertEquals(emptyList<AppProblem?>(), said)
+            assertEquals(emptyList<AppProblem>(), said)
         }
 
     @Test
@@ -190,7 +232,7 @@ class TodayAnswersDeviceTest {
             sheets.saveActivity()
             model.marks.until("The save") { it.revision > before }
             sheets.sheet.first { it == null }
-            assertEquals(emptyList<AppProblem?>(), said)
+            assertEquals(emptyList<AppProblem>(), said)
         }
 
     /** A hold Swift times, with a rating tapped as it starts; then a pick, its time and "Record it", with Save right behind them. */
@@ -235,7 +277,7 @@ class TodayAnswersDeviceTest {
             sheets.open(TodaySheet.CheckIn)
             val next = answered("The next check-in") { true }.draft
             assertEquals("row2k", next.benchmark)
-            assertEquals(emptyList<AppProblem?>(), said)
+            assertEquals(emptyList<AppProblem>(), said)
         }
 
     private companion object {

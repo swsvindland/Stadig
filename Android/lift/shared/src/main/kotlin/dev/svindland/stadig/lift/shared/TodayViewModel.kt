@@ -69,8 +69,8 @@ class TodayViewModel(
      */
     private val last = mutableMapOf<TodayRequest, Tap>()
 
-    /** The last tap that wasn't saved, and what was said of it, until its question is answered. */
-    private var failed: Pair<Tap, AppProblem>? = null
+    /** What wasn't saved: a tap by its question, and a Start by [START]. */
+    private val problems = OwnProblems(model)
 
     /** Short on time's pick, in minutes; null is the block's own length. */
     private val picked: Int?
@@ -94,7 +94,8 @@ class TodayViewModel(
     /**
      * Starts the session for the length picked. One start is out at a time (a double tap starts one session), and when the
      * answer shows a session running it sends [TodayEvent.OpenSession]. An answer without one (there was nothing to start any
-     * more) has the page read again. A failure is the state's problem.
+     * more) has the page read again. One that fails wasn't saved, and is started again from the model's [LiftAppModel.tryAgain]:
+     * Swift answers with the session there is when the first one got there after all.
      */
     fun start() {
         if (starting) return
@@ -103,11 +104,12 @@ class TodayViewModel(
             try {
                 when (val answer = model.session(SessionRequest.of(SessionActions.START, minutes = picked))) {
                     is BridgeResult.Ok -> {
+                        problems.settle(START)
                         if (answer.value.live != null) channel.send(TodayEvent.OpenSession) else pull()
                     }
 
                     is BridgeResult.Failed -> {
-                        mutableState.value = mutableState.value.copy(problem = answer.problem)
+                        problems.say(START, AppProblem(answer.problem, write = true, again = ::start))
                     }
                 }
             } finally {
@@ -147,8 +149,7 @@ class TodayViewModel(
     fun deloadNow(actionID: String) = answer(NOTHING.copy(action = "deloadNow", actionID = actionID))
 
     private fun answer(request: TodayRequest) {
-        // A page that couldn't be read again shows no answer, and the taps would wait for the person to try it.
-        if (mutableState.value.problem != null) pull()
+        pullIfFailed()
         val asked = onPage(request)
         // The finger was on a question that has just gone from the page, and Swift would take the answer it has as taken back.
         if (request.toggled != null && asked == null) return
@@ -180,19 +181,20 @@ class TodayViewModel(
     }
 
     private suspend fun send(tap: Tap) {
+        val question = tap.request.question
         val answer = if (isIn(tap)) null else model.todayAnswer(tap.request)
-        if (answer is BridgeResult.Failed) {
-            // It can be tapped again at once.
-            if (last[tap.request.question] === tap) last.remove(tap.request.question)
-            val problem = AppProblem(answer.problem, write = true) { if (failed?.first === tap) queue(tap) }
-            failed = tap to problem
-            model.say(problem)
-        } else {
-            val (old, problem) = failed ?: return
-            if (old.request.question != tap.request.question) return
-            failed = null
-            model.takeBack(problem)
-        }
+        if (answer !is BridgeResult.Failed) return problems.settle(question)
+        // Answered another way since: that one is still to go, and says how it went.
+        if (last[question] !== tap) return
+        // It can be tapped again at once.
+        last.remove(question)
+        problems.say(question, AppProblem(answer.problem, write = true) { sendAgain(tap) })
+    }
+
+    /** Try again. With an answer to the same question on its way, this one pressed twice or a newer one, it would undo that. */
+    private fun sendAgain(tap: Tap) {
+        pullIfFailed()
+        if (tap.request.question !in last) queue(tap)
     }
 
     /** Whether the page shows by now what [tap] was for: Swift would take the same answer again as taking it back. */
@@ -230,6 +232,11 @@ class TodayViewModel(
     private val TodayRequest.question: TodayRequest
         get() = copy(rooms = null, effort = null, recovered = null, went = null)
 
+    /** A page that couldn't be read again shows no answer, and the taps would wait for the person to try it. */
+    private fun pullIfFailed() {
+        if (mutableState.value.problem != null) pull()
+    }
+
     private fun pull() {
         val mine = ++newest
         val mark = model.mark
@@ -241,12 +248,20 @@ class TodayViewModel(
                     is BridgeResult.Ok -> TodayState(answer.value, null)
                     is BridgeResult.Failed -> TodayState(mutableState.value.screen, answer.problem)
                 }
-            if (answer is BridgeResult.Ok) shown.value = mark
+            if (answer !is BridgeResult.Ok) return@launch
+            shown.value = mark
+            // A Start that seemed to fail got there: the page has the session, with its Resume.
+            if (answer.value.live != null) problems.settle(START)
         }
     }
 
+    override fun onCleared() = problems.letGo()
+
     private companion object {
         const val MINUTES_KEY = "minutes"
+
+        /** What a failed Start is about. */
+        val START = Any()
 
         /** A tap with nothing said yet: each takes the fields it needs. */
         val NOTHING =

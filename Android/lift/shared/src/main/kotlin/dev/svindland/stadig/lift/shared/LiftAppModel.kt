@@ -7,11 +7,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -85,14 +82,16 @@ class LiftAppModel(
     val mark: StatusMark?
         get() = (current.value as? AppState.Ready)?.status?.mark
 
-    private val problemsWhileReady = MutableSharedFlow<AppProblem?>(extraBufferCapacity = PROBLEMS_BUFFER)
-    private var lastSaid: AppProblem? = null
+    /** What failed while the app was open and hasn't been put right, by what it was about, in the order it failed. */
+    private val unresolved = LinkedHashMap<Any, AppProblem>()
+    private val said = MutableStateFlow<AppProblem?>(null)
 
     /**
-     * What failed while the app was [AppState.Ready] (P77): the state stays Ready, and each problem is sent here once for whichever
-     * screen is showing to say. Null takes the last one back, so nothing goes on saying what is no longer so.
+     * What there is to say of what failed while the app was [AppState.Ready] (P77), for whichever screen is showing. The state stays
+     * Ready, and this stays until all of it is put right: it's kept here, so it outlives a screen and a rotation. What wasn't saved
+     * comes before what wasn't read. It's another [AppProblem] each time more fails, and when the same fails again.
      */
-    val problems: SharedFlow<AppProblem?> = problemsWhileReady.asSharedFlow()
+    val problem: StateFlow<AppProblem?> = said.asStateFlow()
 
     /** The last session screen an answer carried: what the alarm is set again from when a finish or a discard fails. */
     private var lastScreen: LiveSessionScreen? = null
@@ -123,18 +122,42 @@ class LiftAppModel(
             }
     }
 
-    /** Sends [problem] out on [problems]. The model says its own failed reads; a tap's or a sheet's is its ViewModel's to say. */
-    fun say(problem: AppProblem) {
+    /**
+     * Keeps [problem] as what there is to say, until [settle] is called with the same [about]: what it was the person did, or what was
+     * read. A newer problem about the same takes the older one's place. The model says its own failed reads; a tap's or a sheet's is
+     * its ViewModel's to say, through [OwnProblems].
+     */
+    fun say(
+        about: Any,
+        problem: AppProblem,
+    ) {
         if (closed) return
-        lastSaid = problem
-        problemsWhileReady.tryEmit(problem)
+        unresolved.remove(about)
+        unresolved[about] = problem
+        saySo()
     }
 
-    /** What [problem] said is over (the same answer has got through since), so no screen says it any more. A newer one stays. */
-    fun takeBack(problem: AppProblem) {
-        if (lastSaid !== problem) return
-        lastSaid = null
-        problemsWhileReady.tryEmit(null)
+    /** What was said about [about] is over: it has got through since, or nobody wants it any more. */
+    fun settle(about: Any) {
+        if (unresolved.remove(about) != null) saySo()
+    }
+
+    /** Makes all that failed again, in the order it did, and what wasn't saved before what wasn't read. */
+    fun tryAgain() {
+        val (unsaved, unread) = unresolved.values.partition { it.write }
+        (unsaved + unread).forEach { it.again() }
+    }
+
+    private fun saySo() {
+        said.value = unresolved.values.lastOrNull { it.write } ?: unresolved.values.lastOrNull()
+    }
+
+    /** [status] is the newest there is, from a read or with what a call saved: a read that failed before it is over either way. */
+    private fun ready(status: AppStatus) {
+        if (closed) return
+        current.value = AppState.Ready(status)
+        lastReadWorked = true
+        settle(STATUS)
     }
 
     /**
@@ -189,15 +212,23 @@ class LiftAppModel(
         readIn = zoneId
         val byTheClock = !asked
         asked = false
-        val answer = bridge.status(clock(), zoneId).asState()
+        val answer = bridge.status(clock(), zoneId)
         if (closed) return
-        val alreadySaid = byTheClock && !lastReadWorked
-        lastReadWorked = answer !is AppState.Failed
-        // A read that fails once the app is Ready keeps what it knows: the screens show it, and one of them says the problem.
-        if (answer is AppState.Failed && current.value is AppState.Ready) {
-            if (!alreadySaid) say(AppProblem(answer.problem, write = false, again = ::refresh))
-        } else {
-            current.value = answer
+        when (answer) {
+            is BridgeResult.Ok -> {
+                ready(answer.value)
+            }
+
+            is BridgeResult.Failed -> {
+                val alreadySaid = byTheClock && !lastReadWorked
+                lastReadWorked = false
+                // Once the app is Ready it keeps what it knows: the screens show it, and one of them says the problem.
+                if (current.value !is AppState.Ready) {
+                    current.value = AppState.Failed(answer.problem)
+                } else if (!alreadySaid) {
+                    say(STATUS, AppProblem(answer.problem, write = false, again = ::refresh))
+                }
+            }
         }
     }
 
@@ -209,12 +240,6 @@ class LiftAppModel(
         checkZone()
         return zone.filterNotNull().first()
     }
-
-    private fun BridgeResult<AppStatus>.asState(): AppState =
-        when (this) {
-            is BridgeResult.Ok -> AppState.Ready(value)
-            is BridgeResult.Failed -> AppState.Failed(problem)
-        }
 
     /** Onboarding's screen for [request], with the clock and zone of now. */
     suspend fun onboarding(request: OnboardingRequest): BridgeResult<OnboardingScreen> {
@@ -237,7 +262,7 @@ class LiftAppModel(
     suspend fun todayAnswer(request: TodayRequest): BridgeResult<AppStatus> {
         val zoneId = knownZone()
         val result = bridge.todayAnswer(request, clock(), zoneId)
-        if (result is BridgeResult.Ok && !closed) current.value = AppState.Ready(result.value)
+        if (result is BridgeResult.Ok) ready(result.value)
         return result
     }
 
@@ -269,8 +294,7 @@ class LiftAppModel(
     ): BridgeResult<Screen> {
         val zoneId = knownZone()
         val result = call(clock(), zoneId)
-        val saved = (result as? BridgeResult.Ok)?.let { done(it.value) }
-        if (saved != null && !closed) current.value = AppState.Ready(saved)
+        (result as? BridgeResult.Ok)?.let { done(it.value) }?.let(::ready)
         return result
     }
 
@@ -289,7 +313,7 @@ class LiftAppModel(
         val result = bridge.session(request, at, zoneId)
         when (result) {
             is BridgeResult.Ok -> {
-                if (!closed) current.value = AppState.Ready(result.value.status)
+                ready(result.value.status)
                 lastScreen = result.value
                 if (discarding) armed = null
                 matchTheAlarm(result.value, at)
@@ -314,7 +338,7 @@ class LiftAppModel(
         val result = bridge.finishSession(request, at, zoneId)
         when (result) {
             is BridgeResult.Ok -> {
-                if (!closed) current.value = AppState.Ready(result.value.status)
+                ready(result.value.status)
                 lastScreen = null
                 armed = null
             }
@@ -350,7 +374,7 @@ class LiftAppModel(
     suspend fun debugSession(arguments: DebugSession) {
         val zoneId = knownZone()
         when (val result = bridge.debugSession(arguments, clock(), zoneId)) {
-            is BridgeResult.Ok -> if (!closed) current.value = AppState.Ready(result.value)
+            is BridgeResult.Ok -> ready(result.value)
             is BridgeResult.Failed -> if (!closed) current.value = AppState.Failed(result.problem)
         }
     }
@@ -380,7 +404,7 @@ class LiftAppModel(
     suspend fun completeOnboarding(answers: OnboardingAnswers): BridgeResult<AppStatus> {
         val zoneId = knownZone()
         val result = bridge.completeOnboarding(answers, clock(), zoneId)
-        if (result is BridgeResult.Ok && !closed) current.value = AppState.Ready(result.value)
+        if (result is BridgeResult.Ok) ready(result.value)
         return result
     }
 
@@ -418,7 +442,8 @@ class LiftAppModel(
     }
 }
 
-private const val PROBLEMS_BUFFER = 8
+/** What a failed read of the status is about. */
+private val STATUS = Any()
 private const val MINUTE_MILLIS = 60_000L
 
 /** Where the app's data lives: the person's file, or memory alone (a debug launch's `-inMemoryStore`). */

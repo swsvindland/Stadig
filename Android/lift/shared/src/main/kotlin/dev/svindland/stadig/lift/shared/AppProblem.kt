@@ -11,6 +11,35 @@ class AppProblem(
     val problem: BridgeProblem,
     /** Something the person did wasn't saved. Else it was only a read that failed. */
     val write: Boolean,
-    /** What Try again does: sends the same answer again, or reads again. */
+    /** What trying again does with this one: sends the same answer again, or reads again. */
     val again: () -> Unit,
 )
+
+/**
+ * What one ViewModel has said on [LiftAppModel.say]. The model outlives the ViewModel, and a problem that only the ViewModel could
+ * have tried again is over when it goes: its button would do nothing, for good.
+ */
+internal class OwnProblems(
+    private val model: LiftAppModel,
+) {
+    private val own = mutableSetOf<Any>()
+
+    fun say(
+        about: Any,
+        problem: AppProblem,
+    ) {
+        own += about
+        model.say(about, problem)
+    }
+
+    fun settle(about: Any) {
+        own -= about
+        model.settle(about)
+    }
+
+    /** The ViewModel is cleared. */
+    fun letGo() {
+        own.forEach(model::settle)
+        own.clear()
+    }
+}

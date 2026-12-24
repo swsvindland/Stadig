@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift.shared
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
@@ -8,8 +9,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -18,6 +17,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -41,7 +41,8 @@ class TodayTapsTest {
         val week = checkNotNull(golden.weekQuestions)
         val sessions = week.sessions.map { it.copy(effort = efforts[it.id]) }
         val answered = recovered != null && sessions.all { it.effort != null }
-        return golden.copy(weekQuestions = week.copy(sessions = sessions, recovered = recovered).takeUnless { answered })
+        val asked = week.copy(sessions = sessions, recovered = recovered)
+        return golden.copy(weekQuestions = asked.takeUnless { answered })
     }
 
     private fun status() = AppStatus(onboarded = true, revision = revision, summary = null, today = "2026-10-21")
@@ -87,11 +88,6 @@ class TodayTapsTest {
             ?.sessions
             ?.single { it.id == session }
             ?.effort
-
-    private fun TestScope.said(): List<AppProblem?> =
-        mutableListOf<AppProblem?>().also { all ->
-            backgroundScope.launch(dispatcher) { model.problems.collect { all += it } }
-        }
 
     private val nothing =
         TodayRequest(
@@ -316,22 +312,21 @@ class TodayTapsTest {
     fun aFailedAnswerKeepsThePage() =
         runTest {
             val today = viewModel()
-            val said = said()
             val before = today.state.value
             fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
             today.tapEffort(WEEK, UPPER, "easy")
             assertEquals(before, today.state.value)
-            val problem = checkNotNull(said.single())
+            val problem = checkNotNull(model.problem.value)
             assertTrue(problem.write)
             assertEquals(BridgeProblem.Storage, problem.problem)
 
-            problem.again()
+            model.tryAgain()
             assertEquals("easy", today.effort(UPPER))
             assertEquals(2, fake.tapCalls.size)
             assertEquals(fake.tapCalls[0], fake.tapCalls[1])
             // It got through, so nothing says any more that it wasn't saved.
-            assertEquals(listOf(problem, null), said)
-            problem.again()
+            assertNull(model.problem.value)
+            model.tryAgain()
             assertEquals(2, fake.tapCalls.size)
         }
 
@@ -339,7 +334,6 @@ class TodayTapsTest {
     fun aTapBehindAFailedOneStillGoes() =
         runTest {
             val today = viewModel()
-            val said = said()
             val first = CompletableDeferred<Unit>().also { fake.tapHold = it }
             fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
             today.tapEffort(WEEK, UPPER, "easy")
@@ -347,8 +341,106 @@ class TodayTapsTest {
             first.complete(Unit)
             assertEquals("easy", today.effort(LOWER))
             // The one that failed can still be sent again.
-            checkNotNull(said.single()).again()
+            model.tryAgain()
             assertEquals("easy", today.effort(UPPER))
+            assertNull(model.problem.value)
+        }
+
+    /** Neither is lost: one press sends both, as they were tapped, and a read that fails in between hides nothing. */
+    @Test
+    fun twoAnswersThatFailedAreBothSentAgain() =
+        runTest {
+            val today = viewModel()
+            repeat(2) { fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
+            today.tapEffort(WEEK, UPPER, "easy")
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.refresh()
+            today.tapEffort(WEEK, LOWER, "hard")
+            assertEquals(emptyMap(), efforts)
+            assertEquals(true, model.problem.value?.write)
+
+            model.tryAgain()
+            assertEquals(mapOf(UPPER to "easy", LOWER to "hard"), efforts)
+            assertEquals(listOf(UPPER, LOWER, UPPER, LOWER), fake.tapCalls.map { it.sessionID })
+            assertNull(model.problem.value)
+        }
+
+    /** The first gets through and the second doesn't: it's still said, and the next press sends only that. */
+    @Test
+    fun whatFailsAgainIsStillSaid() =
+        runTest {
+            val today = viewModel()
+            repeat(2) { fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
+            today.tapEffort(WEEK, UPPER, "easy")
+            today.tapEffort(WEEK, LOWER, "hard")
+            val first = CompletableDeferred<Unit>().also { fake.tapHold = it }
+            model.tryAgain()
+            fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            first.complete(Unit)
+            assertEquals(mapOf(UPPER to "easy"), efforts)
+            assertEquals(true, model.problem.value?.write)
+            model.tryAgain()
+            assertEquals(mapOf(UPPER to "easy", LOWER to "hard"), efforts)
+            assertEquals(5, fake.tapCalls.size)
+            assertNull(model.problem.value)
+        }
+
+    /** The words are still there while it's on its way, and so is the button: pressed twice, Swift would take the answer back. */
+    @Test
+    fun tryAgainPressedTwiceSendsItOnce() =
+        runTest {
+            val today = viewModel()
+            fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            today.tapEffort(WEEK, UPPER, "easy")
+            val again = CompletableDeferred<Unit>().also { fake.tapHold = it }
+            model.tryAgain()
+            model.tryAgain()
+            again.complete(Unit)
+            assertEquals("easy", today.effort(UPPER))
+            assertEquals(2, fake.tapCalls.size)
+        }
+
+    /** The page couldn't be read since: it's read again too, so the answer isn't left waiting for the page's own button. */
+    @Test
+    fun tryAgainReadsAPageThatFailed() =
+        runTest {
+            val today = viewModel()
+            fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            today.tapEffort(WEEK, UPPER, "easy")
+            fake.todayAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            today.retry()
+            assertNotNull(today.state.value.problem)
+            model.tryAgain()
+            assertEquals("easy", today.effort(UPPER))
+            assertNull(model.problem.value)
+        }
+
+    /** Its question was answered another way, and that's on its way: Try again doesn't put the older answer over it. */
+    @Test
+    fun tryAgainLeavesAnAnswerGivenSinceAlone() =
+        runTest {
+            val today = viewModel()
+            fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            today.tapEffort(WEEK, UPPER, "easy")
+            val since = CompletableDeferred<Unit>().also { fake.tapHold = it }
+            today.tapEffort(WEEK, UPPER, "aboutRight")
+            model.tryAgain()
+            since.complete(Unit)
+            assertEquals("aboutRight", today.effort(UPPER))
+            assertNull(model.problem.value)
+        }
+
+    /** The app was closed with the model still held: there's nobody left to send it, and a button that does nothing would stay for good. */
+    @Test
+    fun whatNobodyCanSendAgainIsntSaid() =
+        runTest {
+            val today = viewModel()
+            val screens = ViewModelStore().apply { put("today", today) }
+            fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            today.tapEffort(WEEK, UPPER, "easy")
+            assertNotNull(model.problem.value)
+            screens.clear()
+            assertNull(model.problem.value)
         }
 
     /** The person answered the question again themselves: the old failure is over, and its button can't undo what they said since. */
@@ -356,13 +448,12 @@ class TodayTapsTest {
     fun aFailedAnswerGivenAgainIsOver() =
         runTest {
             val today = viewModel()
-            val said = said()
             fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
             today.tapEffort(WEEK, UPPER, "easy")
+            assertNotNull(model.problem.value)
             today.tapEffort(WEEK, UPPER, "aboutRight")
-            assertEquals(2, said.size)
-            assertNull(said.last())
-            checkNotNull(said.first()).again()
+            assertNull(model.problem.value)
+            model.tryAgain()
             assertEquals("aboutRight", today.effort(UPPER))
             assertEquals(2, fake.tapCalls.size)
         }

@@ -21,6 +21,10 @@ internal class SheetCalls<Request, Draft, Screen>(
     val draft: (Screen) -> Draft,
     val with: (Screen, Draft) -> Screen,
     val done: (Screen) -> AppStatus?,
+    /** Asks for the sheet as the draft stands. */
+    val show: (Draft) -> Request,
+    /** What a save is of. One that failed is out of date once another sheet has saved, ended or deleted the same. */
+    val about: (Draft) -> Any,
 )
 
 /**
@@ -35,7 +39,7 @@ internal class SheetCalls<Request, Draft, Screen>(
  */
 internal class SheetEditor<Request, Draft, Screen>(
     private val scope: CoroutineScope,
-    private val model: LiftAppModel,
+    private val problems: OwnProblems,
     private val calls: SheetCalls<Request, Draft, Screen>,
     private val opening: Request,
     /** The last answer, or the screen a recreated process had. */
@@ -48,6 +52,8 @@ internal class SheetEditor<Request, Draft, Screen>(
     private class Step<Request, Draft>(
         val change: (Draft) -> Draft,
         val finishes: Boolean,
+        /** Sent again when it failed. */
+        val keeps: Boolean,
         val request: (Draft) -> Request,
     )
 
@@ -55,6 +61,9 @@ internal class SheetEditor<Request, Draft, Screen>(
     private val steps = ArrayDeque<Step<Request, Draft>>()
     private var sending = false
     private var problem: AppProblem? = null
+
+    /** What [problem] was said about. */
+    private var saidAbout: Any = this
 
     /** The sheet has gone from the screen. */
     private var closed = false
@@ -70,15 +79,17 @@ internal class SheetEditor<Request, Draft, Screen>(
 
     /**
      * A change to the draft, and the request that takes it. [change] is made more than once, to the draft shown and to the one
-     * that's sent, so it does nothing else.
+     * that's sent, so it does nothing else. One that's only right at the moment it's made ([keeps] is false) is let go when it fails,
+     * for the person to make again.
      */
     fun change(
         change: (Draft) -> Draft,
+        keeps: Boolean = true,
         request: (Draft) -> Request,
-    ) = add(Step(change, finishes = false, request))
+    ) = add(Step(change, finishes = false, keeps, request))
 
     /** A save, an end or a delete. A second while one is on its way is the same tap twice, and is ignored. */
-    fun finish(request: (Draft) -> Request) = add(Step({ it }, finishes = true, request))
+    fun finish(request: (Draft) -> Request) = add(Step({ it }, finishes = true, keeps = true, request))
 
     /** The sheet was closed. What was changed goes with it, unless a save, an end or a delete was asked for: that still goes. */
     fun close() {
@@ -140,24 +151,38 @@ internal class SheetEditor<Request, Draft, Screen>(
     private fun took(answer: Screen) {
         if (over) return
         answered = answer
-        settle()
-        if (calls.done(answer) == null) return publish()
+        val done = calls.done(answer) != null
+        // A sheet that has gone has only its save left to speak of, and that isn't in until it's done.
+        if (done || !closed) settle()
+        if (!done) return publish()
         over = true
+        // What an older sheet left unsaved of the same is out of date.
+        problems.settle(calls.about(calls.draft(answer)))
         steps.clear()
         if (!closed) finished()
     }
 
     /**
      * What failed is still first in line and goes again. With a save behind it, it's the save the person is told of. A change
-     * Swift has no meaning for is let go: it would fail the next time too, with everything behind it.
+     * Swift has no meaning for is let go: it would fail the next time too, with everything behind it. So is one that would be wrong
+     * by the next time ([Step.keeps]).
      */
     private fun failed(what: BridgeProblem) {
         if (over) return
+        val first = steps.firstOrNull()
         val finish = steps.firstOrNull { it.finishes }
-        if (what == BridgeProblem.InvalidInput && steps.firstOrNull() !== finish) steps.removeFirst()
-        if (finish == null) return say(AppProblem(what, write = false, again = ::run))
+        val goesAgain = what != BridgeProblem.InvalidInput && first?.keeps == true
+        if (first !== finish && !goesAgain) steps.removeFirst()
+        if (finish == null) return say(AppProblem(what, write = false, again = ::askAgain))
         steps.remove(finish)
         wasntSaved(finish, what)
+    }
+
+    /** What failed goes again. When it was let go there may be nothing to send: the sheet is asked for as it stands, for the words to go. */
+    private fun askAgain() {
+        if (over) return
+        if (answered != null && steps.isEmpty()) steps += Step({ it }, finishes = false, keeps = false, calls.show)
+        run()
     }
 
     /** [finish] is let go, so a change made from here on doesn't save by itself. Try again puts it behind those. */
@@ -166,16 +191,20 @@ internal class SheetEditor<Request, Draft, Screen>(
         what: BridgeProblem,
     ) = say(AppProblem(what, write = true) { add(finish) })
 
+    /** Says [what] in place of the last failure. A read's is this sheet's own, so it never takes the place of what an older one left unsaved. */
     private fun say(what: AppProblem) {
+        settle()
         problem = what
+        saidAbout = answered?.takeIf { what.write }?.let { calls.about(calls.draft(it)) } ?: this
         publish()
-        model.say(what)
+        problems.say(saidAbout, what)
     }
 
     /** Something got through, or nobody is asking any more: what was said of the last failure is over. */
     private fun settle() {
-        problem?.let(model::takeBack)
+        if (problem == null) return
         problem = null
+        problems.settle(saidAbout)
     }
 
     private fun publish() {

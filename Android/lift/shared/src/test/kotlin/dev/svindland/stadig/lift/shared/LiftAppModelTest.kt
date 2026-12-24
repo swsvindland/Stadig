@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -24,7 +25,9 @@ import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNotSame
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -270,57 +273,141 @@ class LiftAppModelTest {
             assertEquals("alarm.cancel", fake.log[discard - 1])
         }
 
-    /** What the model has said failed while it was ready, in order; null is one it took back. */
+    /** What the model has had to say while it was ready, each time it changed; null is nothing any more. */
     private fun TestScope.said(model: LiftAppModel): List<AppProblem?> =
         mutableListOf<AppProblem?>().also { all ->
-            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.problems.collect { all += it } }
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                model.problem.dropWhile { it == null }.collect { all += it }
+            }
         }
+
+    /** One that adds [what] to [sent] when it's tried again. */
+    private fun unsaved(
+        sent: MutableList<String>,
+        what: String,
+    ) = AppProblem(BridgeProblem.Storage, write = true) { sent += what }
 
     /** It was a read, so Try again reads. */
     @Test
     fun aFailedReadWhileReadyKeepsReady() =
         runTest {
             val model = readyModel()
-            val said = said(model)
             fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
             model.refresh()
             advanceUntilIdle()
             assertTrue(model.state.value is AppState.Ready)
-            val problem = checkNotNull(said.single())
+            val problem = checkNotNull(model.problem.value)
             assertEquals(BridgeProblem.Unexpected, problem.problem)
             assertFalse(problem.write)
 
             fake.statusAnswers += ok(onboarded = true, revision = 7)
-            problem.again()
+            model.tryAgain()
             advanceUntilIdle()
             assertEquals(7L, (model.state.value as AppState.Ready).status.revision)
+            assertNull(model.problem.value)
         }
 
-    /** What a caller says goes out once, and is taken back once it's no longer so; an older one taken back late changes nothing. */
+    /** The next minute's read, or coming back to the app, works: nobody has to press the button to have the words go. */
     @Test
-    fun aProblemIsSaidOnceAndTakenBackWhenItsOver() =
+    fun aFailedReadIsOverOnceOneWorks() =
         runTest {
             val model = readyModel()
-            val said = said(model)
-            val older = AppProblem(BridgeProblem.Storage, write = true) {}
-            val newer = AppProblem(BridgeProblem.Storage, write = true) {}
-            model.say(older)
-            model.say(newer)
-            model.takeBack(older)
-            assertEquals(listOf<AppProblem?>(older, newer), said)
-            model.takeBack(newer)
-            model.takeBack(newer)
-            assertEquals(listOf(older, newer, null), said)
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.refresh()
+            advanceUntilIdle()
+            assertNotNull(model.problem.value)
+            fake.statusAnswers += ok(onboarded = true)
+            model.refresh()
+            advanceUntilIdle()
+            assertNull(model.problem.value)
+        }
+
+    /** What a save answers with is the status as it is now, which is all a read would have had. */
+    @Test
+    fun aFailedReadIsOverOnceASaveBringsTheStatus() =
+        runTest {
+            val model = readyModel()
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.refresh()
+            advanceUntilIdle()
+            assertNotNull(model.problem.value)
+            fake.tapAnswers += ok(onboarded = true, revision = 9)
+            model.todayAnswer(PUT_AWAY)
+            assertNull(model.problem.value)
+        }
+
+    /** Two things that weren't saved: one Try again sends both, as they failed, and the words stay until the last of them is in. */
+    @Test
+    fun whatWasntSavedIsSaidUntilAllOfItIs() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            model.say("effort", unsaved(sent, "effort"))
+            model.say("sauna", unsaved(sent, "sauna"))
+            model.tryAgain()
+            assertEquals(listOf("effort", "sauna"), sent)
+            model.settle("sauna")
+            assertEquals(true, model.problem.value?.write)
+            model.tryAgain()
+            assertEquals(listOf("effort", "sauna", "effort"), sent)
+            model.settle("effort")
+            assertNull(model.problem.value)
+            // Nothing's left to send, and what was never said settles nothing.
+            model.settle("effort")
+            model.tryAgain()
+            assertEquals(3, sent.size)
+        }
+
+    /** Answered again since, and that failed too: only the newer answer is to be sent, in its own turn. */
+    @Test
+    fun aNewerFailureOfTheSameThingReplacesTheOlder() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            model.say("effort", unsaved(sent, "easy"))
+            model.say("sauna", unsaved(sent, "sauna"))
+            val before = model.problem.value
+            model.say("effort", unsaved(sent, "hard"))
+            assertNotSame(before, model.problem.value)
+            model.tryAgain()
+            assertEquals(listOf("sauna", "hard"), sent)
+            model.settle("sauna")
+            model.settle("effort")
+            assertNull(model.problem.value)
+        }
+
+    /** The read is only said once everything is saved, and is still to be made then. */
+    @Test
+    fun aFailedReadDoesntTakeThePlaceOfWhatWasntSaved() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            model.say("effort", unsaved(sent, "effort"))
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.refresh()
+            advanceUntilIdle()
+            assertEquals(true, model.problem.value?.write)
+            model.settle("effort")
+            assertEquals(false, model.problem.value?.write)
+            model.say("effort", unsaved(sent, "effort"))
+            assertEquals(true, model.problem.value?.write)
+
+            // One press has all of it made again.
+            fake.statusAnswers += ok(onboarded = true)
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("effort"), sent)
+            model.settle("effort")
+            assertNull(model.problem.value)
         }
 
     @Test
     fun aModelLetGoSaysNothing() =
         runTest {
             val model = readyModel()
-            val said = said(model)
             model.close()
-            model.say(AppProblem(BridgeProblem.Storage, write = true) {})
-            assertEquals(emptyList(), said)
+            model.say("effort", AppProblem(BridgeProblem.Storage, write = true) {})
+            assertNull(model.problem.value)
         }
 
     /** The revision and the day are what the screens read again for; a status that differs in neither is no news. */
@@ -789,13 +876,14 @@ class LiftAppModelTest {
             advanceTimeBy(60_000)
             runCurrent()
             assertEquals(6, fake.statusCalls.size)
-            assertEquals(2, said.size)
+            val storage = BridgeProblem.Storage
+            assertEquals(listOf(storage, null, storage), said.map { it?.problem })
 
             // The person came back to the app, which reads whatever the minute is: they are told, however many failed before.
             fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
             model.refresh()
             runCurrent()
-            assertEquals(3, said.size)
+            assertEquals(4, said.size)
             following.cancelAndJoin()
         }
 

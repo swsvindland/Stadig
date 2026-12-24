@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift.shared
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
@@ -8,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -140,9 +142,10 @@ class TodaySheetsViewModelTest {
 
     private fun hold() = CompletableDeferred<Unit>().also { fake.sheetHold = it }
 
+    /** What the page behind the sheets has had to say, each time it changed; null is nothing any more. */
     private fun TestScope.said(): List<AppProblem?> =
         mutableListOf<AppProblem?>().also { all ->
-            backgroundScope.launch(dispatcher) { model.problems.collect { all += it } }
+            backgroundScope.launch(dispatcher) { model.problem.dropWhile { it == null }.collect { all += it } }
         }
 
     private val TodaySheetsViewModel.period: LifeModeDraftView
@@ -493,11 +496,57 @@ class TodaySheetsViewModelTest {
             val before = sheets.taken.seconds
             fake.checkInAnswers += BridgeResult.Failed(BridgeProblem.InvalidInput)
             sheets.setSeconds(99)
-            assertNotNull(sheets.checkIn.value?.problem)
+            val problem = checkNotNull(sheets.checkIn.value?.problem)
             assertEquals(before, sheets.taken.seconds)
+            // There's nothing left to send again, so Try again asks for the sheet as it stands, and the words go when it comes.
+            problem.again()
+            assertNull(sheets.checkIn.value?.problem)
+            assertNull(model.problem.value)
+            val asked = fake.checkInCalls.last()
+            assertEquals(OPEN_CHECK_IN.copy(draft = sheets.taken), asked)
+            assertEquals(3 to before, sheets.taken.entry("toeTouch").rating to sheets.taken.seconds)
             sheets.saveCheckIn()
             val draft = kept.single() as CheckInDraftView
             assertEquals(3 to before, draft.entry("toeTouch").rating to draft.seconds)
+        }
+
+    /**
+     * Swift times a hold when it's asked to, so one sent again later would be longer than it was: it's let go, and the person who is
+     * told of it stops it again. What was tapped behind it stays.
+     */
+    @Test
+    fun aHoldsStepThatFailsIsntSentLater() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            sheets.startHold("deepSquatHold")
+            val stopping = hold()
+            fake.checkInAnswers += failed
+            sheets.stopHold("deepSquatHold")
+            sheets.rate("toeTouch", 3)
+            stopping.complete(Unit)
+            val problem = checkNotNull(sheets.checkIn.value?.problem)
+            assertFalse(problem.write)
+            assertEquals(STARTED, sheets.taken.entry("deepSquatHold").startedMillis)
+            problem.again()
+            assertNull(sheets.checkIn.value?.problem)
+            assertEquals(listOf(null, "holdStart", "holdStop", null), fake.checkInCalls.map { it.changed })
+            assertEquals(3, sheets.taken.entry("toeTouch").rating)
+            assertEquals(STARTED, sheets.taken.entry("deepSquatHold").startedMillis)
+            sheets.stopHold("deepSquatHold")
+            assertEquals(42, sheets.taken.entry("deepSquatHold").held)
+        }
+
+    /** The same for one that didn't start: it isn't started behind the person's back by the next thing they tap. */
+    @Test
+    fun aHoldThatDidntStartIsntStartedByTheNextTap() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            fake.checkInAnswers += failed
+            sheets.startHold("deepSquatHold")
+            assertNotNull(sheets.checkIn.value?.problem)
+            sheets.rate("toeTouch", 3)
+            assertNull(sheets.taken.entry("deepSquatHold").startedMillis)
+            assertNull(sheets.checkIn.value?.problem)
         }
 
     /** The Save never went, and what the person was told is that it wasn't saved. A change made since doesn't save by itself. */
@@ -576,9 +625,118 @@ class TodaySheetsViewModelTest {
             // It failed with nothing left of the sheet to say so in: the page says it, and its button saves it.
             val problem = checkNotNull(said.single())
             assertTrue(problem.write)
-            problem.again()
+            model.tryAgain()
             assertEquals("Better", ((kept.single() as Pair<*, *>).second as LifeModeDraftView).injury?.note)
             assertNull(sheets.sheet.value)
+            assertNull(model.problem.value)
+        }
+
+    /** Asks for [save] on a sheet that's then closed, and has Swift fail it. */
+    private fun TodaySheetsViewModel.failsOnceClosed(save: TodaySheetsViewModel.() -> Unit) {
+        val saving = hold()
+        when (sheet.value) {
+            is TodaySheet.LifeMode -> fake.lifeModeAnswers += failed
+            is TodaySheet.LogActivity -> fake.activityAnswers += failed
+            else -> fake.checkInAnswers += failed
+        }
+        save()
+        close()
+        saving.complete(Unit)
+        assertEquals(true, model.problem.value?.write)
+    }
+
+    /** The period was opened again and saved: Try again, still on the page, would have put the older draft over it. */
+    @Test
+    fun aSaveLeftBehindIsOverOnceThePeriodIsSaved() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.editLifeMode(note("Older"))
+            sheets.failsOnceClosed { saveLifeMode() }
+            sheets.open(BANNER)
+            assertNotNull(model.problem.value)
+            sheets.editLifeMode(note("Newer"))
+            sheets.saveLifeMode()
+            assertNull(model.problem.value)
+            model.tryAgain()
+            assertEquals("Newer", ((kept.single() as Pair<*, *>).second as LifeModeDraftView).injury?.note)
+        }
+
+    @Test
+    fun aSaveLeftBehindIsOverOnceThePeriodIsEndedOrDeleted() =
+        runTest {
+            for (finish in listOf<TodaySheetsViewModel.() -> Unit>({ endLifeMode() }, { deleteLifeMode() })) {
+                kept.clear()
+                val sheets = opened(BANNER)
+                sheets.failsOnceClosed { saveLifeMode() }
+                sheets.open(BANNER)
+                sheets.finish()
+                assertNull(model.problem.value)
+                model.tryAgain()
+                assertEquals(1, kept.size)
+            }
+        }
+
+    /** The sheet was opened on it again and closed: that saved nothing, so it still isn't saved, and can still be. */
+    @Test
+    fun aSaveLeftBehindOutlivesASheetThatSavesNothing() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.editLifeMode(note("Older"))
+            sheets.failsOnceClosed { saveLifeMode() }
+            sheets.open(BANNER)
+            fake.lifeModeAnswers += failed
+            sheets.editLifeMode(note("Never saved"))
+            assertFalse(checkNotNull(sheets.lifeMode.value?.problem).write)
+            assertEquals(true, model.problem.value?.write)
+            sheets.close()
+            assertEquals(true, model.problem.value?.write)
+            model.tryAgain()
+            assertEquals("Older", ((kept.single() as Pair<*, *>).second as LifeModeDraftView).injury?.note)
+        }
+
+    /** A check-in made again is the one that counts, and so is a new vacation made again. Another activity is another activity. */
+    @Test
+    fun whatIsMadeAgainTakesThePlaceOfWhatWasLeftBehind() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            sheets.failsOnceClosed { saveCheckIn() }
+            sheets.open(TodaySheet.CheckIn)
+            sheets.saveCheckIn()
+            assertNull(model.problem.value)
+
+            sheets.open(NEW_VACATION)
+            sheets.failsOnceClosed { saveLifeMode() }
+            sheets.open(NEW_VACATION)
+            sheets.saveLifeMode()
+            assertNull(model.problem.value)
+
+            val golden = golden<ActivityScreen>("activity-screen.json")
+            var opened = 0
+            fake.activityNow = { request ->
+                val draft = request.draft ?: golden.draft.copy(id = "activity-${++opened}")
+                BridgeResult.Ok(golden.copy(draft = draft, done = if (request.save) saved(draft) else null))
+            }
+            kept.clear()
+            sheets.open(TodaySheet.LogActivity(null, null))
+            sheets.failsOnceClosed { saveActivity() }
+            sheets.open(TodaySheet.LogActivity(null, null))
+            sheets.saveActivity()
+            assertEquals(true, model.problem.value?.write)
+            model.tryAgain()
+            assertEquals(listOf("activity-2", "activity-1"), kept.map { (it as ActivityDraftView).id })
+            assertNull(model.problem.value)
+        }
+
+    /** The app was closed with the model still held: nobody is left to send it, and a button that does nothing would stay for good. */
+    @Test
+    fun aSaveNobodyCanSendAgainIsntSaid() =
+        runTest {
+            val sheets = sheets()
+            val screens = ViewModelStore().apply { put("sheets", sheets) }
+            sheets.open(BANNER)
+            sheets.failsOnceClosed { saveLifeMode() }
+            screens.clear()
+            assertNull(model.problem.value)
         }
 
     /** The number was refused, and the sheet that would have said so was swiped away: the results aren't lost without a word. */
