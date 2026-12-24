@@ -38,7 +38,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -63,6 +62,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.LocalIncreasedContrast
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
@@ -234,7 +234,7 @@ private fun Hairline() {
 @Composable
 private fun WarmupLine(warmups: WarmupsView) {
     val strings = strings()
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     val words = LiveText.warmups(warmups, strings, locale)
     Row(
         Modifier
@@ -334,7 +334,7 @@ private fun SetRow(
     send: (SessionRequest) -> Unit,
 ) {
     val strings = strings()
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     val number =
         when {
             row.warmup -> "W${row.number}"
@@ -519,7 +519,7 @@ private fun Chip(
 @Composable
 private fun NextLine(next: NextExerciseView) {
     val strings = strings()
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     Row(
         Modifier
             .fillMaxWidth()

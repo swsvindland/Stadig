@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -21,6 +20,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSegmented
 import dev.svindland.stadig.design.InkTextField
 import dev.svindland.stadig.design.StepHeading
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
@@ -44,7 +44,7 @@ fun BodyStep(
 ) {
     StepHeading(stringResource(R.string.onboarding_body_title), stringResource(R.string.onboarding_body_detail))
     val answers = screen.answers
-    val locale = LocalResources.current.configuration.locales[0]
+    val locale = numberLocale()
     val length = if (answers.lengthUnit == "inch") R.string.onboarding_unit_in else R.string.onboarding_unit_cm
     val weight = if (answers.weightUnit == "lb") SharedR.string.unit_lb else SharedR.string.unit_kg
     val lengthUnit = stringResource(length)

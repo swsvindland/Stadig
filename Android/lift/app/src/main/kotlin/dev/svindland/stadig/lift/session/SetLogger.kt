@@ -28,7 +28,6 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -50,6 +49,7 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.LocalIncreasedContrast
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.STEPPER_BUTTON_WIDTH
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
@@ -156,7 +156,7 @@ internal val TYPED_ACTIONS =
 @Composable
 private fun LoggerHeader(logger: LoggerView) {
     val strings = strings()
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     val words = LiveText.header(logger.header, strings, locale)
     val plates = LiveText.plates(logger.platesPerSide, logger.plateUnit, strings, locale)
     val platesText: @Composable () -> Unit = {
@@ -225,7 +225,7 @@ internal fun LoadAndReps(
     refused: RefusedNumbers,
 ) {
     val strings = strings()
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     val refusal = stringResource(R.string.logger_refused)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val sideBySide = load != null && !largeText() && maxWidth >= SIDE_BY_SIDE_MIN_WIDTH

@@ -1,6 +1,7 @@
 package dev.svindland.stadig.design
 
 import org.junit.Test
+import java.text.NumberFormat
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -28,5 +29,19 @@ class TextLocaleTest {
     @Test
     fun aDeviceWithNoRegionGivesNone() {
         assertEquals("", textLocale("en", Locale.forLanguageTag("nb")).country)
+    }
+
+    /** The phone's marks, in the text's digits: a Norwegian's comma stays, and Arabic digits don't stand in an English sentence. */
+    @Test
+    fun aNumberHasThePhonesMarksInTheTextsDigits() {
+        fun written(locale: Locale) = NumberFormat.getNumberInstance(locale).format(82.5)
+        val egypt = Locale.forLanguageTag("ar-EG")
+        assertEquals("٨٢٫٥", written(egypt))
+        assertEquals("82.5", written(numberLocale(egypt)))
+        for (own in listOf("nb-NO", "fr-FR", "pt-BR")) {
+            val phone = Locale.forLanguageTag(own)
+            assertEquals("82,5", written(numberLocale(phone)), own)
+            assertEquals(phone.country, numberLocale(phone).country)
+        }
     }
 }
