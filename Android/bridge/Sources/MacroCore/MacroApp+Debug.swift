@@ -39,6 +39,28 @@ extension MacroApp {
         return BridgeJSON.string(status(moment))
     }
 
+    /// For the timings (`LogTimingTest`), until these have calls of their own: saves a weigh-in at the moment ("weighIn"), or marks
+    /// yesterday finished and then partly logged by turns ("mark"), as those calls will. Returns the status, as a write does.
+    public func debugSave(_ kind: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
+        #if DEBUG
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        let held = try records(at: moment)
+        switch kind {
+        case "weighIn": try save([WeighIn(date: moment.now, kg: 82, updatedAt: moment.now)], moment)
+        case "mark":
+            let day = moment.today.adding(days: -1)
+            let state: DayState = held.dayStatus.first { $0.day == day }?.state == .complete ? .partial : .complete
+            if let mark = DayStateEdit.change(to: state, on: day, today: moment.today, now: moment.now, stored: held.dayStatus)?.save {
+                try save([mark], moment)
+            }
+        default: throw .invalidRequest("There's no saving a '\(kind)'")
+        }
+        return BridgeJSON.string(status(moment))
+        #else
+        throw .invalidRequest("Only a build with DEBUG saves for the timings")
+        #endif
+    }
+
     private func saveSample(_ arguments: MacroDebugSeed, _ moment: Moment) throws(MacroCoreError) {
         let options = SampleEater.Options(
             units: arguments.imperial ? UnitPreference(weight: .lb, length: .inch) : UnitPreference(weight: .kg, length: .cm),

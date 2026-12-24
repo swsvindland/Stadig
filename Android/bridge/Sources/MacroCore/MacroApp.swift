@@ -206,12 +206,13 @@ public final class MacroApp {
     }
 
     /// What the last analysis is worth now.
-    private enum AnalysisDue {
+    enum AnalysisDue {
         case no
-        /// Only food or a saved meal has changed since, or food for later has come due. The records say what's eaten, so the screens
-        /// are right about that already, and the rest can wait for `settle`.
+        /// Only food, a saved meal or a day's mark has changed since, or food for later has come due. The records say what's eaten and
+        /// how a day is marked, so the screens are right about that already, and the rest can wait for `settle`.
         case settle
-        /// There is none yet, or it's from before something it can't be shown without: the plan, the targets, the profile.
+        /// There is none yet, or it's from before something it can't be shown without: a weigh-in or a check-in, which the targets
+        /// hang on, the plan or the profile.
         case now
     }
 
@@ -357,8 +358,8 @@ public final class MacroApp {
     private func follow<Record: StoredRecord>(_ type: Record.Type, saved: [Record], deleted: Set<UUID>, _ moment: Moment) {
         // With none held, or some already out of step, the next call reads them all.
         guard records != nil, !stale else { return }
-        if records?.take(type, saved: saved, deleted: deleted, now: moment.now) == true {
-            if due == .no { due = .settle }
+        if let after = records?.take(type, saved: saved, deleted: deleted, now: moment.now) {
+            if due != .now { due = after }
         } else {
             stale = true
         }

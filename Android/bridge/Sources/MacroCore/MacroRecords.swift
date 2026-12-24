@@ -52,18 +52,36 @@ struct MacroRecords: Equatable {
 
     // MARK: Keeping in step
 
-    /// Puts what a write stored in its place, and takes out what it deleted. False for a kind that isn't kept in step, and then
-    /// everything has to be read again. Another kind gets a case here and one in `MacroPatchTests`, which compares with a fresh read.
-    mutating func take<Record: StoredRecord>(_ type: Record.Type, saved: [Record], deleted: Set<UUID>, now: Date) -> Bool {
+    /// Puts what a write stored in its place, and takes out what it deleted. Says when that has to be analysed, and nil for a kind
+    /// that isn't kept in step: then everything has to be read again. The kinds here are those saved from the pages food is logged
+    /// on, minutes apart; a plan or a setting changes once in a week, and can wait for the reading. Another kind gets a case here
+    /// and one in `MacroPatchTests`, which compares with a fresh read.
+    mutating func take<Record: StoredRecord>(
+        _ type: Record.Type, saved: [Record], deleted: Set<UUID>, now: Date
+    ) -> MacroApp.AnalysisDue? {
+        // Each in the order `MacroReading` has it, and the store's own where that leaves two equal.
         switch type {
         case is FoodEntry.Type:
             let all = Self.merged(foodLog.all, saved, deleted) { a, b in a.date != b.date ? a.date < b.date : Self.comesBefore(a, b) }
             foodLog = FoodLog(sorted: all, now: now)
+            return .settle
         case is SavedMeal.Type:
             savedMeals = Self.merged(savedMeals, saved, deleted, by: Self.comesBefore)
-        default: return false
+            return .settle
+        case is DayStatus.Type:
+            dayStatus = Self.merged(dayStatus, saved, deleted, by: Self.comesBefore)
+            return .settle
+        case is WeighIn.Type:
+            weighIns = Self.merged(weighIns, saved, deleted) { a, b in a.date != b.date ? a.date < b.date : Self.comesBefore(a, b) }
+            return .now
+        case is CheckIn.Type:
+            checkIns = Self.merged(checkIns, saved, deleted) { a, b in
+                if a.day != b.day { return a.day < b.day }
+                return a.updatedAt != b.updatedAt ? a.updatedAt < b.updatedAt : Self.comesBefore(a, b)
+            }
+            return .now
+        default: return nil
         }
-        return true
     }
 
     /// `held` with what was saved in place of its older copies and without what was deleted, in the order a fresh read has.

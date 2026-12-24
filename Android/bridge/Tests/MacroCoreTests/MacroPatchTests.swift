@@ -117,6 +117,125 @@ extension MacroCoreSuites {
             }
         }
 
+        @Test func weighInsAreKeptInStepToo() throws {
+            func weighed(_ kg: Double, at millis: Int64) -> WeighIn {
+                WeighIn(date: MacroAppTests.date(millis), kg: kg, updatedAt: MacroAppTests.date(millis))
+            }
+            try onDisk([]) { app, fresh in
+                var now = HandLog.now
+                func step(_ what: String, _ write: (MacroApp.Moment) throws -> Void) throws {
+                    now += 61_000
+                    try write(try HandLog.moment(now))
+                    #expect(try app.records?.weighIns == fresh(now).weighIns, "\(what)")
+                }
+                // Setup's own, a month ago, is there already.
+                try app.records(at: try HandLog.moment())
+                let monday = weighed(81.4, at: HandLog.at(7))
+                try step("a weigh-in") { try app.save([monday], $0) }
+                #expect(app.records?.weighIns.map(\.kg) == [82, 81.4])
+                try step("one for an earlier day") { try app.save([weighed(81.9, at: HandLog.at(7, daysAgo: 3))], $0) }
+                #expect(app.records?.weighIns.map(\.kg) == [82, 81.9, 81.4])
+                // The store has the later stamp first, and the date's order keeps that.
+                try step("two at one moment") { moment in
+                    var twin = weighed(81.6, at: HandLog.at(7))
+                    twin.updatedAt = moment.now
+                    try app.save([twin], moment)
+                }
+                #expect(app.records?.weighIns.map(\.kg) == [82, 81.9, 81.6, 81.4])
+                try step("a time with a fraction of a millisecond") { moment in
+                    var odd = weighed(81.2, at: HandLog.at(8))
+                    odd.date = odd.date.addingTimeInterval(0.000_4)
+                    try app.save([odd], moment)
+                }
+                try step("one ignored") { try app.save([WeighInForm.excluding(true, monday, at: $0.now)], $0) }
+                #expect(app.records?.weighIns.first { $0.id == monday.id }?.excluded == true)
+                try step("one deleted") { try app.delete(WeighIn.self, ids: [monday.id], $0) }
+                #expect(app.records?.weighIns.contains { $0.id == monday.id } == false)
+            }
+        }
+
+        @Test func daysMarksAreKeptInStepToo() throws {
+            try onDisk([]) { app, fresh in
+                var now = HandLog.now
+                func mark(_ state: DayState?, daysAgo: Int = 0) throws {
+                    now += 61_000
+                    let moment = try HandLog.moment(now)
+                    let held = try app.records(at: moment).dayStatus
+                    let day = moment.today.adding(days: -daysAgo)
+                    let change = try #require(DayStateEdit.change(to: state, on: day, today: moment.today, now: moment.now, stored: held))
+                    if let save = change.save { try app.save([save], moment) }
+                    try app.delete(DayStatus.self, ids: change.delete.filter { $0 != change.save?.id }, moment)
+                    #expect(try app.records?.dayStatus == fresh(now).dayStatus)
+                    #expect(app.records?.dayStatus.first { $0.day == day }?.state == state)
+                }
+                try mark(.complete, daysAgo: 1)
+                try mark(.partial)
+                #expect(app.records?.dayStatus.map(\.state) == [.partial, .complete])
+                // Changed, it's the newest, and the first of the store's order.
+                try mark(.partial, daysAgo: 1)
+                #expect(app.records?.dayStatus.count == 2 && app.records?.dayStatus.first?.day == Day(iso: HandLog.yesterday))
+                try mark(nil, daysAgo: 1)
+                #expect(app.records?.dayStatus.count == 1)
+            }
+        }
+
+        @Test func checkInsAreKeptInStepToo() throws {
+            try onDisk([]) { app, fresh in
+                var now = HandLog.now
+                func step(_ what: String, _ write: (MacroApp.Moment, MacroAnalysis) throws -> Void) throws {
+                    now += 61_000
+                    let moment = try HandLog.moment(now)
+                    let (held, analysed) = try app.analysed(at: moment)
+                    try write(moment, try #require(analysed.analysis))
+                    #expect(try app.records?.checkIns == fresh(now).checkIns, "\(what)")
+                    #expect(app.records?.checkIns != held.checkIns, "\(what)")
+                }
+                func own(_ kcal: Double, daysAgo: Int, _ moment: MacroApp.Moment, _ analysis: MacroAnalysis) -> CheckIn {
+                    var own = OwnTargets.record(
+                        .grams(protein: 180, carbs: kcal / 10, fat: 60), analysis, today: moment.today.adding(days: -daysAgo))
+                    // As from another device, which a day can have two from.
+                    own.id = UUID()
+                    own.updatedAt = moment.now
+                    return own
+                }
+                try step("one for today") { try app.save([own(2_000, daysAgo: 0, $0, $1)], $0) }
+                try step("one for an earlier day") { try app.save([own(2_100, daysAgo: 3, $0, $1)], $0) }
+                try step("two on one day") { try app.save([own(2_200, daysAgo: 0, $0, $1)], $0) }
+                #expect(app.records?.checkIns.count == 3)
+                // The same moment too: the store's own order says which is in force.
+                try step("two at one moment") { try app.save([own(2_300, daysAgo: 0, $0, $1), own(2_400, daysAgo: 0, $0, $1)], $0) }
+                try step("one in place of the day's others") { moment, analysis in
+                    let coach = own(1_900, daysAgo: 0, moment, analysis)
+                    try app.save(CheckInSaves.own(coach, stored: try app.all(CheckIn.self)), moment)
+                    #expect(app.records?.checkIns.map(\.id).last == coach.id && app.records?.checkIns.count == 2)
+                }
+            }
+        }
+
+        /// A mark is analysed for once the writes stop, as food is: the page it was made on doesn't wait for it. A weigh-in and a
+        /// check-in are analysed for by the next call, since the targets hang on them.
+        @Test func aWeighInACheckInOrAMarkReadsNothingAgain() throws {
+            let app = try HandLog.app([HandLog.food("Soup", 310, at: HandLog.at(8))])
+            let before = try HandLog.settle(app)
+            app.beforeRead = { .storage("read again") }
+            let moment = try HandLog.moment()
+            try app.save([WeighIn(date: moment.now, kg: 81.4, updatedAt: moment.now)], moment)
+            #expect(try HandLog.day(app).analysis == before.analysis + 1)
+            let analysis = try #require(app.analysed?.analysis)
+            #expect(analysis.trend.latest?.scale == 81.4)
+            try app.save([DayStatus(day: moment.today, state: .complete, updatedAt: moment.now)], moment)
+            #expect(try HandLog.day(app).analysis == before.analysis + 1)
+            #expect(try HandLog.settle(app).analysis == before.analysis + 2)
+
+            var own = OwnTargets.record(.grams(protein: 180, carbs: 210, fat: 60), analysis, today: moment.today)
+            own.updatedAt = moment.now
+            try app.save([own], moment)
+            // Food logged after it doesn't put it off.
+            _ = try app.log([HandLog.food("Tea", 2, at: HandLog.now)], as: .foods, moment)
+            #expect(try HandLog.day(app).analysis == before.analysis + 3)
+            #expect(app.analysed?.analysis?.targets.kcal == 2_100)
+        }
+
         /// A save the store passed over changes nothing here either.
         @Test func whatWasntWrittenIsntTakenIn() throws {
             let soup = HandLog.food("Soup", 310, at: HandLog.at(8))
@@ -132,7 +251,7 @@ extension MacroCoreSuites {
             }
         }
 
-        /// A kind that isn't kept in step is read again, once, by the next call that needs the records, and is analysed for.
+        /// A kind that isn't kept in step is read again, once, by the next call that needs the records, and is analysed for at once.
         @Test func anyOtherKindIsReadAgain() throws {
             try onDisk([]) { app, fresh in
                 let before = try HandLog.settle(app)
@@ -141,11 +260,12 @@ extension MacroCoreSuites {
                     reads += 1
                     return nil
                 }
-                let weighed = WeighIn(date: MacroAppTests.date(HandLog.at(7)), kg: 81.4, updatedAt: MacroAppTests.date(HandLog.now))
-                try app.save([weighed], try HandLog.moment())
-                #expect(reads == 0 && app.records?.weighIns.contains(weighed) == false)
+                let moment = try HandLog.moment()
+                let glass = WaterLog(date: MacroAppTests.date(HandLog.at(7)), day: moment.today, ml: 300, updatedAt: moment.now)
+                try app.save([glass], moment)
+                #expect(reads == 0 && app.records?.water == [])
                 #expect(try HandLog.day(app).analysis == before.analysis + 1)
-                #expect(reads == 1 && app.records?.weighIns.contains(weighed) == true)
+                #expect(reads == 1 && app.records?.water == [glass])
                 _ = try HandLog.day(app)
                 #expect(try reads == 1 && app.records == fresh(HandLog.now))
             }

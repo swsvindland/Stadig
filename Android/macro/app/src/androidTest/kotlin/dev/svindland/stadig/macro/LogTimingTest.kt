@@ -5,16 +5,22 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.catalog.CatalogFile
+import dev.svindland.stadig.macro.core.MacroApp
 import dev.svindland.stadig.macro.shared.MacroAgain
 import dev.svindland.stadig.macro.shared.MacroAgainRequest
+import dev.svindland.stadig.macro.shared.MacroAppStatus
 import dev.svindland.stadig.macro.shared.MacroDebugSeed
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogRequest
+import dev.svindland.stadig.macro.shared.MacroTodayScreen
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.SwiftHandle
 import dev.svindland.stadig.swift.SwiftThread
+import dev.svindland.stadig.swift.bridgeJson
+import dev.svindland.stadig.swift.swiftCall
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -78,6 +84,7 @@ class LogTimingTest {
             bridge(store) { it.debugSeed(seed, NOW, OSLO).ok() }
             // Opened again, as a launch does.
             bridge(store) { measure(it) }
+            measureTheOtherWrites(store)
         }
         for ((call, times) in took) {
             Log.i(TAG, "$who · $call: ${line(times.map { it.wall })} · processor ${line(times.map { it.processor })}")
@@ -114,6 +121,44 @@ class LogTimingTest {
             val gone = MacroFoodsRequest(newAction(), listOf(last.id))
             check(time(DELETE) { bridge.deleteFoods(gone, now, OSLO) }.foods == 1)
         }
+    }
+
+    /**
+     * What else is saved from the Log and Today pages, and the call after each: a page asks for itself again as soon as the status
+     * moves. They have no calls of their own yet, so these go to Swift's debug entry, and the time is Swift's.
+     */
+    private suspend fun measureTheOtherWrites(store: String) {
+        val app = SwiftHandle<MacroApp>(open = { arena -> MacroApp.init(store, "", false, arena) })
+
+        suspend fun swift(
+            call: String,
+            run: (MacroApp) -> String,
+        ): MacroAppStatus = time(call) { swiftCall(TAG) { bridgeJson<MacroAppStatus>(app.use(run)) } }
+
+        try {
+            var last = swiftCall(TAG) { bridgeJson<MacroAppStatus>(app.use { it.statusJSON(NOW, OSLO) }) }.ok()
+            for (run in 0 until RUNS) {
+                for ((minute, write) in listOf(WEIGH_IN, MARK).withIndex()) {
+                    val now = NOW + (100 + 2 * run + minute) * 60_000L
+                    val saved = swift(write.save) { it.debugSave(write.kind, now, OSLO) }
+                    time(write.after) { swiftCall(TAG) { bridgeJson<MacroTodayScreen>(app.use { it.todayJSON(now, OSLO) }) } }
+                    val settled = swift(write.settle) { it.settleJSON(now, OSLO) }
+                    check(saved.revision == last.revision + 1 && settled.analysis == last.analysis + 1)
+                    last = settled
+                }
+            }
+        } finally {
+            withContext(SwiftThread.dispatcher) { app.close() }
+        }
+    }
+
+    /** A write by Swift's name for it, and the names of its three times. */
+    private class Write(
+        val kind: String,
+        val save: String,
+    ) {
+        val after = "Today after $save"
+        val settle = "settle after $save"
     }
 
     private fun MacroLogDay.foods(): List<MacroFoodRow> = items.flatMap { it.meal?.foods.orEmpty() }
@@ -178,7 +223,11 @@ class LogTimingTest {
         const val TODAY = "Today"
         const val UNDO = "undo it"
         const val DELETE = "delete one"
-        val CALLS = listOf(LAUNCH, LOG, DAY, SETTLE, DAY_AGAIN, PAST_DAY, TODAY, UNDO, DELETE)
+        private val WEIGH_IN = Write("weighIn", "a weigh-in")
+        private val MARK = Write("mark", "a day's mark")
+        val CALLS =
+            listOf(LAUNCH, LOG, DAY, SETTLE, DAY_AGAIN, PAST_DAY, TODAY, UNDO, DELETE) +
+                listOf(WEIGH_IN, MARK).flatMap { listOf(it.save, it.after, it.settle) }
 
         val SEED =
             MacroDebugSeed(
