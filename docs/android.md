@@ -104,6 +104,8 @@ TEST_RUNNER_UPDATE_BACKUPS=1 ONLY=BackupAndMigrationTests Scripts/build.sh unit 
 UPDATE_BACKUPS=1 Scripts/build.sh test LiftEngine
 ```
 
+The second run can fail, since the tests beside the one that writes read Android's file as it was. Run it once more without `UPDATE_BACKUPS`.
+
 `BIG_BACKUP_DIR=<folder> swift test --filter writesTwoYearsToMeasureWith` in `Packages/LiftEngine` writes two backups to time a phone with: two years of training, and the same with 100 photos of 500 KB. They're never committed.
 
 Stadig Lift's database is `lift.sqlite` in the app's `noBackupFilesDir` (`liftStorePath`, in `:swift`), and Stadig Macro's will be `macro.sqlite` beside it. The spec keeps the database out of Android's Auto Backup, and that folder is the one Auto Backup never carries (ruling M1.12), so it stays out even if the app's backup rules change. LiftCore's `LiftApp` opens it, creating it and its folder on first use.

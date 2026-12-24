@@ -63,6 +63,29 @@ struct BackupGoldenTests {
         #expect(kinds == Set(Self.types.map { $0.kind }))
     }
 
+    /// `everyFieldIsReadBack` can't say anything of a field neither file has. These are read by hand and have fields that may be
+    /// missing, so each of those has a value somewhere in the made-up person's training.
+    @Test(arguments: ["ios", "android"]) func everyFieldThatCanBeMissingIsThere(file: String) throws {
+        let database = try restored(golden(file))
+        let slots = try database.all(Mesocycle.self).flatMap(\.days).flatMap(\.slots)
+        let sessions = try database.all(SessionRecord.self)
+        #expect(Self.unset(slots) == [])
+        #expect(Self.unset(slots.compactMap(\.conditioning)) == [])
+        #expect(Self.unset(sessions.flatMap(\.exercises)) == [])
+        #expect(Self.unset(sessions.flatMap(\.sets)) == [])
+        #expect(Self.unset(sessions.flatMap(\.conditioning)) == [])
+        #expect(Self.unset(sessions.flatMap { $0.heat ?? [] }) == [])
+    }
+
+    /// The fields that are nil in every one of `values`.
+    private static func unset<T>(_ values: [T]) -> [String] {
+        let missing = values.map { value in
+            Set(Mirror(reflecting: value).children.compactMap { "\($0.value)" == "nil" ? $0.label : nil })
+        }
+        guard let first = missing.first else { return ["no values"] }
+        return missing.dropFirst().reduce(first) { $0.intersection($1) }.sorted()
+    }
+
     /// A record's fields as they're stored, and as they're written again once read: where each is, and its value as text.
     private func fields<T: StoredRecord>(
         _ record: BackupRecord, as type: T.Type, changed: Bool
@@ -133,7 +156,12 @@ struct BackupGoldenTests {
         #expect(settings.onboardedAt == SavedFixture.start.addingTimeInterval(-40 * 86_400) && !settings.saveToHealth)
         let block = try #require(try database.all(Mesocycle.self).first)
         #expect(block.focus == nil && block.block.range == DayRange(Day(year: 2026, month: 10, day: 5), Day(year: 2026, month: 11, day: 8)))
-        #expect(block.days.map(\.name) == ["Upper A", "Lower A"] && block.days.map(\.slots.count) == [7, 6])
+        #expect(block.days.map(\.name) == ["Upper A", "Lower A"] && block.days.map(\.slots.count) == [7, 7])
+        let slots = block.days[1].slots
+        #expect(slots.map(\.fastSets) == [3, nil, nil, nil, nil, nil, nil] && slots.map(\.seconds) == [nil, nil, nil, nil, nil, 40, nil])
+        #expect(slots.first?.reason == "Behind your press" && slots.map(\.restFiller)[4] == "pigeon-stretch")
+        let intervals = try #require(slots.last?.conditioning)
+        #expect(intervals.workSeconds == 30 && intervals.restSeconds == 30 && intervals.target?.numbers == CardioNumbers(intensity: 14, amount: 10))
         #expect(block.priorities.map(\.target) == [.physique(.shoulders), .category(.squat)] && block.phase.kind == .maintenance)
         let measurement = try #require(try database.all(MeasurementRecord.self).first?.measurements)
         #expect(measurement.glutesCm == 99 && measurement.hipsCm == nil && measurement.weightKg == 68.4 && measurement.note == "Før frokost")
@@ -146,7 +174,12 @@ struct BackupGoldenTests {
 
         let sessions = LiftReading.sessions(try database.all(SessionRecord.self))
         #expect(sessions.map(\.title) == ["Underkropp A", #"Overkropp A – Ø 💪 "tung""#])
-        #expect(sessions.map(\.sets.count) == [9, 13] && sessions.map(\.workSetCount) == [8, 13] && sessions.map(\.timeZoneID?.count) == [11, 11])
+        #expect(sessions.map(\.sets.count) == [11, 13] && sessions.map(\.workSetCount) == [9, 13] && sessions.map(\.timeZoneID?.count) == [11, 11])
+        let lower = try #require(sessions.first)
+        #expect(lower.exercises.map { $0.sets.last?.kind } == [.fast, .working, .working, .working] && lower.sets.last?.seconds == 40)
+        let bike = try #require(lower.conditioning.first)
+        #expect(bike.numbers == CardioNumbers(intensity: 14, amount: 9) && bike.asked == CardioNumbers(intensity: 14, amount: 10))
+        #expect(bike.setting == 5 && bike.counts == true && bike.seconds == 540)
         let upper = try #require(sessions.last)
         #expect(upper.exercises.map(\.exerciseID).suffix(2) == ["machine-pulldown", "db-hammer-curl"])
         #expect(upper.exercises.map(\.substitutedFor) == [nil, nil, nil, "lat-pulldown", nil])
