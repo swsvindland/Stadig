@@ -101,7 +101,7 @@ extension MacroCoreSuites {
             let held = try #require(app.offers.offer(offer.id)?.plan)
 
             let result = try HandPlan.start(app, offer.id, at: Self.tap)
-            #expect(result == MacroPlanResult(result: "saved", status: app.status(try HandLog.moment(Self.tap))))
+            #expect(result == MacroPlanResult(result: "saved", finished: [], status: app.status(try HandLog.moment(Self.tap))))
 
             let stored = try PlanStored(app)
             var started = held
@@ -232,7 +232,7 @@ extension MacroCoreSuites {
             let stored = try PlanStored(app)
             let revision = app.revision
             let again = try HandPlan.start(app, offer.id, action: action, at: Self.tap + 60_000)
-            #expect(again == MacroPlanResult(result: "saved", status: app.status(try HandLog.moment(Self.tap + 60_000))))
+            #expect(again == MacroPlanResult(result: "saved", finished: [], status: app.status(try HandLog.moment(Self.tap + 60_000))))
             #expect(try PlanStored(app) == stored && app.revision == revision)
         }
 

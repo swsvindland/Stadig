@@ -86,6 +86,19 @@ extension MacroCoreSuites {
                 plan = try PlanStored(app)
                 profile = MacroReading.profile(try app.database.all(ProfileRecord.self))
             }
+
+            /// For another app of the same person, whose plan has another id and whose taps came at other moments.
+            var elsewhere: Everything {
+                var same = self
+                for index in same.plan.plans.indices {
+                    same.plan.plans[index].id = CheckIn.id(for: HandPlan.day(0))
+                    same.plan.plans[index].updatedAt = .distantPast
+                }
+                for index in same.plan.checkIns.indices { same.plan.checkIns[index].updatedAt = .distantPast }
+                same.plan.settings?.updatedAt = .distantPast
+                same.profile?.updatedAt = .distantPast
+                return same
+            }
         }
 
         // MARK: What each saves
@@ -95,7 +108,7 @@ extension MacroCoreSuites {
             #expect(try HandPlan.plan(app).check != nil)
             let before = try PlanStored(app)
             let result = try HandPlan.change(app, "keepPlan", of: HandPlan.checkInID(), at: Self.tap)
-            #expect(result == MacroPlanResult(result: "saved", status: app.status(try HandLog.moment(Self.tap))))
+            #expect(result == MacroPlanResult(result: "saved", finished: [], status: app.status(try HandLog.moment(Self.tap))))
 
             var expected = before
             let newest = try #require(expected.checkIns.indices.last)
@@ -437,11 +450,12 @@ extension MacroCoreSuites {
 
         // MARK: After a half-saved start
 
-        /// Replan's plan, started on the Tuesday over a running cut and whose first targets failed: it's in force on Monday's targets, and
-        /// the page still asks about Monday's check-in. `whole` is the page after the same start with nothing failing.
+        /// Replan's plan, started on the Tuesday over a cut begun the week before and whose first targets failed: it's in force on Monday's
+        /// targets, and the page still asks about Monday's check-in. `whole` is the page after the same start with nothing failing.
         private func halfStarted() throws -> (app: MacroApp, offer: String, action: String, whole: MacroPlanScreen) {
             func opened() throws -> (app: MacroApp, offer: String) {
-                let app = try HandPlan.cutting()
+                // Two weeks in, a "No" would bring no week at maintenance.
+                let app = try HandPlan.cutting(begun: -7)
                 _ = try HandPlan.plan(app)
                 return (app, try #require(try HandPlan.replan(app, at: Self.tuesday)).id)
             }
@@ -478,8 +492,8 @@ extension MacroCoreSuites {
 
             // Pressed as the message went, the start's own Try again has nothing left to do.
             let stored = try PlanStored(app)
-            #expect(try HandPlan.start(app, offer, action: action, at: Self.tuesday + 60_000).result == "saved")
-            #expect(try PlanStored(app) == stored)
+            let again = try HandPlan.start(app, offer, action: action, at: Self.tuesday + 60_000)
+            #expect(try again.result == "saved" && again.finished.isEmpty && PlanStored(app) == stored)
         }
 
         /// The rest of the start fails once more: nothing of the answer is saved, and its own Try again does both in the same order.
@@ -531,9 +545,11 @@ extension MacroCoreSuites {
             #expect(try PlanStored(app) == stored && HandPlan.plan(app, at: Self.retry + 60_000).targets == page.targets)
         }
 
-        /// Someone who has everything `kind` is a tap on, whose plan was started the week before with its settings still to save. `tap` does
-        /// it with the action it's given.
-        private func overAHalfSavedStart(_ kind: String) throws -> (app: MacroApp, action: String, tap: (String) throws -> MacroPlanResult) {
+        /// Someone who has everything `kind` is a tap on, whose plan was started the week before with its settings still to save, and
+        /// with `targets` its first targets too. `whole`, all of it is in. `tap` does it with the action it's given.
+        private func overAHalfSavedStart(
+            _ kind: String, targets: Bool = false, whole: Bool = false
+        ) throws -> (app: MacroApp, action: String, tap: (String) throws -> MacroPlanResult) {
             let app: MacroApp
             let tap: (String) throws -> MacroPlanResult
             switch kind {
@@ -550,26 +566,40 @@ extension MacroCoreSuites {
                 app = shown.app
                 tap = { try HandPlan.change(shown.app, kind, of: shown.id, action: $0, at: Self.tap) }
             }
-            let plan = try #require(try PlanStored(app).plans.last)
-            var steps = PlanSteps([.plan(plan), .settings], by: PlansOnOffer.Tap(offer: "its offer", choice: nil), on: HandPlan.day(-7))
-            steps.done()
+            let stored = try PlanStored(app)
+            let plan = try #require(stored.plans.last)
+            var first = try #require(stored.checkIns(on: HandPlan.day(-7)).last)
+            first.kcal += 40
+            first.updatedAt += 1
             let id = UUID()
+            if whole {
+                if targets { try app.database.save([first]) }
+                app.records = nil
+                return (app, id.uuidString.lowercased(), tap)
+            }
+            var steps = PlanSteps(
+                [.plan(plan)] + (targets ? [.firstTargets(first)] : []) + [.settings],
+                by: PlansOnOffer.Tap(offer: "its offer", choice: nil), on: HandPlan.day(-7))
+            steps.done()
             app.unfinished[id] = UnfinishedChange(action: id.uuidString.lowercased(), asked: "its request", steps: steps)
             return (app, id.uuidString.lowercased(), tap)
         }
 
-        /// Whatever is tapped next, the start is finished first, and the tap then does what it would have done.
-        @Test(arguments: kinds + ["answer", "usedCheck"]) func aStartIsFinishedBeforeWhateverIsTappedNext(kind: String) throws {
-            let (app, start, tap) = try overAHalfSavedStart(kind)
+        /// Whatever is tapped next, the start is finished first, and the tap then does what it would have done after a whole one.
+        @Test(arguments: kinds + ["answer", "usedCheck"], [false, true])
+        func aStartIsFinishedBeforeWhateverIsTappedNext(kind: String, targets: Bool) throws {
+            let (app, start, tap) = try overAHalfSavedStart(kind, targets: targets)
             let before = try Everything(app)
             let action = UUID().uuidString
-            app.breakWrites(of: MacroSettings.self)
+            app.breakWrites(of: targets ? CheckIn.self : MacroSettings.self)
             #expect(throws: MacroCoreError.self) { try tap(action) }
             #expect(try Everything(app) == before && app.unfinished.count == 1, "nothing of the tap is saved before the start is whole")
             app.mend()
             let result = try tap(action)
             #expect(result.result == "saved" && result.finished == [start])
-            #expect(try Everything(app) != before && app.unfinished.isEmpty)
+            let (whole, _, sameTap) = try overAHalfSavedStart(kind, targets: targets, whole: true)
+            #expect(try sameTap(action).result == "saved")
+            #expect(try Everything(app).elsewhere == Everything(whole).elsewhere && app.unfinished.isEmpty)
             #expect(try tap(action).finished == [start], "the answer sent again is the same one")
             #expect(try tap(UUID().uuidString).finished.isEmpty, "and it's said once")
         }
@@ -586,11 +616,14 @@ extension MacroCoreSuites {
             #expect(result.result == "saved" && result.finished == [start])
         }
 
-        /// A request that's refused, for what it asks or for an action that was another's, writes nothing first.
+        /// An action that was another's is refused before anything is written. What a request asks for is looked at after: one with a
+        /// question nobody knows, which no page sends, does have the start finished before it's refused.
         @Test func anActionSentForSomethingElseFinishesNothing() throws {
             let (app, start, _) = try overAHalfSavedStart("answer")
             #expect(throws: MacroCoreError.self) { try HandPlan.answer(app, "keepGoing", "no", action: start, at: Self.tap) }
             #expect(app.unfinished.count == 1)
+            #expect(throws: MacroCoreError.self) { try HandPlan.answer(app, "somethingElse", "no", at: Self.tap) }
+            #expect(app.unfinished.isEmpty && app.finishedUnsaid == [start])
         }
 
         /// A half-saved Keep my plan and a half-saved third answer have the check-in left to put away. Whatever puts it away first has

@@ -11,7 +11,7 @@ import SystemRecords
 /// What a change to the plan has left to save, in order. The store commits one kind of record at a time, so a change can stop half
 /// way. What's left is then held by its action (`MacroApp.unfinished`), and trying again goes on from there: worked out again, it
 /// would find the first half done and the offer gone, and the rest would never be saved. The rest of a start goes in by itself, too,
-/// before the next change (`MacroApp.finishStart`).
+/// before the next change and before the next week's check-in (`MacroApp.finishStart`, `saveFirstTargets`).
 ///
 /// It's in memory only. The app ended half way loses the rest, as on iOS. The next week's check-in then puts the targets right, unless
 /// they're the person's own, which carry on until they're turned off.
@@ -55,6 +55,8 @@ struct PlanSteps {
 
         /// The change the tap was for, which the rest only goes with.
         var isThePlan: Bool { if case .plan = self { true } else { false } }
+
+        var isTheFirstTargets: Bool { if case .firstTargets = self { true } else { false } }
     }
 
     /// The tap on Start it's for. Nil for a change that isn't one.
@@ -204,10 +206,27 @@ extension MacroApp {
         return true
     }
 
-    /// Saves the rest of a start before the change with the action `id`, unless it's that start being tried again. There's one at the
+    /// Tries again to save a start's first targets, since the week's check-in is due and has to wait for them. Made from the numbers
+    /// they're to take the place of, it would be the later of the two, and would bring those back for the week, a person's own among
+    /// them, with the start said to be finished. Whether they're in: another failure is logged, and no more is said of it than was.
+    func saveFirstTargets(_ moment: Moment) -> Bool {
+        do throws(MacroCoreError) {
+            try finishStart(moment)
+        } catch {
+            Self.planLog.error("A start's first targets fail again, and the week's check-in waits: \(String(describing: error), privacy: .public)")
+        }
+        return !hasFirstTargetsToSave
+    }
+
+    /// Whether a start that's in force has its first targets still to save.
+    var hasFirstTargetsToSave: Bool {
+        unfinished.values.contains { $0.steps.isTheRestOfAStart && $0.steps.left.contains(where: \.isTheFirstTargets) }
+    }
+
+    /// Saves the rest of a start, unless it's the one with the action `id`, which is being tried again itself. There's one at the
     /// most: a start puts another plan in, which lets go of the rest of the one before, or is a used plan check, which comes after it
     /// here. Dismissing what was said of it doesn't let go of it: that puts away the words, not the plan the person started.
-    private func finishStart(before id: UUID, _ moment: Moment) throws(MacroCoreError) {
+    private func finishStart(before id: UUID? = nil, _ moment: Moment) throws(MacroCoreError) {
         for (other, held) in unfinished where other != id && held.steps.isTheRestOfAStart {
             var start = held
             _ = try save(&start, as: other, moment)
@@ -219,7 +238,7 @@ extension MacroApp {
     /// that it's finished.
     private func finish(_ change: UnfinishedChange, as id: UUID, _ moment: Moment) {
         unfinished[id] = nil
-        actions.keep(MacroPlanResult(result: MacroPlanResultKind.saved.rawValue, status: status(moment)), to: id, sentTo: change.asked)
+        actions.keep(MacroPlanResult(result: MacroPlanResultKind.saved.rawValue, finished: [], status: status(moment)), to: id, sentTo: change.asked)
         finishedUnsaid.append(change.action)
     }
 
@@ -264,7 +283,8 @@ extension MacroApp {
     /// that things have changed. Worked out again, a phase chosen for the earlier one would start in place of a later one.
     private func letGo(of id: UUID, _ moment: Moment) {
         guard let change = unfinished.removeValue(forKey: id) else { return }
-        actions.keep(MacroPlanResult(result: MacroPlanResultKind.changed.rawValue, status: status(moment)), to: id, sentTo: change.asked)
+        actions.keep(
+            MacroPlanResult(result: MacroPlanResultKind.changed.rawValue, finished: [], status: status(moment)), to: id, sentTo: change.asked)
     }
 
     /// Saves one step of `steps`, as of the day of its tap. Whether the store has it now.

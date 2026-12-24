@@ -241,7 +241,9 @@ public final class MacroApp {
     enum AnalysisDue {
         case no
         /// Only food, a saved meal or a day's mark has changed since, or food for later has come due. The records say what's eaten and
-        /// how a day is marked, so the screens are right about that already, and the rest can wait for `settle`.
+        /// how a day is marked, so the screens are right about that already, and the rest can wait for `settle`. Or the week's check-in
+        /// waits for a start's first targets, which `settle` and the status try again; a page that did would find something new each
+        /// time it asked.
         case settle
         /// There is none yet, or it's from before something it can't be shown without: a weigh-in or a check-in, which the targets
         /// hang on, the plan or the profile.
@@ -298,6 +300,9 @@ public final class MacroApp {
     /// the plan's move onto the weeks, the week's check-in, then a managed plan's change; with anything saved it's analysed once
     /// more. However many records that saves, it's one step of `revision`, also when it fails after the first, and one of
     /// `analyses` when all of it is done. The last analysis stands until then.
+    ///
+    /// A check-in that's due while a start has its first targets still to save waits for them (`saveFirstTargets`), and the managed
+    /// plan's change with it, which is worked out as if the check-in were made.
     private func analyse(_ held: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> (records: MacroRecords, analysed: Analysed) {
         let before = revision
         defer { if revision > before { revision = before + 1 } }
@@ -314,12 +319,22 @@ public final class MacroApp {
         }
 
         var analysis = analysis(of: state, moment)
-        if let found = analysis, try saveDue(found, &state, moment) { analysis = self.analysis(of: state, moment) }
+        var waits = false
+        if let found = analysis, MacroUpkeep.dueCheckIn(found, plan: state.plan, onboarded: state.onboarded) != nil,
+            hasFirstTargetsToSave
+        {
+            waits = !saveFirstTargets(moment)
+            // The plan in force is the started one, before and after.
+            state.checkIns = MacroReading.checkIns(try all(CheckIn.self))
+            state.settings = MacroReading.settings(try all(MacroSettings.self))
+            analysis = self.analysis(of: state, moment)
+        }
+        if !waits, let found = analysis, try saveDue(found, &state, moment) { analysis = self.analysis(of: state, moment) }
         let made = Analysed(analysis: analysis, day: moment.today, zone: moment.zone, ranking: Ranking(state, moment))
         records = state
         analysed = made
         stale = false
-        due = .no
+        due = waits ? .settle : .no
         analyses += 1
         return (state, made)
     }

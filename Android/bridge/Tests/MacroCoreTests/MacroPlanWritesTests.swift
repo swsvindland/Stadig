@@ -191,6 +191,125 @@ extension MacroCoreSuites {
             #expect(try PlanStored(app) == stored && stored.plans.first?.phases.first?.kind == .maintenance)
         }
 
+        // MARK: The week's check-in meanwhile
+
+        /// What a page and the store say of the targets in force, whatever the stamps.
+        private struct InForce: Equatable {
+            var targets: MacroTargetsCard?
+            var phase: MacroPhaseCard?
+            var checkIns: [CheckIn]
+            var putAway: Day?
+            var weekCheckIn: WeekCheckIn?
+
+            init(_ app: MacroApp, at millis: Int64) throws {
+                let page = try HandPlan.plan(app, at: millis)
+                targets = page.targets
+                phase = page.phase
+                let stored = try PlanStored(app)
+                checkIns = stored.checkIns.map {
+                    var checkIn = $0
+                    checkIn.updatedAt = .distantPast
+                    return checkIn
+                }
+                putAway = stored.settings?.checkInPutAway
+                weekCheckIn = app.analysed?.analysis?.weekCheckIn
+            }
+        }
+
+        private static let sundayEvening = HandLog.at(20, daysAgo: -6)
+        private static let nextMonday = HandLog.at(9, daysAgo: -7)
+
+        /// Maintenance chosen over Replan's plan, `day` days after the Monday, by someone cutting whose pages were read that Monday and
+        /// that day. `failing`, its first targets can't be saved, and the store goes on refusing them.
+        private func choosingMaintenance(
+            on day: Int, own: Bool, failing: Bool
+        ) throws -> (app: MacroApp, again: (Int64) throws -> MacroPlanResult, action: String) {
+            let app = try HandPlan.cutting(own: own)
+            _ = try HandPlan.plan(app)
+            let tapped = HandLog.at(18, daysAgo: -day)
+            let offer = try #require(try HandPlan.replan(app, at: tapped)).id
+            let action = UUID().uuidString.lowercased()
+            let start = { [app] in try HandPlan.start(app, offer, "maintenance", action: action, at: $0) }
+            if failing {
+                app.breakWrites(of: CheckIn.self)
+                #expect(throws: MacroCoreError.self) { try start(tapped) }
+            } else {
+                #expect(try start(tapped).result == "saved")
+            }
+            return (app, start, action)
+        }
+
+        /// The app is read on Sunday, when next week's check-in is due, with the first targets still to save. Made from the numbers they
+        /// take the place of, it would be the later of the two, and those would be back from Monday with the start said to be finished.
+        /// Whatever finishes it, the reading itself among them, leaves what a whole start does.
+        @Test(arguments: [1, 5, 6], ["the reading", "tryAgain", "gotIt"])
+        func theWeeksCheckInWaitsForTheFirstTargets(day: Int, finishing: String) throws {
+            for own in [true, false] {
+                let (whole, _, _) = try choosingMaintenance(on: day, own: own, failing: false)
+                let (app, again, action) = try choosingMaintenance(on: day, own: own, failing: true)
+                let before = try PlanStored(app).checkIns
+                if finishing == "the reading" {
+                    app.mend()
+                    #expect(try InForce(app, at: Self.sundayEvening) == InForce(whole, at: Self.sundayEvening), "own: \(own)")
+                    #expect(app.finishedUnsaid == [action])
+                    let stored = try PlanStored(app)
+                    #expect(app.records?.settings == stored.settings && app.records?.checkIns == stored.checkIns)
+                    #expect(try again(Self.sundayEvening + 60_000).result == "saved" && PlanStored(app) == stored)
+                } else {
+                    _ = try HandPlan.plan(app, at: Self.sundayEvening)
+                    #expect(try PlanStored(app).checkIns == before && app.unfinished.count == 1, "the store refuses them still")
+                    app.mend()
+                    let later = Self.sundayEvening + 60_000
+                    if finishing == "tryAgain" {
+                        #expect(try again(later).result == "saved")
+                    } else {
+                        let got = try HandPlan.change(app, "gotIt", of: HandPlan.checkInID(), at: later)
+                        #expect(try got.result == HandPlan.change(whole, "gotIt", of: HandPlan.checkInID(), at: later).result)
+                        #expect(got.finished == [action])
+                    }
+                    #expect(try InForce(app, at: later) == InForce(whole, at: later), "own: \(own)")
+                }
+                let monday = try InForce(app, at: Self.nextMonday)
+                #expect(try monday == InForce(whole, at: Self.nextMonday) && monday.targets?.own == nil, "own: \(own)")
+                #expect(app.unfinished.isEmpty)
+            }
+        }
+
+        /// The first targets go in as the week's check-in comes due, and the settings after them don't: that's no reason for it to wait.
+        @Test func theCheckInDoesntWaitForWhatComesAfterTheTargets() throws {
+            let (whole, _, _) = try choosingMaintenance(on: 1, own: true, failing: false)
+            let (app, _, _) = try choosingMaintenance(on: 1, own: true, failing: true)
+            app.breakWrites(of: MacroSettings.self)
+            let sunday = try InForce(app, at: Self.sundayEvening)
+            let expected = try InForce(whole, at: Self.sundayEvening)
+            #expect(sunday.targets == expected.targets && sunday.checkIns == expected.checkIns && app.unfinished.count == 1)
+            #expect(sunday.checkIns.last?.day == HandPlan.day(7))
+        }
+
+        /// The store refuses the first targets from the Tuesday until after the next Monday. Each day's reading answers, and makes no
+        /// check-in. A page that asks again meanwhile has the same answer without another analysis, or it would ask for ever.
+        @Test func aStartThatGoesOnFailingKeepsTheCheckInWaiting() throws {
+            let (whole, _, _) = try choosingMaintenance(on: 1, own: true, failing: false)
+            let (app, _, _) = try choosingMaintenance(on: 1, own: true, failing: true)
+            let before = try PlanStored(app)
+            for day in 2...8 {
+                let millis = HandLog.at(9, daysAgo: -day)
+                _ = try InForce(whole, at: millis)
+                #expect(try MacroAppTests.status(app, millis).onboarded)
+                let analyses = app.analyses
+                #expect(try HandPlan.plan(app, at: millis).targets?.own != nil, "their own numbers until the plan's are in")
+                #expect(try PlanStored(app) == before && app.unfinished.count == 1 && app.analyses == analyses, "day \(day)")
+            }
+            app.mend()
+            // The next look at the status finds it due still, with nothing written since and the same day.
+            _ = try MacroAppTests.status(app, HandLog.at(10, daysAgo: -8))
+            let late = try InForce(app, at: HandLog.at(10, daysAgo: -8))
+            let expected = try InForce(whole, at: HandLog.at(10, daysAgo: -8))
+            #expect(late.targets == expected.targets && late.phase == expected.phase && late.targets?.own == nil)
+            #expect(late.checkIns.dropLast() == expected.checkIns.dropLast() && app.unfinished.isEmpty)
+            #expect(expected.checkIns.last?.day == HandPlan.day(7) && late.checkIns.last?.day == HandPlan.day(8), "made on the day it could be")
+        }
+
         // MARK: A newer version's copies
 
         /// A plan check is saved under the running plan's id, which a newer version of the app has saved since the page was read. A new

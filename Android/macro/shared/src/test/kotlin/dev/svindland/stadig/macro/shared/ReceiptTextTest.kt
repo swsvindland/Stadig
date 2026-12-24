@@ -164,7 +164,7 @@ class ReceiptTextTest {
             result: String,
         ) = failed(doing, null, PlanFixtures.STARTED.copy(result = result))
         assertEquals(
-            "That has changed since you opened it, so nothing was saved.",
+            "That has changed since you opened it, so your choice wasn't saved.",
             line(MacroDoing.CHANGE, MacroPlanResults.CHANGED),
         )
         assertEquals(
