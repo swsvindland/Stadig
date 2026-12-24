@@ -433,14 +433,14 @@ struct ExerciseDetailView: View {
             switch standing.role {
             case .main: "Main lift"
             case .accessory: "Accessory"
-            default: exercise.kind == .strength ? exercise.pattern.label : exercise.kind.label
+            default: exercise.what
             }
         return "\(first) · \(exercise.equipment.label)"
     }
 
     /// The steps say how to do it where there are any; the one-line cue is for the rest.
     static func cue(_ exercise: Exercise) -> String? {
-        exercise.cue.isEmpty || ExerciseGuide.of(exercise.id) != nil ? nil : exercise.cue
+        exercise.cueWithoutSteps
     }
 
     @ViewBuilder
@@ -458,7 +458,7 @@ struct ExerciseDetailView: View {
         }
     }
 
-    static func hasStatus(_ standing: ExerciseStanding) -> Bool { standing.comesFirst || !standing.days.isEmpty }
+    static func hasStatus(_ standing: ExerciseStanding) -> Bool { standing.saysAnything }
 
     /// Set aside, ruled out by an injury, or in this block, with what to do about it.
     @ViewBuilder
@@ -758,7 +758,7 @@ struct ExerciseDetailContent {
         page = ExercisePage(exercise, snapshot: model.knownNow)
         points = page.points.map { Point(date: $0.day.date(), value: $0.value) }
         let dates = page.scale.map { Format.day($0, style: .dateTime.day().month(.abbreviated)) }
-        scale = page.scale.last == model.today ? dates.dropLast() + ["Today"] : dates
+        scale = page.endsToday ? dates.dropLast() + ["Today"] : dates
     }
 
     var record: ExerciseRecord { page.record }
@@ -767,7 +767,7 @@ struct ExerciseDetailContent {
     var bodyweightRatio: Double? { page.bodyweightRatio }
     /// The range the line is drawn over.
     var domain: ClosedRange<Double> { page.domain }
-    var drawsLine: Bool { record.trend.count >= 2 }
+    var drawsLine: Bool { page.drawsLine }
     var substitutes: [Exercise] { page.substitutes }
 
     /// Up in the good colour, down in the caution one, level and one session quiet.

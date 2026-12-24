@@ -54,21 +54,20 @@ struct ExerciseFacts: View {
     static func rows(_ exercise: Exercise) -> [Row] {
         var rows: [Row] = []
         func row(_ title: String, _ value: String) { rows.append(Row(title: title, value: value)) }
-        if exercise.kind == .strength {
-            row("Failure", exercise.safetyTier.label)
-            row("Whole-body cost", CostLevel(exercise.fatigue.systemic).label)
-            row("Local cost", CostLevel(exercise.fatigue.local).label)
-            row("Stimulus", CostLevel(exercise.fatigue.stimulus).label)
-            row("Reps", "\(exercise.reps.hypertrophy.label) for size · \(exercise.reps.strength.label) for strength")
-            // Heavy sets start at the same rest as any for a compound; each learns its own from there.
-            let (usual, heavy) = (exercise.rest.hypertrophy, exercise.rest.strength)
-            row("Rest", usual == heavy ? Format.duration(usual) : "\(Format.duration(usual)) · \(Format.duration(heavy)) heavy")
-        } else if let seconds = exercise.seconds {
-            row("Each set", Format.duration(seconds))
+        let facts = LibraryFacts(exercise)
+        if let lift = facts.lift {
+            row("Failure", lift.failure.label)
+            row("Whole-body cost", lift.wholeBody.label)
+            row("Local cost", lift.local.label)
+            row("Stimulus", lift.stimulus.label)
+            row("Reps", "\(lift.repsForSize.label) for size · \(lift.repsForStrength.label) for strength")
+            let usual = Format.duration(lift.restSeconds)
+            row("Rest", lift.heavyRestSeconds.map { "\(usual) · \(Format.duration($0)) heavy" } ?? usual)
         }
-        if exercise.unilateral { row("Sides", "One at a time") }
-        if !exercise.aliases.isEmpty { row("Also called", exercise.aliases.joined(separator: ", ")) }
-        if !exercise.mobilityTargets.isEmpty { row("Also helps", exercise.mobilityTargets.map(\.label).joined(separator: ", ")) }
+        if let seconds = facts.eachSetSeconds { row("Each set", Format.duration(seconds)) }
+        if facts.oneSide { row("Sides", "One at a time") }
+        if !facts.aliases.isEmpty { row("Also called", facts.aliases.joined(separator: ", ")) }
+        if !facts.helps.isEmpty { row("Also helps", facts.helps.map(\.label).joined(separator: ", ")) }
         return rows
     }
 
