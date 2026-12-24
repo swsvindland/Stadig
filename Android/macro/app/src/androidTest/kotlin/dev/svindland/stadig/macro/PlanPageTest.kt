@@ -24,7 +24,9 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -41,15 +43,21 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.plan.PlanContent
 import dev.svindland.stadig.macro.plan.PlanPage
+import dev.svindland.stadig.macro.shared.MacroEnergies
 import dev.svindland.stadig.macro.shared.MacroNextPhase
 import dev.svindland.stadig.macro.shared.MacroNextWeek
+import dev.svindland.stadig.macro.shared.MacroOffer
 import dev.svindland.stadig.macro.shared.MacroOffers
+import dev.svindland.stadig.macro.shared.MacroPhaseChip
 import dev.svindland.stadig.macro.shared.MacroPlanScreen
 import dev.svindland.stadig.macro.shared.MacroPlanState
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroRangeBar
+import dev.svindland.stadig.macro.shared.MacroVerdicts
 import dev.svindland.stadig.macro.shared.plan
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -284,14 +292,95 @@ class PlanPageTest {
         assertNone("plan.macro.carbs", "plan.macro.fat")
     }
 
-    /** What comes after a plan that has run out is over it. */
+    /** What comes after a plan that has run out is over all that's left of it: its last phase and targets, and a year with no phases. */
     @Test
     fun aFinishedPlanIsFollowedByWhatComesNext() {
-        val page = sent()
-        val next = page.recommendation!!.copy(kind = MacroOffers.FINISHED)
-        show(page.copy(canReplan = true, recommendation = null, assessment = null, next = next))
+        val running = sent("-seedPlan")
+        val next =
+            MacroOffer(
+                id = "next",
+                kind = MacroOffers.FINISHED,
+                checkIn = null,
+                headline = "A cut at about 0.5% a week.",
+                goals = null,
+                phases = listOf(MacroPhaseChip("Cut", weeks = 15, percent = -0.5, MacroEnergies.DEFICIT)),
+                arc = "Cuts with a slow gain between them.",
+                reasons = listOf("Your goal is a leaner look."),
+                confidence = null,
+                givesWay = false,
+            )
+        show(
+            running.copy(
+                next = next,
+                phase = running.phase!!.copy(label = "Maintenance", percent = null),
+                year = running.year!!.copy(until = null, parts = emptyList()),
+            ),
+        )
         assertEquals("Plan finished", saidIn("plan.offer").first())
-        assertInOrder("plan.offer", "plan.maintenance")
+        assertEquals(listOf("Your year", running.year!!.arc), saidIn("plan.year"))
+        assertInOrder("plan.offer", "plan.currentPhase", "plan.targets", "plan.year", "plan.maintenance")
+    }
+
+    /** Only a pace goes to the far end: a phase that holds weight has its week beside its name, as any has. */
+    @Test
+    fun theWeekStandsBesideThePhasesName() {
+        val page = sent("-seedPlan")
+        var percent by mutableStateOf(page.phase!!.percent)
+        // Small enough for all three on a line on a small phone.
+        show(fontScale = 0.8f) {
+            PlanContent(MacroPlanState(page.copy(phase = page.phase!!.copy(percent = percent)), null), onRetry = {})
+        }
+
+        fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+        fun assertBesideTheName() {
+            val gap = with(rule.density) { (bounds("plan.week").left - bounds("plan.currentPhase").right).toDp() }
+            assertEquals(10f, gap.value, 1f)
+        }
+        assertBesideTheName()
+        val inset = with(rule.density) { (bounds("plan.trend").left - bounds("plan.screen").left).toDp() }
+        val end = with(rule.density) { (bounds("plan.screen").right - bounds("plan.pace").right).toDp() }
+        assertEquals("The pace is at the far end", inset.value, end.value, 1f)
+
+        percent = null
+        rule.waitForIdle()
+        assertNone("plan.pace")
+        assertBesideTheName()
+    }
+
+    /** As iOS has them: on pace is good, off course is bad, and faster or slower is neither. */
+    @Test
+    fun theVerdictIsInItsColour() {
+        val page = sent("-seedPlan")
+        val targets = page.targets!!
+        var verdict by mutableStateOf(MacroVerdicts.ON_PACE)
+        var colours = emptyMap<String, Color>()
+        show {
+            val passable = Ink.words(Ink.ok).resolve()
+            colours =
+                mapOf(
+                    MacroVerdicts.ON_PACE to Ink.words(Ink.good).resolve(),
+                    MacroVerdicts.FASTER to passable,
+                    MacroVerdicts.SLOWER to passable,
+                    MacroVerdicts.OFF_COURSE to Ink.words(Ink.bad).resolve(),
+                )
+            val trend = targets.trend.copy(verdict = verdict)
+            PlanContent(MacroPlanState(page.copy(targets = targets.copy(trend = trend)), null), onRetry = {})
+        }
+        assertEquals("Each is told from the others", 3, colours.values.toSet().size)
+        for ((name, colour) in colours) {
+            verdict = name
+            rule.waitForIdle()
+            val line =
+                rule
+                    .onNodeWithTag("plan.trend")
+                    .fetchSemanticsNode()
+                    .config[SemanticsProperties.Text]
+                    .single()
+            val last = line.spanStyles.last()
+            assertEquals(targets.trend.words, line.text.substring(last.start, last.end))
+            assertEquals(name, colour, last.item.color)
+        }
     }
 
     /** On a Sunday: next week's numbers, and the phase that Monday starts. */
@@ -320,6 +409,7 @@ class PlanPageTest {
             return (SemanticsActions.Expand in config) to (SemanticsActions.Collapse in config)
         }
         assertTrue(reasons.isNotEmpty() && !shown())
+        rule.onNodeWithTag("plan.why").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         assertEquals(true to false, state())
         rule.onNodeWithTag("plan.why").performScrollTo().performClick()
         rule.waitUntil { shown() }

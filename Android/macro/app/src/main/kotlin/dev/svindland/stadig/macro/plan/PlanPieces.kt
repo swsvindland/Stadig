@@ -85,14 +85,16 @@ internal fun bodyStyle() = TextStyle(fontSize = 15.sp, lineHeight = 21.sp)
 internal fun captionStyle() = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
 
 /**
- * Its pieces on one line by their baselines, with the last at the far end, or where they don't fit it (a long phase's name, the larger
- * text sizes) a line each: iOS's `ViewThatFits` over the two. A piece alone on its line has all of the width.
+ * Its pieces on one line by their baselines, or where they don't fit it (a long phase's name, the larger text sizes) a line each: iOS's
+ * `ViewThatFits` over the two. On one line the last is at the far end, unless nothing there [endsTheLine]. A piece alone on its line has
+ * all of the width.
  */
 @Composable
 internal fun LineOrStack(
     modifier: Modifier = Modifier,
     gap: Dp = 10.dp,
     lineGap: Dp = 2.dp,
+    endsTheLine: Boolean = true,
     content: @Composable () -> Unit,
 ) = Layout(content, modifier.fillMaxWidth()) { measurables, constraints ->
     val room = constraints.maxWidth
@@ -105,8 +107,8 @@ internal fun LineOrStack(
         layout(room, height) {
             var x = 0
             pieces.forEachIndexed { index, piece ->
-                val last = index > 0 && index == pieces.lastIndex
-                piece.placeRelative(if (last) room - piece.width else x, baseline - piece[FirstBaseline])
+                val atTheEnd = endsTheLine && index > 0 && index == pieces.lastIndex
+                piece.placeRelative(if (atTheEnd) room - piece.width else x, baseline - piece[FirstBaseline])
                 x += piece.width + gap.roundToPx()
             }
         }

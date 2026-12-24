@@ -47,7 +47,8 @@ internal fun PhaseCard(
 ) {
     val strings = strings()
     PlanCard(spacing = 12.dp, modifier) {
-        LineOrStack {
+        // The pace alone goes to the far end. A phase that holds weight has none.
+        LineOrStack(endsTheLine = phase.percent != null) {
             NumeralText(
                 phase.label,
                 48.sp,

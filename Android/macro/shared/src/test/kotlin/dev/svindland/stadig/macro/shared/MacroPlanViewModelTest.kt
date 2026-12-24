@@ -141,4 +141,39 @@ class MacroPlanViewModelTest {
             assertEquals(3, fake.planCalls.size)
             assertEquals(MacroPlanState(PlanFixtures.OWN, null), plan.state.value)
         }
+
+    @Test
+    fun comingBackAfterAFailureAsksAgain() =
+        runTest {
+            val model = model()
+            val plan = MacroPlanViewModel(model)
+            fake.planAnswers += failed()
+            plan.shown().cancel()
+            assertEquals(MacroPlanState(null, BridgeProblem.Storage), plan.state.value)
+
+            fake.planAnswers += BridgeResult.Ok(PlanFixtures.RUNNING)
+            plan.shown().cancel()
+            assertEquals(2, fake.planCalls.size, "Nothing has moved, and it has yet to be read")
+            assertEquals(MacroPlanState(PlanFixtures.RUNNING, null), plan.state.value)
+            plan.shown()
+            assertEquals(2, fake.planCalls.size)
+        }
+
+    @Test
+    fun aDoubleTapOnTryAgainAsksOnce() =
+        runTest {
+            val model = model()
+            val plan = MacroPlanViewModel(model)
+            fake.planAnswers += failed()
+            plan.shown()
+            val hold = CompletableDeferred<Unit>().also { fake.planHold = it }
+            fake.planAnswers += List(2) { BridgeResult.Ok(PlanFixtures.RUNNING) }
+            plan.retry()
+            plan.retry()
+            assertEquals(2, fake.planCalls.size)
+            hold.complete(Unit)
+            plan.retry()
+            assertEquals(2, fake.planCalls.size, "Its button may still be under the finger")
+            assertEquals(MacroPlanState(PlanFixtures.RUNNING, null), plan.state.value)
+        }
 }

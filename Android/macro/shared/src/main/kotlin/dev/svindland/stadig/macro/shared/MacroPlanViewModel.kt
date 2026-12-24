@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 /**
@@ -22,8 +21,9 @@ data class MacroPlanState(
 )
 
 /**
- * The Plan tab's ViewModel, which asks Swift for the page as [MacroTodayViewModel] does: only while it's shown, which is while [state]
- * is collected, once for each thing the status has moved by, and dropping an answer to an older ask.
+ * The Plan tab's ViewModel, which asks Swift for the page only while it's shown, and that's while [state] is collected. It asks again
+ * whenever the status moves. Coming back it asks once if that happened meanwhile, or if the last read failed, and otherwise shows what
+ * it has. An answer to an older ask is dropped.
  */
 class MacroPlanViewModel(
     private val model: MacroAppModel,
@@ -33,24 +33,29 @@ class MacroPlanViewModel(
 
     private var newest = 0
 
+    /** The status when the page was last asked for; null before that, and once the answer was a failure. */
+    private var askedAt: MacroAppStatus? = null
+
     init {
         viewModelScope.launch {
-            combine(model.state, mutableState.subscriptionCount) { state, pages ->
-                (state as? MacroAppState.Ready)?.status.takeIf { pages > 0 }
-            }.filterNotNull()
+            combine(model.state, mutableState.subscriptionCount) { state, pages -> state.status.takeIf { pages > 0 } }
                 .distinctUntilChanged()
-                .collect { pull() }
+                .collect { if (it != null && it != askedAt) pull() }
         }
     }
 
-    /** Asks again after a failure. */
-    fun retry() = pull()
+    /** After a failure: asks again, once however often it's tapped. */
+    fun retry() {
+        if (askedAt == null) pull()
+    }
 
     private fun pull() {
         val mine = ++newest
+        askedAt = model.state.value.status
         viewModelScope.launch {
             val answer = model.plan()
             if (mine != newest) return@launch
+            if (answer is BridgeResult.Failed) askedAt = null
             mutableState.value =
                 when (answer) {
                     is BridgeResult.Ok -> MacroPlanState(answer.value, null)
@@ -59,3 +64,5 @@ class MacroPlanViewModel(
         }
     }
 }
+
+private val MacroAppState.status get() = (this as? MacroAppState.Ready)?.status
