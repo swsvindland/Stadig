@@ -423,7 +423,7 @@ struct ProfileEditor: View {
                         .valueTint()
                     }
                     BirthYearField(year: $edit.value.birthYear)
-                    MeasureField(label: "Height", value: $edit.value.heightCm, unit: edit.value.units.length)
+                    HeightField(heightCm: $edit.value.heightCm, unit: edit.value.units.length, identifier: "settings.height")
                     UnitRow(
                         title: "Weight", options: [(value: WeightUnit.kg, label: "kg"), (value: .lb, label: "lb")],
                         selection: $edit.value.units.weight)

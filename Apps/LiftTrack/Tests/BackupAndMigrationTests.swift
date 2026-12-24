@@ -52,6 +52,29 @@ struct BackupAndMigrationTests {
         #expect(model.onboarded)
     }
 
+    @Test("A height nobody could be, saved when any number was taken, reads as none and can be put right")
+    func implausibleHeight() async throws {
+        let app = TestApp()
+        let profile = ProfileRecord(TestApp.profile())
+        var json = try object(profile)
+        var inner = try #require(json["profile"] as? [String: Any])
+        #expect(inner["heightCm"] as? Double == 180)
+        inner["heightCm"] = 1.8
+        json["profile"] = inner
+        let file = BackupFile(
+            app: .liftTrack, records: [try record(ProfileRecord.kind, id: profile.id, version: ProfileRecord.schemaVersion, json)])
+        let model = app.model()
+        #expect(try await model.importBackup(from: write(file, in: app)).records == 1)
+        let read = try #require(model.profile)
+        #expect(read.heightCm == nil && read.birthYear == 1990)
+
+        var edited = read
+        edited.heightCm = 181
+        model.save(profileEdits: edited, from: read)
+        #expect(model.profile?.heightCm == 181)
+        #expect(app.shared.read(.profile)?.heightCm == 181)
+    }
+
     @Test("Measurements stored when hips meant the widest point move to glutes")
     func measurementsVersion1() async throws {
         let app = TestApp()

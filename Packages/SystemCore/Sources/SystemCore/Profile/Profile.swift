@@ -223,7 +223,11 @@ public struct SharedProfile: Hashable, Codable, Sendable {
     public var recurring: [RecurringActivity]
     public var sex: BiologicalSex
     public var birthYear: Int?
-    public var heightCm: Double?
+    /// Nil when it isn't known. One outside `plausibleHeights` is never held, however it comes (typed,
+    /// from Health, or stored by an app that let any number in), so nothing that reads it has to ask.
+    public var heightCm: Double? {
+        didSet { heightCm = Self.plausibleHeight(heightCm) }
+    }
     public var units: UnitPreference
     public var createdBy: AppID
     public var createdAt: Date
@@ -242,11 +246,26 @@ public struct SharedProfile: Hashable, Codable, Sendable {
         self.recurring = recurring
         self.sex = sex
         self.birthYear = birthYear
-        self.heightCm = heightCm
+        self.heightCm = Self.plausibleHeight(heightCm)
         self.units = units
         self.createdBy = createdBy
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+    }
+
+    /// Heights someone could be, in centimetres. Anything else is a typo, another unit (1.8 for metres)
+    /// or bad stored data, and the energy formula and the tape's body fat would make nonsense of it.
+    public static let plausibleHeights: ClosedRange<Double> = 50...300
+
+    /// The height, or nil when there's none or it's one nobody could be, so every use falls back as it
+    /// does for a height never given.
+    public static func plausibleHeight(_ cm: Double?) -> Double? { cm.flatMap { plausibleHeights.contains($0) ? $0 : nil } }
+
+    /// `plausibleHeights` in whole units, for a field to say what it takes: 50 to 300 cm, 20 to 118 in.
+    public static func plausibleHeights(in unit: LengthUnit) -> ClosedRange<Int> {
+        let shortest = unit.fromCentimetres(plausibleHeights.lowerBound).rounded(.up)
+        let tallest = unit.fromCentimetres(plausibleHeights.upperBound).rounded(.down)
+        return Int(shortest)...Int(tallest)
     }
 
     /// Birth years that make someone 10 to 100 on the day. Anything else is a typo or bad stored
@@ -274,6 +293,24 @@ public struct SharedProfile: Hashable, Codable, Sendable {
 }
 
 extension SharedProfile {
+    // Everything as it's written but the height, which a profile already stored can hold any number
+    // in; see ``plausibleHeights``.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        goals = try c.decode([OutcomeGoal].self, forKey: .goals)
+        schedule = try c.decode(TrainingSchedule.self, forKey: .schedule)
+        equipment = try c.decode(EquipmentAccess.self, forKey: .equipment)
+        experience = try c.decode(TrainingExperience.self, forKey: .experience)
+        recurring = try c.decode([RecurringActivity].self, forKey: .recurring)
+        sex = try c.decode(BiologicalSex.self, forKey: .sex)
+        birthYear = try c.decodeIfPresent(Int.self, forKey: .birthYear)
+        heightCm = Self.plausibleHeight(try c.decodeIfPresent(Double.self, forKey: .heightCm))
+        units = try c.decode(UnitPreference.self, forKey: .units)
+        createdBy = try c.decode(AppID.self, forKey: .createdBy)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
+
     /// What Stadig Lift should leave in the shared file: the file as it stands, with Stadig Lift's
     /// training days and classes. Stadig Lift owns those two and edits them nowhere else, and other
     /// apps plan around them, so a copy another app or a freshly set-up device wrote mustn't stand.

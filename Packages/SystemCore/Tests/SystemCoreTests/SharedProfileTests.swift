@@ -42,6 +42,64 @@ struct SharedProfileTests {
         #expect(replaced([.stronger, .healthier]) == [.stronger, .healthier], "nothing to replace")
     }
 
+    /// The profile's height by each way one gets in: made with it, set to it, and read from a store
+    /// that holds it.
+    private func heights(_ cm: Double?) throws -> [Double?] {
+        let made = SharedProfile(heightCm: cm, createdBy: .liftTrack)
+        var set = SharedProfile(heightCm: 171, createdBy: .liftTrack)
+        set.heightCm = cm
+        var json = try #require(try JSONSerialization.jsonObject(with: ContractJSON.encoder.encode(made)) as? [String: Any])
+        json["heightCm"] = cm
+        let stored = try ContractJSON.decoder.decode(SharedProfile.self, from: JSONSerialization.data(withJSONObject: json))
+        return [made.heightCm, set.heightCm, stored.heightCm]
+    }
+
+    @Test("A height someone could be is kept as it is, 50 and 300 included", arguments: [50, 62.5, 140, 177.8, 180, 180.3, 272, 300])
+    func heightsKept(cm: Double) throws {
+        #expect(try heights(cm) == [cm, cm, cm])
+    }
+
+    @Test("Heights in inches are kept as they are")
+    func inchesKept() throws {
+        for inches in stride(from: 20.0, through: 118, by: 0.5) {
+            let cm = LengthUnit.inch.toCentimetres(inches)
+            #expect(try heights(cm) == [cm, cm, cm], "\(inches) in")
+        }
+    }
+
+    /// Metres, feet, nothing, a slip of a digit, and centimetres typed with inches picked (180 in).
+    @Test("A height nobody could be counts as not given", arguments: [nil, 0, 1.8, 5.9, 18, 49.9, 300.1, 457.2, 1_800, -180])
+    func heightsRefused(cm: Double?) throws {
+        #expect(try heights(cm) == [nil, nil, nil])
+    }
+
+    @Test func aHeightThatIsNoNumberCountsAsNotGiven() {
+        for cm in [Double.nan, .infinity, -.infinity] { #expect(SharedProfile(heightCm: cm, createdBy: .liftTrack).heightCm == nil) }
+    }
+
+    @Test("What a height field says it takes, it takes")
+    func heightRangeInWords() {
+        #expect(SharedProfile.plausibleHeights(in: .cm) == 50...300)
+        #expect(SharedProfile.plausibleHeights(in: .inch) == 20...118)
+        for unit in LengthUnit.allCases {
+            let range = SharedProfile.plausibleHeights(in: unit)
+            for end in [range.lowerBound, range.upperBound] {
+                let cm = unit.toCentimetres(Double(end))
+                #expect(SharedProfile.plausibleHeight(cm) == cm, "\(end) \(unit.symbol)")
+            }
+        }
+    }
+
+    /// A height of 0 made it infinite.
+    @Test func theTapeHasNoBodyFatWithoutAHeightSomeoneCouldBe() {
+        let tape = BodyMeasurements(day: Day(year: 2026, month: 12, day: 24), neckCm: 39, waistCm: 88)
+        for cm in [0, 1.8, 18] {
+            let profile = SharedProfile(sex: .male, heightCm: cm, createdBy: .liftTrack)
+            let analysis = Physique.analyse([tape], sex: profile.sex, heightCm: profile.heightCm)
+            #expect(analysis.bodyFatPercent == nil && analysis.waistToHeight == nil, "\(cm)")
+        }
+    }
+
     /// Classes edited on the iPad reach the iPhone's file before the profile record does.
     @Test func stadigLiftLeavesItsOwnNewerEditFromAnotherDevice() {
         let now = Date(timeIntervalSince1970: 1_790_000_000)
