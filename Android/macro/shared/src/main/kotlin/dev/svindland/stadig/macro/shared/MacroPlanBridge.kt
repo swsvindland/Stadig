@@ -114,12 +114,14 @@ suspend fun MacroAppModel.phaseChooser(over: String): BridgeResult<MacroChooserS
 data object MacroPlanChange
 
 /**
- * Starts what's on offer, or a phase chosen over it. The answer is for whoever asked, to say what [MacroPlanResults] has: only a
- * failure is said by the model.
+ * Starts what's on offer, or a phase chosen over it. The answer is for whoever asked, who says a refusal
+ * ([MacroPlanResults.CHANGED] and [MacroPlanResults.NOT_SAVED], by [ReceiptText.refused]). The model says a failure, and a refusal that
+ * nobody else will: what trying again came to, or a tap's whose sheet has closed. Cancelling the call is how it knows, so a sheet asks
+ * in a scope that ends when it closes.
  *
  * It may have failed with the plan in force, so the status is read again, and the page isn't left offering what's running. What it
  * had left is saved by trying again, and by nothing else: until then another tap finds nothing to do, which doesn't put it right.
- * Nor does an answer that what was tapped is gone.
+ * Nor does an answer to another tap that what it was on is gone.
  */
 suspend fun MacroAppModel.startPlan(request: MacroPlanStart): BridgeResult<MacroPlanResult> =
     write(
@@ -128,8 +130,9 @@ suspend fun MacroAppModel.startPlan(request: MacroPlanStart): BridgeResult<Macro
         status = MacroPlanResult::status,
         receipt = { null },
         call = { nowMillis, zoneId -> startPlan(request, nowMillis, zoneId) },
-        putsRight = { answer, again ->
-            answer.result == MacroPlanResults.SAVED || (again && answer.result == MacroPlanResults.NOTHING)
+        refusal = { answer ->
+            answer.takeIf { it.result == MacroPlanResults.CHANGED || it.result == MacroPlanResults.NOT_SAVED }
         },
+        putsRight = { it.result == MacroPlanResults.SAVED },
         halfWay = true,
     )

@@ -12,6 +12,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -26,6 +27,7 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNotSame
 import kotlin.test.assertNull
@@ -1476,7 +1478,20 @@ class MacroAppModelTest {
             assertNull(model.problem.value, "another plan is in, and Swift has let go of the first's rest")
         }
 
-    /** Nothing left to do is the end of it. That what was tapped is gone isn't: they'd be left thinking it had started. */
+    /** What the plan's refusal is held as: with its answer, and nothing to try again. */
+    private fun assertRefused(
+        answer: String,
+        problem: MacroProblem?,
+    ) {
+        assertNotNull(problem, answer)
+        assertEquals(started(answer).value, problem.refusal)
+        assertEquals(MacroPlanChange, problem.about)
+        assertEquals(MacroTap(MacroDoing.START, null), problem.tap)
+        assertNull(problem.problem)
+        assertNull(problem.again, "it would come to the same")
+    }
+
+    /** Nothing left to do is the end of it. A refusal isn't: they'd be left thinking it had started, or with a button that can't work. */
     @Test
     fun whatTryingAgainComesTo() =
         runTest {
@@ -1488,7 +1503,100 @@ class MacroAppModelTest {
                 runCurrent()
                 model.tryAgain()
                 advanceUntilIdle()
-                assertEquals(answer == MacroPlanResults.NOTHING, model.problem.value == null, answer)
+                if (answer == MacroPlanResults.NOTHING) {
+                    assertNull(model.problem.value)
+                } else {
+                    assertRefused(answer, model.problem.value)
+                    model.dismiss()
+                    assertNull(model.problem.value, "there's one of it")
+                }
+                model.close()
+            }
+        }
+
+    /** The sheet that asked says what it came to, and once it has closed there's only the model to. */
+    @Test
+    fun aRefusedStartIsSaidByTheModelOnceTheSheetHasGone() =
+        runTest {
+            for (answer in listOf(MacroPlanResults.CHANGED, MacroPlanResults.NOT_SAVED)) {
+                val model = readyModel()
+                fake.startAnswers += List(2) { started(answer) }
+                fake.settleAnswers += List(2) { ok(onboarded = true, revision = 4) }
+                assertEquals(started(answer), model.startPlan(starting))
+                advanceUntilIdle()
+                assertNull(model.problem.value, "the sheet has the answer")
+
+                val hold = CompletableDeferred<Unit>().also { fake.startHold = it }
+                val sheet = launch { model.startPlan(starting.copy(action = "another")) }
+                runCurrent()
+                sheet.cancelAndJoin()
+                assertNull(model.problem.value)
+                hold.complete(Unit)
+                advanceUntilIdle()
+                assertRefused(answer, model.problem.value)
+                model.close()
+            }
+        }
+
+    /** The answer is on its way back to the sheet as it closes. */
+    @Test
+    fun aRefusedStartIsSaidWhenTheSheetClosesOnItsAnswer() =
+        runTest {
+            val model = readyModel()
+            fake.startAnswers += started(MacroPlanResults.CHANGED)
+            fake.settleAnswers += ok(onboarded = true, revision = 4)
+            var heard = false
+            val sheet =
+                launch {
+                    model.startPlan(starting)
+                    heard = true
+                }
+            // The state moves as the answer comes. What's queued then runs once the write is done, and before the sheet hears.
+            val watching =
+                launch(UnconfinedTestDispatcher(testScheduler)) {
+                    model.state.first { (it as? MacroAppState.Ready)?.status?.revision == 4L }
+                    launch(StandardTestDispatcher(testScheduler)) { sheet.cancel() }
+                }
+            advanceUntilIdle()
+            watching.cancelAndJoin()
+            assertFalse(heard)
+            assertRefused(MacroPlanResults.CHANGED, model.problem.value)
+        }
+
+    /** Nothing but its Try again saves what a start left half done, so a refusal nobody waited for doesn't take its place. */
+    @Test
+    fun aRefusalNobodyWaitedForLeavesWhatCanBeTriedAgain() =
+        runTest {
+            val model = readyModel()
+            fake.startAnswers += listOf(STORAGE, started(MacroPlanResults.CHANGED))
+            fake.settleAnswers += ok(onboarded = true, revision = 4)
+            model.startPlan(starting)
+            runCurrent()
+            val said = assertNotNull(model.problem.value)
+            val hold = CompletableDeferred<Unit>().also { fake.startHold = it }
+            val sheet = launch { model.startPlan(starting.copy(action = "another")) }
+            runCurrent()
+            sheet.cancelAndJoin()
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertSame(said, model.problem.value)
+        }
+
+    /** Whoever had asked: it's in force, and the page shows it. */
+    @Test
+    fun aStartThatsInHasNothingToSayOnceTheSheetHasGone() =
+        runTest {
+            for (answer in listOf(MacroPlanResults.SAVED, MacroPlanResults.NOTHING)) {
+                val model = readyModel()
+                fake.startAnswers += started(answer)
+                fake.settleAnswers += ok(onboarded = true, revision = 4)
+                val hold = CompletableDeferred<Unit>().also { fake.startHold = it }
+                val sheet = launch { model.startPlan(starting) }
+                runCurrent()
+                sheet.cancelAndJoin()
+                hold.complete(Unit)
+                advanceUntilIdle()
+                assertNull(model.problem.value, answer)
                 model.close()
             }
         }

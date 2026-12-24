@@ -22,10 +22,20 @@ object ReceiptText {
     ): String? {
         val refusal = problem.refusal
         // What the store wouldn't take is known by its name or its number, as iOS says it. For the rest there's what was tapped.
-        if (refusal?.kind == MacroReceipts.NOT_SAVED) {
+        if (refusal is MacroReceipt && refusal.kind == MacroReceipts.NOT_SAVED) {
             return named(refusal, R.string.receipt_not_saved, R.plurals.receipt_not_saved_foods, strings)
         }
+        if (refusal is MacroPlanResult) return refused(refusal, strings)
         return problem.tap?.let { failed(it, strings) }
+    }
+
+    /** What a plan's refusal says, on the root or on the sheet that asked: [MacroPlanResults.CHANGED], or that it wasn't saved. */
+    fun refused(
+        answer: MacroPlanResult,
+        strings: Strings,
+    ): String {
+        val notSaved = answer.result == MacroPlanResults.NOT_SAVED
+        return strings.get(if (notSaved) R.string.receipt_plan_not_saved else R.string.receipt_plan_changed)
     }
 
     private fun failed(

@@ -77,6 +77,9 @@ class FakeMacroAppBridge : MacroAppBridge {
     /** The next call for Plan waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var planHold: CompletableDeferred<Unit>? = null
 
+    /** The same for the next start. */
+    var startHold: CompletableDeferred<Unit>? = null
+
     /** The next write waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var writeHold: CompletableDeferred<Unit>? = null
 
@@ -241,7 +244,11 @@ class FakeMacroAppBridge : MacroAppBridge {
         zoneId: String,
     ): BridgeResult<MacroPlanResult> {
         startCalls += request to CallMoment(nowMillis, zoneId)
-        return checkNotNull(startAnswers.removeFirstOrNull()) { "No answer to a start queued" }
+        val gate = startHold
+        startHold = null
+        val answer = checkNotNull(startAnswers.removeFirstOrNull()) { "No answer to a start queued" }
+        gate?.await()
+        return answer
     }
 
     override fun close() {

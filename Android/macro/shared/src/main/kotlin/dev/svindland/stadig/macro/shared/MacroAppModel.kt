@@ -3,6 +3,7 @@ package dev.svindland.stadig.macro.shared
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -279,8 +280,11 @@ class MacroAppModel(
      *
      * An action answered before has been said, unless its answer was lost on the way and all that was said is that it failed.
      *
+     * An answer without a receipt can be a [refusal] too. The caller gets it and says it, as a sheet that's still open does. The model
+     * says it, with nothing to try again, where nobody else will: when it's what trying again came to, and when the caller has gone.
+     *
      * For a call that's several writes, [halfWay] has the status read again when it fails, since some of them may be in, and
-     * [putsRight] is whether an answer is the end of what failed before, given whether it's to trying that again.
+     * [putsRight] is whether an answer to a new tap is the end of what failed before. One to trying again is, unless it's a refusal.
      *
      * It runs in the model's own scope, and the caller only waits for it, as [completeOnboarding] does: what was tapped is done,
      * shown and said even when the screen it was tapped on has gone. The analysis follows once the writes have stopped for
@@ -292,29 +296,35 @@ class MacroAppModel(
         status: (T) -> MacroAppStatus,
         receipt: (T) -> MacroReceipt?,
         call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<T>,
-        putsRight: (answer: T, again: Boolean) -> Boolean = { _, _ -> true },
+        refusal: (T) -> MacroRefusal? = { null },
+        putsRight: (T) -> Boolean = { true },
         halfWay: Boolean = false,
         again: Boolean = false,
-    ): BridgeResult<T> =
-        scope
-            .async {
+    ): BridgeResult<T> {
+        val sent =
+            scope.async {
                 // One that was waiting goes after this write instead, whatever comes of it.
                 val waiting = analysing?.isActive == true
                 analysing?.cancel()
                 val result = ask(call)
                 if (!closed) {
                     val tryAgain: () -> Unit = {
-                        scope.launch { write(about, tap, status, receipt, call, putsRight, halfWay, again = true) }
+                        scope.launch {
+                            write(about, tap, status, receipt, call, refusal, putsRight, halfWay, again = true)
+                        }
                     }
                     when (result) {
                         is BridgeResult.Ok -> {
                             ready(status(result.value))
                             val answer = receipt(result.value)
                             val canRetry = answer?.canRetry
+                            val refused = refusal(result.value)
                             if (canRetry != null) {
                                 say(MacroProblem(about, problem = null, tap, answer, tryAgain.takeIf { canRetry }))
+                            } else if (refused != null) {
+                                if (again) say(MacroProblem(about, problem = null, tap, refused, again = null))
                             } else {
-                                val saidItFailed = putsRight(result.value, again) && settle(about)
+                                val saidItFailed = (again || putsRight(result.value)) && settle(about)
                                 if (answer != null && !answer.isSilent && (!answer.repeated || saidItFailed)) {
                                     newest.value = MacroNews(answer)
                                 }
@@ -329,7 +339,20 @@ class MacroAppModel(
                     if (result is BridgeResult.Ok || waiting) analyseSoon()
                 }
                 result
-            }.await()
+            }
+        try {
+            return sent.await()
+        } catch (gone: CancellationException) {
+            scope.launch {
+                val refused = (sent.await() as? BridgeResult.Ok)?.let { refusal(it.value) }
+                // What failed before and can still be tried again stays: nothing else saves what it left half done.
+                if (refused != null && unresolved[about]?.again == null) {
+                    say(MacroProblem(about, problem = null, tap, refused, again = null))
+                }
+            }
+            throw gone
+        }
+    }
 
     private fun analyseSoon() {
         analysing?.cancel()

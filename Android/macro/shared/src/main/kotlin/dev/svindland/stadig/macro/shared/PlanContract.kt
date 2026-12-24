@@ -420,7 +420,7 @@ data class MacroPlanResult(
     /** One of [MacroPlanResults]. */
     val result: String,
     val status: MacroAppStatus,
-)
+) : MacroRefusal
 
 /** Swift's names for what a change to the plan came to. */
 object MacroPlanResults {

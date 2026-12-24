@@ -13,14 +13,20 @@ class MacroProblem(
     val problem: BridgeProblem?,
     /** What the person did that wasn't saved, to say it by ([ReceiptText.failed]). Null when it was only a read that failed. */
     val tap: MacroTap?,
-    /** Swift's answer when it refused ([MacroReceipt.canRetry]). */
-    val refusal: MacroReceipt? = null,
+    /** Swift's answer when it refused. */
+    val refusal: MacroRefusal? = null,
     /**
      * What trying again does: sends the very same request with the action it had, or reads again. Null when Swift has said that it
      * wouldn't change anything, and all there is to do is let go of it.
      */
     val again: (() -> Unit)?,
 )
+
+/**
+ * An answer that can be a refusal: a write to the log's with [MacroReceipt.canRetry], and a change to the plan's that's
+ * [MacroPlanResults.CHANGED] or [MacroPlanResults.NOT_SAVED].
+ */
+sealed interface MacroRefusal
 
 /**
  * A receipt there is to say of something done, with its Undo if it has one. It's another one each time, whether or not the receipts

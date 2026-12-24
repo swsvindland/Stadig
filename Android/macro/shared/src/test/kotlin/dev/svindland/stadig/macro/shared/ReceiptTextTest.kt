@@ -30,7 +30,7 @@ class ReceiptTextTest {
     private fun failed(
         doing: MacroDoing,
         name: String?,
-        refusal: MacroReceipt? = null,
+        refusal: MacroRefusal? = null,
     ) = ReceiptText.failed(
         MacroProblem("this", BridgeProblem.Storage, MacroTap(doing, name), refusal, again = null),
         strings,
@@ -139,6 +139,20 @@ class ReceiptTextTest {
         val late = receipt(MacroReceipts.TOO_LATE, foods = 0)
         assertEquals("Couldn't save Greek yogurt", failed(MacroDoing.SAVE, "Greek yogurt", late))
         assertEquals("Couldn't undo that", failed(MacroDoing.UNDO, null, late))
+    }
+
+    /** Nothing was saved, so it isn't that the start couldn't be finished. */
+    @Test
+    fun aPlanThatWasRefusedSaysWhy() {
+        fun line(result: String) = failed(MacroDoing.START, null, PlanFixtures.STARTED.copy(result = result))
+        assertEquals(
+            "This plan has changed since you opened it. Here it is as it stands today.",
+            line(MacroPlanResults.CHANGED),
+        )
+        assertEquals(
+            "Couldn't start this plan. A newer version of Stadig Macro has changed it.",
+            line(MacroPlanResults.NOT_SAVED),
+        )
     }
 
     /** What was to come back has gone from the page, so its name would say little: the Undo is what failed. */
