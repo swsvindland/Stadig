@@ -233,7 +233,7 @@ data class MacroReceipt(
     val kind: String,
     /** The one food's or the meal's; null for several foods. */
     val name: String?,
-    /** How many foods it did this to, or for [MacroReceipts.NOT_SAVED] how many it didn't. */
+    /** How many foods it did this to, or for [MacroReceipts.NOT_SAVED] and [MacroReceipts.NOT_UNDONE] how many it didn't. */
     val foods: Int,
     /** How many the meal has, when some of them were left out on purpose. */
     val of: Int?,
@@ -277,6 +277,9 @@ object MacroReceipts {
 
     /** The store took none of it, and trying again wouldn't change that. */
     const val NOT_SAVED = "notSaved"
+
+    /** The store took none of what an Undo would have brought back. */
+    const val NOT_UNDONE = "notUndone"
 }
 
 /** A weight as it's shown, with a point for its mark. */

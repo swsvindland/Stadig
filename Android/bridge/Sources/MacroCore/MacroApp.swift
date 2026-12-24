@@ -122,7 +122,11 @@ public final class MacroApp {
             // Half done here, the store has a profile, and it's this setup's own: the person may have changed their answers since.
             // A profile or a weight the store has later than this one, from a clock set back since, stands.
             if let profile = setup.profile ?? (savedSettings ? answered : nil) { _ = try save([ProfileRecord(profile)], moment) }
-            if let settings = setup.settings {
+            if var settings = setup.settings {
+                // Past the store's copy, which these are made from: a clock set back since would have them passed over.
+                if let stored = try stamp(of: MacroSettings.self, id: settings.id) {
+                    settings.updatedAt = max(settings.updatedAt, stored.addingTimeInterval(0.001))
+                }
                 // Without these the person hasn't set up, and has to be told so.
                 guard try save([settings], moment)[settings.id] == .written else { throw .storage("Setup's settings weren't saved") }
                 savedSettings = true
@@ -197,6 +201,10 @@ public final class MacroApp {
         var meals: [MealSuggestion]
         var at: Date
 
+        /// How long a ranking stays right as the clock moves: as long away as counts as a new visit to the Log tab, whose hour is
+        /// another. An analysis follows a write here, not every visit, so the Now row is mostly made of one from before.
+        static let lasts: TimeInterval = 10 * 60
+
         init(_ records: MacroRecords, _ moment: Moment) {
             let eaten = records.foodLog.eaten
             let around = records.entries(on: moment.today.adding(days: -1)...moment.today.adding(days: 1))
@@ -238,8 +246,8 @@ public final class MacroApp {
         return held
     }
 
-    /// The records and an analysis for the moment's own day and zone. Only the food may be newer than the analysis: with `settling`
-    /// it's made again for that too. Making it can save what it says is due.
+    /// The records and an analysis for the moment's own day and zone. Only food, a saved meal and a day's mark may be newer than the
+    /// analysis (`AnalysisDue.settle`): with `settling` it's made again for those too. Making it can save what it says is due.
     @discardableResult
     func analysed(at moment: Moment, settling: Bool = false) throws(MacroCoreError) -> (records: MacroRecords, analysed: Analysed) {
         let held = try records(at: moment)
@@ -338,6 +346,15 @@ public final class MacroApp {
     private func get<Record: StoredRecord>(_ type: Record.Type, id: UUID) throws(MacroCoreError) -> Record? {
         do {
             return try database.get(type, id: id)
+        } catch {
+            throw MacroCoreError(error)
+        }
+    }
+
+    /// When the store's copy was written, a deletion's stamp included.
+    private func stamp<Record: StoredRecord>(of type: Record.Type, id: UUID) throws(MacroCoreError) -> Date? {
+        do {
+            return try database.stamp(of: type, id: id)
         } catch {
             throw MacroCoreError(error)
         }

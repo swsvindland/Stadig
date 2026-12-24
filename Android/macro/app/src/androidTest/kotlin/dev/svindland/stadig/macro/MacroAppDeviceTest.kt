@@ -18,7 +18,6 @@ import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroNowChips
 import dev.svindland.stadig.macro.shared.MacroOnboardingAnswers
 import dev.svindland.stadig.macro.shared.MacroOnboardingRequest
-import dev.svindland.stadig.macro.shared.MacroOutcome
 import dev.svindland.stadig.macro.shared.MacroReceipts
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.macro.shared.logAgain
@@ -33,6 +32,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
@@ -229,7 +229,7 @@ class MacroAppDeviceTest {
 
                     val receipt = model.logAgain(tap, chip.name).ok()
                     assertEquals(before.revision + 1, receipt.status.revision)
-                    assertEquals(MacroOutcome.Done(receipt), withTimeout(READY_MILLIS) { model.outcomes.first() })
+                    assertEquals(receipt, withTimeout(READY_MILLIS) { model.news.filterNotNull().first() }.receipt)
                     val settled = ready { it.analysis > before.analysis }
                     assertEquals(receipt.status.copy(analysis = before.analysis + 1), settled)
                 } finally {

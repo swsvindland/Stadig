@@ -103,7 +103,7 @@ extension MacroCoreSuites {
             theirs.updatedAt = MacroAppTests.date(HandLog.now + 60_000)
             try app.database.save([theirs])
             let early = try HandLog.undo(app, deleted.undo, at: HandLog.now + 1_000)
-            #expect(early.kind == "notSaved" && early.name == "Soup" && early.undo == nil)
+            #expect(early.kind == "notUndone" && early.foods == 1 && early.kcal == 0 && early.undo == nil)
             #expect(try HandLog.undo(app, deleted.undo, at: HandLog.now + 120_000).kind == "undone")
         }
 
@@ -190,6 +190,22 @@ extension MacroCoreSuites {
             #expect(app.records?.savedMeals == [back] && back.updatedAt > meal.updatedAt)
             back.updatedAt = meal.updatedAt
             #expect(back == meal)
+        }
+
+        /// A saved meal the store has a later copy of isn't brought back over it, and that's not a food that wasn't saved.
+        @Test func aMealTheStorePassedOverCanBeTriedAgain() throws {
+            let meal = SavedMeal(name: "The usual", from: [Self.soup, Self.eggs], updatedAt: Self.soup.date)
+            let app = try HandLog.app(meals: [meal])
+            let moment = try HandLog.moment()
+            try app.records(at: moment)
+            try app.delete(SavedMeal.self, ids: [meal.id], moment)
+            let token = app.actions.undoable(.meal(meal, past: MacroActions.past([meal.updatedAt], moment)))
+            var theirs = meal
+            theirs.updatedAt = MacroAppTests.date(HandLog.now + 60_000)
+            try app.database.save([theirs])
+            let early = try HandLog.undo(app, token, at: HandLog.now + 1_000)
+            #expect(early.kind == "notUndone" && early.foods == 2 && early.undo == nil)
+            #expect(try HandLog.undo(app, token, at: HandLog.now + 120_000).kind == "undone")
         }
     }
 }

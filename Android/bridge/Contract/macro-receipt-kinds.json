@@ -13,5 +13,6 @@
   "saved",
   "undone",
   "nothing",
-  "notSaved"
+  "notSaved",
+  "notUndone"
 ]

@@ -109,22 +109,38 @@ suspend fun MacroAppModel.logDay(request: MacroLogRequest): BridgeResult<MacroLo
 suspend fun MacroAppModel.logAgain(
     request: MacroAgainRequest,
     name: String?,
-): BridgeResult<MacroReceipt> =
-    receipt(MacroTap(MacroDoing.SAVE, name)) { nowMillis, zoneId -> logAgain(request, nowMillis, zoneId) }
+): BridgeResult<MacroReceipt> {
+    val tap = MacroTap(MacroDoing.SAVE, name)
+    return receipt(request.about, tap) { nowMillis, zoneId -> logAgain(request, nowMillis, zoneId) }
+}
+
+/** Another tap on a food or a chip logs another, so each is about itself. A meal is caught up once, however often it's tapped. */
+private val MacroAgainRequest.about: Any
+    get() = if (kind == MacroAgain.USUAL || kind == MacroAgain.ALL_USUAL) copy(action = "", visit = 0) else action
 
 /** Deletes foods. [name] is the one food's, or the meal's they are. */
 suspend fun MacroAppModel.deleteFoods(
     request: MacroFoodsRequest,
     name: String?,
-): BridgeResult<MacroReceipt> =
-    receipt(MacroTap(MacroDoing.DELETE, name)) { nowMillis, zoneId -> deleteFoods(request, nowMillis, zoneId) }
+): BridgeResult<MacroReceipt> {
+    val foods = request.copy(action = "")
+    val tap = MacroTap(MacroDoing.DELETE, name)
+    return receipt(foods, tap) { nowMillis, zoneId -> deleteFoods(request, nowMillis, zoneId) }
+}
 
-/** Takes back the action whose receipt had [token]. */
-suspend fun MacroAppModel.undo(token: Int): BridgeResult<MacroReceipt> =
-    receipt(MacroTap(MacroDoing.UNDO, null)) { nowMillis, zoneId -> undo(token, nowMillis, zoneId) }
+/** Takes back the action whose receipt had [token], and that receipt has been said. */
+suspend fun MacroAppModel.undo(token: Int): BridgeResult<MacroReceipt> {
+    undoTaken(token)
+    val tap = MacroTap(MacroDoing.UNDO, null)
+    return receipt(UNDO, tap) { nowMillis, zoneId -> undo(token, nowMillis, zoneId) }
+}
+
+/** What an Undo is about, whichever it is: only the last action can be taken back, so a newer one is all there is to try. */
+private val UNDO = Any()
 
 /** [MacroAppModel.write] for a call whose whole answer is a receipt. */
 internal suspend fun MacroAppModel.receipt(
+    about: Any,
     tap: MacroTap,
     call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<MacroReceipt>,
-): BridgeResult<MacroReceipt> = write(tap, MacroReceipt::status, { it }, call)
+): BridgeResult<MacroReceipt> = write(about, tap, MacroReceipt::status, { it }, call)
