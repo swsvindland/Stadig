@@ -75,9 +75,6 @@ public final class LiftApp {
     /// Whether this handle has saved the gym and the settings that mark the person onboarded, and not yet the block: what makes the
     /// block follow, whatever the store says now (the settings are in it).
     private var savedSettings = false
-    /// The id of the gym this handle saved, so a retry after a failure before the settings were saved updates that row
-    /// rather than adding a second gym.
-    private var savedGymID: UUID?
 
     /// Whether a batch has been saved since the records were read, so the next call reads them again: a retry never
     /// plans from what was there before the write that did land.
@@ -169,7 +166,8 @@ public final class LiftApp {
     /// after it.
     ///
     /// Finishing again makes no second block, profile or measurement, and a finish that failed part-way carries on from
-    /// where it stopped: the block follows from this handle having saved the settings, whatever step 4 would say now.
+    /// where it stopped: the block follows from this handle having saved the settings, whatever step 4 would say now. One the app was
+    /// closed on is sent again to a new handle, and goes over what the first try kept: the profile, that day's measurement and the gym.
     public func completeOnboarding(answersJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let answers: OnboardingAnswers = try Self.decode(answersJSON)
@@ -181,28 +179,29 @@ public final class LiftApp {
 
         if !savedAnswers {
             try save([ProfileRecord(records.profile)])
-            if let measurements = OnboardingCompletion.measurements(
+            if var measurements = OnboardingCompletion.measurements(
                 weightKg: records.bodyweightKg, waistCm: records.waistCm, shouldersCm: records.shouldersCm, on: moment.today),
                 !measurements.isEmpty
             {
+                if let kept = before.measurements.first(where: { $0.day == measurements.day }) { measurements.id = kept.id }
                 try save([MeasurementRecord(measurements, updatedAt: moment.now)])
             }
             savedAnswers = true
             try reload(moment)
         }
         if !savedSettings {
+            let state = try current(moment)
             var gym = OnboardingCompletion.gym(
                 equipment: records.profile.equipment, unit: records.profile.units.weight, rooms: records.rooms, now: moment.now)
-            if let savedGymID { gym.id = savedGymID }
+            if state.gymIsSaved { gym.id = state.gym.id }
             let stored = try all(LiftSettings.self)
             // Nil when the store already says the person is onboarded (a file that was set up before): nothing more to do.
             guard
                 let settings = OnboardingCompletion.settings(
-                    records.settings, gym: gym, stored: stored, mesocycles: try current(moment).mesocycles, today: moment.today,
+                    records.settings, gym: gym, stored: stored, mesocycles: state.mesocycles, today: moment.today,
                     now: moment.now)
             else { return BridgeJSON.string(status(moment)) }
             try save([gym])
-            savedGymID = gym.id
             try save([settings])
             savedSettings = true
             try reload(moment)

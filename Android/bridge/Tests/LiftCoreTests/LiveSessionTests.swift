@@ -995,6 +995,28 @@ extension LiftCoreSuites {
             #expect(try Self.records(app) == records)
         }
 
+        /// Nothing was logged, so nothing is saved, and a file that stayed would be a session running again on the next launch: it goes on,
+        /// as after a discard that failed, for the finish to be tried again.
+        @Test func anEmptySessionWhoseFileWontGoIsStillRunning() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+                try? FileManager.default.removeItem(at: folder)
+            }
+            let (app, start) = try Self.started(in: folder)
+            let id = try #require(start.live?.id)
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+            try #require(!FileManager.default.isWritableFile(atPath: folder.path), "The folder is still writable (running as root?)")
+            #expect(Self.isStorageProblem { _ = try Self.finish(app, id, at: Self.at(100)) })
+            #expect(app.live?.id.uuidString == id && !app.staleFileRemains)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+
+            #expect(try Self.finish(app, id, at: Self.at(101)).summaryID == nil)
+            #expect(app.live == nil && !FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+            #expect(try Self.records(app).isEmpty)
+            #expect(try Self.send(try Self.openApp(folder), Self.request("show"), at: Self.at(102)).live == nil)
+        }
+
         @Test func anInMemoryStoreHasNoLiveFile() throws {
             let app = try LiftApp(path: "", inMemory: true)
             _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)

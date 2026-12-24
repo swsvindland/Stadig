@@ -149,6 +149,45 @@ extension LiftCoreSuites {
             #expect(try app.database.all(MeasurementRecord.self).count == 1)
         }
 
+        /// The app was closed on a finish that had saved the profile and the weight, or the gym too: sent again on a new handle, it goes over
+        /// what the first try kept.
+        @Test func aFinishSentAgainAfterARelaunchKeepsOneOfEach() throws {
+            for failing in [Gym.kind, LiftSettings.kind] {
+                try withFolder { path in
+                    let app = try LiftApp(path: path, inMemory: false)
+                    app.beforeSave = { type in
+                        if type.kind == failing { app.database.nextCommitFailure = .database(code: 13, message: "disk full") }
+                    }
+                    #expect(throws: LiftCoreError.self) { try Self.finish(app) }
+
+                    var answers = Self.answers
+                    (answers.bodyweightKg, answers.equipment) = (82, "homeGym")
+                    let reopened = try LiftApp(path: path, inMemory: false)
+                    #expect(try Self.finish(reopened, answers, nowMillis: Self.noon + 60_000).onboarded)
+                    let weights = try reopened.database.all(MeasurementRecord.self).map(\.measurements.weightKg)
+                    #expect(weights == [82], "Cut off at the \(failing)")
+                    let gyms = try reopened.database.all(Gym.self)
+                    #expect(gyms.count == 1, "Cut off at the \(failing)")
+                    #expect(gyms.first?.apparatus == Gym.preset(.homeGym, unit: .kg).apparatus)
+                    #expect(reopened.read?.settings.gymID == gyms.first?.id)
+                }
+            }
+        }
+
+        /// The first try was yesterday's: its weight was right then, and today's is today's.
+        @Test func aFinishSentAgainTheNextDayKeepsBothWeights() throws {
+            try withFolder { path in
+                let app = try LiftApp(path: path, inMemory: false)
+                app.beforeSave = { type in
+                    if type.kind == Gym.kind { app.database.nextCommitFailure = .database(code: 13, message: "disk full") }
+                }
+                #expect(throws: LiftCoreError.self) { try Self.finish(app) }
+                let reopened = try LiftApp(path: path, inMemory: false)
+                #expect(try Self.finish(reopened, nowMillis: Self.noon + 86_400_000).onboarded)
+                #expect(reopened.read?.measurements.map(\.day) == [Self.december12, Self.december12.adding(days: 1)])
+            }
+        }
+
         @Test func theStatusIsNotOnboardedWhileAFinishIsHalfDone() throws {
             let app = try LiftApp(path: "", inMemory: true)
             app.beforeSave = { type in

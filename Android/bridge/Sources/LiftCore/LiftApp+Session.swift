@@ -864,10 +864,15 @@ extension LiftApp {
         let ending = SessionEnding.finish(
             session, feedback: feedback, now: moment.now, timeZone: moment.zone, zones: Self.zones(state, moment),
             strength: state.analysis?.strength.overall)
-        if ending.keeps { try save([ending.record]) }
-        // Over from here, whether or not the file goes: one that stays is never opened or saved again (`over`), so what was logged after a
-        // finish that failed for the file's sake would be lost.
-        removeStaleFile()
+        if ending.keeps {
+            try save([ending.record])
+            // Over from here, whether or not the file goes: one that stays is never opened or saved again (`over`), so what was logged after
+            // a finish that failed for the file's sake would be lost.
+            removeStaleFile()
+        } else {
+            // The store has nothing to say this one is over, so its file has to go, as for a discard: one that stayed would be opened again.
+            try writeLive(nil)
+        }
         live = nil
         draft = SessionDraft()
         edit = nil

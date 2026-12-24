@@ -260,16 +260,13 @@ extension LifeModeDraftView {
         switch period.kind {
         case .vacation: break
         case .crunch(let dials):
-            kind = LifeModeChoice.crunch.rawValue
             crunch = CrunchView(
                 minutes: dials.minutesAvailable, equipment: dials.equipment.rawValue, food: dials.food.rawValue, exempt: dials.exemptFromDiscipline)
         case .injury(let injury):
-            kind = LifeModeChoice.injury.rawValue
             self.injury = InjuryDraftView(
                 parts: injury.parts.map { InjuredPartView(joint: $0.joint.rawValue, side: $0.side.rawValue) }, severity: injury.severity.rawValue,
                 note: injury.note)
         case .illness(let illness):
-            kind = LifeModeChoice.illness.rawValue
             self.illness = illness.rawValue
         }
     }
