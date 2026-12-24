@@ -108,19 +108,23 @@ struct BodyFactsTests {
         #expect([0, 1, 3, 7, 10, 11, 17, 18, 84].map(weeks) == [1, 1, 1, 1, 1, 2, 2, 3, 12])
     }
 
+    /// A waist's scale, with what's true of every one checked: two to four marks, lowest first, every point between
+    /// the first and the last (to a rounding error), and for a waist someone could have, 50 cm and up, never one from zero.
+    private func marks(_ values: Double..., unit: LengthUnit = .cm) throws -> [Double] {
+        let trend = try #require(BodyFacts.waistTrend(waists(values.enumerated().map { (100 - $0, $1) }), unit: unit))
+        let scale = "\(values) \(unit): \(trend.marks)"
+        #expect((2...4).contains(trend.marks.count) && trend.marks == trend.marks.sorted(), "\(scale)")
+        #expect(trend.domain == (trend.marks.first ?? 0)...(trend.marks.last ?? 0), "\(scale)")
+        #expect(trend.points.allSatisfy { ((trend.domain.lowerBound - 1e-6)...(trend.domain.upperBound + 1e-6)).contains($0.value) }, "\(scale)")
+        if values.allSatisfy({ $0 >= 50 }) { #expect(trend.domain.lowerBound > 0, "\(scale)") }
+        return trend.marks
+    }
+
     @Test func theScaleHoldsTheLine() throws {
-        func marks(_ values: Double..., unit: LengthUnit = .cm) throws -> [Double] {
-            let trend = try #require(BodyFacts.waistTrend(waists(values.enumerated().map { (100 - $0, $1) }), unit: unit))
-            let scale = "\(values) \(unit): \(trend.marks)"
-            #expect((2...4).contains(trend.marks.count) && trend.marks == trend.marks.sorted(), "\(scale)")
-            #expect(trend.domain == (trend.marks.first ?? 0)...(trend.marks.last ?? 0), "\(scale)")
-            #expect(trend.points.allSatisfy { trend.domain.contains($0.value) }, "\(scale)")
-            return trend.marks
-        }
         #expect(try marks(86, 85) == [85, 85.5, 86])
         #expect(try marks(86, 84.2, 82.5) == [82, 84, 86])
         #expect(try marks(110, 104, 85.5) == [80, 90, 100, 110])
-        // A waist that hasn't moved still has a scale, never one from zero.
+        // A waist that hasn't moved still has a scale.
         #expect(try marks(86, 86) == [85.5, 86, 86.5])
         #expect(try marks(86.2, 86.2) == [86, 86.5])
         // Every waist a tape gives, in both units, and the most and least a check-in keeps.
@@ -131,6 +135,33 @@ struct BodyFactsTests {
             }
         }
         _ = try marks(1.8, 1000)
+    }
+
+    /// 26 in is kept as 66.04 cm, which comes back as 26.000000000000004: that's 26, not a hair past the mark.
+    @Test func inchesKeptAsCentimetresStillSitOnTheirMark() throws {
+        func inches(_ first: Double, _ last: Double) throws -> [Double] {
+            try marks(LengthUnit.inch.toCentimetres(first), LengthUnit.inch.toCentimetres(last), unit: .inch)
+        }
+        #expect(try inches(26, 26) == [25.5, 26, 26.5])
+        for half in 40...120 {
+            let waist = Double(half) / 2
+            #expect(try inches(waist, waist) == [waist - 0.5, waist, waist + 0.5], "flat at \(waist) in")
+        }
+        // 31 comes back a hair under itself: no mark is spent below it.
+        #expect(try inches(32.5, 31) == [31, 31.5, 32, 32.5])
+        #expect(try inches(26, 24.5) == [24.5, 25, 25.5, 26])
+    }
+
+    @Test func onlyASlipOfTheTapeStartsTheScaleAtZero() throws {
+        #expect(try marks(86, 1.8) == [0, 50, 100])
+        #expect(try marks(101, 49) == [0, 50, 100, 150])
+        // The highest has to be over twice the lowest.
+        for lowest in 1...150 {
+            for highest in lowest...(2 * lowest) {
+                let marks = BodyFacts.marks(from: Double(lowest), to: Double(highest))
+                #expect((marks.first ?? 0) > 0, "\(lowest) to \(highest): \(marks)")
+            }
+        }
     }
 
     // MARK: Proportions
@@ -189,5 +220,9 @@ struct BodyFactsTests {
         #expect(stored(800, 600) == [800, 600])
         #expect(stored(1400, 1400) == [1400, 1400])
         #expect(stored(5000, 1) == [1400, 1])
+        // A side no picture has, as a file that can't be read may give.
+        #expect(stored(0, 600) == [1, 600])
+        #expect(stored(-1, -1) == [1, 1])
+        #expect(stored(5000, 0) == [1400, 1])
     }
 }
