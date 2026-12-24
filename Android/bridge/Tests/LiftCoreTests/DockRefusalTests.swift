@@ -64,7 +64,7 @@ extension LiftCoreSuites {
                 var clock = 0
                 let dock = try dock(app, folder, try Session.toRatedSet(app, from: start, clock: &clock), after: clock + 10)
                 // Under what it asks, Missed logs without asking how many.
-                if kind == .failed { #expect(try !Session.logger(try dock.send("reps", step: -1)).missedOpensSheet) }
+                if kind == .failed { try dock.send("reps", step: -1) }
                 return dock
             case .restPause, .dropSet:
                 let app = try TodayScreenTests.seeded(in: folder)
@@ -221,14 +221,14 @@ extension LiftCoreSuites {
             let load = try Self.shown(.rated, try dock.show())
             _ = try Self.type(.rated, dock, "1e2")
             for millis in [5, 200] as [Int64] {
-                let logger = try Session.logger(try dock.send("missedAsk", at: millis))
+                let logger = try Session.logger(try dock.send("log", rating: "red", at: millis))
                 #expect(!logger.asksMissed && logger.refused == [Self.load] && logger.refusedNews == 1)
             }
             // A pick from a question that isn't up any more is a tap like another.
             _ = try Self.type(.rated, dock, "1e2", at: 1000)
             #expect(try Session.logger(try dock.send("log", rating: "red", reps: 2, at: 1005)).setID == dock.set && dock.logged == nil)
 
-            #expect(try Session.logger(try dock.send("missedAsk", at: 2000)).asksMissed)
+            #expect(try Session.logger(try dock.send("log", rating: "red", at: 2000)).asksMissed)
             // The page made again finds the question up.
             #expect(try Session.logger(try dock.show(at: 2500)).asksMissed && dock.logged == nil)
             _ = try dock.send("log", rating: "red", reps: 2, at: 2600)
@@ -241,19 +241,42 @@ extension LiftCoreSuites {
             let dock = try Self.front(.rated, in: folder)
             let before = try dock.show()
             #expect(try !Session.logger(before).asksMissed)
-            #expect(try Session.logger(try dock.send("missedAsk")).asksMissed)
+            // A double tap asks once.
+            let asked = try dock.send("log", rating: "red")
+            #expect(try Session.logger(asked).asksMissed)
+            #expect(try dock.send("log", rating: "red", at: 150) == asked)
             let closed = try dock.send("missedClose")
             #expect(closed == before && dock.logged == nil)
-            // One about another set, or with the reps under what's asked, asks nothing.
-            #expect(try !Session.logger(try Session.send(dock.app, Session.request("missedAsk", set: UUID().uuidString))).asksMissed)
-            try dock.send("reps", step: -1)
-            #expect(try !Session.logger(try dock.send("missedAsk")).asksMissed)
-            try dock.send("reps", step: 1)
+            // One about another set asks nothing.
+            let other = Session.request("log", set: UUID().uuidString, rating: "red")
+            #expect(try !Session.logger(try Session.send(dock.app, other)).asksMissed)
             // It goes with its set, and Undo doesn't bring it back.
-            try dock.send("missedAsk")
+            try dock.send("log", rating: "red")
             try dock.send("log", rating: "red", reps: 3, at: 100)
             #expect(try dock.send("undo", at: 200).live?.dock.logger?.asksMissed ?? false == false)
             #expect(try Session.logger(try Session.send(dock.app, Session.request("restSkip"), at: Session.at(dock.after + 1))).asksMissed == false)
+        }
+
+        /// Whether it asks goes by the reps as they are when the tap comes, which may just have been typed: under the target they say how
+        /// many already.
+        @Test func missedGoesByTheRepsJustTyped() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let dock = try Self.front(.rated, in: folder)
+            let target = try Session.logger(try dock.show()).reps
+            try dock.send("typeReps", text: "3")
+            // Tapped twice, it logs one set.
+            let logged = try dock.send("log", rating: "red", at: 5)
+            #expect(dock.logged?.reps == 3 && dock.logged?.rating == .red && logged.live?.dock.rest != nil)
+            let (sets, file) = (Session.loggedSets(dock.app).count, try dock.file())
+            #expect(try dock.send("log", rating: "red", at: 150).status.revision == logged.status.revision)
+            #expect(try Session.loggedSets(dock.app).count == sets && dock.file() == file)
+
+            // And back up to the target, where it's no miss until they've said how many.
+            try dock.send("undo", at: 1000)
+            try dock.send("typeReps", text: "3", at: 2000)
+            try dock.send("typeReps", text: String(target), at: 3000)
+            #expect(try Session.logger(try dock.send("log", rating: "red", at: 3005)).asksMissed && dock.logged == nil)
         }
 
         // MARK: Cardio
@@ -361,6 +384,28 @@ extension LiftCoreSuites {
             _ = try dock.send("heatRate", rating: "orange", at: done + 121_000)
             let log = try #require(app.live?.items.first { $0.id.uuidString == dock.item }?.heat)
             #expect(log.minutes == 10 && log.temperatureC == 90 && log.date == Date(timeIntervalSince1970: Double(Session.at(10) + done) / 1000))
+        }
+
+        /// Done comes up where Start was. Taken for Done, the second tap of a double one would keep its time while the reading was refused, and
+        /// the sauna would be logged as a minute however long they stayed.
+        @Test func startsDoubleTapIsntDone() throws {
+            for refused in [true, false] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let app = try TodayScreenTests.seeded(in: folder, answers: Tools.withSauna)
+                try Tools.debug(app, at: "heat")
+                let dock = try Self.dock(app, folder, try Session.send(app, Session.request("show")), after: 10)
+                try dock.send("heatType", text: refused ? "9o" : "90")
+                let started = try dock.send("heatStart", at: 5)
+                #expect(try Session.logger(started).heat?.startedMillis == Session.at(10) + 5)
+                #expect(try dock.send("heatDone", at: 205) == started, "refused \(refused)")
+                let done: Int64 = 5 + 900_000
+                try dock.send("heatDone", at: done)
+                // The first one meant is held over the reading, with its time kept.
+                #expect(try Session.logger(try dock.send("heatDone", at: done + 60_000)).heat?.finished == true)
+                try dock.send("heatRate", rating: "orange", at: done + 61_000)
+                #expect(app.live?.items.first { $0.id.uuidString == dock.item }?.heat?.minutes == 15, "refused \(refused)")
+            }
         }
 
         // MARK: What isn't held

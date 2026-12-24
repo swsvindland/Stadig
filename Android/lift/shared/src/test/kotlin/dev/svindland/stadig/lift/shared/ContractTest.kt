@@ -191,11 +191,23 @@ class ContractTest {
         val set = logger("live-session-logger.json")
         assertEquals(listOf(RefusedNumber(EditNumber.Load, 0), RefusedNumber(EditNumber.Reps, null)), set?.refused)
         assertEquals(3 to true, set?.refusedNews to set?.asksMissed)
-        assertEquals(true, set?.isRefused(EditNumber.Load, part = 0))
-        assertEquals(false, set?.isRefused(EditNumber.Load))
-        assertEquals(true, logger("live-session-cardio.json")?.isRefused(EditNumber.Amount))
-        assertEquals(true, logger("live-session-heat.json")?.isRefused(EditNumber.Temperature))
+        assertEquals(listOf(RefusedNumber(EditNumber.Amount, null)), logger("live-session-cardio.json")?.refused)
+        assertEquals(listOf(RefusedNumber(EditNumber.Temperature, null)), logger("live-session-heat.json")?.refused)
         assertEquals(emptyList(), logger("live-session-styled.json")?.refused)
+    }
+
+    /** What a screen reader hears "Logged" by. */
+    @Test
+    fun theDockNamesTheSetLastLogged() {
+        fun logged(file: String) =
+            live(file)
+                .live
+                ?.dock
+                ?.logged
+        assertEquals("0F7A3B5C-6E2D-4C1B-9A8E-7D6C5B4A3F21", logged("live-session-logger.json"))
+        assertEquals("32A4EB31-5FD7-41BE-A614-048F496AE840", logged("live-session-rest.json"))
+        assertEquals("32A4EB31-5FD7-41BE-A614-048F496AE840", logged("live-session-done.json"))
+        assertEquals(null, logged("live-session-styled.json"))
     }
 
     @Test

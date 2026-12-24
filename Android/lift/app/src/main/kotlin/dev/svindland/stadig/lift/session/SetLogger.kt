@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -91,15 +90,13 @@ private const val CLOCK_SP = 40
 /**
  * The set in front of you: its header, then the controls its kind takes (strength, timed, conditioning, the sauna or a mobility test). Every
  * number is Swift's and every request names the set it was drawn from, so one about a set that is no longer in front changes
- * nothing. [onLogging] is told when a tap logs the set, so the dock can announce it. A number Swift refused says so under its
- * stepper, which is the [refusedStepper].
+ * nothing. A number Swift [refused] says so under its stepper.
  */
 @Composable
 internal fun SetLogger(
     logger: LoggerView,
     send: (SessionRequest) -> Unit,
-    onLogging: () -> Unit,
-    refusedStepper: BringIntoViewRequester,
+    refused: RefusedNumbers,
 ) {
     // A number typed into a field is sent when the field loses focus, and a tap on a button in touch mode doesn't take the focus
     // from it. So every request but a typed one first lets go of the focus: what is open is sent before the tap's own request,
@@ -116,27 +113,27 @@ internal fun SetLogger(
             if (logger.controls != Controls.Conditioning && logger.controls != Controls.Test) LoggerHeader(logger)
             when (logger.controls) {
                 Controls.Strength -> {
-                    StrengthControls(logger, sendCommitted, onLogging, refusedStepper)
+                    StrengthControls(logger, sendCommitted, refused)
                 }
 
                 Controls.Timed -> {
-                    TimedControls(logger, sendCommitted, onLogging)
+                    TimedControls(logger, sendCommitted)
                 }
 
                 Controls.Conditioning -> {
                     logger.conditioning?.let { cardio ->
-                        CardioDock(cardio, logger, sendCommitted, onLogging, refusedStepper)
+                        CardioDock(cardio, logger, sendCommitted, refused)
                     }
                 }
 
                 Controls.Heat -> {
                     logger.heat?.let { heat ->
-                        HeatDock(heat, logger, sendCommitted, onLogging, refusedStepper)
+                        HeatDock(heat, logger, sendCommitted, refused)
                     }
                 }
 
                 Controls.Test -> {
-                    logger.test?.let { MobilityTestDock(it, logger, sendCommitted, onLogging) }
+                    logger.test?.let { MobilityTestDock(it, logger, sendCommitted) }
                 }
             }
         }
@@ -210,8 +207,8 @@ private fun about(
 /**
  * The load and the reps steppers, the dock's and the correction's: side by side as iOS keeps them, the reps at a fixed width and
  * the load taking the rest, where the room is wide enough for both at the narrower buttons; one over the other below that and at
- * large text. [request] makes the request an action is, naming the set it was drawn from. [isLoadRefused] and [areRepsRefused] say
- * whether what was typed there was refused, which makes it the [refusedStepper].
+ * large text. [request] makes the request an action is, naming the set it was drawn from. What was [refused] of them says so under its
+ * stepper.
  */
 @Composable
 internal fun LoadAndReps(
@@ -224,9 +221,7 @@ internal fun LoadAndReps(
     tagPrefix: String,
     request: (action: String, step: Int?, text: String?) -> SessionRequest,
     send: (SessionRequest) -> Unit,
-    isLoadRefused: Boolean,
-    areRepsRefused: Boolean,
-    refusedStepper: BringIntoViewRequester,
+    refused: RefusedNumbers,
 ) {
     val strings = strings()
     val locale = LocalConfiguration.current.locales[0]
@@ -246,9 +241,9 @@ internal fun LoadAndReps(
                     onPlus = { send(request(SessionActions.LOAD, 1, null)) },
                     onEntry = { text -> send(request(SessionActions.TYPE_LOAD, null, text)) },
                     tag = "$tagPrefix.load",
-                    modifier = modifier.refusedStepper(refusedStepper, isLoadRefused),
+                    modifier = modifier.refusedStepper(refused, EditNumber.Load),
                     entry = it.amount?.let { amount -> formatLoadNumber(amount, locale) }.orEmpty(),
-                    error = if (isLoadRefused) refusal else null,
+                    error = if (refused.has(EditNumber.Load)) refusal else null,
                     buttonWidth = if (sideBySide) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
                 )
             }
@@ -262,8 +257,8 @@ internal fun LoadAndReps(
                 onPlus = { send(request(SessionActions.REPS, 1, null)) },
                 onEntry = { text -> send(request(SessionActions.TYPE_REPS, null, text)) },
                 tag = "$tagPrefix.reps",
-                modifier = modifier.refusedStepper(refusedStepper, areRepsRefused),
-                error = if (areRepsRefused) refusal else null,
+                modifier = modifier.refusedStepper(refused, EditNumber.Reps),
+                error = if (refused.has(EditNumber.Reps)) refusal else null,
                 buttonWidth = if (sideBySide) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
             )
         }
@@ -286,18 +281,14 @@ internal fun LoadAndReps(
 private fun StrengthControls(
     logger: LoggerView,
     send: (SessionRequest) -> Unit,
-    onLogging: () -> Unit,
-    refusedStepper: BringIntoViewRequester,
+    refused: RefusedNumbers,
 ) {
     val strings = strings()
 
     fun log(
         rating: Rating?,
         reps: Int? = null,
-    ) {
-        onLogging()
-        send(about(logger, SessionActions.LOG, rating = rating?.raw, reps = reps))
-    }
+    ) = send(about(logger, SessionActions.LOG, rating = rating?.raw, reps = reps))
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LoadAndReps(
             load = logger.load,
@@ -318,17 +309,14 @@ private fun StrengthControls(
             tagPrefix = "logger",
             request = { action, step, text -> about(logger, action, step = step, text = text, draft = true) },
             send = send,
-            isLoadRefused = logger.isRefused(EditNumber.Load),
-            areRepsRefused = logger.isRefused(EditNumber.Reps),
-            refusedStepper = refusedStepper,
+            refused = refused,
         )
         logger.parts?.let { parts ->
             SetPartsRow(
                 parts,
                 PartsTarget.dock(logger),
                 send,
-                refused = { logger.isRefused(EditNumber.Load, part = it) },
-                refusedStepper = refusedStepper,
+                refused,
             )
         }
         when (logger.kind) {
@@ -366,14 +354,9 @@ private fun StrengthControls(
                             ),
                     )
                 }
-                RatingButtons { rating ->
-                    if (rating == Rating.Missed && logger.missedOpensSheet) {
-                        // Swift asks, once it has taken what was typed: the sheet would cover why it didn't.
-                        send(about(logger, SessionActions.MISSED_ASK))
-                    } else {
-                        log(rating)
-                    }
-                }
+                // Missed too: whether it asks how many first goes by the reps Swift has when the tap comes, and what's typed gets there just
+                // ahead of it.
+                RatingButtons { rating -> log(rating) }
             }
         }
     }
@@ -542,7 +525,6 @@ private fun RatingButton(
 private fun TimedControls(
     logger: LoggerView,
     send: (SessionRequest) -> Unit,
-    onLogging: () -> Unit,
 ) {
     val strings = strings()
     val seconds = logger.seconds
@@ -582,10 +564,7 @@ private fun TimedControls(
             stringResource(R.string.logger_done),
             enabled = true,
             testTag = "logger.done",
-            onClick = {
-                onLogging()
-                send(about(logger, SessionActions.LOG_TIMED))
-            },
+            onClick = { send(about(logger, SessionActions.LOG_TIMED)) },
         )
     }
 }

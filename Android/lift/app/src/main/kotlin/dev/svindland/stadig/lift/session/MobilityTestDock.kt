@@ -68,7 +68,6 @@ internal fun MobilityTestDock(
     test: MobilityTestView,
     logger: LoggerView,
     send: (SessionRequest) -> Unit,
-    onLogging: () -> Unit,
 ) {
     fun tap(
         action: String,
@@ -118,10 +117,7 @@ internal fun MobilityTestDock(
                 stringResource(R.string.test_save),
                 enabled = test.hasResult,
                 testTag = "$TAG.save",
-                onClick = {
-                    onLogging()
-                    tap(SessionActions.TEST_SAVE)
-                },
+                onClick = { tap(SessionActions.TEST_SAVE) },
             )
         }
     }

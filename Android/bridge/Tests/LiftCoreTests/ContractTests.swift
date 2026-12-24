@@ -678,11 +678,11 @@ extension LiveSessionScreen {
                         style: "dropSet",
                         parts: [PartView(reps: 3, amount: 70, load: LoadView(kind: .external, amount: 70, unit: "kg"), guess: true)],
                         canAddBurst: true, canRemoveBurst: true,
-                        empty: "nothingLighter"), missed: [4, 3, 2, 1, 0], missedOpensSheet: true, asksMissed: true, seconds: 45,
+                        empty: "nothingLighter"), missed: [4, 3, 2, 1, 0], asksMissed: true, seconds: 45,
                     timerStartedMillis: 1_792_404_030_000, unilateral: true, conditioning: nil, heat: nil,
                     refused: [RefusedNumber(number: "load", part: 0), RefusedNumber(number: "reps", part: nil)], refusedNews: 3), rest: nil,
                 mobility: nil,
-                undo: nil),
+                undo: nil, logged: "0F7A3B5C-6E2D-4C1B-9A8E-7D6C5B4A3F21"),
             options: contractOptions, joints: [ChoiceOption(id: "knee", label: "Knee", detail: nil)]),
         ended: nil, edit: nil)
 
@@ -703,7 +703,8 @@ extension LiveSessionScreen {
                         warmup: false, fast: false, number: 3, count: 3, style: "restPause", exercise: "Barbell Row", repOut: true,
                         stopAtFormBreakdown: true,
                         target: SetLineView(kind: "load", seconds: nil, reps: 5, load: contractLoad, parts: [], plus: true),
-                        platesPerSide: [20, 1.25], plateUnit: "kg", bar: 20), upNext: "Barbell Row"), mobility: nil, undo: nil),
+                        platesPerSide: [20, 1.25], plateUnit: "kg", bar: 20), upNext: "Barbell Row"), mobility: nil, undo: nil,
+                logged: contractSetID),
             options: nil, joints: []),
         ended: nil, edit: nil)
 
@@ -742,7 +743,7 @@ extension LiveSessionScreen {
                 kind: "rest", logger: nil,
                 rest: RestView(
                     startedMillis: 1_792_404_600_000, endsAtMillis: 1_792_404_690_000, filler: nil, logged: nil, message: nil, next: nil,
-                    upNext: "Barbell Bench Press"), mobility: nil, undo: nil),
+                    upNext: "Barbell Bench Press"), mobility: nil, undo: nil, logged: nil),
             options: contractOptions, joints: []),
         ended: nil, edit: nil)
 
@@ -753,7 +754,7 @@ extension LiveSessionScreen {
             id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 0.8, exercise: nil,
             exercises: 12, strip: nil, focus: nil, next: nil, look: nil, others: [], notes: [],
             dock: DockView(
-                kind: "mobility", logger: nil, rest: nil, mobility: "You're at 0:55. Mobility is about 10 more minutes.", undo: nil),
+                kind: "mobility", logger: nil, rest: nil, mobility: "You're at 0:55. Mobility is about 10 more minutes.", undo: nil, logged: nil),
             options: nil, joints: []),
         ended: nil, edit: nil)
 
@@ -766,7 +767,8 @@ extension LiveSessionScreen {
             dock: DockView(
                 kind: "done", logger: nil, rest: nil, mobility: nil,
                 undo: JustLoggedView(
-                    warmup: false, fast: false, number: 2, rating: "orange", ratingLabel: "Just right", repOutReps: nil, undoable: true)),
+                    warmup: false, fast: false, number: 2, rating: "orange", ratingLabel: "Just right", repOutReps: nil, undoable: true),
+                logged: contractSetID),
             options: nil, joints: []),
         ended: nil, edit: nil)
 
@@ -783,7 +785,7 @@ private func contractLive(focus: FocusView, logger: LoggerView) -> LiveView {
     LiveView(
         id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 0.25, exercise: 1,
         exercises: 4, strip: nil, focus: focus, next: nil, look: nil, others: [], notes: [],
-        dock: DockView(kind: "logger", logger: logger, rest: nil, mobility: nil, undo: nil), options: contractOptions, joints: [])
+        dock: DockView(kind: "logger", logger: logger, rest: nil, mobility: nil, undo: nil, logged: nil), options: contractOptions, joints: [])
 }
 
 private func contractFocus(
@@ -804,7 +806,7 @@ private func contractLoggerView(
         header: HeaderView(label: "work", number: 2, count: 3, reps: nil, stopAtFormBreakdown: false, style: nil, lastTime: nil),
         platesPerSide: nil, plateUnit: "kg", load: controls == "strength" ? contractLoad : nil, loadTitle: controls == "strength" ? "weight" : nil,
         reps: 8, kind: kind, compactLoadTitle: false, compactRepsTitle: kind == "repOut", styled: styled, parts: parts, missed: [],
-        missedOpensSheet: false, asksMissed: false, seconds: nil,
+        asksMissed: false, seconds: nil,
         timerStartedMillis: controls == "conditioning" ? 1_792_404_030_000 : nil, unilateral: false, conditioning: conditioning, heat: heat,
         refused: refused, refusedNews: refused.count)
 }

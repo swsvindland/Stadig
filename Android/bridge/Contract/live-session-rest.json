@@ -2,6 +2,7 @@
   "live" : {
     "dock" : {
       "kind" : "rest",
+      "logged" : "32A4EB31-5FD7-41BE-A614-048F496AE840",
       "rest" : {
         "endsAtMillis" : 1792404690000,
         "filler" : "Shake out your arms.",

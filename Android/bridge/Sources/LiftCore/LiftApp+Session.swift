@@ -68,7 +68,7 @@ extension LiftApp {
         case mobilityDo, mobilitySkip, discard
         case partReps, partLoad, typePartReps, typePartLoad, addBurst, removeBurst
         case editOpen, editRating, editSave, editCancel
-        case missedAsk, missedClose
+        case missedClose
         case skipItem, doNow, addSet, split, straighten, swap
         case conditioningStart, conditioningDone, cardioKeepGoing, cardioStep, cardioType, cardioRate, cardioBack, cardioLog
         case heatCooler, heatHotter, heatType, heatStart, heatDone, heatRate
@@ -94,6 +94,7 @@ extension LiftApp {
         var heat: HeatDraft?
         var test: MobilityTestDraft?
         var dockState = DockState()
+        var lastLogged: UUID?
         var look = SessionLook()
         /// The session changed: it is written to the file and moves the revision.
         var changed = false
@@ -123,10 +124,11 @@ extension LiftApp {
     {
         let state = try current(moment)
         var work = Working(
-            live: live, draft: draft, mobility: mobility, edit: edit, heat: heat, test: test, dockState: dockState,
+            live: live, draft: draft, mobility: mobility, edit: edit, heat: heat, test: test, dockState: dockState, lastLogged: lastLogged,
             look: Self.look(request.look, opening: action == .look, held: look, in: live))
         // Nothing to run a session from until a person has set up: the screen says there is no session.
         let context = work.live == nil && action != .start ? nil : try self.context(state)
+        let front = work.live.flatMap { live in live.current.map { live.items[$0.item].sets[$0.set].id } }
 
         switch action {
         case .show, .look:
@@ -175,7 +177,7 @@ extension LiftApp {
             case .dock: try edit(action, request, &work, context, moment)
             case .edit: try correctDraft(action, request, &work, context, moment)
             }
-        case .startTimer, .log, .logTimed, .missedAsk, .missedClose:
+        case .startTimer, .log, .logTimed, .missedClose:
             try edit(action, request, &work, context, moment)
         case .cardioStep, .cardioType:
             switch try Self.draftNamed(request) {
@@ -194,6 +196,8 @@ extension LiftApp {
             try testChange(action, request, &work, moment)
         }
 
+        // Whatever logged it, a set that was in front and is logged now is the one last logged.
+        if let front, Self.isLogged(front, in: work.live) { work.lastLogged = front }
         if work.changed { work.mobility.note(work.live) }
         if let context { prepareDraft(&work, context, moment) }
         Self.dropWhatNoLongerApplies(&work)
@@ -205,7 +209,7 @@ extension LiftApp {
         if let live = work.live, let context {
             let builder = LiveSessionBuilder(
                 live: live, draft: work.draft, mobility: work.mobility, heat: work.heat, test: work.test, dockState: work.dockState,
-                look: work.look,
+                lastLogged: work.lastLogged, look: work.look,
                 snapshot: context.snapshot, analysis: context.analysis, moment: moment)
             view = try builder.view()
             if let edit = work.edit { editView = try builder.editView(edit) }
@@ -218,6 +222,7 @@ extension LiftApp {
         heat = work.heat
         test = work.test
         dockState = work.dockState
+        lastLogged = work.lastLogged
         look = work.look
         if let discarded = work.discarded { finished[discarded] = Finished(summary: nil) }
         if work.changed { revision += 1 }
@@ -225,8 +230,9 @@ extension LiftApp {
     }
 
     /// A correction whose set is no longer logged (Undo took it back) or a sauna reading for an exercise that is no longer in front
-    /// goes away with it. So does what the dock keeps for a set that isn't the draft's any more.
+    /// goes away with it. So does what the dock keeps for a set that isn't the draft's any more, and the set last logged once it isn't.
     static func dropWhatNoLongerApplies(_ work: inout Working) {
+        if let set = work.lastLogged, !isLogged(set, in: work.live) { work.lastLogged = nil }
         if work.dockState.setID != work.draft.setID { work.dockState = DockState(setID: work.draft.setID) }
         work.dockState.refusals.forgetParts(from: work.draft.parts?.parts.count ?? 0)
         guard let live = work.live else {
@@ -240,6 +246,10 @@ extension LiftApp {
             work.edit = nil
         }
         if let heat = work.heat, !(live.current.map { live.items[$0.item].id == heat.itemID } ?? false) { work.heat = nil }
+    }
+
+    private static func isLogged(_ set: UUID, in live: LiveSession?) -> Bool {
+        live?.items.contains { $0.sets.contains { $0.id == set && $0.logged != nil } } ?? false
     }
 
     enum DraftNamed { case dock, edit }
@@ -325,6 +335,12 @@ extension LiftApp {
                 work.dockState.asksMissed = false
                 return
             }
+            // Missed, tapped: with the reps at the target or over it, how many they got is still to say. Asked only once nothing holds the
+            // tap, since the question covers the dock and the reason in it.
+            if rating == .red, request.reps == nil, draft.missedOpensSheet(target: set.prescription.targetReps) {
+                work.dockState.asksMissed = true
+                return
+            }
             // The parts filled in for the set in front belong to it; another set logs as planned.
             let (reps, load, parts) = draft.logArguments(for: set, basis: exercise.loadBasis)
             live.log(
@@ -343,12 +359,6 @@ extension LiftApp {
             work.draft.timerStart = nil
             work.live = live
             work.changed = true
-        case .missedAsk:
-            // The question would cover the dock and the reason in it, so it waits as the logging does.
-            guard controls == .strength, work.draft.missedOpensSheet(target: set.prescription.targetReps),
-                !work.dockState.refusals.hold(now: moment.now)
-            else { return }
-            work.dockState.asksMissed = true
         case .missedClose:
             work.dockState.asksMissed = false
         default:
@@ -672,7 +682,8 @@ extension LiftApp {
             guard heat.started == nil, heat.finished == nil else { return }
             heat.started = moment.now
         case .heatDone:
-            guard heat.started != nil, heat.finished == nil else { return }
+            // Done comes up under the finger that tapped Start.
+            guard heat.started != nil, heat.finished == nil, !Self.isDoubleTap(of: heat.started, moment.now) else { return }
             // The thermometer goes with it, so it's this that waits over a refused reading. The time in the heat ended all the same.
             let done = heat.doneAt ?? moment.now
             heat.doneAt = done

@@ -53,6 +53,7 @@
   "live" : {
     "dock" : {
       "kind" : "logger",
+      "logged" : "0F7A3B5C-6E2D-4C1B-9A8E-7D6C5B4A3F21",
       "logger" : {
         "asksMissed" : true,
         "compactLoadTitle" : true,
@@ -94,7 +95,6 @@
           1,
           0
         ],
-        "missedOpensSheet" : true,
         "parts" : {
           "canAddBurst" : true,
           "canRemoveBurst" : true,

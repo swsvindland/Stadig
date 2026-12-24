@@ -89,7 +89,7 @@ class DockTest {
         rule.onNodeWithTag(tag).performClick()
     }
 
-    /** Swift takes a tap in a cardio stage's first half second as the second tap of the one before, and ignores it. */
+    /** Swift takes a tap in the first half second of a cardio stage, or of the sauna, as the second tap of the one before, and ignores it. */
     private fun passTheDoubleTap() = Thread.sleep(700)
 
     /** A clock's face, "1:23", in seconds. */
@@ -450,6 +450,7 @@ class DockTest {
         click("heat.start")
         waitFor("heat.done")
         assertTrue("The countdown runs", exists("heat.clock"))
+        passTheDoubleTap()
         click("heat.done")
         waitFor("heat.ratingOrange")
         click("heat.ratingOrange")
@@ -468,6 +469,8 @@ class DockTest {
         click("sources.done")
         waitGone("sources.sheet")
         click("heat.start")
+        waitFor("heat.done")
+        passTheDoubleTap()
         click("heat.done")
         waitFor("heat.ratingOrange")
         assertFalse("The question has no link", exists("heat.sources"))

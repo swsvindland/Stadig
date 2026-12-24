@@ -21,6 +21,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -93,6 +95,12 @@ class SessionPageTest {
     private var model: LiftAppModel? = null
     private var bridge: FailsNextSession? = null
 
+    /** The phone's clock stopped at a moment, for what goes by how long after another a tap comes; null while it runs. */
+    @Volatile
+    private var stoppedAt: Long? = null
+
+    private fun clock(): Long = stoppedAt ?: System.currentTimeMillis()
+
     @After
     fun letGo() {
         model?.close()
@@ -106,7 +114,7 @@ class SessionPageTest {
         val made =
             LiftAppModel(
                 wrapped,
-                System::currentTimeMillis,
+                ::clock,
                 DeviceZone.zone,
                 { DeviceZone.check().join() },
                 scope,
@@ -161,7 +169,7 @@ class SessionPageTest {
             ) {
                 StadigTheme(accent = Ink.lift) {
                     val session =
-                        viewModel { LiveSessionViewModel(made, createSavedStateHandle(), System::currentTimeMillis) }
+                        viewModel { LiveSessionViewModel(made, createSavedStateHandle(), ::clock) }
                     SessionPage(
                         session,
                         onMinimize = {},
@@ -303,6 +311,32 @@ class SessionPageTest {
         }
         assertNotEquals(first, words("session.exerciseName"))
         assertTrue("The place moved on", words("session.place").startsWith("exercise 2 of"))
+    }
+
+    /** The second of two quick taps is held with nothing new to say of it, so the page stays as it was. Then the set is skipped, not logged. */
+    @Test
+    fun aSetSkippedAfterAHeldTapIsntSaidToBeLogged() {
+        hostPage(sessionAt = "set")
+        waitFor("logger.load.entry")
+        val first = words("session.exerciseName")
+        stoppedAt = System.currentTimeMillis()
+        rule.onNodeWithTag("logger.load.entry").performClick()
+        rule.onNodeWithTag("logger.load.entry").performTextReplacement("82,5,0")
+        repeat(2) { rule.onNodeWithTag("logger.ratingOrange").performSemanticsAction(SemanticsActions.OnClick) }
+        waitFor("logger.load.error")
+        rule.onNodeWithTag("session.options").performClick()
+        waitFor("session.skipExercise")
+        rule.onNodeWithTag("session.skipExercise").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) {
+            exists("session.exerciseName") && words("session.exerciseName") != first
+        }
+        rule.waitForIdle()
+        val said = rule.onNodeWithTag("session.announcement").fetchSemanticsNode().config
+        assertEquals(
+            "Skipping it says nothing of a set",
+            "That isn't a number Stadig Lift can use. It stays as it was.",
+            said.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(),
+        )
     }
 
     @Test

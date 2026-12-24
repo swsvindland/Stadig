@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -72,11 +71,10 @@ private const val DOUBLE_TEXT = 2f
 private class CardioTaps(
     private val logger: LoggerView,
     private val send: (SessionRequest) -> Unit,
-    private val onLogging: () -> Unit,
-    refusedStepper: BringIntoViewRequester,
+    refused: RefusedNumbers,
 ) {
     val entry =
-        CardioEntry("cardio", { logger.isRefused(it.number()) }, refusedStepper) { action, field, step, text ->
+        CardioEntry("cardio", refused) { action, field, step, text ->
             send(
                 SessionRequest.of(
                     action,
@@ -91,8 +89,7 @@ private class CardioTaps(
 
     fun tap(action: String) = send(SessionRequest.of(action, itemID = logger.itemID, setID = logger.setID))
 
-    fun rate(rating: Rating) {
-        onLogging()
+    fun rate(rating: Rating) =
         send(
             SessionRequest.of(
                 SessionActions.CARDIO_RATE,
@@ -101,23 +98,18 @@ private class CardioTaps(
                 rating = rating.raw,
             ),
         )
-    }
 
-    fun logHowFar() {
-        onLogging()
-        tap(SessionActions.CARDIO_LOG)
-    }
+    fun logHowFar() = tap(SessionActions.CARDIO_LOG)
 }
 
 /**
  * Where a cardio piece's numbers go, in the dock and in a correction alike: [screen] is what their tags begin with, as iOS's
- * identifiers do, [request] sends a number stepped or typed for what the page is about, and [refused] says whether what was typed into
- * a field was refused, which makes it the [refusedStepper].
+ * identifiers do, [request] sends a number stepped or typed for what the page is about, and [refused] is what was typed as something it
+ * can't be.
  */
 internal class CardioEntry(
     private val screen: String,
-    val refused: (CardioField) -> Boolean,
-    val refusedStepper: BringIntoViewRequester,
+    val refused: RefusedNumbers,
     private val request: (action: String, field: CardioField, step: Int?, text: String?) -> Unit,
 ) {
     fun tag(field: CardioField) =
@@ -149,10 +141,9 @@ internal fun CardioDock(
     cardio: ConditioningView,
     logger: LoggerView,
     send: (SessionRequest) -> Unit,
-    onLogging: () -> Unit,
-    refusedStepper: BringIntoViewRequester,
+    refused: RefusedNumbers,
 ) {
-    val taps = CardioTaps(logger, send, onLogging, refusedStepper)
+    val taps = CardioTaps(logger, send, refused)
     when (cardio.stage) {
         CardioStage.Ready -> Ready(cardio, taps)
         CardioStage.Running -> Running(cardio, logger.timerStartedMillis, taps)
@@ -383,9 +374,9 @@ internal fun CardioFields(
                 onPlus = { entry.step(field.field, by = 1) },
                 onEntry = { entry.type(field.field, it) },
                 tag = entry.tag(field.field),
-                modifier = Modifier.refusedStepper(entry.refusedStepper, entry.refused(field.field)),
+                modifier = Modifier.refusedStepper(entry.refused, field.field.number()),
                 entry = field.typedText,
-                error = field.accepts.takeIf { entry.refused(field.field) },
+                error = field.accepts.takeIf { entry.refused.has(field.field.number()) },
                 unit = field.symbol.takeUnless { field.blank || field.labelSaysUnit },
                 spoken = LiveText.cardioSpoken(field, strings()),
                 stacked = largeText(),
@@ -409,9 +400,9 @@ private fun MainField(
         onPlus = { entry.step(field.field, by = 1) },
         onEntry = { entry.type(field.field, it) },
         tag = entry.tag(field.field),
-        modifier = modifier.refusedStepper(entry.refusedStepper, entry.refused(field.field)),
+        modifier = modifier.refusedStepper(entry.refused, field.field.number()),
         entry = field.typedText,
-        error = field.accepts.takeIf { entry.refused(field.field) },
+        error = field.accepts.takeIf { entry.refused.has(field.field.number()) },
         buttonWidth = if (narrow) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
         unit = field.symbol.takeUnless { field.labelSaysUnit || (field.blank && !narrow) },
         unitWithLabel = narrow,

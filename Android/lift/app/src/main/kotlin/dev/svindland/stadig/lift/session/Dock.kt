@@ -64,7 +64,6 @@ import dev.svindland.stadig.lift.shared.DockSpeech
 import dev.svindland.stadig.lift.shared.JustLoggedView
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.LiveView
-import dev.svindland.stadig.lift.shared.LoggerView
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import kotlinx.coroutines.delay
@@ -99,14 +98,13 @@ fun Dock(
     val saved = stringResource(R.string.test_saved)
     val howDidItGo = stringResource(R.string.cardio_how_did_it_go)
     val howFar = stringResource(R.string.cardio_how_far)
-    // What a tap meant to log, until the dock next changes; what is said after it, and how many times something was said.
-    var pending by remember { mutableStateOf<LoggerView?>(null) }
+    // What was last said, and how many times something was.
     var announcement by remember { mutableStateOf(Announcement("", 0)) }
     val place = DockSpeech.place(live)
     var before by remember { mutableStateOf(place) }
     val refusedStepper = remember { BringIntoViewRequester() }
     LaunchedEffect(place, dock.kind) {
-        when (DockSpeech.said(before, live, pending)) {
+        when (DockSpeech.said(before, live)) {
             DockSaying.Logged -> announcement = announcement.say(dock.rest?.message ?: logged)
             DockSaying.Saved -> announcement = announcement.say(saved)
             DockSaying.HowDidItGo -> announcement = announcement.say(howDidItGo)
@@ -114,7 +112,6 @@ fun Dock(
             null -> Unit
         }
         before = place
-        pending = null
     }
     DockSlab {
         when (dock.kind) {
@@ -122,13 +119,9 @@ fun Dock(
                 dock.logger?.let { logger ->
                     key(logger.setID) {
                         val reason = refusedReason(logger.refused, logger.conditioning?.fields)
-                        RefusalNews(logger.refusedNews, reason, refusedStepper) {
-                            // The tap that brought it here logged nothing.
-                            pending = null
-                            announcement = announcement.say(it)
-                        }
+                        RefusalNews(logger.refusedNews, reason, refusedStepper) { announcement = announcement.say(it) }
                     }
-                    SetLogger(logger, send, onLogging = { pending = logger }, refusedStepper)
+                    SetLogger(logger, send, RefusedNumbers(logger.refused, refusedStepper))
                 }
             }
 

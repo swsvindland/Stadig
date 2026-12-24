@@ -24,7 +24,6 @@
         "missed" : [
 
         ],
-        "missedOpensSheet" : false,
         "parts" : {
           "canAddBurst" : true,
           "canRemoveBurst" : true,

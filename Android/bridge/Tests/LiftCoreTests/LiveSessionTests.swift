@@ -366,7 +366,6 @@ extension LiftCoreSuites {
             screen = try Self.toRatedSet(app, from: screen, clock: &clock)
             let set = try Self.logger(screen)
             #expect(set.reps == 5 && set.missed == [4, 3, 2, 1, 0])
-            #expect(set.missedOpensSheet)
             screen = try Self.send(app, Self.request("log", set: set.setID, rating: "red", reps: 2), at: Self.at(clock + 1))
             let saved = try #require(Self.loggedSets(app).last)
             #expect(saved.reps == 2 && saved.rating == .red)
@@ -382,14 +381,9 @@ extension LiftCoreSuites {
             app.live?.skip(item: 0, now: Date(timeIntervalSince1970: Double(Self.at(0)) / 1000))
             app.live?.skip(item: 1, now: Date(timeIntervalSince1970: Double(Self.at(0)) / 1000))
             var clock = 0
-            var screen = try Self.toRatedSet(app, from: try Self.send(app, Self.request("show"), at: Self.at(0)), clock: &clock)
+            let screen = try Self.toRatedSet(app, from: try Self.send(app, Self.request("show"), at: Self.at(0)), clock: &clock)
             let eight = try Self.logger(screen)
             #expect(eight.reps == 8 && eight.missed == [7, 6, 5, 4, 3, 2])
-            // Fewer reps asked than the draft holds: Missed doesn't ask how many once the reps are under the target.
-            screen = try Self.send(app, Self.request("reps", set: eight.setID, step: -1), at: Self.at(clock + 1))
-            #expect(try Self.logger(screen).missedOpensSheet == false)
-            screen = try Self.send(app, Self.request("reps", set: eight.setID, step: 1), at: Self.at(clock + 2))
-            #expect(try Self.logger(screen).missedOpensSheet)
         }
 
         @Test func undoOpensTheSetWithItsNumbers() throws {

@@ -41,6 +41,8 @@ public final class LiftApp {
     var test: MobilityTestDraft?
     /// What was refused of the dock's numbers, and whether Missed is asking how many.
     var dockState = DockState()
+    /// The set last logged from the dock, while it still is (`DockView.logged`).
+    var lastLogged: UUID?
     /// Which exercise the session's page shows, for as long as the requests go on naming it (`SessionRequest.look`). The screen's own,
     /// as on iOS: never in the file.
     var look = SessionLook()
