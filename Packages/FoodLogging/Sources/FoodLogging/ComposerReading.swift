@@ -35,6 +35,12 @@ public struct ComposerReading: Sendable {
         public var id: Int
         public var entry: FoodEntry?
         public var unmatched: String?
+
+        public init(id: Int, entry: FoodEntry? = nil, unmatched: String? = nil) {
+            self.id = id
+            self.entry = entry
+            self.unmatched = unmatched
+        }
     }
 
     /// The parts of what's typed, in order.

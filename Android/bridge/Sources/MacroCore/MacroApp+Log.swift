@@ -78,8 +78,8 @@ extension MacroApp {
     }
 
     /// Takes back the action whose receipt had this token, as `BridgeJSON` of a `MacroReceipt`: "undone", "nothing" when it's been
-    /// taken back already or the food it logged is gone, or "tooLate" when another action has been made since. One that failed can
-    /// be tried again.
+    /// taken back already or the food it logged is gone, or "tooLate" when a later action changed the same food or too many have been
+    /// made since (`MacroActions.keptSteps`). One that failed can be tried again.
     public func undoJSON(token: Int32, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let records = try records(at: moment)

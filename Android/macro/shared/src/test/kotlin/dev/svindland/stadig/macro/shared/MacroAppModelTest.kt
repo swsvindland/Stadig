@@ -807,8 +807,8 @@ class MacroAppModelTest {
         }
 
     /**
-     * A usual meal is caught up once, some foods are deleted once and only the last action is taken back: a new tap is about the
-     * same, on whichever visit, and puts the first right. For a usual meal that's its row, the same day and time, though Swift may
+     * A usual meal is caught up once, some foods are deleted once and an action is taken back once: a new tap is about the same, on
+     * whichever visit, and puts the first right. For a usual meal that's its row, the same day and time, though Swift may
      * offer it there under another id by now; for the whole day it's the day, though some of it may be in.
      */
     @Test
@@ -831,7 +831,7 @@ class MacroAppModelTest {
             again { model.logAgain(all.copy(action = it, visit = it.length), null) }
             again { model.logAgain(all.copy(action = it, ids = listOf(it)), null) }
             again { model.deleteFoods(LogFixtures.TWO_FOODS.copy(action = it), "Breakfast") }
-            again { model.undo(it.length) }
+            again { model.undo(8) }
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
             advanceUntilIdle()
         }
@@ -934,6 +934,57 @@ class MacroAppModelTest {
             hold.complete(Unit)
             advanceUntilIdle()
             assertNull(model.news.value, "the page shows that it's back")
+        }
+
+    /** The first one's Undo is on screen until the second's receipt is there. Pressed in between, it's the first that comes back. */
+    @Test
+    fun anUndoPressedAsTheNextActionGoesInIsOfItsOwn() =
+        runTest {
+            val model = readyModel()
+            val undone = LogFixtures.DELETED.copy(kind = MacroReceipts.UNDONE, undo = null)
+            val second = LogFixtures.DELETED.copy(undo = 9)
+            fake.receipts += listOf(receipt(revision = 4), BridgeResult.Ok(second), BridgeResult.Ok(undone))
+            fake.settleAnswers += ok(onboarded = true, revision = 6, analysis = 2)
+            model.deleteFoods(LogFixtures.TWO_FOODS, "Breakfast")
+            val offered = assertNotNull(model.news.value)
+            val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+            launch { model.deleteFoods(LogFixtures.TWO_FOODS.copy(ids = listOf("another")), "Lunch") }
+            runCurrent()
+            model.undo(offered)
+            runCurrent()
+            assertEquals(8, fake.writes.last().first)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(9, model.receipt?.undo, "and the second can be taken back after it")
+            assertNull(model.unsaved)
+        }
+
+    /** Each is of its own action, so neither the next delete nor its Undo is the end of the one that failed. */
+    @Test
+    fun anUndoThatFailedIsTriedAgainAfterOthers() =
+        runTest {
+            val model = readyModel()
+            val undone = LogFixtures.DELETED.copy(kind = MacroReceipts.UNDONE, undo = null)
+            fake.receipts +=
+                listOf(
+                    STORAGE,
+                    BridgeResult.Ok(LogFixtures.DELETED.copy(undo = 9)),
+                    STORAGE,
+                    BridgeResult.Ok(undone),
+                    BridgeResult.Ok(undone),
+                )
+            fake.settleAnswers += ok(onboarded = true, revision = 6, analysis = 2)
+            model.undo(8)
+            model.deleteFoods(LogFixtures.TWO_FOODS, "Breakfast")
+            assertNotNull(model.unsaved, "still not taken back")
+            model.undo(9)
+            model.tryAgain()
+            runCurrent()
+            assertEquals(9, fake.writes.last().first)
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(8, fake.writes.last().first)
+            assertNull(model.problem.value)
         }
 
     /** The failure was of something else, and the last thing done can still be taken back. */

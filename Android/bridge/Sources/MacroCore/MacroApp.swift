@@ -54,6 +54,9 @@ public final class MacroApp {
     /// the last thirty keys or more.
     var matchOffers = Offers<MatchOffer>(kept: 192)
 
+    /// What the last taps in a composer were to log, by their action's id: one that failed logs the same when it's tried again.
+    var composerTaps = Offers<ComposerTap>(kept: 16)
+
     /// The plans Plan and Replan have put before the person.
     var offers = PlansOnOffer()
 
@@ -66,8 +69,8 @@ public final class MacroApp {
     /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
     /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
     /// can, has to put both back to false and `setupsWeighIn` to nil, or the setup after it would save nothing. It has to empty
-    /// `actions`, `nowChips`, `usualOffers`, `tileOffers` and `matchOffers` as well, which hold food as it was logged and offered: an Undo,
-    /// a chip, a usual meal, a tile or a match from before would bring some of it back. `unfinished` and `finishedUnsaid` too, or Try again, or the next
+    /// `actions`, `nowChips`, `usualOffers`, `tileOffers`, `matchOffers` and `composerTaps` as well, which hold food as it was logged and offered: an
+    /// Undo, a chip, a usual meal, a tile, a match or a Try again from before would bring some of it back. `unfinished` and `finishedUnsaid` too, or Try again, or the next
     /// change, would save the rest of a change to a plan that's gone. The last start needs nothing: it's known by its plan
     /// (`PlansOnOffer.started`), so its tap has changed once that is erased. What `MacroAppModel` holds to try again has to go with them:
     /// the offers are numbered from 1 again, and an old number would log another meal. It needs a new `MacroOnboardingViewModel` too: the

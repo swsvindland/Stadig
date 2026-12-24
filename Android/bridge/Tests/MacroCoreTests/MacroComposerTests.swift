@@ -261,6 +261,35 @@ extension MacroCoreSuites {
             #expect(try HandLog.stored(app).count == 2)
         }
 
+        /// What Return worked out is what Try again sends, though the food's usual amount is another by then.
+        @Test func aReturnTriedAgainLogsWhatItWorkedOut() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            #expect(try HandLog.compose(app, "greek yog").matches[0].kcal == 146)
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.send(app, "greek yog, 90 kcal", action: action) }
+            _ = try app.log([HandLog.yogurt(500, at: HandLog.at(8))], as: .foods, try HandLog.moment())
+            #expect(try HandLog.compose(app, "greek yog").matches[0].kcal == 365)
+            let logged = try HandLog.send(app, "greek yog, 90 kcal", action: action)
+            #expect(logged.receipt.kcal == 146 + 90 && logged.receipt.foods == 2 && logged.keeping.isEmpty)
+        }
+
+        /// Return a minute before midnight and Try again a minute after it: the food is that evening's. So is a tile's and a match's.
+        @Test(arguments: ["Return", "match", "tile"])
+        func aTapTriedAgainAfterMidnightIsForItsDay(_ tap: String) throws {
+            let app = try HandLog.app(usual(), catalog: HandLog.usda)
+            let before = HandLog.at(23, 59)
+            let pick = tap == "match" ? try HandLog.compose(app, "90 kcal", at: before).matches[0].id : nil
+            let tile = tap == "tile" ? try #require(try HandLog.compose(app, "", at: before).tiles.first?.id) : nil
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            let known = Set(try HandLog.stored(app).map(\.id))
+            #expect(throws: MacroCoreError.self) { try HandLog.send(app, "90 kcal", pick: pick, tile: tile, action: action, at: before) }
+            #expect(try HandLog.send(app, "90 kcal", pick: pick, tile: tile, action: action, at: before + 120_000).receipt.foods == 1)
+            let food = try #require(try HandLog.stored(app).first { !known.contains($0.id) })
+            #expect(food.day.iso == HandLog.today && food.date.wholeMilliseconds == before)
+        }
+
         @Test func aMatchLogsWhatItSaidThoughFoodForLaterHasComeDue() throws {
             let app = try HandLog.app([HandLog.yogurt(500, at: HandLog.at(12))], catalog: HandLog.usda)
             let row = try HandLog.compose(app, "greek yog").matches[0]
@@ -349,8 +378,6 @@ extension MacroCoreSuites {
             let more = TypedText(typed(83))
             #expect(more.rest == "toast" && more.read == Array(repeating: "eggs", count: 83).joined(separator: ", "))
             #expect(TypedText(typed(120, last: "")).rest == Array(repeating: "eggs", count: 37).joined(separator: ", ") + ", ")
-            let one = String(repeating: "greek yogurt ", count: 40)
-            #expect(TypedText(one + ", eggs").read.isEmpty && TypedText(one + ", eggs").rest?.hasSuffix("yogurt, eggs") == true)
             // Room between them is no food.
             let wide = "eggs," + String(repeating: " ", count: 600) + "toast"
             #expect(TypedText(wide) == TypedText(read: wide))
@@ -366,12 +393,46 @@ extension MacroCoreSuites {
             #expect(screen.matches.map(\.kind) == ["unmatched"] && screen.matches[0].name == "2 eggs, toast" && screen.header.after == 5_000)
 
             let logged = try HandLog.send(app, text)
-            #expect(logged.receipt.foods == 50 && logged.keeping == "2 eggs, toast" && logged.find == "2 eggs, toast")
+            #expect(logged.receipt.foods == 50 && logged.keeping == "2 eggs, toast" && logged.find == nil, "nobody has looked for them")
             #expect(try HandLog.send(app, logged.keeping).receipt.foods == 2)
 
             // A tap on it does what Return does.
             let tapped = try HandLog.send(app, text, pick: screen.matches[0].id)
             #expect(tapped.receipt.foods == 50 && tapped.keeping == "2 eggs, toast")
+        }
+
+        /// Words that nothing is found for, up to what a call reads. Left at the front, every Return would read them again.
+        @Test func wordsNothingIsFoundForDontHoldTheRestUp() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            let note = String(repeating: "flurbx ", count: 71).trimmingCharacters(in: .whitespaces)
+            let first = try HandLog.send(app, note + ", 2 eggs, zorblat, toast")
+            #expect(first.receipt.kind == "nothing" && first.keeping == "2 eggs, zorblat, toast, " + note && first.find == note)
+            let second = try HandLog.send(app, first.keeping)
+            #expect(second.receipt.foods == 2 && second.keeping == note + ", zorblat" && second.find == "zorblat")
+
+            // With all of it read there's nothing to move.
+            let third = try HandLog.send(app, note)
+            #expect(third.receipt.kind == "nothing" && third.keeping == note && third.find == note)
+        }
+
+        /// A part that no call could read, wherever it's typed, and what's on both sides of it.
+        @Test func aNoteTooLongToReadIsReadPast() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            let note = String(repeating: "walked home ", count: 45).trimmingCharacters(in: .whitespaces)
+            let between = try HandLog.compose(app, "2 eggs, \(note), 300 kcal, toast")
+            #expect(between.earlier.map(\.text) == ["2 eggs", note, "300 kcal"] && between.earlier.map(\.unmatched) == [false, true, false])
+            #expect(between.matches[0].kind == "food" && between.foods == 3)
+            let logged = try HandLog.send(app, between.text)
+            #expect(logged.receipt.foods == 3 && logged.keeping == note && logged.find == note)
+            let tapped = try HandLog.send(app, between.text, pick: between.matches[0].id)
+            #expect(tapped.receipt.foods == 3 && tapped.keeping == note && tapped.find == note)
+
+            let last = try HandLog.compose(app, "2 eggs, " + note)
+            #expect(last.earlier.map(\.text) == ["2 eggs"] && last.matches.map(\.name) == [note] && last.foods == 1)
+            #expect(try HandLog.send(app, last.text).keeping == note)
+            let first = try HandLog.compose(app, note + ", ")
+            #expect(first.earlier.map(\.text) == [note] && first.matches.isEmpty && first.foods == 0)
+            #expect(try HandLog.send(app, note).receipt.kind == "nothing")
         }
 
         /// Typed without a space between them, as many foods as a call takes are more than five hundred letters once they're written out.
