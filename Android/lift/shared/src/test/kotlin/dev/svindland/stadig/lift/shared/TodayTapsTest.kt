@@ -214,6 +214,19 @@ class TodayTapsTest {
             assertEquals("aboutRight", today.effort(UPPER))
         }
 
+    /** Easy is what the page shows when it's tapped, and by its turn it isn't: back to Easy is what the last tap says, not About right. */
+    @Test
+    fun aChangeOfMindBackToWhatThePageShowsWins() =
+        runTest {
+            efforts[UPPER] = "easy"
+            val today = viewModel()
+            val first = CompletableDeferred<Unit>().also { fake.tapHold = it }
+            today.tapEffort(WEEK, UPPER, "aboutRight")
+            today.tapEffort(WEEK, UPPER, "easy")
+            first.complete(Unit)
+            assertEquals("easy", today.effort(UPPER))
+        }
+
     /** It wasn't saved: the page stays, the problem says so, and its button sends the same answer. */
     @Test
     fun aFailedAnswerKeepsThePage() =

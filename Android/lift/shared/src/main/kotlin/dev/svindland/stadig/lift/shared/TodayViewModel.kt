@@ -140,7 +140,8 @@ class TodayViewModel(
     /** The next step that takes the deload now, by its [ActionView.id]. */
     fun deloadNow(actionID: String) = answer(NOTHING.copy(action = "deloadNow", actionID = actionID))
 
-    private fun answer(request: TodayRequest) = queue(Tap(request, given = isGiven(request)))
+    private fun answer(request: TodayRequest) =
+        queue(Tap(request, takesBack = onPage(request)?.let { it.answer == request.toggled }))
 
     private fun queue(tap: Tap) {
         taps += tap
@@ -161,10 +162,7 @@ class TodayViewModel(
     }
 
     private suspend fun send(tap: Tap) {
-        val given = isGiven(tap.request)
-        // The page shows now what the tap was for: the one before it asked the same.
-        val isIn = tap.given != null && given != null && given != tap.given
-        val answer = if (isIn) null else model.todayAnswer(tap.request)
+        val answer = if (isIn(tap)) null else model.todayAnswer(tap.request)
         if (answer is BridgeResult.Failed) {
             val problem = AppProblem(answer.problem, write = true) { if (failed?.first === tap) queue(tap) }
             failed = tap to problem
@@ -177,19 +175,38 @@ class TodayViewModel(
         }
     }
 
-    /** Whether the page shows [request]'s answer as the one given; null where it shows none, or no longer asks about that week. */
-    private fun isGiven(request: TodayRequest): Boolean? {
-        val asked = mutableState.value.screen?.weekQuestions
-        if (asked == null || asked.week != request.week) return null
-        if (request.recovered != null) return asked.recovered == request.recovered
-        return asked.sessions.firstOrNull { it.id == request.sessionID }?.let { it.effort == request.effort }
+    /** Whether the page shows by now what [tap] was for: the tap before it was the same, and this one would undo it. */
+    private fun isIn(tap: Tap): Boolean {
+        val now = onPage(tap.request) ?: return false
+        return when (tap.takesBack) {
+            null -> false
+            true -> now.answer == null
+            false -> now.answer == tap.request.toggled
+        }
     }
 
-    /** What was tapped, and whether the page showed it as the answer given then: the tap then takes it back. */
+    /** The answer the page shows to the question [request] is about; null for one that isn't a choice, or isn't asked any more. */
+    private fun onPage(request: TodayRequest): OnPage? {
+        val asked = mutableState.value.screen?.weekQuestions
+        if (request.toggled == null || asked == null || asked.week != request.week) return null
+        if (request.recovered != null) return OnPage(asked.recovered)
+        return asked.sessions.firstOrNull { it.id == request.sessionID }?.let { OnPage(it.effort) }
+    }
+
+    /** A question on the page, and the answer it shows as given; null for none yet. */
+    private class OnPage(
+        val answer: String?,
+    )
+
+    /** What was tapped, and whether the page showed it as the answer given then, which takes it back; null for what isn't a choice. */
     private class Tap(
         val request: TodayRequest,
-        val given: Boolean?,
+        val takesBack: Boolean?,
     )
+
+    /** The answer of the two requests that Swift takes back when it's the one given already. */
+    private val TodayRequest.toggled: String?
+        get() = effort ?: recovered
 
     /** What a request answers, without the answer: two that answer the same question have the same. */
     private val TodayRequest.question: TodayRequest
