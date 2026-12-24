@@ -72,6 +72,18 @@ class FirstRunTest {
             rule.onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
 
+    /**
+     * Types [text] and waits for the field to show it. A test's text doesn't come through the keyboard, so until the next frame the field
+     * itself still has what it had, and gives that as typed when the activity goes away under it.
+     */
+    private fun type(
+        tag: String,
+        text: String,
+    ) {
+        rule.onNodeWithTag(tag).performTextInput(text)
+        rule.onNodeWithTag(tag).assertTextContains(text)
+    }
+
     /** Setup on About you with a goal picked, so its button goes on. */
     private fun launchAboutWithAGoal() {
         launch("-inMemoryStore", "-onboardingStep", "about", "-locale", "nb-NO")
@@ -230,7 +242,8 @@ class FirstRunTest {
         waitFor("onboarding.birthYears")
         rule.onNodeWithTag("onboarding.birthYear.1990").performClick()
         rule.waitUntil(timeoutMillis = 10_000) { !exists("onboarding.birthYears") }
-        rule.onNodeWithTag("onboarding.height").performScrollTo().performTextInput("180")
+        rule.onNodeWithTag("onboarding.height").performScrollTo()
+        type("onboarding.height", "180")
         launched.recreate()
         waitFor("onboarding.goal.leaner")
         rule.onNodeWithTag("onboarding.goal.leaner").assertIsOn()
@@ -238,7 +251,7 @@ class FirstRunTest {
 
         press("onboarding.continue")
         waitFor("onboarding.weight")
-        rule.onNodeWithTag("onboarding.weight").performTextInput("82,5")
+        type("onboarding.weight", "82,5")
         launched.recreate()
         waitFor("onboarding.weight")
         rule.onNodeWithTag("onboarding.weight").assertTextContains("82,5")
