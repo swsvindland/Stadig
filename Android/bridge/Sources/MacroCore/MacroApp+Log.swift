@@ -112,7 +112,8 @@ extension MacroApp {
         try log(ready: Self.newEntries(made, moment), as: what, moment)
     }
 
-    private func log(ready entries: [FoodEntry], as what: Logged, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
+    /// Logs new entries as they are, which are kept from one try to the next when the first fails.
+    func log(ready entries: [FoodEntry], as what: Logged, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
         guard !entries.isEmpty else { return nothing(moment) }
         let stored = try store(entries, moment)
         guard !stored.isEmpty else { return notSaved(entries, moment) }

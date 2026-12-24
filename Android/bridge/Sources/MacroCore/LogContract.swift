@@ -250,7 +250,8 @@ enum MacroReceiptKind: String, CaseIterable {
     case notSaved
     /// The store took none of what an Undo would have brought back. The Undo can still be taken, once the store would have it.
     case notUndone
-    /// It can't be done any more: the food it was for has been deleted meanwhile, or something newer than an Undo's action done.
+    /// It can't be done any more: the food it was for has been deleted meanwhile, or what an Undo would take back has been changed by
+    /// something newer, or it's too long ago.
     case tooLate
 
     /// Whether what was refused may be done when it's tried again. Nil for what isn't a refusal.

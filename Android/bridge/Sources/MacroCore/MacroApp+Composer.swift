@@ -48,18 +48,21 @@ extension MacroApp {
 
     /// Logs from a composer (a `MacroComposerLog`), in one write with one Undo, and says what stays in the field, as `BridgeJSON` of a
     /// `MacroComposerLogged`. Words that haven't been searched for are first, or a food that's there would be taken for one that isn't.
-    /// Sent again after it failed, a tap logs what it worked out the first time, at the time it was made: what's been logged since
-    /// changes neither.
+    /// Sent again after it failed, a tap logs what it worked out the first time, on the day and at the time it was made: neither what's
+    /// been logged since, nor midnight, nor another time zone changes them.
     public func composerLogJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroComposerLog = try Self.decode(requestJSON)
         let day = try Self.day(request.day, moment)
         let answer = try once(request.action, moment) { records throws(MacroCoreError) in
-            var made = composerTaps[request.action]
+            var made = failedTaps[request.action]
+            if let made, made.request != request { throw Self.anothers(request.action, sentTo: "composerLogJSON", now: "composerLogJSON") }
             if made == nil { made = try tap(request, on: day, records, moment) }
             guard let tap = made else { return MacroComposerLogged(receipt: tooLate(moment), keeping: request.text) }
-            _ = composerTaps.offer(tap, as: request.action)
-            let receipt = tap.foods.isEmpty ? nothing(moment) : try log(tap.foods, as: .foods, moment)
+            // Kept before the store is asked, which can throw. A tap that's done takes no place: its answer is kept (`actions`).
+            _ = failedTaps.offer(tap, as: request.action)
+            let receipt = try log(ready: tap.foods, as: .foods, moment)
+            if receipt.wrote || tap.foods.isEmpty { failedTaps.remove(request.action) }
             // A tile has nothing to do with the words.
             return tap.typed?.logged(receipt, from: request.text) ?? MacroComposerLogged(receipt: receipt, keeping: request.text)
         }
@@ -87,10 +90,12 @@ extension MacroApp {
         return reading
     }
 
-    /// What a tap logs, each food at its time. Nil for a row or a tile that isn't known any more.
+    /// What a tap logs: each food at its time, ready to be saved. Nil for a row or a tile that isn't known any more.
     private func tap(_ request: MacroComposerLog, on day: Day, _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> ComposerTap? {
         let start = LogTime.date(picked: nil, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
-        if let tile = request.tile { return tileOffers[tile].map { ComposerTap(foods: [LogAgain.copy($0, to: start)]) } }
+        if let tile = request.tile {
+            return tileOffers[tile].map { ComposerTap(request: request, foods: Self.newEntries([LogAgain.copy($0, to: start)], moment)) }
+        }
         search.follow(records.foodLog.eaten, now: moment.now)
         let typed: TypedFoods
         if let pick = request.pick {
@@ -101,7 +106,8 @@ extension MacroApp {
             typed = submitted(TypedText(request.text), moment)
         }
         // A meal's foods go in a second apart, so that they keep the order they were typed in.
-        return ComposerTap(foods: ComposerSubmission.timed(typed.entries, from: start, calendar: moment.calendar), typed: typed)
+        let foods = ComposerSubmission.timed(typed.entries, from: start, calendar: moment.calendar)
+        return ComposerTap(request: request, foods: Self.newEntries(foods, moment), typed: typed)
     }
 
     /// What Return logs.
@@ -109,7 +115,8 @@ extension MacroApp {
         let answers = search.answers(to: typed.read, searching: true)
         let made = ComposerSubmission(typed.read, answers: answers, personal: search.personal, date: moment.now)
         return TypedFoods(
-            entries: made.entries, unmatched: made.unmatched + typed.tooLong.map(\.part.text), unfinished: made.keeping, unread: typed.rest)
+            entries: made.entries, unmatched: made.unmatched + typed.tooLong.map(\.part.text), unfinished: made.keeping, unread: typed.rest,
+            before: typed.before)
     }
 
     /// What a tap on a match logs: the foods before it as they were shown with it, and that one. Those that had no answer yet, which were
@@ -126,7 +133,13 @@ extension MacroApp {
         switch offer.match.kind {
         case .food, .quickAdd: typed.entries.append(offer.match.entry)
         case .unmatched(let words):
-            if words == TypedText(offer.text).rest { typed.unread = words } else { typed.unmatched.append(words) }
+            let all = TypedText(offer.text)
+            if words == all.rest {
+                typed.unread = words
+                typed.before = all.before
+            } else {
+                typed.unmatched.append(words)
+            }
         }
         return typed
     }
@@ -148,6 +161,8 @@ struct TypedText: Equatable {
 
     var read: String
     var tooLong: [TooLong] = []
+    /// Everything before `rest`, as typed. Empty when there's none.
+    var before = ""
     var rest: String?
 
     /// The words being typed, where they aren't read.
@@ -161,7 +176,9 @@ extension TypedText {
         var room = Self.most
         var fitting: [String] = []
         let parts = AddFoodText.parse(text)
-        for (place, part) in parts.enumerated() {
+        // After a comma at the end there's an empty one, which is no food to read, nor to answer for.
+        let foods = parts.last?.text.isEmpty == true ? parts.dropLast() : parts[...]
+        for (place, part) in foods.enumerated() {
             // With the comma and the space after it.
             let length = part.text.count + 2
             guard length <= Self.most else {
@@ -170,17 +187,23 @@ extension TypedText {
             }
             room -= length
             guard room >= 0 else {
-                rest = parts[place...].map(\.text).joined(separator: ", ")
+                before = foods[..<place].map(\.text).joined(separator: ", ")
+                rest = foods[place...].map(\.text).joined(separator: ", ")
                 break
             }
             fitting.append(part.text)
         }
-        if rest != nil || !tooLong.isEmpty { read = fitting.joined(separator: ", ") }
+        guard rest != nil || !tooLong.isEmpty else { return }
+        read = fitting.joined(separator: ", ")
+        // The comma at the end says that the last of them isn't being typed any more.
+        if rest == nil, foods.count < parts.count, !fitting.isEmpty { read += ", " }
     }
 }
 
 /// What a tap in a composer logs, as it was worked out when it was made.
 struct ComposerTap {
+    var request: MacroComposerLog
+    /// New entries as they're saved (`MacroApp.newEntries`), with their ids, days and times.
     var foods: [FoodEntry]
     /// Nil for a tile's.
     var typed: TypedFoods?
@@ -194,17 +217,19 @@ struct TypedFoods {
     var unmatched: [String]
     /// What Return leaves as a food still being typed; a tap on a match leaves none.
     var unfinished: String
-    /// What's typed past what one call reads.
+    /// What's typed past what one call reads, and everything before it, as typed.
     var unread: String?
+    var before = ""
 
-    /// What was logged, as `receipt` has it. What the store refused was typed all the same, so the field stays as it is; and so it does
-    /// with nothing to log and nothing more to read.
+    /// What was logged, as `receipt` has it. What the store refused was typed all the same, so the field stays as it is. With nothing to
+    /// log, what hasn't been read goes first, for the next Return to read, and all the rest after it.
     func logged(_ receipt: MacroReceipt, from text: String) -> MacroComposerLogged {
         guard receipt.wrote || entries.isEmpty else { return MacroComposerLogged(receipt: receipt, keeping: text) }
         let find = unmatched.isEmpty ? nil : unmatched.joined(separator: ", ")
-        guard receipt.wrote || unread != nil else { return MacroComposerLogged(receipt: receipt, keeping: text, find: find) }
-        // What hasn't been read goes first, for the next Return to read. The words nothing was found for are left in the field while
-        // there's no logger to open with them.
+        guard receipt.wrote else {
+            return MacroComposerLogged(receipt: receipt, keeping: unread.map { "\($0), \(before)" } ?? text, find: find)
+        }
+        // The words nothing was found for are left in the field while there's no logger to open with them.
         let left = [unread, find, unfinished].compactMap { $0 }.filter { !$0.isEmpty }
         return MacroComposerLogged(receipt: receipt, keeping: left.joined(separator: ", "), find: find)
     }
@@ -237,6 +262,8 @@ struct Offers<Offered> {
         if offered.count > kept { offered.removeFirst() }
         return id
     }
+
+    mutating func remove(_ id: String) { offered.removeAll { $0.id == id } }
 
     /// Nil for one that was never offered, or too long ago to know.
     subscript(id: String) -> Offered? { offered.first { $0.id == id }?.what }

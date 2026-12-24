@@ -41,7 +41,10 @@ interface MacroLogBridge {
         zoneId: String,
     ): BridgeResult<MacroReceipt>
 
-    /** Takes back the action whose receipt had [token], while it's the last one; after that it does nothing, and says so. */
+    /**
+     * Takes back the action whose receipt had [token], while it's one of the last eight and nothing it changed has been changed since;
+     * after that it does nothing, and says so.
+     */
     suspend fun undo(
         token: Int,
         nowMillis: Long,

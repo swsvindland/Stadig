@@ -290,6 +290,50 @@ extension MacroCoreSuites {
             #expect(food.day.iso == HandLog.today && food.date.wholeMilliseconds == before)
         }
 
+        /// Five foods are five seconds: two before midnight and three after it by their place in the text, and all of them that evening's.
+        /// Tried again in another zone, where it's the next day already, they're still the day's they were typed on.
+        @Test(arguments: [HandLog.newYork, "Europe/London"])
+        func foodsTriedAgainAreAllOnTheTapsDay(_ zone: String) throws {
+            let app = try HandLog.app()
+            let tap = zone == HandLog.newYork ? HandLog.at(23, 59) + 58_000 : HandLog.at(21)
+            let action = UUID().uuidString
+            let typed = "10 kcal, 20 kcal, 30 kcal, 40 kcal, 50 kcal"
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.send(app, typed, action: action, at: tap) }
+            #expect(try HandLog.send(app, typed, action: action, at: tap + 120_000, zone: zone).receipt.foods == 5)
+            let foods = try HandLog.stored(app).sorted { $0.date < $1.date }
+            #expect(foods.map(\.nutrients.kcal) == [10, 20, 30, 40, 50] && foods.allSatisfy { $0.day.iso == HandLog.today })
+            #expect(foods.allSatisfy { $0.date.wholeMilliseconds <= tap && $0.updatedAt.wholeMilliseconds == tap })
+        }
+
+        /// Only what failed is kept to be tried again, so what goes well meanwhile doesn't push it out, however much it is.
+        @Test func whatGoesInMeanwhileDoesntPushAFailedTapOut() throws {
+            let app = try HandLog.app()
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.send(app, "90 kcal", action: action) }
+            for _ in 0..<20 { #expect(try HandLog.send(app, "10 kcal").receipt.foods == 1) }
+            for _ in 0..<20 { #expect(try HandLog.send(app, "200 g").receipt.kind == "nothing") }
+            let known = Set(try HandLog.stored(app).map(\.id))
+            #expect(try HandLog.send(app, "90 kcal", action: action, at: HandLog.at(24, 5)).receipt.foods == 1)
+            #expect(try HandLog.stored(app).first { !known.contains($0.id) }?.day.iso == HandLog.today)
+        }
+
+        /// Its id is one tap's. With other words it would log what isn't on the screen.
+        @Test func aFailedTapsIdIsRefusedForOtherWords() throws {
+            let app = try HandLog.app()
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.send(app, "90 kcal", action: action) }
+            for (text, day) in [("80 kcal", nil), ("90 kcal", HandLog.yesterday)] {
+                #expect(throws: MacroApp.anothers(action, sentTo: "composerLogJSON", now: "composerLogJSON")) {
+                    try HandLog.send(app, text, on: day, action: action)
+                }
+            }
+            #expect(try HandLog.stored(app).isEmpty)
+            #expect(try HandLog.send(app, "90 kcal", action: action).receipt.kcal == 90)
+        }
+
         @Test func aMatchLogsWhatItSaidThoughFoodForLaterHasComeDue() throws {
             let app = try HandLog.app([HandLog.yogurt(500, at: HandLog.at(12))], catalog: HandLog.usda)
             let row = try HandLog.compose(app, "greek yog").matches[0]
@@ -377,7 +421,10 @@ extension MacroCoreSuites {
             #expect(TypedText(typed(82)).rest == nil && TypedText(typed(82)).read == typed(82))
             let more = TypedText(typed(83))
             #expect(more.rest == "toast" && more.read == Array(repeating: "eggs", count: 83).joined(separator: ", "))
-            #expect(TypedText(typed(120, last: "")).rest == Array(repeating: "eggs", count: 37).joined(separator: ", ") + ", ")
+            // The empty part after a comma is no food, and nothing to read.
+            let ended = TypedText(typed(120, last: ""))
+            #expect(ended.rest == Array(repeating: "eggs", count: 37).joined(separator: ", ") && ended.before == ended.read)
+            #expect(TypedText(typed(83, last: "")).rest == nil && TypedText(typed(83, last: "")).read == typed(83, last: ""))
             // Room between them is no food.
             let wide = "eggs," + String(repeating: " ", count: 600) + "toast"
             #expect(TypedText(wide) == TypedText(read: wide))
@@ -398,7 +445,7 @@ extension MacroCoreSuites {
 
             // A tap on it does what Return does.
             let tapped = try HandLog.send(app, text, pick: screen.matches[0].id)
-            #expect(tapped.receipt.foods == 50 && tapped.keeping == "2 eggs, toast")
+            #expect(tapped.receipt.foods == 50 && tapped.keeping == "2 eggs, toast" && tapped.find == nil)
         }
 
         /// Words that nothing is found for, up to what a call reads. Left at the front, every Return would read them again.
@@ -413,6 +460,28 @@ extension MacroCoreSuites {
             // With all of it read there's nothing to move.
             let third = try HandLog.send(app, note)
             #expect(third.receipt.kind == "nothing" && third.keeping == note && third.find == note)
+        }
+
+        /// With nothing logged nothing goes: an amount without a food and an emoji are no words to look for, and they were typed.
+        @Test func whatWasReadGoesBackAsTypedWhenNothingIsLogged() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            let read = "200 g, 🍕, " + String(repeating: "flurbx ", count: 69).trimmingCharacters(in: .whitespaces)
+            let screen = try HandLog.compose(app, read + ", 2 eggs, toast")
+            let logged = try HandLog.send(app, screen.text)
+            #expect(logged.receipt.kind == "nothing" && logged.keeping == "2 eggs, toast, " + read)
+            let tapped = try HandLog.send(app, screen.text, pick: screen.matches[0].id)
+            #expect(screen.matches[0].name == "2 eggs, toast" && tapped.receipt.kind == "nothing" && tapped.keeping == "2 eggs, toast, " + read)
+        }
+
+        /// A comma at the end has an empty part after it, which is a row with no words and one comma too many in the field.
+        @Test func anEmptyLastPartIsNothingToRead() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            let full = Array(repeating: "100 kcal", count: 50).joined(separator: ", ") + ", "
+            let screen = try HandLog.compose(app, full)
+            #expect(screen.matches.isEmpty && screen.earlier.count == 50 && screen.foods == 50)
+            #expect(try HandLog.send(app, full).keeping.isEmpty)
+            let more = Array(repeating: "100 kcal", count: 49).joined(separator: ", ") + ", zorblat, 90 kcal, "
+            #expect(try HandLog.send(app, more).keeping == "90 kcal, zorblat")
         }
 
         /// A part that no call could read, wherever it's typed, and what's on both sides of it.
