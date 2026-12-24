@@ -221,7 +221,7 @@ struct TrainingSections: View {
 
     /// The chosen set, or the one for the person's standards.
     private var proportionTargets: ProportionTargets {
-        model.settings.proportionTargets ?? .standard(for: model.profile?.sex ?? .unspecified)
+        model.settings.shownProportions(for: model.profile?.sex ?? .unspecified)
     }
 
     private func toggle(_ title: String, _ keyPath: WritableKeyPath<LiftSettings, Bool>) -> some View {
@@ -393,12 +393,14 @@ struct ProfileEditor: View {
                 goals
                 VStack(alignment: .leading, spacing: 12) {
                     CardTitle("Days a week", detail: "\(edit.value.schedule.daysPerWeek) sessions")
-                    InkSegmented(options: (1...6).map { (value: $0, label: "\($0)") }, selection: $edit.value.schedule.daysPerWeek)
+                    InkSegmented(options: OnboardingGuide.dayOptions.map { (value: $0, label: "\($0)") }, selection: $edit.value.schedule.daysPerWeek)
                         .accessibilityLabel("Days a week")
                     Rectangle().fill(Ink.hairline).frame(height: 1)
                     CardTitle("Longest session", detail: "minutes")
-                    InkSegmented(options: Self.minutes.map { (value: $0, label: "\($0)") }, selection: $edit.value.schedule.minutesPerSession)
-                        .accessibilityLabel("Longest session, in minutes")
+                    InkSegmented(
+                        options: OnboardingGuide.minuteOptions.map { (value: $0, label: "\($0)") }, selection: $edit.value.schedule.minutesPerSession
+                    )
+                    .accessibilityLabel("Longest session, in minutes")
                     Text(SessionLength.summary(minutes: edit.value.schedule.minutesPerSession, goals: edit.value.goals, settings: model.settings))
                         .font(.caption).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
                     Rectangle().fill(Ink.hairline).frame(height: 1)
@@ -446,8 +448,6 @@ struct ProfileEditor: View {
         .formPage("About you")
         .editing($edit, of: model.profile) { edited, original in model.save(profileEdits: edited, from: original) }
     }
-
-    private static let minutes = [30, 45, 60, 75, 90]
 
     /// The goals as onboarding's six, in its order, each a chip.
     private var goals: some View {
@@ -497,7 +497,7 @@ struct FocusScreen: View {
                         title: region.label, detail: region.focusDetail, selected: on, identifier: "settings.focus\(region.rawValue.identifierSuffix)"
                     ) {
                         var s = model.settings
-                        if on { s.focus.remove(region) } else if s.focus.count < LiftSettings.focusLimit { s.focus.insert(region) }
+                        s.focus = OnboardingGuide.toggling(region, in: s.focus)
                         model.save(settings: s)
                     }
                     .disabled(full)
@@ -611,7 +611,7 @@ struct GymEditor: View {
                 ) {
                     gym.equipment.contains($0)
                 } toggle: {
-                    if gym.equipment.contains($0) { gym.equipment.remove($0) } else { gym.equipment.insert($0) }
+                    gym = gym.toggling($0)
                 }
                 chips(
                     "Fixtures", note: "A rack with safeties makes barbell bench and squat safe to take to failure, for lifters who've earned it.",
@@ -619,7 +619,7 @@ struct GymEditor: View {
                 ) {
                     gym.apparatus.contains($0)
                 } toggle: {
-                    if gym.apparatus.contains($0) { gym.apparatus.remove($0) } else { gym.apparatus.insert($0) }
+                    gym = gym.toggling($0)
                 }
                 chips(
                     "Recovery",
@@ -629,24 +629,23 @@ struct GymEditor: View {
                 ) {
                     gym.apparatus.contains($0)
                 } toggle: {
-                    if gym.apparatus.contains($0) { gym.apparatus.remove($0) } else { gym.apparatus.insert($0) }
-                    // Taken out here is an answer too: Today doesn't ask again.
-                    gym.recoveryAnswered = true
+                    gym = gym.toggling($0)
                 }
                 RowCard(title: "Loads") {
                     ValueRow(title: "Bar", value: "\(Format.number(gym.barWeight)) \(gym.unit.symbol)")
                     ValueRow(title: "Plates", value: gym.plates.map { Format.number($0, digits: 2) }.joined(separator: ", "))
                     Stepper(
                         "Dumbbells up to \(Format.number(gym.dumbbellMax)) \(gym.unit.symbol)", value: $edit.value.dumbbellMax,
-                        in: gym.dumbbellStep...200,
+                        in: gym.dumbbellMaxRange,
                         step: gym.dumbbellStep)
                     Stepper(
-                        "Dumbbell steps of \(Format.number(gym.dumbbellStep)) \(gym.unit.symbol)", value: $edit.value.dumbbellStep, in: 0.5...10,
-                        step: 0.5)
+                        "Dumbbell steps of \(Format.number(gym.dumbbellStep)) \(gym.unit.symbol)", value: $edit.value.dumbbellStep,
+                        in: Gym.dumbbellStepRange, step: Gym.stepOfSteps)
                     Stepper(
-                        "Stack steps of \(Format.number(gym.machineStep)) \(gym.unit.symbol)", value: $edit.value.machineStep, in: 1...20, step: 0.5)
+                        "Stack steps of \(Format.number(gym.machineStep)) \(gym.unit.symbol)", value: $edit.value.machineStep,
+                        in: Gym.machineStepRange, step: Gym.stepOfSteps)
                     // Machines that move by their own amount, set from the exercise's menu in a session.
-                    ForEach(exerciseSteps) { entry in
+                    ForEach(gym.ownSteps(in: model.catalog)) { entry in
                         HStack(spacing: 12) {
                             Text("\(entry.name) steps of \(Format.number(entry.step, digits: 2)) \(gym.unit.symbol)")
                             Spacer(minLength: 8)
@@ -671,19 +670,6 @@ struct GymEditor: View {
         .background(.pageBackground)
         .formPage("Gym")
         .editing($edit, of: model.gym) { edited, original in model.save(gymEdits: edited, from: original) }
-    }
-
-    /// An exercise with a step of its own here.
-    private struct ExerciseStep: Identifiable {
-        let id: String
-        let name: String
-        let step: Double
-    }
-
-    /// The exercises with steps of their own here, by name: a handful at most.
-    private var exerciseSteps: [ExerciseStep] {
-        gym.exerciseSteps.map { ExerciseStep(id: $0.key, name: model.catalog.resolve($0.key).name, step: $0.value) }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     /// A group of things the gym has, as chips two by two in a card under its eyebrow, the ones it
@@ -741,38 +727,6 @@ private struct HaveChip: View {
         .hoverHighlight()
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityIdentifier(identifier)
-    }
-}
-
-/// A settings screen's copy of a stored record (the profile, the gym), with the record it started
-/// from, so leaving saves only what changed in this visit (`AppModel.save(profileEdits:from:)`).
-/// It catches up with the stored record whenever nothing here is waiting to be saved: a pane of the
-/// Mac's Settings window stays alive between visits, and would otherwise go on editing, and write
-/// back, the copy it first opened with.
-struct EditedCopy<Record: Equatable>: Equatable {
-    var value: Record
-    private(set) var original: Record
-
-    init(_ record: Record) {
-        value = record
-        original = record
-    }
-
-    /// Something changed here that isn't saved yet.
-    var isPending: Bool { value != original }
-
-    /// The stored record as it is now, synced in or saved elsewhere: taken unless something here is
-    /// waiting to be saved, which the save then puts onto it field by field.
-    mutating func catchUp(to latest: Record?) {
-        guard !isPending, let latest else { return }
-        value = latest
-        original = latest
-    }
-
-    /// The record as just saved from here: the starting point for whatever changes next.
-    mutating func saved(_ record: Record) {
-        value = record
-        original = record
     }
 }
 

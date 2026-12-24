@@ -527,22 +527,7 @@ final class AppModel {
     @discardableResult
     func save(profileEdits edited: SharedProfile, from original: SharedProfile) -> SharedProfile? {
         guard edited != original else { return nil }
-        var latest = profile ?? original
-        func take<T: Equatable>(_ field: WritableKeyPath<SharedProfile, T>) {
-            if edited[keyPath: field] != original[keyPath: field] { latest[keyPath: field] = edited[keyPath: field] }
-        }
-        take(\.goals)
-        take(\.schedule.daysPerWeek)
-        take(\.schedule.minutesPerSession)
-        take(\.schedule.preferredDays)
-        take(\.experience)
-        take(\.recurring)
-        take(\.sex)
-        take(\.birthYear)
-        take(\.heightCm)
-        take(\.units.weight)
-        take(\.units.length)
-        save(profile: latest)
+        save(profile: (profile ?? original).applying(edited, from: original))
         return profile
     }
 
