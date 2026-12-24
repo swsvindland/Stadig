@@ -136,7 +136,10 @@ internal fun CorrectCardioSheet(
             InkSecondaryButton(
                 stringResource(SharedR.string.try_again),
                 testTag = "$SCREEN.retry",
-                onClick = onRetry,
+                onClick = {
+                    leaveField()
+                    onRetry()
+                },
             )
         }
         CardioFields(
