@@ -228,6 +228,23 @@ object TodayText {
         strings: Strings,
     ): String = strings.plural(R.plurals.today_assessment_weeks, assessment.totalWeeks, assessment.totalWeeks)
 
+    /** Under what the assessment has learned, once Plan has the way on from it; null before. */
+    fun assessmentPlan(
+        assessment: AssessmentView,
+        strings: Strings,
+    ): String? =
+        when {
+            assessment.complete -> strings.get(R.string.today_assessment_ready)
+            assessment.canFinishEarly -> strings.get(R.string.today_assessment_early)
+            else -> null
+        }
+
+    /** The row that says the plan is out of step, over its first reason. */
+    fun replan(
+        replan: TodayReplanView,
+        strings: Strings,
+    ): String = strings.get(if (replan.waiting) R.string.today_out_of_step_next else R.string.today_out_of_step)
+
     /** "Do this next · Two minutes with a tape." */
     fun nextStep(
         action: ActionView,

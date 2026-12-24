@@ -42,6 +42,14 @@ class DayTextTest {
         assertEquals(Instant.parse("2026-03-29T01:30:00Z").toEpochMilli(), DayText.millis("2026-03-29", 2, 30, oslo))
     }
 
+    /** With no weekday: when the block ends, and the days under an estimate's line. */
+    @Test
+    fun aDayAndItsMonthAlone() {
+        assertEquals("20 Dec", DayText.dayAndMonth("2026-12-20", uk))
+        assertEquals("Dec 20", DayText.dayAndMonth("2026-12-20", us))
+        assertEquals("4 Nov", DayText.dayAndMonth("2026-11-04", Locale.forLanguageTag("en-NO")))
+    }
+
     @Test
     fun theLastDayOfAPeriod() {
         assertEquals("Sun 20", DayText.until("2026-12-20", uk))

@@ -35,6 +35,12 @@ object DayText {
         return format(day, if (dayAndMonth.startsWith("M")) "EEE, $dayAndMonth" else "EEE $dayAndMonth", locale)
     }
 
+    /** "20 Dec", and "Dec 20" where the month comes first. */
+    fun dayAndMonth(
+        day: String,
+        locale: Locale,
+    ): String = format(day, dayAndMonthPattern(locale), locale)
+
     /** A day in a form, with its year: "10 Dec 2026", and "Dec 10, 2026" where the month comes first. */
     fun date(
         day: String,
