@@ -13,11 +13,21 @@ class AppProblem(
     val write: Boolean,
     /** The person dismissed it: whatever of it still waits to be sent is let go. What is out already can't be called back. */
     val letGo: () -> Unit = {},
-    /** False for what would fail the same way again: it's only said, with a Dismiss, and [again] does nothing. */
-    val canTryAgain: Boolean = true,
+    /**
+     * It can't be sent again as it was, and what's left is for the person to do in the session: put a number right, say how many it was,
+     * or see that the set isn't there any more. Nothing offers to try it again.
+     */
+    val inTheSession: Boolean = false,
     /** What trying again does with this one: sends the same answer again, or reads again. */
     val again: () -> Unit,
-)
+) {
+    /**
+     * Whether trying again can come to anything. What Swift has no meaning for it refuses every time: an injury that has ended, a slot that
+     * has gone. And what a newer app has written stays so until this one is updated. There's only to let go of those.
+     */
+    val canTryAgain: Boolean
+        get() = !inTheSession && problem != BridgeProblem.InvalidInput && problem != BridgeProblem.NewerData
+}
 
 /**
  * What one ViewModel has said on [LiftAppModel.say]. The model outlives the ViewModel, and a problem that only the ViewModel could

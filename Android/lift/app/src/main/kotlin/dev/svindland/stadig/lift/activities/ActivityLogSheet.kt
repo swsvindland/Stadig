@@ -26,19 +26,19 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.MenuRow
+import dev.svindland.stadig.design.NoteField
 import dev.svindland.stadig.design.NumeralText
+import dev.svindland.stadig.design.SheetCard
+import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.session.SectionEyebrow
-import dev.svindland.stadig.lift.session.SheetHeading
 import dev.svindland.stadig.lift.shared.ActivityScreen
 import dev.svindland.stadig.lift.shared.ActivityText
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
-import dev.svindland.stadig.lift.sheets.MenuRow
 import dev.svindland.stadig.lift.sheets.MomentRow
-import dev.svindland.stadig.lift.sheets.NoteField
-import dev.svindland.stadig.lift.sheets.SheetCard
 import dev.svindland.stadig.lift.sheets.SheetSave
 import dev.svindland.stadig.lift.sheets.StepperRow
 import dev.svindland.stadig.lift.sheets.TodaySheetPage
@@ -61,6 +61,7 @@ internal fun ActivityLogSheet(sheets: TodaySheetsViewModel) {
         state,
         TAG,
         onClose = sheets::close,
+        onDismissProblem = sheets::dismissProblem,
         foot = { SheetSave(TAG, enabled = !state.isEnding, onSave = sheets::saveActivity) },
     ) { screen ->
         SheetHeading(

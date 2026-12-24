@@ -28,7 +28,6 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -40,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
@@ -53,6 +53,7 @@ import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.Controls
 import dev.svindland.stadig.lift.shared.EditNumber
@@ -66,9 +67,9 @@ import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SetKind
 import dev.svindland.stadig.lift.shared.detailRes
 import dev.svindland.stadig.lift.shared.figure
-import dev.svindland.stadig.lift.shared.formatLoadNumber
 import dev.svindland.stadig.lift.shared.labelRes
 import dev.svindland.stadig.lift.shared.line
+import dev.svindland.stadig.lift.shared.loadToTypeOver
 import dev.svindland.stadig.lift.shared.shortDetailRes
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -100,11 +101,11 @@ internal fun SetLogger(
     refused: RefusedNumbers,
 ) {
     // A number typed into a field is sent when the field loses focus, and a tap on a button in touch mode doesn't take the focus
-    // from it. So every request but a typed one first lets go of the focus: what is open is sent before the tap's own request,
+    // from it. So every request but a typed one first has the open field entered: it's sent before the tap's own request,
     // in the queue's order, rather than after it names a set that is no longer in front.
-    val focus = LocalFocusManager.current
+    val enterTheField = entersTheOpenField()
     val sendCommitted: (SessionRequest) -> Unit = { request ->
-        if (request.action !in TYPED_ACTIONS) focus.clearFocus()
+        if (request.action !in TYPED_ACTIONS) enterTheField()
         send(request)
     }
     // What is open or being typed belongs to its set.
@@ -243,7 +244,7 @@ internal fun LoadAndReps(
                     onEntry = { text -> send(request(SessionActions.TYPE_LOAD, null, text)) },
                     tag = "$tagPrefix.load",
                     modifier = modifier.refusedStepper(refused, EditNumber.Load),
-                    entry = it.amount?.let { amount -> formatLoadNumber(amount, locale) }.orEmpty(),
+                    entry = it.amount?.let { amount -> loadToTypeOver(amount, locale) }.orEmpty(),
                     error = if (refused.has(EditNumber.Load)) refusal else null,
                     buttonWidth = if (sideBySide) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
                 )
@@ -383,6 +384,8 @@ private fun MissedSheet(
     onPick: (Int) -> Unit,
 ) {
     val strings = strings()
+    // It goes at once, and the rest's buttons are under its rows.
+    CoversThePage()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         // Its few rows show whole at once, as the dialog's did: not half the screen to drag up.
@@ -392,6 +395,7 @@ private fun MissedSheet(
         Column(
             Modifier
                 .testTag("logger.missedSheet")
+                .tellsOfEnter()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)

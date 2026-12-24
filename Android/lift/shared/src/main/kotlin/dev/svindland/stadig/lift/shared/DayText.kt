@@ -5,7 +5,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -31,7 +30,6 @@ data class DayPatterns(
 object DayText {
     /** Made once for each shape and locale: a page of days asks for the same few on every draw. */
     private val formatters = ConcurrentHashMap<Pair<String, Locale>, DateTimeFormatter>()
-    private val dates = ConcurrentHashMap<Locale, DateTimeFormatter>()
 
     /** "Thu 10 Dec" in the United Kingdom, "Thu, 10 Dec" in Norway and "Thu, Dec 10" in the United States. */
     fun day(
@@ -54,15 +52,6 @@ object DayText {
         locale: Locale,
     ): String = format(day, patterns.date, locale)
 
-    /** In Java's shape for it, which is "10/12/2026" in some regions on some phones. Only a form's `DayRow` still asks for this one. */
-    fun date(
-        day: String,
-        locale: Locale,
-    ): String =
-        dates
-            .getOrPut(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
-            .format(LocalDate.parse(day))
-
     /** A moment in a form, where the person is, in the shape [pattern] gives it: "16 Dec 2026, 12:00". */
     fun moment(
         millis: Long,
@@ -70,20 +59,6 @@ object DayText {
         pattern: String,
         locale: Locale,
     ): String = formatter(pattern, locale).format(Instant.ofEpochMilli(millis).atZone(zone))
-
-    /** The moment a clock there showed that time on that [day]. One the clocks went past in spring is as much later. */
-    fun millis(
-        day: String,
-        hour: Int,
-        minute: Int,
-        zone: ZoneId,
-    ): Long =
-        LocalDate
-            .parse(day)
-            .atTime(hour, minute)
-            .atZone(zone)
-            .toInstant()
-            .toEpochMilli()
 
     /** A period's last day, "Sun 20". */
     fun until(

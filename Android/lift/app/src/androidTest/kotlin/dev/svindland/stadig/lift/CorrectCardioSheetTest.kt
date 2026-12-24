@@ -65,8 +65,7 @@ class CorrectCardioSheetTest {
             Intent(context, MainActivity::class.java)
                 .putExtra("args", arrayOf("-uiTesting", "-skipOnboarding", "-startSession", "-sessionAt", "cardio"))
         scenario = ActivityScenario.launch(intent)
-        rule.waitForTheSession()
-        waitFor("logger.done")
+        waitFor("logger.done", timeout = 30_000)
         val name = words("session.exerciseName")
         click("logger.done")
         waitFor("cardio.ratingJustRight")
@@ -122,7 +121,6 @@ class CorrectCardioSheetTest {
         rule.waitUntil(timeoutMillis = 10_000) { picked("editCardio.ratingEasy") }
         // The correction is Swift's, so a page made again finds it as it was.
         checkNotNull(scenario).recreate()
-        rule.waitForTheSession()
         waitFor("editCardio.save")
         assertEquals(stepped, rule.drawn("editCardio.amount.entry"))
         assertTrue(picked("editCardio.ratingEasy"))

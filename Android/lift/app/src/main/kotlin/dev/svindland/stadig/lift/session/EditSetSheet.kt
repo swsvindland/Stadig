@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.session
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,7 +10,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.PageSheet
+import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -31,7 +32,6 @@ import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SetKind
 import dev.svindland.stadig.lift.shared.labelRes
-import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
@@ -47,7 +47,7 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 @Composable
 internal fun EditSetSheet(
     edit: EditView,
-    problem: BridgeProblem?,
+    @StringRes problem: Int?,
     onRetry: () -> Unit,
     send: (SessionRequest) -> Unit,
 ) {
@@ -73,7 +73,7 @@ internal fun EditSetSheet(
         tag = "editSet.sheet",
         barLabel = stringResource(R.string.edit_cancel),
         barTag = "editSet.cancel",
-        // The sheet swiped away or backed out of is Cancel.
+        // The sheet swiped away or backed out of is Cancel. The sheet is down by then, so one that fails is said on the page.
         onDismiss = { send(about(SessionActions.EDIT_CANCEL)) },
         onBar = { send(about(SessionActions.EDIT_CANCEL)) },
         foot = {
@@ -88,16 +88,16 @@ internal fun EditSetSheet(
             )
         },
     ) {
-        val focus = LocalFocusManager.current
+        val enterTheField = entersTheOpenField()
         // Every request but a typed one first sends what is open in a field.
         val sendCommitted: (SessionRequest) -> Unit = { request ->
-            if (request.action !in TYPED_ACTIONS) focus.clearFocus()
+            if (request.action !in TYPED_ACTIONS) enterTheField()
             send(request)
         }
         SheetHeading(eyebrow = stringResource(R.string.edit_eyebrow), title = edit.name)
         if (problem != null) {
             BasicText(
-                stringResource(R.string.session_problem),
+                stringResource(problem),
                 modifier = Modifier.testTag("editSet.problem").semantics { liveRegion = LiveRegionMode.Polite },
                 style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
             )

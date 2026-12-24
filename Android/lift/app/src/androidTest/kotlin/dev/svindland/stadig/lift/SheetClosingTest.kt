@@ -26,6 +26,7 @@ import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.session.DiscardSheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -176,17 +177,14 @@ class SheetClosingTest {
             up(1)
         }
         rule.waitForIdle()
-        if (isThere("session.discardSheet")) {
-            sheet.performTouchInput { letGoWhereItWas() }
-            rule.waitForIdle()
-            assertEquals("Discarded with the question still up", 0, discarded)
-            swipeAway("session.discardSheet")
-            rule.waitForIdle()
-            assertEquals("Swiping the question away discarded the session", 0, discarded)
-            assertEquals("Swiping the question away keeps the session", 1, dismissed)
-        } else {
-            assertEquals("The question went without its answer", 1, discarded)
-        }
+        assertTrue("The finger keeps the question up", isThere("session.discardSheet"))
+        sheet.performTouchInput { letGoWhereItWas() }
+        rule.waitForIdle()
+        assertEquals("Discarded with the question still up", 0, discarded)
+        swipeAway("session.discardSheet")
+        rule.waitForIdle()
+        assertEquals("Swiping the question away discarded the session", 0, discarded)
+        assertEquals("Swiping the question away keeps the session", 1, dismissed)
         assertFalse(isThere("session.discardSheet"))
     }
 

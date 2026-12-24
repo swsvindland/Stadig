@@ -25,11 +25,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.RoundButton
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.TodaySheet
@@ -55,10 +57,10 @@ internal fun TodayHeader(
     ) { AddMenu(onOpen) }
 }
 
-/** A page's eyebrow over its title, and what it has at the end of them. */
+/** A page's eyebrow over its title, where it has one, and what it has at the end of them. */
 @Composable
 internal fun PageHeading(
-    eyebrow: String,
+    eyebrow: String?,
     title: String,
     modifier: Modifier = Modifier,
     eyebrowTag: String? = null,
@@ -70,7 +72,9 @@ internal fun PageHeading(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Eyebrow(eyebrow, modifier = if (eyebrowTag == null) Modifier else Modifier.testTag(eyebrowTag))
+            if (eyebrow != null) {
+                Eyebrow(eyebrow, modifier = if (eyebrowTag == null) Modifier else Modifier.testTag(eyebrowTag))
+            }
             BasicText(
                 title,
                 modifier = Modifier.semantics { heading() },
@@ -127,7 +131,8 @@ private fun AddMenu(onOpen: (TodaySheet) -> Unit) {
             tag = "today.add",
             onClick = { open = true },
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        if (open) CoversThePage()
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, Modifier.tellsOfEnter()) {
             item(
                 SharedR.string.today_add_activity,
                 "today.logActivity",

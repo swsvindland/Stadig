@@ -7,9 +7,14 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.toSize
 import org.junit.Assert.assertFalse
@@ -25,27 +30,65 @@ fun ComposeTestRule.assertNothingIsCut(atLeast: Int) {
     val count = texts.fetchSemanticsNodes().size
     assertTrue("Only $count texts on the page", count >= atLeast)
     val page = onRoot().fetchSemanticsNode().boundsInRoot
-    repeat(count) { index ->
-        val text = texts[index]
-        if (isScrolled(text.fetchSemanticsNode())) text.performScrollTo()
-        val node = text.fetchSemanticsNode()
-        val results = mutableListOf<TextLayoutResult>()
-        val read = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
-        assertTrue("A text's layout can't be read", read != null && read(results))
-        for (layout in results) {
-            val said = layout.layoutInput.text.text
-            assertFalse("'$said' is cut off", isCut(layout))
-            val whole = Rect(node.layoutInfo.coordinates.positionInRoot(), node.size.toSize())
-            val shown = node.boundsInRoot
-            assertFalse(
-                "'$said' is hidden in part: $shown of $whole",
-                shown.width < whole.width - 1f || shown.height < whole.height - 1f,
-            )
-            assertTrue(
-                "'$said' runs off the page: $whole in $page",
-                whole.left >= page.left && whole.right <= page.right,
-            )
+    repeat(count) { index -> assertWhole(texts[index], page) }
+}
+
+/**
+ * The same for a list that only has the pieces near the screen: scrolls to each of its [pieces] and looks at every text that's
+ * there then. The answer is how many texts it saw.
+ */
+fun ComposeTestRule.assertNothingIsCutIn(
+    list: String,
+    pieces: Int,
+): Int {
+    val page = onRoot().fetchSemanticsNode().boundsInRoot
+    val seen = mutableSetOf<Int>()
+    repeat(pieces) { piece ->
+        onNodeWithTag(list).performScrollToIndex(piece)
+        waitForIdle()
+        val inTheList = hasLayout and hasAnyAncestor(hasTestTag(list))
+        for (id in onAllNodes(inTheList, useUnmergedTree = true).fetchSemanticsNodes().map { it.id } - seen) {
+            val text = onAllNodes(SemanticsMatcher("is text $id") { it.id == id }, useUnmergedTree = true)
+            // Scrolling to the ones before can take a piece off the list: it's seen when that one is scrolled to.
+            if (text.fetchSemanticsNodes().isEmpty()) continue
+            assertWhole(text[0], page)
+            seen += id
         }
+    }
+    return seen.size
+}
+
+private fun assertWhole(
+    text: SemanticsNodeInteraction,
+    page: Rect,
+) {
+    if (isScrolled(text.fetchSemanticsNode())) text.performScrollTo()
+    val node = text.fetchSemanticsNode()
+    val results = mutableListOf<TextLayoutResult>()
+    val read = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+    assertTrue("A text's layout can't be read", read != null && read(results))
+    for (layout in results) {
+        val said = layout.layoutInput.text.text
+        assertFalse("'$said' is cut off", isCut(layout))
+        val whole = Rect(node.layoutInfo.coordinates.positionInRoot(), node.size.toSize())
+        // One in a row that scrolls sideways can be scrolled to, and is whole then if it's no wider than the row.
+        val row = sidewaysRow(node)
+        if (row != null) {
+            assertTrue(
+                "'$said' doesn't fit its row: $whole in $row",
+                whole.width <= row.width && whole.top >= row.top && whole.bottom <= row.bottom,
+            )
+            continue
+        }
+        val shown = node.boundsInRoot
+        assertFalse(
+            "'$said' is hidden in part: $shown of $whole",
+            shown.width < whole.width - 1f || shown.height < whole.height - 1f,
+        )
+        assertTrue(
+            "'$said' runs off the page: $whole in $page",
+            whole.left >= page.left && whole.right <= page.right,
+        )
     }
 }
 
@@ -70,3 +113,9 @@ private fun isScrolled(node: SemanticsNode): Boolean =
     generateSequence(node.parent) { it.parent }.any {
         it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null
     }
+
+/** The row that [node] is in, if that's one that scrolls sideways. */
+private fun sidewaysRow(node: SemanticsNode): Rect? =
+    generateSequence(node.parent) { it.parent }
+        .firstOrNull { it.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null }
+        ?.boundsInRoot

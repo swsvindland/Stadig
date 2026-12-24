@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Log tab's words (LogText), and what logging, repeating and deleting food say (ReceiptText), in iOS's words. -->
+<resources>
+    <!-- %1$s is a food or a meal and %2$s how much there was in it: "Logged Greek yogurt · 165 kcal". -->
+    <string name="receipt_logged">Logged %1$s · %2$s</string>
+    <plurals name="receipt_logged_foods">
+        <item quantity="one">Logged %1$d food · %2$s</item>
+        <item quantity="other">Logged %1$d foods · %2$s</item>
+    </plurals>
+    <plurals name="receipt_logged_again">
+        <item quantity="one">Logged %1$d food again · %2$s</item>
+        <item quantity="other">Logged %1$d foods again · %2$s</item>
+    </plurals>
+    <plurals name="receipt_logged_meals">
+        <item quantity="one">Logged %1$d meal · %2$s</item>
+        <item quantity="other">Logged %1$d meals · %2$s</item>
+    </plurals>
+    <!-- A meal with foods left out on purpose: "Logged Lunch, 2 of 3 · 650 kcal". %2$d is how many were logged and %3$d all of it. -->
+    <string name="receipt_logged_part">Logged %1$s, %2$d of %3$d · %4$s</string>
+    <!-- What was logged, then what the phone couldn't save of it: "Logged 2 foods · 330 kcal. Couldn't save 1 food". -->
+    <string name="receipt_some_not_saved">%1$s. %2$s</string>
+    <!-- How much there was in what was logged: calories, or the caffeine of a drink with next to none. -->
+    <string name="receipt_kcal">%1$s kcal</string>
+    <string name="receipt_caffeine">%1$s mg caffeine</string>
+    <!-- %1$s is a food, by its full name. -->
+    <string name="receipt_deleted">Deleted %1$s</string>
+    <plurals name="receipt_deleted_foods">
+        <item quantity="one">Deleted %1$d food</item>
+        <item quantity="other">Deleted %1$d foods</item>
+    </plurals>
+    <!-- The write itself failed, and nothing was done. %1$s is the food or the meal that was tapped; the others have no name to say. -->
+    <string name="receipt_not_saved_any">Couldn\'t save that</string>
+    <string name="receipt_not_deleted">Couldn\'t delete %1$s</string>
+    <string name="receipt_not_deleted_any">Couldn\'t delete that</string>
+    <string name="receipt_not_undone">Couldn\'t undo that</string>
+    <!-- An Undo that brought back only some. %1$d didn't come back, and the quantity is all of them, %2$d. -->
+    <plurals name="receipt_not_undone_foods">
+        <item quantity="one">Couldn\'t bring back %1$d of %2$d food</item>
+        <item quantity="other">Couldn\'t bring back %1$d of %2$d foods</item>
+    </plurals>
+    <!-- %1$s is a food, by its full name, or the food or the meal that was tapped. -->
+    <string name="receipt_not_saved">Couldn\'t save %1$s</string>
+    <plurals name="receipt_not_saved_foods">
+        <item quantity="one">Couldn\'t save %1$d food</item>
+        <item quantity="other">Couldn\'t save %1$d foods</item>
+    </plurals>
+
+    <!-- The Log tab (LogTab.swift, MealCards.swift; LogText). A day's line: "1,601 kcal · 102 g protein left · 624 planned". -->
+    <string name="log_kcal">kcal</string>
+    <string name="log_kcal_planned">kcal planned</string>
+    <string name="log_protein_left">g protein left</string>
+    <string name="log_protein_over">g protein over</string>
+    <!-- %1$s is the calories in food logged for later. -->
+    <string name="log_planned">%1$s planned</string>
+    <!-- Two things beside each other: a line's parts, "Lunch · 12:30", "Breakfast wrap · 360". -->
+    <string name="log_beside">%1$s · %2$s</string>
+    <!-- Logs all of a past day's usual meals: %1$d is how many, and %2$s their calories, "1,840 kcal". -->
+    <string name="log_all">Log all %1$d · %2$s</string>
+    <!-- %1$s is a day, "yesterday" or "Sat, Dec 12", and %2$s the calories of what was eaten then. -->
+    <string name="log_same_as">Same as %1$s · %2$s</string>
+    <!-- Days within a sentence. -->
+    <string name="log_today">today</string>
+    <string name="log_yesterday">yesterday</string>
+    <!-- After a time or an amount: it's food for later in the day. -->
+    <string name="log_later">later</string>
+    <!-- Calories that are a guess. -->
+    <string name="log_about">≈%1$s</string>
+    <!-- A card's menu and a row's swipes. -->
+    <string name="log_repeat_now">Repeat Now</string>
+    <string name="log_remove">Remove</string>
+    <string name="log_delete">Delete</string>
+    <string name="log_again">Again</string>
+
+    <!-- What a screen reader says of them. A meal is its name, its time, its calories and "26 g protein". -->
+    <string name="log_grams_protein">%1$d g protein</string>
+    <string name="log_calories_spoken">%1$s calories</string>
+    <string name="log_calories_about_spoken">about %1$s calories</string>
+    <!-- %1$s is a meal, "Lunch". -->
+    <string name="log_options">%1$s options</string>
+    <!-- A day of the strip with food in it. -->
+    <string name="log_logged">Logged</string>
+    <!-- %1$s is a food or a meal, %2$s its usual time and %3$s the day it was eaten, "yesterday". -->
+    <string name="log_usual_spoken">Log %1$s at %2$s, as %3$s</string>
+    <!-- %1$s is a day, "yesterday", %2$s the foods and %3$s their calories. -->
+    <string name="log_same_as_spoken">Log the same as %1$s: %2$s, %3$s</string>
+    <!-- %1$s is a saved meal, %2$d how many foods it has and %3$s their calories. -->
+    <plurals name="log_meal_spoken">
+        <item quantity="one">Log %1$s, %2$d food, %3$s</item>
+        <item quantity="other">Log %1$s, %2$d foods, %3$s</item>
+    </plurals>
+    <string name="log_again_spoken">Log %1$s again</string>
+</resources>

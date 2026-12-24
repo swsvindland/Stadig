@@ -35,13 +35,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkTextField
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.MenuRow
+import dev.svindland.stadig.design.OptionsMenu
+import dev.svindland.stadig.design.RowDetail
+import dev.svindland.stadig.design.SheetCard
+import dev.svindland.stadig.design.SheetHeading
+import dev.svindland.stadig.design.SwitchRow
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
-import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.session.CorrectionSave
 import dev.svindland.stadig.lift.session.HoldControls
@@ -49,19 +56,12 @@ import dev.svindland.stadig.lift.session.HurtRow
 import dev.svindland.stadig.lift.session.PainNeedsResult
 import dev.svindland.stadig.lift.session.RatingMenu
 import dev.svindland.stadig.lift.session.SectionEyebrow
-import dev.svindland.stadig.lift.session.SheetHeading
 import dev.svindland.stadig.lift.session.holdStep
 import dev.svindland.stadig.lift.shared.Bounds
 import dev.svindland.stadig.lift.shared.CheckInScreen
 import dev.svindland.stadig.lift.shared.CheckInText
 import dev.svindland.stadig.lift.shared.MobilityTestView
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
-import dev.svindland.stadig.lift.sheets.Footnote
-import dev.svindland.stadig.lift.sheets.MenuRow
-import dev.svindland.stadig.lift.sheets.OptionsMenu
-import dev.svindland.stadig.lift.sheets.RowDetail
-import dev.svindland.stadig.lift.sheets.SheetCard
-import dev.svindland.stadig.lift.sheets.SwitchRow
 import dev.svindland.stadig.lift.sheets.TodaySheetPage
 import dev.svindland.stadig.lift.sheets.isEnding
 import dev.svindland.stadig.lift.today.asSuffix
@@ -93,6 +93,7 @@ internal fun CheckInSheet(sheets: TodaySheetsViewModel) {
         state,
         TAG,
         onClose = sheets::close,
+        onDismissProblem = sheets::dismissProblem,
         step = { screen -> screen.tests.map { it.holdStep } },
         foot = { screen ->
             CorrectionSave(
@@ -296,14 +297,13 @@ private fun BenchmarkValue(
     modifier: Modifier,
 ) {
     val draft = screen.draft
-    val locale = textLocale()
-    var typing by remember { mutableStateOf(false) }
+    val locale = numberLocale()
     // Until a pick is answered the value is still the one before's.
     val value = draft.benchmarkValue.takeIf { draft.enteredFor == draft.benchmark }
     // Typed before the page was made again: nobody is in the field any more.
     LaunchedEffect(Unit) { onLeave() }
     InkTextField(
-        value = typed ?: if (typing) CheckInText.typing(value, locale) else CheckInText.value(value, locale),
+        value = typed ?: CheckInText.typing(value, locale),
         onValueChange = onType,
         label = CheckInText.measure(screen.benchmarkMeasure, strings()),
         invalid = screen.benchmarkRefused,
@@ -311,9 +311,7 @@ private fun BenchmarkValue(
         testTag = "$TAG.benchmarkValue",
         modifier = modifier,
         message = if (screen.benchmarkRefused) stringResource(R.string.logger_refused) else null,
-        onFocusChange = { has ->
-            typing = has
-            if (!has) onLeave()
-        },
+        written = typed ?: CheckInText.value(value, locale),
+        onFocusChange = { has -> if (!has) onLeave() },
     )
 }

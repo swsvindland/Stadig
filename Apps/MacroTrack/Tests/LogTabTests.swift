@@ -186,6 +186,41 @@ struct LogTabTests {
         #expect(model.logAgainChips.first?.template.name == last.template.name)
     }
 
+    /// Ten foods at most, after the meals eaten around now: the recent day's, then saved ones. Both are held for the visit.
+    @Test func theNowRowIsTheMealsOfNowThenTenFoods() throws {
+        let model = model()
+        func food(_ name: String, kcal: Double, hoursAgo: Double) -> FoodEntry {
+            FoodEntry(
+                date: Date().addingTimeInterval(-hoursAgo * 3600), name: name, amountLabel: "1",
+                nutrients: Nutrients(kcal: kcal, protein: 1, carbs: 1, fat: 1), source: .search)
+        }
+        #expect(model.logAgainChips.isEmpty && model.nowLineMeals.isEmpty)
+        // A saved meal two days ago at this hour, two other foods yesterday, and more foods than fit.
+        let toast = [food("Toast", kcal: 150, hoursAgo: 48.01), food("Egg", kcal: 80, hoursAgo: 48)]
+        model.log(toast + (1...9).map { food("Food \($0)", kcal: 100, hoursAgo: 60 + Double($0) * 0.1) })
+        model.saveMeal(named: "Eggs on toast", from: toast)
+        model.log([food("Oats", kcal: 300, hoursAgo: 24.01), food("Yogurt", kcal: 120, hoursAgo: 24)])
+        model.wentToBackground()
+        #expect(model.logAgain.count == 12)
+        #expect(model.logAgainChips == Array(model.logAgain.prefix(10)))
+        func names() -> [String] {
+            model.nowLineMeals.map { chip in
+                switch chip {
+                case .sameAs(let moment): moment.entries.map(\.name).joined(separator: "+")
+                case .saved(let meal): meal.name
+                }
+            }
+        }
+        #expect(names() == ["Oats+Yogurt", "Eggs on toast"])
+
+        // Eaten now, the recent day's isn't offered any more, but its chip stays until the next visit.
+        model.log(try #require(model.nowLineMeals.first))
+        #expect(model.usualMoment(at: Date()) == nil)
+        #expect(names() == ["Oats+Yogurt", "Eggs on toast"])
+        model.wentToBackground()
+        #expect(names() == ["Eggs on toast"])
+    }
+
     @Test func theColumnsNeedRoomAndOrdinaryText() {
         #expect(LogColumns.fit(width: 600, textSize: .large))
         #expect(LogColumns.fit(width: 600, textSize: .xxxLarge), "these still fit, scaled")

@@ -1,32 +1,59 @@
 package dev.svindland.stadig.lift
 
+import android.os.SystemClock
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberNavBackStack
-import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import dev.svindland.stadig.design.Covers
+import dev.svindland.stadig.design.InkTab
+import dev.svindland.stadig.design.InkTabBar
+import dev.svindland.stadig.design.LocalCovers
+import dev.svindland.stadig.design.TabPage
+import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.lift.exercise.ExerciseEntry
+import dev.svindland.stadig.lift.exercise.ExerciseKey
+import dev.svindland.stadig.lift.plan.BlockDaysPage
+import dev.svindland.stadig.lift.plan.BlockWhyPage
+import dev.svindland.stadig.lift.plan.PlanDayPage
+import dev.svindland.stadig.lift.plan.PlanPage
+import dev.svindland.stadig.lift.session.Announcement
+import dev.svindland.stadig.lift.session.Said
 import dev.svindland.stadig.lift.session.SessionPage
 import dev.svindland.stadig.lift.session.SummaryPage
 import dev.svindland.stadig.lift.shared.AppState
 import dev.svindland.stadig.lift.shared.Ended
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.LiveBarViewModel
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
+import dev.svindland.stadig.lift.shared.PlanDayViewModel
+import dev.svindland.stadig.lift.shared.PlanViewModel
+import dev.svindland.stadig.lift.shared.SessionNews
 import dev.svindland.stadig.lift.shared.SummaryViewModel
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.today.AssessmentPage
 import dev.svindland.stadig.lift.today.TodayPage
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 
 /** Today's place on the back stack. */
@@ -37,7 +64,7 @@ data object TodayKey : NavKey
 @Serializable
 data object AssessmentKey : NavKey
 
-/** The live session's page, over Today. Back minimizes it: the session keeps running, and Today offers Resume. */
+/** The live session's page, over both tabs. Back minimizes it: the session keeps running, and Today and the bar offer Resume. */
 @Serializable
 data object SessionKey : NavKey
 
@@ -48,16 +75,22 @@ data class SummaryKey(
 ) : NavKey
 
 /**
- * The main screen: a Navigation 3 back stack that starts as [initial] (Today alone, unless a debug launch opens the session
- * too). Today is the root, so back leaves the app; the session's page, a summary and the assessment sit over it, and back from any of
- * them pops it. Each entry keeps its saveable state and its own ViewModel store, so a ViewModel lives as long as its entry: minimizing
- * the session ends its ViewModel, and Resume makes a new one that asks Swift for the session again.
+ * The main screen: the two tabs over their bar, with the session, its summary and each tab's own pages over them ([MainStacks]). It
+ * starts as [initial] says: Today alone, unless a debug launch opens more. Each entry keeps its saveable state and its own ViewModel
+ * store, so a ViewModel lives as long as its entry: minimizing the session ends its ViewModel, and Resume makes a new one that asks
+ * Swift for the session again.
  *
- * The summary's page reads the summary of its id (a ViewModel of the entry) and Done pops it. A summary opens once for each id
- * (P76), however it comes: the session's end (`Ended.Summary`) and a summary waiting in the app's status share the one record.
+ * The bars, the tabs' and over it the running session's, are there on the tabs' own first pages alone. A page that opens or closes
+ * takes them away or brings them back at once, with something else under the finger, so for the time of a double tap nothing is pressed
+ * by one: the second tap on Resume would otherwise land on the session's dock, and one on Close on the session's Minimize. A drag is
+ * taken all the while. So too when a sheet closes, whose foot was over the bar ([Covers]). It takes touches as soon as it's up: what was
+ * there before it is the root's to know.
  *
- * A summary waiting in the app's status (a session left open for hours that Swift closed on this launch) is pushed once for
- * each id, however many times the status says it (P76): the summary's page reads it, and the status then stops saying so.
+ * How the session ended is heard here and not by its page, which can have gone before Swift answered ([LiftAppModel.sessionNews]).
+ *
+ * A summary opens once for each id (P76), over whichever tab shows and however it comes: the session's end (`Ended.Summary`), or one
+ * waiting in the app's status (a session left open for hours that Swift closed on this launch), however many times that says it. The
+ * summary's page reads it, and the status then stops saying so.
  */
 @Composable
 fun MainScreen(
@@ -67,8 +100,9 @@ fun MainScreen(
     initial: List<NavKey> = listOf(TodayKey),
     sessionSheet: String? = null,
     sessionLook: Int? = null,
+    clock: () -> Long = System::currentTimeMillis,
 ) {
-    val backStack = rememberNavBackStack(*initial.toTypedArray())
+    val stacks = rememberMainStacks(initial)
     // The ids already opened: kept through a recreate, so a rotation doesn't open the same summary again.
     val opened = rememberSaveable { arrayListOf<String>() }
     // The debug launch's `-sessionSheet` and `-sessionLook` open once, on the first session page, not again when the session is resumed.
@@ -77,61 +111,163 @@ fun MainScreen(
     var sheetLaunched by rememberSaveable { mutableStateOf(false) }
     // The sauna question pops up once a visit to Today (P138). Another page over it ends the visit; a rotation doesn't.
     var recoveryAsked by rememberSaveable { mutableStateOf(false) }
-    val onToday = backStack.lastOrNull() == TodayKey
+    val onToday = stacks.top == TodayKey
     LaunchedEffect(onToday) { if (!onToday) recoveryAsked = false }
+
+    fun openSummary(id: String) {
+        if (id in opened) return
+        opened += id
+        // The session it's of is over, and its page, put back after the app was closed, may be under an exercise's and not hear of it.
+        stacks.closeSession()
+        stacks.openOver(SummaryKey(id))
+    }
     val state by model.state.collectAsStateWithLifecycle()
     val waiting = (state as? AppState.Ready)?.status?.summary
-    LaunchedEffect(waiting) {
-        if (waiting != null && waiting !in opened) {
-            opened += waiting
-            backStack.add(SummaryKey(waiting))
+    LaunchedEffect(waiting) { waiting?.let(::openSummary) }
+
+    // They stand for as long as the tabs do. Today and the bar are told that the session is over, whether or not they show.
+    val today = viewModel { TodayViewModel(model, createSavedStateHandle()) }
+    // Plan and the two pages drawn from the same screen: one ViewModel, so a page has it as it opens.
+    val plan = viewModel { PlanViewModel(model) }
+    // `-planPage day` opens once too, when Plan knows which day is next.
+    var dayLaunched by rememberSaveable { mutableStateOf(false) }
+    val bar = viewModel { LiveBarViewModel(model, clock) }
+    // Swift closes a session left for hours as the app opens again. Its page hears so by itself, unless an exercise's was put back over it;
+    // and one with nothing in it has no summary to say so.
+    LaunchedEffect(bar, stacks) {
+        if (stacks.sessionIsCovered && bar.noneRuns() && stacks.sessionIsCovered) stacks.closeSession()
+    }
+
+    fun openSession() {
+        model.sessionOpened()
+        stacks.openOver(SessionKey)
+    }
+    // The session's page there is, by its ViewModel: Resume makes another, which knows nothing of what failed on the one before.
+    var sessionPage by remember { mutableStateOf<LiveSessionViewModel?>(null) }
+    val haptics = LocalHapticFeedback.current
+    val strings = strings()
+    // What a screen reader is told of a hold that ran out, whichever page is up. Left there, it would stand at the top of every page after.
+    var ranOut by remember { mutableStateOf(Announcement("", 0)) }
+    LaunchedEffect(ranOut) {
+        delay(TOLD_MILLIS)
+        ranOut = ranOut.copy(text = "")
+    }
+    LaunchedEffect(model, stacks) {
+        model.sessionNews.collect { all ->
+            for (news in all) {
+                when (news) {
+                    is SessionNews.Over -> {
+                        // A finished session's summary takes the page's place; none left to show goes back to the tab.
+                        stacks.closeSession()
+                        bar.sessionEnded()
+                        today.sessionEnded()
+                        (news.ended as? Ended.Summary)?.let { openSummary(it.id) }
+                    }
+
+                    // Someone in a deep squat isn't reading the screen.
+                    is SessionNews.HoldRanOut -> {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        val all = strings.plural(R.plurals.hold_all_that_counts, news.seconds, news.seconds)
+                        ranOut = ranOut.say(all)
+                    }
+
+                    is SessionNews.NotSaved -> {
+                        // The model says it, unless its page does.
+                    }
+                }
+                val by = (news as? SessionNews.NotSaved)?.on
+                model.heard(news, itsPageShows = stacks.top == SessionKey && by === sessionPage)
+            }
         }
     }
-    NavDisplay(
-        backStack = backStack,
-        modifier = modifier,
-        entryDecorators =
-            listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                rememberViewModelStoreNavEntryDecorator(),
-            ),
-        entryProvider =
+    val covers = remember { Covers() }
+    val entries =
+        stacks.entries(
             entryProvider {
                 entry<TodayKey> {
-                    TodayPage(
-                        viewModel { TodayViewModel(model, createSavedStateHandle()) },
-                        viewModel { TodaySheetsViewModel(model, createSavedStateHandle()) },
-                        // A Start or a Resume while the page is already on top opens nothing twice.
-                        onOpenSession = { if (backStack.lastOrNull() != SessionKey) backStack.add(SessionKey) },
-                        onOpenAssessment = { if (backStack.lastOrNull() == TodayKey) backStack.add(AssessmentKey) },
-                        arguments = arguments,
-                        launchSheet = arguments.todaySheet.takeUnless { sheetLaunched },
-                        onLaunched = { sheetLaunched = true },
-                        asksRecovery = onToday && !recoveryAsked,
-                        onRecoveryAsked = { recoveryAsked = true },
-                    )
+                    // A session started here opens here or not at all: left for another tab before Swift has answered, it's in the bar.
+                    DisposableEffect(today) {
+                        today.showing(true)
+                        onDispose { if (stacks.top != TodayKey) today.showing(false) }
+                    }
+                    TabPage {
+                        TodayPage(
+                            today,
+                            viewModel { TodaySheetsViewModel(model, createSavedStateHandle()) },
+                            onOpenSession = { if (stacks.top == TodayKey) openSession() },
+                            onOpenAssessment = { stacks.open(AssessmentKey, from = TodayKey) },
+                            arguments = arguments,
+                            launchSheet = arguments.todaySheet.takeUnless { sheetLaunched },
+                            onLaunched = { sheetLaunched = true },
+                            asksRecovery = onToday && !recoveryAsked,
+                            onRecoveryAsked = { recoveryAsked = true },
+                            onRetry = {
+                                today.retry()
+                                bar.refresh()
+                            },
+                        )
+                    }
                 }
                 entry<AssessmentKey> {
                     AssessmentPage(
                         viewModel { TodayViewModel(model, createSavedStateHandle()) },
-                        onBack = { backStack.remove(AssessmentKey) },
+                        onBack = { stacks.close(AssessmentKey) },
                     )
                 }
+                // The tabs change places at once, as iOS's do: neither is a page over the other.
+                entry<PlanKey>(metadata = AT_ONCE) {
+                    TabPage {
+                        PlanPage(
+                            plan,
+                            onWhy = { stacks.open(PlanWhyKey, from = PlanKey) },
+                            onEveryDay = { stacks.open(PlanDaysKey, from = PlanKey) },
+                            onDay = { block, day -> stacks.open(PlanDayKey(block, day), from = PlanKey) },
+                            launchDay = arguments.planPage in listOf("day", "swap") && !dayLaunched,
+                            onLaunched = { dayLaunched = true },
+                            onRetry = {
+                                plan.retry()
+                                bar.refresh()
+                            },
+                        )
+                    }
+                }
+                entry<PlanWhyKey> { BlockWhyPage(plan, onBack = { stacks.close(PlanWhyKey) }) }
+                entry<PlanDaysKey> {
+                    BlockDaysPage(
+                        plan,
+                        onDay = { block, day -> stacks.open(PlanDayKey(block, day), from = PlanDaysKey) },
+                        onBack = { stacks.close(PlanDaysKey) },
+                    )
+                }
+                entry<PlanDayKey> { key ->
+                    PlanDayPage(
+                        viewModel { PlanDayViewModel(model, key.mesocycleID, key.dayID, createSavedStateHandle()) },
+                        onBack = { stacks.close(key) },
+                        onExercise = { stacks.open(ExerciseKey(it), from = key) },
+                    )
+                }
+                entry<ExerciseKey> { ExerciseEntry(model, stacks, it) }
                 entry<SessionKey> {
                     val session =
-                        viewModel { LiveSessionViewModel(model, createSavedStateHandle(), System::currentTimeMillis) }
+                        viewModel {
+                            LiveSessionViewModel(
+                                model,
+                                createSavedStateHandle(),
+                                clock,
+                                SystemClock::elapsedRealtime,
+                            )
+                        }
+                    DisposableEffect(session) {
+                        sessionPage = session
+                        onDispose { if (sessionPage === session) sessionPage = null }
+                    }
+                    val onTop = stacks.top == SessionKey
+                    LaunchedEffect(session, onTop) { if (onTop) model.sessionShows(session) }
                     SessionPage(
                         session,
-                        onMinimize = { backStack.remove(SessionKey) },
-                        onEnded = { ended ->
-                            // A finished session's summary takes the page's place, once for each id (P76) however it was told; none
-                            // left to show goes back to Today.
-                            backStack.remove(SessionKey)
-                            if (ended is Ended.Summary && opened.none { it == ended.id }) {
-                                opened += ended.id
-                                backStack.add(SummaryKey(ended.id))
-                            }
-                        },
+                        // The page goes on fading as an exercise's opens over it, and the session isn't to go from under that.
+                        onMinimize = { if (stacks.top == SessionKey) stacks.back() },
+                        onExercise = { stacks.open(ExerciseKey(it), from = SessionKey) },
                         launchSheet = sessionSheet.takeUnless { launched },
                         launchLook = sessionLook.takeUnless { launched },
                         onLaunched = { launched = true },
@@ -140,9 +276,37 @@ fun MainScreen(
                 entry<SummaryKey> { key ->
                     SummaryPage(
                         viewModel { SummaryViewModel(model, key.id) },
-                        onDone = { backStack.remove(key) },
+                        onDone = { stacks.close(key) },
                     )
                 }
             },
-    )
+        )
+    // Here and not in the bar's row, which is away while the keyboard is up: what couldn't be read would be told once that has gone.
+    if (stacks.atRoot) {
+        val read =
+            when (stacks.tab) {
+                MainTab.TODAY -> today.read
+                MainTab.PLAN -> plan.read
+            }
+        LaunchedEffect(bar, read) { read.collect(bar::pageRead) }
+    }
+    InkTabBar(
+        tabs = MainTab.entries.map { InkTab(stringResource(it.title), it.mark, it.testTag) },
+        selected = stacks.tab.ordinal,
+        onSelect = { stacks.select(MainTab.entries[it]) },
+        atRoot = stacks.atRoot,
+        modifier = modifier.ignoringSecondTap(stacks.top to covers.gone, fromTheFirst = false),
+        row = { SessionBar(bar, onResume = ::openSession, clock) },
+    ) {
+        CompositionLocalProvider(LocalCovers provides covers) { NavDisplay(entries, onBack = stacks::back) }
+    }
+    Said(ranOut, tag = "session.holdRanOut")
 }
+
+/** Time enough for a screen reader to have begun on it. */
+private const val TOLD_MILLIS = 5_000L
+
+/** No motion between the tabs, whichever way. */
+private val AT_ONCE =
+    NavDisplay.transitionSpec { EnterTransition.None togetherWith ExitTransition.None } +
+        NavDisplay.popTransitionSpec { EnterTransition.None togetherWith ExitTransition.None }

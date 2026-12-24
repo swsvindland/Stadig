@@ -139,6 +139,9 @@
     <string name="today_no_block">No block yet</string>
     <string name="today_week">This week</string>
     <string name="today_problem">Couldn\'t load Today.</string>
+    <string name="plan_problem">Couldn\'t load Plan.</string>
+    <!-- The running session's bar over the tabs to a screen reader, a part at a time: "Rest, 1:02, Resume". -->
+    <string name="session_bar_spoken">%1$s, %2$s</string>
     <string name="today_start">Start session</string>
     <string name="today_resume">Resume session</string>
     <string name="today_short_question">Short on time?</string>
@@ -157,6 +160,8 @@
          Android's own: iOS has no words for either. -->
     <string name="root_read_problem">Couldn\'t read your data.</string>
     <string name="root_write_problem">That wasn\'t saved.</string>
+    <!-- A set that can't be tried again from outside the session: a number in it was refused, or it isn't in front any more. -->
+    <string name="root_session_problem">That wasn\'t saved. Check the session.</string>
     <string name="root_dismiss">Dismiss</string>
 
     <!-- The session page (SessionScreen.swift, SessionFocus.swift). -->

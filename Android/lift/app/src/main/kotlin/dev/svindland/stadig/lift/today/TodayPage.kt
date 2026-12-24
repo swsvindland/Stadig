@@ -102,6 +102,8 @@ private const val PERCENT = 100f
  * Start asks for notifications the first time ([arguments] says when not to). While [asksRecovery], the gym's sauna question pops up
  * too; [onRecoveryAsked] is it being answered or put away.
  *
+ * [onRetry] is Try again's, for a page that couldn't be read.
+ *
  * It pads itself for the system bars (`safeDrawingPadding`, which a parent's consumed insets reduce).
  */
 @Composable
@@ -116,12 +118,13 @@ fun TodayPage(
     modifier: Modifier = Modifier,
     launchSheet: TodaySheet? = null,
     onLaunched: () -> Unit = {},
+    onRetry: () -> Unit = model::retry,
 ) {
     // The first Start asks for notifications, so "Rest's up" can come (P71); the session starts either way.
     val askForNotifications = rememberNotificationAsk(arguments)
     val state by model.state.collectAsStateWithLifecycle()
     val sheet by sheets.sheet.collectAsStateWithLifecycle()
-    // Each event is delivered once, to whoever is collecting: a Start made while the page was away waits for it.
+    // Each event is delivered once, to whoever is collecting: a Start answered as a rotation has the page away waits for it.
     LaunchedEffect(model) {
         model.events.collect {
             when (it) {
@@ -147,11 +150,13 @@ fun TodayPage(
                 .widthIn(max = MAX_CONTENT_WIDTH)
                 .fillMaxSize()
                 .testTag("today.screen")
+                // Read at last, the cards take the place of Try again, and the second tap of two would land on them.
+                .ignoringSecondTap(state.problem != null, fromTheFirst = false)
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (state.problem != null) TodayProblem(model::retry)
+            if (state.problem != null) TodayProblem(onRetry)
             state.screen?.let { screen ->
                 TodayColumn(
                     screen,

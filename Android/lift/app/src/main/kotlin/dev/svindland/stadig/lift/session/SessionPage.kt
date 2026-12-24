@@ -1,10 +1,12 @@
 package dev.svindland.stadig.lift.session
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -31,23 +34,21 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
-import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.EditView
-import dev.svindland.stadig.lift.shared.Ended
 import dev.svindland.stadig.lift.shared.LiveSessionState
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
 import dev.svindland.stadig.lift.shared.LiveView
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SwapScreen
-import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -61,41 +62,40 @@ private val MAX_CONTENT_WIDTH = 560.dp
  * above the dock, which sits inside the safe drawing insets (the keyboard's too), so the dock goes up with the keyboard.
  *
  * The chevron is [onMinimize]: the session keeps running and Today offers Resume. Back is not handled here: Navigation's own
- * back pops the page (it is the top key), with its predictive animation showing Today behind, and that is minimizing. [onEnded]
- * is told once when there's nothing left to show: the summary to open, or no session at all. [launchSheet] and [launchLook] are
+ * back pops the page (it is the top key), with its predictive animation showing Today behind, and that is minimizing. That the
+ * session is over is the root's to hear, which takes the page away. [launchSheet] and [launchLook] are
  * the debug launch's `-sessionSheet` and `-sessionLook`: the sheet, and the exercise by its place from 1, to open once the session
  * is there, and [onLaunched] says they have been.
  *
- * [onExercise] opens an exercise's page over this one, with the session and its rest going on under it. Without it nothing here
- * offers to.
+ * [onExercise] opens an exercise's page over this one, with the session and its rest going on under it.
  */
 @Composable
 fun SessionPage(
     viewModel: LiveSessionViewModel,
     onMinimize: () -> Unit,
-    onEnded: (Ended) -> Unit,
+    onExercise: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onExercise: ((String) -> Unit)? = null,
     launchSheet: String? = null,
     launchLook: Int? = null,
     onLaunched: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(state.ended) { state.ended?.let(onEnded) }
-    SessionContent(
-        state = state,
-        send = viewModel::send,
-        onRetry = viewModel::retry,
-        onMinimize = onMinimize,
-        finish = viewModel::finish,
-        swapOptions = viewModel::swapOptions,
-        look = viewModel::look,
-        modifier = modifier,
-        onExercise = onExercise,
-        launchSheet = launchSheet,
-        launchLook = launchLook,
-        onLaunched = onLaunched,
-    )
+    KnowsTheOpenField {
+        SessionContent(
+            state = state,
+            send = viewModel::send,
+            onRetry = viewModel::retry,
+            onMinimize = onMinimize,
+            finish = viewModel::finish,
+            swapOptions = viewModel::swapOptions,
+            look = viewModel::look,
+            modifier = modifier,
+            onExercise = onExercise,
+            launchSheet = launchSheet,
+            launchLook = launchLook,
+            onLaunched = onLaunched,
+        )
+    }
 }
 
 /**
@@ -112,8 +112,8 @@ fun SessionContent(
     finish: (energy: Int, soreness: Int, joints: List<String>) -> Unit,
     swapOptions: suspend (itemId: String, query: String) -> BridgeResult<SwapScreen>,
     look: (itemId: String?) -> Unit,
+    onExercise: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onExercise: ((String) -> Unit)? = null,
     launchSheet: String? = null,
     launchLook: Int? = null,
     onLaunched: () -> Unit = {},
@@ -122,14 +122,12 @@ fun SessionContent(
     // The sheet open, kept through a recreate: "feedback", "swap:<item id>" or "discard". The correction is Swift's (`edit`).
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
+    val enterTheField = entersTheOpenField()
     // A number half typed in the dock is entered first, as leaving its field does: the page goes out of sight under the exercise's.
-    val openExercise: ((String) -> Unit)? =
-        onExercise?.let { open ->
-            { id ->
-                focusManager.clearFocus()
-                open(id)
-            }
-        }
+    val openExercise: (String) -> Unit = { id ->
+        enterTheField()
+        onExercise(id)
+    }
     LaunchedEffect(live != null, launchSheet, launchLook) {
         if (live != null && (launchSheet != null || launchLook != null)) {
             onLaunched()
@@ -144,7 +142,7 @@ fun SessionContent(
                 }
 
                 "about" -> {
-                    live.focus?.let { openExercise?.invoke(it.exerciseID) }
+                    live.focus?.let { openExercise(it.exerciseID) }
                 }
 
                 // Android's own, for a shot of Discard's question: iOS has no sheet to open for it.
@@ -168,16 +166,14 @@ fun SessionContent(
 
     fun show(itemId: String?) {
         // A number half typed in the dock is entered first, as leaving its field does: the dock may fold away.
-        focusManager.clearFocus()
+        enterTheField()
         asked = Asked(itemId)
         look(itemId)
     }
     Box(
         modifier
             .fillMaxSize()
-            .background(Ink.ground.resolve())
-            // Minimize is where an exercise's page has Close: the second tap of a double one on it would leave the session too.
-            .ignoringSecondTap(Unit),
+            .background(Ink.ground.resolve()),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -187,7 +183,9 @@ fun SessionContent(
                 .fillMaxSize()
                 .testTag("session.screen"),
         ) {
-            if (state.problem != null) Problem(onRetry)
+            // A correction that's open says it itself. The page under it would tell a screen reader the same once more.
+            val corrects = live != null && sheet == null && state.screen?.edit != null
+            state.wordsRes()?.takeUnless { corrects }?.let { Problem(it, onRetry) }
             if (live != null) {
                 SessionTopBar(
                     live = live,
@@ -201,53 +199,57 @@ fun SessionContent(
                 )
                 val scroll = rememberScrollState()
                 ShownExercise(live, scroll, asked)
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(scroll)
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SessionBody(
-                        live,
-                        send,
-                        onSwap = { sheet = SHEET_SWAP + it },
-                        onLook = { show(it.itemID) },
-                        onExercise = openExercise,
-                    )
-                }
-                // Where the dock and the way back would cover the sets looked at, the dock goes, and comes back as it was: its
-                // numbers are Swift's, and what is only the screen's (the drop whose weight is open, say) is held here meanwhile.
-                val noRoom = live.look != null && (tooShort() || largeText())
-                // The root's message can take the room while a number is being typed, which leaving its field enters: so that goes first.
-                var typing by remember { mutableStateOf(false) }
-                val folds = noRoom && !typing
-                LaunchedEffect(noRoom, typing) { if (noRoom && typing) focusManager.clearFocus() }
-                val held = rememberSaveableStateHolder()
-                live.look?.let {
-                    BackToCurrent(
-                        it.back,
-                        rest = live.dock.rest.takeIf { folds },
-                        onBack = { show(null) },
-                        modifier =
-                            Modifier.padding(
-                                start = 8.dp,
-                                end = 8.dp,
-                                top = 4.dp,
-                                bottom = if (folds) 8.dp else 4.dp,
-                            ),
-                    )
-                }
-                if (!folds) {
-                    held.SaveableStateProvider("dock") {
-                        Box(Modifier.onFocusChanged { typing = it.hasFocus }) {
-                            Dock(
+                FootFirst(
+                    body = {
+                        Column(
+                            Modifier
+                                .fillMaxSize()
+                                .verticalScroll(scroll)
+                                .padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            SessionBody(
                                 live,
                                 send,
-                                onFinish = { sheet = SHEET_FEEDBACK },
+                                onSwap = { sheet = SHEET_SWAP + it },
+                                onLook = { show(it.itemID) },
                                 onExercise = openExercise,
                             )
+                        }
+                    },
+                ) {
+                    // Where the dock and the way back would cover the sets looked at, the dock goes, and comes back as it was: its
+                    // numbers are Swift's, and what is only the screen's (the drop whose weight is open, say) is held here meanwhile.
+                    val noRoom = live.look != null && (tooShort() || largeText())
+                    // The root's message can take the room while a number is being typed, which leaving its field enters: so that goes first.
+                    var typing by remember { mutableStateOf(false) }
+                    val folds = noRoom && !typing
+                    LaunchedEffect(noRoom, typing) { if (noRoom && typing) focusManager.clearFocus() }
+                    val held = rememberSaveableStateHolder()
+                    live.look?.let {
+                        BackToCurrent(
+                            it.back,
+                            rest = live.dock.rest.takeIf { folds },
+                            onBack = { show(null) },
+                            modifier =
+                                Modifier.padding(
+                                    start = 8.dp,
+                                    end = 8.dp,
+                                    top = 4.dp,
+                                    bottom = if (folds) 8.dp else 4.dp,
+                                ),
+                        )
+                    }
+                    if (!folds) {
+                        held.SaveableStateProvider("dock") {
+                            Box(Modifier.onFocusChanged { typing = it.hasFocus }) {
+                                Dock(
+                                    live,
+                                    send,
+                                    onFinish = { sheet = SHEET_FEEDBACK },
+                                    onExercise = openExercise,
+                                )
+                            }
                         }
                     }
                 }
@@ -257,7 +259,7 @@ fun SessionContent(
             SessionSheets(
                 live = live,
                 edit = state.screen?.edit,
-                problem = state.problem,
+                problem = state.wordsRes(),
                 onRetry = onRetry,
                 sheet = sheet,
                 finishing = state.finishing,
@@ -267,6 +269,37 @@ fun SessionContent(
                 onClose = { sheet = null },
             )
         }
+    }
+}
+
+/**
+ * [body] in the room there is over [foot]. The foot is put in its place first, which is the order that Tab goes in: from the page's two
+ * buttons to the dock, and then to the rows of the whole session, two stops for each exercise. A screen reader goes by where things are.
+ */
+@Composable
+private fun ColumnScope.FootFirst(
+    body: @Composable () -> Unit,
+    foot: @Composable () -> Unit,
+) = Layout(
+    contents = listOf(foot, body),
+    modifier = Modifier.weight(1f).fillMaxWidth(),
+) { (feet, bodies), constraints ->
+    var room = constraints.maxHeight
+    val under =
+        feet.map { part ->
+            part.measure(Constraints(maxWidth = constraints.maxWidth, maxHeight = room)).also {
+                room -=
+                    it.height
+            }
+        }
+    val over = bodies.map { it.measure(Constraints.fixed(constraints.maxWidth, room)) }
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        var top = room
+        for (part in under) {
+            part.placeRelative(0, top)
+            top += part.height
+        }
+        over.forEach { it.placeRelative(0, 0) }
     }
 }
 
@@ -316,7 +349,7 @@ private const val SHEET_DISCARD = "discard"
 private fun SessionSheets(
     live: LiveView,
     edit: EditView?,
-    problem: BridgeProblem?,
+    @StringRes problem: Int?,
     onRetry: () -> Unit,
     sheet: String?,
     finishing: Boolean,
@@ -379,15 +412,27 @@ private fun SessionSheets(
 private fun LiveView.nameOf(itemId: String): String? =
     focus?.takeIf { it.itemID == itemId }?.name ?: others.firstOrNull { it.itemID == itemId }?.name
 
-/** A request that failed: said in words with Try again, over the screen already there if there is one. */
+/** What the page, or the correction over it, says of a failure: Try again sends what wasn't saved, and else only reads again. */
+@StringRes
+private fun LiveSessionState.wordsRes(): Int? =
+    when {
+        problem == null -> null
+        unsaved -> R.string.root_write_problem
+        else -> R.string.session_problem
+    }
+
+/** A request that failed: said in [words] with Try again, over the screen already there if there is one. */
 @Composable
-private fun Problem(onRetry: () -> Unit) {
+private fun Problem(
+    @StringRes words: Int,
+    onRetry: () -> Unit,
+) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         BasicText(
-            stringResource(R.string.session_problem),
+            stringResource(words),
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
         )

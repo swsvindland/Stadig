@@ -28,8 +28,9 @@ import androidx.compose.ui.layout.onSizeChanged
  * of the two is lowest keeps clear of the system's bar and the keyboard, and only that one: a page pads for `safeDrawing` whatever is
  * under it. It's told the problem's height, 0 while there's none, for what goes by the window's.
  *
- * What was done is said on a snackbar, which stands on the tab bar or, without one, on the page's own foot. It knows nothing of what else
- * is there: a page with a field at its foot, or a sheet over the page, says where it stands with an [UndoPlace].
+ * What was done is said on a snackbar, which stands on the tabs, on an app's row over them, or on the page's own foot where there are
+ * neither. It knows nothing of what else is there: a page with a field at its foot, or a sheet over the page, says where it stands with
+ * an [UndoPlace].
  *
  * What a button was over comes under the finger as its message goes: the dock or a tab for the problem's Dismiss, a row for Undo. The
  * second tap of a double tap would press it, so nothing here takes one then.
@@ -43,13 +44,14 @@ fun RootPage(
 ) {
     val bars = WindowInsets.safeDrawing
     var problemHeight by remember { mutableIntStateOf(0) }
-    val said = rememberUpdatedState(undo)
-    val places = remember { UndoPlaces(said) }
+    val done = rememberUpdatedState(undo)
+    val places = remember { UndoPlaces(done) }
     Column(modifier.fillMaxSize()) {
         val taken = if (problem == null) WindowInsets() else bars.only(WindowInsetsSides.Bottom)
         val height = if (problem == null) 0 else problemHeight
-        // The problem's words are its height: another that says the same moves nothing.
-        val steady = Modifier.ignoringSecondTap(problem?.words ?: Unit, fromTheFirst = false)
+        // The problem's words and its buttons are its height: another that has the same moves nothing.
+        val said = problem?.let { it.words to it.tryAgain?.label }
+        val steady = Modifier.ignoringSecondTap(said ?: Unit, fromTheFirst = false)
         CompositionLocalProvider(LocalUndoPlaces provides places) {
             UndoPlace(Modifier.weight(1f).consumeWindowInsets(taken).then(steady)) { page(height) }
         }

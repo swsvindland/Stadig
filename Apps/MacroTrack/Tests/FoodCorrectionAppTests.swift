@@ -50,7 +50,7 @@ struct FoodCorrectionAppTests {
         #expect(bananas.count == 1)
         #expect(bananas.first?.food.nutrients.kcal == 120)
         // Never logged, it's still among the person's own foods, which a search lists first.
-        #expect(await eventually(timeout: .seconds(30)) { model.personalFood(Foods.bananaID)?.food.nutrients.kcal == 120 })
+        #expect(await waitUntil { model.personalFood(Foods.bananaID)?.food.nutrients.kcal == 120 })
     }
 
     @Test func whatsLoggedAgainTakesTheCorrectedNumbersAndWhatWasEatenStays() throws {
@@ -94,7 +94,7 @@ struct FoodCorrectionAppTests {
         model.onboard()
         try correctBanana(model)
         // The personal foods are rebuilt with the correction, and must not keep it for the catalog's.
-        #expect(await eventually(timeout: .seconds(30)) { model.personalFood(Foods.bananaID)?.food.nutrients.kcal == 120 })
+        #expect(await waitUntil { model.personalFood(Foods.bananaID)?.food.nutrients.kcal == 120 })
 
         let original = try #require(model.removeCorrection(of: Foods.bananaID))
         #expect(abs(original.nutrients.kcal - 89) < 0.01)

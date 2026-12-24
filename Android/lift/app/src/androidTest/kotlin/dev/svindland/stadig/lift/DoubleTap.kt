@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift
 
 import android.view.ViewConfiguration
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -14,14 +15,6 @@ import androidx.compose.ui.test.performTouchInput
  */
 internal fun ComposeTestRule.letADoubleTapPass() =
     mainClock.advanceTimeBy(ViewConfiguration.getDoubleTapTimeout() + 100L)
-
-/** Waits for the session's page, and for its first tap to count. The first call loads the Swift libraries, which takes a slow emulator a while. */
-internal fun ComposeTestRule.waitForTheSession() {
-    waitUntil("the session shows", timeoutMillis = 30_000) {
-        onAllNodesWithTag("session.screen").fetchSemanticsNodes().isNotEmpty()
-    }
-    letADoubleTapPass()
-}
 
 /**
  * A double tap on [tag] in a sheet, with [under] in the same place on the page behind it: the second tap lands on whichever of the two
@@ -47,19 +40,21 @@ internal fun ComposeTestRule.doubleTap(
 
 /**
  * A double tap where [tag] is in the page or sheet with [within], as a finger makes it: the second tap comes as soon as the first is
- * [answered], and lands in the same place on whatever is there by then.
+ * [answered], and lands in the same place on whatever is there by then. The place is the middle of it, or [at] of its size.
  */
 internal fun ComposeTestRule.doubleTapInPlace(
     tag: String,
     within: String,
     index: Int = 0,
+    at: Offset = Offset(0.5f, 0.5f),
     answered: () -> Boolean,
 ) {
     letADoubleTapPass()
     val first = onAllNodesWithTag(tag)[index]
-    val place = first.fetchSemanticsNode().boundsInWindow.center
+    val bounds = first.fetchSemanticsNode().boundsInWindow
+    val place = bounds.topLeft + Offset(bounds.width * at.x, bounds.height * at.y)
     mainClock.autoAdvance = false
-    first.performClick()
+    first.performTouchInput { click(place - bounds.topLeft) }
     waitUntil("$tag is answered", timeoutMillis = 15_000) {
         mainClock.advanceTimeByFrame()
         answered()

@@ -1,0 +1,86 @@
+import Foundation
+import SystemCore
+
+/// What changing a plan, or the week's check-in under it, saves. Each edit is given the stored copy and
+/// stamped later than it, since a store keeps the newest, here and once synced. Nil when there's
+/// nothing to change, and then nothing is saved.
+public enum PlanEdits {
+    /// `now`, or a millisecond past `stored` when that's later: a copy from a device whose clock runs
+    /// ahead would otherwise win over the edit, and the edit be dropped. `stored` nil is nothing stored.
+    public static func stamp(_ now: Date, after stored: Date?) -> Date {
+        guard let stored else { return now }
+        return max(now, stored.addingTimeInterval(0.001))
+    }
+
+    /// A change to the plan under its id, later than the copy it changes: the newest save of the plan
+    /// wins.
+    public static func saved(_ plan: PhasePlan, over stored: PhasePlan, now: Date) -> PhasePlan {
+        var plan = plan
+        plan.updatedAt = stamp(now, after: stored.updatedAt)
+        return plan
+    }
+
+    /// Keep cutting, over a decision the data made: the cut runs one more block
+    /// (`ManagedPlan.keepCutting`, which stamps it with the device's clock, so it's stamped again
+    /// here with `now`). Nil once its week is over, or when it isn't offered.
+    public static func keptCutting(_ stored: PhasePlan?, input: ManagedInput?, now: Date) -> PhasePlan? {
+        guard let stored, let input, let kept = ManagedPlan.keepCutting(stored, input: input) else { return nil }
+        return saved(kept, over: stored, now: now)
+    }
+
+    /// Not now, to changing the goal at the finish line: the maintenance runs out into "Plan
+    /// finished", and Up next stops offering it, on every device.
+    public static func declinedFinish(_ stored: PhasePlan?, now: Date) -> PhasePlan? {
+        guard let stored, var decision = stored.decision, decision.outcome == .finish else { return nil }
+        decision.offerDeclined = true
+        var declined = stored
+        declined.decision = decision
+        return saved(declined, over: stored, now: now)
+    }
+
+    /// The week's check-in with the change to the plan it found taken off, so the plan stays as it is
+    /// until the next one looks again. The week's is the newest of `checkIns`, oldest first
+    /// (`CheckIns.newest`): next week's, from the Sunday it's made. The person has seen to it, so
+    /// whoever saves it puts its day away too (`MacroSettings.checkInPutAway`).
+    public static func keptPlan(_ checkIns: [CheckIn], today: Day, now: Date) -> CheckIn? {
+        guard var checkIn = CheckIns.newest(checkIns, today: today), checkIn.planCheck != nil else { return nil }
+        checkIn.planCheck = nil
+        checkIn.updatedAt = stamp(now, after: checkIn.updatedAt)
+        return checkIn
+    }
+
+    /// How the week felt, on the week's check-in, where the plan's rules read it: on Sunday, the
+    /// week that's ending, on next week's check-in, which the plan's rules read from Monday. All three
+    /// answered (`WeekAnswers.complete`) puts its day away on Today, which is the caller's to save.
+    public static func answered(_ answers: WeekAnswers, _ checkIns: [CheckIn], today: Day, now: Date) -> CheckIn? {
+        guard var checkIn = CheckIns.newest(checkIns, today: today) else { return nil }
+        checkIn.answers = answers
+        checkIn.updatedAt = stamp(now, after: checkIn.updatedAt)
+        return checkIn
+    }
+
+    /// The finish line's offer taken: Bigger and stronger in place of Leaner. Its stamp is left as it
+    /// was, for whoever saves it.
+    public static func afterFinish(_ profile: SharedProfile) -> SharedProfile {
+        var profile = profile
+        profile.replaceGoal(.leaner, with: .biggerAndStronger)
+        return profile
+    }
+
+    /// What the plan's decision week decided, for Plan to explain while the week runs. The stored
+    /// plan's, so it stays once the finish line's offer is declined, when Up next's
+    /// (`MacroAnalysis.decision`) goes.
+    public static func decision(of plan: PhasePlan?, today: Day) -> PlanDecision? {
+        guard let decision = plan?.decision, today <= decision.deload.end else { return nil }
+        return decision
+    }
+
+    /// The goals change Plan's card shows: the analysis's, while the plan in force is the one it
+    /// found made for other goals. A plan started since (Replan's, or what follows a finished one)
+    /// is made for the goals as they are, though the analysis that says so may not have landed yet.
+    /// Nil over a finished plan too (`nextPlan`), where "Plan finished" already offers the plan for them.
+    public static func goalsChange(_ analysis: MacroAnalysis?, plan: PhasePlan?, nextPlan: PhasePlan?) -> GoalsChange? {
+        guard nextPlan == nil, let change = analysis?.goalsChange, plan?.goals == change.planned else { return nil }
+        return change
+    }
+}

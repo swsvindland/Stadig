@@ -129,6 +129,7 @@ extension LiftApp {
         // Nothing to run a session from until a person has set up: the screen says there is no session.
         let context = work.live == nil && action != .start ? nil : try self.context(state)
         let front = work.live.flatMap { live in live.current.map { live.items[$0.item].sets[$0.set].id } }
+        let correcting = work.edit
 
         switch action {
         case .show, .look:
@@ -201,6 +202,7 @@ extension LiftApp {
         if work.changed { work.mobility.note(work.live) }
         if let context { prepareDraft(&work, context, moment) }
         Self.dropWhatNoLongerApplies(&work)
+        let saved = Self.saved(action, request, correcting: correcting, work)
 
         // The screen first, then the file, then what this handle holds: a screen that can't be built or a file that can't be
         // written leaves it all as it was.
@@ -226,7 +228,20 @@ extension LiftApp {
         look = work.look
         if let discarded = work.discarded { finished[discarded] = Finished(summary: nil) }
         if work.changed { revision += 1 }
-        return LiveSessionScreen(status: status(moment), live: view, ended: ended?.uuidString, edit: editView)
+        return LiveSessionScreen(status: status(moment), live: view, ended: ended?.uuidString, edit: editView, saved: saved)
+    }
+
+    /// Whether the set the request logs is logged now, by this tap or one before it, or the correction it saves was: that one was open
+    /// (`correcting`) and has closed. Nil for a request that does neither.
+    private static func saved(_ action: SessionAction, _ request: SessionRequest, correcting: EditState?, _ work: Working) -> Bool? {
+        switch action {
+        case .log, .logTimed, .cardioRate, .cardioLog, .heatRate, .testSave:
+            request.setID.flatMap(UUID.init).map { isLogged($0, in: work.live) } ?? false
+        case .editSave:
+            correcting.map { names(request, $0) && work.edit == nil } ?? false
+        default:
+            nil
+        }
     }
 
     /// A correction whose set is no longer logged (Undo took it back) or a sauna reading for an exercise that is no longer in front

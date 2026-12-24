@@ -222,7 +222,7 @@ extension LiftApp {
             guard benchmark.measure != .timeSeconds else { throw .invalidRequest("A time isn't typed: '\(benchmark.rawValue)'") }
             // Another was picked before the number got here.
             guard benchmark == draft.benchmark else { return }
-            let typed = TypedNumber.decimal(text)
+            let typed = TypedNumber.thousands(text)
             let refused = typed == nil && !text.isEmpty
             if !refused { draft.benchmarkValue = typed }
             refusals.changed(.benchmark, refused: refused, now: moment.now)

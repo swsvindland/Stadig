@@ -10,8 +10,11 @@ typealias PlanState = PageState<PlanScreen>
 class PlanViewModel(
     private val model: LiftAppModel,
 ) : ViewModel() {
-    private val page = PageReader(viewModelScope, model, model::plan)
+    private val page = PageReader(viewModelScope, model, ask = model::plan)
     val state: StateFlow<PlanState> = page.state
+
+    /** Whether the newest read worked; null while it's out. For what stands beside the page: it has nothing read. */
+    val read: StateFlow<Boolean?> = page.read
 
     /** Asks again after a failure. */
     fun retry() = page.retry()

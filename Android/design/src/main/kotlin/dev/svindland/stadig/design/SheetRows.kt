@@ -1,5 +1,7 @@
-package dev.svindland.stadig.lift.sheets
+package dev.svindland.stadig.design
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
@@ -41,6 +45,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -53,25 +58,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
-import dev.svindland.stadig.design.CARD_RADIUS
-import dev.svindland.stadig.design.CoversThePage
-import dev.svindland.stadig.design.Ink
-import dev.svindland.stadig.design.InkSwitch
-import dev.svindland.stadig.design.LocalAccent
-import dev.svindland.stadig.design.STACKED_FONT_SCALE
-import dev.svindland.stadig.design.inkCard
-import dev.svindland.stadig.design.repeatingClickable
-import dev.svindland.stadig.design.resolve
-import dev.svindland.stadig.design.spokenAs
-import dev.svindland.stadig.lift.shared.Bounds
-import dev.svindland.stadig.lift.today.Mark
 import kotlinx.coroutines.flow.first
-import dev.svindland.stadig.design.R as DesignR
 
-// The rows the app's sheets are made of, iOS's form rows: a value that opens what picks it, a switch, a stepper, a note.
+// The rows both apps' sheets are made of, iOS's form rows: a value that opens what picks it, a switch, a stepper, a note.
 
 /** The room [beside] a row, and [over] and under it, that its card would keep and that is the row's, to be tapped too. */
 private data class CardRoom(
@@ -84,7 +77,7 @@ private val LocalCardRoom = staticCompositionLocalOf { CardRoom(beside = 0.dp, o
 
 /** A part of a sheet on the card colour. [ofRows] is one with nothing but rows, which take all of it between them. */
 @Composable
-internal fun SheetCard(
+fun SheetCard(
     ofRows: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) = CompositionLocalProvider(LocalCardRoom provides CardRoom(beside = 16.dp, over = if (ofRows) 4.dp else 0.dp)) {
@@ -119,7 +112,7 @@ private fun Modifier.row(
 
 /** What a card does, in small under it. */
 @Composable
-internal fun Footnote(text: String) =
+fun Footnote(text: String) =
     BasicText(
         text,
         modifier = Modifier.padding(horizontal = 4.dp),
@@ -128,7 +121,7 @@ internal fun Footnote(text: String) =
 
 /** How a test or a kind is, beside its control. */
 @Composable
-internal fun RowDetail(text: String) =
+fun RowDetail(text: String) =
     BasicText(text, style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()))
 
 /**
@@ -136,7 +129,7 @@ internal fun RowDetail(text: String) =
  * in is let go of first: "Record it" is about the number in it.
  */
 @Composable
-internal fun SwitchRow(
+fun SwitchRow(
     label: String,
     on: Boolean,
     tag: String,
@@ -164,7 +157,7 @@ internal fun SwitchRow(
  * that's being typed in is let go of first, so what was typed there isn't lost to what the row opens.
  */
 @Composable
-internal fun ValueRow(
+fun ValueRow(
     label: String,
     value: String,
     tag: String,
@@ -193,7 +186,7 @@ internal fun ValueRow(
                 Modifier.weight(1f, fill = false),
                 style = TextStyle(fontSize = 17.sp, color = accent, textAlign = align),
             )
-            if (opensMenu) Mark(DesignR.drawable.ic_chevron_down, accent, 14.sp)
+            if (opensMenu) Mark(R.drawable.ic_chevron_down, accent, 14.sp)
         }
     }
     if (stacks) {
@@ -211,7 +204,7 @@ internal fun ValueRow(
 
 /** A [ValueRow] that opens a menu of [options], each a value with its words and its [mark] if they have them, the one [selected] in bold. */
 @Composable
-internal fun <T> MenuRow(
+fun <T> MenuRow(
     label: String,
     options: List<Pair<T, String>>,
     selected: T,
@@ -241,7 +234,7 @@ internal fun <T> MenuRow(
  * top it would say nothing of what is.
  */
 @Composable
-internal fun <T> OptionsMenu(
+fun <T> OptionsMenu(
     open: Boolean,
     options: List<Pair<T, String>>,
     selected: T,
@@ -257,6 +250,7 @@ internal fun <T> OptionsMenu(
     DropdownMenu(
         expanded = open,
         onDismissRequest = onClose,
+        modifier = Modifier.tellsOfEnter(),
         scrollState = scroll,
         containerColor = Ink.surface.resolve(),
     ) {
@@ -301,13 +295,14 @@ internal fun <T> OptionsMenu(
 }
 
 /**
- * A value in words and a pair of buttons that move it a step within [bounds], Swift's range and step, and go on while they're held;
- * each is dimmed at its end. Stepping is view logic, like a slider's: Swift snaps and clamps what is saved.
+ * A value in words and a pair of buttons that move it [step] by step within [range], both Swift's, and go on while they're held; each is
+ * dimmed at its end. Stepping is view logic, like a slider's: Swift snaps and clamps what is saved.
  */
 @Composable
-internal fun StepperRow(
+fun StepperRow(
     text: String,
-    bounds: Bounds,
+    range: IntRange,
+    step: Int,
     value: Int,
     tagPrefix: String,
     lowerLabel: String,
@@ -324,11 +319,11 @@ internal fun StepperRow(
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
             style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()),
         )
-        StepButton("−", lowerLabel, text, "$tagPrefix.down", value > bounds.lower) {
-            onChange(maxOf(bounds.lower, value - bounds.step))
+        StepButton("−", lowerLabel, text, "$tagPrefix.down", value > range.first) {
+            onChange(maxOf(range.first, value - step))
         }
-        StepButton("+", higherLabel, text, "$tagPrefix.up", value < bounds.upper) {
-            onChange(minOf(bounds.upper, value + bounds.step))
+        StepButton("+", higherLabel, text, "$tagPrefix.up", value < range.last) {
+            onChange(minOf(range.last, value + step))
         }
     }
 }
@@ -379,7 +374,7 @@ private fun StepButton(
  * of a few where one is.
  */
 @Composable
-internal fun PickChip(
+fun PickChip(
     label: String,
     on: Boolean,
     tag: String,
@@ -416,7 +411,7 @@ internal fun PickChip(
  * while the field has the focus, whatever Swift makes of it in between; after, it's the [note].
  */
 @Composable
-internal fun NoteField(
+fun NoteField(
     note: String,
     prompt: String,
     tag: String,
@@ -461,3 +456,17 @@ internal fun NoteField(
         },
     )
 }
+
+/** A mark beside its words, as large as they are: [size] grows with the text. The words say what it is, so a screen reader doesn't. */
+@Composable
+fun Mark(
+    @DrawableRes icon: Int,
+    color: Color,
+    size: TextUnit,
+    modifier: Modifier = Modifier,
+) = Image(
+    painterResource(icon),
+    contentDescription = null,
+    colorFilter = ColorFilter.tint(color),
+    modifier = modifier.size(with(LocalDensity.current) { size.toDp() }),
+)

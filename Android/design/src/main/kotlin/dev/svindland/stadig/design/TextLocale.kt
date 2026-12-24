@@ -24,6 +24,9 @@ import java.util.Locale
  * The locale for day names and dates: the app's own language (the app is English only, so its words are English)
  * with the device's region, so one screen never mixes languages ("LORDAG 12. DESEMBER" over English text). iOS gets
  * the same from `en_NO`. [language] is the `text_language` resource; the locale handed to Swift is the device's.
+ *
+ * The first day of the week goes by the region, unless the person has picked one themselves: Android's regional preferences write that
+ * into the locale, so it's carried over. Nothing else of theirs is: their digits aren't the text's.
  */
 fun textLocale(
     language: String,
@@ -33,6 +36,7 @@ fun textLocale(
         .Builder()
         .setLanguage(language)
         .setRegion(device.country)
+        .setUnicodeLocaleKeyword(FIRST_DAY, device.getUnicodeLocaleType(FIRST_DAY))
         .build()
 
 /**
@@ -51,7 +55,8 @@ fun textLocale(): Locale {
     return remember(language, device) { textLocale(language, device) }
 }
 
-/** Unicode's name for a locale's digits, and for the ones English has. */
+/** Unicode's names for what a locale can have picked: the first day of the week, and the digits, with its name for English's. */
+private const val FIRST_DAY = "fw"
 private const val DIGITS = "nu"
 private const val ENGLISH_DIGITS = "latn"
 
@@ -70,20 +75,41 @@ internal fun numberLocale(device: Locale): Locale =
  */
 @Composable
 fun numberLocale(): Locale {
+    val language = stringResource(R.string.text_language)
     val locales = LocalConfiguration.current.locales
-    return remember(locales) { numberLocale(phoneLocale(locales)) }
+    return remember(language, locales) { numberLocale(phoneLocale(language, locales.all())) }
 }
 
-/** The phone's own locale: the second of a window's in the text's ([inTextLocale] puts it there), the first of any other. */
-private fun phoneLocale(locales: LocaleList): Locale =
-    if (locales.size() > 1 && locales[1].getUnicodeLocaleType(DIGITS) == ENGLISH_DIGITS) locales[1] else locales[0]
+/**
+ * What a window goes by once its text is settled, on a phone with the languages [phone]: the text's locale, and after it the phone's own
+ * for [phoneLocale] to find, which is the first of them. The rest say nothing of what the person reads here.
+ */
+internal fun settledLocales(
+    language: String,
+    phone: List<Locale>,
+): List<Locale> = listOf(textLocale(language, phone[0]), numberLocale(phone[0]))
 
 /**
- * Whether the phone's clock has twenty-four hours. Asked of the app and not of the window: until the person has chosen, Android goes by
- * the language, and doesn't know for every region what English there does ([numberLocale]).
+ * The phone's own locale, of a window's [locales]: the second when they're [settledLocales]', and otherwise the first. Only what's made of
+ * the second can tell: a phone's own second language can have English's digits too, since a person can pick the digits of each.
+ */
+internal fun phoneLocale(
+    language: String,
+    locales: List<Locale>,
+): Locale = locales.getOrNull(1)?.takeIf { locales == settledLocales(language, listOf(it)) } ?: locales[0]
+
+private fun LocaleList.all(): List<Locale> = List(size()) { this[it] }
+
+/**
+ * Whether the phone's clock has twenty-four hours. Until the person has chosen, Android goes by the language of the context it's asked
+ * with, and doesn't know for every region what English there does. So it's asked with the phone's, as [numberLocale] has it.
  */
 @Composable
-fun clockHas24Hours(): Boolean = DateFormat.is24HourFormat(LocalContext.current.applicationContext)
+fun clockHas24Hours(): Boolean {
+    val context = LocalContext.current
+    val phone = numberLocale()
+    return DateFormat.is24HourFormat(remember(context, phone) { context.goingBy(listOf(phone)) })
+}
 
 /**
  * This context with its resources in the language of the app's text and the phone's region, as [textLocale] has it. Android writes a
@@ -94,33 +120,35 @@ fun clockHas24Hours(): Boolean = DateFormat.is24HourFormat(LocalContext.current.
  *
  *     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(newBase.inTextLocale())
  *
- * What has no activity, a widget or a notification, asks this of the context it has, for its strings. The phone's own locale is still
- * `Locale.getDefault()`, which is the one for Swift, and [numberLocale]'s and [clockHas24Hours]'s.
+ * What has no activity, a widget or a notification, asks this of the context it has, for its strings. That's the phone's own, never one
+ * that has been through this: the text would be the same, but the phone's marks for [numberLocale] would be lost. The locale for Swift is
+ * still `Locale.getDefault()`.
  */
 fun Context.inTextLocale(): Context =
-    createConfigurationContext(textConfiguration(phoneLocale(resources.configuration.locales)))
+    goingBy(settledLocales(getString(R.string.text_language), resources.configuration.locales.all()))
 
 /**
  * This activity as it is on a phone in [phone] (a language tag), for the debug `-locale`. It's a context to show the screens in, since an
  * activity can't change its own by the time it has its arguments, and a sheet's window takes after the view it's opened from.
  */
-fun Activity.asOnAPhoneIn(phone: String): Context =
-    ContextThemeWrapper(
-        this,
-        theme,
-    ).also { it.applyOverrideConfiguration(textConfiguration(Locale.forLanguageTag(phone))) }
+fun Activity.asOnAPhoneIn(phone: String): Context {
+    val locales = settledLocales(getString(R.string.text_language), listOf(Locale.forLanguageTag(phone)))
+    return ContextThemeWrapper(this, theme).also { it.applyOverrideConfiguration(configuration(locales)) }
+}
+
+private fun Context.goingBy(locales: List<Locale>): Context = createConfigurationContext(configuration(locales))
 
 /**
- * What [inTextLocale] changes for a phone in [device]: the locale alone, so the rest stays the phone's and is followed as it changes. On
- * some versions of Android a new configuration has a text size of its own, which would take the place of the person's; 0 is none.
+ * What a context changes to go by [locales]: them alone, so the rest stays the phone's and is followed as it changes. On some versions of
+ * Android a new configuration has a text size of its own, which would take the place of the person's; 0 is none.
  *
  * Lint's warning is about a bundle that leaves out the languages a phone doesn't have. The apps have one.
  */
 @SuppressLint("AppBundleLocaleChanges")
-private fun Context.textConfiguration(device: Locale): Configuration =
+private fun configuration(locales: List<Locale>): Configuration =
     Configuration().apply {
         fontScale = 0f
-        setLocales(LocaleList(textLocale(getString(R.string.text_language), device), numberLocale(device)))
+        setLocales(LocaleList(*locales.toTypedArray()))
     }
 
 /**

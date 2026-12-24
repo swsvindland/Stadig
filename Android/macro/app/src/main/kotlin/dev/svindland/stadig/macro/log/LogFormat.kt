@@ -1,0 +1,59 @@
+package dev.svindland.stadig.macro.log
+
+import android.text.format.DateFormat
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import dev.svindland.stadig.design.Strings
+import dev.svindland.stadig.design.clockHas24Hours
+import dev.svindland.stadig.design.numberLocale
+import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.textLocale
+import dev.svindland.stadig.macro.shared.LogText
+import dev.svindland.stadig.macro.shared.MacroRelativeDay
+import dev.svindland.stadig.macro.shortDate
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** What the Log tab writes with: its words, and how this phone has numbers, days and the time. */
+@Immutable
+internal class LogFormat(
+    val strings: Strings,
+    val numbers: Locale,
+    val words: Locale,
+    hours24: Boolean,
+) {
+    private val time = pattern(if (hours24) "Hm" else "hm")
+    private val hour = pattern(if (hours24) "H" else "h")
+
+    /** "12:30", or "12:30 PM". */
+    fun time(millis: Long): String = whole(time.format(here(millis)))
+
+    /** "12", or "12 PM". */
+    fun hour(millis: Long): String = whole(hour.format(here(millis)))
+
+    /** The hour itself, 0 to 23, which is what iOS names its buttons by. */
+    fun hourOfDay(millis: Long): Int = here(millis).hour
+
+    /** "yesterday", or "Sat, Dec 12", within a sentence. */
+    fun relative(day: MacroRelativeDay): String = LogText.relative(day, strings) { shortDate(it.toString(), words) }
+
+    /** Never broken over two lines, as "12:30" and "PM". */
+    private fun whole(time: String) = time.replace(' ', '\u00A0')
+
+    private fun here(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+
+    private fun pattern(skeleton: String) =
+        DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(words, skeleton), words)
+}
+
+@Composable
+internal fun logFormat(): LogFormat {
+    val strings = strings()
+    val numbers = numberLocale()
+    val words = textLocale()
+    val hours24 = clockHas24Hours()
+    return remember(strings, numbers, words, hours24) { LogFormat(strings, numbers, words, hours24) }
+}

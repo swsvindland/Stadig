@@ -1,4 +1,5 @@
 import FoodDatabase
+import FoodLogging
 import NutritionEngine
 import SwiftUI
 import SystemCore
@@ -378,10 +379,7 @@ extension LogTime {
         case .now: return "Now"
         case .ago(let minutes): return ago(minutes)
         case .at(let date): return Format.time(date)
-        case .onDay(let date):
-            // Another day's page names itself: food logged in another time zone can put the next day's hours on it.
-            let day = model.selectedDay == model.today ? Day(date) : model.selectedDay
-            return "\(Format.day(day, style: .dateTime.weekday(.abbreviated))) \(Format.time(date))"
+        case .onDay(let day, let date): return "\(Format.day(day, style: .dateTime.weekday(.abbreviated))) \(Format.time(date))"
         }
     }
 

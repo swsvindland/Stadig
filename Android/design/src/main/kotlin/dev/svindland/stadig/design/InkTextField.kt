@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,7 +45,8 @@ import androidx.compose.ui.unit.sp
  * the unit, [suffix]. It holds nothing itself: [value] is what to show and [onValueChange] gets every edit as typed, so
  * the caller decides what a number is (here that is Swift's). [message], when there is one, is the problem, said under
  * the field in red. At large text the label goes over the field instead of beside it. [onFocusChange] says when the
- * field gains or loses focus, so a caller can show what was typed while it has it and its own formatting after.
+ * field gains or loses focus, so a caller can show what was typed while it has it and its own formatting after. [written] is how
+ * a number is written while nobody is in the field, where that's with marks [value] doesn't have ("5,400").
  * TalkBack reads the label with the value, and the problem as the field's error.
  */
 @Composable
@@ -59,11 +61,24 @@ fun InkTextField(
     suffix: String? = null,
     message: String? = null,
     placeholder: String = "—",
+    written: String = value,
     onFocusChange: (Boolean) -> Unit = {},
 ) {
     val problem = if (invalid) message else null
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Field(value, onValueChange, label, problem, invalid, keyboard, testTag, suffix, placeholder, onFocusChange)
+        Field(
+            value,
+            written,
+            onValueChange,
+            label,
+            problem,
+            invalid,
+            keyboard,
+            testTag,
+            suffix,
+            placeholder,
+            onFocusChange,
+        )
         if (message != null) {
             BasicText(
                 message,
@@ -86,6 +101,7 @@ fun InkTextField(
 @Composable
 private fun Field(
     value: String,
+    written: String,
     onValueChange: (String) -> Unit,
     label: String,
     error: String?,
@@ -123,6 +139,10 @@ private fun Field(
                 textAlign = TextAlign.End,
             ),
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        visualTransformation =
+            remember(value, written, focused) {
+                if (focused || written == value) VisualTransformation.None else WrittenNumber(written)
+            },
         cursorBrush = SolidColor(LocalAccent.current.resolve()),
         decorationBox = { inner ->
             val labelText: @Composable () -> Unit = {

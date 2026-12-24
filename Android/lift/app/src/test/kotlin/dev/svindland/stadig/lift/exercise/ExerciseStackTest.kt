@@ -1,13 +1,19 @@
 package dev.svindland.stadig.lift.exercise
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import dev.svindland.stadig.lift.MainStacks
+import dev.svindland.stadig.lift.MainTab
+import dev.svindland.stadig.lift.PlanDayKey
+import dev.svindland.stadig.lift.PlanKey
 import dev.svindland.stadig.lift.SessionKey
+import dev.svindland.stadig.lift.SummaryKey
 import dev.svindland.stadig.lift.TodayKey
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** An exercise's pages on a stack: which have Close and which have Back, and that a double tap opens one. */
+/** An exercise's pages on their stack: which have Close and which have Back, that a double tap opens one, and when they go. */
 class ExerciseStackTest {
     private val squat = ExerciseKey("barbell-back-squat")
     private val hack = ExerciseKey("hack-squat")
@@ -37,12 +43,43 @@ class ExerciseStackTest {
         assertEquals(false, closes(squat, TodayKey, SessionKey, squat, hack, squat))
     }
 
+    private val today = NavBackStack<NavKey>(TodayKey)
+    private val plan = NavBackStack<NavKey>(PlanKey)
+    private val over = NavBackStack<NavKey>()
+    private val stacks =
+        MainStacks(mapOf(MainTab.TODAY to today, MainTab.PLAN to plan), over, mutableStateOf(MainTab.PLAN))
+
     /** Two taps can both come before the page is there to cover what they're on. */
     @Test
     fun aSecondTapOpensNothing() {
-        val stack = NavBackStack<NavKey>(TodayKey, SessionKey)
-        stack.openExercise(squat.exerciseID, from = SessionKey)
-        stack.openExercise(squat.exerciseID, from = SessionKey)
-        assertEquals(listOf(TodayKey, SessionKey, squat), stack.toList())
+        stacks.openOver(SessionKey)
+        stacks.open(squat, from = SessionKey)
+        stacks.open(squat, from = SessionKey)
+        assertEquals(listOf(SessionKey, squat), over.toList())
+        assertEquals("Not in the tab under them", listOf<NavKey>(PlanKey), plan.toList())
+        assertEquals(squat, stacks.top)
+    }
+
+    @Test
+    fun fromADayItOpensInItsTab() {
+        val day = PlanDayKey("block", "day")
+        stacks.open(day, from = PlanKey)
+        stacks.open(squat, from = day)
+        assertEquals(listOf(PlanKey, day, squat), plan.toList())
+        stacks.back()
+        assertEquals(day, stacks.top)
+    }
+
+    /** Back from one would be the session that's over. A summary stays, and so does what's in the tabs. */
+    @Test
+    fun theSessionsEndTakesItsExercisesToo() {
+        val summary = SummaryKey("last")
+        stacks.open(squat, from = PlanKey)
+        for (page in listOf(SessionKey, squat, hack, summary)) stacks.openOver(page)
+        stacks.closeSession()
+        assertEquals(listOf<NavKey>(summary), over.toList())
+        stacks.closeSession()
+        assertEquals("There's none to close", listOf<NavKey>(summary), over.toList())
+        assertEquals(listOf(PlanKey, squat), plan.toList())
     }
 }

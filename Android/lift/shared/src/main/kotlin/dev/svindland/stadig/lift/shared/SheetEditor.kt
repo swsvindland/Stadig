@@ -26,6 +26,8 @@ data class SheetState<out Screen>(
      * it's another again, and a screen that was slow to draw may not see it go between: the plan's own id tells the two apart.
      */
     val another: Boolean = false,
+    /** Which opening of its sheet it is, where that can be opened again while the one before is on its way down. */
+    val opening: Int = 0,
 )
 
 /** One of the sheets as [SheetEditor] needs it: how to ask Swift, and where the answer has its draft and its `done`. */
@@ -193,7 +195,8 @@ internal class SheetEditor<Request, Draft, Screen>(
                     steps.removeFirst()
                     took(answer.value)
                     // Swift had something to say before it saves, and the sheet that would show it has gone.
-                    if (step.finishes && closed && !over) return wasntSaved(step, BridgeProblem.InvalidInput)
+                    // It isn't a refusal: it can be saved without what that was about.
+                    if (step.finishes && closed && !over) return wasntSaved(step, BridgeProblem.Unexpected)
                 }
             }
         }
@@ -229,7 +232,7 @@ internal class SheetEditor<Request, Draft, Screen>(
     }
 
     private fun wasntRead(what: BridgeProblem) {
-        val problem = AppProblem(what, write = false, again = ::askAgain)
+        val problem = AppProblem(what, write = false, letGo = ::letGoOfTheRead, again = ::askAgain)
         unread = problem
         publish()
         problems.say(this, problem)
@@ -281,6 +284,12 @@ internal class SheetEditor<Request, Draft, Screen>(
             over = true
             steps.clear()
         }
+        publish()
+    }
+
+    /** The person dismissed it. What it was for is let go already, or goes with the next change. */
+    private fun letGoOfTheRead() {
+        unread = null
         publish()
     }
 

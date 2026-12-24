@@ -6,10 +6,8 @@ import SystemCore
 
 /// The facts behind Plan's cards about a block.
 public enum PlanFacts {
-    /// The block's week `today` is in, counted from 1 and kept within the block.
-    public static func week(of block: TrainingBlock, today: Day) -> Int {
-        min(block.weeksTotal, max(1, block.start.days(until: today) / 7 + 1))
-    }
+    /// Which of the block's weeks `today` is in, counted from 1 and kept within the block: the one drawn as now.
+    public static func week(of block: TrainingBlock, today: Day) -> Int { block.weekNumber(on: today) }
 
     /// The phase a standard block is for; nil for any other kind, which says its own name.
     public static func focus(of block: TrainingBlock, phase: NutritionPhase) -> PhaseKind? { block.kind == .standard ? phase.kind : nil }
@@ -21,8 +19,7 @@ public enum PlanFacts {
         /// The one thing a week says under its name.
         public enum State: String, Sendable { case away, now, done, heaviest }
 
-        /// The week's number, from 1. A loading week that goes on past the ones planned, when a vacation pushed
-        /// the deload back, keeps the last one's.
+        /// The week's number, from 1.
         public var number: Int
         /// The deload goes by its name, not its number.
         public var deload: Bool
@@ -34,18 +31,16 @@ public enum PlanFacts {
         public var away: Bool
     }
 
-    /// The block's weeks: rising through the loading weeks, short for the deload.
+    /// The block's weeks (`TrainingBlock.weeks`), a bar each however many days it has: rising through the loading
+    /// weeks, short for the deload.
     public static func weekBars(_ block: TrainingBlock, today: Day, vacations: [DayRange]) -> [WeekBar] {
-        (0..<max(1, block.weeksTotal)).map { index in
-            let start = block.start.adding(weeks: index)
-            let range = DayRange(start, start.adding(days: 6))
-            let week = block.week(of: start)
-            let current = range.contains(today)
-            let done = range.end < today
-            let away = vacations.contains { $0.overlaps(range) }
+        block.weeks.enumerated().map { index, week in
+            let current = week.range.contains(today)
+            let done = week.range.end < today
+            let away = vacations.contains { $0.overlaps(week.range) }
             return WeekBar(
-                number: number(week, index: index), deload: week.isDeload, height: height(week, of: block),
-                state: state(week, of: block, current: current, done: done, away: away), current: current, done: done, away: away)
+                number: index + 1, deload: week.week.isDeload, height: height(week.week, of: block),
+                state: state(week.week, of: block, current: current, done: done, away: away), current: current, done: done, away: away)
         }
     }
 
@@ -56,10 +51,6 @@ public enum PlanFacts {
         case .loading(let i): 0.55 + 0.45 * Double(i + 1) / Double(max(1, block.loadingWeeks))
         default: 0.5
         }
-    }
-
-    private static func number(_ week: BlockWeek, index: Int) -> Int {
-        if case .loading(let i) = week { i + 1 } else { index + 1 }
     }
 
     private static func state(_ week: BlockWeek, of block: TrainingBlock, current: Bool, done: Bool, away: Bool) -> WeekBar.State? {

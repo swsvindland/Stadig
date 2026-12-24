@@ -3,15 +3,24 @@ package dev.svindland.stadig.lift
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.session.EditSetSheet
@@ -35,7 +44,11 @@ import org.junit.Rule
 import org.junit.Test
 
 /** How a correction's sheet shows what Swift refused: under its own stepper, said once for each time it's news, and never out of sight. */
+@OptIn(ExperimentalTestApi::class)
 class CorrectionRefusalTest {
+    @get:Rule
+    val keyboard = KeyboardRule()
+
     @get:Rule
     val rule = createComposeRule()
 
@@ -75,8 +88,11 @@ class CorrectionRefusalTest {
         refusedNews = news,
     )
 
+    private lateinit var modes: InputModeManager
+
     private fun host() {
         rule.setContent {
+            modes = LocalInputModeManager.current
             StadigTheme(accent = Ink.lift) {
                 EditSetSheet(edit, problem = null, onRetry = {}, send = { sent += it })
             }
@@ -122,6 +138,29 @@ class CorrectionRefusalTest {
         assertTrue(exists("editSet.part.2.load.entry"))
     }
 
+    /** Swift reads a load's mark as a decimal's, so a field that began with "1,250" would turn it into 1.25 at the next digit. */
+    @Test
+    fun aLoadInTheThousandsIsTypedOverWithoutItsMark() {
+        val heavy = set(emptyList(), news = 0)
+        val drop = checkNotNull(heavy.parts).parts.first().copy(amount = 1100.0, load = load(1100.0))
+        edit = heavy.copy(load = load(1250.5), parts = heavy.parts?.copy(parts = listOf(drop)))
+        host()
+        // Before there's a keyboard to move it from under the tap.
+        rule.onNodeWithTag("editSet.part.1.weight").performScrollTo().performClick()
+        for ((tag, typed) in listOf("editSet.load.entry" to "1250.5", "editSet.part.1.load.entry" to "1100")) {
+            rule.onNodeWithTag(tag).performScrollTo().performClick()
+            assertEquals(
+                typed,
+                rule
+                    .onNodeWithTag(tag)
+                    .fetchSemanticsNode()
+                    .config
+                    .getOrNull(SemanticsProperties.EditableText)
+                    ?.text,
+            )
+        }
+    }
+
     @Test
     fun aHeldSaveBringsTheReasonBackAndSaysItAgain() {
         host()
@@ -154,6 +193,28 @@ class CorrectionRefusalTest {
         answer(both, news = 2)
         assertEquals(REASON, said()?.replace(MARK, ""))
         assertFalse("The second one is said", first == said())
+    }
+
+    /**
+     * Save lets go of the focus, which Android gives to the sheet's handle, and Enter there is Cancel. The refused number is the only sign
+     * that nothing was saved, so the second of two quick ones would take the correction away unsaid.
+     */
+    @Test
+    fun aSecondEnterOnSaveKeepsTheCorrection() {
+        fun actions() = sent.map { it.action }
+        host()
+        rule.runOnUiThread { modes.requestInputMode(InputMode.Keyboard) }
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("editSet.save").performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.onNodeWithTag("editSet.save").performKeyInput { pressKey(Key.Enter) }
+        answer(listOf(RefusedNumber(EditNumber.Load, part = null)), news = 1)
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithTag("editSet.sheet").performKeyInput { pressKey(Key.Enter) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(listOf(SessionActions.EDIT_SAVE), actions())
+        assertTrue(exists("editSet.sheet"))
     }
 
     /** The reason that's said is the last one's, so its stepper is the one to scroll to, wherever the other is. */

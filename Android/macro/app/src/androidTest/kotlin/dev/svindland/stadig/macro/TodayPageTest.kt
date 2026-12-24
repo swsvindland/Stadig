@@ -106,7 +106,7 @@ class TodayPageTest {
         width: Int? = null,
     ) {
         val viewModel = MacroTodayViewModel(model)
-        show(fontScale, width) { TodayPage(viewModel) }
+        show(fontScale, width) { TodayPage(viewModel, onOpenDay = {}) }
         // The first call loads the Swift libraries: a slow emulator takes a while.
         rule.waitUntil(timeoutMillis = 60_000) { count("today.calories") == 1 }
     }
@@ -115,19 +115,21 @@ class TodayPageTest {
         screen: MacroTodayScreen,
         fontScale: Float = 1f,
         width: Int? = null,
-    ) = show(fontScale, width) { TodayContent(MacroTodayState(screen, null), onRetry = {}) }
+        locale: Locale = Locale.US,
+    ) = show(fontScale, width, locale) { TodayContent(MacroTodayState(screen, null), onRetry = {}, onOpenDay = {}) }
 
     /** [content] on an American phone, at a font scale and, for a small phone, no wider than [width]. */
     private fun show(
         fontScale: Float,
         width: Int?,
+        locale: Locale = Locale.US,
         content: @Composable () -> Unit,
     ) {
         rule.setContent {
             val base = LocalConfiguration.current
-            val american = remember(base) { Configuration(base).apply { setLocales(LocaleList(Locale.US)) } }
+            val phones = remember(base) { Configuration(base).apply { setLocales(LocaleList(locale)) } }
             CompositionLocalProvider(
-                LocalConfiguration provides american,
+                LocalConfiguration provides phones,
                 LocalDensity provides Density(LocalDensity.current.density, fontScale),
             ) {
                 MacroTheme {
@@ -144,6 +146,14 @@ class TodayPageTest {
         val config = rule.onNodeWithTag(tag).fetchSemanticsNode().config
         assertEquals("$tag is said twice", null, config.getOrNull(SemanticsProperties.ContentDescription))
         return config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text }
+    }
+
+    /** A day of this week, before what a tap on it does. */
+    private fun heardDay(index: Int): String {
+        val config = rule.onNodeWithTag("today.thisWeek.day.$index").fetchSemanticsNode().config
+        val said = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString()
+        assertTrue(said, said.endsWith(". Opens the day on Log"))
+        return said.removeSuffix(". Opens the day on Log")
     }
 
     private fun top(macro: String): Float {
@@ -163,7 +173,7 @@ class TodayPageTest {
         assertTrue(heard("today.date"), Regex("""\w{3}, \w{3} \d+ · .+, week 1 of \d+""").matches(heard("today.date")))
         for (index in 0..6) assertEquals(1, count("today.thisWeek.day.$index"))
         rule.onAllNodesWithTag("today.thisWeek.day.7").assertCountEquals(0)
-        assertEquals("One day is today", 1, (0..6).count { heard("today.thisWeek.day.$it").startsWith("Today, ") })
+        assertEquals("One day is today", 1, (0..6).count { heardDay(it).startsWith("Today, ") })
         assertTrue(Regex("""[\d,]+ kcal, a day · .+""").matches(heard("today.thisWeek.kcal")))
         assertTrue(Regex("""[\d,]+ g protein, a day, of \d+ g""").matches(heard("today.thisWeek.protein")))
     }
@@ -197,11 +207,33 @@ class TodayPageTest {
         for (macro in listOf("Protein, 0 g left of 180 g", "Carbs, 1130 g logged", "Fat, 60 g left of 60 g")) {
             rule.onNodeWithText(macro).assertExists()
         }
-        assertEquals("Monday, 2,180 kcal, target 2,200", heard("today.thisWeek.day.0"))
-        assertEquals("Today, 14,545 kcal so far, 1,624 planned, target 2,200", heard("today.thisWeek.day.2"))
-        assertEquals("Friday, nothing yet, target 2,200", heard("today.thisWeek.day.4"))
+        assertEquals("Monday, 2,180 kcal, target 2,200", heardDay(0))
+        assertEquals("Today, 14,545 kcal so far, 1,624 planned, target 2,200", heardDay(2))
+        assertEquals("Friday, nothing yet, target 2,200", heardDay(4))
         assertEquals("12,981 kcal, a day · 2 logged, 5 planned", heard("today.thisWeek.kcal"))
         assertEquals("1,157 g protein, a day, of 180 g", heard("today.thisWeek.protein"))
+    }
+
+    /** Its own digits are others, and the text is English: so are the numbers the page writes in it. */
+    @Test
+    fun anArabicPhonesNumbersAreTheTexts() {
+        host(OVER, locale = Locale.forLanguageTag("ar-EG"))
+        assertEquals("12,345 kcal over", heard("today.calories"))
+        assertEquals("14,545 eaten · 1,624 planned, 2,200 target", heard("today.eatenOfTarget"))
+        assertEquals("Monday, 2,180 kcal, target 2,200", heardDay(0))
+        assertTrue(heard("today.thisWeek.kcal"), heard("today.thisWeek.kcal").startsWith("12,981 kcal, "))
+        assertTrue(heard("today.thisWeek.protein"), heard("today.thisWeek.protein").startsWith("1,157 g protein, "))
+    }
+
+    /** The marks are the phone's own, which its English doesn't have: Android knows no English for Brazil. The days are English. */
+    @Test
+    fun aBrazilianPhonesNumbersHaveItsMarks() {
+        host(OVER, locale = Locale.forLanguageTag("pt-BR"))
+        assertEquals("12.345 kcal over", heard("today.calories"))
+        assertEquals("14.545 eaten · 1.624 planned, 2.200 target", heard("today.eatenOfTarget"))
+        assertEquals("Monday, 2.180 kcal, target 2.200", heardDay(0))
+        assertTrue(heard("today.thisWeek.kcal"), heard("today.thisWeek.kcal").startsWith("12.981 kcal, "))
+        assertTrue(heard("today.thisWeek.protein"), heard("today.thisWeek.protein").startsWith("1.157 g protein, "))
     }
 
     @Test
@@ -253,7 +285,7 @@ class TodayPageTest {
     fun aFailureKeepsThePageAndOffersToTryAgain() {
         var tries = 0
         show(fontScale = 1f, width = null) {
-            TodayContent(MacroTodayState(OVER, BridgeProblem.Unexpected), onRetry = { tries += 1 })
+            TodayContent(MacroTodayState(OVER, BridgeProblem.Unexpected), onRetry = { tries += 1 }, onOpenDay = {})
         }
         assertEquals("12,345 kcal over", heard("today.calories"))
         rule.onNodeWithTag("today.retry").performClick()
@@ -275,6 +307,8 @@ class TodayPageTest {
                 processed = false,
                 emptyYesterday = false,
                 noMeals = false,
+                upcoming = false,
+                longHistoryYears = null,
             )
 
         private fun day(
@@ -284,7 +318,7 @@ class TodayPageTest {
             planned: Int? = null,
             eatenShare: Double = 0.0,
             totalShare: Double = eatenShare,
-        ) = MacroWeekDay("2026-12-$day", timing, eaten, planned, 2200, eatenShare, totalShare, 0.8)
+        ) = MacroWeekDay("2026-12-$day", timing, eaten, planned, eaten > 0, 2200, eatenShare, totalShare, 0.8)
 
         /** Far over, on every number at once: the longest there are to fit. */
         val OVER =

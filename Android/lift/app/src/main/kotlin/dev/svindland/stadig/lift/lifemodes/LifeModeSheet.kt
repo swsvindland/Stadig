@@ -26,14 +26,21 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.Mark
+import dev.svindland.stadig.design.NoteField
+import dev.svindland.stadig.design.PickChip
+import dev.svindland.stadig.design.RowDetail
+import dev.svindland.stadig.design.SheetCard
+import dev.svindland.stadig.design.SheetHeading
+import dev.svindland.stadig.design.SwitchRow
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.session.Choices
 import dev.svindland.stadig.lift.session.SectionEyebrow
-import dev.svindland.stadig.lift.session.SheetHeading
 import dev.svindland.stadig.lift.shared.CrunchView
 import dev.svindland.stadig.lift.shared.InjuryDraftView
 import dev.svindland.stadig.lift.shared.JointOption
@@ -41,17 +48,10 @@ import dev.svindland.stadig.lift.shared.LifeModeScreen
 import dev.svindland.stadig.lift.shared.LifeModeText
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.sheets.DayRow
-import dev.svindland.stadig.lift.sheets.Footnote
-import dev.svindland.stadig.lift.sheets.NoteField
-import dev.svindland.stadig.lift.sheets.PickChip
-import dev.svindland.stadig.lift.sheets.RowDetail
-import dev.svindland.stadig.lift.sheets.SheetCard
 import dev.svindland.stadig.lift.sheets.SheetSave
-import dev.svindland.stadig.lift.sheets.SwitchRow
 import dev.svindland.stadig.lift.sheets.TodaySheetPage
 import dev.svindland.stadig.lift.sheets.isEnding
 import dev.svindland.stadig.lift.sources.SourcesLink
-import dev.svindland.stadig.lift.today.Mark
 import dev.svindland.stadig.lift.today.asSuffix
 import dev.svindland.stadig.lift.today.stacksForLargeText
 import dev.svindland.stadig.design.R as DesignR
@@ -75,6 +75,7 @@ internal fun LifeModeSheet(sheets: TodaySheetsViewModel) {
         state,
         TAG,
         onClose = sheets::close,
+        onDismissProblem = sheets::dismissProblem,
         foot = { SheetSave(TAG, enabled = it.canSave && !state.isEnding, onSave = sheets::saveLifeMode) },
     ) { screen ->
         val strings = strings()

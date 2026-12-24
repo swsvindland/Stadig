@@ -45,8 +45,8 @@ public struct SavedMeal: Hashable, Codable, Sendable, Identifiable {
     public func hasSameAmounts(as entries: [FoodEntry]) -> Bool {
         func amounts(_ foods: [FoodEntry]) -> [String] {
             foods.map { food in
-                let amount = Int(((food.grams ?? food.count ?? 0) * 10).rounded())
-                return "\(LogAgain.key(food))|\(Int(food.nutrients.kcal.rounded()))|\(amount)"
+                let amount = Int(whole: (food.grams ?? food.count ?? 0) * 10)
+                return "\(LogAgain.key(food))|\(Int(whole: food.nutrients.kcal))|\(amount)"
             }
             .sorted()
         }

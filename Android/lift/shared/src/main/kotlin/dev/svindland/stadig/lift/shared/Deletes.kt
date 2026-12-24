@@ -95,7 +95,7 @@ internal class Deletes(
                     // It isn't there to put back: Swift has let go of it, with eight deleted since. Asked again it's the
                     // same.
                     undone && !result.value.done -> {
-                        model.say(about, AppProblem(BridgeProblem.InvalidInput, write = true, canTryAgain = false) {})
+                        model.say(about, AppProblem(BridgeProblem.InvalidInput, write = true) {})
                     }
 
                     !undone && result.value.done -> {

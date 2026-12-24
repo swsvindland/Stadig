@@ -27,7 +27,7 @@ interface SwiftBridgeExtension {
 }
 
 /**
- * Builds one of the bridge's libraries for one ABI in debug or release through `Scripts/android.sh
+ * Builds one of the bridge's libraries for one ABI in debug or release (or `optimized`) through `Scripts/android.sh
  * android_bridge_build`, into a folder AGP packs as that variant's jniLibs, and (for one ABI per variant) copies the
  * Java jextract wrote into a folder AGP compiles. AGP chooses both folders, so the command line is put together when
  * the task runs.

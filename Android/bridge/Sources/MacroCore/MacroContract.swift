@@ -12,6 +12,9 @@ struct MacroAppStatus: Codable, Equatable {
     var onboarded: Bool
     /// The writes this handle has made, from 0: Kotlin reads its screens again when it moves.
     var revision: Int
+    /// The analyses it has finished, from 0: they're read again when this moves too, since food logged for later comes due with
+    /// nothing written.
+    var analysis: Int
     /// Today in the zone the call named, as "2026-12-14".
     var today: String
 }
@@ -178,8 +181,10 @@ struct MacroWeekDay: Codable, Equatable {
     var eaten: Int
     /// Still to come; nil when there's none to say.
     var planned: Int?
+    /// Whether anything with calories has been eaten, however little `eaten` rounds to.
+    var logged: Bool
     var target: Int?
-    /// What's eaten, above 0 once anything is, however little `eaten` rounds to.
+    /// What's eaten, above 0 once anything is.
     var eatenShare: Double
     /// What's eaten and still to come.
     var totalShare: Double
@@ -200,8 +205,8 @@ struct MacroWeekAverage: Codable, Equatable {
 
 // MARK: - Debug
 
-/// The debug entry: which of iOS's launch arguments fill an empty store, `-seedSampleData` first, without which the others do
-/// nothing.
+/// The debug entry: which of iOS's launch arguments fill an empty store. `-seedSampleData` comes first, and without it the others
+/// do nothing, but for `-seedLongHistory`, which is a person of its own.
 struct MacroDebugSeed: Codable, Equatable {
     /// `-seedSampleData`: the sample person.
     var sample: Bool
@@ -219,4 +224,8 @@ struct MacroDebugSeed: Codable, Equatable {
     var emptyYesterday: Bool
     /// `-sampleNoMeals`: with no meals saved.
     var noMeals: Bool
+    /// `-seedUpcoming`: with food logged for later today and the next two days.
+    var upcoming: Bool
+    /// `-seedLongHistory`: the person with this many years of log, in place of the sample; nil without the argument.
+    var longHistoryYears: Int?
 }

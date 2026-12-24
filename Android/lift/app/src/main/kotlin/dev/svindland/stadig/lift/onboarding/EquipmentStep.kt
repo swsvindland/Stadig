@@ -15,12 +15,12 @@ import dev.svindland.stadig.design.ChoiceCard
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSegmented
 import dev.svindland.stadig.design.StepHeading
+import dev.svindland.stadig.design.SwitchRow
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.OnboardingText
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
-import dev.svindland.stadig.lift.sheets.SwitchRow
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** Where do you train: the kit, the units and what is there after training. */

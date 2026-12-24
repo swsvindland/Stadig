@@ -100,7 +100,7 @@ fun Dock(
     live: LiveView,
     send: (SessionRequest) -> Unit,
     onFinish: () -> Unit,
-    onExercise: ((String) -> Unit)? = null,
+    onExercise: (String) -> Unit,
 ) {
     val dock = live.dock
     val strings = strings()

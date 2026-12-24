@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,7 +65,8 @@ import dev.svindland.stadig.design.R as DesignR
 
 /**
  * The snackbar where a page has something of its own at the foot, and where a sheet is over the page: Stadig Macro's composer and its
- * logger, made up here. The page and the sheet are each a row that can be pressed anywhere, with a field under it.
+ * logger, made up here. The page and the sheet are each a header and a row that can be pressed anywhere, with a field under them, on
+ * the narrowest phone's 320 dp whatever the device is.
  */
 class UndoPlaceTest {
     @get:Rule
@@ -82,6 +84,9 @@ class UndoPlaceTest {
     private var amount by mutableStateOf(false)
     private var amountPage by mutableStateOf(false)
     private var menu by mutableStateOf(false)
+    private var low by mutableStateOf(false)
+
+    /** The keyboard's height, in pixels. */
     private var keyboard = 0
 
     /** Which of the windows are in front, as each says itself. */
@@ -92,6 +97,8 @@ class UndoPlaceTest {
         scenario?.close()
     }
 
+    private fun px(dp: Int) = with(rule.density) { dp.dp.roundToPx() }
+
     private fun host() {
         val launched = ActivityScenario.launch(ComponentActivity::class.java).also { scenario = it }
         launched.onActivity { activity ->
@@ -100,7 +107,7 @@ class UndoPlaceTest {
             ViewCompat.setOnApplyWindowInsetsListener(content) { _, insets ->
                 WindowInsetsCompat
                     .Builder(insets)
-                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, BAR))
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, px(BAR)))
                     .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
                     .build()
             }
@@ -128,7 +135,7 @@ class UndoPlaceTest {
                 )
             }
         AtItsTextSize {
-            RootPage(problem = null, message, Modifier.testTag("page")) {
+            RootPage(problem = null, message, Modifier.requiredWidth(WIDTH.dp).testTag("page")) {
                 InkTabBar(TABS, selected = 0, onSelect = { told += "tab" }, atRoot = true) {
                     Page("page", if (footPads) Modifier else Modifier.safeDrawingPadding())
                     DropdownMenu(
@@ -148,7 +155,10 @@ class UndoPlaceTest {
         CompositionLocalProvider(LocalDensity provides shown, content = content)
     }
 
-    /** A header, the rows, and the field under them; it's the foot that keeps clear of the bars and the keyboard if the page doesn't. */
+    /**
+     * A header, the rows, and the field under them; it's the foot that keeps clear of the bars and the keyboard if the page doesn't. When
+     * it's [low] the rows have less room than the snackbar takes, and the header the rest.
+     */
     @Composable
     private fun Page(
         name: String,
@@ -157,8 +167,14 @@ class UndoPlaceTest {
         val front = LocalWindowInfo.current.isWindowFocused
         SideEffect { inFront[name] = front }
         Column(modifier.fillMaxSize()) {
-            Box(Modifier.height(HEADER.dp))
-            UndoPlace(Modifier.weight(1f)) {
+            Box(
+                Modifier
+                    .then(if (low) Modifier.weight(1f) else Modifier.height(HEADER.dp))
+                    .fillMaxWidth()
+                    .testTag("$name.header")
+                    .clickable { told += "$name's header" },
+            )
+            UndoPlace(if (low) Modifier.height(LOW.dp) else Modifier.weight(1f)) {
                 Box(Modifier.fillMaxSize().testTag("$name.rows").clickable { told += name })
             }
             Box(
@@ -183,8 +199,10 @@ class UndoPlaceTest {
             AtItsTextSize {
                 if (amountPage) {
                     Box(Modifier.fillMaxSize().testTag("amountPage"))
+                } else if (low) {
+                    UndoPlace { Page("logger", Modifier.requiredWidth(WIDTH.dp).testTag("logger")) }
                 } else {
-                    Page("logger", Modifier.testTag("logger"))
+                    Page("logger", Modifier.requiredWidth(WIDTH.dp).testTag("logger"))
                 }
             }
             if (amount) {
@@ -215,6 +233,7 @@ class UndoPlaceTest {
         rule.waitForIdle()
     }
 
+    /** Has the keyboard [height] pixels tall. */
     private fun type(height: Int) {
         keyboard = height
         scenario?.onActivity { ViewCompat.requestApplyInsets(it.findViewById(android.R.id.content)) }
@@ -247,8 +266,8 @@ class UndoPlaceTest {
 
     private fun bounds(tag: String) = node(tag).boundsInRoot
 
-    /** The page's window, in pixels. */
-    private fun rootHeight() =
+    /** The page's window, in pixels: on most phones it isn't a whole number of dp. */
+    private fun rootHeight(): Int =
         rule
             .onNode(isRoot() and hasAnyDescendant(hasTestTag("page")))
             .fetchSemanticsNode()
@@ -271,12 +290,12 @@ class UndoPlaceTest {
         log(1, "page")
         for (foot in listOf(false, true)) {
             set { footPads = foot }
-            for (height in listOf(0, KEYBOARD, 0)) {
+            for (height in listOf(0, px(KEYBOARD), 0)) {
                 type(height)
                 val field = bounds("page.field")
                 val whose = "keyboard at $height, the foot pads: $foot, the field at $field"
                 assertEquals(whose, field.top, bounds("toast").bottom, 1f)
-                assertTrue(whose, field.bottom <= rootHeight() - maxOf(height, BAR))
+                assertTrue(whose, field.bottom <= rootHeight() - maxOf(height, px(BAR)))
             }
         }
     }
@@ -286,7 +305,7 @@ class UndoPlaceTest {
         twice = true
         host()
         log(1, "page")
-        for (height in listOf(0, KEYBOARD)) {
+        for (height in listOf(0, px(KEYBOARD))) {
             type(height)
             assertEquals("With the keyboard at $height", bounds("page.field").top, bounds("toast").bottom, 1f)
             rule.assertUncut("toast.message")
@@ -299,13 +318,13 @@ class UndoPlaceTest {
     fun withNoRoomOverTheFieldItIsWholeAllTheSame() {
         host()
         log(1, "page")
-        type(rootHeight() - HEADER - 100)
+        type(rootHeight() - px(HEADER + 100))
         val rows = bounds("page.rows")
         assertTrue("There's room for it: $rows", rows.height < bounds("toast.undo").height)
         assertEquals(bounds("page.field").top, bounds("toast").bottom, 1f)
         rule.assertUncut("toast.message")
         rule.letADoubleTapPass()
-        rule.onNodeWithTag("toast.undo").performTouchInput { click(Offset(centerX, 4f)) }
+        rule.onNodeWithTag("toast.undo").performTouchInput { click(Offset(centerX, 4.dp.toPx())) }
         rule.waitForIdle()
         assertEquals(listOf("undo 1", "gone 1"), told)
     }
@@ -449,18 +468,19 @@ class UndoPlaceTest {
         assertEquals("The most there were at once", listOf(1, 1), most)
     }
 
-    /** The guard is the place's own, so it holds in the sheet's window too. */
-    @Test
-    fun aSecondTapOnUndoInASheetDoesntPressWhatIsUnderIt() {
-        host()
-        open("logger")
+    /** Undo, and again at once, a little under its top edge. What's there is [under], which that presses only once it's no second tap. */
+    private fun assertASecondTapPressesOnlyUndo(
+        place: String,
+        under: String,
+        says: String,
+    ) {
         for (apart in listOf(50L, 200L)) {
             told.clear()
-            log(1, "logger")
+            log(1, place)
             rule.letADoubleTapPass()
-            val at = bounds("toast.undo").center
-            assertTrue("The rows are under it", bounds("logger.rows").contains(at))
-            val window = rule.onNode(isRoot() and hasAnyDescendant(hasTestTag("logger")))
+            val at = bounds("toast.undo").topCenter + Offset(0f, px(4).toFloat())
+            assertTrue("$under at ${bounds(under)} is under $at", bounds(under).contains(at))
+            val window = rule.onNode(isRoot() and hasAnyDescendant(hasTestTag(place)))
             window.performTouchInput {
                 click(at)
                 advanceEventTime(apart)
@@ -472,11 +492,38 @@ class UndoPlaceTest {
             assertEquals("It went", 0, shown())
             window.performTouchInput { click(at) }
             rule.waitForIdle()
-            assertEquals("The rows are only passing over that one", listOf("undo 1", "gone 1", "logger"), told)
+            assertEquals("It's only passing over that one", listOf("undo 1", "gone 1", says), told)
         }
     }
 
+    @Test
+    fun aSecondTapOnUndoInASheetDoesntPressWhatIsUnderIt() {
+        host()
+        open("logger")
+        assertASecondTapPressesOnlyUndo("logger", under = "logger.rows", says = "logger")
+    }
+
+    /** Where it goes up over what's above its place, that takes no second tap either. */
+    @Test
+    fun aSecondTapOnUndoDoesntPressWhatIsAboveALowPlace() {
+        low = true
+        host()
+        assertASecondTapPressesOnlyUndo("page", under = "page.header", says = "page's header")
+    }
+
+    /** A sheet has no root around it: a place around all of it does the same. */
+    @Test
+    fun norInASheetThatIsAPlaceAsAWhole() {
+        low = true
+        host()
+        open("logger")
+        assertASecondTapPressesOnlyUndo("logger", under = "logger.header", says = "logger's header")
+    }
+
+    /** All in dp. */
     private companion object {
+        const val WIDTH = 320
+        const val LOW = 30
         const val BAR = 48
         const val KEYBOARD = 260
         const val FIELD = 54

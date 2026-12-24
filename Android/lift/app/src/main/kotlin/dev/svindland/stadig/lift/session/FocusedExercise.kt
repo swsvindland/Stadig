@@ -75,6 +75,7 @@ import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.exercise.GuideDrawing
 import dev.svindland.stadig.lift.shared.DockKind
@@ -103,7 +104,7 @@ internal fun SessionBody(
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
     onLook: (OtherRow) -> Unit,
-    onExercise: ((String) -> Unit)?,
+    onExercise: (String) -> Unit,
 ) {
     val resting = live.dock.kind == DockKind.Rest
     live.focus?.let { FocusedExercise(it, resting, live.look, send, onExercise) }
@@ -119,17 +120,13 @@ private fun FocusedExercise(
     resting: Boolean,
     look: LookView?,
     send: (SessionRequest) -> Unit,
-    onExercise: ((String) -> Unit)?,
+    onExercise: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // The drill's drawing, which Swift gives none of while resting: the dock is tall.
         val drawing = focus.howTo
         val still: (@Composable () -> Unit)? =
-            if (drawing == null || onExercise == null) {
-                null
-            } else {
-                { HowToStill(focus.name, drawing) { onExercise(focus.exerciseID) } }
-            }
+            drawing?.let { { HowToStill(focus.name, it) { onExercise(focus.exerciseID) } } }
         BesideStill(still, Modifier.padding(horizontal = 4.dp).padding(top = if (resting) 2.dp else 8.dp)) {
             WhatItIs(focus, resting, inFront = look == null, it)
         }
@@ -753,7 +750,7 @@ private fun WholeSession(
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
     onLook: (OtherRow) -> Unit,
-    onExercise: ((String) -> Unit)?,
+    onExercise: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         WholeSessionTitle()
@@ -824,7 +821,7 @@ private fun OtherExerciseRow(
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
     onOpen: () -> Unit,
-    onExercise: ((String) -> Unit)?,
+    onExercise: (String) -> Unit,
 ) {
     // A row that is over, finished or skipped, steps back unless it is the one that shows, as iOS's `setBack`: the engine's
     // two facts, which iOS's `isDone` is the either of.
@@ -854,12 +851,7 @@ private fun OtherExerciseRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         OpensExercise(row, onOpen, Modifier.weight(1f))
-        // A row without a menu keeps its room, so the marks and the chevrons line up.
-        if (onExercise != null || row.options.offersAnything()) {
-            RowMenu(row, send, onSwap, onExercise)
-        } else {
-            Spacer(Modifier.width(ROW_MENU))
-        }
+        RowMenu(row, send, onSwap, onExercise)
     }
 }
 
@@ -934,7 +926,7 @@ private fun RowMenu(
     row: OtherRow,
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
-    onExercise: ((String) -> Unit)?,
+    onExercise: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     val description = stringResource(R.string.session_item_options, row.name)
@@ -954,15 +946,13 @@ private fun RowMenu(
                 modifier = Modifier.size(24.dp),
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, Modifier.tellsOfEnter()) {
             ItemMenuItems(row.options, row.itemID, skipWords = R.string.session_skip, send = send, onSwap = onSwap) {
                 open = false
             }
-            if (onExercise != null) {
-                AboutItem {
-                    open = false
-                    onExercise(row.exerciseID)
-                }
+            AboutItem {
+                open = false
+                onExercise(row.exerciseID)
             }
         }
     }

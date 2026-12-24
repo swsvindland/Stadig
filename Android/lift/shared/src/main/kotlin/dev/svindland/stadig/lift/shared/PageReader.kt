@@ -32,6 +32,8 @@ data class PageState<out Screen>(
 internal class PageReader<Screen>(
     private val scope: CoroutineScope,
     private val model: LiftAppModel,
+    /** Called with each answer that's taken, once [state] has it. */
+    private val answered: () -> Unit = {},
     private val ask: suspend () -> BridgeResult<Screen>,
 ) {
     private val mutableState = MutableStateFlow(PageState<Screen>(screen = null, problem = null))
@@ -50,6 +52,15 @@ internal class PageReader<Screen>(
     /** The model's mark when the screen was last asked for; null before that, and once the answer was a failure. */
     private var askedAt: StatusMark? = null
 
+    private val mutableRead = MutableStateFlow<Boolean?>(null)
+
+    /** Whether the newest read worked; null while it's out. Collecting it doesn't count as the page being shown. */
+    val read: StateFlow<Boolean?> = mutableRead.asStateFlow()
+
+    /** What the newest read failed with, until it's asked again. */
+    val failure: BridgeProblem?
+        get() = mutableState.value.problem.takeIf { askedAt == null }
+
     init {
         scope.launch {
             shown.collectLatest { shown -> if (shown) model.marks.collect { if (it != askedAt) pull() } }
@@ -61,10 +72,24 @@ internal class PageReader<Screen>(
         if (askedAt == null) pull()
     }
 
+    /**
+     * Lets go of what was read, for something that's over: until there's a new answer there's nothing, and not what was there before.
+     * Shown as it happens, it asks at once.
+     */
+    fun forget() {
+        newest += 1
+        askedAt = null
+        mutableRead.value = null
+        mutableState.value = PageState(screen = null, problem = null)
+        mutableLatest.value = mutableState.value
+        if (mutableState.subscriptionCount.value > 0) pull()
+    }
+
     /** Asks now, whatever has or hasn't moved. The job ends once it's answered. */
     fun pull(): Job {
         val mine = ++newest
         askedAt = model.mark
+        mutableRead.value = null
         return scope.launch {
             val answer = ask()
             if (mine != newest) return@launch
@@ -76,6 +101,8 @@ internal class PageReader<Screen>(
                 }
             mutableState.value = now
             mutableLatest.value = now
+            mutableRead.value = answer is BridgeResult.Ok
+            answered()
         }
     }
 }

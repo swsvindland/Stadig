@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.requiredWidth
@@ -17,6 +18,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.espresso.Espresso
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.exercise.ExerciseKey
@@ -64,6 +67,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** The real Swift bridge, except that session answers, when told to, fail: the one case a real store won't make on cue. */
 private class FailsNextSession(
@@ -72,8 +76,8 @@ private class FailsNextSession(
     /** While set, every session answer fails: the page asks more than once (its first `show`, and the model's first status). */
     val failing = AtomicBoolean(false)
 
-    /** While set, the next correction Save fails, once. */
-    val failSaveOnce = AtomicBoolean(false)
+    /** While set, the next request of this kind fails, once. */
+    val failOnce = AtomicReference<String?>(null)
 
     /** What an answer is made into: how a page looks where the plan would have to be a certain one, or every set logged. */
     @Volatile
@@ -84,7 +88,7 @@ private class FailsNextSession(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<LiveSessionScreen> =
-        if (failing.get() || (request.action == SessionActions.EDIT_SAVE && failSaveOnce.compareAndSet(true, false))) {
+        if (failing.get() || failOnce.compareAndSet(request.action, null)) {
             BridgeResult.Failed(BridgeProblem.Storage)
         } else {
             val answer = real.session(request, nowMillis, zoneId)
@@ -106,6 +110,7 @@ class SessionPageTest {
     @get:Rule
     val rule = createComposeRule()
 
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var model: LiftAppModel? = null
     private var bridge: FailsNextSession? = null
@@ -168,7 +173,6 @@ class SessionPageTest {
                 Box(frame) { MainScreen(made, LaunchArguments.NONE, initial = listOf(TodayKey, SessionKey)) }
             }
         }
-        rule.waitForTheSession()
         waitFor("session.exerciseName")
     }
 
@@ -192,18 +196,25 @@ class SessionPageTest {
             ) {
                 StadigTheme(accent = Ink.lift) {
                     val session =
-                        viewModel { LiveSessionViewModel(made, createSavedStateHandle(), ::clock) }
+                        viewModel {
+                            LiveSessionViewModel(
+                                made,
+                                createSavedStateHandle(),
+                                ::clock,
+                                SystemClock::elapsedRealtime,
+                            )
+                        }
                     Box(if (on == null) Modifier else Modifier.requiredWidth(on.width.dp)) {
                         SessionPage(
                             session,
                             onMinimize = {},
-                            onEnded = {},
+                            onExercise = {},
                         )
                     }
                 }
             }
         }
-        rule.waitForTheSession()
+        waitFor("session.screen")
     }
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
@@ -297,10 +308,12 @@ class SessionPageTest {
         waitFor("session.loggedSet")
         rule.onAllNodesWithTag("session.loggedSet")[0].performScrollTo().performClick()
         waitFor("editSet.save")
-        checkNotNull(bridge).failSaveOnce.set(true)
+        checkNotNull(bridge).failOnce.set(SessionActions.EDIT_SAVE)
         rule.onNodeWithTag("editSet.save").performClick()
         // The sheet is still there, says what went wrong and offers Try again.
         waitFor("editSet.problem")
+        val said = context.getString(R.string.root_write_problem)
+        assertEquals("That it wasn't saved", 1, rule.onAllNodesWithText(said).fetchSemanticsNodes().size)
         assertTrue("The correction is still open", exists("editSet.save"))
         assertTrue("Try again is in the sheet", exists("editSet.retry"))
         // And on screen: a sheet that went down before the answer would still be composed, but out of sight.
@@ -310,6 +323,89 @@ class SessionPageTest {
         rule.onNodeWithTag("editSet.save").performClick()
         rule.waitUntil(timeoutMillis = 10_000) { !exists("editSet.save") }
         assertFalse("The problem went", exists("editSet.problem"))
+    }
+
+    private fun isTyping(tag: String): Boolean =
+        rule
+            .onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .config
+            .contains(SemanticsActions.SetText)
+
+    /**
+     * A correction's sheet goes down before Swift is told it was cancelled. When that fails the sheet is gone all the same, as Discard's
+     * question is, with the page to use and one Try again on it; and the numbers it was cancelled with don't come back.
+     */
+    private fun assertAFailedCancelLeavesThePage(
+        sheet: String,
+        number: String,
+        open: () -> Unit,
+    ) {
+        val waysOut =
+            mapOf<String, () -> Unit>(
+                "Cancel" to { rule.onNodeWithTag("$sheet.cancel").performClick() },
+                "Back" to { Espresso.pressBack() },
+                "Cancel with a number half typed" to {
+                    rule.onNodeWithTag("$sheet.$number.entry").performClick()
+                    rule.waitUntil(timeoutMillis = 10_000) { isTyping("$sheet.$number.entry") }
+                    rule.onNodeWithTag("$sheet.$number.entry").performTextReplacement("9")
+                    rule.onNodeWithTag("$sheet.cancel").performClick()
+                },
+            )
+        for ((name, leave) in waysOut) {
+            open()
+            waitFor("$sheet.save")
+            val before = rule.drawn("$sheet.$number.entry")
+            rule.onNodeWithTag("$sheet.$number.plus").performScrollTo().performClick()
+            rule.waitUntil(timeoutMillis = 10_000) { rule.drawn("$sheet.$number.entry") != before }
+            checkNotNull(bridge).failOnce.set(SessionActions.EDIT_CANCEL)
+            leave()
+            waitFor("session.retry")
+            rule.waitUntil("$name: the sheet is gone from over the page", 10_000) { !exists("$sheet.sheet") }
+            val said = context.getString(R.string.session_problem)
+            assertEquals("$name: said once", 1, rule.onAllNodesWithText(said).fetchSemanticsNodes().size)
+            rule.onNodeWithTag("session.retry").performClick()
+            rule.waitUntil("$name: it's put right", 10_000) { !exists("session.retry") }
+            assertFalse("$name: the sheet stays away", exists("$sheet.sheet"))
+            open()
+            waitFor("$sheet.save")
+            assertEquals("$name: the change was cancelled", before, rule.drawn("$sheet.$number.entry"))
+            rule.onNodeWithTag("$sheet.cancel").performClick()
+            rule.waitUntil(timeoutMillis = 10_000) { !exists("$sheet.sheet") }
+        }
+    }
+
+    @Test
+    fun aFailedCancelOfASetLeavesThePage() {
+        hostMain(sessionAt = "rest")
+        assertAFailedCancelLeavesThePage("editSet", "reps") {
+            waitFor("session.loggedSet")
+            rule.onAllNodesWithTag("session.loggedSet")[0].performScrollTo().performClick()
+        }
+    }
+
+    @Test
+    fun aFailedCancelOfACardioPieceLeavesThePage() {
+        hostMain(sessionAt = "cardio")
+        waitFor("logger.done")
+        val piece = words("session.exerciseName")
+        rule.onNodeWithTag("logger.done").performClick()
+        waitFor("cardio.ratingJustRight")
+        // Swift takes a tap in the question's first half second as the second tap on Done.
+        Thread.sleep(700)
+        rule.onNodeWithTag("cardio.ratingJustRight").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { !exists("cardio.ratingJustRight") }
+        // The last of the session stays on the page; one with more after it is opened from the list.
+        if (!exists("session.correctCardio")) {
+            val rows = rule.onAllNodesWithTag("session.exercise")
+            rows[rows.fetchSemanticsNodes().indices.first { words("session.exercise", it).startsWith(piece) }]
+                .performScrollTo()
+                .performClick()
+        }
+        assertAFailedCancelLeavesThePage("editCardio", "amount") {
+            waitFor("session.correctCardio")
+            rule.onNodeWithTag("session.correctCardio").performScrollTo().performClick()
+        }
     }
 
     @Test
@@ -632,7 +728,7 @@ class SessionPageTest {
         val rows = live.others.map { if (it.itemID == twin.itemID) it.copy(name = name) else it }
 
         fun state(screen: LiveSessionScreen) =
-            LiveSessionState(screen = screen, problem = null, finishing = false, ended = null)
+            LiveSessionState(screen = screen, problem = null, unsaved = false, finishing = false, ended = null)
         val shown = mutableStateOf(state(start.copy(live = live.copy(others = rows))))
         rule.setContent {
             StadigTheme(accent = Ink.lift) {
@@ -641,6 +737,7 @@ class SessionPageTest {
                     send = {},
                     onRetry = {},
                     onMinimize = {},
+                    onExercise = {},
                     finish = { _, _, _ -> },
                     swapOptions = { _, _ -> BridgeResult.Failed(BridgeProblem.Unexpected) },
                     look = {},
@@ -688,9 +785,16 @@ class SessionPageTest {
             ) {
                 StadigTheme(accent = Ink.lift) {
                     SessionPage(
-                        viewModel { LiveSessionViewModel(made, createSavedStateHandle(), ::clock) },
+                        viewModel {
+                            LiveSessionViewModel(
+                                made,
+                                createSavedStateHandle(),
+                                ::clock,
+                                SystemClock::elapsedRealtime,
+                            )
+                        },
                         onMinimize = {},
-                        onEnded = {},
+                        onExercise = {},
                     )
                 }
             }
@@ -711,18 +815,17 @@ class SessionPageTest {
 
     // The ways to an exercise's page.
 
-    /** The session on a stack that has the exercises' pages: the main screen's own comes with Plan. */
+    /** The session with nothing but the exercises' pages over it. */
     private fun hostWithExercises(
         sessionAt: String? = null,
-        sheet: String? = null,
         fontScale: Float? = null,
         prepare: (LiftAppModel) -> Unit = {},
     ): ExerciseHost {
         val made = built(sessionAt)
         prepare(made)
         val host = ExerciseHost(made, ::clock)
-        rule.setContent { host.Pages(TodayKey, SessionKey, fontScale = fontScale, launchSheet = sheet) }
-        waitFor(if (sheet == null) "session.exerciseName" else "library.name")
+        rule.setContent { host.Pages(TodayKey, SessionKey, fontScale = fontScale) }
+        waitFor("session.exerciseName")
         rule.letADoubleTapPass()
         return host
     }
@@ -896,38 +999,6 @@ class SessionPageTest {
         rule.onNodeWithTag("session.options").performClick()
         waitFor("session.finishNow")
         assertTrue("An exercise shows", exists("session.exerciseName"))
-        assertFalse(exists("session.aboutExercise"))
-    }
-
-    /** `-sessionSheet about` opens the exercise in front, once. */
-    @Test
-    fun aLaunchOpensAbout() {
-        val host = hostWithExercises(sheet = "about")
-        close(host)
-        rule.waitForIdle()
-        assertFalse(exists("library.detail"))
-    }
-
-    /** Without a page to open there's no way to one, and the line for the rest is only words. */
-    @Test
-    fun nothingIsOfferedWithoutAPageToOpen() {
-        val made = built("rest")
-        checkNotNull(bridge).made = ::withAFiller
-        rule.setContent {
-            StadigTheme(accent = Ink.lift) {
-                SessionPage(
-                    viewModel { LiveSessionViewModel(made, createSavedStateHandle(), ::clock) },
-                    onMinimize = {},
-                    onEnded = {},
-                )
-            }
-        }
-        waitFor("rest.filler")
-        rule.letADoubleTapPass()
-        val words = RowWords(listOf("Use the rest", "Wall Slides"), role = null, pressed = false)
-        assertEquals(words, rule.rowWords("rest.filler"))
-        rule.onNodeWithTag("session.options").performClick()
-        waitFor("session.finishNow")
         assertFalse(exists("session.aboutExercise"))
     }
 
