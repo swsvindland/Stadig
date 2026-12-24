@@ -69,6 +69,29 @@ struct CatchUpAppTests {
         #expect(model.catchUp.count == 3)
     }
 
+    /// What's caught up is said by name: a food alone by its own, a meal by the one it was saved under, else its foods', and only
+    /// several are counted. The last one left, asked for with Log all, is said as the meal it is.
+    @Test func whatsCaughtUpIsSaidByName() throws {
+        let model = TestEnvironment().model()
+        model.onboard()
+        week(model)
+        let breakfast = model.entries(on: model.today.adding(days: -2)).filter { $0.name == "Oats" || $0.name == "Coffee" }
+        model.saveMeal(named: "Oat breakfast", from: breakfast)
+        model.selectedDay = model.today.adding(days: -1)
+        func said() -> String? { model.toast?.message }
+
+        model.catchUp(try #require(model.catchUp.first))
+        #expect(said()?.hasPrefix("Logged Oat breakfast · ") == true)
+        model.catchUp(try #require(model.catchUp.first))
+        #expect(said()?.hasPrefix("Logged Soup · ") == true)
+        #expect(model.catchUp.count == 1)
+        model.catchUpAll()
+        #expect(said()?.hasPrefix("Logged Salmon · ") == true)
+        model.toast = nil
+        model.catchUpAll()
+        #expect(said() == nil && model.entries(on: model.selectedDay).count == 4)
+    }
+
     @Test func sameAsLeavesAMealAlreadyPlannedThen() throws {
         let model = TestEnvironment().model()
         model.onboard()

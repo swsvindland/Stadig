@@ -32,6 +32,11 @@ fun bridgeSources(
 val releaseAbis = androidVersions().pinned("ANDROID_ABIS").split(' ').filter { it.isNotBlank() }
 val debugAbi = providers.environmentVariable("ANDROID_TEST_ABI").getOrElse("arm64-v8a")
 
+// OPTIMIZED=1, for measuring, as Scripts/build.sh reads it for the iOS apps: the debug app's Swift is compiled as a release's
+// is, which unoptimized code is many times slower than, and keeps DEBUG for its seeds. What ships is the same with it or not.
+val debugConfiguration =
+    providers.environmentVariable("OPTIMIZED").map { if (it == "1") "optimized" else "debug" }.getOrElse("debug")
+
 fun String.taskName(): String = split('-', '_').joinToString("") { part -> part.replaceFirstChar { it.uppercase() } }
 
 pluginManager.withPlugin("com.android.library") {
@@ -48,7 +53,7 @@ pluginManager.withPlugin("com.android.library") {
                         description = "Builds the bridge's $library for $abi (${variant.name})."
                         this.library = library
                         this.abi = abi
-                        configuration = if (release) "release" else "debug"
+                        configuration = if (release) "release" else debugConfiguration
                         sources.from(swiftSources)
                         script = androidScript
                     }

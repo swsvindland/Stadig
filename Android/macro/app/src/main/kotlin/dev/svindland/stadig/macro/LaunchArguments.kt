@@ -24,8 +24,9 @@ data class LaunchArguments(
     val locale: String?,
     /**
      * What to fill an empty store with before the first screen, by iOS's names for it: `-seedSampleData`, the sample person, and
-     * with them `-seedPlan`, `-seedToday`, `-seedOwnTargets`, `-imperial`, `-sampleProcessed`, `-sampleEmptyYesterday` and
-     * `-sampleNoMeals`. Null when none is given. What each does, and that the others do nothing alone, is Swift's.
+     * with them `-seedPlan`, `-seedToday`, `-seedOwnTargets`, `-imperial`, `-sampleProcessed`, `-sampleEmptyYesterday`,
+     * `-sampleNoMeals` and `-seedUpcoming` (food for later); or `-seedLongHistory [years]`, a person with that many years of log,
+     * five without a number. Null when none is given. What each does, and that the others do nothing alone, is Swift's.
      */
     val seed: MacroDebugSeed?,
 ) {
@@ -53,6 +54,9 @@ data class LaunchArguments(
             )
         }
 
+        private const val LONG_HISTORY = "-seedLongHistory"
+        private const val HISTORY_YEARS = 5
+
         private fun seed(args: List<String>): MacroDebugSeed? {
             if (SEEDS.none { it in args }) return null
             return MacroDebugSeed(
@@ -64,6 +68,9 @@ data class LaunchArguments(
                 processed = "-sampleProcessed" in args,
                 emptyYesterday = "-sampleEmptyYesterday" in args,
                 noMeals = "-sampleNoMeals" in args,
+                upcoming = "-seedUpcoming" in args,
+                longHistoryYears =
+                    if (LONG_HISTORY in args) valueAfter(LONG_HISTORY, args)?.toIntOrNull() ?: HISTORY_YEARS else null,
             )
         }
 
@@ -77,6 +84,8 @@ data class LaunchArguments(
                 "-sampleProcessed",
                 "-sampleEmptyYesterday",
                 "-sampleNoMeals",
+                "-seedUpcoming",
+                LONG_HISTORY,
             )
 
         /** The word after [flag]; another flag in its place means the value was left out. */

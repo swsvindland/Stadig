@@ -13,7 +13,7 @@ public enum DayStateEdit {
     /// A store ignores a save that's older than what it holds, a deletion included, so `save` is stamped `now` or past the latest
     /// of the day's records, whichever is later: one can be from a clock ahead of this one, or from this same moment. Its id is in
     /// `delete` too, so save it first, then delete the others, never `save.id`. Or delete them all, then stamp it again and save
-    /// it, as the iPhone does; stamped by a clock behind one of the records, a mark is still lost that way.
+    /// it, as the iPhone does; stamped by a clock at or behind one of the records, a mark is still lost that way.
     public static func change(
         to state: DayState?, on day: Day, today: Day, now: Date, stored: [DayStatus]
     ) -> (delete: [UUID], save: DayStatus?)? {

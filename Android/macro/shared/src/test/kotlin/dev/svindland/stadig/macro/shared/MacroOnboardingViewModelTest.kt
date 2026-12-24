@@ -27,7 +27,7 @@ class MacroOnboardingViewModelTest {
     @BeforeTest
     fun setMain() {
         Dispatchers.setMain(dispatcher)
-        fake.statusAnswers += BridgeResult.Ok(MacroAppStatus(onboarded = false, revision = 0, today = "2026-12-14"))
+        fake.statusAnswers += BridgeResult.Ok(MacroAppStatus(false, revision = 0, analysis = 1, today = "2026-12-14"))
     }
 
     @AfterTest
@@ -37,7 +37,7 @@ class MacroOnboardingViewModelTest {
         MacroAppModel(fake, { 0L }, MutableStateFlow("Europe/Oslo"), {}, CoroutineScope(dispatcher))
     }
 
-    private val onboarded = BridgeResult.Ok(MacroAppStatus(onboarded = true, revision = 3, today = "2026-12-14"))
+    private val onboarded = BridgeResult.Ok(LogFixtures.STATUS)
 
     /** Swift's next answer: the step's screen over [answers]. */
     private fun answer(

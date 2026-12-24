@@ -35,7 +35,8 @@ class MacroTodayViewModelTest {
     private fun status(
         revision: Long = 1,
         today: String = "2026-12-16",
-    ) = BridgeResult.Ok(MacroAppStatus(onboarded = true, revision = revision, today = today))
+        analysis: Long = 1,
+    ) = BridgeResult.Ok(MacroAppStatus(onboarded = true, revision = revision, analysis = analysis, today = today))
 
     private fun screen(calories: Int) =
         BridgeResult.Ok(TodayFixtures.PLANNED.copy(hero = TodayFixtures.PLANNED.hero.copy(calories = calories)))
@@ -89,8 +90,22 @@ class MacroTodayViewModelTest {
             assertEquals(2, fake.todayCalls.size)
         }
 
+    /** Food logged for later comes due with nothing written and on the same day: only the analysis says so. */
     @Test
-    fun theSameRevisionAndDayPullNothing() =
+    fun aNewAnalysisPullsOnce() =
+        runTest {
+            fake.statusAnswers += listOf(status(analysis = 1), status(analysis = 2))
+            fake.todayAnswers += listOf(screen(336), screen(960))
+            val model = model()
+            val viewModel = MacroTodayViewModel(model)
+            model.refresh()
+            assertEquals(960, viewModel.calories)
+            model.refresh()
+            assertEquals(2, fake.todayCalls.size)
+        }
+
+    @Test
+    fun theSameStatusPullsNothing() =
         runTest {
             fake.statusAnswers += status()
             fake.todayAnswers += screen(336)

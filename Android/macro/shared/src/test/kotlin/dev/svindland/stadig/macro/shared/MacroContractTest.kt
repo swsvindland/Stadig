@@ -50,8 +50,26 @@ class MacroContractTest {
     }
 
     @Test
-    fun theStatusMatches() =
-        assertMatches("macro-app-status.json", MacroAppStatus(onboarded = true, revision = 3, today = "2026-12-14"))
+    fun theStatusMatches() = assertMatches("macro-app-status.json", LogFixtures.STATUS)
+
+    @Test
+    fun theLogsRequestsMatch() {
+        assertMatches("macro-log-request.json", LogFixtures.YESTERDAYS_REQUEST)
+        assertMatches("macro-again-request.json", LogFixtures.AGAIN)
+        assertMatches("macro-foods-request.json", LogFixtures.TWO_FOODS)
+    }
+
+    @Test
+    fun todaysLogMatches() = assertMatches("macro-log-day.json", LogFixtures.TODAY)
+
+    @Test
+    fun aPastDaysLogMatches() = assertMatches("macro-log-day-past.json", LogFixtures.YESTERDAY)
+
+    @Test
+    fun theReceiptsMatch() {
+        assertMatches("macro-receipt.json", LogFixtures.EVERY_FIELD)
+        assertMatches("macro-receipt-deleted.json", LogFixtures.DELETED)
+    }
 
     @Test
     fun theRequestMatches() =
@@ -83,6 +101,8 @@ class MacroContractTest {
                 processed = false,
                 emptyYesterday = false,
                 noMeals = true,
+                upcoming = true,
+                longHistoryYears = 5,
             ),
         )
 
@@ -208,6 +228,13 @@ class MacroContractTest {
                 "macro-onboarding-screen.json" to typeOf<MacroOnboardingScreen>(),
                 "macro-onboarding-start.json" to typeOf<MacroOnboardingScreen>(),
                 "macro-debug-seed.json" to typeOf<MacroDebugSeed>(),
+                "macro-log-request.json" to typeOf<MacroLogRequest>(),
+                "macro-again-request.json" to typeOf<MacroAgainRequest>(),
+                "macro-foods-request.json" to typeOf<MacroFoodsRequest>(),
+                "macro-log-day.json" to typeOf<MacroLogDay>(),
+                "macro-log-day-past.json" to typeOf<MacroLogDay>(),
+                "macro-receipt.json" to typeOf<MacroReceipt>(),
+                "macro-receipt-deleted.json" to typeOf<MacroReceipt>(),
                 "macro-today-screen.json" to typeOf<MacroTodayScreen>(),
                 "macro-today-first-day.json" to typeOf<MacroTodayScreen>(),
                 "macro-today-places.json" to typeOf<List<MacroTodayPlace>>(),

@@ -1,0 +1,286 @@
+package dev.svindland.stadig.macro.shared
+
+import kotlinx.serialization.Serializable
+
+// The Log tab's day, and what logging, repeating, deleting and undoing answer with: the mirror of MacroCore's LogContract.swift,
+// held to it as MacroContract.kt is to MacroContract.swift. Times are milliseconds since 1970, and days are "2026-12-14".
+
+/** Which day the Log tab shows, and which visit to it this is. */
+@Serializable
+data class MacroLogRequest(
+    /** Null is today, whichever day that is by now. */
+    val day: String?,
+    /**
+     * Raised each time the tab is left or the app goes to the background: the Now row's chips are taken once for each, and hold
+     * still until the next.
+     */
+    val visit: Int,
+)
+
+/** A day of the Log tab: the strip of days over it, its line, and its cards in order. */
+@Serializable
+data class MacroLogDay(
+    val day: String,
+    val today: String,
+    /** What the store's writes and the finished analyses had come to ([MacroAppStatus]) when this was made. */
+    val revision: Long,
+    val analysis: Long,
+    /** Five days back to tomorrow. */
+    val week: List<MacroStripDay>,
+    val summary: MacroDaySummary,
+    /** Everything a past day has still to catch up, in one tap; null unless there's more than one meal of it. */
+    val catchUpAll: MacroCatchUpAll?,
+    val items: List<MacroDayItem>,
+    /** The [MacroDayItem.id] the day opens at. */
+    val opening: String?,
+)
+
+/** A day of the strip. */
+@Serializable
+data class MacroStripDay(
+    val day: String,
+    /** Whether it has any food in it, food for later included. */
+    val logged: Boolean,
+)
+
+/** The day's line: "1,601 kcal · 102 g protein left". */
+@Serializable
+data class MacroDaySummary(
+    val kcal: Int,
+    /** One of [MacroReadings]. */
+    val reading: String,
+    /** Grams left of the target, or over it when [proteinOver]. Null without a target. */
+    val protein: Int?,
+    val proteinOver: Boolean,
+    /** Today's food for later. Null on any other day. */
+    val planned: Int?,
+    /** How much of the calorie target is counted, 0 to 1. Null without one. */
+    val fraction: Double?,
+)
+
+@Serializable
+data class MacroCatchUpAll(
+    val meals: Int,
+    val kcal: Int,
+)
+
+/** One piece of the day, with what its kind has and nothing of the others. */
+@Serializable
+data class MacroDayItem(
+    val id: String,
+    /** One of [MacroDayItems]. */
+    val kind: String,
+    /** Where its + logs. */
+    val timeMillis: Long,
+    /** A meal's card. */
+    val meal: MacroMealCard?,
+    /** A held hour's meals. */
+    val usual: List<MacroUsualMeal>,
+    /** The Now row's. */
+    val chips: List<MacroNowChip>,
+    /** The open hours. */
+    val hours: MacroHours?,
+)
+
+/** What a [MacroDayItem] is. */
+object MacroDayItems {
+    const val MEAL = "meal"
+
+    /** An hour with usual meals to catch up. */
+    const val HELD = "held"
+
+    /** The hour it is. */
+    const val NOW = "now"
+
+    /** Open hours in a row. */
+    const val HOURS = "hours"
+}
+
+@Serializable
+data class MacroMealCard(
+    /** The saved meal it is, else "Breakfast", "Lunch", "Dinner", "Snack" or "Drink". */
+    val title: String,
+    val startMillis: Long,
+    val kcal: Int,
+    val protein: Int,
+    val carbs: Int,
+    val fat: Int,
+    /** Whether all of it is still to come. */
+    val later: Boolean,
+    /** In the order eaten. */
+    val foods: List<MacroFoodRow>,
+)
+
+/** A food logged. */
+@Serializable
+data class MacroFoodRow(
+    val id: String,
+    /** As it's said: "Greek yogurt, nonfat". */
+    val name: String,
+    /** As the catalog has it: "Yogurt, Greek, plain, nonfat". */
+    val fullName: String,
+    /** Its amount: "170 g". */
+    val caption: String,
+    val marker: String,
+    val kcal: Int,
+    /** Whether its numbers are a guess ("≈"). */
+    val estimate: Boolean,
+    /** Whether its time is still to come. */
+    val later: Boolean,
+    /** The macro giving most of its calories (one of [MacroKinds]) and its grams. Null for a food with none. */
+    val leadMacro: String?,
+    val leadGrams: Int?,
+    val timeMillis: Long,
+)
+
+/** A usual time with nothing logged near it yet, and what was last eaten then. */
+@Serializable
+data class MacroUsualMeal(
+    /** "Lunch". */
+    val title: String,
+    /** Where a tap logs it, and what says which it is to [MacroAgainRequest]. */
+    val timeMillis: Long,
+    /** The day it was last eaten. */
+    val sameAs: String,
+    val kcal: Int,
+    /** What it was: the saved meal's name, the food's when it was one, else its biggest foods ("Fish, potatoes and oil"). */
+    val name: String,
+    /** The markers of its first three foods. */
+    val foods: List<String>,
+)
+
+/** A tap from logging something again, on the Now row. */
+@Serializable
+data class MacroNowChip(
+    /** What says which it is to [MacroAgainRequest], within its visit. */
+    val id: String,
+    /** One of [MacroNowChips]. */
+    val kind: String,
+    val name: String,
+    /** What it is in full, for a screen reader: the food's whole name, or the names of the foods. */
+    val detail: String?,
+    /** The day a [MacroNowChips.SAME_AS] was eaten. */
+    val sameAs: String?,
+    val kcal: Int,
+)
+
+/** What a [MacroNowChip] is. */
+object MacroNowChips {
+    /** What was eaten around now on a recent day. */
+    const val SAME_AS = "sameAs"
+
+    /** A saved meal. */
+    const val MEAL = "meal"
+    const val FOOD = "food"
+}
+
+/** Open hours in a row, each by when it starts, which is where a tap on it logs. */
+@Serializable
+data class MacroHours(
+    /** The few offered before the rest are asked for. */
+    val offered: List<Long>,
+    /** All of them, by where they fall against the hours the Log tab shows. */
+    val earlier: List<Long>,
+    val shown: List<Long>,
+    val later: List<Long>,
+)
+
+/** Something to log again. */
+@Serializable
+data class MacroAgainRequest(
+    /** A UUID made for the tap: sent again with the same one, a request is answered again and not done again. */
+    val action: String,
+    /** The day on screen; null is today. */
+    val day: String?,
+    val visit: Int,
+    /** One of [MacroAgain]. */
+    val kind: String,
+    val ids: List<String>,
+    /** When it was eaten. Null is now, or for a food on another day that day at this time. */
+    val toMillis: Long?,
+)
+
+/** What a [MacroAgainRequest] logs. */
+object MacroAgain {
+    /** `ids` are foods, logged on the day on screen. */
+    const val FOOD = "food"
+
+    /** `ids` are a meal's foods, logged now. */
+    const val MEAL = "meal"
+
+    /** `ids` is one of the visit's [MacroNowChip]s, logged now. */
+    const val CHIP = "chip"
+
+    /** The [MacroUsualMeal] at `toMillis`, on the day on screen. */
+    const val USUAL = "usual"
+
+    /** All the day on screen has still to catch up. */
+    const val ALL_USUAL = "allUsual"
+}
+
+/** Foods to delete. */
+@Serializable
+data class MacroFoodsRequest(
+    /** As in [MacroAgainRequest]. */
+    val action: String,
+    val ids: List<String>,
+)
+
+/** What an action did, for the line that says so ([ReceiptText]), and what takes it back. */
+@Serializable
+data class MacroReceipt(
+    /** One of [MacroReceipts]. */
+    val kind: String,
+    /** The one food's or the meal's; null for several foods. */
+    val name: String?,
+    /** How many foods it did this to, or for [MacroReceipts.NOT_SAVED] how many it didn't. */
+    val foods: Int,
+    /** How many there were to do, when the store passed over some of them. */
+    val of: Int?,
+    val meals: Int?,
+    val kcal: Int,
+    /** Milligrams, in place of the calories of a drink with next to none. */
+    val caffeine: Int?,
+    /** Where a move or a copy went. */
+    val toDay: String?,
+    val toMillis: Long?,
+    val toNow: Boolean,
+    val toDays: Int?,
+    val weight: MacroWeight?,
+    /** What [MacroLogBridge.undo] takes to take it back; null when there's nothing to. */
+    val undo: Int?,
+    /** Whether the action had been answered before, and this is that answer again: it has been said. */
+    val repeated: Boolean,
+    val status: MacroAppStatus,
+)
+
+/** What a [MacroReceipt] says was done. */
+object MacroReceipts {
+    const val LOGGED = "logged"
+    const val LOGGED_AGAIN = "loggedAgain"
+    const val LOGGED_MEAL = "loggedMeal"
+    const val LOGGED_MEALS = "loggedMeals"
+    const val MOVED = "moved"
+    const val COPIED = "copied"
+    const val DELETED = "deleted"
+    const val MEAL_SAVED = "mealSaved"
+    const val MEAL_UPDATED = "mealUpdated"
+    const val MEAL_DELETED = "mealDeleted"
+    const val WEIGHED_IN = "weighedIn"
+    const val SAVED = "saved"
+    const val UNDONE = "undone"
+
+    /** There was nothing to do. */
+    const val NOTHING = "nothing"
+
+    /** The store took none of it, and trying again wouldn't change that. */
+    const val NOT_SAVED = "notSaved"
+}
+
+/** A weight as it's shown, with a point for its mark. */
+@Serializable
+data class MacroWeight(
+    val text: String,
+    /** "kg" or "lb". */
+    val unit: String,
+)

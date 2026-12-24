@@ -58,11 +58,12 @@ extension MacroCoreSuites {
         @Test func aNewStoreIsNotSetUp() throws {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             #expect(
-                try app.statusJSON(nowMillis: Self.now, zoneID: Self.newYork) == #"{"onboarded":false,"revision":0,"today":"2026-12-14"}"#)
+                try app.statusJSON(nowMillis: Self.now, zoneID: Self.newYork)
+                    == #"{"analysis":1,"onboarded":false,"revision":0,"today":"2026-12-14"}"#)
             // The same moment, where it's already the next day.
             #expect(
                 try app.statusJSON(nowMillis: Self.now, zoneID: "Pacific/Kiritimati")
-                    == #"{"onboarded":false,"revision":0,"today":"2026-12-15"}"#)
+                    == #"{"analysis":2,"onboarded":false,"revision":0,"today":"2026-12-15"}"#)
         }
 
         @Test func anUnknownZoneIsRefused() throws {
@@ -118,7 +119,7 @@ extension MacroCoreSuites {
 
             // A later call says the same, and the records are read.
             #expect(try Self.status(app) == status)
-            #expect(app.read?.analysis?.assessment?.day == 1)
+            #expect(app.analysed?.analysis?.assessment?.day == 1)
         }
 
         /// The picker showed 1990, so that's the year saved; a height or a weight nobody typed isn't made up.
@@ -229,7 +230,7 @@ extension MacroCoreSuites {
             try withFolder { path in
                 try Self.finish(try MacroApp(path: path, catalogPath: "", inMemory: false))
                 let app = try MacroApp(path: path, catalogPath: "", inMemory: false)
-                #expect(try Self.status(app) == MacroAppStatus(onboarded: true, revision: 0, today: "2026-12-14"))
+                #expect(try Self.status(app) == MacroAppStatus(onboarded: true, revision: 0, analysis: 1, today: "2026-12-14"))
             }
         }
 
@@ -286,12 +287,12 @@ extension MacroCoreSuites {
             try SteadyEater.seed(app.database, today: Self.monday.adding(days: 1))
             let plans = try app.database.all(PhasePlan.self)
 
-            #expect(try Self.status(app, Self.tuesday) == MacroAppStatus(onboarded: true, revision: 1, today: "2026-12-15"))
+            #expect(try Self.status(app, Self.tuesday) == MacroAppStatus(onboarded: true, revision: 1, analysis: 1, today: "2026-12-15"))
             let saved = MacroReading.checkIns(try app.database.all(CheckIn.self))
             #expect(saved == [SteadyEater.lastWeek, SteadyEater.thisWeek])
             #expect(try app.database.all(PhasePlan.self) == plans)
             // What was saved is what is read: nothing more is due.
-            #expect(app.read?.checkIns == saved && app.read?.analysis?.dueCheckIn == nil)
+            #expect(app.records?.checkIns == saved && app.analysed?.analysis?.dueCheckIn == nil)
 
             #expect(try Self.status(app, Self.tuesday + 60_000).revision == 1)
             #expect(MacroReading.checkIns(try app.database.all(CheckIn.self)) == saved)
@@ -322,7 +323,7 @@ extension MacroCoreSuites {
                 #expect(plan.decision == SteadyEater.decision)
                 let stamped = plan.updatedAt.timeIntervalSince(SteadyEater.cut.start.date())
                 #expect(abs(stamped - 0.001) < 0.000_1, "from the copy it was made from, not the clock")
-                #expect(app.read?.plan == plan && app.read?.analysis?.managedUpdate == nil)
+                #expect(app.records?.plan == plan && app.analysed?.analysis?.managedUpdate == nil)
 
                 // The next reading finds nothing to save, on this handle and on one opened after it.
                 #expect(try Self.status(app, Self.now + 60_000).revision == 1)
@@ -373,7 +374,7 @@ extension MacroCoreSuites {
             let moved = try #require(try app.database.all(PhasePlan.self).first)
             #expect(moved.id == plan.id && moved.phases == plan.onWeeks(today: Self.monday)?.phases)
             #expect(moved.phases.first?.end.weekday == .sunday)
-            #expect(app.read?.plan == moved && app.read?.analysis?.plan == moved)
+            #expect(app.records?.plan == moved && app.analysed?.analysis?.plan == moved)
             #expect(try Self.status(app, Self.now + 60_000).revision == 1)
         }
 
@@ -381,7 +382,7 @@ extension MacroCoreSuites {
         @Test func nothingIsSavedBeforeSetup() throws {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try SteadyEater.seed(app.database, today: Self.monday.adding(days: 1), onboarded: false)
-            #expect(try Self.status(app, Self.tuesday) == MacroAppStatus(onboarded: false, revision: 0, today: "2026-12-15"))
+            #expect(try Self.status(app, Self.tuesday) == MacroAppStatus(onboarded: false, revision: 0, analysis: 1, today: "2026-12-15"))
             #expect(try app.database.all(CheckIn.self) == [SteadyEater.lastWeek])
         }
 
@@ -442,26 +443,43 @@ extension MacroCoreSuites {
             #expect(stored.filter { $0.day != Self.monday }.map(\.id) == [new.saves[1].id])
         }
 
+        /// A copy of the day's own that is newer than the save is there to be read afterwards, though the save wrote nothing: it's
+        /// what the store says it did that counts.
+        @Test func aCheckInOlderThanTheStoresOwnReplacesNothing() throws {
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+            let (old, new) = try replacing(app)
+            var theirs = old[0]
+            theirs.id = CheckIn.id(for: Self.monday)
+            theirs.updatedAt = Self.date(Self.now + Self.day)
+            try app.database.save([theirs])
+
+            try app.save(new, .init(nowMillis: Self.now, zoneID: Self.newYork))
+            let stored = try app.database.all(CheckIn.self)
+            #expect(Set(stored.filter { $0.day == Self.monday }.map(\.id)) == [old[0].id, theirs.id])
+            #expect(stored.first { $0.id == theirs.id } == theirs)
+            #expect(stored.filter { $0.day != Self.monday }.map(\.id) == [new.saves[1].id])
+        }
+
         // MARK: When it's analysed again
 
         @Test func theDayMovingAnalysesAgain() throws {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try Self.finish(app)
-            #expect(app.read?.analysedOn == Self.monday && app.read?.analysis?.assessment?.day == 1)
+            #expect(app.analysed?.day == Self.monday && app.analysed?.analysis?.assessment?.day == 1)
             #expect(try Self.status(app, Self.now + Self.day).today == "2026-12-15")
-            #expect(app.read?.analysedOn == Self.monday.adding(days: 1) && app.read?.analysis?.assessment?.day == 2)
+            #expect(app.analysed?.day == Self.monday.adding(days: 1) && app.analysed?.analysis?.assessment?.day == 2)
             // And back, when the clock is put right or the person flies west over midnight.
             #expect(try Self.status(app).today == "2026-12-14")
-            #expect(app.read?.analysedOn == Self.monday && app.read?.analysis?.assessment?.day == 1)
+            #expect(app.analysed?.day == Self.monday && app.analysed?.analysis?.assessment?.day == 1)
         }
 
         /// The same day in another zone has its 4 AM at another moment, so the analysis is for the zone too.
         @Test func anotherZoneAnalysesAgain() throws {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try Self.finish(app)
-            #expect(app.read?.zone.identifier == Self.newYork)
+            #expect(app.analysed?.zone.identifier == Self.newYork)
             #expect(try Self.status(app, zone: "America/Los_Angeles").today == "2026-12-14")
-            #expect(app.read?.zone.identifier == "America/Los_Angeles" && app.read?.analysedOn == Self.monday)
+            #expect(app.analysed?.zone.identifier == "America/Los_Angeles" && app.analysed?.day == Self.monday)
         }
 
         /// Food logged for later counts from its time, not before, and nothing is saved for it.
@@ -475,13 +493,13 @@ extension MacroCoreSuites {
                     source: .search, updatedAt: Self.date(Self.now))
             ])
             // A handle that reads the store with it in.
-            app.read = nil
+            app.records = nil
             let revision = try Self.status(app).revision
-            #expect(app.read?.foodLog.eaten.isEmpty == true && app.read?.foodLog.upcoming.count == 1)
+            #expect(app.records?.foodLog.eaten.isEmpty == true && app.records?.foodLog.upcoming.count == 1)
             _ = try Self.status(app, lunch - 1_000)
-            #expect(app.read?.foodLog.eaten.isEmpty == true)
+            #expect(app.records?.foodLog.eaten.isEmpty == true)
             #expect(try Self.status(app, lunch).revision == revision)
-            #expect(app.read?.foodLog.eaten.map(\.name) == ["Lunch"] && app.read?.foodLog.upcoming.isEmpty == true)
+            #expect(app.records?.foodLog.eaten.map(\.name) == ["Lunch"] && app.records?.foodLog.upcoming.isEmpty == true)
         }
     }
 }

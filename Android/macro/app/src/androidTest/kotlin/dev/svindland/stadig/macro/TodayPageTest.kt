@@ -275,6 +275,8 @@ class TodayPageTest {
                 processed = false,
                 emptyYesterday = false,
                 noMeals = false,
+                upcoming = false,
+                longHistoryYears = null,
             )
 
         private fun day(

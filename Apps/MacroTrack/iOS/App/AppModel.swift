@@ -172,14 +172,14 @@ final class AppModel {
     /// off the main thread (the history) and need to know when to again.
     private(set) var analysisVersion = 0
     private(set) var logAgain: [LogAgainItem] = []
-    /// Log Again as the Log tab's chips show it, the order taken once a visit: on changing tab and
-    /// on going away, or when the row has nothing yet. It holds still while they're being tapped,
-    /// however the row comes and goes.
-    private(set) var logAgainChips: [LogAgainItem] = []
-    /// The meals leading the Log tab's now line, taken with `logAgainChips` and held the same way:
-    /// one logged stays where it was until the next visit, so the next chip doesn't slide under the
-    /// thumb.
-    private(set) var nowLineMeals: [NowLineMeal] = []
+    /// The Log tab's now line, taken once a visit: on changing tab and on going away, or when it has
+    /// nothing yet. It holds still while its chips are being tapped, however the row comes and goes.
+    private var nowLine = NowLine()
+    /// Log Again as the Log tab's chips show it.
+    var logAgainChips: [LogAgainItem] { nowLine.foods }
+    /// The meals leading the Log tab's now line: one logged stays where it was until the next visit,
+    /// so the next chip doesn't slide under the thumb.
+    var nowLineMeals: [NowLineMeal] { nowLine.meals }
     /// Set when the chips were taken for a time that has passed (a new visit, a new day): the next
     /// recompute takes them again, for the hour it is then. Within a visit it stays false, so they
     /// hold still.
@@ -692,9 +692,12 @@ final class AppModel {
         return Derived(state: state, analysis: state.map(MacroAnalyst.analyse), logAgain: logAgain, meals: ranked, now: now)
     }
 
-    private func takeLogAgainOrder(now: Date = Date()) {
-        logAgainChips = Array(logAgain.prefix(10))
-        nowLineMeals = workOutNowLineMeals(now: now)
+    private func takeLogAgainOrder(now: Date = Date()) { nowLine = nowLine(at: now) }
+
+    /// What's worth a tap on the Log tab's now line at `now`. For today whichever day the Log tab is
+    /// on, since only today's shows it.
+    func nowLine(at now: Date) -> NowLine {
+        NowLine(at: now, logAgain: logAgain, suggestions: mealSuggestions, eaten: suggestionEntries, logged: allEntries(on: today), today: Day(now))
     }
 
     /// All the log on a day and those beside it, food for later included: a time ranked for reaches
@@ -715,7 +718,7 @@ final class AppModel {
         // After a new visit or a new day the order taken on leaving is for a time that has passed.
         // Only here is the flag cleared: a tab change in the gap before this lands takes the chips
         // from the old data, and they're still due.
-        if chipsAreStale || (logAgainChips.isEmpty && nowLineMeals.isEmpty) { takeLogAgainOrder(now: derived.now) }
+        if nowLine.isDue(newVisit: chipsAreStale) { takeLogAgainOrder(now: derived.now) }
         chipsAreStale = false
         analysis = derived.analysis
         guard var state = derived.state, let found = derived.analysis else { return }
