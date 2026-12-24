@@ -144,6 +144,7 @@ class OnboardingStepsTest {
     @Test
     fun theStepsWalkFromTheWelcomeToTheExperience() {
         host("welcome")
+        rule.letADoubleTapPass()
         tag("onboarding.next").performClick()
         waitFor("onboarding.goalStronger")
         tap("onboarding.goalStronger")
@@ -156,6 +157,7 @@ class OnboardingStepsTest {
             "onboarding.equipmentFullGym",
             "onboarding.experienceNovice",
         )) {
+            rule.letADoubleTapPass()
             tag("onboarding.next").performClick()
             waitFor(next)
         }
@@ -176,6 +178,7 @@ class OnboardingStepsTest {
         )) {
             waitUntilSelected(picked)
         }
+        rule.letADoubleTapPass()
         tag("onboarding.next").performClick()
         waitFor("onboarding.equipmentHomeGym")
         tap("onboarding.equipmentHomeGym")
@@ -237,6 +240,7 @@ class OnboardingRecreateTest {
         waitFor("onboarding.goalStronger")
         rule.onNodeWithTag("onboarding.goalStronger").performClick()
         waitUntilEnabled("onboarding.next")
+        rule.letADoubleTapPass()
         rule.onNodeWithTag("onboarding.next").performClick()
         waitFor("onboarding.focusChest")
         rule.onNodeWithTag("onboarding.focusChest").performClick()

@@ -39,6 +39,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.StepBar
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
@@ -102,7 +103,7 @@ fun OnboardingFlow(
                 Step(screen, state, viewModel)
             }
         }
-        Footer(screen, state, onNext = viewModel::next, onRetry = viewModel::retry)
+        Footer(screen, state, onNext = { viewModel.next(screen.step) }, onRetry = viewModel::retry)
     }
 }
 
@@ -158,6 +159,8 @@ private fun Footer(
                 enabled = screen.canContinue && !(screen.isLast && state.busy),
                 testTag = "onboarding.next",
                 onClick = onNext,
+                // The next step's button comes up in this one's place, and the last step's ends setup.
+                modifier = Modifier.ignoringSecondTap(screen.step),
             )
         }
     }

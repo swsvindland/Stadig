@@ -188,9 +188,11 @@ class OnboardingFinishTest {
             "onboarding.phaseCutting",
             "onboarding.stage1",
         )) {
+            rule.letADoubleTapPass()
             tag("onboarding.next").performClick()
             waitFor(marker)
         }
+        rule.letADoubleTapPass()
         tag("onboarding.next").performClick()
         rule.waitUntil(timeoutMillis = 10_000) {
             (built.state.value as? AppState.Ready)?.status?.onboarded == true

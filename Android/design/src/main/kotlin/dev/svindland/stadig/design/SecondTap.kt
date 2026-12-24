@@ -66,7 +66,8 @@ private class SecondTapNode(
         // Read here and now. A timer's end, or the next frame, would wait behind the same busy main thread as the touches do.
         arrived = SystemClock.uptimeMillis()
         // A Compose test stamps its touches by a clock of its own, which starts at nothing and which only its frames tell. On a
-        // phone the next frame isn't due before now, and this changes nothing.
+        // phone the next frame can be stamped up to an interval or two before now, when the main thread is late: that shortens
+        // the hold by as much, and nothing here lengthens it.
         frame?.cancel()
         frame =
             coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {

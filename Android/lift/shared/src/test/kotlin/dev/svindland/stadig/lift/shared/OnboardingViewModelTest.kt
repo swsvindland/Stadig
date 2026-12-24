@@ -50,6 +50,15 @@ class OnboardingViewModelTest {
 
     private fun viewModel(firstStep: String?) = OnboardingViewModel(appModel, firstStep, { locale })
 
+    /** A tap on the way on, as the step shown now draws it. */
+    private fun OnboardingViewModel.tapNext() =
+        next(
+            from =
+                state.value.screen
+                    ?.step
+                    .orEmpty(),
+        )
+
     private fun shows(
         step: String,
         goals: List<String> = emptyList(),
@@ -141,7 +150,7 @@ class OnboardingViewModelTest {
             fake.onboardingAnswers += shows("goals", goals = listOf("stronger"))
             val model = viewModel("goals")
             fake.onboardingAnswers += shows("focus", goals = listOf("stronger"))
-            model.next()
+            model.tapNext()
             val sent = fake.onboardingCalls.last()
             assertEquals(1, sent.move)
             assertEquals(listOf("stronger"), sent.answers?.goals)
@@ -160,13 +169,62 @@ class OnboardingViewModelTest {
             fake.onboardingAnswers += shows("focus", goals = listOf("stronger"))
             fake.onboardingHold = CompletableDeferred()
             val hold = fake.onboardingHold
-            model.next()
-            model.next()
+            model.tapNext()
+            model.tapNext()
             model.change { it.copy(goals = emptyList()) }
             assertEquals(2, fake.onboardingCalls.size)
             hold?.complete(Unit)
             assertEquals(
                 "focus",
+                model.state.value.screen
+                    ?.step,
+            )
+        }
+
+    /**
+     * The second tap of a double tap, let go of after Swift's answer and before the step it brought is drawn: it was on the step
+     * before, whose button is still what's there.
+     */
+    @Test
+    fun aTapOnTheStepBeforeIsDropped() =
+        runTest {
+            fake.onboardingAnswers += shows("phase", goals = listOf("stronger"))
+            val model = viewModel("phase")
+            fake.onboardingAnswers += shows("ready", goals = listOf("stronger"), isLast = true)
+            model.next(from = "phase")
+            assertEquals(
+                "ready",
+                model.state.value.screen
+                    ?.step,
+            )
+            model.next(from = "phase")
+            assertEquals(emptyList(), fake.completeCalls)
+            assertEquals(2, fake.onboardingCalls.size)
+
+            // The last step's own button does what it says.
+            fake.completeAnswers += BridgeResult.Ok(onboarded)
+            model.next(from = "ready")
+            assertEquals(1, fake.completeCalls.size)
+        }
+
+    /** Both taps wait for the text typed just before them, and still are taps on the step they were made on. */
+    @Test
+    fun aDoubleTapBehindTypedTextMovesOneStep() =
+        runTest {
+            fake.onboardingAnswers += shows("body")
+            val model = viewModel("body")
+            fake.onboardingAnswers += shows("body")
+            fake.onboardingAnswers += shows("phase")
+            fake.onboardingAnswers += shows("ready", isLast = true)
+            fake.onboardingHold = CompletableDeferred()
+            val hold = fake.onboardingHold
+            model.typed("bodyweight", "80")
+            model.next(from = "body")
+            model.next(from = "body")
+            hold?.complete(Unit)
+            assertEquals(listOf(0, 0, 1), fake.onboardingCalls.map { it.move })
+            assertEquals(
+                "phase",
                 model.state.value.screen
                     ?.step,
             )
@@ -269,8 +327,8 @@ class OnboardingViewModelTest {
         runTest {
             val model = onReady()
             fake.completeAnswers += BridgeResult.Ok(onboarded)
-            model.next()
-            model.next()
+            model.tapNext()
+            model.tapNext()
             assertEquals(listOf(ANSWERS.copy(goals = listOf("stronger"))), fake.completeCalls)
             // No step move was sent: the finish is its own call, and the model's state moves the root on.
             assertEquals(1, fake.onboardingCalls.size)
@@ -286,8 +344,8 @@ class OnboardingViewModelTest {
             fake.completeAnswers += BridgeResult.Ok(onboarded)
             fake.completeHold = CompletableDeferred()
             val hold = fake.completeHold
-            model.next()
-            model.next()
+            model.tapNext()
+            model.tapNext()
             model.change { it.copy(goals = emptyList()) }
             assertTrue(model.state.value.busy)
             assertEquals(1, fake.completeCalls.size)
@@ -302,7 +360,7 @@ class OnboardingViewModelTest {
         runTest {
             val model = onReady()
             fake.completeAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
-            model.next()
+            model.tapNext()
             assertEquals(BridgeProblem.Unexpected, model.state.value.problem)
             assertEquals(
                 "ready",
@@ -337,7 +395,7 @@ class OnboardingViewModelTest {
             model.typed("height", "180")
             assertEquals(mapOf("bodyweight" to "80kg"), model.state.value.refused)
             fake.onboardingAnswers += shows("phase")
-            model.next()
+            model.tapNext()
             fake.onboardingAnswers += shows("body")
             model.back()
             assertEquals(mapOf("bodyweight" to "80kg"), model.state.value.refused)
@@ -374,7 +432,7 @@ class OnboardingViewModelTest {
         runTest {
             val model = onReady()
             fake.completeAnswers += BridgeResult.Ok(onboarded)
-            model.next()
+            model.tapNext()
             model.change { it.copy(goals = emptyList()) }
             assertEquals(1, fake.onboardingCalls.size)
         }
