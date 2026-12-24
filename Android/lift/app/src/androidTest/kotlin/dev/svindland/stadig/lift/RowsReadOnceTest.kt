@@ -170,12 +170,13 @@ class RowsReadOnceTest {
         val part =
             PartView(reps = 8, amount = 50.0, load = LoadView(LoadKind.External, 50.0, WeightUnit.Kg), guess = true)
         val parts = PartsView(SetStyle.DropSet, listOf(part), canAddBurst = false, canRemoveBurst = false, empty = null)
+        val refused = RefusedNumbers(emptyList(), BringIntoViewRequester())
         host {
             SetPartsRow(
                 parts,
                 PartsTarget("item", "set", "dock", "logger"),
                 send = {},
-                refused = RefusedNumbers(emptyList(), BringIntoViewRequester()),
+                refused = refused,
             )
         }
         assertEquals(
