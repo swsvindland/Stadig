@@ -95,8 +95,9 @@ public struct BodyMeasurements: Hashable, Codable, Sendable, Identifiable {
     /// `cm`, where a tape could say it of somebody; nil otherwise, as though it hadn't been measured.
     public static func plausibleSize(_ cm: Double?) -> Double? { cm.flatMap { (1...1_000).contains($0) ? $0 : nil } }
 
-    /// `percent`, where it's a share of somebody; nil otherwise.
-    public static func plausibleBodyFat(_ percent: Double?) -> Double? { percent.flatMap { (0...100).contains($0) ? $0 : nil } }
+    /// `percent`, where somebody could have it; nil otherwise, as though it hadn't been measured. Nobody has none at all, and a 0 read as
+    /// one would have them down as too lean to lose any (`Proportions.atLeanFloor`).
+    public static func plausibleBodyFat(_ percent: Double?) -> Double? { percent.flatMap { (1...100).contains($0) ? $0 : nil } }
 
     public var shoulderToWaist: Double? {
         guard let s = shouldersCm, let w = waistCm, w > 0 else { return nil }

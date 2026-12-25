@@ -167,8 +167,8 @@ extension LiftCoreSuites {
                     if read == nil { refusals += 1 } else { #expect(answer.value == read, "\(field) \(text)") }
                 }
             }
-            // Three under one and two past a thousand of each size and the weight; six past a hundred of the body fat.
-            #expect(refusals == (MeasurementField.allCases.count - 1) * 5 + 6)
+            // Three are under one. Two are past a thousand, for each size and the weight; six past a hundred, for the body fat.
+            #expect(refusals == (MeasurementField.allCases.count - 1) * 5 + 9)
         }
 
         @Test func typedAgainItsFine() throws {

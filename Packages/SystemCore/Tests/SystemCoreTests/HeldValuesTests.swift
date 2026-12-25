@@ -82,7 +82,7 @@ struct HeldValuesTests {
             for cm in [1, 18.5, 96, 210.25, 1_000] { #expect(try read(tape, key, cm).size(key) == cm, "\(key)") }
         }
         for kg in [2.1, 24, 82.4, 635, 1_000] { #expect(try read(tape, "weightKg", kg).weightKg == kg) }
-        for percent in [0, 3.5, 22, 70, 100] { #expect(try read(tape, "bodyFatPercent", percent).bodyFatPercent == percent) }
+        for percent in [1, 3.5, 22, 70, 100] { #expect(try read(tape, "bodyFatPercent", percent).bodyFatPercent == percent) }
     }
 
     /// A lift past every standard scores a little over a hundred.
@@ -155,7 +155,8 @@ struct HeldValuesTests {
         #expect(BodyMeasurements.plausibleWeight(damaged) == nil && BodyMeasurements.plausibleWeight(nil) == nil)
     }
 
-    @Test(arguments: [1e300, -1e300, -1, 101]) func aBodyFatNobodyHasIsNone(damaged: Double) throws {
+    /// A 0 was read as somebody at the lean floor, and 18.5 % kept as the share it is as next to nothing.
+    @Test(arguments: [1e300, -1e300, -1, 0, 0.185, 0.9, 101]) func aBodyFatNobodyHasIsNone(damaged: Double) throws {
         #expect(try read(tape, "bodyFatPercent", damaged).bodyFatPercent == nil)
     }
 
