@@ -273,7 +273,8 @@ public enum MicroAnalyst {
                 let counted = limit.supplementsOnly ? supplemented : (daily ?? measured)
                 if counted > limit.amount { status = .high }
             }
-            let sources = bySource.sorted { $0.value > $1.value }.prefix(3).map(\.key)
+            // By name where two gave the same, or a Dictionary's order would have them change places from one report to the next.
+            let sources = bySource.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.prefix(3).map(\.key)
             readings.append(
                 NutrientReading(
                     nutrient: nutrient, daily: daily, measured: measured, coverage: coverage, target: target,

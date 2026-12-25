@@ -15,6 +15,17 @@ object MacroOnboardingText {
         strings: Strings,
     ): String = strings.plural(R.plurals.onboarding_days_a_week, days, days)
 
+    /** What stands under a height Swift refused: the ones it takes, in the unit it was read in ([MacroOnboardingScreen.lengthSymbol]). */
+    fun heightRefused(
+        unit: String,
+        shortest: Int,
+        tallest: Int,
+        strings: Strings,
+    ): String {
+        val words = if (unit == "in") R.string.onboarding_height_refused_in else R.string.onboarding_height_refused_cm
+        return strings.get(words, shortest.toString(), tallest.toString())
+    }
+
     /** What stands under a weight Swift refused, with the unit it was read in ("kg"). */
     fun weightRefused(
         unit: String,

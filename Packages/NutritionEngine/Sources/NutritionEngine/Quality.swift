@@ -123,12 +123,14 @@ public enum QualityAnalyst {
         let known = byGroup.values.reduce(0, +)
         let shares = known > 0 ? byGroup.mapValues { $0 / known } : [:]
         let n = Double(max(1, days.count))
-        let sources = ultra.values.sorted { $0.kcal > $1.kcal }.prefix(3).map { kcal, entry in
+        // By name where two are level, or a Dictionary's order would have them change places from one report to the next.
+        let biggest = ultra.sorted { ($1.value.kcal, $0.value.entry.name, $0.key) < ($0.value.kcal, $1.value.entry.name, $1.key) }.map(\.value)
+        let sources = biggest.prefix(3).map { kcal, entry in
             QualityReport.Source(name: entry.name, foodID: entry.foodID, kcal: kcal / n, share: total > 0 ? kcal / total : 0, entry: entry)
         }
         let fermented = eaten.filter { Fermented.isFermented($0) }
         let fermentedDays = Set(fermented.map(\.day)).count
-        let fermentedFoods = Dictionary(grouping: fermented, by: \.name).sorted { $0.value.count > $1.value.count }.map(\.key)
+        let fermentedFoods = Dictionary(grouping: fermented, by: \.name).sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }.map(\.key)
         return QualityReport(
             days: Array(days), shares: shares, coverage: total > 0 ? known / total : 0, ultraSources: Array(sources),
             fermentedDays: fermentedDays, fermentedFoods: fermentedFoods)

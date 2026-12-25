@@ -33,7 +33,7 @@ public enum SummaryFacts {
 
     /// `SessionTally.liftedChange` as a whole percent.
     public static func liftedChangePercent(_ change: Double?) -> Int? {
-        change.map { Int(($0 * 100).rounded()) }
+        change.map { Int(whole: $0 * 100) }
     }
 
     public struct Best: Equatable, Sendable {

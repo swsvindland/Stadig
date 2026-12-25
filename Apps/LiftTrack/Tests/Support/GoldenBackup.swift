@@ -175,7 +175,7 @@ enum GoldenBackup {
                     SessionBlockPlan(
                         kind: .main, minutes: 28,
                         slots: [
-                            slot(231, "barbell-back-squat", .main, [3, 4, 4, 5], 5, 8, rest: 210),
+                            fastSquat,
                             slot(232, "stiff-leg-deadlift", .main, [3, 3, 4, 4], 6, 10, rest: 180),
                         ]),
                     SessionBlockPlan(
@@ -183,9 +183,9 @@ enum GoldenBackup {
                         slots: [
                             slot(233, "leg-press", .accessory, [2, 3, 3, 3], 10, 15, rest: 120),
                             slot(234, "seated-leg-curl", .accessory, [2, 3, 3, 3], 10, 15, rest: 90),
-                            slot(235, "standing-calf-raise", .accessory, [3, 3, 4, 4], 10, 15, rest: 60),
+                            calfRaise, plank,
                         ]),
-                    SessionBlockPlan(kind: .conditioning, minutes: 12, slots: [ride(236, minutes: 12)]),
+                    SessionBlockPlan(kind: .conditioning, minutes: 12, slots: [intervals]),
                 ]),
         ],
         priorities: [
@@ -206,6 +206,38 @@ enum GoldenBackup {
             id: id(n), exerciseID: "bike-zone-2", role: .conditioning, sets: [1], repRange: RepRange(1, 1), restSeconds: 0,
             conditioning: ConditioningPlan(minutes: minutes, zones: 2...3, style: .steady))
     }
+
+    // Between them, the fields a slot and a cardio piece seldom have, so that a test over the file sees each of them read.
+
+    private static let fastSquat: SlotPlan = {
+        var squat = slot(231, "barbell-back-squat", .main, [3, 4, 4, 5], 5, 8, rest: 210)
+        (squat.reason, squat.fastSets) = ("Behind your press", 3)
+        return squat
+    }()
+
+    private static let calfRaise: SlotPlan = {
+        var raise = slot(235, "standing-calf-raise", .accessory, [3, 3, 4, 4], 10, 15, rest: 60)
+        raise.restFiller = "pigeon-stretch"
+        return raise
+    }()
+
+    private static let plank: SlotPlan = {
+        var plank = slot(237, "plank", .accessory, [2, 2, 3, 3], 1, 1, rest: 45)
+        plank.seconds = 40
+        return plank
+    }()
+
+    /// A stored block has no target today, since each session works its own out.
+    private static let intervals = SlotPlan(
+        id: id(236), exerciseID: "bike-30-30-intervals", role: .conditioning, sets: [1], repRange: RepRange(1, 1), restSeconds: 0,
+        conditioning: ConditioningPlan(
+            minutes: 12, zones: 4...5, style: .intervals, workSeconds: 30, restSeconds: 30,
+            target: CardioTarget(
+                kind: .progress,
+                spec: CardioSpec(
+                    intensity: CardioMeasure(unit: .level, step: 1, range: 1...40, start: 14, label: "Level"),
+                    amount: CardioMeasure(unit: .rounds, step: 1, range: 1...60, start: 8, label: "Rounds"), setting: .easyInterval),
+                distance: .km, intensity: 14, amount: 10, setting: 5, slice: 12, window: 8...12)))
 
     /// The upper day, ending in a drop set, with a ride, a sauna and a mobility test.
     private static let upper: SessionRecord = {
@@ -243,15 +275,32 @@ enum GoldenBackup {
         return session
     }()
 
-    /// The lower day, the week before.
+    /// The lower day, the week before: a fast set after the squats, a plank and intervals.
     private static let lower = SessionRecord(
         id: id(102), start: at(days: -4), end: at(days: -4, 3300), title: "Underkropp A", mesocycleID: id(201), dayID: id(212),
         exercises: [
-            lift(6, "barbell-back-squat", slot: 231, from: -345_600, sets: [(60, 8), (70, 6), (70, 6), (72.5, 5)]),
+            fastSquats,
             lift(7, "stiff-leg-deadlift", slot: 232, from: -344_500, sets: [(60, 10), (65, 9), (65, 8)]),
             lift(8, "leg-press", slot: 233, from: -343_800, sets: [(110, 15), (120, 13)]),
+            ExerciseLog(
+                id: id(309), slotID: id(237), exerciseID: "plank",
+                sets: [LoggedSet(id: id(390), exerciseID: "plank", date: at(-343_300), loadKg: 0, reps: 1, rating: .orange, seconds: 40)]),
+        ],
+        conditioning: [
+            ConditioningLog(
+                exerciseID: "bike-30-30-intervals", minutes: 12, zone: 5, numbers: CardioNumbers(intensity: 14, amount: 9), setting: 5,
+                rating: .orange, seconds: 540, asked: CardioNumbers(intensity: 14, amount: 10), counts: true)
         ],
         feedback: SessionFeedback(soreness: 1, energy: 3), device: "iPhone", timeZoneID: "Europe/Oslo", updatedAt: at(days: -4, 3300))
+
+    private static let fastSquats: ExerciseLog = {
+        var squats = lift(6, "barbell-back-squat", slot: 231, from: -345_600, sets: [(60, 8), (70, 6), (70, 6), (72.5, 5)])
+        squats.sets.append(
+            LoggedSet(
+                id: id(364), exerciseID: "barbell-back-squat", date: at(-344_700), kind: .fast, loadKg: 50, reps: 3, targetReps: 3,
+                restBeforeSeconds: 90))
+        return squats
+    }()
 
     private static func lift(
         _ n: Int, _ exercise: String, slot: Int, from seconds: Double, sets: [(kg: Double, reps: Int)], insteadOf planned: String? = nil

@@ -109,4 +109,92 @@ struct MicronutrientTests {
         // The simulated foods list no vitamins: unknown, not low.
         #expect(a.micros.reading("potassium")?.status == .unknown)
     }
+
+    @Test("foods with the same amount are named in the same order every time")
+    func tiedFoodsKeepTheirOrder() {
+        let days = (1...3).map { today.adding(days: -$0) }
+        let names = ["Oats", "Beans", "Kale", "Almonds", "Tofu"]
+        let entries = days.flatMap { day in names.map { entry(day, $0, kcal: 100, fiber: 2) } }
+        for _ in 0..<20 {
+            let report = MicroAnalyst.report(entries: entries, complete: Set(days), profile: profile(), kcal: 2300, today: today)
+            #expect(report.reading("fiber")?.sources == ["Almonds", "Beans", "Kale"])
+        }
+    }
+
+    /// Half the calories have to say how much is in them.
+    @Test func aNutrientFewFoodsListIsUnknown() throws {
+        let days = (1...3).map { today.adding(days: -$0) }
+        func reading(listed: Double) throws -> NutrientReading {
+            let entries = days.flatMap {
+                [entry($0, "Rice", kcal: listed, micros: ["potassium": 100]), entry($0, "Mystery bar", kcal: 100 - listed)]
+            }
+            let report = MicroAnalyst.report(entries: entries, complete: Set(days), profile: profile(), kcal: 2000, today: today)
+            return try #require(report.reading("potassium"))
+        }
+        let few = try reading(listed: 49)
+        #expect(few.status == .unknown && few.daily == nil)
+        let half = try reading(listed: 50)
+        #expect(half.status == .low && half.daily == 200)
+    }
+
+    @Test func sodiumIsOverOnlyByWhatWasMeasured() throws {
+        let days = (1...3).map { today.adding(days: -$0) }
+        func sodium(_ listed: Double, of kcal: Double) throws -> NutrientReading {
+            let entries = days.flatMap { [entry($0, "Ramen", kcal: kcal, sodium: listed), entry($0, "Mystery bar", kcal: 1_000 - kcal)] }
+            let report = MicroAnalyst.report(entries: entries, complete: Set(days), profile: profile(), kcal: 2000, today: today)
+            return try #require(report.reading("sodium"))
+        }
+        let estimated = try sodium(1_500, of: 500)
+        #expect(estimated.daily == 3_000 && estimated.target == 2_300 && estimated.status == .ok, "3,000 mg only if the rest is as salty")
+        #expect(try sodium(2_400, of: 200).status == .high, "over by what's listed, however little of the food lists it")
+        #expect(try sodium(2_300, of: 1_000).status == .ok, "at the limit isn't over it")
+    }
+
+    /// So nothing is flagged that might be fine.
+    @Test func unspecifiedTakesTheHigherTarget() {
+        #expect(Micronutrients.target("iron", sex: .unspecified, age: 35, kcal: 2000) == 18)
+        #expect(Micronutrients.target("magnesium", sex: .unspecified, age: 35, kcal: 2000) == 420)
+        for nutrient in Micronutrients.all {
+            for age in [nil, 25, 35, 51, 71] {
+                let both = [BiologicalSex.male, .female].compactMap { Micronutrients.target(nutrient.key, sex: $0, age: age, kcal: 2000) }
+                #expect(Micronutrients.target(nutrient.key, sex: .unspecified, age: age, kcal: 2000) == both.max(), "\(nutrient.key)")
+            }
+        }
+    }
+
+    /// The most a day that's still safe, for an adult of 35, 51 and 71, and whether only what supplements add counts.
+    @Test func everyUpperLimitIsPinned() {
+        let pinned: [String: (amounts: [Double], supplementsOnly: Bool)] = [
+            "vitaminD": ([100, 100, 100], false), "calcium": ([2_500, 2_000, 2_000], false), "iron": ([45, 45, 45], false),
+            "zinc": ([40, 40, 40], false), "magnesium": ([350, 350, 350], true), "vitaminB6": ([100, 100, 100], false),
+            "folate": ([1_700, 1_700, 1_700], true), "selenium": ([400, 400, 400], false), "vitaminC": ([2_000, 2_000, 2_000], false),
+            "copper": ([10, 10, 10], false), "manganese": ([11, 11, 11], false), "vitaminE": ([1_000, 1_000, 1_000], true),
+            "niacin": ([35, 35, 35], true), "choline": ([3_500, 3_500, 3_500], false), "phosphorus": ([4_000, 4_000, 3_000], false),
+        ]
+        for nutrient in Micronutrients.all {
+            let limits = [35, 51, 71].map { Micronutrients.upperLimit(nutrient.key, age: $0) }
+            #expect(limits.compactMap { $0?.amount } == pinned[nutrient.key]?.amounts ?? [], "\(nutrient.key)")
+            #expect(limits.allSatisfy { $0?.supplementsOnly == pinned[nutrient.key]?.supplementsOnly }, "\(nutrient.key)")
+            #expect(Micronutrients.upperLimit(nutrient.key, age: nil)?.amount == pinned[nutrient.key]?.amounts[0], "35 when it isn't given")
+        }
+        #expect(Set(pinned.keys).isSubset(of: Micronutrients.all.map(\.key)))
+    }
+
+    @Test func foodAloneIsNeverOverTheSafeLimit() throws {
+        let days = (1...3).map { today.adding(days: -$0) }
+        let entries = days.map { entry($0, "Cod liver", kcal: 2000, micros: ["vitaminD": 150]) }
+        func reading(_ supplements: [SupplementLog]) throws -> NutrientReading {
+            let report = MicroAnalyst.report(
+                entries: entries, supplements: supplements, complete: Set(days), profile: profile(), kcal: 2000, today: today)
+            return try #require(report.reading("vitaminD"))
+        }
+        let food = try reading([])
+        #expect(food.measured == 150 && food.upper == 100 && food.status == .ok && !food.overUpper)
+        // With a supplement part of it, all of it counts.
+        let drops = Supplement(
+            facts: SupplementFacts(
+                id: "custom:d", name: "Vitamin D", servingCount: 1, unit: "drop",
+                ingredients: [SupplementIngredient(name: "Vitamin D3", amount: 5, unit: "mcg")], source: .label))
+        #expect(try reading(days.map { SupplementLog(supplement: drops, doseID: nil, date: $0.date(), count: 1) }).overUpper)
+    }
 }

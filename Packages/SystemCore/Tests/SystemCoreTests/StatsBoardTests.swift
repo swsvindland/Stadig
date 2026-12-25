@@ -134,4 +134,17 @@ struct StatsBoardTests {
         #expect(StatsBoard.earlier(StatsBoard.lines(lift: lift, macro: nil, histories: recent, today: today, timeZone: utc), today: today) == nil)
         #expect(StatsBoard.earlier(StatsBoard.lines(lift: lift, macro: nil, today: today, timeZone: utc), today: today) == nil)
     }
+
+    /// One worked out on this device doesn't go through a decoder, which holds what it reads (`StatReading`).
+    @Test(arguments: [1e300, -1e300]) func aScorePastAnyIsStillAWholeNumber(score: Double) throws {
+        let most = score > 0 ? 2_147_483_647 : -2_147_483_648
+        let lift = AppSummary(app: .liftTrack, updated: now, stats: [reading(.strength, score, "")])
+        let july = ScorePoint(day: Day(year: 2026, month: 7, day: 31), score: -score)
+        let lines = StatsBoard.lines(
+            lift: lift, macro: nil, histories: [ScoreHistory(app: .liftTrack, stats: [.strength: [july]])], today: monday, timeZone: utc)
+        let line = try #require(lines.first)
+        #expect(line.score == (score > 0 ? 100 : 0) && line.sources.map(\.score) == [most])
+        #expect(line.change(over: StatsBoard.lookBack(today: monday), today: monday)?.whole == most)
+        #expect(StatsBoard.earlier(lines, today: monday)?.scores == [.strength: score > 0 ? 0 : 100])
+    }
 }

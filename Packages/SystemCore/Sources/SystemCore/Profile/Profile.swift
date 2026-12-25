@@ -172,6 +172,17 @@ public struct TrainingSchedule: Hashable, Codable, Sendable {
     }
 }
 
+extension TrainingSchedule {
+    /// As it was written, within a week and a day. Past them it's from a damaged backup, and what multiplies it would stop the
+    /// app. Stadig Macro's stepper goes down to no days, which `init` doesn't.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        daysPerWeek = clamp(try c.decode(Int.self, forKey: .daysPerWeek), 0, 7)
+        minutesPerSession = clamp(try c.decode(Int.self, forKey: .minutesPerSession), 0, 24 * 60)
+        preferredDays = try c.decode([Weekday].self, forKey: .preferredDays)
+    }
+}
+
 public enum TimeOfDay: String, CaseIterable, Codable, Sendable {
     case morning, midday, evening
 
@@ -211,6 +222,20 @@ public struct RecurringActivity: Hashable, Codable, Sendable, Identifiable {
     }
 }
 
+extension RecurringActivity {
+    /// As it was written, within a day and the ten efforts there are: a week of it is added up, and more than either is from a
+    /// damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        activity = try c.decode(ActivityType.self, forKey: .activity)
+        weekdays = try c.decode([Weekday].self, forKey: .weekdays)
+        minutes = clamp(try c.decode(Int.self, forKey: .minutes), 0, 24 * 60)
+        intensity = clamp(try c.decode(Int.self, forKey: .intensity), 1, 10)
+        timeOfDay = try c.decode(TimeOfDay.self, forKey: .timeOfDay)
+    }
+}
+
 /// Setup answers, asked once and shared through the core. A second app reads these instead of
 /// asking again.
 public struct SharedProfile: Hashable, Codable, Sendable {
@@ -223,7 +248,11 @@ public struct SharedProfile: Hashable, Codable, Sendable {
     public var recurring: [RecurringActivity]
     public var sex: BiologicalSex
     public var birthYear: Int?
-    public var heightCm: Double?
+    /// Nil when it isn't known. One outside `plausibleHeights` is never held, however it comes (typed,
+    /// from Health, or stored by an app that let any number in), so nothing that reads it has to ask.
+    public var heightCm: Double? {
+        didSet { heightCm = Self.plausibleHeight(heightCm) }
+    }
     public var units: UnitPreference
     public var createdBy: AppID
     public var createdAt: Date
@@ -242,11 +271,26 @@ public struct SharedProfile: Hashable, Codable, Sendable {
         self.recurring = recurring
         self.sex = sex
         self.birthYear = birthYear
-        self.heightCm = heightCm
+        self.heightCm = Self.plausibleHeight(heightCm)
         self.units = units
         self.createdBy = createdBy
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+    }
+
+    /// Heights someone could be, in centimetres. Anything else is a typo, another unit (1.8 for metres)
+    /// or bad stored data, and the energy formula and the tape's body fat would make nonsense of it.
+    public static let plausibleHeights: ClosedRange<Double> = 50...300
+
+    /// The height, or nil when there's none or it's one nobody could be, so every use falls back as it
+    /// does for a height never given.
+    public static func plausibleHeight(_ cm: Double?) -> Double? { cm.flatMap { plausibleHeights.contains($0) ? $0 : nil } }
+
+    /// `plausibleHeights` in whole units, for a field to say what it takes: 50 to 300 cm, 20 to 118 in.
+    public static func plausibleHeights(in unit: LengthUnit) -> ClosedRange<Int> {
+        let shortest = unit.fromCentimetres(plausibleHeights.lowerBound).rounded(.up)
+        let tallest = unit.fromCentimetres(plausibleHeights.upperBound).rounded(.down)
+        return Int(shortest)...Int(tallest)
     }
 
     /// Birth years that make someone 10 to 100 on the day. Anything else is a typo or bad stored
@@ -274,6 +318,28 @@ public struct SharedProfile: Hashable, Codable, Sendable {
 }
 
 extension SharedProfile {
+    /// As it was written, but for a stamp that can't be one, which is the oldest there is from here on (`Date.asStamp`). Both apps
+    /// pick the newer of two profiles by it and write it back, from a record or the shared file. A record's own is mended the
+    /// same way (`RecordCoding`), but that one is beside this.
+    ///
+    /// A height nobody could be is as though none was given (`plausibleHeight`). Not everything that reads one asks: a height of
+    /// 0, or of 1.8 for one typed in metres, made an 82 kg man's calories 950 a day, and 1e300 a number no file can hold.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        goals = try c.decode([OutcomeGoal].self, forKey: .goals)
+        schedule = try c.decode(TrainingSchedule.self, forKey: .schedule)
+        equipment = try c.decode(EquipmentAccess.self, forKey: .equipment)
+        experience = try c.decode(TrainingExperience.self, forKey: .experience)
+        recurring = try c.decode([RecurringActivity].self, forKey: .recurring)
+        sex = try c.decode(BiologicalSex.self, forKey: .sex)
+        birthYear = try c.decodeIfPresent(Int.self, forKey: .birthYear)
+        heightCm = Self.plausibleHeight(try c.decodeIfPresent(Double.self, forKey: .heightCm))
+        units = try c.decode(UnitPreference.self, forKey: .units)
+        createdBy = try c.decode(AppID.self, forKey: .createdBy)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt).asStamp
+    }
+
     /// What Stadig Lift should leave in the shared file: the file as it stands, with Stadig Lift's
     /// training days and classes. Stadig Lift owns those two and edits them nowhere else, and other
     /// apps plan around them, so a copy another app or a freshly set-up device wrote mustn't stand.

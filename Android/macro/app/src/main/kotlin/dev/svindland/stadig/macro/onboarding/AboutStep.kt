@@ -147,7 +147,17 @@ private fun You(
             placeholder = stringResource(R.string.onboarding_height_placeholder),
             unit = screen.lengthSymbol,
             testTag = "onboarding.height",
-            refusal = null,
+            refusal =
+                if (screen.heightRefused) {
+                    MacroOnboardingText.heightRefused(
+                        screen.lengthSymbol,
+                        screen.shortestHeight,
+                        screen.tallestHeight,
+                        strings(),
+                    )
+                } else {
+                    null
+                },
             // Back to the height before its keyboard had gone: the years that were waiting for that aren't wanted now.
             onFocus = { viewModel.pickYear(false) },
             onType = { text ->

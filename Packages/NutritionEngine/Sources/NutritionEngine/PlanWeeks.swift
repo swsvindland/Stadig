@@ -7,7 +7,7 @@ extension PlannedPhase {
     /// exactly `weeks` weeks; from midweek it's a few days over or under, rounded up to whole weeks
     /// and ended early on the Sunday when they aren't whole.
     public static func snapped(_ kind: PhaseKind, ratePerWeek: Double? = nil, weeks: Int, start: Day, id: UUID = UUID()) -> PlannedPhase {
-        let end = start.adding(days: max(1, weeks) * 7 - 1).nearestSunday
+        let end = start.adding(weeks: max(1, weeks)).adding(days: -1).nearestSunday
         var phase = ManagedPlan.phase(kind, rate: ratePerWeek ?? kind.typicalRate, from: start, through: end)
         phase.id = id
         return phase

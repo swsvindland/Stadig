@@ -411,6 +411,41 @@ class OnboardingViewModelTest {
         }
 
     @Test
+    fun aRefusedHeightIsReadAgainInTheUnitPickedNext() =
+        runTest {
+            val inches = ANSWERS.copy(lengthUnit = "inch")
+            fake.onboardingAnswers += BridgeResult.Ok(screen("equipment", inches, false))
+            val model = viewModel("equipment")
+            fake.onboardingAnswers += BridgeResult.Ok(screen("equipment", inches, false).copy(typedInvalid = true))
+            model.typed("height", "180")
+            assertEquals(mapOf("height" to "180"), model.state.value.refused)
+
+            // Another edit leaves it as it is.
+            fake.onboardingAnswers += BridgeResult.Ok(screen("equipment", inches.copy(sex = "male"), false))
+            model.change { it.copy(sex = "male") }
+            assertEquals(3, fake.onboardingCalls.size)
+            assertEquals(mapOf("height" to "180"), model.state.value.refused)
+
+            val metric = ANSWERS.copy(lengthUnit = "cm", sex = "male")
+            fake.onboardingAnswers += BridgeResult.Ok(screen("equipment", metric, false))
+            fake.onboardingAnswers += BridgeResult.Ok(screen("equipment", metric.copy(heightCm = 180.0), false))
+            model.change { it.copy(lengthUnit = "cm") }
+            val again = fake.onboardingCalls.last()
+            assertEquals(TypedText("height", "180"), again.typed)
+            assertEquals("cm", again.answers?.lengthUnit)
+            assertTrue(
+                model.state.value.refused
+                    .isEmpty(),
+            )
+            assertEquals(
+                180.0,
+                model.state.value.screen
+                    ?.answers
+                    ?.heightCm,
+            )
+        }
+
+    @Test
     fun anOlderAnswerCantEndANewerRefusal() =
         runTest {
             fake.onboardingAnswers += shows("body")
@@ -644,6 +679,7 @@ class OnboardingViewModelTest {
         activityMinutes = Bounds(15, 240, 15),
         intensity = Bounds(1, 10, 1),
         birthYears = Bounds(1926, 2016, 1),
+        heights = Bounds(50, 300, 1),
         typedInvalid = false,
         shown = ShownMeasures(null, null, null, null),
         assessmentWeeks = 4,

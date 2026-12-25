@@ -19,6 +19,18 @@ public struct WaterLog: Hashable, Codable, Sendable, Identifiable {
     }
 }
 
+extension WaterLog {
+    /// As it was written, within a million millilitres: more is from a damaged backup (`Nutrients.held`).
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        date = try c.decode(Date.self, forKey: .date)
+        day = try c.decode(Day.self, forKey: .day)
+        ml = Nutrients.heldAmount(try c.decode(Double.self, forKey: .ml))
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
+}
+
 /// A day's drinks against the day's aim.
 public struct HydrationDay: Hashable, Sendable {
     public var day: Day
@@ -127,6 +139,16 @@ public struct CaffeineCutBack: Hashable, Codable, Sendable {
 
     /// The first day of the last step: from then on, the goal holds.
     public var reachesGoal: Day { start.adding(weeks: weeks - 1) }
+}
+
+extension CaffeineCutBack {
+    /// As it was written, within a million milligrams, and never up to its goal: that's from a damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            start: try c.decode(Day.self, forKey: .start), from: clamp(try c.decode(Double.self, forKey: .from), 0, 1_000_000),
+            goal: clamp(try c.decode(Double.self, forKey: .goal), 0, 1_000_000))
+    }
 }
 
 /// Caffeine taken, from a food entry or a supplement.

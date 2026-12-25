@@ -27,6 +27,18 @@ public struct ScoreDayRecord: StoredRecord, Equatable {
     public static func id(for day: Day) -> UUID { StableID.uuid("score-day:\(day.iso)") }
 }
 
+extension ScoreDayRecord {
+    /// As it was written, with each score held as the file made from these holds it (`ScorePoint`): a damaged one that wasn't would
+    /// have the two differ, and the file written again at every launch.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        day = try c.decode(Day.self, forKey: .day)
+        scores = try c.decode([StatKind: Double].self, forKey: .scores).mapValues { clamp($0, 0, 1_000) }
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
+}
+
 extension ScoreHistory {
     /// The history an app's day records make, thinned for `today`.
     public init(app: AppID, days: [ScoreDayRecord], today: Day) {

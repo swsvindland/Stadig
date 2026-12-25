@@ -788,7 +788,7 @@ final class AppModel {
         let catalog = catalog
         let personal = personal
         fermentedTask = Task.detached(priority: .utility) { [weak self] in
-            let fix = FermentedFix.find(personal: personal, catalog: catalog)
+            let fix = FermentedFix.find(personal: personal, catalog: catalog) { Task.isCancelled }
             await MainActor.run {
                 guard let self, !Task.isCancelled else { return }
                 self.fermentedTask = nil
@@ -800,7 +800,7 @@ final class AppModel {
     /// Finds a food for the shortest watched nutrient off the main thread, when it changes. `force`
     /// searches again with the latest personal foods, keeping the current one on screen meanwhile.
     private func refreshMicroFix(force: Bool = false) {
-        let short = analysis?.micros.flagged.first { $0.nutrient.goal == .atLeast && $0.status == .low }
+        let short = analysis?.micros.shortest
         guard let short, let target = short.target else {
             fixTask?.cancel()
             microFix = nil
@@ -815,7 +815,7 @@ final class AppModel {
         let catalog = catalog
         let personal = personal
         fixTask = Task.detached(priority: .utility) { [weak self] in
-            let fix = MicroFix.find(for: short.nutrient, target: target, personal: personal, catalog: catalog)
+            let fix = MicroFix.find(for: short.nutrient, target: target, personal: personal, catalog: catalog) { Task.isCancelled }
             await MainActor.run {
                 guard let self, !Task.isCancelled, self.fixKey == short.nutrient.key, self.microFix != fix else { return }
                 self.microFix = fix
@@ -1485,9 +1485,9 @@ final class AppModel {
 
     // MARK: Nutrients
 
-    /// "Not now" on a nutrient's action hides it for three days.
+    /// "Not now" on a nutrient's action hides it for three days (`PutAway`).
     func hideNutrient(_ key: String, now: Date = Date()) {
-        let until = now.addingTimeInterval(3 * 86400)
+        let until = PutAway.until(now: now)
         hiddenUntil[key] = until
         defaults?.set(until, forKey: "hideNutrient.\(key)")
         recompute()
@@ -1495,7 +1495,7 @@ final class AppModel {
 
     func isNutrientHidden(_ key: String, now: Date = Date()) -> Bool {
         let until = hiddenUntil[key] ?? defaults?.object(forKey: "hideNutrient.\(key)") as? Date
-        return until.map { $0 > now } ?? false
+        return PutAway.isHidden(until: until, now: now)
     }
 
     // MARK: Weight

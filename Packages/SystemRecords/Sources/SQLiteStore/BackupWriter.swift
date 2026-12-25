@@ -97,8 +97,7 @@ final class ReplacementFile {
         descriptor = open(partial, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw Self.failure(code: 14, errno) }
         // Held for as long as the file is open, so it goes with an app that's killed: how `clearLeftovers` knows this one is being
-        // written. A backup that starts just before this, or as `finish` has closed the file, can still take it away. This one
-        // then fails, with nothing to put in place.
+        // written. A backup that starts just before this can still take it away. This one then fails, with nothing to put in place.
         _ = flock(descriptor, LOCK_EX | LOCK_NB)
     }
 
@@ -141,11 +140,12 @@ final class ReplacementFile {
         guard lseek(descriptor, 0, SEEK_END) == off_t(bytes) else {
             throw .database(code: 10, message: "Couldn't write the backup: the file isn't the length that was written")
         }
-        let closed = close(descriptor)
-        descriptor = -1
-        guard closed == 0 else { throw Self.failure(code: 10, errno) }
+        // Before it's closed, which lets go of the lock: a backup that started between the two would take this one for a leftover.
+        // Closing has nothing left to fail at, with all of it on the disk.
         guard rename(partial, destination) == 0 else { throw Self.failure(code: 10, errno) }
         isDone = true
+        close(descriptor)
+        descriptor = -1
     }
 
     /// Takes an unfinished file away. Does nothing after `finish`, or the second time.

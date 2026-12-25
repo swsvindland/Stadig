@@ -1530,6 +1530,7 @@ class LiftAppModelTest {
             activityMinutes = Bounds(15, 240, 15),
             intensity = Bounds(1, 10, 1),
             birthYears = Bounds(1926, 2016, 1),
+            heights = Bounds(50, 300, 1),
             typedInvalid = false,
             shown = ShownMeasures(null, null, null, null),
             assessmentWeeks = 4,

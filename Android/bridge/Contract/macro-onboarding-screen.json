@@ -57,6 +57,7 @@
       "label" : "Healthier overall"
     }
   ],
+  "heightRefused" : false,
   "lastYear" : 2016,
   "lengthSymbol" : "cm",
   "position" : 1,
@@ -74,7 +75,9 @@
       "label" : "Prefer not to say"
     }
   ],
+  "shortestHeight" : 50,
   "step" : "about",
+  "tallestHeight" : 300,
   "weightRefused" : false,
   "weightSymbol" : "kg"
 }

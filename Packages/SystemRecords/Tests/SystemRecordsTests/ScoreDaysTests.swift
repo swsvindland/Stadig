@@ -85,6 +85,20 @@ struct ScoreDaysTests {
         #expect(ScoreDayRecord.kind == "score-day" && ScoreDayRecord.schemaVersion == 1)
     }
 
+    /// The history made from the days is compared with the file it was written to, which is held where it's read: a day that wasn't
+    /// would have the two differ, and the file written again, at every launch.
+    @Test(arguments: [(1e300, 1_000), (-1e300, 0), (-1, 0)]) func aScoreNobodyHasIsHeldAsTheFilesIs(damaged: Double, held: Double) throws {
+        let record = ScoreDayRecord(day: monday, scores: [.strength: 62.4, .discipline: 84], updatedAt: now)
+        let written = String(decoding: try SystemJSON.encoder().encode(record), as: UTF8.self)
+        #expect(try SystemJSON.decoder().decode(ScoreDayRecord.self, from: Data(written.utf8)) == record)
+        let restored = try SystemJSON.decoder().decode(
+            ScoreDayRecord.self, from: Data(written.replacingOccurrences(of: "62.4", with: "\(damaged)").utf8))
+        #expect(restored.scores == [.strength: held, .discipline: 84])
+        #expect(restored.day == monday && restored.id == record.id && restored.updatedAt == record.updatedAt)
+        let history = ScoreHistory(app: .liftTrack, days: [restored], today: monday)
+        #expect(try SystemJSON.decoder().decode(ScoreHistory.self, from: SystemJSON.encoder().encode(history)) == history)
+    }
+
     /// A phone and a tablet, each with a reading the other hasn't seen: one row on both once they've met, the
     /// later record whole, so the earlier one's other scores are gone.
     @Test func twoDevicesOnOneDayKeepTheNewest() throws {

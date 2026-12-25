@@ -374,7 +374,9 @@
                 "slots" : [
                   {
                     "exerciseID" : "barbell-back-squat",
+                    "fastSets" : 3,
                     "id" : "00000000-0000-0000-0000-000000000231",
+                    "reason" : "Behind your press",
                     "repRange" : {
                       "lower" : 5,
                       "upper" : 8
@@ -449,6 +451,7 @@
                       "lower" : 10,
                       "upper" : 15
                     },
+                    "restFiller" : "pigeon-stretch",
                     "restSeconds" : 60,
                     "role" : "accessory",
                     "sets" : [
@@ -456,6 +459,23 @@
                       3,
                       4,
                       4
+                    ]
+                  },
+                  {
+                    "exerciseID" : "plank",
+                    "id" : "00000000-0000-0000-0000-000000000237",
+                    "repRange" : {
+                      "lower" : 1,
+                      "upper" : 1
+                    },
+                    "restSeconds" : 45,
+                    "role" : "accessory",
+                    "seconds" : 40,
+                    "sets" : [
+                      2,
+                      2,
+                      3,
+                      3
                     ]
                   }
                 ]
@@ -467,13 +487,52 @@
                   {
                     "conditioning" : {
                       "minutes" : 12,
-                      "style" : "steady",
+                      "restSeconds" : 30,
+                      "style" : "intervals",
+                      "target" : {
+                        "amount" : 10,
+                        "distance" : "km",
+                        "intensity" : 14,
+                        "kind" : "progress",
+                        "setting" : 5,
+                        "slice" : 12,
+                        "spec" : {
+                          "amount" : {
+                            "label" : "Rounds",
+                            "lowerIsHarder" : false,
+                            "range" : [
+                              1,
+                              60
+                            ],
+                            "start" : 8,
+                            "step" : 1,
+                            "unit" : "rounds"
+                          },
+                          "intensity" : {
+                            "label" : "Level",
+                            "lowerIsHarder" : false,
+                            "range" : [
+                              1,
+                              40
+                            ],
+                            "start" : 14,
+                            "step" : 1,
+                            "unit" : "level"
+                          },
+                          "setting" : "easyInterval"
+                        },
+                        "window" : [
+                          8,
+                          12
+                        ]
+                      },
+                      "workSeconds" : 30,
                       "zones" : [
-                        2,
-                        3
+                        4,
+                        5
                       ]
                     },
-                    "exerciseID" : "bike-zone-2",
+                    "exerciseID" : "bike-30-30-intervals",
                     "id" : "00000000-0000-0000-0000-000000000236",
                     "repRange" : {
                       "lower" : 1,
@@ -643,7 +702,26 @@
       "kind" : "session",
       "payload" : {
         "conditioning" : [
+          {
+            "asked" : {
+              "amount" : 10,
+              "intensity" : 14
+            },
+            "counts" : true,
+            "exerciseID" : "bike-30-30-intervals",
+            "minutes" : 12,
+            "numbers" : {
+              "amount" : 9,
+              "intensity" : 14
+            },
+            "rating" : "orange",
+            "seconds" : 540,
+            "setting" : 5,
+            "zone" : 5,
+            "zoneMinutes" : {
 
+            }
+          }
         ],
         "dayID" : "00000000-0000-0000-0000-000000000212",
         "deload" : false,
@@ -712,6 +790,18 @@
                 "restBeforeSeconds" : 150,
                 "stoppedAtFormBreakdown" : false,
                 "targetReps" : 5
+              },
+              {
+                "date" : 1792084500000,
+                "exerciseID" : "barbell-back-squat",
+                "fast" : true,
+                "id" : "00000000-0000-0000-0000-000000000364",
+                "kind" : "warmup",
+                "loadKg" : 50,
+                "reps" : 3,
+                "restBeforeSeconds" : 90,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 3
               }
             ],
             "slotID" : "00000000-0000-0000-0000-000000000231"
@@ -802,6 +892,24 @@
               }
             ],
             "slotID" : "00000000-0000-0000-0000-000000000233"
+          },
+          {
+            "exerciseID" : "plank",
+            "id" : "00000000-0000-0000-0000-000000000309",
+            "sets" : [
+              {
+                "date" : 1792085900000,
+                "exerciseID" : "plank",
+                "id" : "00000000-0000-0000-0000-000000000390",
+                "kind" : "working",
+                "loadKg" : 0,
+                "rating" : "orange",
+                "reps" : 1,
+                "seconds" : 40,
+                "stoppedAtFormBreakdown" : false
+              }
+            ],
+            "slotID" : "00000000-0000-0000-0000-000000000237"
           }
         ],
         "feedback" : {

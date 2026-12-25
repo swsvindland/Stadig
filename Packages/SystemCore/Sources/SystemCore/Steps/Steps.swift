@@ -12,6 +12,16 @@ public struct StepDay: Hashable, Codable, Sendable {
     }
 }
 
+extension StepDay {
+    /// As it was written, with a million steps at most, some twenty days of walking: a month's are added up, and more is from a
+    /// damaged file.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        day = try c.decode(Day.self, forKey: .day)
+        steps = clamp(try c.decode(Int.self, forKey: .steps), 0, 1_000_000)
+    }
+}
+
 /// The daily step aim. It starts from the person's own usual count, not a universal 10,000, is set
 /// by the nutrition phase, and is judged as a weekly average so one quiet day doesn't matter.
 /// Not a stat or a streak: the aim and how the week is going are always there to look at, but
