@@ -599,6 +599,14 @@ class LiftAppModel(
     suspend fun profileEdit(request: ProfileEditRequest): BridgeResult<ProfileEditScreen> =
         sheet({ it.done }) { at, zoneId -> bridge.profileEdit(request, at, zoneId) }
 
+    /** The gym's page after [request], as [measurement]. */
+    suspend fun gymEdit(request: GymEditRequest): BridgeResult<GymEditScreen> =
+        sheet({ it.done }) { at, zoneId -> bridge.gymEdit(request, at, zoneId) }
+
+    /** One machine's step after [request], as [measurement]: over a session. */
+    suspend fun weightStep(request: WeightStepRequest): BridgeResult<WeightStepScreen> =
+        sheet({ it.done }) { at, zoneId -> bridge.weightStep(request, at, zoneId) }
+
     /** The newest [limit] of History, 1 to 5000, as [plan]. A list that grows asks for the whole of it each time, to where it has come. */
     suspend fun history(limit: Int): BridgeResult<HistoryScreen> {
         val zoneId = knownZone()

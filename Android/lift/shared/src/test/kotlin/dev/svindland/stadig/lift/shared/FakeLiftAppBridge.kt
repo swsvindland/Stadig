@@ -57,6 +57,8 @@ class FakeLiftAppBridge(
     val settingsAnswers = ConcurrentLinkedQueue<BridgeResult<SettingsScreen>>()
     val settingAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
     val profileEditAnswers = ConcurrentLinkedQueue<BridgeResult<ProfileEditScreen>>()
+    val gymEditAnswers = ConcurrentLinkedQueue<BridgeResult<GymEditScreen>>()
+    val weightStepAnswers = ConcurrentLinkedQueue<BridgeResult<WeightStepScreen>>()
     val detailAnswers = ConcurrentLinkedQueue<BridgeResult<SessionDetailScreen>>()
     val recordAnswers = ConcurrentLinkedQueue<BridgeResult<RecordAnswer>>()
 
@@ -85,6 +87,8 @@ class FakeLiftAppBridge(
     val measurementCalls = mutableListOf<MeasurementRequest>()
     val settingCalls = mutableListOf<SettingRequest>()
     val profileEditCalls = mutableListOf<ProfileEditRequest>()
+    val gymEditCalls = mutableListOf<GymEditRequest>()
+    val weightStepCalls = mutableListOf<WeightStepRequest>()
 
     /** Each photo sent, with its picture, and each picture asked for. */
     val addPhotoCalls = mutableListOf<Pair<PhotoRequest, ByteArray>>()
@@ -136,6 +140,8 @@ class FakeLiftAppBridge(
     var settingsNow: (() -> BridgeResult<SettingsScreen>)? = null
     var settingNow: ((SettingRequest) -> BridgeResult<AppStatus>)? = null
     var profileEditNow: ((ProfileEditRequest) -> BridgeResult<ProfileEditScreen>)? = null
+    var gymEditNow: ((GymEditRequest) -> BridgeResult<GymEditScreen>)? = null
+    var weightStepNow: ((WeightStepRequest) -> BridgeResult<WeightStepScreen>)? = null
 
     /** What History, a session's detail and a delete answer once their queues are dry. */
     var historyNow: ((Int) -> BridgeResult<HistoryScreen>)? = null
@@ -509,6 +515,32 @@ class FakeLiftAppBridge(
         return heldBack(
             profileEditAnswers.poll()
                 ?: checkNotNull(profileEditNow?.invoke(request)) { "No answer of the profile's page queued" },
+        )
+    }
+
+    override suspend fun gymEdit(
+        request: GymEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<GymEditScreen> {
+        log += "gymEdit"
+        gymEditCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(
+            gymEditAnswers.poll() ?: checkNotNull(gymEditNow?.invoke(request)) { "No answer of the gym's page queued" },
+        )
+    }
+
+    override suspend fun weightStep(
+        request: WeightStepRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<WeightStepScreen> {
+        log += "weightStep:${request.action}"
+        weightStepCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(
+            weightStepAnswers.poll() ?: checkNotNull(weightStepNow?.invoke(request)) { "No weight steps queued" },
         )
     }
 

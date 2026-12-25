@@ -187,6 +187,14 @@ class ContractTest {
     }
 
     @Test
+    fun theGymsPageDecodesAndEncodesBack() {
+        assertRoundTrips<GymEditRequest>("gym-edit-request.json")
+        assertRoundTrips<GymEditScreen>("gym-edit-screen.json")
+        assertRoundTrips<WeightStepRequest>("weight-step-request.json")
+        assertRoundTrips<WeightStepScreen>("weight-step-screen.json")
+    }
+
+    @Test
     fun photosDecodeAndEncodeBack() {
         assertRoundTrips<PhotosScreen>("photos-screen.json")
         assertRoundTrips<PhotoRequest>("photo-request.json")
@@ -682,6 +690,10 @@ class ContractTest {
                 "setting-request.json" to typeOf<SettingRequest>(),
                 "profile-edit-request.json" to typeOf<ProfileEditRequest>(),
                 "profile-edit-screen.json" to typeOf<ProfileEditScreen>(),
+                "gym-edit-request.json" to typeOf<GymEditRequest>(),
+                "gym-edit-screen.json" to typeOf<GymEditScreen>(),
+                "weight-step-request.json" to typeOf<WeightStepRequest>(),
+                "weight-step-screen.json" to typeOf<WeightStepScreen>(),
                 "photos-screen.json" to typeOf<PhotosScreen>(),
                 "photo-request.json" to typeOf<PhotoRequest>(),
                 "photo-size.json" to typeOf<PhotoSize>(),

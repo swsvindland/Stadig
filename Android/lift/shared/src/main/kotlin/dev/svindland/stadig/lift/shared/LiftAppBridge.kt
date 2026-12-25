@@ -205,6 +205,20 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<ProfileEditScreen>
 
+    /** The gym's page after [request], with [GymEditScreen.done] once it's saved, as [profileEdit]. */
+    suspend fun gymEdit(
+        request: GymEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<GymEditScreen>
+
+    /** The step one exercise's machine goes up by, after [request], with [WeightStepScreen.done] once it's saved or given up. */
+    suspend fun weightStep(
+        request: WeightStepRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<WeightStepScreen>
+
     /**
      * The newest [limit] sessions and activities by month, 1 to 5000: a list that grows asks for the whole of it each time, to where it
      * has come. Asking is as for [plan].
@@ -496,6 +510,26 @@ class RealLiftAppBridge(
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
             bridgeJson<ProfileEditScreen>(app.use { it.profileEditJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun gymEdit(
+        request: GymEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<GymEditScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<GymEditScreen>(app.use { it.gymEditJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun weightStep(
+        request: WeightStepRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<WeightStepScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<WeightStepScreen>(app.use { it.weightStepJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun history(

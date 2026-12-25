@@ -370,6 +370,17 @@ extension LiftCoreSuites {
             #expect(page.draft.birthYear != nil && page.draft.heightCm != nil && page.shownHeight != nil && !page.draft.recurring.isEmpty)
         }
 
+        /// Between them the files have every optional.
+        @Test func theGymsPageMatchesTheContract() throws {
+            try check(try GymEditRequest.contractAll(), against: "gym-edit-request.json")
+            try check(try GymEditScreen.contractFull(), against: "gym-edit-screen.json")
+            try check(WeightStepRequest(action: "save", exerciseID: "leg-press", text: "20"), against: "weight-step-request.json")
+            let steps = WeightStepScreen(
+                name: "Leg Press", gym: "Full gym", unit: "kg", own: 20, usual: 2.5, refused: false, done: .contractOnboarded)
+            try check(steps, against: "weight-step-screen.json")
+            #expect(try !GymEditScreen.contractFull().ownSteps.isEmpty)
+        }
+
         @Test func photosMatchTheContract() throws {
             let screen = PhotosScreen(photos: [
                 PhotoView(id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", day: "2026-10-01", pose: "front"),
@@ -1658,6 +1669,29 @@ extension ProfileEditScreen {
             page.typing = ProfileTyping(birthYear: "19", height: "18", heightUnit: "cm")
         }
         page.activities.newActivity.id = "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21"
+        page.done = .contractOnboarded
+        return page
+    }
+}
+
+extension GymEditRequest {
+    /// A tap with every optional present, which no real one has: `gym-edit-request.json`.
+    static func contractAll() throws -> GymEditRequest {
+        let page = try GymEditScreen.contractFull()
+        return GymEditRequest(
+            save: true, original: page.original, draft: page.draft, tap: GymTap(what: "equipment", id: "smith", on: false, up: true))
+    }
+}
+
+extension GymEditScreen {
+    private typealias Pages = LiftCoreSuites.GymEditTests
+
+    /// A gym with a leg press in twenties and a sauna just put in, and yet saved, which no real one is with something still to save:
+    /// `gym-edit-screen.json`.
+    static func contractFull() throws -> GymEditScreen {
+        let app = try Pages.Today.setUp()
+        try Pages.elsewhere(app) { $0.exerciseSteps = ["leg-press": 20] }
+        var page = try Pages.tap(app, Pages.open(app), "recovery", "sauna", on: true)
         page.done = .contractOnboarded
         return page
     }
