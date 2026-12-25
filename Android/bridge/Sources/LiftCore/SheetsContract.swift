@@ -249,6 +249,9 @@ struct MobilityEntryView: Codable, Equatable {
 /// The check-in's sheet.
 struct CheckInScreen: Codable, Equatable {
     var draft: CheckInDraftView
+    /// The day of the last check-in with the tape, while that still counts for this week's. One with only a weight in it counts too, as on
+    /// iOS. Nil: it's still to do.
+    var measured: String?
     /// Each of the draft's tests as the page shows it, in the same order.
     var tests: [MobilityTestView]
     /// Each with how it's done, as its detail.
@@ -490,9 +493,9 @@ extension MobilityEntryView {
 }
 
 extension CheckInScreen {
-    init(_ draft: CheckInDraft, refusals: LiftApp.Refusals, done: AppStatus?) {
+    init(_ draft: CheckInDraft, measured: Day?, refusals: LiftApp.Refusals, done: AppStatus?) {
         self.init(
-            draft: CheckInDraftView(draft), tests: draft.tests.map(MobilityTestView.init),
+            draft: CheckInDraftView(draft), measured: measured?.iso, tests: draft.tests.map(MobilityTestView.init),
             benchmarks: ChoiceOption.all(\EnduranceBenchmark.label, detail: \.instructions), benchmarkMeasure: draft.benchmark.measure.rawValue,
             benchmarkRefused: refusals.numbers.contains(.benchmark), refusedNews: refusals.news,
             minutes: Bounds(CheckInDraft.minutesRange), seconds: Bounds(CheckInDraft.secondsRange),

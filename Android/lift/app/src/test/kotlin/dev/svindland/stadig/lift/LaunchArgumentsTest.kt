@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift
 
 import dev.svindland.stadig.lift.shared.DebugSession
+import dev.svindland.stadig.lift.shared.ProgressRange
 import dev.svindland.stadig.lift.shared.TodaySheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,14 +78,31 @@ class LaunchArgumentsTest {
         assertEquals(LaunchArguments.NONE, none)
     }
 
+    @Test
+    fun progressArgumentsReadIOSNames() {
+        fun progress(vararg args: String) = LaunchArguments.parse(listOf("-tab", "progress", *args), debug = true)
+        assertEquals(ProgressRange.YEAR, progress("-progressRange", "year").progressRange)
+        assertEquals(ProgressRange.MONTH, progress("-progressRange", "month").progressRange)
+        assertNull("Not a range", progress("-progressRange", "week").progressRange)
+        assertNull(progress("-progressRange", "-yourShape").progressRange)
+        assertTrue(progress("-yourShape").yourShape)
+        assertFalse(progress().yourShape)
+    }
+
     /** iOS's names for the tabs, and the tab that reaches what this app has no tab for yet. An exercise's page opens on Plan. */
     @Test
     fun theTabToOpenOn() {
-        fun opensPlan(vararg args: String) = LaunchArguments.parse(args.toList(), debug = true).opensPlan
-        for (tab in listOf("plan", "program", "library")) assertTrue(opensPlan("-tab", tab))
-        for (tab in listOf("today", "history", "progress", "body", "settings")) assertFalse(opensPlan("-tab", tab))
-        assertFalse(opensPlan("-startSession"))
-        assertTrue(opensPlan("-exercise", "barbell-bench-press"))
+        fun parsed(vararg args: String) = LaunchArguments.parse(args.toList(), debug = true)
+        val plan = listOf("plan", "program", "library")
+        val progress = listOf("progress", "history")
+        for (tab in plan + progress + listOf("today", "body", "settings")) {
+            assertEquals(tab, tab in plan, parsed("-tab", tab).opensPlan)
+            assertEquals(tab, tab in progress, parsed("-tab", tab).opensProgress)
+        }
+        assertFalse(parsed("-startSession").opensPlan)
+        val exercise = parsed("-tab", "progress", "-exercise", "barbell-bench-press")
+        assertTrue(exercise.opensPlan)
+        assertFalse(exercise.opensProgress)
     }
 
     /** `-sheet`'s other two names open the next block's sheet, over whichever tab it is. */
@@ -120,6 +138,9 @@ class LaunchArgumentsTest {
             assertEquals(TodaySheet.LifeMode(periodID = null, choice = kind), launch.planSheet)
             assertTrue(kind, launch.opensPlan)
         }
+        val overProgress = parsed("-tab", "progress", "-lifeMode", "injury")
+        assertTrue(overProgress.opensPlan)
+        assertFalse(overProgress.opensProgress)
         assertNull(parsed("-lifeMode", "holiday").planSheet)
         assertFalse(parsed("-lifeMode", "holiday").opensPlan)
         assertNull(parsed("-sheet", "checkIn").planSheet)
@@ -204,7 +225,7 @@ class LaunchArgumentsTest {
                 listOf("-seedSampleData", "-forgotClass", "-askRecovery") +
                 listOf("-sheet", "checkIn", "-todayPage", "assessment", "-lifeMode", "injury") +
                 listOf("-tab", "plan", "-planPage", "swap", "-exercise", "barbell-bench-press", "-strengthBlock") +
-                listOf("-sessionSheet", "about", "-outOfStep")
+                listOf("-sessionSheet", "about", "-outOfStep", "-progressRange", "year", "-yourShape")
         val parsed = LaunchArguments.parse(args, debug = false)
         assertEquals(LaunchArguments.NONE, parsed)
         assertNull(parsed.debugSession)

@@ -62,6 +62,32 @@ struct LiftReadingTests {
         #expect(LiftReading.mesocycles(blocks).map(\.block.start) == [0, 7, 14].map { Fixture.start.adding(days: $0) })
     }
 
+    /// Whoever reads the last takes it for the latest. Of two on a day that's the one saved last, whichever order they come in: the stores
+    /// list the newest first. The day before's was put right after both, and is the day before's still.
+    @Test(arguments: [false, true]) func ofTwoOnADayTheOneSavedLastIsTheLatest(turned: Bool) {
+        let at = { (hours: Int) in Date(timeIntervalSince1970: 1_800_000_000 + Double(hours) * 3600) }
+        let yesterday = Fixture.start.adding(days: -1)
+        var saved = [(yesterday, at(9)), (Fixture.start, at(8)), (Fixture.start, at(1))]
+        if turned { saved.reverse() }
+        let oldestFirst = turned ? [2, 0, 1] : [0, 2, 1]
+
+        let measurements = saved.map { MeasurementRecord(BodyMeasurements(day: $0.0), updatedAt: $0.1) }
+        #expect(LiftReading.measurements(measurements).map(\.id) == oldestFirst.map { measurements[$0].id })
+        let photos = saved.map { ProgressPhoto(day: $0.0, pose: .front, jpeg: Data(), updatedAt: $0.1) }
+        #expect(LiftReading.photos(photos).map(\.id) == oldestFirst.map { photos[$0].id })
+        let mobility = saved.map { MobilityRecord(MobilityResult(test: .hip9090, day: $0.0, value: 1), updatedAt: $0.1) }
+        #expect(LiftReading.mobility(mobility).map(\.id) == oldestFirst.map { mobility[$0].id })
+        let benchmarks = saved.map { BenchmarkRecord(BenchmarkResult(benchmark: .bike12min, day: $0.0, value: 1), updatedAt: $0.1) }
+        #expect(LiftReading.benchmarks(benchmarks).map(\.id) == oldestFirst.map { benchmarks[$0].id })
+    }
+
+    /// Saved together, they still have one order on every device.
+    @Test func twoOfOneMomentHaveOneOrder() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let records = (0..<6).map { _ in MeasurementRecord(BodyMeasurements(day: Fixture.start), updatedAt: now) }
+        #expect(LiftReading.measurements(records) == LiftReading.measurements(records.reversed()))
+    }
+
     @Test func onboardedNeedsAProfileAndADate() {
         var settings = LiftSettings(id: LiftSettings.singletonID)
         #expect(!LiftReading.onboarded(profile: Fixture.profile(), settings: settings))

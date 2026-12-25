@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
@@ -293,9 +294,7 @@ class MainTabsTest {
             stacks = rememberMainStacks(emptyList())
             val entries =
                 stacks.entries(
-                    entryProvider {
-                        entry<TodayKey> {}
-                        entry<PlanKey> {}
+                    entryProvider(fallback = { NavEntry(it) {} }) {
                         entry<AssessmentKey> { viewModel { Kept().also { made += it } } }
                     },
                 )
@@ -330,10 +329,7 @@ class MainTabsTest {
             stacks = rememberMainStacks(emptyList())
             val entries =
                 stacks.entries(
-                    entryProvider {
-                        entry<TodayKey> {}
-                        entry<PlanKey> {}
-                        entry<SummaryKey> {}
+                    entryProvider(fallback = { NavEntry(it) {} }) {
                         entry<AssessmentKey> { viewModel { Kept().also { made += it } } }
                     },
                 )

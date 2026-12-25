@@ -163,6 +163,34 @@ class ContractTest {
     }
 
     @Test
+    fun historysScreensDecodeAndEncodeBack() {
+        assertRoundTrips<HistoryScreen>("history-screen.json")
+        assertRoundTrips<HistoryScreen>("history-screen-empty.json")
+        assertRoundTrips<SessionDetailScreen>("session-detail.json")
+    }
+
+    @Test
+    fun bodyAndTheTapeDecodeAndEncodeBack() {
+        assertRoundTrips<BodyScreen>("body-screen.json")
+        assertRoundTrips<BodyScreen>("body-screen-empty.json")
+        assertRoundTrips<MeasurementRequest>("measurement-request.json")
+        assertRoundTrips<MeasurementScreen>("measurement-screen.json")
+    }
+
+    @Test
+    fun photosDecodeAndEncodeBack() {
+        assertRoundTrips<PhotosScreen>("photos-screen.json")
+        assertRoundTrips<PhotoRequest>("photo-request.json")
+        assertRoundTrips<PhotoSize>("photo-size.json")
+    }
+
+    @Test
+    fun aDeleteAndItsAnswerDecodeAndEncodeBack() {
+        assertRoundTrips<RecordRequest>("record-request.json")
+        assertRoundTrips<RecordAnswer>("record-answer.json")
+    }
+
+    @Test
     fun whatPlanChangesDecodesAndEncodesBack() {
         assertRoundTrips<NextBlockRequest>("next-block-request.json")
         assertRoundTrips<NextBlockScreen>("next-block-question.json")
@@ -635,6 +663,18 @@ class ContractTest {
                 "score-screen-endurance.json" to typeOf<ScoreScreen>(),
                 "score-screen-agility.json" to typeOf<ScoreScreen>(),
                 "score-screen-discipline.json" to typeOf<ScoreScreen>(),
+                "body-screen.json" to typeOf<BodyScreen>(),
+                "body-screen-empty.json" to typeOf<BodyScreen>(),
+                "measurement-request.json" to typeOf<MeasurementRequest>(),
+                "measurement-screen.json" to typeOf<MeasurementScreen>(),
+                "photos-screen.json" to typeOf<PhotosScreen>(),
+                "photo-request.json" to typeOf<PhotoRequest>(),
+                "photo-size.json" to typeOf<PhotoSize>(),
+                "history-screen.json" to typeOf<HistoryScreen>(),
+                "history-screen-empty.json" to typeOf<HistoryScreen>(),
+                "session-detail.json" to typeOf<SessionDetailScreen>(),
+                "record-request.json" to typeOf<RecordRequest>(),
+                "record-answer.json" to typeOf<RecordAnswer>(),
                 "next-block-request.json" to typeOf<NextBlockRequest>(),
                 "next-block-question.json" to typeOf<NextBlockScreen>(),
                 "next-block-plan.json" to typeOf<NextBlockScreen>(),

@@ -236,9 +236,7 @@ public final class RecordDatabase {
                 do {
                     payload = try encoder.encode(stamped)
                 } catch {
-                    databaseLog.error(
-                        "Couldn't encode \(T.kind, privacy: .public) \(record.id, privacy: .public): \(String(describing: error), privacy: .public)"
-                    )
+                    databaseLog.error("Couldn't encode \(RecordCoding.words(T.self, record.id, error), privacy: .public)")
                     outcomes[record.id] = .notEncoded
                     continue
                 }
@@ -288,9 +286,7 @@ public final class RecordDatabase {
                 do {
                     payload = try encoder.encode(stamped)
                 } catch {
-                    databaseLog.error(
-                        "Couldn't encode \(T.kind, privacy: .public) \(record.id, privacy: .public): \(String(describing: error), privacy: .public)"
-                    )
+                    databaseLog.error("Couldn't encode \(RecordCoding.words(T.self, record.id, error), privacy: .public)")
                     result.skipped[record.id] = .notEncoded
                     continue
                 }
@@ -322,6 +318,32 @@ public final class RecordDatabase {
                         schemaVersion: T.schemaVersion, payload: Data(), deleted: true))
             }
         }
+    }
+
+    /// A record's row as it's stored, whether it's deleted or not: what `putBack` takes.
+    public func row(kind: String, id: UUID) throws(SystemStoreError) -> RecordVersion? {
+        try openAgainIfClosed()
+        return try stored(kind: kind, id: id)
+    }
+
+    /// Puts a deleted record back as `row` had it, which was read before the delete. It's stamped `now`, or a millisecond past the deletion
+    /// that stands if that's later, whoever made it. A live copy means it's back already, and is left alone. Whether it was written.
+    @discardableResult
+    public func putBack(_ row: RecordVersion, now: Date) throws(SystemStoreError) -> Bool {
+        var written = false
+        try transaction { () throws(SystemStoreError) in
+            let current = try stored(kind: row.kind, id: row.uuid)
+            if let current, !current.deleted { return }
+            let back: RecordVersion
+            do {
+                back = try row.restamped(RecordRules.changeStamp(now: now, after: max(current?.updatedAt ?? row.updatedAt, row.updatedAt)))
+            } catch {
+                throw SystemStoreError.database(code: 1, message: "Couldn't put a \(row.kind) back: \(String(describing: error))")
+            }
+            try write(back)
+            written = true
+        }
+        return written
     }
 
     /// Removes every row of every kind.
@@ -542,8 +564,7 @@ public final class RecordDatabase {
         do {
             return try RecordCoding.decode(T.self, payload: version.payload, schemaVersion: version.schemaVersion, decoder: decoder)
         } catch {
-            databaseLog.error(
-                "Couldn't read \(T.kind, privacy: .public) \(version.uuid, privacy: .public): \(String(describing: error), privacy: .public)")
+            databaseLog.error("Couldn't read \(RecordCoding.words(T.self, version.uuid, error), privacy: .public)")
             return nil
         }
     }

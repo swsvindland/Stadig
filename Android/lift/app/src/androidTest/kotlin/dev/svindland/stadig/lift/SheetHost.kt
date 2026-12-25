@@ -223,6 +223,7 @@ internal class SheetHost(
                     sheets,
                     onOpenSession = { openedSession.value = true },
                     onOpenAssessment = {},
+                    onOpenProgress = {},
                     onReplan = {},
                     arguments = LaunchArguments.NONE.copy(uiTesting = true),
                     asksRecovery = true,

@@ -550,6 +550,10 @@ struct SummaryScreen: Codable, Equatable {
     var underPlan: Int?
     var sets: Int
     var plannedSets: Int?
+    /// How many exercises `sets` were across.
+    var exercises: Int
+    /// Whether there's a row to every set (`SessionDetailFacts.offersEverySet`), which opens the session's detail.
+    var everySet: Bool
     var lifted: LiftedView?
     /// A whole percent against the last time.
     var liftedChange: Int?

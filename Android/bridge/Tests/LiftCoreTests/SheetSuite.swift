@@ -29,6 +29,22 @@ extension SheetSuite {
         #expect(app.revision == before)
     }
 
+    /// That each call, as the process's first, closes a session that was left open for hours and keeps it.
+    static func expectClosesAnOldSession(_ calls: [(String, (LiftApp, _ late: Int64) throws -> Void)]) throws {
+        typealias Live = LiftCoreSuites.LiveSessionTests
+        let late = Live.at(10 + 7 * 3600)
+        for (what, call) in calls {
+            let folder = try Today.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Live.started(in: folder)
+            _ = try Live.send(app, Live.request("log", set: try Live.logger(start).setID), at: Live.at(10))
+            let reopened = try Live.openApp(folder)
+            try call(reopened, late)
+            #expect(try Live.records(reopened).count == 1 && reopened.live == nil, "\(what)")
+            #expect(!FileManager.default.fileExists(atPath: Live.liveFile(folder).path), "\(what)")
+        }
+    }
+
     /// The draft with something changed.
     static func with<Value>(_ value: Value, _ change: (inout Value) -> Void) -> Value {
         var value = value

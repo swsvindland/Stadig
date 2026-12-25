@@ -924,7 +924,7 @@ struct LevelRuler: View {
     private var labels: some View {
         GeometryReader { geometry in
             ForEach(Array(Self.levels.enumerated()), id: \.offset) { index, level in
-                let reached = StrengthStandards.level(for: score) == level
+                let reached = StrengthStandards.reached(score) == index
                 let name = level
                 let label = Text(name).font(.system(size: 10, weight: .semibold)).foregroundStyle(reached ? Ink.text : Ink.text3)
                     .fixedSize()

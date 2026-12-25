@@ -94,12 +94,12 @@ Stadig Lift and Stadig Macro are coming to Android as Compose screens over the s
 
 | Module | What it holds |
 |---|---|
-| `Android/bridge` | `LiftCore`, a Swift package over LiftEngine, ExerciseLibrary, SystemCore and SystemRecords: the coarse calls Stadig Lift's Kotlin makes (`LiftApp`: the store in `lift.sqlite`, onboarding, Today, Plan with the block it's planning, an exercise's page and the live session with its file), with Java generated for them by swift-java. Not one of the eleven packages: no Apple app uses it. |
+| `Android/bridge` | `LiftCore`, a Swift package over LiftEngine, ExerciseLibrary, SystemCore and SystemRecords: the coarse calls Stadig Lift's Kotlin makes (`LiftApp`: the store in `lift.sqlite`, onboarding, Today, Plan with the block it's planning, Progress, an exercise's page and the live session with its file), with Java generated for them by swift-java. Not one of the eleven packages: no Apple app uses it. |
 | `Android/swift` | Builds the bridge for each Android ABI and packs it with the Swift runtime, Foundation and ICU |
 | `Android/swiftkit-core` | The Java the generated classes call (arenas, errors), compiled from the pinned swift-java's source |
 | `Android/design` | Stadig's components in Compose: `Ink`, the numerals, the ruler, the card |
 | `Android/lift/shared` | What Stadig Lift's phone and Wear apps share: `LiftAppModel` over the bridge's Swift handle, the ViewModels, the contract's types, the strings |
-| `Android/lift/app`, `Android/lift/wear` | Stadig Lift on a phone (onboarding, and Today and Plan as tabs with the session over them, on Navigation 3) and on a watch (the sample screen, for now) |
+| `Android/lift/app`, `Android/lift/wear` | Stadig Lift on a phone (onboarding, and Today, Plan and Progress as tabs with the session over them, on Navigation 3) and on a watch (the sample screen, for now) |
 | `Android/build-logic` | Gradle's convention plugins and the check that only allowed groups ship |
 
 ## How the apps talk to each other

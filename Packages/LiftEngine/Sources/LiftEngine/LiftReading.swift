@@ -1,5 +1,6 @@
 import Foundation
 import SystemCore
+import SystemRecords
 
 /// How Stadig Lift reads its stored records, on every platform: which one counts, and the order
 /// each kind is read in. The iOS app model and the Android bridge both call these, so a person's
@@ -28,14 +29,26 @@ public enum LiftReading {
     public static func activities(_ records: [ActivityRecord]) -> [ActivityLog] { records.map(\.log).sorted { $0.start < $1.start } }
 
     public static func measurements(_ records: [MeasurementRecord]) -> [BodyMeasurements] {
-        records.map(\.measurements).sorted { $0.day < $1.day }
+        byDay(records, \.measurements.day).map(\.measurements)
     }
 
-    public static func photos(_ records: [ProgressPhoto]) -> [ProgressPhoto] { records.sorted { $0.day < $1.day } }
+    public static func photos(_ records: [ProgressPhoto]) -> [ProgressPhoto] { byDay(records, \.day) }
 
-    public static func mobility(_ records: [MobilityRecord]) -> [MobilityResult] { records.map(\.result).sorted { $0.day < $1.day } }
+    public static func mobility(_ records: [MobilityRecord]) -> [MobilityResult] { byDay(records, \.result.day).map(\.result) }
 
-    public static func benchmarks(_ records: [BenchmarkRecord]) -> [BenchmarkResult] { records.map(\.result).sorted { $0.day < $1.day } }
+    public static func benchmarks(_ records: [BenchmarkRecord]) -> [BenchmarkResult] { byDay(records, \.result.day).map(\.result) }
+
+    /// Oldest first, for what's read by its day and whose last one counts. Of two on one day, the one saved last is the latest: these
+    /// records keep no time but `updatedAt`, so one that's put right, or deleted and brought back, becomes its day's latest. The stores list
+    /// the newest first, the other way round. What was saved in the same millisecond goes by id, so that every device has it in one order.
+    private static func byDay<Record: StoredRecord>(_ records: [Record], _ day: (Record) -> Day) -> [Record] {
+        records.sorted { a, b in
+            let (first, second) = (day(a), day(b))
+            if first != second { return first < second }
+            if a.updatedAt != b.updatedAt { return a.updatedAt < b.updatedAt }
+            return a.id.uuidString < b.id.uuidString
+        }
+    }
 
     public static func weeks(_ records: [WeekAnswers]) -> [WeekAnswers] { records.sorted { $0.week < $1.week } }
 

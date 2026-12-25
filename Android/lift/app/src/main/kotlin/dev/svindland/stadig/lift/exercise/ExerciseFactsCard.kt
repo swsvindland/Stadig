@@ -84,7 +84,10 @@ private const val PILL_WASH = 0.14f
 
 /** What it is and what the library says of it: side by side, or one over the other where the text is large. */
 @Composable
-private fun Fact(fact: ExerciseFact) {
+internal fun Fact(
+    fact: ExerciseFact,
+    tag: String = "library.fact",
+) {
     val title: @Composable (Modifier) -> Unit = {
         BasicText(
             fact.title,
@@ -99,7 +102,7 @@ private fun Fact(fact: ExerciseFact) {
             style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text.resolve()),
         )
     }
-    val row = Modifier.fillMaxWidth().testTag("library.fact").semantics(mergeDescendants = true) {}
+    val row = Modifier.fillMaxWidth().testTag(tag).semantics(mergeDescendants = true) {}
     if (largeText()) {
         Column(row) {
             title(Modifier)

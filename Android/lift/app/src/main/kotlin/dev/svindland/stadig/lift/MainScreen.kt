@@ -37,6 +37,10 @@ import dev.svindland.stadig.lift.plan.BlockWhyPage
 import dev.svindland.stadig.lift.plan.NextBlockSheet
 import dev.svindland.stadig.lift.plan.PlanDayPage
 import dev.svindland.stadig.lift.plan.PlanPage
+import dev.svindland.stadig.lift.progress.ProgressPage
+import dev.svindland.stadig.lift.progress.RatingsPage
+import dev.svindland.stadig.lift.progress.ScorePage
+import dev.svindland.stadig.lift.progress.ShapePage
 import dev.svindland.stadig.lift.session.Announcement
 import dev.svindland.stadig.lift.session.Said
 import dev.svindland.stadig.lift.session.SessionPage
@@ -49,7 +53,11 @@ import dev.svindland.stadig.lift.shared.LiveSessionViewModel
 import dev.svindland.stadig.lift.shared.NextBlockViewModel
 import dev.svindland.stadig.lift.shared.PlanDayViewModel
 import dev.svindland.stadig.lift.shared.PlanViewModel
+import dev.svindland.stadig.lift.shared.ProgressRange
+import dev.svindland.stadig.lift.shared.ProgressViewModel
+import dev.svindland.stadig.lift.shared.ScoreViewModel
 import dev.svindland.stadig.lift.shared.SessionNews
+import dev.svindland.stadig.lift.shared.ShapeViewModel
 import dev.svindland.stadig.lift.shared.SummaryViewModel
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
@@ -132,6 +140,11 @@ fun MainScreen(
     val today = viewModel { TodayViewModel(model, createSavedStateHandle()) }
     // Plan and the two pages drawn from the same screen: one ViewModel, so a page has it as it opens.
     val plan = viewModel { PlanViewModel(model) }
+    // Progress, and the pages over it that go by its range or are drawn from its screen.
+    val progress =
+        viewModel {
+            ProgressViewModel(model, createSavedStateHandle(), arguments.progressRange ?: ProgressRange.MONTH)
+        }
     // `-planPage day` opens once too, when Plan knows which day is next, and `-planPage swap` its first lift's swap after it.
     var dayLaunched by rememberSaveable { mutableStateOf(false) }
     var swapLaunched by rememberSaveable { mutableStateOf(false) }
@@ -211,6 +224,7 @@ fun MainScreen(
                             viewModel { TodaySheetsViewModel(model, createSavedStateHandle()) },
                             onOpenSession = { if (stacks.top == TodayKey) openSession() },
                             onOpenAssessment = { stacks.open(AssessmentKey, from = TodayKey) },
+                            onOpenProgress = { if (stacks.top == TodayKey) stacks.select(MainTab.PROGRESS) },
                             onReplan = { planNextBlock(replan = true, today.read) },
                             arguments = arguments,
                             launchSheet = arguments.todaySheet.takeUnless { sheetLaunched },
@@ -268,6 +282,31 @@ fun MainScreen(
                         onLaunched = { swapLaunched = true },
                     )
                 }
+                entry<ProgressKey>(metadata = AT_ONCE) {
+                    TabPage {
+                        ProgressPage(
+                            progress,
+                            onLift = { stacks.open(ExerciseKey(it), from = ProgressKey) },
+                            onShape = { stacks.open(ShapeKey, from = ProgressKey) },
+                            onRatings = { stacks.open(RatingsKey, from = ProgressKey) },
+                            onRetry = {
+                                progress.retry()
+                                bar.refresh()
+                            },
+                        )
+                    }
+                }
+                entry<ShapeKey> {
+                    ShapePage(
+                        viewModel { ShapeViewModel(model, progress.range) },
+                        onBack = { stacks.close(ShapeKey) },
+                        onScore = { stacks.open(ScoreKey(it), from = ShapeKey) },
+                    )
+                }
+                entry<ScoreKey> { key ->
+                    ScorePage(viewModel { ScoreViewModel(model, key.stat) }, onBack = { stacks.close(key) })
+                }
+                entry<RatingsKey> { RatingsPage(progress, onBack = { stacks.close(RatingsKey) }) }
                 entry<ExerciseKey> { ExerciseEntry(model, stacks, it) }
                 entry<SessionKey> {
                     val session =
@@ -303,6 +342,7 @@ fun MainScreen(
             when (stacks.tab) {
                 MainTab.TODAY -> today.read
                 MainTab.PLAN -> plan.read
+                MainTab.PROGRESS -> progress.read
             }
         LaunchedEffect(bar, read) { read.collect(bar::pageRead) }
     }

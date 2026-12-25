@@ -22,6 +22,10 @@ data class SummaryScreen(
     val underPlan: Int?,
     val sets: Int,
     val plannedSets: Int?,
+    /** How many exercises [sets] were across. */
+    val exercises: Int,
+    /** Whether there's a row to every set, which opens the session's detail. */
+    val everySet: Boolean,
     val lifted: LiftedView?,
     /** A whole percent against the last time. */
     val liftedChange: Int?,

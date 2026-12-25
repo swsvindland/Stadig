@@ -284,31 +284,6 @@ object TodayText {
         strings: Strings,
     ): String = strings.get(R.string.today_logged_line, logged.minutes, logged.intensity)
 
-    /** A score, "57", or "–" before there's enough to go on. */
-    fun score(
-        score: ScoreView,
-        strings: Strings,
-    ): String = score.score?.let { strings.get(R.string.today_number, it) } ?: strings.get(R.string.today_score_none)
-
-    /** The same to a screen reader, after the score's name. */
-    fun scoreSpoken(
-        score: ScoreView,
-        strings: Strings,
-    ): String = if (score.score == null) strings.get(R.string.today_score_none_spoken) else score(score, strings)
-
-    /** Where a score is heading, in a word; null until there's enough to say. */
-    fun trend(
-        score: ScoreView,
-        strings: Strings,
-    ): String? =
-        when (score.trend) {
-            "ahead" -> strings.get(R.string.today_trend_rising)
-            "onPace" -> strings.get(R.string.today_trend_on_pace)
-            "stalled" -> strings.get(R.string.today_trend_steady)
-            "regressing" -> strings.get(R.string.today_trend_slipping)
-            else -> null
-        }
-
     /** The week that's asked about: "7 Dec – 13 Dec". */
     fun questionsRange(
         week: WeekQuestionsView,
