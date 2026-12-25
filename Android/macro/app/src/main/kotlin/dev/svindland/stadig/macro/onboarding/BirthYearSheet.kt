@@ -13,7 +13,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -30,8 +29,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.SheetContent
-import dev.svindland.stadig.design.handleTakesNoFocus
+import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.standsAtTheFoot
 import dev.svindland.stadig.macro.R
 
 /** The years over the one shown that the sheet opens with, so it's clear the list goes both ways. */
@@ -55,10 +55,11 @@ internal fun BirthYearSheet(
         rememberLazyListState(
             initialFirstVisibleItemIndex = (years.indexOf(shown) - YEARS_ABOVE).coerceAtLeast(0),
         )
+    val closing = rememberSheetClosing()
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.handleTakesNoFocus(),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = { closing.dismissed(onDismiss) },
+        modifier = Modifier.standsAtTheFoot(closing),
+        sheetState = closing.state,
         containerColor = Ink.ground.resolve(),
     ) {
         SheetContent {

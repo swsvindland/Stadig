@@ -35,11 +35,12 @@ import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -51,7 +52,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -59,8 +59,9 @@ import kotlinx.coroutines.launch
  * How a sheet goes down by itself: its [state], and what it was asked to do once it's down. Every sheet with a button that ends it
  * uses one, or that button cuts it off, and the second tap of a double tap lands on the page behind.
  *
- * A sheet that's moving takes any touch on it for a drag at once, and a drag stops the motion it was in. So it [takesGestures] only
- * while it isn't going down: that same second tap would leave it up, with what it was asked for undone.
+ * Material lets a finger drag a sheet only once it has come up. After that a sheet that's moving takes any touch on it for a drag at once,
+ * and a drag stops the motion it was in. So it [takesGestures] only while it isn't going down: that same second tap would leave it up, with
+ * what it was asked for undone.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Stable
@@ -73,6 +74,9 @@ class SheetClosing internal constructor(
 
     /** What sees to it that a sheet that grew or shrank on its way up gets to its place. */
     private var placing: Job? = null
+
+    /** Where it belonged when it was last measured ([measured]). */
+    private var place: Int? = null
 
     /** For `sheetGesturesEnabled`: false from when the sheet is asked to go down. */
     var takesGestures by mutableStateOf(true)
@@ -132,21 +136,27 @@ class SheetClosing internal constructor(
     }
 
     /**
-     * For what's in the sheet, as it's given a new height, by an answer or a keyboard that comes while the sheet opens.
+     * Where the sheet belongs once it's up, from the top of the room it has, each time it's measured ([standsAtTheFoot]). What's in it
+     * changes its height as an answer comes, and a keyboard takes room from under it, which Material keeps clear outside of what's in it.
      *
-     * Material works out the sheet's new place then and there, but puts it there only if nothing is moving it. What's moving it is
-     * started over for the new place, unless this is its last frame: the end of one motion ends them all, and the sheet would stay where
-     * it belonged before, with its foot under the window's edge. So once it stands still it's shown again, which moves nothing that's in
-     * its place. A finger that has it goes before that, and has it settle where it's let go of.
+     * Material works out the new place then and there, but puts the sheet there only if nothing is moving it. What's moving it is started
+     * over for the new place, unless this is its last frame: the end of one motion ends them all. The sheet would stay where it belonged
+     * before, with its foot under the window's edge or the keyboard, or go out of the window with nobody told. So on its way up it's shown
+     * again, which moves nothing that's in its place.
+     *
+     * A finger on the handle or the bar goes before that, and has the sheet settle where it's let go of. One that scrolls what's in it
+     * doesn't, as in any opening. A keyboard that starts up in exactly the last frame is followed about half a second late, as Material
+     * follows one that started before that.
      */
-    internal fun changedHeight() {
-        if (!state.isAnimationRunning || state.targetValue != SheetValue.Expanded) return
+    internal fun measured(belongs: Int) {
+        if (belongs == place) return
+        place = belongs
+        // Asked while the sheet is measured, which isn't to be done again for the answer.
+        val isComingUp =
+            Snapshot.withoutReadObservation { state.isAnimationRunning && state.targetValue == SheetValue.Expanded }
+        if (!isComingUp) return
         placing?.cancel()
-        placing =
-            scope.launch {
-                snapshotFlow { state.isAnimationRunning }.first { !it }
-                state.show()
-            }
+        placing = scope.launch { state.show() }
     }
 
     /** Does what was asked, once. */
@@ -165,6 +175,17 @@ fun rememberSheetClosing(): SheetClosing {
     val scope = rememberCoroutineScope()
     return remember(state, scope) { SheetClosing(state, scope) }
 }
+
+/**
+ * On the own modifier of every `ModalBottomSheet`, with the [closing] whose state it has: the sheet stands on the window's foot, or on the
+ * keyboard, whatever changes its height or its room as it opens ([SheetClosing.measured]), and its handle [takes no focus][handleTakesNoFocus].
+ */
+fun Modifier.standsAtTheFoot(closing: SheetClosing): Modifier =
+    handleTakesNoFocus().layout { measurable, room ->
+        val sheet = measurable.measure(room)
+        closing.measured(room.maxHeight - sheet.height)
+        layout(sheet.width, sheet.height) { sheet.place(0, 0) }
+    }
 
 /** The widest a sheet's column gets, centred in a wide window, as iOS reads its sheets at 620 points. */
 private val SHEET_MAX_WIDTH = 620.dp
@@ -220,7 +241,7 @@ fun SheetFrame(
     LaunchedEffect(done) { if (done) closing.closeDone(onDismiss) }
     ModalBottomSheet(
         onDismissRequest = { closing.dismissed(onDismiss) },
-        modifier = Modifier.handleTakesNoFocus(),
+        modifier = Modifier.standsAtTheFoot(closing),
         sheetState = closing.state,
         sheetGesturesEnabled = closing.takesGestures,
         containerColor = Ink.ground.resolve(),
@@ -231,7 +252,6 @@ fun SheetFrame(
         Column(
             Modifier
                 .testTag(tag)
-                .onSizeChanged { closing.changedHeight() }
                 .fillMaxWidth()
                 .widthIn(max = SHEET_MAX_WIDTH)
                 .align(Alignment.CenterHorizontally)

@@ -26,9 +26,9 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.InkSmallButton
 import dev.svindland.stadig.design.SheetContent
-import dev.svindland.stadig.design.handleTakesNoFocus
 import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.standsAtTheFoot
 import dev.svindland.stadig.lift.shared.RecoveryQuestionView
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -80,7 +80,7 @@ internal fun RecoveryPrompt(
     fun answer(rooms: List<String>) = closing.close { onAnswer(rooms) }
     ModalBottomSheet(
         onDismissRequest = { closing.dismissed(onPutAway) },
-        modifier = Modifier.handleTakesNoFocus(),
+        modifier = Modifier.standsAtTheFoot(closing),
         sheetState = closing.state,
         sheetGesturesEnabled = closing.takesGestures,
         containerColor = Ink.surface.resolve(),
