@@ -67,6 +67,17 @@ struct PersonalFoodsTests {
         }
     }
 
+    /// By the name that's shown: one corrected since keeps its old name in the log.
+    @Test func aCorrectedFoodGoesByItsNewName() throws {
+        let entries = [eaten("Zander", daysAgo: 1), eaten("Melon", daysAgo: 1)]
+        #expect(try ranked(entries).foods.map(\.food.name) == ["Melon", "Zander"])
+        var corrected = food("Zander")
+        corrected.name = "Aubergine"
+        for known in [[:], ["Melon": food("Melon")]] {
+            #expect(try ranked(entries, corrections: ["Zander": corrected], known: known).foods.map(\.food.name) == ["Aubergine", "Melon"])
+        }
+    }
+
     @Test func theLastPortionIsTheLatestEaten() throws {
         let personal = try ranked([eaten("eggs", daysAgo: 3, grams: 50), eaten("eggs", daysAgo: 1, grams: 120), eaten("eggs", daysAgo: 2, grams: 80)])
         let eggs = try #require(personal.foods.first)

@@ -461,6 +461,20 @@ extension LiftCoreSuites {
             #expect(try app.database.all(ProfileRecord.self).isEmpty)
         }
 
+        /// Kotlin logs the words, and an answer is nobody's business there.
+        @Test func anAnswerThatCantBeReadIsNamedByItsPlace() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            func refused(_ minutes: String, _ words: String) {
+                let json = Self.json(Self.answers).replacing(#""minutesPerSession":45"#, with: #""minutesPerSession":\#(minutes)"#)
+                #expect(throws: LiftCoreError.invalidRequest(words)) {
+                    try app.completeOnboarding(answersJSON: json, nowMillis: Self.noon, zoneID: Self.oslo)
+                }
+            }
+            refused(#""long""#, "typeMismatch(Int) at minutesPerSession")
+            // Swift gives no place for a number that doesn't fit its field, only the number.
+            refused("45.5", "dataCorrupted")
+        }
+
         @Test func anUnknownNameIsAnInvalidRequest() throws {
             let app = try LiftApp(path: "", inMemory: true)
             var unknown = Self.answers

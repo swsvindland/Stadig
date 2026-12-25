@@ -138,7 +138,7 @@ extension LiftApp {
         case .start:
             guard work.live == nil else { break }
             let context = try self.context(state)
-            if let minutes = request.minutes, !(1...600).contains(minutes) { throw .invalidRequest("\(minutes) minutes isn't a session") }
+            if let minutes = request.minutes, !(1...600).contains(minutes) { throw .invalidRequest("A session isn't that many minutes") }
             guard let plan = context.snapshot.plan(minutes: request.minutes) else { break }
             work.live = LiveSession(plan: plan, device: Self.deviceName, now: moment.now)
             work.draft = SessionDraft()
@@ -344,7 +344,7 @@ extension LiftApp {
             }
             var draft = work.draft
             if let picked = request.reps {
-                guard let reps = SessionEntry.reps(picked) else { throw .invalidRequest("\(picked) reps isn't a count") }
+                guard let reps = SessionEntry.reps(picked) else { throw .invalidRequest("A set isn't that many reps") }
                 draft.reps = reps
             }
             guard !work.dockState.refusals.hold(now: moment.now) else {
@@ -384,7 +384,7 @@ extension LiftApp {
     }
 
     static func direction(_ step: Int?) throws(LiftCoreError) -> Int {
-        guard let step, step == -1 || step == 1 else { throw .invalidRequest("A step is -1 or 1, not \(step.map(String.init) ?? "missing")") }
+        guard let step, step == -1 || step == 1 else { throw .invalidRequest("A step is -1 or 1") }
         return step
     }
 

@@ -41,9 +41,10 @@ public struct PersonalFoods: Sendable {
             if isCancelled() { return nil }
             foods[id] = known[id] ?? lookUp(id)
         }
-        // Foods logged together score the same, and a set's order changes from one launch to the next.
+        // Foods logged together score the same, and a set's order changes from one launch to the next. The name is the one that's shown,
+        // which a correction can have changed since the food was logged.
         let ids = Set(byFood.keys).union(foods.keys)
-        let order = ids.map { id in (id: id, name: byFood[id]?.last.name ?? foods[id]?.name ?? "", score: byFood[id]?.score ?? 0) }
+        let order = ids.map { id in (id: id, name: foods[id]?.name ?? byFood[id]?.last.name ?? "", score: byFood[id]?.score ?? 0) }
             .sorted { ($1.score, $0.name, $0.id) < ($0.score, $1.name, $1.id) }
         var result: [PersonalFood] = []
         for (id, _, _) in order.prefix(limit) {

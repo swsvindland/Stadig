@@ -191,18 +191,22 @@ extension MacroCoreSuites {
         @Test func aKeyThatIsNoneIsRefused() throws {
             let rice = HandLog.cupOfRice(at: HandLog.at(8))
             let app = try HandLog.app([rice], catalog: HandLog.usda)
-            func press(_ kind: String, _ value: String? = nil, number: Double? = nil) {
+            func press(_ kind: String, _ value: String? = nil, number: Double? = nil, _ words: String) {
                 let request = MacroAmountRequest(entry: rice.id.uuidString, key: MacroAmountKey(kind: kind, value: value, number: number))
-                #expect(throws: MacroCoreError.self, "\(kind) \(value ?? "")") { try HandLog.amount(app, request) }
+                #expect(throws: MacroCoreError.invalidRequest(words), "\(kind) \(value ?? "")") { try HandLog.amount(app, request) }
             }
-            press("tap")
-            press("digit")
-            press("digit", "12")
-            press("fraction", "⅛")
-            press("unit", "stone")
-            press("choose")
-            press("choose", number: 0)
-            press("ruler")
+            press("tap", nil, "There's no 'tap' key on an amount")
+            // The words go into the log, which has nothing in it of what was typed.
+            press("digit", nil, "A digit is 0 to 9")
+            press("digit", "12", "A digit is 0 to 9")
+            press("fraction", "⅛", "Not a fraction of the keypad's")
+            press("unit", "stone", "Not a unit of the food's")
+            press("choose", nil, "A choice is an amount")
+            press("choose", number: 0, "A choice is an amount")
+            press("ruler", nil, "A place on the ruler is a number")
+            #expect(throws: MacroCoreError.invalidRequest("A decimal mark is one character")) {
+                try HandLog.quick(app, HandLog.typed("412", mark: "4,"))
+            }
             #expect(throws: MacroCoreError.self) { try HandLog.amount(app, MacroAmountRequest()) }
             #expect(throws: MacroCoreError.self) {
                 try HandLog.amount(app, MacroAmountRequest(entry: rice.id.uuidString, food: HandLog.rice))

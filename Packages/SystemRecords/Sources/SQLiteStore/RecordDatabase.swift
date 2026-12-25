@@ -338,7 +338,7 @@ public final class RecordDatabase {
             do {
                 back = try row.restamped(RecordRules.changeStamp(now: now, after: max(current?.updatedAt ?? row.updatedAt, row.updatedAt)))
             } catch {
-                throw SystemStoreError.database(code: 1, message: "Couldn't put a \(row.kind) back: \(String(describing: error))")
+                throw SystemStoreError.database(code: 1, message: "Couldn't put a \(row.kind) back: \(LogWords.of(error))")
             }
             try write(back)
             written = true

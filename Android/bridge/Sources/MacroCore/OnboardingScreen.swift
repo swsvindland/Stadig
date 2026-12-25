@@ -98,7 +98,7 @@ struct OnboardingRecords {
         case 0: step
         case 1: canContinue(step) ? next(after: step) ?? step : step
         case -1: MacroOnboarding.before(step, health: Self.health, reused: Self.reused) ?? step
-        default: throw .invalidRequest("A move is -1, 0 or 1, not \(move)")
+        default: throw .invalidRequest("A move is -1, 0 or 1")
         }
     }
 

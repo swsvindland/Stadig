@@ -292,6 +292,13 @@ extension LiftCoreSuites {
             #expect(try Self.stored(app) == (held ? [Self.full] : []))
         }
 
+        /// The words go into the log, which has nobody's sizes in it.
+        @Test func aSizeNobodyKnowsIsRefusedByItsNameAlone() throws {
+            let app = try BodyScreenTests.setUp()
+            let draft = Self.with(try Self.open(app).draft) { $0.values["wristCm"] = 17.5 }
+            #expect(throws: LiftCoreError.invalidRequest("Not a size of the tape's: 'wristCm'")) { try Self.save(app, draft) }
+        }
+
         @Test func aFailedSaveSaysSoAndIsTriedAgain() throws {
             let app = try BodyScreenTests.setUp()
             let draft = try Self.typed(app, "85", "waistCm", try Self.open(app).draft).draft

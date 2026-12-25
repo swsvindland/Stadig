@@ -82,7 +82,7 @@ extension LiftCoreSuites {
             defer { try? FileManager.default.removeItem(at: folder) }
             let (app, _) = try Self.atTheTest(in: folder)
             for place in [-1, 4] {
-                #expect(throws: LiftCoreError.invalidRequest("\(place) isn't a place in the test's ratings")) {
+                #expect(throws: LiftCoreError.invalidRequest("No such place in the test's ratings")) {
                     try Self.send(app, "testRate", place: place)
                 }
             }

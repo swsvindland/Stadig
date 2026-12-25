@@ -101,6 +101,9 @@ extension LiftCoreSuites {
             #expect(opened.ids.values.allSatisfy { UUID(uuidString: $0) != nil })
             let rated = try Self.checkIn(app, Self.request(draft: try Self.entry(.toeTouch, opened) { $0.rating = 2 }))
             #expect(rated.draft.ids == opened.ids && rated.draft.benchmarkID == opened.benchmarkID)
+            #expect(throws: LiftCoreError.invalidRequest("No such place in the test's ratings")) {
+                try Self.checkIn(app, Self.request(draft: try Self.entry(.toeTouch, opened) { $0.rating = 9 }))
+            }
             var calls: [(String, () throws -> Void)] = []
             for test in MobilityTest.current {
                 for save in [false, true] {

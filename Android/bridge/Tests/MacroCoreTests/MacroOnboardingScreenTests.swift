@@ -177,7 +177,7 @@ extension MacroCoreSuites {
                     return
                 }
             }
-            refused { try screen("about", move: 2, answers: answers()) }
+            #expect(throws: MacroCoreError.invalidRequest("A move is -1, 0 or 1")) { try screen("about", move: 2, answers: answers()) }
             refused { try screen("about", move: -2, answers: answers()) }
             // Health's step isn't asked on Android yet, and "goals" is Stadig Lift's.
             refused { try screen("health") }
