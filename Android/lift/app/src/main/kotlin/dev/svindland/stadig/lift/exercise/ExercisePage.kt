@@ -77,14 +77,12 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 /**
  * An exercise in full: what it is and how to do it, the person's record with it, what could replace it, and whether blocks may use it.
  * It's pushed over what it was opened from. The first over a session [closes], back to the set, and any other goes back; both are
- * [onBack]. A substitute opens its own page over this one ([onExercise]). Once it isn't [onTop] it changes nothing: it goes on fading
- * over the page that comes back, and a tap by then is meant for that one.
+ * [onBack]. A substitute opens its own page over this one ([onExercise]).
  */
 @Composable
 internal fun ExercisePage(
     model: ExerciseViewModel,
     closes: Boolean,
-    onTop: () -> Boolean,
     onBack: () -> Unit,
     onExercise: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -105,15 +103,14 @@ internal fun ExercisePage(
                 .fillMaxSize()
                 .testTag("library.detail"),
         ) {
-            Bar(screen?.action, closes, onBack, onAside = { if (onTop()) model.setAside(it) })
+            Bar(screen?.action, closes, onBack, onAside = model::setAside)
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (state.problem != null) Unread(model::retry)
                 if (screen != null) {
-                    val ruleOut = { period: String, out: Boolean -> if (onTop()) model.ruleOut(period, out) }
-                    Page(screen, ruleOut, onExercise)
+                    Page(screen, model::ruleOut, onExercise)
                 }
             }
         }

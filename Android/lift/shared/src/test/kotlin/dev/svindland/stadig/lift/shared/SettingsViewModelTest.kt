@@ -54,8 +54,12 @@ class SettingsViewModelTest {
                 }
 
                 "focus" -> {
+                    // One over the limit is answered as any other, with nothing changed.
                     val area = assertNotNull(request.choice)
-                    stored = stored.copy(focus = if (request.on == true) stored.focus + area else stored.focus - area)
+                    val picked = if (request.on == true) stored.focus + area else stored.focus - area
+                    if (picked.size <= stored.focusLimit) {
+                        stored = stored.copy(focus = picked, focusFull = picked.size == stored.focusLimit)
+                    }
                 }
             }
             world.saved()
@@ -80,7 +84,7 @@ class SettingsViewModelTest {
             settings.set("conditioning", false)
             advanceUntilIdle()
             assertFalse(shown.conditioning)
-            assertTrue(stored.conditioning || fake.settingCalls.size == 1, "Swift hasn't answered")
+            assertEquals(1, asked, "Swift hasn't answered, or it would have been read again")
             hold.complete(Unit)
             advanceUntilIdle()
             assertFalse(shown.conditioning)
@@ -174,6 +178,44 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             assertEquals(listOf("shoulders"), shown.focus)
             assertFalse(shown.focusFull)
+        }
+
+    /** Swift takes no third area. One picked in another's place can't get there before that one has gone. */
+    @Test
+    fun areasGoInTheOrderTheyWereTapped() =
+        runTest(dispatcher) {
+            stored = stored.copy(focus = listOf("shoulders"))
+            open()
+            val hold = CompletableDeferred<Unit>()
+            fake.sheetHold = hold
+            settings.focus("chest", true)
+            advanceUntilIdle()
+            settings.focus("chest", false)
+            settings.focus("back", true)
+            advanceUntilIdle()
+            assertEquals(setOf("shoulders", "back"), shown.focus.toSet())
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(setOf("shoulders", "back"), stored.focus.toSet())
+            assertEquals(stored, shown)
+        }
+
+    /** It's saved, whatever becomes of the read after it. */
+    @Test
+    fun aSavedOneStaysWhenTheReadAfterItFails() =
+        runTest(dispatcher) {
+            open()
+            fake.settingsNow = { STORAGE }
+            settings.set("conditioning", false)
+            advanceUntilIdle()
+            assertFalse(stored.conditioning)
+            assertNotNull(settings.state.value.problem)
+            assertFalse(shown.conditioning)
+            fake.settingsNow = { BridgeResult.Ok(stored) }
+            settings.retry()
+            advanceUntilIdle()
+            assertNull(settings.state.value.problem)
+            assertEquals(stored, shown)
         }
 
     /** Plan's menu and this page send the same tap, so the two can't go past each other. */

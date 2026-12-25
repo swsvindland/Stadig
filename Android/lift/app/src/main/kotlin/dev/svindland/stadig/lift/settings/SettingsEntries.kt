@@ -36,7 +36,6 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
                 focus = { stacks.open(FocusKey(fromPlan = false), from = SettingsKey) },
                 back = { stacks.close(SettingsKey) },
             ),
-            onTop = { stacks.top == SettingsKey },
         )
     }
     entry<FocusKey> { key ->

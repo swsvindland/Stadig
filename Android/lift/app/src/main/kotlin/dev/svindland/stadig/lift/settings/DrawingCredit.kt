@@ -37,24 +37,18 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.design.R as DesignR
 
-/**
- * What the drawings' licence asks for: who made them, the original, the licence, and that they're changed. Its links open while the
- * page is [onTop]: one that's fading would put the browser over the page that comes back.
- */
+/** What the drawings' licence asks for: who made them, the original, the licence, and that they're changed. */
 @Composable
-internal fun DrawingCredit(
-    onTop: () -> Boolean,
-    modifier: Modifier = Modifier,
-) {
+internal fun DrawingCredit(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val resources = LocalResources.current
     var noApp by rememberSaveable { mutableStateOf<String?>(null) }
     // When a page last opened: the browser takes a moment to come up, and a second tap would open it twice.
     var opened by remember { mutableLongStateOf(-ONE_TAP_MILLIS) }
     val words =
-        remember(resources, onTop) {
+        remember(resources) {
             linked(resources.getText(R.string.settings_drawing_credit)) { url ->
-                if (onTop() && SystemClock.uptimeMillis() - opened >= ONE_TAP_MILLIS) {
+                if (SystemClock.uptimeMillis() - opened >= ONE_TAP_MILLIS) {
                     noApp = url.takeUnless(context::openPage)
                     if (noApp == null) opened = SystemClock.uptimeMillis()
                 }

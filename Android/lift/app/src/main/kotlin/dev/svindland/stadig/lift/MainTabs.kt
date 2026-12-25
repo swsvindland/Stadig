@@ -18,6 +18,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import dev.svindland.stadig.design.StackPage
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.exercise.closes
 import dev.svindland.stadig.lift.settings.FocusKey
@@ -168,6 +169,8 @@ internal class MainStacks(
      * What an entry keeps goes by its content key alone, for the whole activity. A page can be open in two stacks at once, an exercise's
      * say, or twice in one: a lift, its substitute and the lift again. The one closed first would take the other's ViewModel with it, so
      * the stack is in the key, and which of its likes in that stack it is.
+     *
+     * Each is a [StackPage]: a page that has been closed takes nothing more.
      */
     @Composable
     fun entries(page: (NavKey) -> NavEntry<NavKey>): List<NavEntry<NavKey>> {
@@ -186,7 +189,11 @@ internal class MainStacks(
             stack.mapIndexed { index, key ->
                 val entry = page(key)
                 val before = stack.subList(0, index).count { it == key }
-                NavEntry(key, contentKey = "$name $before ${entry.contentKey}", entry.metadata) { entry.Content() }
+                // Told as it's asked, and not by the place it had: a closed page is still drawn, and its like may be further down.
+                val onTop = { showing === stack && stack.lastOrNull() == key && stack.count { it == key } > before }
+                NavEntry(key, contentKey = "$name $before ${entry.contentKey}", entry.metadata) {
+                    StackPage(onTop) { entry.Content() }
+                }
             }
         return rememberDecoratedNavEntries(
             entries,

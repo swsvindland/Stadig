@@ -1,6 +1,5 @@
 package dev.svindland.stadig.lift.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -11,13 +10,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.ActionRow
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.Ink
@@ -29,7 +28,6 @@ import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.plan.Caption
 import dev.svindland.stadig.lift.plan.OpensMark
 import dev.svindland.stadig.lift.plan.PlanColumn
-import dev.svindland.stadig.lift.plan.PlanRow
 import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
@@ -99,7 +97,7 @@ internal fun PageRow(
     caption: String,
     tag: String,
     onOpen: () -> Unit,
-) = PlanRow(Modifier.testTag(tag).clickable(role = Role.Button, onClick = onOpen)) {
+) = ActionRow(tag, onOpen) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         BasicText(title, style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()))
         Caption(caption)

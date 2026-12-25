@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -199,6 +200,27 @@ fun ValueRow(
             picked(Modifier.weight(1f), Alignment.End, TextAlign.End)
         }
     }
+}
+
+/** A row that does something when it's tapped, anywhere on it out to the edges of its card: opens a page, say. It says so in [content]. */
+@Composable
+fun ActionRow(
+    tag: String,
+    onClick: () -> Unit,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val leaveField = rememberLeavingAField()
+    val tapped =
+        Modifier.testTag(tag).clickable(role = Role.Button) {
+            leaveField()
+            onClick()
+        }
+    Row(
+        Modifier.row(LocalCardRoom.current, tapped).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
 }
 
 /** A [ValueRow] that opens a menu of [options], each a value with its words and its [mark] if they have them, the one [selected] in bold. */

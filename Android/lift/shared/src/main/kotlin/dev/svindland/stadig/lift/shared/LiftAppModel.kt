@@ -105,7 +105,9 @@ class LiftAppModel(
     val problem: StateFlow<AppProblem?> = said.asStateFlow()
 
     private val planTaps = Taps(scope, this, PlanAnswer::about, ::planAnswer)
-    private val settingTaps = Taps(scope, this, SettingRequest::about, ::setting)
+
+    // The areas to bring up have a limit between them.
+    private val settingTaps = Taps(scope, this, SettingRequest::about, ::setting, line = SettingRequest::name)
     private val deletes = Deletes(scope, this)
 
     /**

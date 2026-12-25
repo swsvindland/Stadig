@@ -26,12 +26,11 @@ internal class OnSettings(
     val back: () -> Unit,
 )
 
-/** Settings, over the tab it was opened from. Each is saved as it's set. [onTop] is as [DrawingCredit] has it. */
+/** Settings, over the tab it was opened from. Each is saved as it's set. */
 @Composable
 internal fun SettingsPage(
     model: SettingsViewModel,
     onSettings: OnSettings,
-    onTop: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
@@ -57,7 +56,7 @@ internal fun SettingsPage(
         Physique(screen, model, onSettings.focus)
         Footnote(stringResource(SharedR.string.settings_family))
         SettingsSection(stringResource(SharedR.string.settings_credits)) {
-            DrawingCredit(onTop, Modifier.padding(vertical = 12.dp))
+            DrawingCredit(Modifier.padding(vertical = 12.dp))
         }
     }
 }
