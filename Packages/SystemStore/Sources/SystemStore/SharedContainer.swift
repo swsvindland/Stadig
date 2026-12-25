@@ -5,7 +5,9 @@ import notify
 
 /// The shared App Group container: small JSON files, each in a versioned envelope
 /// `{schemaVersion, writtenBy, writtenAt, payload}`, that the apps publish for each other.
-/// Synchronous, coordinated file IO; the files are small.
+/// Synchronous, coordinated file IO; the files are small. What a file is and which copy wins is
+/// `SharedFiles`, in SystemRecords, where Android has it too. Here is what's Apple's: the App Group,
+/// the file coordination, and the news to the other apps.
 public struct SharedContainer: Sendable {
     public static let groupID = "group.dev.svindland.stadig"
     /// The Darwin notification posted after every write, so other apps (and widgets) can reload.
@@ -13,9 +15,10 @@ public struct SharedContainer: Sendable {
 
     /// Where the files live: `SystemShared` inside the App Group, the fallback, or the folder given to
     /// `init(directory:)`.
-    public let directory: URL
+    public var directory: URL { files.directory }
     /// False when the files live anywhere but the App Group: the fallback, or a folder given.
     public let isAppGroup: Bool
+    let files: SharedFiles
 
     /// Uses the App Group directory; falls back to `fallbackDirectory` (or Application
     /// Support/SystemShared) when the group isn't available (no entitlement, tests). On macOS the
@@ -23,14 +26,12 @@ public struct SharedContainer: Sendable {
     /// without the entitlement, and touching another app's group container prompts the user.
     public init(groupID: String = SharedContainer.groupID, fallbackDirectory: URL? = nil) {
         if let group = Self.appGroupDirectory(groupID) {
-            directory = group
-            isAppGroup = true
+            self.init(in: group, isAppGroup: true)
         } else {
             let fallback =
                 fallbackDirectory
                 ?? URL.applicationSupportDirectory.appending(path: "SystemShared", directoryHint: .isDirectory)
-            directory = fallback
-            isAppGroup = false
+            self.init(in: fallback, isAppGroup: false)
             storeLog.info(
                 "App Group \(groupID, privacy: .public) unavailable; sharing through \(fallback.path(percentEncoded: false), privacy: .public)")
         }
@@ -41,8 +42,19 @@ public struct SharedContainer: Sendable {
     /// group id isn't enough: an iOS simulator may hand out a folder for any group.) The folder is
     /// created on the first write.
     public init(directory: URL) {
-        self.directory = directory
-        isAppGroup = false
+        self.init(in: directory, isAppGroup: false)
+    }
+
+    private init(in directory: URL, isAppGroup: Bool) {
+        files = SharedFiles(directory: directory, access: .coordinated) { problem in
+            switch problem {
+            case .unreadable(let path, let kind):
+                storeLog.error("Couldn't read \(path, privacy: .public): \(kind, privacy: .public)")
+            case .newerSchema(let path, let onDisk, let known):
+                storeLog.notice("\(path, privacy: .public) is at schema \(onDisk); this app knows \(known)")
+            }
+        }
+        self.isAppGroup = isAppGroup
     }
 
     private static func appGroupDirectory(_ groupID: String) -> URL? {
@@ -66,18 +78,12 @@ public struct SharedContainer: Sendable {
     /// The payload at `key`, migrated if it was written with an older schema. Nil if there's no file,
     /// it can't be read, or it was written with a newer schema than the key knows.
     public func read<T>(_ key: SharedKey<T>) -> T? {
-        envelope(key)?.payload
+        files.read(key)
     }
 
     /// The whole envelope at `key` (who wrote it and when), migrated to the key's schema version.
     public func envelope<T>(_ key: SharedKey<T>) -> SharedEnvelope<T>? {
-        guard let url = try? fileURL(key.path), let data = coordinatedRead(url) else { return nil }
-        do {
-            return try key.decodeEnvelope(data)
-        } catch {
-            storeLog.error("Couldn't read \(key.path, privacy: .public): \(String(describing: error), privacy: .public)")
-            return nil
-        }
+        files.envelope(key)
     }
 
     // MARK: Writing
@@ -86,18 +92,7 @@ public struct SharedContainer: Sendable {
     /// with `SystemStoreError.newerSharedSchema`, when the file on disk was written with a newer
     /// schema than the key knows, rather than overwrite data this app version doesn't understand.
     public func write<T>(_ value: T, to key: SharedKey<T>, by app: AppID) throws {
-        let envelope = SharedEnvelope(schemaVersion: key.schemaVersion, writtenBy: app, writtenAt: Date(), payload: value)
-        let data = try SystemJSON.encoder().encode(envelope)
-        let url = try fileURL(key.path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try coordinatedWrite(url, options: .forReplacing) { url in
-            if let existing = try? Data(contentsOf: url), let header = EnvelopeHeader.read(existing),
-                header.schemaVersion > key.schemaVersion
-            {
-                throw SystemStoreError.newerSharedSchema(path: key.path, onDisk: header.schemaVersion, known: key.schemaVersion)
-            }
-            try data.write(to: url, options: .atomic)
-        }
+        try files.write(value, to: key, by: app, now: Date(), pastTheCopy: false)
         Self.postChange()
     }
 
@@ -111,21 +106,11 @@ public struct SharedContainer: Sendable {
         _ value: T, to key: SharedKey<T>, by app: AppID, now: Date = Date(),
         carryOver: (inout T, T) -> Void, stamp: (inout T, Date) -> Void
     ) throws -> Bool {
-        var value = value
-        // Only against a file at the key's own schema version: an older one is rewritten, so it's
-        // upgraded on disk too.
-        if let url = try? fileURL(key.path), let data = coordinatedRead(url),
-            EnvelopeHeader.read(data)?.schemaVersion == key.schemaVersion,
-            let previous = try? key.decodeEnvelope(data)?.payload
-        {
-            var unchanged = value
-            carryOver(&unchanged, previous)
-            let encoder = SystemJSON.encoder()
-            if try encoder.encode(unchanged) == encoder.encode(previous) { return false }
-        }
-        stamp(&value, now)
-        try write(value, to: key, by: app)
-        return true
+        // The envelope is dated by the clock, whatever `now` the payload gets.
+        let wrote = try files.writeIfChanged(
+            value, to: key, by: app, now: now, writtenAt: Date(), pastTheCopy: false, carryOver: carryOver, stamp: stamp)
+        if wrote { Self.postChange() }
+        return wrote
     }
 
     /// `writeIfChanged` for a payload with one "updated" date: it's ignored in the comparison and set
@@ -143,31 +128,14 @@ public struct SharedContainer: Sendable {
 
     /// Deletes the file at `key`, if there is one, and posts `changeNotification`.
     public func remove<T>(_ key: SharedKey<T>) throws {
-        let url = try fileURL(key.path)
-        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return }
-        try coordinatedWrite(url, options: .forDeleting) { url in
-            try FileManager.default.removeItem(at: url)
-        }
-        Self.postChange()
+        if try files.remove(key) { Self.postChange() }
     }
 
     // MARK: Backup
 
     /// Every file in the container, by relative path ("core/profile.json"), for backups.
     public func allFiles() -> [String: Data] {
-        let root = directory.path(percentEncoded: false)
-        guard let enumerator = FileManager.default.enumerator(atPath: root) else { return [:] }
-        var files: [String: Data] = [:]
-        while let path = enumerator.nextObject() as? String {
-            if path.split(separator: "/").contains(where: { $0.hasPrefix(".") }) { continue }
-            let url = directory.appending(path: path, directoryHint: .notDirectory)
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false), isDirectory: &isDirectory),
-                !isDirectory.boolValue, let data = coordinatedRead(url)
-            else { continue }
-            files[path] = data
-        }
-        return files
+        files.allFiles()
     }
 
     /// Restores files from a backup, merging: a file whose copy on disk is newer (a later
@@ -181,31 +149,16 @@ public struct SharedContainer: Sendable {
     /// `restore`, returning how many files it wrote.
     @discardableResult
     func merge(_ files: [String: Data]) throws -> Int {
-        let targets = try files.keys.sorted().map { path in (path: path, url: try fileURL(path), data: files[path] ?? Data()) }
         var written = 0
         // Announced even when a later file fails, so the files already written aren't missed.
         defer { if written > 0 { Self.postChange() } }
-        for target in targets {
-            try FileManager.default.createDirectory(at: target.url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try coordinatedWrite(target.url, options: .forReplacing) { url in
-                if let existing = try? Data(contentsOf: url) {
-                    if existing == target.data { return }
-                    if let onDisk = EnvelopeHeader.read(existing), let incoming = EnvelopeHeader.read(target.data),
-                        onDisk.schemaVersion > incoming.schemaVersion || onDisk.writtenAt.asStamp > incoming.writtenAt.asStamp
-                    {
-                        return
-                    }
-                }
-                try target.data.write(to: url, options: .atomic)
-                written += 1
-            }
-        }
+        try self.files.merge(files, written: &written)
         return written
     }
 
     /// Checks paths before an import touches anything.
     func validate(paths: some Sequence<String>) throws {
-        for path in paths { _ = try fileURL(path) }
+        try files.validate(paths: paths)
     }
 
     // MARK: Change notifications
@@ -219,140 +172,33 @@ public struct SharedContainer: Sendable {
     static func postChange() {
         notify_post(changeNotification)
     }
-
-    // MARK: Files
-
-    func fileURL(_ path: String) throws -> URL {
-        let components = path.split(separator: "/", omittingEmptySubsequences: false)
-        guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\"),
-            !components.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." })
-        else {
-            throw SystemStoreError.invalidPath(path)
-        }
-        return directory.appending(path: path, directoryHint: .notDirectory)
-    }
-
-    private func coordinatedRead(_ url: URL) -> Data? {
-        var data: Data?
-        var coordinationError: NSError?
-        NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { url in
-            data = try? Data(contentsOf: url)
-        }
-        return data
-    }
-
-    private func coordinatedWrite(_ url: URL, options: NSFileCoordinator.WritingOptions, _ body: (URL) throws -> Void) throws {
-        var failure: (any Error)?
-        var coordinationError: NSError?
-        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: options, error: &coordinationError) { url in
-            do { try body(url) } catch { failure = error }
-        }
-        if let failure { throw failure }
-        if let coordinationError { throw coordinationError }
-    }
 }
 
-/// A shared file's wrapper: which schema the payload is in, who wrote it and when.
-public struct SharedEnvelope<T: Codable & Sendable>: Codable, Sendable {
-    public var schemaVersion: Int
-    public var writtenBy: AppID
-    public var writtenAt: Date
-    public var payload: T
-
-    public init(schemaVersion: Int, writtenBy: AppID, writtenAt: Date, payload: T) {
-        self.schemaVersion = schemaVersion
-        self.writtenBy = writtenBy
-        self.writtenAt = writtenAt
-        self.payload = payload
-    }
-}
-
-/// The envelope fields every shared file has, whatever its payload.
-struct EnvelopeHeader: Decodable {
-    var schemaVersion: Int
-    var writtenAt: Date
-
-    static func read(_ data: Data) -> EnvelopeHeader? {
-        try? SystemJSON.decoder().decode(EnvelopeHeader.self, from: data)
-    }
-}
-
-/// A file in the shared container: where it lives, its payload type and schema version, and how to
-/// upgrade an older file.
-public struct SharedKey<T: Codable & Sendable>: Sendable {
-    public let path: String
-    public let schemaVersion: Int
-    let migrate: (@Sendable (inout [String: Any], Int) throws -> Void)?
-
-    /// `migrate` upgrades an older file by one version (from the `Int` to the `Int + 1`). It receives
-    /// the whole envelope's JSON object, so it works for any payload shape (objects and arrays): the
-    /// payload is under "payload", dates are milliseconds since 1970. Called once per step, oldest
-    /// first; the envelope's "schemaVersion" is updated for you. Without it, an older file is decoded
-    /// as is.
-    public init(path: String, schemaVersion: Int, migrate: (@Sendable (inout [String: Any], Int) throws -> Void)? = nil) {
-        self.path = path
-        self.schemaVersion = schemaVersion
-        self.migrate = migrate
-    }
-
-    /// Decodes an envelope, migrating it step by step when older. Nil when it's newer than this key.
-    func decodeEnvelope(_ data: Data) throws -> SharedEnvelope<T>? {
-        let decoder = SystemJSON.decoder()
-        let header = try decoder.decode(EnvelopeHeader.self, from: data)
-        if header.schemaVersion > schemaVersion {
-            storeLog.notice("\(path, privacy: .public) is at schema \(header.schemaVersion); this app knows \(schemaVersion)")
-            return nil
-        }
-        if header.schemaVersion == schemaVersion || migrate == nil {
-            var envelope = try decoder.decode(SharedEnvelope<T>.self, from: data)
-            envelope.schemaVersion = schemaVersion
-            return envelope
-        }
-        guard var json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw SystemStoreError.payloadNotAnObject(kind: path)
-        }
-        for version in RecordCoding.steps(from: header.schemaVersion, to: schemaVersion) {
-            try migrate?(&json, version)
-            json["schemaVersion"] = version + 1
-        }
-        return try decoder.decode(SharedEnvelope<T>.self, from: JSONSerialization.data(withJSONObject: json))
-    }
-}
-
-extension SharedKey where T == SharedProfile {
-    /// Setup answers, asked once and shared by every app.
-    public static var profile: SharedKey<SharedProfile> { SharedKey(path: "core/profile.json", schemaVersion: SharedProfile.schemaVersion) }
-}
-
-extension SharedKey where T == [LifeModePeriod] {
-    /// Tombstones included (schema 2), so a delete in one app reaches the others; version 1 files decode as is.
-    public static var lifeModes: SharedKey<[LifeModePeriod]> { SharedKey(path: "core/life-modes.json", schemaVersion: LifeModePeriod.schemaVersion) }
-}
-
-extension SharedKey where T == SystemCalendar {
-    public static var calendar: SharedKey<SystemCalendar> { SharedKey(path: "core/calendar.json", schemaVersion: 1) }
-}
-
-extension SharedKey where T == NutritionSummary {
-    /// Published by Stadig Macro.
-    public static var nutrition: SharedKey<NutritionSummary> {
-        SharedKey(path: "apps/\(AppID.macroTrack.rawValue)/nutrition.json", schemaVersion: NutritionSummary.schemaVersion)
-    }
-}
-
-extension SharedKey where T == AppSummary {
-    /// Each app's published summary, for the other app.
-    public static func summary(_ app: AppID) -> SharedKey<AppSummary> {
-        SharedKey(path: "apps/\(app.rawValue)/summary.json", schemaVersion: AppSummary.schemaVersion(of: app))
-    }
-}
-
-extension SharedKey where T == ScoreHistory {
-    /// Each app's scores day by day, beside its summary, for how each has moved
-    /// (`RecordStore.recordScores`).
-    public static func scores(_ app: AppID) -> SharedKey<ScoreHistory> {
-        SharedKey(path: "apps/\(app.rawValue)/scores.json", schemaVersion: ScoreHistory.schemaVersion)
-    }
+extension SharedFileAccess {
+    /// Under file coordination, since every app of the App Group, its widgets and its Watch app have the folder.
+    static let coordinated = SharedFileAccess(
+        read: { url in
+            var data: Data?
+            var coordinationError: NSError?
+            NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { url in
+                data = try? Data(contentsOf: url)
+            }
+            return data
+        },
+        change: { url, change, body in
+            let options: NSFileCoordinator.WritingOptions =
+                switch change {
+                case .replacing: .forReplacing
+                case .deleting: .forDeleting
+                }
+            var failure: (any Error)?
+            var coordinationError: NSError?
+            NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: options, error: &coordinationError) { url in
+                do { try body(url) } catch { failure = error }
+            }
+            if let failure { throw failure }
+            if let coordinationError { throw coordinationError }
+        })
 }
 
 /// A libnotify registration, cancelled when released.
