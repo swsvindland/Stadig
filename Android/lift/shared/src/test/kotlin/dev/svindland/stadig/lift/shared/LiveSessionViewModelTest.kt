@@ -790,7 +790,7 @@ class LiveSessionViewModelTest {
                     },
                     "discarded" to {
                         fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession())
-                        it.session(SessionRequest.of(SessionActions.DISCARD))
+                        it.session(DISCARD)
                     },
                 )
             for ((name, over) in overs) {
@@ -929,7 +929,7 @@ class LiveSessionViewModelTest {
             val (page, viewModel) = paged(model)
             runCurrent()
             val gate = CompletableDeferred<Unit>().also { fake.sessionHold = it }
-            viewModel.send(SessionRequest.of(SessionActions.DISCARD))
+            viewModel.send(DISCARD)
             runCurrent()
             page.clear()
             gate.complete(Unit)
@@ -1141,7 +1141,7 @@ class LiveSessionViewModelTest {
             val viewModel = viewModel()
             runCurrent()
             viewModel.send(SET)
-            viewModel.send(SessionRequest.of(SessionActions.DISCARD))
+            viewModel.send(DISCARD)
             runCurrent()
             assertEquals(Ended.Gone, viewModel.state.value.ended)
         }
@@ -1235,7 +1235,7 @@ class LiveSessionViewModelTest {
             first.finish(energy = 3, soreness = 3, joints = emptyList())
         } else {
             fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
-            first.send(SessionRequest.of(SessionActions.DISCARD))
+            first.send(DISCARD)
         }
         runCurrent()
         if (!leaves) return model to first
@@ -1528,6 +1528,20 @@ class LiveSessionViewModelTest {
                 assertEquals(again is BridgeResult.Failed, viewModel.state.value.unsaved, "The set has its own answer")
                 assertNull(model.problem.value)
             }
+        }
+
+    /** Swift had thrown it away the first time, and leaves the one that's running since alone: the old one is over, and that's all. */
+    @Test
+    fun aDiscardThatFindsAnotherSessionIsOver() =
+        runTest {
+            val (model, _) = endFailed(leaves = true, finishes = false)
+            val other = LiveFixtures.loggerScreen(revision = 5)
+            fake.sessionAnswers += LiveFixtures.ok(other.copy(live = other.live?.copy(id = "session-2")))
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(List(2) { DISCARD }, fake.sessionCalls.filter { it.action == SessionActions.DISCARD })
+            assertNull(model.problem.value)
+            assertEquals(emptyList(), model.sessionNews.value)
         }
 
     /** A session started from Today, whose page they haven't opened: the last one's Discard, sent now, would throw that away. */
@@ -2021,7 +2035,7 @@ class LiveSessionViewModelTest {
             fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = true))
             val viewModel = viewModel()
             runCurrent()
-            viewModel.send(SessionRequest.of(SessionActions.DISCARD))
+            viewModel.send(DISCARD)
             runCurrent()
             viewModel.send(SET)
             runCurrent()
@@ -2195,5 +2209,6 @@ class LiveSessionViewModelTest {
         }
 }
 
+private val DISCARD = SessionRequest.of(SessionActions.DISCARD, sessionID = "session-1")
 private val SET = SessionRequest.of(SessionActions.LOG, itemID = "item-1", setID = "set-1", rating = "green")
 private val NEXT_SET = SessionRequest.of(SessionActions.LOG, itemID = "item-1", setID = "set-2", rating = "green")

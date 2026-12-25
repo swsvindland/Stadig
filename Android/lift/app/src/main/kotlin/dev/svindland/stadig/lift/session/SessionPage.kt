@@ -377,7 +377,7 @@ private fun SessionSheets(
             DiscardSheet(
                 onDiscard = {
                     onClose()
-                    send(SessionRequest.of(SessionActions.DISCARD))
+                    send(SessionRequest.of(SessionActions.DISCARD, sessionID = live.id))
                 },
                 onCancel = onClose,
             )

@@ -233,7 +233,8 @@ class LiftAppModelTest {
             val endings =
                 listOf<Pair<String, suspend () -> Unit>>(
                     "finish" to { model.finish(FinishRequest("session-1", 3, 3, emptyList())) },
-                    "session:discard" to { model.session(SessionRequest.of(SessionActions.DISCARD)) },
+                    "session:discard" to
+                        { model.session(SessionRequest.of(SessionActions.DISCARD, sessionID = "session-1")) },
                 )
             for ((call, end) in endings) {
                 val check = CompletableDeferred<Unit>()
@@ -268,7 +269,7 @@ class LiftAppModelTest {
         runTest {
             val model = readyModel()
             fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession())
-            model.session(SessionRequest.of(SessionActions.DISCARD))
+            model.session(SessionRequest.of(SessionActions.DISCARD, sessionID = "session-1"))
             val discard = fake.log.indexOf("session:discard")
             assertEquals("alarm.cancel", fake.log[discard - 1])
         }

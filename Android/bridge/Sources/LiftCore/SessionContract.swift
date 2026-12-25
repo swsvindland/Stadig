@@ -23,6 +23,8 @@ struct SessionRequest: Codable, Equatable {
     var itemID: String?
     /// The set the request is about. A request about a set that isn't in front changes nothing.
     var setID: String?
+    /// discard: the session to throw away, which it has to name. Another one that's running is left alone.
+    var sessionID: String?
     /// start: Short on time's pick; nil is the block's own length.
     var minutes: Int?
     /// log, editRating, cardioRate and heatRate: a `SetRating` raw value.

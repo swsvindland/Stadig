@@ -191,7 +191,7 @@ extension LiftCoreSuites {
             #expect(try Session.send(app, Session.request("editOpen", item: lift), at: Session.at(980)).edit == nil)
             // Discarded with it open, there's nothing left to correct.
             #expect(try Self.send(app, "editOpen").edit != nil)
-            #expect(try Session.send(app, Session.request("discard"), at: Session.at(990)).edit == nil)
+            #expect(try Session.send(app, Session.discard(app), at: Session.at(990)).edit == nil)
         }
 
         /// From its page with the session gone on, a correction leaves the page and the rest where they were.
