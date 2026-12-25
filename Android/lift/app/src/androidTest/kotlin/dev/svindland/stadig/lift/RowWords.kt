@@ -1,12 +1,17 @@
 package dev.svindland.stadig.lift
 
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.test.platform.app.InstrumentationRegistry
 
 /**
  * What a screen reader has to say of a row: its [words], a description and then each text, which are all read; what it is; the
@@ -42,6 +47,36 @@ internal fun SemanticsNodeInteractionsProvider.rowWords(
         press = press?.label,
         enabled = !row.contains(SemanticsProperties.Disabled),
     )
+}
+
+/**
+ * What Android has of the one field that's typed in: its name, and what's typed. Compose hands a field's description on as a child of its
+ * own, which TalkBack says last ("Editing. curl. Edit box. Search exercises"), so this reads the tree as a screen reader gets it.
+ */
+internal fun ComposeTestRule.fieldGiven(): Pair<List<String>, String> {
+    waitForIdle()
+
+    fun parts(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
+        node.refresh()
+        return listOf(node) + (0 until node.childCount).mapNotNull(node::getChild).flatMap(::parts)
+    }
+    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+    var field: AccessibilityNodeInfo? = null
+    // A screen that's just shown isn't Android's active window yet.
+    waitUntil(5_000) {
+        field = automation.rootInActiveWindow?.let(::parts)?.singleOrNull { it.isEditable }
+        field != null
+    }
+    val names = parts(checkNotNull(field)).mapNotNull { it.contentDescription?.toString() }
+    return names to field?.text?.toString().orEmpty()
+}
+
+/** The text that says [words], as it's laid out. */
+internal fun ComposeTestRule.layoutOf(words: String): TextLayoutResult {
+    val results = mutableListOf<TextLayoutResult>()
+    val text = onNodeWithText(words, useUnmergedTree = true).fetchSemanticsNode()
+    runOnUiThread { text.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results) }
+    return results.single()
 }
 
 /** The texts drawn in the node with [tag], in order: a row that says a description in their place still shows them. */

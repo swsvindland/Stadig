@@ -935,7 +935,7 @@ private fun StepperEntry(
                         done()
                     }
                 }.testTag(tag)
-                .fieldName(description),
+                .semantics { contentDescription = description },
         singleLine = true,
         textStyle =
             TextStyle(

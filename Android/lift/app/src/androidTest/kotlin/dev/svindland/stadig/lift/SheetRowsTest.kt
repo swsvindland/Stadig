@@ -16,21 +16,23 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.Covers
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.InkStepperRow
 import dev.svindland.stadig.design.LocalCovers
 import dev.svindland.stadig.design.MenuRow
 import dev.svindland.stadig.design.NoteField
@@ -76,17 +78,29 @@ class SheetRowsTest {
         assertEquals(card.left to card.right, switch.left to switch.right)
     }
 
-    /** TalkBack says a field's words, and a description only while it has none: its name is a state, which is said either way. */
+    /** By what Android is given: TalkBack says what's typed and then the name. */
     @Test
     fun aNoteKeepsItsNameOnceSomethingIsTyped() {
         rule.setContent {
             var note by remember { mutableStateOf("") }
             StadigTheme(accent = Ink.lift) { NoteField(note, "Anything to remember", "note") { note = it } }
         }
-        assertEquals("Anything to remember", rule.rowWords("note").state)
+        assertEquals(listOf("Anything to remember") to "", rule.fieldGiven())
         rule.onNodeWithTag("note").performTextInput("Left knee")
-        assertEquals(RowWords(emptyList(), role = null, state = "Anything to remember"), rule.rowWords("note"))
-        rule.onNodeWithTag("note").assertTextEquals("Left knee")
+        assertEquals(listOf("Anything to remember") to "Left knee", rule.fieldGiven())
+    }
+
+    @Test
+    fun aSteppersNumberKeepsItsNameAsItsTyped() {
+        rule.setContent {
+            StadigTheme(accent = Ink.lift) {
+                InkStepperRow("12", "Time", onMinus = {}, onPlus = {}, onEntry = {}, tag = "time")
+            }
+        }
+        rule.onNodeWithTag("time.entry").performClick()
+        assertEquals(listOf("Time") to "12", rule.fieldGiven())
+        rule.onNodeWithTag("time.entry").performTextClearance()
+        assertEquals(listOf("Time") to "", rule.fieldGiven())
     }
 
     /** The mark is drawn before the words, and only the words are said. */
