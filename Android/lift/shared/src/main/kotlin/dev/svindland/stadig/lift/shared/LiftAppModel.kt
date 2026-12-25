@@ -466,6 +466,21 @@ class LiftAppModel(
      */
     fun tap(answer: PlanAnswer): Tap<PlanAnswer> = planTaps.send(answer)
 
+    /** About you and Outside the gym, each with what was changed on it until that's saved, also once the page has gone. */
+    private val profilePages: Map<ProfilePage, EditedProfile> =
+        ProfilePage.entries.associateWith { page ->
+            EditedPage(
+                scope,
+                this,
+                profileCalls(page),
+                opening = ProfileEditRequest(save = false, original = null, draft = null, NOTHING_TYPED),
+                save = { it.request(save = true) },
+                ProfileEditScreen.serializer(),
+            )
+        }
+
+    internal fun profilePage(page: ProfilePage): EditedProfile = profilePages.getValue(page)
+
     /** A setting as it should be from now on, as [tap]. */
     fun set(request: SettingRequest): Tap<SettingRequest> = settingTaps.send(request)
 

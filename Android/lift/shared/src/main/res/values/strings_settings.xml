@@ -34,4 +34,19 @@
     <string name="settings_gym_line">%1$s · %2$s · plates in %3$s</string>
     <plurals name="settings_days"><item quantity="one">%1$d day</item><item quantity="other">%1$d days</item></plurals>
     <plurals name="settings_equipment"><item quantity="one">%1$d kind of equipment</item><item quantity="other">%1$d kinds of equipment</item></plurals>
+    <!-- About you, and what's done outside the gym (ProfileEditor, RecurringScreen) -->
+    <string name="settings_about_you">About you</string>
+    <string name="settings_profile">Goals, schedule and experience</string>
+    <string name="settings_outside_row">Training outside the gym</string>
+    <string name="settings_goals">Goals</string>
+    <string name="settings_goals_none">Pick at least one</string>
+    <plurals name="settings_goals_picked">
+        <item quantity="one">%1$d picked</item>
+        <item quantity="other">%1$d picked</item>
+    </plurals>
+    <string name="settings_lifting_for">Lifting for</string>
+    <string name="settings_basics">Basics</string>
+    <string name="settings_profile_next_block">Schedule and goal changes shape the next block. The current block keeps its days.</string>
+    <string name="settings_outside">Outside the gym</string>
+    <string name="settings_outside_detail">Stadig Lift plans around these; they spend the same recovery.</string>
 </resources>

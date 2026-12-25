@@ -36,7 +36,7 @@ class SheetCalls<Request, Draft, Screen>(
     /** Whether it's saved, ended or deleted. */
     internal val done: (Screen) -> Boolean,
     /** Asks for the sheet as the draft stands. */
-    internal val show: (Draft) -> Request,
+    val show: (Draft) -> Request,
     /**
      * What a save is of. One that failed is out of date once another sheet has saved, ended or deleted the same. Two pages that edit
      * the same thing are each of their own part of it: a save of one says nothing of what the other hasn't saved.

@@ -22,6 +22,8 @@ import dev.svindland.stadig.design.StackPage
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.exercise.closes
 import dev.svindland.stadig.lift.settings.FocusKey
+import dev.svindland.stadig.lift.settings.OutsideKey
+import dev.svindland.stadig.lift.settings.ProfileKey
 import dev.svindland.stadig.lift.settings.SettingsKey
 import dev.svindland.stadig.lift.settings.SourcesKey
 import kotlinx.serialization.Serializable
@@ -223,7 +225,8 @@ internal fun rememberMainStacks(initial: List<NavKey>): MainStacks {
 internal val NavKey.tab: MainTab?
     get() =
         MainTab.entries.firstOrNull { it.root == this } ?: when (this) {
-            is AssessmentKey, is SettingsKey, is FocusKey, is SourcesKey -> MainTab.TODAY
+            is AssessmentKey -> MainTab.TODAY
+            is SettingsKey, is ProfileKey, is OutsideKey, is FocusKey, is SourcesKey -> MainTab.TODAY
             is PlanWhyKey, is PlanDaysKey, is PlanDayKey, is ExerciseKey -> MainTab.PLAN
             is ShapeKey, is ScoreKey, is RatingsKey -> MainTab.PROGRESS
             else -> null

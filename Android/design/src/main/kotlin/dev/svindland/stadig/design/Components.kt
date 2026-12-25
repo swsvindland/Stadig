@@ -615,7 +615,8 @@ fun WeekdayChips(
                     ) {
                         BasicText(
                             labels[index],
-                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp),
+                            // None at the sides: in a card on a phone 320 dp wide, a chip is as wide as "Mon", its whole name on one line.
+                            modifier = Modifier.padding(vertical = 6.dp),
                             style =
                                 TextStyle(
                                     fontSize = 15.sp,

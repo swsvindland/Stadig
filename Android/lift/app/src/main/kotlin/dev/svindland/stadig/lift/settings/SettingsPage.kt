@@ -12,6 +12,7 @@ import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.MenuRow
 import dev.svindland.stadig.design.SwitchRow
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.ChoiceOption
 import dev.svindland.stadig.lift.shared.SettingsScreen
@@ -21,6 +22,8 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** The pages Settings opens. */
 internal class OnSettings(
+    val profile: () -> Unit,
+    val outside: () -> Unit,
     val sources: () -> Unit,
     val focus: () -> Unit,
     val back: () -> Unit,
@@ -44,6 +47,22 @@ internal fun SettingsPage(
         modifier = modifier,
     ) {
         val screen = state.screen ?: return@SettingsColumn
+        screen.profile?.let { profile ->
+            SettingsSection(stringResource(SharedR.string.settings_about_you)) {
+                PageRow(
+                    stringResource(SharedR.string.settings_profile),
+                    SettingsText.profile(profile, strings()),
+                    "settings.profile",
+                    onSettings.profile,
+                )
+                PageRow(
+                    stringResource(SharedR.string.settings_outside_row),
+                    SettingsText.outside(profile, strings(), textLocale()),
+                    "settings.outside",
+                    onSettings.outside,
+                )
+            }
+        }
         SettingsSection(stringResource(SharedR.string.settings_numbers)) {
             PageRow(
                 stringResource(SharedR.string.settings_sources),
