@@ -175,6 +175,14 @@ extension MacroCoreSuites {
             }
         }
 
+        /// They're as old as the ranking they're made of, which was the analysis's at nine and not the logger's as it opened.
+        @Test func whatsWorthLoggingAgainIsNeverOverTenMinutesOld() throws {
+            let app = try HandLog.app(HandLog.usually("Oatmeal", 300, 8, 45) + HandLog.usually("Banana", 105, 9, 45))
+            _ = try HandLog.settle(app)
+            let first = { try HandLog.logger(app, at: HandLog.at(9, $0)).rows(.logAgain).first?.name }
+            #expect(try first(9) == "Oatmeal" && first(18) == "Banana")
+        }
+
         /// With nothing picked on either and nothing written in between.
         @Test func anotherDaysSuggestionsAreItsOwn() throws {
             let app = try HandLog.app(Self.breakfast + Self.lunch)

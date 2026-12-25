@@ -175,7 +175,7 @@ struct MacroLoggerAdd: Codable, Equatable {
 
 /// A time picked: one on the clock, with `hour` and `minute`, or one of the choices, with `ago`.
 struct MacroPickedTime: Codable, Equatable {
-    /// The day on screen; nil is today. The answer is on it, but for a time on the clock that was last night: 11:30 PM just after midnight.
+    /// The day on screen; nil is today. The answer is on it, but for a time that was last night: 11:30 PM or "30m ago", just after midnight.
     var day: String?
     var hour: Int?
     var minute: Int?

@@ -214,7 +214,7 @@ data class MacroLoggerAdd(
 /** A time picked: one on the clock, with [hour] and [minute], or one of the choices, with [ago]. */
 @Serializable
 data class MacroPickedTime(
-    /** The day on screen; null is today. The answer is on it, but for a time on the clock that was last night: 11:30 PM just after midnight. */
+    /** The day on screen; null is today. The answer is on it, but for a time that was last night: 11:30 PM or "30m ago", just after midnight. */
     val day: String?,
     val hour: Int?,
     val minute: Int?,

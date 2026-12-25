@@ -178,6 +178,7 @@ struct LoggerSuggestions {
     private var picked: Date?
     private var revision: Int
     private var analyses: Int
+    /// What's oldest in it: the ranking, which can have been there before the logger was.
     private var made: Date
 
     /// `now` is what's worth logging again about now, where that's the time. It's the last analysis's, which can be from before the last
@@ -186,7 +187,8 @@ struct LoggerSuggestions {
         on day: Day, picked: Date?, revision: Int, analyses: Int, _ records: MacroRecords, now ranking: MacroApp.Ranking?,
         _ moment: MacroApp.Moment
     ) {
-        (self.day, self.picked, self.revision, self.analyses, made) = (day, picked, revision, analyses, moment.now)
+        (self.day, self.picked, self.revision, self.analyses) = (day, picked, revision, analyses)
+        made = ranking?.at ?? moment.now
         let calendar = moment.calendar
         let eaten = records.foodLog.eaten
         times = UsualMeals.on(day, entries: eaten, today: moment.today, calendar: calendar)
