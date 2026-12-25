@@ -38,9 +38,9 @@ extension Gym {
     /// How far a tap moves either of those steps.
     public static let stepOfSteps: Double = 0.5
 
-    /// The exercises with steps of their own here, by name: a handful at most.
+    /// The exercises with steps of their own here, by name: a handful at most. A step of 0 is none, as `step(for:)` has it.
     public func ownSteps(in catalog: ExerciseCatalog) -> [OwnStep] {
-        exerciseSteps.map { OwnStep(id: $0.key, name: catalog.resolve($0.key).name, step: $0.value) }
+        exerciseSteps.filter { $0.value > 0 }.map { OwnStep(id: $0.key, name: catalog.resolve($0.key).name, step: $0.value) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 }

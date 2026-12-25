@@ -81,6 +81,9 @@ struct GymEditingTests {
         #expect(steps.map(\.name) == ["Cable Row Machine", "Leg Press 2", "Leg Press 10"], "a number in a name counts as one")
         #expect(steps.map(\.id) == ["cable-row-machine", "leg-press-2", "leg-press-10"])
         #expect(steps.map(\.step) == [2.5, 10, 20])
+        // One under a hundredth used to be kept as 0. The exercise goes by the gym's then, so it has none of its own.
+        gym.exerciseSteps["leg-press-10"] = 0
+        #expect(gym.ownSteps(in: ExerciseCatalog()).map(\.id) == ["cable-row-machine", "leg-press-2"])
     }
 
     @Test func aStepIsOverNothingAndAtMostAHundred() {
