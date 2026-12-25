@@ -37,9 +37,15 @@ class SheetCalls<Request, Draft, Screen>(
     internal val done: (Screen) -> Boolean,
     /** Asks for the sheet as the draft stands. */
     internal val show: (Draft) -> Request,
-    /** What a save is of. One that failed is out of date once another sheet has saved, ended or deleted the same. */
+    /**
+     * What a save is of. One that failed is out of date once another sheet has saved, ended or deleted the same. Two pages that edit
+     * the same thing are each of their own part of it: a save of one says nothing of what the other hasn't saved.
+     */
     internal val about: (Draft) -> Any,
-    /** Whether there's something in a page that isn't saved ([SheetEditor.keep]). */
+    /**
+     * Whether there's something in a page that isn't saved ([SheetEditor.keep]). Told from its draft beside what that started from, and
+     * not from what Swift last said of it: a page made again before a change was answered shows the change, and Swift had none to speak of.
+     */
     internal val pending: (Screen) -> Boolean = { false },
 )
 
@@ -85,6 +91,8 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
         val kind: Any? = null,
         /** A save that what's changed after it goes on from ([keep]). */
         val goesOn: Boolean = false,
+        /** It only asks, and changes nothing. */
+        val asks: Boolean = false,
         /** Whether it's been sent already with no answer, and is again just as it was. */
         var again: Boolean = false,
         val request: (Draft, again: Boolean) -> Request,
@@ -166,7 +174,7 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
     fun keep(request: (Draft) -> Request) = keep { draft, _ -> request(draft) }
 
     private fun keep(request: (Draft, again: Boolean) -> Request) {
-        val last = steps.lastOrNull()
+        val last = steps.lastOrNull { !it.asks }
         if (last?.finishes == true) return
         if (last == null && answered?.let(calls.pending) != true) return settleSave()
         add(Step({ it }, finishes = true, keeps = true, goesOn = true, request = request))
@@ -261,7 +269,7 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
                     took(answer.value, goesOn = step.goesOn)
                     // Swift had something to say before it saves, and the sheet that would show it has gone.
                     // It isn't a refusal: it can be saved without what that was about.
-                    if (step.finishes && closed && !calls.done(answer.value)) {
+                    if (step.finishes && closed && !over && !calls.done(answer.value)) {
                         return wasntSaved(step, BridgeProblem.Unexpected)
                     }
                 }
@@ -323,7 +331,7 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
     }
 
     private fun asItStands(): Step<Request, Draft, Tap> =
-        Step({ it }, finishes = false, keeps = false) { draft, _ -> calls.show(draft) }
+        Step({ it }, finishes = false, keeps = false, asks = true) { draft, _ -> calls.show(draft) }
 
     /** [finish] is let go, so a change made from here on doesn't save by itself. */
     private fun wasntSaved(
@@ -371,11 +379,11 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
         return problem
     }
 
-    /** The person dismissed the save that failed. */
+    /** The person dismissed the save that failed. One asked for since is another, which they've been told nothing of, and it still goes. */
     private fun letGo(problem: AppProblem) {
-        if (unsaved?.problem !== problem) return
+        val asked = unsaved?.takeIf { it.problem === problem } ?: return
         unsaved = null
-        if (closed) {
+        if (closed && steps.none { it.finishes && it !== asked.finish }) {
             over = true
             steps.clear()
         }
