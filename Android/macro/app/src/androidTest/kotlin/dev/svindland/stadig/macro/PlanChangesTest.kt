@@ -1,0 +1,354 @@
+package dev.svindland.stadig.macro
+
+import android.content.res.Configuration
+import android.os.LocaleList
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import dev.svindland.stadig.macro.plan.PlanContent
+import dev.svindland.stadig.macro.plan.PlanTaps
+import dev.svindland.stadig.macro.shared.MacroAppBridge
+import dev.svindland.stadig.macro.shared.MacroChangingPlan
+import dev.svindland.stadig.macro.shared.MacroEnergies
+import dev.svindland.stadig.macro.shared.MacroOffer
+import dev.svindland.stadig.macro.shared.MacroOffers
+import dev.svindland.stadig.macro.shared.MacroPhaseChip
+import dev.svindland.stadig.macro.shared.MacroPlanChange
+import dev.svindland.stadig.macro.shared.MacroPlanChanges
+import dev.svindland.stadig.macro.shared.MacroPlanDecision
+import dev.svindland.stadig.macro.shared.MacroPlanResult
+import dev.svindland.stadig.macro.shared.MacroPlanScreen
+import dev.svindland.stadig.macro.shared.MacroPlanState
+import dev.svindland.stadig.macro.shared.plan
+import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** The real Swift bridge, noting each change to the plan, whose answer can wait. */
+private class Changes(
+    private val real: MacroAppBridge,
+) : MacroAppBridge by real {
+    val sent = CopyOnWriteArrayList<MacroPlanChange>()
+
+    /** An answer waits for it, with the change saved by then. */
+    @Volatile
+    var hold: CompletableDeferred<Unit>? = null
+
+    override suspend fun changePlan(
+        request: MacroPlanChange,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroPlanResult> {
+        sent += request
+        return real.changePlan(request, nowMillis, zoneId).also { hold?.await() }
+    }
+}
+
+/**
+ * What there is to decide about a running plan, over its phase. The goals and the decision are the sample person's, over the real Swift
+ * core. No debug launch has the week's check-in find a change yet, so that card's page is made here.
+ */
+class PlanChangesTest {
+    private lateinit var bridge: Changes
+
+    @get:Rule(order = 0)
+    val app = ModelRule { real -> Changes(real).also { bridge = it } }
+
+    @get:Rule(order = 1)
+    val rule = createComposeRule()
+
+    /** The app on its Plan tab, over the sample person with [seed] besides, once [shows] is there. */
+    private fun open(
+        vararg seed: String,
+        shows: String,
+    ) {
+        app.seed("-seedSampleData", *seed)
+        val arguments = LaunchArguments.parse(listOf("-tab", "plan"), debug = true)
+        show { RootScreen(app.model, arguments, clock = { app.now }) }
+        waitFor(shows)
+        rule.letADoubleTapPass()
+    }
+
+    /** What Swift sends for the sample person now. */
+    private fun read(): MacroPlanScreen = (runBlocking { app.model.plan() } as BridgeResult.Ok).value
+
+    private fun sent(vararg seed: String): MacroPlanScreen {
+        app.seed("-seedSampleData", *seed)
+        return read()
+    }
+
+    private fun show(
+        page: MacroPlanScreen,
+        taps: PlanTaps,
+        fontScale: Float = 1f,
+        width: Int? = null,
+    ) = show(fontScale, width) { PlanContent(MacroPlanState(page, null), sent = null, held = emptySet(), taps) }
+
+    private fun show(
+        fontScale: Float = 1f,
+        width: Int? = null,
+        content: @Composable () -> Unit,
+    ) = rule.setContent {
+        val base = LocalConfiguration.current
+        val phones = remember(base) { Configuration(base).apply { setLocales(LocaleList(Locale.US)) } }
+        CompositionLocalProvider(
+            LocalConfiguration provides phones,
+            LocalDensity provides Density(LocalDensity.current.density, fontScale),
+        ) {
+            MacroTheme {
+                Box(if (width == null) Modifier else Modifier.width(width.dp).fillMaxHeight()) { content() }
+            }
+        }
+    }
+
+    private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    private fun waitFor(tag: String) = rule.waitUntil(timeoutMillis = READY_MILLIS) { exists(tag) }
+
+    private fun node(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode()
+
+    private fun words(node: SemanticsNode) =
+        node.config
+            .getOrNull(SemanticsProperties.Text)
+            .orEmpty()
+            .joinToString { it.text }
+
+    private fun spoken(tag: String) = node(tag).config[SemanticsProperties.ContentDescription].single()
+
+    private fun headings() = rule.onAllNodes(isHeading()).fetchSemanticsNodes().map(::words)
+
+    private fun assertInOrder(vararg tags: String) =
+        assertEquals(tags.toList(), tags.sortedBy { node(it).positionInRoot.y })
+
+    private fun doubleTap(tag: String) =
+        rule.onNodeWithTag(tag).performScrollTo().performTouchInput {
+            click()
+            advanceEventTime(60)
+            click()
+        }
+
+    // MARK: Over the real core
+
+    @Test
+    fun otherGoalsOfferReplan() {
+        open("-seedGoalsChanged", shows = "plan.goalsReplan")
+        assertEquals(
+            "Goals changed, Planned for Leaner; your goals are now Bigger and stronger.",
+            words(node("plan.goalsChanged")),
+        )
+        assertEquals("Plan", headings().first())
+        assertEquals(words(node("plan.goalsChanged")), headings()[1])
+        assertEquals("Replan. Plans again for your goals now", spoken("plan.goalsReplan"))
+        assertInOrder("plan.goalsChanged", "plan.goalsReplan", "plan.currentPhase")
+        rule.onNodeWithTag("plan.goalsReplan").performClick()
+        waitFor("replan.goals")
+    }
+
+    /** What the data decided, and to cut on all the same. The card stays through the week, to say what was. */
+    @Test
+    fun keepCuttingFromPlan() {
+        open("-seedCutDecision", shows = "plan.keepCutting")
+        val decided = checkNotNull(read().decision)
+        assertEquals("${decided.title}, ${decided.detail}", words(node("plan.decision")))
+        assertEquals("Keep cutting. Cuts for one more block", spoken("plan.keepCutting"))
+        assertInOrder("plan.decision", "plan.keepCutting", "plan.currentPhase")
+
+        val hold = CompletableDeferred<Unit>().also { bridge.hold = it }
+        doubleTap("plan.keepCutting")
+        rule.waitUntil { bridge.sent.isNotEmpty() }
+        rule.onNodeWithTag("plan.keepCutting").assertIsNotEnabled()
+        hold.complete(Unit)
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { !exists("plan.keepCutting") }
+        val kept = checkNotNull(read().decision)
+        assertFalse(kept.keepCutting)
+        assertEquals("${kept.title}, ${kept.detail}", words(node("plan.decision")))
+        val only = bridge.sent.single()
+        assertEquals(
+            MacroChangingPlan(MacroPlanChanges.KEEP_CUTTING, decided.plan),
+            MacroChangingPlan(only.kind, only.of),
+        )
+        assertFalse("There's nothing to say", exists("toast") || exists("root.problem"))
+    }
+
+    // MARK: The change the check-in found
+
+    private fun check(
+        id: String = "the check",
+        givesWay: Boolean = false,
+    ) = MacroOffer(
+        id = id,
+        kind = MacroOffers.CHECK,
+        checkIn = "week of $id",
+        headline = "Gaining faster than planned: 0.25% a week from here.",
+        goals = null,
+        phases = listOf(MacroPhaseChip("Lean bulk", weeks = 8, percent = 0.25, MacroEnergies.SURPLUS)),
+        arc = null,
+        reasons = listOf("Your weight is up 0.6% a week."),
+        confidence = null,
+        givesWay = givesWay,
+    )
+
+    @Test
+    fun theCheckOffersToUseItOrKeepThePlan() {
+        val started = mutableListOf<String>()
+        val changed = mutableListOf<MacroChangingPlan>()
+        show(sent("-seedPlan").copy(check = check(givesWay = true)), taps(start = started::add, change = changed::add))
+        assertTrue("Plan check" in headings())
+        assertInOrder(
+            "plan.check",
+            "plan.check.phases",
+            "plan.check.why",
+            "plan.useUpdated",
+            "plan.keepPlan",
+            "plan.currentPhase",
+        )
+        assertEquals("Keep my plan. Asked again at next week's check-in", spoken("plan.keepPlan"))
+        rule.onNodeWithTag("plan.useUpdated").performScrollTo().performClick()
+        assertEquals(listOf("the check"), started)
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("plan.keepPlan").performScrollTo().performClick()
+        assertEquals(listOf(MacroChangingPlan(MacroPlanChanges.KEEP_PLAN, "week of the check")), changed)
+    }
+
+    /** Using it and keeping the plan are one instead of the other, so a tap on either holds both, and no other card's. */
+    @Test
+    fun aTapOnOneHoldsBoth() {
+        val decision = MacroPlanDecision("the plan", "After this week", "5 weeks of slow gain.", keepCutting = true)
+        val page = sent("-seedPlan").copy(check = check(), decision = decision)
+        var using by mutableStateOf<String?>(null)
+        var held by mutableStateOf(emptySet<MacroChangingPlan>())
+        show { PlanContent(MacroPlanState(page, null), using, held, taps()) }
+
+        fun assertHeld(vararg tags: String) {
+            rule.waitForIdle()
+            for (tag in listOf("plan.useUpdated", "plan.keepPlan", "plan.keepCutting")) {
+                rule.onNodeWithTag(tag).let { if (tag in tags) it.assertIsNotEnabled() else it.assertIsEnabled() }
+            }
+        }
+        assertHeld()
+        using = "the check"
+        assertHeld("plan.useUpdated", "plan.keepPlan")
+        using = null
+        held = setOf(MacroChangingPlan(MacroPlanChanges.KEEP_PLAN, "week of the check"))
+        assertHeld("plan.useUpdated", "plan.keepPlan")
+        held = setOf(MacroChangingPlan(MacroPlanChanges.KEEP_CUTTING, "the plan"))
+        assertHeld("plan.keepCutting")
+    }
+
+    /** The card goes as the page reads itself again, and what comes in its place is under the finger by the second tap. */
+    @Test
+    fun aDoubleTapDoesntReachWhatTakesItsPlace() {
+        val changed = mutableListOf<String>()
+        val page = sent("-seedPlan")
+        var now by mutableStateOf(check())
+        show {
+            val change = { it: MacroChangingPlan ->
+                changed += it.of
+                now = check("another")
+            }
+            PlanContent(
+                MacroPlanState(page.copy(check = now), null),
+                sent = null,
+                held = emptySet(),
+                taps(change = change),
+            )
+        }
+        doubleTap("plan.keepPlan")
+        rule.waitForIdle()
+        assertEquals(listOf("week of the check"), changed)
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("plan.keepPlan").performClick()
+        assertEquals(listOf("week of the check", "week of another"), changed)
+    }
+
+    /** The same for a card that goes: the one under it comes up. */
+    @Test
+    fun aDoubleTapDoesntReachWhatComesUp() {
+        val pressed = mutableListOf<String>()
+        val decision = MacroPlanDecision("the plan", "After this week", "5 weeks of slow gain.", keepCutting = true)
+        val page = sent("-seedPlan")
+        var goals by mutableStateOf<String?>(decision.detail)
+        show {
+            PlanContent(
+                // The two cards are as tall as each other, so the second's button comes to where the first's was.
+                MacroPlanState(page.copy(goals = goals, decision = decision), null),
+                sent = null,
+                held = emptySet(),
+                taps(
+                    replan = {
+                        pressed += "replan"
+                        goals = null
+                    },
+                    change = { pressed += it.kind },
+                ),
+            )
+        }
+        val was = node("plan.goalsReplan").boundsInRoot
+        doubleTap("plan.goalsReplan")
+        rule.waitForIdle()
+        assertTrue("It's under the finger", node("plan.keepCutting").boundsInRoot.contains(was.center))
+        assertEquals(listOf("replan"), pressed)
+    }
+
+    @Test
+    fun theTwoButtonsShareALineWhereTheyFit() {
+        val page = sent("-seedPlan").copy(check = check())
+        var fontScale by mutableStateOf(0.6f)
+        show {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                PlanContent(MacroPlanState(page, null), sent = null, held = emptySet(), taps())
+            }
+        }
+
+        fun bounds() = node("plan.useUpdated").boundsInRoot to node("plan.keepPlan").boundsInRoot
+        val (use, keep) = bounds()
+        assertEquals(use.top, keep.top, 0.5f)
+        assertEquals(8f, with(rule.density) { (keep.left - use.right).toDp() }.value, 0.5f)
+        assertTrue("What's to be done is the wider", use.width > keep.width)
+
+        fontScale = 2f
+        rule.waitForIdle()
+        val (over, under) = bounds()
+        assertEquals(8f, with(rule.density) { (under.top - over.bottom).toDp() }.value, 0.5f)
+        assertEquals(over.width, under.width, 0.5f)
+    }
+
+    @Test
+    fun atTwiceTheFontNothingIsCut() {
+        val decision = MacroPlanDecision("the plan", "After this week", "5 weeks of slow gain.", keepCutting = true)
+        val page = sent("-seedGoalsChanged").copy(check = check(givesWay = true), decision = decision)
+        show(page, taps(), fontScale = 2f, width = 320)
+        rule.assertNothingIsCut(atLeast = 30)
+    }
+}

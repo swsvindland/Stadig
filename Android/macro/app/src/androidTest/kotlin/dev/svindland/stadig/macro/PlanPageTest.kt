@@ -48,6 +48,8 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.plan.PlanContent
 import dev.svindland.stadig.macro.plan.PlanPage
+import dev.svindland.stadig.macro.plan.PlanTaps
+import dev.svindland.stadig.macro.shared.MacroChangePlanViewModel
 import dev.svindland.stadig.macro.shared.MacroEnergies
 import dev.svindland.stadig.macro.shared.MacroNextPhase
 import dev.svindland.stadig.macro.shared.MacroNextWeek
@@ -90,8 +92,9 @@ class PlanPageTest {
         app.seed("-seedSampleData", *seed)
         val viewModel = MacroPlanViewModel(app.model)
         val starting = MacroStartPlanViewModel(app.model)
+        val changing = MacroChangePlanViewModel(app.model)
         val sheets = MacroPlanSheetsViewModel(app.model, SavedStateHandle())
-        show(fontScale, width) { PlanPage(viewModel, starting, sheets) }
+        show(fontScale, width) { PlanPage(viewModel, starting, changing, sheets, onOpenCheckIns = {}) }
         waitFor("plan.place")
     }
 
@@ -107,12 +110,9 @@ class PlanPageTest {
         width: Int? = null,
         direction: LayoutDirection = LayoutDirection.Ltr,
         problem: BridgeProblem? = null,
-        onRetry: () -> Unit = {},
-        onStart: (String) -> Unit = {},
-        onChoose: (String) -> Unit = {},
-        onReplan: () -> Unit = {},
+        taps: PlanTaps = taps(),
     ) = show(fontScale, width, direction) {
-        PlanContent(MacroPlanState(page, problem), sent = null, onRetry, onStart, onChoose, onReplan)
+        PlanContent(MacroPlanState(page, problem), sent = null, held = emptySet(), taps)
     }
 
     /** [content] on an American phone, at a font scale and, for a small phone, no wider than [width]. */
@@ -243,8 +243,9 @@ class PlanPageTest {
         runBlocking { app.model.skipOnboarding() }
         val viewModel = MacroPlanViewModel(app.model)
         val starting = MacroStartPlanViewModel(app.model)
+        val changing = MacroChangePlanViewModel(app.model)
         val sheets = MacroPlanSheetsViewModel(app.model, SavedStateHandle())
-        show { PlanPage(viewModel, starting, sheets) }
+        show { PlanPage(viewModel, starting, changing, sheets, onOpenCheckIns = {}) }
         waitFor("plan.place")
         assertEquals("Assessment · day 1 of 21", heard("plan.place"))
         assertEquals("Day 1 of 21", heard("plan.assessmentDay"))
@@ -283,7 +284,9 @@ class PlanPageTest {
             ),
             saidIn("plan.year"),
         )
-        assertInOrder("plan.currentPhase", "plan.targets", "plan.year", "plan.maintenance")
+        assertEquals("Check-in Sunday, Targets adjust to your trend", heard("plan.checkIn"))
+        assertInOrder("plan.currentPhase", "plan.targets", "plan.year", "plan.checkIn", "plan.maintenance")
+        assertNone("plan.goalsChanged", "plan.decision", "plan.check")
         assertNone("plan.assessment", "plan.offer", "plan.nextPhase", "plan.nextWeek", "plan.ownTargets")
         assertNone("plan.finishLineProgress")
         assertTrue("Replan is beside the title", exists("plan.menu"))
@@ -295,6 +298,7 @@ class PlanPageTest {
         assertEquals("2,100 kcal a day", heard("plan.kcal"))
         assertEquals("Your own, From today. The plan would set 2,250 kcal and 165 g protein.", heard("plan.ownTargets"))
         assertEquals("Trend −0.84 kg a week. Faster than your targets aim for.", heard("plan.trend"))
+        assertEquals("Check-in Sunday, Learns your maintenance; keeps your targets", heard("plan.checkIn"))
         assertTrue(exists("plan.why"))
     }
 
@@ -349,10 +353,8 @@ class PlanPageTest {
                     null,
                 ),
                 sent = null,
-                onRetry = {},
-                onStart = {},
-                onChoose = {},
-                onReplan = {},
+                held = emptySet(),
+                taps(),
             )
         }
 
@@ -393,10 +395,8 @@ class PlanPageTest {
             PlanContent(
                 MacroPlanState(page.copy(targets = targets.copy(trend = trend)), null),
                 sent = null,
-                onRetry = {},
-                onStart = {},
-                onChoose = {},
-                onReplan = {},
+                held = emptySet(),
+                taps(),
             )
         }
         assertEquals("Each is told from the others", 3, colours.values.toSet().size)
@@ -475,7 +475,16 @@ class PlanPageTest {
         taps: List<String>,
     ) {
         val asked = mutableListOf<String>()
-        show(page, onStart = asked::add, onChoose = asked::add, onReplan = { asked += "replan" })
+        show(
+            page,
+            taps =
+                taps(
+                    start = asked::add,
+                    choose = asked::add,
+                    replan = { asked += "replan" },
+                    openCheckIns = { asked += "check-ins" },
+                ),
+        )
         val all = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
         val tags = all.fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.TestTag) }
         assertEquals(taps, tags)
@@ -495,12 +504,12 @@ class PlanPageTest {
 
     @Test
     fun nothingUnderAPlanDoesNothing() =
-        everyTapDoesSomething(sent("-seedPlan", "-seedOwnTargets"), listOf("plan.menu", "plan.why"))
+        everyTapDoesSomething(sent("-seedPlan", "-seedOwnTargets"), listOf("plan.menu", "plan.why", "plan.checkIn"))
 
     @Test
     fun aFailureKeepsThePageAndOffersToTryAgain() {
         var tries = 0
-        show(sent("-seedPlan"), problem = BridgeProblem.Unexpected, onRetry = { tries += 1 })
+        show(sent("-seedPlan"), problem = BridgeProblem.Unexpected, taps = taps(retry = { tries += 1 }))
         assertTrue(saidIn("plan.screen").contains("Couldn't load Plan."))
         assertTrue(exists("plan.currentPhase"))
         rule.onNodeWithTag("plan.retry").performClick()
@@ -557,10 +566,8 @@ class PlanPageTest {
                 PlanContent(
                     MacroPlanState(page, null),
                     sent = null,
-                    onRetry = {},
-                    onStart = {},
-                    onChoose = {},
-                    onReplan = {},
+                    held = emptySet(),
+                    taps(),
                 )
             }
         }
@@ -602,10 +609,8 @@ class PlanPageTest {
                 PlanContent(
                     MacroPlanState(page.copy(maintenance = maintenance), null),
                     sent = null,
-                    onRetry = {},
-                    onStart = {},
-                    onChoose = {},
-                    onReplan = {},
+                    held = emptySet(),
+                    taps(),
                 )
             }
         }

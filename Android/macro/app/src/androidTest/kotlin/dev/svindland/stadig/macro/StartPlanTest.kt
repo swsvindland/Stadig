@@ -609,13 +609,13 @@ class StartPlanTest {
             PlanContent(
                 MacroPlanState(page.copy(recommendation = now), null),
                 sent = null,
-                onRetry = {},
-                onStart = {
-                    started += it
-                    now = offer.copy(id = "another")
-                },
-                onChoose = {},
-                onReplan = {},
+                held = emptySet(),
+                taps(
+                    start = {
+                        started += it
+                        now = offer.copy(id = "another")
+                    },
+                ),
             )
         }
         start()
@@ -640,10 +640,11 @@ class StartPlanTest {
             PlanContent(
                 MacroPlanState(page, problem),
                 sent = null,
-                onRetry = { problem = null },
-                onStart = started::add,
-                onChoose = {},
-                onReplan = {},
+                held = emptySet(),
+                taps(
+                    retry = { problem = null },
+                    start = started::add,
+                ),
             )
         }
         // The two are a page apart here, so it's pressed without going to it.
@@ -667,10 +668,8 @@ class StartPlanTest {
             PlanContent(
                 MacroPlanState(page.copy(canReplan = true, recommendation = null, next = next), null),
                 sent = null,
-                onRetry = {},
-                onStart = started::add,
-                onChoose = {},
-                onReplan = {},
+                held = emptySet(),
+                taps(start = started::add),
             )
         }
         start().assertTextEquals("Start cut")
@@ -688,10 +687,8 @@ class StartPlanTest {
             PlanContent(
                 MacroPlanState(page.copy(recommendation = early), null),
                 sent = null,
-                onRetry = {},
-                onStart = {},
-                onChoose = {},
-                onReplan = {},
+                held = emptySet(),
+                taps(),
             )
         }
         assertTrue(exists("plan.offer") && !exists("plan.start") && !exists("plan.choosePhase"))
@@ -707,10 +704,11 @@ class StartPlanTest {
             PlanContent(
                 MacroPlanState(page.copy(canReplan = hasPlan, next = offer), null),
                 sent = null,
-                onRetry = {},
-                onStart = {},
-                onChoose = asked::add,
-                onReplan = { asked += "replan" },
+                held = emptySet(),
+                taps(
+                    choose = asked::add,
+                    replan = { asked += "replan" },
+                ),
             )
         }
         rule.onNodeWithTag("plan.choosePhase").performScrollTo().assertTextEquals("Choose a different phase")
@@ -739,10 +737,8 @@ class StartPlanTest {
             PlanContent(
                 MacroPlanState(page.copy(canReplan = true, next = offer.copy(phases = listOf(phase))), null),
                 sent = null,
-                onRetry = {},
-                onStart = {},
-                onChoose = {},
-                onReplan = {},
+                held = emptySet(),
+                taps(),
             )
         }
         val aLine = start().fetchSemanticsNode().size.height

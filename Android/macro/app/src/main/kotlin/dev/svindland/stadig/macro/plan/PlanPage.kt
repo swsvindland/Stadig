@@ -37,7 +37,10 @@ import dev.svindland.stadig.macro.PageHeading
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.composer.LocalFootRoom
 import dev.svindland.stadig.macro.dayPatterns
+import dev.svindland.stadig.macro.shared.MacroChangePlanViewModel
+import dev.svindland.stadig.macro.shared.MacroChangingPlan
 import dev.svindland.stadig.macro.shared.MacroOffer
+import dev.svindland.stadig.macro.shared.MacroPlanChanges
 import dev.svindland.stadig.macro.shared.MacroPlanPlace
 import dev.svindland.stadig.macro.shared.MacroPlanScreen
 import dev.svindland.stadig.macro.shared.MacroPlanSheetsViewModel
@@ -45,40 +48,62 @@ import dev.svindland.stadig.macro.shared.MacroPlanState
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.PlanText
+import dev.svindland.stadig.macro.shared.heldOn
 
-/** The Plan tab: the assessment while it runs, then a plan to start, then the plan in force. [sheets] has what its buttons open. */
+/** What the buttons on Plan do. */
+class PlanTaps(
+    val retry: () -> Unit,
+    val start: (offer: String) -> Unit,
+    val choose: (offer: String) -> Unit,
+    val replan: () -> Unit,
+    /** Keep my plan and Keep cutting. */
+    val change: (MacroChangingPlan) -> Unit,
+    val openCheckIns: () -> Unit,
+)
+
+/**
+ * The Plan tab: the assessment while it runs, then a plan to start, then the plan in force. [sheets] has what its buttons open, and
+ * [starting] and [changing] do what the others ask for.
+ */
 @Composable
 fun PlanPage(
     model: MacroPlanViewModel,
     starting: MacroStartPlanViewModel,
+    changing: MacroChangePlanViewModel,
     sheets: MacroPlanSheetsViewModel,
+    onOpenCheckIns: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val sent by starting.sent.collectAsStateWithLifecycle()
+    val changed by changing.sent.collectAsStateWithLifecycle()
+    val revision = state.screen?.revision ?: 0
     PlanContent(
         state,
         sent,
-        onRetry = model::retry,
-        onStart = { starting.start(it, onRefused = model::readAgain) },
-        onChoose = sheets::chooseOver,
-        onReplan = sheets::replan,
-        modifier = modifier,
+        changed.heldOn(revision),
+        PlanTaps(
+            retry = model::retry,
+            start = { starting.start(it, onRefused = model::readAgain) },
+            choose = sheets::chooseOver,
+            replan = sheets::replan,
+            change = { changing.change(it, revision, onRefused = model::readAgain) },
+            openCheckIns = onOpenCheckIns,
+        ),
+        modifier,
     )
 }
 
 /**
  * [PlanPage]'s content for a [state]: nothing to look up, so a test or a preview can host it directly. [sent] is the id of the offer
- * whose Start takes no tap ([MacroStartPlanViewModel.sent]).
+ * whose Start takes no tap ([MacroStartPlanViewModel.sent]), and [held] the other buttons that take none ([MacroChangePlanViewModel.sent]).
  */
 @Composable
 fun PlanContent(
     state: MacroPlanState,
     sent: String?,
-    onRetry: () -> Unit,
-    onStart: (offer: String) -> Unit,
-    onChoose: (offer: String) -> Unit,
-    onReplan: () -> Unit,
+    held: Set<MacroChangingPlan>,
+    taps: PlanTaps,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -103,7 +128,7 @@ fun PlanContent(
             // What has no card of its own stands a little further in than the cards do.
             val inset = Modifier.padding(horizontal = 4.dp)
             val screen = state.screen
-            if (!state.isEmpty) Header(screen?.place, onReplan.takeIf { screen?.canReplan == true }, inset)
+            if (!state.isEmpty) Header(screen?.place, taps.replan.takeIf { screen?.canReplan == true }, inset)
             if (state.problem != null) {
                 BasicText(
                     stringResource(R.string.plan_problem),
@@ -114,18 +139,11 @@ fun PlanContent(
                     stringResource(R.string.try_again),
                     enabled = true,
                     testTag = "plan.retry",
-                    onClick = onRetry,
+                    onClick = taps.retry,
                 )
             }
             if (screen != null) {
-                Cards(screen) { offer ->
-                    OfferCard(
-                        offer,
-                        sent = sent == offer.id,
-                        onStart = { onStart(offer.id) },
-                        onChoose = { onChoose(offer.id) },
-                    )
-                }
+                Cards(screen, sent, held, taps)
             }
         }
     }
@@ -135,10 +153,18 @@ private val MacroPlanState.isEmpty get() = screen == null && problem == null
 
 /**
  * What moves the page's buttons as it changes: a plan that's started has its cards where the button was, another offer has its own
- * there, and what's said of a failed read pushes all of them down.
+ * there, a card that's answered goes and has the next one in its place, and what's said of a failed read pushes all of them down.
  */
 private fun MacroPlanState.places(): Any =
-    listOf(problem, screen?.canReplan, screen?.next?.id, screen?.recommendation?.id)
+    listOf(
+        problem,
+        screen?.canReplan,
+        screen?.goals,
+        screen?.decision,
+        screen?.check?.id,
+        screen?.next?.id,
+        screen?.recommendation?.id,
+    )
 
 /** Where the plan is, its phase's dates or how far the assessment is, then "Plan", and the plan's menu beside them when it has one. */
 @Composable
@@ -160,13 +186,30 @@ private fun Header(
 @Composable
 private fun Cards(
     screen: MacroPlanScreen,
-    offerCard: @Composable (MacroOffer) -> Unit,
+    sent: String?,
+    held: Set<MacroChangingPlan>,
+    taps: PlanTaps,
 ) {
+    val offerCard: @Composable (MacroOffer) -> Unit = { offer ->
+        OfferCard(
+            offer,
+            sent = sent == offer.id,
+            onStart = { taps.start(offer.id) },
+            onChoose = { taps.choose(offer.id) },
+        )
+    }
     if (screen.canReplan) {
+        screen.goals?.let { GoalsChangedCard(it, taps.replan) }
+        screen.decision?.let {
+            val keepCutting = MacroChangingPlan(MacroPlanChanges.KEEP_CUTTING, it.plan)
+            DecisionCard(it, sent = keepCutting in held, onKeepCutting = { taps.change(keepCutting) })
+        }
+        screen.check?.let { PlanCheck(it, sent, held, taps) }
         screen.next?.let { offerCard(it) }
         screen.phase?.let { PhaseCard(it) }
         screen.targets?.let { TargetsCard(it) }
         screen.year?.let { YearCard(it) }
+        screen.nextCheckIn?.let { CheckInRow(it, onOpen = taps.openCheckIns) }
         screen.maintenance?.let { MaintenanceCard(it) }
     } else {
         // The person's own through the assessment, which runs under them all the same.
@@ -175,4 +218,21 @@ private fun Cards(
         screen.maintenance?.let { MaintenanceCard(it) }
         screen.recommendation?.let { offerCard(it) }
     }
+}
+
+/** The change the week's check-in found. Every check names its check-in ([MacroOffer.checkIn]), which is what's kept over. */
+@Composable
+private fun PlanCheck(
+    offer: MacroOffer,
+    sent: String?,
+    held: Set<MacroChangingPlan>,
+    taps: PlanTaps,
+) {
+    val keepPlan = MacroChangingPlan(MacroPlanChanges.KEEP_PLAN, offer.checkIn ?: return)
+    PlanCheckCard(
+        offer,
+        sent = sent == offer.id || keepPlan in held,
+        onUse = { taps.start(offer.id) },
+        onKeep = { taps.change(keepPlan) },
+    )
 }

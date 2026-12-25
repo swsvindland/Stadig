@@ -33,11 +33,14 @@ import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.composer.WithComposer
 import dev.svindland.stadig.macro.log.LogPage
+import dev.svindland.stadig.macro.plan.CheckInsPage
 import dev.svindland.stadig.macro.plan.PlanPage
 import dev.svindland.stadig.macro.plan.PlanSheets
 import dev.svindland.stadig.macro.shared.ComposerText
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
+import dev.svindland.stadig.macro.shared.MacroChangePlanViewModel
+import dev.svindland.stadig.macro.shared.MacroCheckInsViewModel
 import dev.svindland.stadig.macro.shared.MacroComposerField
 import dev.svindland.stadig.macro.shared.MacroComposerViewModel
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
@@ -46,6 +49,7 @@ import dev.svindland.stadig.macro.shared.MacroPlanSheetsViewModel
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
+import dev.svindland.stadig.macro.shared.MacroWeekAnswersViewModel
 import dev.svindland.stadig.macro.shared.plan
 import dev.svindland.stadig.macro.today.TodayPage
 import dev.svindland.stadig.swift.BridgeResult
@@ -81,6 +85,8 @@ fun MainScreen(
     // The activity's own, and not its page's entry's: it hears of the tab being left, and of the app being away, with no page there.
     val log = viewModel { MacroLogViewModel(model, createSavedStateHandle()) }
     val starting = viewModel { MacroStartPlanViewModel(model) }
+    val changing = viewModel { MacroChangePlanViewModel(model) }
+    val week = viewModel { MacroWeekAnswersViewModel(model) }
     val sheets = viewModel { MacroPlanSheetsViewModel(model, createSavedStateHandle()) }
     val tabs = rememberMainTabs(asked = MacroTab.named(arguments.tab), log, lastTab)
     val planShows = tabs.shown == MacroTab.PLAN && tabs.atRoot
@@ -102,8 +108,17 @@ fun MainScreen(
             }
             entry<PlanKey>(metadata = AT_ONCE) {
                 Tab(model, MacroComposerField.PLAN) {
-                    PlanPage(viewModel { MacroPlanViewModel(model) }, starting, sheets)
+                    PlanPage(
+                        viewModel { MacroPlanViewModel(model) },
+                        starting,
+                        changing,
+                        sheets,
+                        onOpenCheckIns = { tabs.open(CheckInsKey, from = PlanKey) },
+                    )
                 }
+            }
+            entry<CheckInsKey> {
+                CheckInsPage(viewModel { MacroCheckInsViewModel(model) }, week, onBack = { tabs.close(CheckInsKey) })
             }
         }
     val entries =
@@ -129,8 +144,9 @@ fun MainScreen(
     ) {
         // Today's pages are under another tab's, so that Back, and the look back a gesture gives, find Today there.
         val shown = listOf(MacroTab.TODAY, tabs.shown).distinct().flatMap(entries::getValue)
-        // Another tab's page stands under the finger at once: a double tap on a day of this week would log what's there on Log.
-        NavDisplay(shown, Modifier.ignoringSecondTap(tabs.shown, fromTheFirst = false), onBack = tabs::back)
+        // Another page stands under the finger at once: a double tap on a day of this week would log what's there on Log.
+        val top = tabs.pages(tabs.shown).last()
+        NavDisplay(shown, Modifier.ignoringSecondTap(top, fromTheFirst = false), onBack = tabs::back)
     }
     PlanSheets(sheets)
 }

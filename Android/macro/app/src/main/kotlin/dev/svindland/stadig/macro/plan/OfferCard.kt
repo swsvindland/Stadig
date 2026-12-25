@@ -91,7 +91,7 @@ internal fun OfferWords(
     )
     val quiet = bodyStyle().copy(color = Ink.text2.resolve())
     offer.goals?.let { BasicText(it, Modifier.testTag("$name.goals"), style = quiet) }
-    Chips(offer.phases, "$name.phases")
+    PhaseChips(offer.phases, "$name.phases")
     offer.arc?.let { BasicText(it, style = quiet) }
     WhyDisclosure(offer.reasons, offer.confidence, testTag = "$name.why")
 }
@@ -123,7 +123,7 @@ internal fun ChooseAnother(
 
 /** The phases in order, side by side for as far as they go. */
 @Composable
-private fun Chips(
+internal fun PhaseChips(
     phases: List<MacroPhaseChip>,
     testTag: String,
 ) = Row(

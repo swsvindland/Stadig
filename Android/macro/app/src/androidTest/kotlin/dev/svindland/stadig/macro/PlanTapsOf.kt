@@ -1,0 +1,14 @@
+package dev.svindland.stadig.macro
+
+import dev.svindland.stadig.macro.plan.PlanTaps
+import dev.svindland.stadig.macro.shared.MacroChangingPlan
+
+/** Plan's buttons for a test that has the page by itself: each does nothing but what the test gives it. */
+fun taps(
+    retry: () -> Unit = {},
+    start: (offer: String) -> Unit = {},
+    choose: (offer: String) -> Unit = {},
+    replan: () -> Unit = {},
+    change: (MacroChangingPlan) -> Unit = {},
+    openCheckIns: () -> Unit = {},
+) = PlanTaps(retry, start, choose, replan, change, openCheckIns)
