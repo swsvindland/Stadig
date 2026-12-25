@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift.shared
 import dev.svindland.stadig.swift.BridgeResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** What a person is told of a backup. */
 class DataTextTest {
@@ -30,6 +31,15 @@ class DataTextTest {
         val words =
             "The backup was restored, but Stadig Lift couldn't read it back. Restore the same file again; nothing is lost by it."
         assertEquals(words, said(golden("restore-unread.json")))
+    }
+
+    @Test
+    fun whatARestoreGivesUpIsSaidFirst() {
+        assertEquals(
+            "What couldn't be saved before this won't be tried again.",
+            DataText.beforeRestoring(letsGo = true, strings),
+        )
+        assertNull(DataText.beforeRestoring(letsGo = false, strings))
     }
 
     @Test

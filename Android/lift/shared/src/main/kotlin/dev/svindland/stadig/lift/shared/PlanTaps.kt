@@ -58,36 +58,25 @@ internal class PlanTaps(
     private val scope: CoroutineScope,
     private val model: LiftAppModel,
 ) {
-    /** The newest tap about each thing, until it's answered. Another map from each [forget] on. */
-    private var newest = mutableMapOf<PlanAnswer, PlanTap>()
+    /** The newest tap about each thing, until it's answered. */
+    private val newest = mutableMapOf<PlanAnswer, PlanTap>()
 
     fun send(answer: PlanAnswer): PlanTap = PlanTap(answer).also(::send)
 
     private fun send(tap: PlanTap) {
         val about = tap.answer.about
-        val taps = newest
-        val before = taps.put(about, tap)
-        if (before == null) scope.launch { sendNewest(about, taps) }
+        val before = newest.put(about, tap)
+        if (before == null) scope.launch { sendNewest(about) }
     }
 
-    /** The records they were about have others in their place: what's out isn't said if it fails, and what waits for it isn't sent. */
-    fun forget() {
-        newest.clear()
-        // A tap made from here on isn't answered by one from before.
-        newest = mutableMapOf()
-    }
-
-    private suspend fun sendNewest(
-        about: PlanAnswer,
-        taps: MutableMap<PlanAnswer, PlanTap>,
-    ) {
+    private suspend fun sendNewest(about: PlanAnswer) {
         while (true) {
-            val answer = taps[about]?.answer ?: return
+            val answer = newest.getValue(about).answer
             val result = model.planAnswer(answer)
             // Another one meanwhile goes now, and says how it went.
-            val tap = taps[about] ?: return
+            val tap = newest.getValue(about)
             if (tap.answer != answer) continue
-            taps.remove(about)
+            newest.remove(about)
             when (result) {
                 is BridgeResult.Ok -> {
                     model.settle(about)

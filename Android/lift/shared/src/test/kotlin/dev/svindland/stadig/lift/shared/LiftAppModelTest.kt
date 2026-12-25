@@ -994,6 +994,26 @@ class LiftAppModelTest {
             assertEquals(state, model.state.value)
         }
 
+    /** What a page that's left has saved, and a machine's own step: the screens there are, are from before it. */
+    @Test
+    fun aPagesSaveSaysWhereTheAppStands() =
+        runTest {
+            val model = readyModel()
+
+            fun saved(revision: Long) = AppStatus(onboarded = true, revision, summary = null, today = "2026-12-12")
+            fake.profileEditAnswers +=
+                BridgeResult.Ok(golden<ProfileEditScreen>("profile-edit-screen.json").copy(done = saved(5)))
+            model.profileEdit(ProfileEditRequest(save = true, null, null, ProfileTyping(null, null, null)))
+            assertEquals(5L, model.mark?.revision)
+            fake.gymEditAnswers += BridgeResult.Ok(golden<GymEditScreen>("gym-edit-screen.json").copy(done = saved(6)))
+            model.gymEdit(GymEditRequest(save = true, null, null, tap = null))
+            assertEquals(6L, model.mark?.revision)
+            fake.weightStepAnswers +=
+                BridgeResult.Ok(golden<WeightStepScreen>("weight-step-screen.json").copy(done = saved(7)))
+            model.weightStep(WeightStepRequest("save", "leg-press", "20"))
+            assertEquals(7L, model.mark?.revision)
+        }
+
     /** The phase question's answer is a write with nothing done yet, so the screens hear of every answer (P218). */
     @Test
     fun everyNextBlockAnswerSaysWhereTheAppStands() =

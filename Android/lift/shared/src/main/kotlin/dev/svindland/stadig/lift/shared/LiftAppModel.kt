@@ -8,6 +8,7 @@ import dev.svindland.stadig.swift.ProblemPlace
 import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /** What the app knows of the person's setup: still reading it, read, or unable to. */
@@ -550,42 +552,53 @@ class LiftAppModel(
     /**
      * Restores the backup at [path]. One that was taken in sets [AppState.Ready] with its status, and what's held here about the records
      * there were before is let go of: tried again or put back now, it would go over the restored ones. The session goes on, and so does
-     * what there is to say of it.
+     * what there is to say of it. Whoever asked may have gone by the time it's in, and it's let go of all the same.
      */
     suspend fun restoreBackup(path: String): BridgeResult<RestoreAnswer> {
         val zoneId = knownZone()
-        val result = bridge.restoreBackup(path, clock(), zoneId)
-        if (result is BridgeResult.Ok) {
-            if (result.value.refused == null) forgetWhatWasDone()
-            // In, and not read again: what's shown is from before, until a read works.
-            result.value.status?.let(::ready) ?: refresh()
+        return withContext(NonCancellable) {
+            val result = bridge.restoreBackup(path, clock(), zoneId)
+            if (result is BridgeResult.Ok) {
+                if (result.value.refused == null) forgetWhatWasDone()
+                // In, and not read again: what's shown is from before, until a read works.
+                result.value.status?.let(::ready) ?: refresh()
+            }
+            result
         }
-        return result
     }
+
+    /** Whether there's something that wasn't saved and that a restore gives up trying, to be said before it ([DataText.beforeRestoring]). */
+    val restoreLetsGo: Boolean
+        get() = unresolved.any { (about, problem) -> about !is SessionAct && problem.write && problem.canTryAgain }
 
     /** Debug builds only: erases everything, the session with it. Its rest's alarm has nothing to say then. */
     suspend fun debugErase(): BridgeResult<AppStatus> {
         val zoneId = knownZone()
-        val result = bridge.debugErase(clock(), zoneId)
-        if (result is BridgeResult.Ok) {
-            unsaved.sessionIs(null)
-            forgetWhatWasDone()
-            restAlarm.cancel()
-            armed = null
-            lastScreen = null
-            untoldCancel = null
-            unheard.value = emptyList()
-            ready(result.value)
+        return withContext(NonCancellable) {
+            val result = bridge.debugErase(clock(), zoneId)
+            if (result is BridgeResult.Ok) {
+                unsaved.sessionIs(null)
+                forgetWhatWasDone()
+                restAlarm.cancel()
+                armed = null
+                lastScreen = null
+                untoldCancel = null
+                unheard.value = emptyList()
+                ready(result.value)
+            }
+            result
         }
-        return result
     }
 
-    /** None of what failed outside the session is tried again, no tap goes on being sent, and the last delete can't be put back. */
+    /**
+     * None of what failed outside the session is tried again, and the last delete can't be put back. A tap that's still out is another
+     * thing: Swift has one thread, so it runs after this, on the records there are now, and is answered as any other. That goes for one
+     * being tried again too, which would be silenced if it were let go of here.
+     */
     private fun forgetWhatWasDone() {
         val gone = unresolved.filterKeys { it !is SessionAct }
         gone.keys.forEach(unresolved::remove)
-        gone.values.forEach { it.letGo() }
-        planTaps.forget()
+        gone.filterKeys { it !is PlanAnswer && it !is RecordRequest }.values.forEach { it.letGo() }
         deletes.forget()
         saySo()
     }

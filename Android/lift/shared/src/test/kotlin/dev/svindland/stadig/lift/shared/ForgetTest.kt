@@ -1,18 +1,22 @@
 package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.swift.AppProblem
+import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /** What the model lets go of when a backup is restored or everything's erased: what it held about the records there were. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -62,6 +66,18 @@ class ForgetTest {
             assertEquals(sent, fake.planTapCalls.size)
         }
 
+    /** A sheet that couldn't be saved keeps what was in it, to save it when it's tried again: it's told that it won't be. */
+    @Test
+    fun whoeverSaidItFailedIsTold() =
+        runTest {
+            open()
+            var told = 0
+            model.say("a sheet", AppProblem(BridgeProblem.Storage, write = true, letGo = { told += 1 }) {})
+            fake.restoreAnswers += restored()
+            model.restoreBackup("/cache/restore/picked")
+            assertEquals(1, told)
+        }
+
     @Test
     fun aRestoreThatChangedNothingLeavesIt() =
         runTest {
@@ -108,30 +124,129 @@ class ForgetTest {
             assertSame(lost, model.problem.value)
         }
 
-    /** What was tapped before it is over: what's out isn't said if it fails, and what waits for that isn't sent. */
+    /** Swift has one thread, so what's tapped while a restore runs goes in after it, on the restored records: the last tap counts. */
     @Test
-    fun aTapOutDuringARestoreIsOver() =
+    fun aTapOutDuringARestoreIsAnswered() =
         runTest {
             open()
             model.dismiss()
+            val sent = fake.planTapCalls.size
             val hold = CompletableDeferred<Unit>()
             fake.planTapHold = hold
-            fake.planTapAnswers += STORAGE
             model.tap(TAP)
             advanceUntilIdle()
-            model.tap(TAP.copy(on = false))
-            val sent = fake.planTapCalls.size
+            val last = model.tap(TAP.copy(on = false))
             fake.restoreAnswers += restored()
             model.restoreBackup("/cache/restore/picked")
-            // The same made since is another, with an answer of its own.
-            val since = model.tap(TAP)
-            advanceUntilIdle()
-            assertEquals(sent + 1, fake.planTapCalls.size)
-            assertEquals(TapState.Saved, since.state.value)
             hold.complete(Unit)
             advanceUntilIdle()
-            assertNull(model.problem.value)
-            assertEquals(sent + 1, fake.planTapCalls.size)
+            assertEquals(listOf(true, false), fake.planTapCalls.drop(sent).map { it.on })
+            assertEquals(TapState.Saved, last.state.value)
+        }
+
+    /** Its answer comes after the restore, so its failure is news, also of one that had failed before and was tried again. Erasing is the same. */
+    @Test
+    fun whatFailsAfterARestoreIsSaid() {
+        for (erase in listOf(false, true)) {
+            runTest {
+                open()
+                val tapHold = CompletableDeferred<Unit>()
+                fake.planTapHold = tapHold
+                fake.planTapAnswers += STORAGE
+                model.tryAgain()
+                advanceUntilIdle()
+                if (erase) {
+                    fake.eraseAnswers += BridgeResult.Ok(world.status())
+                    model.debugErase()
+                } else {
+                    fake.restoreAnswers += restored()
+                    model.restoreBackup("/cache/restore/picked")
+                }
+                assertNull(model.problem.value)
+                tapHold.complete(Unit)
+                advanceUntilIdle()
+                assertNotNull(model.problem.value)
+                // And the same of a delete.
+                model.dismiss()
+                fake.recordAnswers += STORAGE
+                model.delete("session", "b")
+                advanceUntilIdle()
+                val recordHold = CompletableDeferred<Unit>()
+                fake.recordHold = recordHold
+                fake.recordAnswers += STORAGE
+                model.tryAgain()
+                advanceUntilIdle()
+                fake.restoreAnswers += restored()
+                model.restoreBackup("/cache/restore/picked")
+                assertNull(model.problem.value)
+                recordHold.complete(Unit)
+                advanceUntilIdle()
+                assertNotNull(model.problem.value)
+            }
+        }
+    }
+
+    /** The records go in whether or not the page that asked is still there, and then none of the rest may stay. */
+    @Test
+    fun itGoesOnWithoutWhoeverAsked() {
+        for (erase in listOf(false, true)) {
+            runTest {
+                open()
+                val hold = CompletableDeferred<Unit>()
+                fake.sheetHold = hold
+                if (erase) {
+                    fake.eraseAnswers += BridgeResult.Ok(world.status().copy(revision = 9))
+                } else {
+                    fake.restoreAnswers +=
+                        restored()
+                }
+                val page = launch { if (erase) model.debugErase() else model.restoreBackup("/cache/restore/picked") }
+                advanceUntilIdle()
+                assertNotNull(model.problem.value)
+                page.cancel()
+                hold.complete(Unit)
+                advanceUntilIdle()
+                assertNull(model.problem.value)
+                assertNull(model.deleted.value)
+                assertEquals(if (erase) 9 else world.revision, revision)
+            }
+        }
+    }
+
+    /** What the person is told before a restore: only of what they did, and what trying again could still save. */
+    @Test
+    fun aRestoreSaysWhatItGivesUp() =
+        runTest {
+            open()
+            assertTrue(model.restoreLetsGo)
+            model.dismiss()
+            assertFalse(model.restoreLetsGo)
+            // The session's own stays, a read is only a read, and what Swift refuses would never be saved.
+            loseASet()
+            model.say("a page", AppProblem(BridgeProblem.Storage, write = false) {})
+            model.say("a sheet", AppProblem(BridgeProblem.InvalidInput, write = true) {})
+            assertFalse(model.restoreLetsGo)
+        }
+
+    /** A finish that fails puts the rest's alarm back, and a Cancel that Swift never had is told to it: of a session that has gone, neither. */
+    @Test
+    fun anEraseLeavesNothingOfARest() =
+        runTest {
+            open()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = 5_000))
+            model.session(SessionRequest.of(SessionActions.LOG, rating = "green"))
+            fake.sessionAnswers += STORAGE
+            model.session(SessionRequest.of(SessionActions.EDIT_CANCEL))
+            assertNotNull(model.untoldCancel)
+            model.tell(SessionNews.HoldRanOut(seconds = 30))
+            fake.eraseAnswers += BridgeResult.Ok(world.status().copy(onboarded = false, revision = 9))
+            model.debugErase()
+            assertNull(model.untoldCancel)
+            assertEquals(emptyList(), model.sessionNews.value)
+            fake.log.clear()
+            fake.finishAnswers += STORAGE
+            model.finish(FinishRequest("session-1", 3, 3, emptyList()))
+            assertEquals(listOf("alarm.cancel", "finish"), fake.log)
         }
 
     @Test

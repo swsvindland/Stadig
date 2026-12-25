@@ -179,6 +179,43 @@ extension LiftCoreSuites {
             #expect(try !NextBlockTests.ask(app, "start", plan: plan.previewID).done)
         }
 
+        /// What a session done before it was set against and taught, and what was refused in a sheet that was open.
+        @Test func aRestoreDropsWhatWasMeasuredAndRefusedBefore() throws {
+            try Self.inAFolder { folder in
+                let (app, id, _) = try Live.logged(in: folder)
+                #expect(try Live.finish(app, id, at: Live.at(20)).summaryID == id)
+                let refused = LiftApp.DraftRefusals(id: UUID(), refusals: LiftApp.Refusals())
+                (app.checkInRefusals, app.measurementRefusals) = (refused, refused)
+                #expect(!app.endings.isEmpty && !app.untaught.isEmpty)
+                try Self.restore(app, at: Live.at(30))
+                #expect(app.endings.isEmpty)
+                #expect(app.untaught.isEmpty)
+                #expect(app.checkInRefusals == nil)
+                #expect(app.measurementRefusals == nil)
+            }
+        }
+
+        /// Setup failed at its last write, and its page has Finish to tap again: the person it's for has come in with the backup by then.
+        @Test func aSetupHalfDoneIsntFinishedOverARestore() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            LiftAppTests.fail(app, at: Mesocycle.kind)
+            let restored = try #require(try Self.restore(app).status)
+            let profile = app.read?.profile
+            #expect(try LiftAppTests.finish(app, nowMillis: Self.october + 60_000).revision == restored.revision)
+            #expect(app.read?.profile == profile)
+        }
+
+        /// They were worked out from the records there were, and the day has gone by when the others come in.
+        @Test func scoresThatWaitedArentSavedOverARestore() throws {
+            let app = try ScoreDaysTests.scored()
+            app.database.nextCommitFailure = Records.diskFull
+            _ = try Today.today(app, Self.now)
+            #expect(try ScoreDaysTests.theDay(app).scores[.strength] == nil)
+            let day = try ScoreDaysTests.theDay(app).day
+            try Self.restore(app, at: Self.now + 86_400_000)
+            #expect(try ScoreDaysTests.days(app).first { $0.day == day }?.scores[.strength] == nil)
+        }
+
         /// A day's scores aren't read again with the rest after a write, and these came in with the backup.
         @Test func theScoresComeWithIt() throws {
             let app = try LiftApp(path: "", inMemory: true)
@@ -261,6 +298,21 @@ extension LiftCoreSuites {
 
         // MARK: The CSV files
 
+        /// Half of someone's history would look like all of it. What was made earlier that day has gone by then too.
+        @Test func aCSVThatFailsHalfwayLeavesNoFolder() throws {
+            try Self.inAFolder { folder in
+                let app = try PlanScreenTests.seeded()
+                let moment = try LiftApp.Moment(nowMillis: Self.now, zoneID: Today.oslo)
+                let state = try app.current(moment)
+                var files = Export.files(app.liftState(state, profile: try #require(state.profile), moment))
+                let place = folder.appending(path: Export.folderName(on: moment.today), directoryHint: .isDirectory)
+                #expect(try LiftApp.write(files, into: place).count == files.count)
+                files[1].name = "nowhere/\(files[1].name)"
+                #expect(throws: (any Error).self) { try LiftApp.write(files, into: place) }
+                #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+            }
+        }
+
         @Test func everyTableIsWritten() throws {
             let app = try PlanScreenTests.seeded()
             try Self.inAFolder { folder in
@@ -297,10 +349,13 @@ extension LiftCoreSuites {
         @Test func anEraseStartsOver() throws {
             try Self.inAFolder { folder in
                 let (app, _, _) = try Live.logged(in: folder)
+                app.look.open(1, in: try #require(app.live))
+                #expect(app.lastLogged != nil && app.look != SessionLook())
                 let before = app.revision
                 let erased = try Self.decoded(app.debugErase(nowMillis: Live.at(20), zoneID: Today.oslo)) as AppStatus
                 #expect(!erased.onboarded && erased.summary == nil && erased.revision == before + 1)
                 #expect(app.live == nil && !FileManager.default.fileExists(atPath: Live.liveFile(folder).path))
+                #expect(app.lastLogged == nil && app.look == SessionLook())
                 #expect(try BackupFile(data: Self.contents(app)).records.isEmpty)
                 #expect(try Live.send(app, Live.request("show"), at: Live.at(30)).live == nil)
 
@@ -308,6 +363,18 @@ extension LiftCoreSuites {
                 #expect(try LiftAppTests.finish(app, nowMillis: Live.at(60)).onboarded)
                 #expect(try app.database.all(Mesocycle.self).count == 1)
                 #expect(try Live.openApp(folder).statusJSON(nowMillis: Live.at(90), zoneID: Today.oslo).contains(#""onboarded":true"#))
+            }
+        }
+
+        /// Finished before it, and with a summary to show and a Finish that could come again.
+        @Test func anEraseForgetsTheSessionsThatWereFinished() throws {
+            try Self.inAFolder { folder in
+                let (app, id, _) = try Live.logged(in: folder)
+                #expect(try Live.finish(app, id, at: Live.at(20)).summaryID == id)
+                app.pendingSummary = id
+                let erased = try Self.decoded(app.debugErase(nowMillis: Live.at(30), zoneID: Today.oslo)) as AppStatus
+                #expect(erased.summary == nil)
+                #expect(try Live.finish(app, id, at: Live.at(40)).summaryID == nil)
             }
         }
 

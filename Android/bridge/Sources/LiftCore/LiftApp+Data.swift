@@ -74,9 +74,16 @@ extension LiftApp {
         let began = ContinuousClock.now
         let files = Export.files(liftState(state, profile: profile, moment))
         let place = URL(fileURLWithPath: folder, isDirectory: true).appending(path: Export.folderName(on: moment.today), directoryHint: .isDirectory)
-        let made = try Self.files("write the CSV files") {
-            let manager = FileManager.default
-            let path = place.path(percentEncoded: false)
+        let made = try Self.files("write the CSV files") { try Self.write(files, into: place) }
+        Self.log.notice("Made \(made.count) CSV files, \(Self.milliseconds(since: began)) ms")
+        return BridgeJSON.string(CSVMade(files: made))
+    }
+
+    /// Writes the files into a folder made anew at `place`, all of them or none: half of someone's history mustn't be taken for all of it.
+    static func write(_ files: [ExportFile], into place: URL) throws -> [CSVFileView] {
+        let manager = FileManager.default
+        let path = place.path(percentEncoded: false)
+        do {
             if manager.fileExists(atPath: path) { try manager.removeItem(atPath: path) }
             try manager.createDirectory(atPath: path, withIntermediateDirectories: true)
             return try files.map { file in
@@ -84,9 +91,11 @@ extension LiftApp {
                 try file.data.write(to: url)
                 return CSVFileView(name: file.name, path: url.path(percentEncoded: false))
             }
+        } catch {
+            // As far as it goes. What's left goes as the next one is made.
+            try? manager.removeItem(atPath: path)
+            throw error
         }
-        Self.log.notice("Made \(made.count) CSV files, \(Self.milliseconds(since: began)) ms")
-        return BridgeJSON.string(CSVMade(files: made))
     }
 
     /// Debug builds' "Erase everything", as `BridgeJSON` of the `AppStatus` after it: nobody is set up. The session in progress goes too.

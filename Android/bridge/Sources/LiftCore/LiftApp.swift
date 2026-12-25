@@ -474,17 +474,13 @@ public final class LiftApp {
             today: moment.today)
     }
 
-    /// Lets go of all this handle has of the records, for a restore or an erase, which puts others in their place: they're read again,
-    /// the days' scores too, and what was deleted, planned or typed before can't be put back, started or saved over them. It's one write.
-    /// The session in progress stays.
+    /// Lets go of all this handle has of the records, for a restore or an erase, which puts others in their place: what was deleted,
+    /// planned or typed before can't be put back, started or saved over them. It's one write. The session in progress stays.
     func forgetRecords() {
+        // With none, the next call reads everything, the days' scores too, whatever was stale, and has other `copies` and analysis of it.
         read = nil
-        copies = [:]
-        stale = true
-        scoreDaysAreStale = true
         unsavedScores = [:]
         unsavedScoresLogged = false
-        scoresStandUntil = nil
         setup = nil
         preview = nil
         photoList = nil

@@ -474,6 +474,7 @@
     <string name="summary_moved_before">%1$s →</string>
     <string name="summary_next">Next: %1$s</string>
     <string name="summary_next_on">Next: %1$s on %2$s</string>
+    <string name="data_restore_lets_go">What couldn\'t be saved before this won\'t be tried again.</string>
     <!-- What became of a backup that was picked to restore. -->
     <plurals name="data_restored">
         <item quantity="one">Restored %1$d record.</item>

@@ -18,6 +18,12 @@ object DataText {
             is BridgeResult.Ok -> restored(result.value, strings)
         }
 
+    /** What's said before a restore that gives something up ([LiftAppModel.restoreLetsGo]). Null when it doesn't. */
+    fun beforeRestoring(
+        letsGo: Boolean,
+        strings: Strings,
+    ): String? = strings.get(R.string.data_restore_lets_go).takeIf { letsGo }
+
     private fun restored(
         answer: RestoreAnswer,
         strings: Strings,
