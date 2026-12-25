@@ -158,8 +158,9 @@ extension LiftCoreSuites {
             var refusals = 0
             for field in MeasurementField.allCases {
                 for text in ["0", "0.4", "0.9", "1", "1.1", "18.5", "99.9", "100", "100.1", "185", "999.9", "1000", "1000.1", "8500"] {
+                    let number = try #require(Double(text))
                     var typed = BodyMeasurements(day: Today.december(16))
-                    typed[keyPath: field.path] = try #require(TypedNumber.decimal(text))
+                    typed[keyPath: field.path] = number
                     let read = try JSONDecoder().decode(BodyMeasurements.self, from: JSONEncoder().encode(typed))[keyPath: field.path]
                     let answer = try Self.field(field.rawValue, try Self.typed(app, text, field.rawValue, draft))
                     #expect(answer.refused == (read == nil), "\(field) \(text)")
