@@ -6,6 +6,7 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -321,43 +322,51 @@ class OnboardingStepsTest {
      */
     private fun aboutYouWithAKeyboard(): (Int) -> Unit {
         lateinit var page: View
-        lateinit var window: Window
         var tall = 0
         val built = built()
         rule.setContent {
             page = LocalView.current
-            window = checkNotNull(LocalActivity.current).window
+            val window = checkNotNull(LocalActivity.current).window
+            // Before the page can hear of another. The emulator's own, left up by the test before, can still be on its way into this window,
+            // and a page that has heard it begin takes no other height until it hears it end.
+            DisposableEffect(page) {
+                pretendAKeyboard(page.parent as View, window) { tall }
+                onDispose {}
+            }
             MacroTheme { OnboardingFlow(remember { MacroOnboardingViewModel(built, "about") { "nb-NO" } }) }
         }
         waitFor("onboarding.birthYear")
-        val frame = page.parent as View
-        rule.runOnUiThread {
-            window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
-            ViewCompat.setOnApplyWindowInsetsListener(frame) { _, insets ->
-                WindowInsetsCompat
-                    .Builder(insets)
-                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, tall))
-                    .build()
-            }
-            // One left up by the test before can still be on its way into this window. Its motion is told apart from the insets above, and
-            // while that goes on the page listens to nothing else.
-            ViewCompat.setWindowInsetsAnimationCallback(
-                frame,
-                object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_STOP) {
-                    override fun onProgress(
-                        insets: WindowInsetsCompat,
-                        runningAnimations: List<WindowInsetsAnimationCompat>,
-                    ) = insets
-                },
-            )
-        }
         return { height ->
             rule.runOnUiThread {
                 tall = height
-                ViewCompat.dispatchApplyWindowInsets(frame, WindowInsetsCompat.Builder().build())
+                ViewCompat.dispatchApplyWindowInsets(page.parent as View, WindowInsetsCompat.Builder().build())
             }
             rule.waitForIdle()
         }
+    }
+
+    /** What's in `frame` is told of a keyboard as tall as this says, and of no other's height or motion. */
+    private fun pretendAKeyboard(
+        frame: View,
+        window: Window,
+        tall: () -> Int,
+    ) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { _, insets ->
+            WindowInsetsCompat
+                .Builder(insets)
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, tall()))
+                .build()
+        }
+        ViewCompat.setWindowInsetsAnimationCallback(
+            frame,
+            object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_STOP) {
+                override fun onProgress(
+                    insets: WindowInsetsCompat,
+                    runningAnimations: List<WindowInsetsAnimationCompat>,
+                ) = insets
+            },
+        )
     }
 
     /**
