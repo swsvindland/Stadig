@@ -931,8 +931,22 @@ extension LiftCoreSuites {
         @Test func aSummaryIsOfferedThoughTheReadAfterItsSessionWasKeptFailed() throws {
             let folder = try TodayScreenTests.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }
-            let (_, id, _) = try Self.logged(in: folder)
-            let late = Self.at(10 + 7 * 3600)
+            let (app, start) = try Self.started(in: folder)
+            let id = try #require(start.live?.id)
+            var clock = 0
+            _ = try Self.logEverything(app, from: start, clock: &clock)
+            let late = Self.at(clock + 7 * 3600)
+            // What it says when nothing fails, over a copy.
+            let copy = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: copy) }
+            for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) {
+                try FileManager.default.copyItem(at: folder.appendingPathComponent(name), to: copy.appendingPathComponent(name))
+            }
+            let untroubled = try Self.openApp(copy)
+            #expect(try Self.send(untroubled, Self.request("show"), at: late).ended == id)
+            let whole = try SummaryScreenTests.summary(untroubled, id, at: late + 3000)
+            #expect(whole.plannedSets != nil && whole.lessons.count > 3)
+
             let reopened = try Self.openApp(folder)
             var reads = 0
             reopened.beforeRead = {
@@ -948,7 +962,7 @@ extension LiftCoreSuites {
             #expect(screen.ended == id && screen.status.summary == id && screen.live == nil)
             #expect(try Self.send(reopened, Self.request("show"), at: late + 2000).ended == nil)
             #expect(try Self.records(reopened).count == 1)
-            _ = try SummaryScreenTests.summary(reopened, id, at: late + 3000)
+            #expect(try SummaryScreenTests.summary(reopened, id, at: late + 3000) == whole)
             #expect(try LiftAppTests.status(reopened.statusJSON(nowMillis: late + 4000, zoneID: Self.oslo)).summary == nil)
         }
 

@@ -53,6 +53,8 @@ public final class LiftApp {
     var measurementRefusals: DraftRefusals?
     /// What each session this handle ended was set against, and what it taught, for its summary.
     var endings: [UUID: SummaryBaseline] = [:]
+    /// Those of them no summary has asked about yet. What they taught goes by the record as it's read again, and that can fail as one ends.
+    var untaught: [UUID: SessionEnding] = [:]
     /// The sessions this handle finished, each with the id of the summary it kept (nil when it kept nothing), so finishing again
     /// saves nothing more and answers the first's.
     var finished: [UUID: Finished] = [:]
