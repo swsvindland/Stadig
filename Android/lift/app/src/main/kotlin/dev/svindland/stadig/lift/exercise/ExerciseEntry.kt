@@ -40,7 +40,7 @@ internal fun ExerciseEntry(
         closes,
         onTop,
         // The last, since a substitute's substitute can be this one again.
-        onBack = { if (onTop()) stacks.back() },
+        onBack = { stacks.close(key) },
         onExercise = { stacks.open(ExerciseKey(it), from = key) },
     )
 }

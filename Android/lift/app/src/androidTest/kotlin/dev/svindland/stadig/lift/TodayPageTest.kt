@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -80,6 +79,7 @@ import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 
 /**
  * The real Swift bridge, except that Today is [screen]: what the real one only answers on some days of the week, or after weeks of
@@ -296,6 +296,7 @@ class TodayPageTest {
         sheets,
         onOpenSession = onOpenSession,
         onOpenAssessment = {},
+        onOpenProgress = {},
         arguments = LaunchArguments.NONE.copy(uiTesting = true),
         launchSheet = launchSheet,
         onLaunched = onLaunched,
@@ -341,7 +342,7 @@ class TodayPageTest {
         val scores = built.today().scores.map { "today.score" + it.stat.replaceFirstChar(Char::uppercase) }
         assertEquals("The card's scores", 4, scores.size)
         val inTheCard = hasAnyAncestor(hasTestTag("today.scores"))
-        for (score in scores) rule.onNode(hasTestTag(score) and inTheCard).assertExists()
+        for (score in scores) rule.onNode(hasTestTag(score) and inTheCard, useUnmergedTree = true).assertExists()
         val assessment = rule.rowWords("today.assessment")
         assertEquals(listOf("Assessment", assessment.words.last()), assessment.words)
         val week = assessment.words.last()
@@ -584,12 +585,21 @@ class TodayPageTest {
         assertTrue("It opened $open", open is TodaySheet.LogActivity && open.week != null && open.declaredID == null)
     }
 
-    /** Its page comes with Progress (P127): until then it isn't a control that does nothing. */
+    /** It's one button, and says each score with how far it has moved. */
     @Test
-    fun theScoresCardIsNotATap() {
-        hostSeeded()
-        assertFalse(rule.rowWords("today.scores").pressed)
-        rule.onAllNodes(hasAnyAncestor(hasTestTag("today.scores")) and hasClickAction()).assertCountEquals(0)
+    fun theScoresCardOpensProgress() {
+        val built = hostSeeded()
+        val card = rule.rowWords("today.scores")
+        assertEquals(Role.Button to true, card.role to card.pressed)
+        val said = card.words.single()
+        assertTrue(said, said.startsWith("Your scores. Strength: ") && said.endsWith(". All progress"))
+        for (score in built.today().scores) {
+            val change = checkNotNull(score.change) { "${score.label} has moved" }
+            val points = if (change.points == 0) "steady" else "${abs(change.points)}"
+            assertTrue("$said, and $score", Regex("${score.label}: ${score.score}, [^.]*$points").containsMatchIn(said))
+        }
+        tap("today.scores")
+        waitFor("progress.strength")
     }
 
     @Test
@@ -723,7 +733,7 @@ class TodayPageTest {
         assertEquals(TodaySheet.LogActivity(declaredID = "evening", week = null), sheets.sheet.value)
     }
 
-    /** The score by its name, and in a word where it's heading; nothing to go on is said too. */
+    /** With nothing to measure from: the score by its name, and in a word where it's heading. Nothing to go on is said too. */
     @Test
     fun theScoresSayWhereTheyreHeading() {
         hostFixed(FULL_DAY)
@@ -731,9 +741,8 @@ class TodayPageTest {
         assertEquals("Agility slipping 40", rule.drawn("today.scoreAgility"))
         assertEquals("Discipline steady 91", rule.drawn("today.scoreDiscipline"))
         assertEquals("Endurance –", rule.drawn("today.scoreEndurance"))
-        val none = rule.rowWords("today.scoreEndurance")
-        assertEquals(listOf("Endurance") to "Not measured yet", none.words to none.state)
-        assertEquals("57", rule.rowWords("today.scoreStrength").state)
+        val said = "Your scores. Strength: 57. Endurance: Not measured yet. Agility: 40. Discipline: 91. All progress"
+        assertEquals(said, rule.rowWords("today.scores").words.single())
     }
 
     @Test

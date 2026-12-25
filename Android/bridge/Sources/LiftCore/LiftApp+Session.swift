@@ -54,6 +54,7 @@ extension LiftApp {
         let state = try current(moment)
         guard let record = state.sessions.first(where: { $0.id == id }) else { throw .invalidRequest("No finished session \(sessionID)") }
         guard let analysis = state.analysis else { throw .storage("No analysis to read a summary from") }
+        learn(id, state, moment)
         let screen = try SummaryScreen(
             record: record, baseline: endings[id], earlier: state.sessions, analysis: analysis, unit: state.gym.unit, catalog: catalog)
         if pendingSummary == id.uuidString { pendingSummary = nil }
@@ -139,7 +140,7 @@ extension LiftApp {
             let context = try self.context(state)
             if let minutes = request.minutes, !(1...600).contains(minutes) { throw .invalidRequest("\(minutes) minutes isn't a session") }
             guard let plan = context.snapshot.plan(minutes: request.minutes) else { break }
-            work.live = LiveSession(plan: plan, device: "Android", now: moment.now)
+            work.live = LiveSession(plan: plan, device: Self.deviceName, now: moment.now)
             work.draft = SessionDraft()
             work.edit = nil
             work.heat = nil
@@ -806,7 +807,8 @@ extension LiftApp {
         let found = LiveSessionFile.read(liveURL, now: moment.now)
         switch found {
         case .nothing:
-            break
+            // Unless a call before this one closed a session and then failed (`close`): this one answers for it.
+            closed = pendingSummary.flatMap(UUID.init)
         case .unreadable(let reason, let setAside):
             Self.log.error("Couldn't read the session left open: \(reason)")
             if !setAside { Self.log.error("Couldn't move the unreadable session aside") }
@@ -861,8 +863,9 @@ extension LiftApp {
         revision += 1
         finished[session.id] = Finished(summary: ending.keeps ? session.id : nil)
         guard ending.keeps else { return nil }
-        try keep(ending, moment)
+        // Before the store is read again, which can fail: the file has gone, so nothing else would tell the next call that there's a summary.
         pendingSummary = session.id.uuidString
+        try keep(ending, moment)
         return session.id
     }
 
@@ -909,11 +912,15 @@ extension LiftApp {
     /// What the ending is set against, and with the record saved, what it taught.
     private func keep(_ ending: SessionEnding, _ moment: Moment) throws(LiftCoreError) {
         endings[ending.session.id] = ending.baseline
+        untaught[ending.session.id] = ending
         try reload(moment)
-        let state = try current(moment)
-        let zones = Self.zones(state, moment)
-        endings[ending.session.id]?.lessons = ending.lessons(
-            state: state.profile.map { liftState(state, profile: $0, moment) }, analysis: state.analysis, zones: zones, catalog: catalog,
-            unit: state.gym.unit)
+    }
+
+    /// What the session taught, for its summary: the first to ask has its record among those that are read, and it's kept from then.
+    private func learn(_ id: UUID, _ state: ReadState, _ moment: Moment) {
+        guard let ending = untaught.removeValue(forKey: id) else { return }
+        endings[id]?.lessons = ending.lessons(
+            state: state.profile.map { liftState(state, profile: $0, moment) }, analysis: state.analysis,
+            zones: Self.zones(state, moment), catalog: catalog, unit: state.gym.unit)
     }
 }

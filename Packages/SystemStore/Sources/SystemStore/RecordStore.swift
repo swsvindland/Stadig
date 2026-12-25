@@ -303,8 +303,7 @@ public final class RecordStore {
             do {
                 payload = try encoder.encode(stamped)
             } catch {
-                storeLog.error(
-                    "Couldn't encode \(T.kind, privacy: .public) \(record.id, privacy: .public): \(String(describing: error), privacy: .public)")
+                storeLog.error("Couldn't encode \(RecordCoding.words(T.self, record.id, error), privacy: .public)")
                 continue
             }
             let rows = rowsByID[record.id] ?? (bulk ? [] : self.rows(of: record.id, kind: T.kind))
@@ -354,8 +353,7 @@ public final class RecordStore {
             do {
                 payload = try encoder.encode(stamped)
             } catch {
-                storeLog.error(
-                    "Couldn't encode \(T.kind, privacy: .public) \(record.id, privacy: .public): \(String(describing: error), privacy: .public)")
+                storeLog.error("Couldn't encode \(RecordCoding.words(T.self, record.id, error), privacy: .public)")
                 continue
             }
             let version = RecordVersion(
@@ -571,8 +569,7 @@ public final class RecordStore {
         do {
             return try RecordCoding.decode(T.self, payload: version.payload, schemaVersion: version.schemaVersion, decoder: decoder)
         } catch {
-            storeLog.error(
-                "Couldn't read \(T.kind, privacy: .public) \(version.uuid, privacy: .public): \(String(describing: error), privacy: .public)")
+            storeLog.error("Couldn't read \(RecordCoding.words(T.self, version.uuid, error), privacy: .public)")
             return nil
         }
     }

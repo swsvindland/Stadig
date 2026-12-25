@@ -1,0 +1,44 @@
+{
+  "canSave" : true,
+  "done" : {
+    "onboarded" : true,
+    "revision" : 5,
+    "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+    "today" : "2026-12-12"
+  },
+  "draft" : {
+    "day" : "2026-12-10",
+    "id" : "3D816C0E-529B-4A77-9E10-642F8AB3C5D1",
+    "values" : {
+      "armCm" : 36.5,
+      "waistCm" : 85.55,
+      "weightKg" : 80.25
+    }
+  },
+  "fields" : [
+    {
+      "field" : "neckCm",
+      "refused" : false
+    },
+    {
+      "field" : "waistCm",
+      "refused" : true,
+      "value" : 85.6
+    },
+    {
+      "field" : "armCm",
+      "refused" : false,
+      "value" : 36.5
+    },
+    {
+      "field" : "weightKg",
+      "refused" : false,
+      "value" : 80.3
+    }
+  ],
+  "isNew" : false,
+  "latestDay" : "2026-12-16",
+  "lengthUnit" : "cm",
+  "refusedNews" : 2,
+  "weightUnit" : "kg"
+}

@@ -97,11 +97,19 @@ class LiftAppModel(
     /**
      * What there is to say of what failed while the app was [AppState.Ready] (P77), for whichever screen is showing. The state stays
      * Ready, and this stays until all of it is put right: it's kept here, so it outlives a screen and a rotation. What wasn't saved
-     * comes before what wasn't read. It's another [AppProblem] each time more fails, and when the same fails again.
+     * comes before what can't be ([AppProblem.canTryAgain]), and that before what wasn't read. It's another [AppProblem] each time more
+     * fails, and when the same fails again.
      */
     val problem: StateFlow<AppProblem?> = said.asStateFlow()
 
     private val planTaps = PlanTaps(scope, this)
+    private val deletes = Deletes(scope, this)
+
+    /**
+     * What was deleted last and can be put back, for the root to say with an Undo, wherever the person is. It's here until it's answered
+     * ([undo]), its time is up ([gone]) or another delete takes its place. One that fails leaves it: it can still be put back.
+     */
+    val deleted: StateFlow<Deleted?> get() = deletes.deleted
 
     private val unheard = MutableStateFlow<List<SessionNews>>(emptyList())
 
@@ -240,9 +248,18 @@ class LiftAppModel(
     /** One message says both. */
     private fun AppProblem.isSaidWith(other: AppProblem) = message == other.message
 
-    /** What there are words for: the session's own, and else a newer app's data says the same whatever was asked of it. */
+    /**
+     * What there are words for: the session's own, and else a newer app's data says the same whatever was asked of it. What can't be saved
+     * however often it's tried has the words of what can, but not its Try again, so it's a message of its own: dismissing the other, nobody
+     * has seen that this one is lost.
+     */
     private val AppProblem.message: Any
-        get() = if (inTheSession || problem != BridgeProblem.NewerData) write to inTheSession else problem
+        get() =
+            if (inTheSession || problem != BridgeProblem.NewerData) {
+                Triple(write, inTheSession, write && canTryAgain)
+            } else {
+                problem
+            }
 
     /** Returns once the app is on screen. */
     internal suspend fun comesToFront() {
@@ -552,6 +569,80 @@ class LiftAppModel(
     suspend fun score(stat: String): BridgeResult<ScoreScreen> {
         val zoneId = knownZone()
         return bridge.score(stat, clock(), zoneId)
+    }
+
+    /** Body, as [plan]. */
+    suspend fun body(): BridgeResult<BodyScreen> {
+        val zoneId = knownZone()
+        return bridge.body(clock(), zoneId)
+    }
+
+    /** The tape's sheet after [request], as [lifeMode]: over Body, or over the check-in. */
+    suspend fun measurement(request: MeasurementRequest): BridgeResult<MeasurementScreen> =
+        sheet({ it.done }) { at, zoneId -> bridge.measurement(request, at, zoneId) }
+
+    /** The newest [limit] of History, 1 to 5000, as [plan]. A list that grows asks for the whole of it each time, to where it has come. */
+    suspend fun history(limit: Int): BridgeResult<HistoryScreen> {
+        val zoneId = knownZone()
+        return bridge.history(limit, clock(), zoneId)
+    }
+
+    /** The finished session [id] in full, as [plan]. One that isn't there any more is not [SessionDetailScreen.found]. */
+    suspend fun sessionDetail(id: String): BridgeResult<SessionDetailScreen> {
+        val zoneId = knownZone()
+        return bridge.sessionDetail(id, clock(), zoneId)
+    }
+
+    /**
+     * Deletes the record [id] at once: a "session", an "activity", a "measurement" or a "photo". It's the model's from here, and the page
+     * can go: once it's in, [deleted] has it, and what fails is said by [problem], as [tap]'s is. A double tap goes once.
+     */
+    fun delete(
+        kind: String,
+        id: String,
+    ) = deletes.delete(kind, id)
+
+    /** Puts [deleted] back. It's over at once, and what fails is said by [problem]. One that isn't the last any more does nothing. */
+    fun undo(deleted: Deleted) = deletes.undo(deleted)
+
+    /** [deleted] has been said for long enough. A newer one stays. */
+    fun gone(deleted: Deleted) = deletes.gone(deleted)
+
+    /** Every progress photo, without its picture, as [plan]. */
+    suspend fun photos(): BridgeResult<PhotosScreen> {
+        val zoneId = knownZone()
+        return bridge.photos(clock(), zoneId)
+    }
+
+    /** What to make a picture of [width] by [height] into before [addPhoto]. */
+    suspend fun photoSize(
+        width: Int,
+        height: Int,
+    ): BridgeResult<PhotoSize> = bridge.photoSize(width, height)
+
+    /**
+     * Keeps [jpeg] as today's photo of a pose. An answer sets the state with its status, so the pages that count photos ask again. After
+     * a failure the same request can be sent again: it's kept once.
+     */
+    suspend fun addPhoto(
+        request: PhotoRequest,
+        jpeg: ByteArray,
+    ): BridgeResult<AppStatus> {
+        val zoneId = knownZone()
+        val result = bridge.addPhoto(request, jpeg, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value)
+        return result
+    }
+
+    /** The picture of [id] as it was kept. Empty when it's gone. */
+    suspend fun photo(id: String): BridgeResult<ByteArray> = bridge.photo(id)
+
+    /** What [delete] and [undo] ask, as [planAnswer]. */
+    internal suspend fun recordAnswer(request: RecordRequest): BridgeResult<RecordAnswer> {
+        val zoneId = knownZone()
+        val result = bridge.recordAnswer(request, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value.status)
+        return result
     }
 
     /**

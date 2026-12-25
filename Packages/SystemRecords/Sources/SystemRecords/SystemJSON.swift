@@ -49,6 +49,20 @@ extension Date {
     public var roundedToMilliseconds: Date { Date(wholeMilliseconds: wholeMilliseconds) }
 }
 
+extension RecordVersion {
+    /// This copy of the record, live, as made at `time`: by its row and in its payload, where the rest stays as it was written, fields this
+    /// version of the app doesn't read included.
+    public func restamped(_ time: Date) throws -> RecordVersion {
+        guard case .object(var fields) = try JSONDecoder().decode(JSONValue.self, from: payload) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "The payload isn't a record"))
+        }
+        fields["updatedAt"] = .int(time.wholeMilliseconds)
+        return RecordVersion(
+            kind: kind, uuid: uuid, updatedAt: time.roundedToMilliseconds, schemaVersion: schemaVersion,
+            payload: try SystemJSON.encoder().encode(JSONValue.object(fields)), deleted: false)
+    }
+}
+
 /// Any JSON value, so a backup can embed payloads and shared files as readable JSON instead of base64.
 enum JSONValue: Codable, Sendable, Equatable {
     case null

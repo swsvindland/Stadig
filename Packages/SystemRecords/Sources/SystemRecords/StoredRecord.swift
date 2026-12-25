@@ -11,10 +11,13 @@ public protocol StoredRecord: Codable, Sendable, Identifiable where ID == UUID {
     /// Called once per step, oldest first. Dates in the object are milliseconds since 1970.
     /// Default: no change.
     static func migrate(_ json: inout [String: Any], from version: Int) throws
+    /// Whether what's in one stays out of the log, so that one which can't be read is named by its id alone. Not unless a type says so.
+    static var isPrivate: Bool { get }
     /// When this version of the record was made. Newest wins, to the millisecond, on every device.
     var updatedAt: Date { get set }
 }
 
 extension StoredRecord {
+    public static var isPrivate: Bool { false }
     public static func migrate(_ json: inout [String: Any], from version: Int) throws {}
 }

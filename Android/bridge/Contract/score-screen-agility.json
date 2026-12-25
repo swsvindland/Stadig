@@ -50,5 +50,6 @@
     ],
     "withinDays" : 14
   },
+  "label" : "Agility",
   "stat" : "agility"
 }

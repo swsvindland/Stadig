@@ -176,14 +176,16 @@ extension LiftApp {
         let request: CheckInRequest = try Self.decode(requestJSON)
         try restoreLive(moment)
         let state = try current(moment)
+        let measured = BodyFacts.measuredThisWeek(state.measurements, today: moment.today)
         guard let view = request.draft else {
             guard !request.save, request.changed == nil else { throw .invalidRequest("There's no check-in to change or save") }
             checkInRefusals = nil
-            return BridgeJSON.string(CheckInScreen(CheckInDraft(benchmark: state.settings.benchmark), refusals: Refusals(), done: nil))
+            return BridgeJSON.string(
+                CheckInScreen(CheckInDraft(benchmark: state.settings.benchmark), measured: measured, refusals: Refusals(), done: nil))
         }
         var draft = try view.draft()
         // Another check-in's are none of this one's.
-        var refusals = checkInRefusals.flatMap { $0.benchmarkID == draft.benchmarkID ? $0.refusals : nil } ?? Refusals()
+        var refusals = checkInRefusals.flatMap { $0.id == draft.benchmarkID ? $0.refusals : nil } ?? Refusals()
         // Picking another benchmark, or switching "Record it" off, took the number, and what was refused of it goes too.
         if view.benchmark != view.enteredFor || (view.benchmarkValue != nil && draft.benchmarkValue == nil) {
             refusals.changed(.benchmark, refused: false, now: moment.now)
@@ -191,17 +193,17 @@ extension LiftApp {
         try change(&draft, &refusals, request, moment)
         let saves = request.save && !refusals.hold(now: moment.now) && draft.canSave
         // Kept ahead of the save, which can fail: the person has been told, so the next Save isn't held again.
-        checkInRefusals = CheckInRefusals(benchmarkID: draft.benchmarkID, refusals: refusals)
+        checkInRefusals = DraftRefusals(id: draft.benchmarkID, refusals: refusals)
         if saves { try save(checkIn: draft, state, moment) }
-        return BridgeJSON.string(CheckInScreen(draft, refusals: refusals, done: saves ? status(moment) : nil))
+        return BridgeJSON.string(CheckInScreen(draft, measured: measured, refusals: refusals, done: saves ? status(moment) : nil))
     }
 
     private enum CheckInChange: String { case value, holdStart, holdStop }
 
-    /// What was refused of a check-in's typed number, by the id its benchmark is saved under: made when the check-in opened, so another
-    /// one has another.
-    struct CheckInRefusals {
-        var benchmarkID: UUID
+    /// What was refused of the numbers typed in a sheet, by the id the draft is saved under (a check-in's is its benchmark's): made when the
+    /// sheet opened, so another one has another.
+    struct DraftRefusals {
+        var id: UUID
         var refusals: Refusals
     }
 

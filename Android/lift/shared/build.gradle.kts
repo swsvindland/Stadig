@@ -21,6 +21,15 @@ android {
     }
 }
 
+// The tests of what the app says read the words from the source (XmlStrings), which Gradle can't see: untold, it answers a changed
+// string with the result it kept from before the change.
+tasks.withType<Test>().configureEach {
+    inputs
+        .dir("src/main/res/values")
+        .withPropertyName("strings")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     // The bridges (RealLiftAppBridge, RealSessionBridge) call the Swift bridge's generated classes, and their
     // signatures name the arena (swiftkit-core), which :swift exposes as api.

@@ -152,8 +152,9 @@ internal fun AppProblem.wordsRes(): Int =
 
 /**
  * The pages a launch starts on, for [MainScreen] to put on its stacks: Today, with `-todayPage` the assessment's over it, with `-tab plan`
- * Plan (and `-planPage`'s page over it, or `-exercise`'s), and with `-startSession` the session's page over either. A debug launch that goes on to `-sessionAt summary` has finished its
- * session, so there is no page to open: the summary comes from the status (F16).
+ * Plan (and `-planPage`'s page over it, or `-exercise`'s) or with `-tab progress` Progress (and Your shape), and with `-startSession` the
+ * session's page over them all. A debug launch that goes on to `-sessionAt summary` has finished its session, so there is no page to open:
+ * the summary comes from the status (F16).
  */
 internal fun LaunchArguments.firstPages(): List<NavKey> =
     buildList {
@@ -165,6 +166,10 @@ internal fun LaunchArguments.firstPages(): List<NavKey> =
             if (planPage == "why") add(PlanWhyKey)
             if (planPage == "days") add(PlanDaysKey)
             exercise?.let { add(ExerciseKey(it)) }
+        }
+        if (opensProgress) {
+            add(ProgressKey)
+            if (yourShape) add(ShapeKey)
         }
         if (startSession && sessionAt != "summary") add(SessionKey)
     }

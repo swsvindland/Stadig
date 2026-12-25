@@ -74,6 +74,39 @@ struct RecordDatabaseTests {
         #expect(try backup(database).records.first { $0.uuid == late.id }?.updatedAt == ms(t, 1001))
     }
 
+    /// Put back as it was stored: the record, its schema version and what this app doesn't read of it, past the deletion that stands.
+    @Test func aDeletedRecordIsPutBackAsItWasStored() throws {
+        let database = try RecordDatabase.inMemory()
+        let id = UUID()
+        // Written at version 1, by an app that also kept a tempo.
+        let payload = Data(#"{"id":"\#(id.uuidString)","reps":3,"tempo":{"down":2.5,"up":1},"title":"Row","updatedAt":\#(t.wholeMilliseconds)}"#.utf8)
+        let old = BackupRecord(kind: Lift.kind, uuid: id, updatedAt: t, schemaVersion: 1, payload: payload, deleted: false)
+        try database.importBackup(SystemJSON.encoder().encode(BackupFile(app: .liftTrack, created: t, records: [old], shared: [:])), app: .liftTrack)
+        let row = try #require(try database.row(kind: Lift.kind, id: id))
+        try database.delete(Lift.self, ids: [id], now: ms(t, 100))
+        #expect(try database.row(kind: Lift.kind, id: id)?.deleted == true)
+
+        // The clock says it's before the delete.
+        #expect(try database.putBack(row, now: ms(t, 50)))
+        #expect(try database.get(Lift.self, id: id) == Lift(id: id, name: "Row", reps: 3, updatedAt: ms(t, 101)))
+        let back = try #require(try backup(database).records.first)
+        #expect(back.schemaVersion == 1 && !back.deleted && back.updatedAt == ms(t, 101))
+        let stamped = String(decoding: payload, as: UTF8.self).replacing("\(t.wholeMilliseconds)", with: "\(ms(t, 101).wholeMilliseconds)")
+        #expect(String(decoding: back.payload, as: UTF8.self) == stamped)
+        // There already: whatever it is by now stays.
+        #expect(try !database.putBack(row, now: ms(t, 900)))
+        #expect(try backup(database).records.first?.updatedAt == ms(t, 101))
+    }
+
+    @Test func aRowThatIsntARecordIsntPutBack() throws {
+        let database = try RecordDatabase.inMemory()
+        for payload in ["", "[1]", "no"] {
+            let row = RecordVersion(kind: Lift.kind, uuid: UUID(), updatedAt: t, schemaVersion: 2, payload: Data(payload.utf8), deleted: false)
+            #expect(throws: SystemStoreError.self) { try database.putBack(row, now: t) }
+            #expect(try database.row(kind: row.kind, id: row.uuid) == nil)
+        }
+    }
+
     @Test func idsLeaveOutTheDeleted() throws {
         let database = try RecordDatabase.inMemory()
         #expect(try database.ids(Lift.self).isEmpty)
@@ -407,10 +440,12 @@ struct RecordDatabaseTests {
         let kept = lift("kept", at: t)
         let other = lift("other", at: ms(t, 2))
         let file: Data
+        let otherRow: RecordVersion
         do {
             let database = try RecordDatabase.inMemory()
             try database.save([other])
             file = try database.exportBackup(app: .liftTrack, created: t)
+            otherRow = try #require(try database.row(kind: Lift.kind, id: other.id))
         }
         let calls: [(name: String, call: (RecordDatabase) throws -> Bool)] = [
             ("all", { try $0.all(Lift.self) == [kept] }),
@@ -418,6 +453,7 @@ struct RecordDatabaseTests {
             ("ids", { try $0.ids(Lift.self) == [kept.id] }),
             ("get", { try $0.get(Lift.self, id: kept.id) == kept }),
             ("stamp", { try $0.stamp(of: Lift.self, id: kept.id) == t }),
+            ("row", { try $0.row(kind: Lift.kind, id: kept.id)?.updatedAt == t }),
             ("exportBackup", { try backup($0).records.map(\.uuid) == [kept.id] }),
             ("exportBackup to a file", { try backupFile($0).receipt.records == 1 }),
             ("save", { try $0.save([other]) == [other.id: .written] }),
@@ -429,6 +465,7 @@ struct RecordDatabaseTests {
                     return try database.deletedIDs(Lift.self) == [kept.id]
                 }
             ),
+            ("putBack", { try $0.putBack(otherRow, now: ms(t, 3)) }),
             ("importBackup", { try $0.importBackup(file, app: .liftTrack).records == 1 }),
             (
                 "eraseAll",
