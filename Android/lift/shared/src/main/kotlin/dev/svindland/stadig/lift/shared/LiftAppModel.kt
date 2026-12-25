@@ -581,6 +581,24 @@ class LiftAppModel(
     suspend fun measurement(request: MeasurementRequest): BridgeResult<MeasurementScreen> =
         sheet({ it.done }) { at, zoneId -> bridge.measurement(request, at, zoneId) }
 
+    /** Settings, as [plan]. */
+    suspend fun settings(): BridgeResult<SettingsScreen> {
+        val zoneId = knownZone()
+        return bridge.settings(clock(), zoneId)
+    }
+
+    /** One setting as it should be, as [planAnswer]. */
+    suspend fun setting(request: SettingRequest): BridgeResult<AppStatus> {
+        val zoneId = knownZone()
+        val result = bridge.setting(request, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value)
+        return result
+    }
+
+    /** About you or Outside the gym after [request], as [measurement]. */
+    suspend fun profileEdit(request: ProfileEditRequest): BridgeResult<ProfileEditScreen> =
+        sheet({ it.done }) { at, zoneId -> bridge.profileEdit(request, at, zoneId) }
+
     /** The newest [limit] of History, 1 to 5000, as [plan]. A list that grows asks for the whole of it each time, to where it has come. */
     suspend fun history(limit: Int): BridgeResult<HistoryScreen> {
         val zoneId = knownZone()

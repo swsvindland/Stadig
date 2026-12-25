@@ -54,6 +54,9 @@ class FakeLiftAppBridge(
     val addPhotoAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
     val photoAnswers = ConcurrentLinkedQueue<BridgeResult<ByteArray>>()
     val historyAnswers = ConcurrentLinkedQueue<BridgeResult<HistoryScreen>>()
+    val settingsAnswers = ConcurrentLinkedQueue<BridgeResult<SettingsScreen>>()
+    val settingAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
+    val profileEditAnswers = ConcurrentLinkedQueue<BridgeResult<ProfileEditScreen>>()
     val detailAnswers = ConcurrentLinkedQueue<BridgeResult<SessionDetailScreen>>()
     val recordAnswers = ConcurrentLinkedQueue<BridgeResult<RecordAnswer>>()
 
@@ -80,6 +83,8 @@ class FakeLiftAppBridge(
     val shapeCalls = mutableListOf<String>()
     val scoreCalls = mutableListOf<String>()
     val measurementCalls = mutableListOf<MeasurementRequest>()
+    val settingCalls = mutableListOf<SettingRequest>()
+    val profileEditCalls = mutableListOf<ProfileEditRequest>()
 
     /** Each photo sent, with its picture, and each picture asked for. */
     val addPhotoCalls = mutableListOf<Pair<PhotoRequest, ByteArray>>()
@@ -126,6 +131,11 @@ class FakeLiftAppBridge(
     /** What Body and the tape's sheet answer once their queues are dry. */
     var bodyNow: (() -> BridgeResult<BodyScreen>)? = null
     var measurementNow: ((MeasurementRequest) -> BridgeResult<MeasurementScreen>)? = null
+
+    /** What Settings and its pages answer once their queues are dry. */
+    var settingsNow: (() -> BridgeResult<SettingsScreen>)? = null
+    var settingNow: ((SettingRequest) -> BridgeResult<AppStatus>)? = null
+    var profileEditNow: ((ProfileEditRequest) -> BridgeResult<ProfileEditScreen>)? = null
 
     /** What History, a session's detail and a delete answer once their queues are dry. */
     var historyNow: ((Int) -> BridgeResult<HistoryScreen>)? = null
@@ -463,6 +473,42 @@ class FakeLiftAppBridge(
         return heldBack(
             measurementAnswers.poll()
                 ?: checkNotNull(measurementNow?.invoke(request)) { "No measurement answer queued" },
+        )
+    }
+
+    override suspend fun settings(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SettingsScreen> {
+        log += "settings"
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(settingsAnswers.poll() ?: checkNotNull(settingsNow?.invoke()) { "No Settings answer queued" })
+    }
+
+    override suspend fun setting(
+        request: SettingRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> {
+        log += "setting:${request.name}"
+        settingCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(
+            settingAnswers.poll() ?: checkNotNull(settingNow?.invoke(request)) { "No answer to a setting queued" },
+        )
+    }
+
+    override suspend fun profileEdit(
+        request: ProfileEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProfileEditScreen> {
+        log += "profileEdit"
+        profileEditCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(
+            profileEditAnswers.poll()
+                ?: checkNotNull(profileEditNow?.invoke(request)) { "No answer of the profile's page queued" },
         )
     }
 

@@ -356,6 +356,20 @@ extension LiftCoreSuites {
             try check(MeasurementScreen.contractFull, against: "measurement-screen.json")
         }
 
+        /// Between them the files have every optional.
+        @Test func settingsMatchTheContract() throws {
+            try check(try SettingsScreen.contractFull(), against: "settings-screen.json")
+            try check(try SettingsScreen.contractEmpty(), against: "settings-screen-empty.json")
+            try check(SettingRequest(name: "focus", on: true, choice: "arms"), against: "setting-request.json")
+            try check(try ProfileEditRequest.contractAll(), against: "profile-edit-request.json")
+            try check(try ProfileEditScreen.contractFull(), against: "profile-edit-screen.json")
+
+            let full = try SettingsScreen.contractFull()
+            #expect(full.profile?.outside.isEmpty == false && full.phase != nil && !full.focus.isEmpty)
+            let page = try ProfileEditScreen.contractFull()
+            #expect(page.draft.birthYear != nil && page.draft.heightCm != nil && page.shownHeight != nil && !page.draft.recurring.isEmpty)
+        }
+
         @Test func photosMatchTheContract() throws {
             let screen = PhotosScreen(photos: [
                 PhotoView(id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", day: "2026-10-01", pose: "front"),
@@ -1258,7 +1272,7 @@ extension PlanScreen {
         canStartAssessment: false,
         prompt: NextBlockPromptView(kind: "waiting", start: "2027-01-04", headline: "Your chest gets the extra sets."),
         replan: ReplanPromptView(waiting: true, fromToday: false, reasons: ["Planned for 4 days a week; you now train 5."]),
-        options: PlanOptionsView(planNextBlock: false, replan: "waiting", autoPrioritise: true),
+        options: PlanOptionsView(planNextBlock: false, replan: "waiting", autoPrioritise: true, focus: ["Shoulders", "Chest"]),
         priorities: [
             PriorityView(label: "Conditioning", reason: "Your engine lags your lifts.", less: false, score: 38),
             PriorityView(label: "Chest", reason: "it leads the rest.", less: true, score: nil),
@@ -1278,7 +1292,7 @@ extension PlanScreen {
     /// Between setup and a block, with a knee that hurts: `plan-screen-empty.json`.
     static let contractEmpty = PlanScreen(
         block: nil, canStartAssessment: true, prompt: nil, replan: nil,
-        options: PlanOptionsView(planNextBlock: false, replan: nil, autoPrioritise: true), priorities: nil, week: nil,
+        options: PlanOptionsView(planNextBlock: false, replan: nil, autoPrioritise: true, focus: []), priorities: nil, week: nil,
         life: [PlanLifeRow(periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", kind: "injury", start: "2026-12-10", end: nil)])
 }
 
@@ -1605,6 +1619,48 @@ extension MeasurementScreen {
             MeasurementFieldView(field: "armCm", value: 36.5, refused: false), MeasurementFieldView(field: "weightKg", value: 80.3, refused: false),
         ],
         refusedNews: 2, lengthUnit: "cm", weightUnit: "kg", latestDay: "2026-12-16", canSave: true, done: .contractOnboarded)
+}
+
+extension SettingsScreen {
+    private typealias Pages = LiftCoreSuites.SettingsScreenTests
+
+    /// Someone with a class outside the gym, two areas to bring up and no supersets: `settings-screen.json`.
+    static func contractFull() throws -> SettingsScreen {
+        let app = try Pages.Today.setUp(LiftCoreSuites.ProfileEditTests.answers)
+        for area in ["chest", "shoulders"] { try Pages.set(app, "focus", on: true, area) }
+        try Pages.set(app, "supersets", on: false)
+        try Pages.set(app, "phase", "maintaining")
+        return try Pages.settings(app)
+    }
+
+    /// Before setup, with nobody to be about: `settings-screen-empty.json`.
+    static func contractEmpty() throws -> SettingsScreen { try Pages.settings(try LiftApp(path: "", inMemory: true)) }
+}
+
+extension ProfileEditRequest {
+    private typealias Pages = LiftCoreSuites.ProfileEditTests
+
+    /// A save with every optional present: `profile-edit-request.json`.
+    static func contractAll() throws -> ProfileEditRequest {
+        let page = try ProfileEditScreen.contractFull()
+        return ProfileEditRequest(save: true, original: page.original, draft: page.draft, typing: page.typing)
+    }
+}
+
+extension ProfileEditScreen {
+    private typealias Pages = LiftCoreSuites.ProfileEditTests
+
+    /// A day more and a height nobody has, and yet saved, which no real one is with something still to save: `profile-edit-screen.json`.
+    static func contractFull() throws -> ProfileEditScreen {
+        let app = try Pages.Today.setUp(Pages.answers)
+        var page = try Pages.edit(app, Pages.open(app)) { page in
+            page.draft.daysPerWeek = 5
+            page.typing = ProfileTyping(birthYear: "19", height: "18", heightUnit: "cm")
+        }
+        page.activities.newActivity.id = "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21"
+        page.done = .contractOnboarded
+        return page
+    }
 }
 
 extension HistoryScreen {

@@ -178,6 +178,15 @@ class ContractTest {
     }
 
     @Test
+    fun settingsDecodeAndEncodeBack() {
+        assertRoundTrips<SettingsScreen>("settings-screen.json")
+        assertRoundTrips<SettingsScreen>("settings-screen-empty.json")
+        assertRoundTrips<SettingRequest>("setting-request.json")
+        assertRoundTrips<ProfileEditRequest>("profile-edit-request.json")
+        assertRoundTrips<ProfileEditScreen>("profile-edit-screen.json")
+    }
+
+    @Test
     fun photosDecodeAndEncodeBack() {
         assertRoundTrips<PhotosScreen>("photos-screen.json")
         assertRoundTrips<PhotoRequest>("photo-request.json")
@@ -668,6 +677,11 @@ class ContractTest {
                 "body-screen-empty.json" to typeOf<BodyScreen>(),
                 "measurement-request.json" to typeOf<MeasurementRequest>(),
                 "measurement-screen.json" to typeOf<MeasurementScreen>(),
+                "settings-screen.json" to typeOf<SettingsScreen>(),
+                "settings-screen-empty.json" to typeOf<SettingsScreen>(),
+                "setting-request.json" to typeOf<SettingRequest>(),
+                "profile-edit-request.json" to typeOf<ProfileEditRequest>(),
+                "profile-edit-screen.json" to typeOf<ProfileEditScreen>(),
                 "photos-screen.json" to typeOf<PhotosScreen>(),
                 "photo-request.json" to typeOf<PhotoRequest>(),
                 "photo-size.json" to typeOf<PhotoSize>(),

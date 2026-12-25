@@ -182,6 +182,29 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<MeasurementScreen>
 
+    /** Settings. Asking is as for [plan]. */
+    suspend fun settings(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SettingsScreen>
+
+    /** One setting as it should be; returns the status after. One that's so already saves nothing. */
+    suspend fun setting(
+        request: SettingRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
+
+    /**
+     * One of the profile's pages after [request], with [ProfileEditScreen.done] once it's saved. Kotlin keeps both halves of the page's
+     * copy and what's typed; Swift keeps nothing of it.
+     */
+    suspend fun profileEdit(
+        request: ProfileEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProfileEditScreen>
+
     /**
      * The newest [limit] sessions and activities by month, 1 to 5000: a list that grows asks for the whole of it each time, to where it
      * has come. Asking is as for [plan].
@@ -447,6 +470,32 @@ class RealLiftAppBridge(
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
             bridgeJson<MeasurementScreen>(app.use { it.measurementJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun settings(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SettingsScreen> =
+        swiftCall(TAG) { bridgeJson<SettingsScreen>(app.use { it.settingsJSON(nowMillis, zoneId) }) }
+
+    override suspend fun setting(
+        request: SettingRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<AppStatus>(app.use { it.settingJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun profileEdit(
+        request: ProfileEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProfileEditScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<ProfileEditScreen>(app.use { it.profileEditJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun history(
