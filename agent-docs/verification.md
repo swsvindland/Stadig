@@ -131,6 +131,29 @@ And 2026-12-22 (what gets slower as the history grows, both apps, `claude/app-pe
   - On its side a phone's keyboard leaves room for the field and the foods before it alone. The matches are there once the keyboard is closed.
   - Twenty foods pasted at once, in the debug build on a busy Mac: 1.6 s to the header, the chips as typed with the person's own foods already known, and no row to tap; 2.4 s to all twenty found.
   - Not looked at: a tablet, and iOS's own typing header and placeholder beside these.
+- 2026-12-25, the same with a keyboard and a reader, and its messages (`t8f-*`), on 320 by 640 dp, on a phone and on one on its side:
+  - The last row of Today, the Log and the Plan, come to with Tab while an Undo message is up, at 100% and 200%. The page fades out under the message and the message doesn't.
+  - Try again failing twice over the field, frame by frame: the bar stays and the field doesn't move. On its side the bar waits for the keyboard to go.
+  - TalkBack 17.0.0's speech log of the field: empty, "Edit box. Add food. Double-tap to edit text."; typed, "Editing. banana. Edit box. Add food."
+- 2026-12-25, how long the log's and the logger's calls take on Android (`LogTimingTest`, `OPTIMIZED=1`, on this checkout's phone emulator, in a store on disk; **emulator, not a phone**). The middle of three runs, each begun and ended at a load of 4 to 7; the longest is of all three. In milliseconds, from the call until Kotlin has the answer:
+
+  | Call | Budget, p95 | Sample person, p95 | Five years, p95 | Longest |
+  |---|---|---|---|---|
+  | a letter in a composer | 16 | 1.6 | 1.1 | 9.1 |
+  | a letter after twenty foods | 16 | 4.7 | 12.2 | 26.8 |
+  | a letter in the logger | 16 | 3.6 | 3.2 | 22.7 |
+  | a search, first word after a launch | 100, none over 250 | 34.5 | 39.9 | 50.2 |
+  | a search, the other 39 words | 100, none over 250 | 20.4 | 21.3 | 80.6 |
+  | a search, all 40 again | 100, none over 250 | 16.3 | 17.0 | 39.7 |
+  | a search for twenty foods | 100, none over 250 | 75.3 | 80.9 | 87.3 |
+  | a search in the logger | 100, none over 250 | 34.0 | 33.8 | 94.8 |
+  | log one food | 50 | 1.1 | 15.9 | 21.4 |
+  | Return on two foods | none | 13.5 | 28.8 | 50.9 |
+  | the Log tab's day | 30 | 3.2 | 1.7 | 4.5 |
+  | `settle` | 400 | 1.4 | 9.2 | 15.8 |
+
+  - The twenty foods themselves, pasted at once with none of them looked for since the app was out of sight, take 17.0 ms over five years before their search, the longest of five.
+  - Not timed: a key on the keypad (budget 16).
 
 - 2026-12-24, the Android apps in other languages (`claude/android-apps`), on this checkout's emulators (Android 17), the language set as the app's own (`cmd locale set-app-locales`):
   - On an Arabic phone, looked at: the session's page and its How many did you get? sheet, Today and Stadig Macro's starting point are left to right with English digits throughout.
@@ -302,7 +325,7 @@ On Android, the owner's (M2a and M2b, pending):
 
 - The stair-machine name in the exercise catalog: whether the catalog's name for it is the one you want shown. It is a brand name that has been in the catalog since before Android: 18 places on `main`, so removing it is a separate change.
 - A real phone: onboarding to Today and now the session on hardware: typing with the real keyboards (a decimal comma keyboard on a load), 200% font, the system's back gesture with its preview (Back on the session page shows Today behind it), and a real fold (the emulator's fold is `wm size`, not a hinge).
-- Stadig Macro's composer on a real phone: typing with the phone's own keyboard and its suggestions, and one run of `LogTimingTest` with `OPTIMIZED=1` (the command is over the class), whose numbers so far are an emulator's on a busy Mac.
+- Stadig Macro's composer on a real phone: typing with the phone's own keyboard and its suggestions, and one run of `LogTimingTest` with `OPTIMIZED=1` (the command is over the class), whose numbers so far are an emulator's.
 - The rest notification on a real phone, asleep and in Doze, and with Android 14's exact-alarm setting off, its default: the emulator's alarm was exact only after `appops set <package> SCHEDULE_EXACT_ALARM allow`, and without it the alarm came 103 s late (a window of up to 2 minutes 37 seconds); on a sleeping phone it can be later still. M3's foreground service is the fix. Whether the app should send people to the exact-alarm setting before then is a product call for you (P69 chose not to).
 - Play Console: the app's listing and an internal test track; nothing has been uploaded.
 - One TalkBack pass on a real device over onboarding's number fields and the recurring activity's sheet, and the session. The semantics tests prove the tree, not the speech. The final review's minors for that pass: the clock's semantics each second, the session's announcement, Stats not merged, the ruler's tick labels being read, the choices (Energy, Soreness) without `selectableGroup`, and the exercise search field's description.
