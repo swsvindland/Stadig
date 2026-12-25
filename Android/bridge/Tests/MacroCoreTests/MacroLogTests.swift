@@ -309,7 +309,7 @@ extension MacroCoreSuites {
 
         @Test func aDayThatIsntOneIsRefused() throws {
             let app = try HandLog.app()
-            #expect(throws: MacroCoreError.self) { try HandLog.day(app, "yesterday") }
+            #expect(throws: MacroCoreError.invalidRequest("Not a day")) { try HandLog.day(app, "yesterday") }
             #expect(throws: MacroCoreError.self) { try app.logDayJSON(requestJSON: "{}", nowMillis: HandLog.now, zoneID: HandLog.newYork) }
             #expect(throws: MacroCoreError.unknownTimeZone("Mars/Olympus")) { try HandLog.day(app, zone: "Mars/Olympus") }
         }

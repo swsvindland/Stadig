@@ -653,7 +653,7 @@ final class AppModel {
     func save(lifeMode period: LifeModePeriod) -> Bool {
         var period = period.normalized()
         guard period.isValid else {
-            appLog.error("Not saving an invalid \(period.kind.label, privacy: .public) period")
+            appLog.error("Not saving an invalid period")
             return false
         }
         period.updatedAt = Date()

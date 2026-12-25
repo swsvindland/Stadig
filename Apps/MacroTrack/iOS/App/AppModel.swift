@@ -1129,7 +1129,8 @@ final class AppModel {
         } catch is CancellationError {
             return
         } catch {
-            appLog.error("An estimate in place failed: \(error.localizedDescription, privacy: .public)")
+            // Its own words can quote what was typed: the row says them, the log doesn't.
+            appLog.error("An estimate in place failed: \(LogWords.of(error), privacy: .public)")
             outcome = .nothing(MealAIMessages.text(for: error))
         }
         estimateReads[estimate.id] = nil
@@ -1804,7 +1805,7 @@ final class AppModel {
     func save(lifeMode period: LifeModePeriod) -> Bool {
         var period = period.normalized()
         guard period.isValid else {
-            appLog.error("Not saving an invalid \(period.kind.label, privacy: .public) period")
+            appLog.error("Not saving an invalid period")
             return false
         }
         period.updatedAt = Date()

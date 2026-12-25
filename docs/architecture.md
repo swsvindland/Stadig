@@ -26,7 +26,7 @@ flowchart TB
 
   subgraph shared["Both apps"]
     SystemStore --> SystemRecords
-    HealthBridge
+    HealthBridge --> SystemRecords
   end
 
   LiftEngine --> SystemRecords
@@ -45,7 +45,7 @@ flowchart TB
 | `ExerciseLibrary` | 349 tagged exercises, substitutions, injury filtering, drills |
 | `SystemRecords` | The record contract with no Apple-only framework: `StoredRecord` and its migrations, the newest-wins rules (`RecordRules`), the JSON coding, the backup file, CSV and the store's errors, the kinds and versions of the records both apps keep (life mode, profile, a day's scores), when a day's scores are worth saving (`ScoreHistory.recorded`), the shared files' keys, envelopes and rules (`SharedKey`, `SharedFiles`), what one app takes from the other where each has a folder of its own (`SharedExchange`, for Android), and ids made from text that are the same on every platform (`StableID`) |
 | `SystemStore` | Each app's CloudKit-synced database (SwiftData, over `SystemRecords`), the shared App Group container (`SharedContainer`: the group, the file coordination and the news, over `SystemRecords`' files; and `FamilySync`, which carries it to the person's other devices), recording a day's scores in the database, backups |
-| `HealthBridge` | HealthKit read and write, and the Watch's live workout session |
+| `HealthBridge` | HealthKit read and write, and the Watch's live workout session (over `SystemRecords`, for how a log says an error) |
 | `LiftEngine` | Stadig Lift's engine: gyms, generator, assessment, session planner, live session, analysis, Stadig Lift's record kinds, schema versions and migrations (over `SystemRecords`, so Swift on Android reads the same records), and the app model's rules, so the iOS `AppModel` and Android's `LiftApp` decide the same way: reading the records (`LiftReading`), block generation and today's plan (`LiftSnapshot`), onboarding's steps and what finishing saves, and Today's hero, week and note (`TodayFacts`); and the live session's rules: its file and when a session left open is closed (`LiveSessionFile`, `SessionEnding`), the set in front and what a typed entry means (`SessionDraft`, `SessionEntry`, `HeatEntry`), the dock, set lines and session page (`DockFacts`, `SetLineFacts`, `SessionPageFacts`), the summary's facts (`SummaryFacts`) and the sample lifter debug builds and shots use (`SampleLifter`) |
 | `NutritionEngine` | Stadig Macro's engine: weight trend, maintenance, assessment, phase planner, check-ins, targets |
 | `FoodDatabase` | The offline food catalogs (USDA, Open Food Facts), search, portions, barcodes, label parsing, and the NIH supplement label catalog with its Supplement Facts parser |

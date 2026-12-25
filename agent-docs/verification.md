@@ -128,6 +128,10 @@ And 2026-12-22 (what gets slower as the history grows, both apps, `claude/app-pe
 
 ## Verified by hand, still current
 
+- 2026-12-25, what Your shape says before all six scores are known (`2a1b5fef`), on the iPhone simulator (iOS 27.3), Stadig Lift with `-seedSampleData -tab progress -yourShape`:
+  - Without Stadig Macro, looked at: "Five scores so far. The sixth is measured by Stadig Macro."
+  - With a Stadig Macro set up today that has no score yet, its summary written into the simulator's container by hand: "5 of six scores so far. The rest fill in as you log and train.", with no "Get it" and nothing waiting.
+  - Not seen: fewer than five scores, which are only tested.
 - 2026-12-24, the Android apps in other languages (`claude/android-apps`), on this checkout's emulators (Android 17), the language set as the app's own (`cmd locale set-app-locales`):
   - On an Arabic phone, looked at: the session's page and its How many did you get? sheet, Today and Stadig Macro's starting point are left to right with English digits throughout.
   - Material's date picker, in a sheet, starts the week on Saturday in Egypt, Monday in Norway and France and Sunday in the US, and its time picker has 24 hours in Norway and France and 12 in the other two, as the phones do. On the Arabic phone the time picker's large digits are Arabic.

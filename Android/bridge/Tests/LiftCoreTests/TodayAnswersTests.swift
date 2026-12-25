@@ -297,6 +297,22 @@ extension LiftCoreSuites {
             #expect(app.revision == before)
         }
 
+        /// Kotlin logs the words, and the day somebody trained is nobody's business there.
+        @Test func aRefusedDayIsntInTheWords() throws {
+            let app = try Self.twoWeeks()
+            _ = try Today.today(app, Self.now)
+            func classOn(_ day: String?, week: String? = "2026-12-07") -> TodayRequest {
+                Self.request("class", week: week, recurring: Today.bjjID, day: day, went: true)
+            }
+            for (request, words) in [
+                (classOn("Thursday"), "Not a class's day"), (classOn(nil), "A class's day is missing"),
+                (classOn("2026-12-10", week: "2026-12-10"), "Not a Monday"), (classOn("2026-12-10", week: "soon"), "Not a week's day"),
+                (classOn("2026-12-10", week: nil), "A week's day is missing"),
+            ] {
+                #expect(throws: LiftCoreError.invalidRequest(words)) { try Self.answer(app, request) }
+            }
+        }
+
         /// A write that fails is said, and nothing is kept of it: the same tap works the next time.
         @Test func aTapThatFailsCanBeTakenAgain() throws {
             let app = try Self.twoWeeks()

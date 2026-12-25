@@ -42,7 +42,7 @@ public struct PersonalFoods: Sendable {
             foods[id] = known[id] ?? lookUp(id)
         }
         // Foods logged together score the same, and a set's order changes from one launch to the next. The name is the one that's shown,
-        // which a correction can have changed since the food was logged.
+        // which a correction can have changed since the food was logged. A catalog food nobody corrected goes by the name it was logged under.
         let ids = Set(byFood.keys).union(foods.keys)
         let order = ids.map { id in (id: id, name: foods[id]?.name ?? byFood[id]?.last.name ?? "", score: byFood[id]?.score ?? 0) }
             .sorted { ($1.score, $0.name, $0.id) < ($0.score, $1.name, $1.id) }

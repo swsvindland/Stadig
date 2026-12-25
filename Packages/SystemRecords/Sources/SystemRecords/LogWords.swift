@@ -39,6 +39,8 @@ public enum LogWords {
     }
 
     /// Whether the key is a field the code names: a case of its type's `CodingKeys`. A dictionary's is made from what was read.
+    /// It goes by Swift's reflection metadata, which no build of ours takes out (`-disable-reflection-metadata`): without it every field
+    /// would be "*" too.
     private static func isField(_ key: any CodingKey) -> Bool {
         let mirror = Mirror(reflecting: key)
         return mirror.displayStyle == .enum && mirror.children.isEmpty

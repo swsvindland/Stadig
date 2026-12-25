@@ -384,7 +384,8 @@ extension LiftApp {
     }
 
     static func direction(_ step: Int?) throws(LiftCoreError) -> Int {
-        guard let step, step == -1 || step == 1 else { throw .invalidRequest("A step is -1 or 1") }
+        guard let step else { throw .invalidRequest("A step is missing") }
+        guard step == -1 || step == 1 else { throw .invalidRequest("A step is -1 or 1") }
         return step
     }
 

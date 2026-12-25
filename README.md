@@ -89,7 +89,7 @@ flowchart TB
 
   subgraph shared["Both apps"]
     SystemStore --> SystemRecords
-    HealthBridge
+    HealthBridge --> SystemRecords
   end
 
   LiftEngine --> SystemRecords

@@ -295,7 +295,7 @@ extension LiftCoreSuites {
                     try Self.send(app, Self.request("load", set: id, step: step))
                 }
             }
-            #expect(throws: LiftCoreError.invalidRequest("A step is -1 or 1")) { try Self.send(app, Self.request("reps", set: id)) }
+            #expect(throws: LiftCoreError.invalidRequest("A step is missing")) { try Self.send(app, Self.request("reps", set: id)) }
         }
 
         @Test func repsStopAtNothing() throws {

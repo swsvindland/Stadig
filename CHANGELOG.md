@@ -44,6 +44,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 - Food that Apple Health wouldn't take the first time is tried again, and no longer keeps the foods saved with it out. Settings says when something wasn't taken.
 - Favorites you haven't logged yet keep one order in the logger. They used to be shuffled each time the app opened.
+- What you type on Today no longer goes into your device's own log. When it matched no food, up to 60 characters of it used to be written there.
 - A backup with a number far too big to be real no longer stops the app from opening once it's restored. A number like that is brought back to what could be, or left out.
 
 ## Stadig Lift 1.2 and Stadig Macro 1.2 (2026-12-17)
