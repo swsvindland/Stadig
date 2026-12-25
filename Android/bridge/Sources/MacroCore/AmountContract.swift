@@ -9,10 +9,12 @@ import Foundation
 
 /// The amount of one food, and the key pressed on it. With neither `state` nor `key` the sheet opens.
 struct MacroAmountRequest: Codable, Equatable {
-    /// The food logged whose amount it is (`MacroFoodRow.id`); nil for one to log.
+    /// The food logged whose amount it is (`MacroFoodRow.id`), or the food of `meal`; nil for one to log.
     var entry: String?
     /// The catalog's food to log ("usda:170903"); nil for one that's logged.
     var food: String?
+    /// The saved meal `entry` is a food of, whose amount is saved with a `MacroMealChange` and not with a `MacroAmountSave`.
+    var meal: String?
     /// The amount as the answer before had it (`MacroAmount.state`). Swift keeps nothing between two keys, so that a sheet goes on where
     /// it was after the app has been ended.
     var state: MacroAmountState?
@@ -103,7 +105,7 @@ struct MacroAmount: Codable, Equatable {
     var fractions: Bool
     /// Whether the amount is another than it opened at.
     var changed: Bool
-    /// When it was eaten. Nil for a food to log.
+    /// When it was eaten. Nil for a food to log, and for one of a saved meal.
     var timeMillis: Int64?
 }
 

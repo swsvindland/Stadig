@@ -36,6 +36,9 @@ fun ComposeTestRule.assertNothingIsCut(atLeast: Int) {
 /**
  * The same for a list that only has the pieces near the screen: scrolls to each of its [pieces] and looks at every text that's
  * there then. The answer is how many texts it saw.
+ *
+ * It leaves the list at its last piece. A lazy list keeps a row for a while that has gone past its end, and doesn't place it: a test then
+ * finds it, reads it and swipes it where it was last, which may be over another row. So scroll the list to a row before touching it.
  */
 fun ComposeTestRule.assertNothingIsCutIn(
     list: String,
@@ -95,7 +98,13 @@ private fun ComposeTestRule.assertWhole(
     }
 }
 
-private val hasLayout = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+/**
+ * A text that's laid out where it's to be seen. A page that the composer covers is there still, and so is a row for a moment after it has
+ * gone past the end of its list: neither is placed, and where they say they are is where they were.
+ */
+private val hasLayout =
+    SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and
+        SemanticsMatcher("is placed") { it.layoutInfo.isPlaced }
 
 /**
  * Whether a laid-out text lost any of itself: it ran past its lines' limit or its height, a line is wider than the paragraph it

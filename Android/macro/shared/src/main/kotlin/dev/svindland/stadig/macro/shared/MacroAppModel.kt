@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -175,6 +176,22 @@ class MacroAppModel(
         logVisit += 1
     }
 
+    /**
+     * Which stretch of one day in one zone it is. A tap that failed is sent again as it was, to the day it was made on, so the same tap
+     * made in another stretch isn't that one again: it's for the day it is by then.
+     */
+    internal var stretch: Int = 1
+        private set
+
+    /** Whether the [action] that failed can still be tried again. For as long as it can, the same tap is that one again, with its id. */
+    internal fun canTryAgain(action: String): Boolean = unresolved.values.any { it.action == action }
+
+    /** The actions that are on their way again, from the press on. */
+    private val outAgain = mutableListOf<String>()
+
+    /** Whether the [action] that failed is being tried again: what comes of it isn't known yet. */
+    internal fun isTryingAgain(action: String): Boolean = action in outAgain
+
     private var reading = false
     private var readAgain = false
 
@@ -200,7 +217,11 @@ class MacroAppModel(
         refresh()
         watchingTheZone =
             scope.launch {
-                zone.filterNotNull().collect { id -> if (readIn != null && id != readIn) refresh() }
+                zone.filterNotNull().collectIndexed { place, id ->
+                    // Each after the first is another zone, also one there was before.
+                    if (place > 0) stretch += 1
+                    if (readIn != null && id != readIn) refresh()
+                }
             }
     }
 
@@ -277,7 +298,10 @@ class MacroAppModel(
         if (closed || seedFailed) return
         // Before anyone sees the new day, so that the Now row they ask for then has a number of its own.
         val before = (current.value as? MacroAppState.Ready)?.status
-        if (before != null && before.today != status.today) endLogVisit()
+        if (before != null && before.today != status.today) {
+            endLogVisit()
+            stretch += 1
+        }
         current.value = MacroAppState.Ready(status)
         lastReadWorked = true
         settle(STATUS)
@@ -360,21 +384,23 @@ class MacroAppModel(
                 val result = ask(call)
                 if (!closed) {
                     val tryAgain: () -> Unit = {
-                        scope.launch {
-                            write(
-                                about,
-                                tap,
-                                status,
-                                receipt,
-                                call,
-                                refusal,
-                                action,
-                                finished,
-                                putsRight,
-                                halfWay,
-                                again = true,
-                            )
-                        }
+                        action?.let(outAgain::add)
+                        scope
+                            .launch {
+                                write(
+                                    about,
+                                    tap,
+                                    status,
+                                    receipt,
+                                    call,
+                                    refusal,
+                                    action,
+                                    finished,
+                                    putsRight,
+                                    halfWay,
+                                    again = true,
+                                )
+                            }.invokeOnCompletion { action?.let(outAgain::remove) }
                     }
                     when (result) {
                         is BridgeResult.Ok -> {
@@ -511,6 +537,14 @@ class MacroAppModel(
         }
     }
 
+    /**
+     * The app isn't on screen: Swift lets go of what it holds only to be quick. Before the first read there's nothing to let go of, and
+     * the store isn't opened for it.
+     */
+    fun releaseMemory() {
+        if (!closed && current.value is MacroAppState.Ready) scope.launch { val _ = bridge.releaseMemory() }
+    }
+
     private fun failed(problem: BridgeProblem) {
         if (!closed) current.value = MacroAppState.Failed(problem)
     }
@@ -565,5 +599,11 @@ class MacroModels(
             have.second.close()
         }
         return build(store).also { held = store to it }
+    }
+
+    /** Has the model there is let go of what it can find again. */
+    @Synchronized
+    fun releaseMemory() {
+        held?.second?.releaseMemory()
     }
 }

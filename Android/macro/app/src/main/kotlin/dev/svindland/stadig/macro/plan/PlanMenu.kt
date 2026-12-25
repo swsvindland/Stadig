@@ -14,6 +14,7 @@ import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.RoundButton
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.R
+import dev.svindland.stadig.macro.composer.ScrollsByItself
 import dev.svindland.stadig.design.R as DesignR
 
 /** What can be done to the plan as a whole, beside the page's title. */
@@ -30,10 +31,12 @@ internal fun PlanMenu(
             tag = "plan.menu",
             onClick = { open = true },
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
-            MenuItem(R.string.plan_replan, "plan.replan") {
-                open = false
-                onReplan()
+        ScrollsByItself {
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
+                MenuItem(R.string.plan_replan, "plan.replan") {
+                    open = false
+                    onReplan()
+                }
             }
         }
     }

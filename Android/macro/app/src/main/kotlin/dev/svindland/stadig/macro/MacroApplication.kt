@@ -1,6 +1,7 @@
 package dev.svindland.stadig.macro
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import dev.svindland.stadig.macro.catalog.CatalogFile
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroModels
@@ -42,8 +43,15 @@ class MacroApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // TMPDIR and TZ have to be in the environment before any Swift loads (SwiftProcess says why).
+        // TMPDIR and TZ have to be in the environment before any Swift loads (SwiftProcess says why). Nothing here loads it:
+        // this process may have been started only to serve the other app a file (SharedFilesProvider).
         SwiftProcess.start(this, MacroSwift)
+    }
+
+    /** From the moment the app is out of sight, search holds nothing it can find again. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) models.releaseMemory()
     }
 
     /**

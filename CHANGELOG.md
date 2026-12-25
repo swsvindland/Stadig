@@ -42,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 - Food that Apple Health wouldn't take the first time is tried again, and no longer keeps the foods saved with it out. Settings says when something wasn't taken.
 - A backup with a number far too big to be real no longer stops the app from opening once it's restored. A number like that is brought back to what could be, or left out.
+- A meal logged or copied to another day in the last seconds before midnight stays on that day. Its last foods could land on the day after.
 
 ## Stadig Lift 1.2 and Stadig Macro 1.2 (2026-12-17)
 

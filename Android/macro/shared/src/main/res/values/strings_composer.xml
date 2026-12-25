@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The composer's sentences with numbers or names in them (ComposerText), in iOS's words (TodayComposer.swift, ComposerViews.swift, TypingHeader.swift). -->
+<resources>
+    <!-- Over the one-tap foods: what's usual at this hour, or beside what was just logged. %1$s is a food in lower case, "chicken". -->
+    <string name="composer_around_now">Usually around now</string>
+    <string name="composer_goes_with">Goes with %1$s</string>
+    <!-- One of them, for a screen reader: a food, its amount and its calories, "95 kcal". -->
+    <string name="composer_log_spoken">Log %1$s, %2$s, %3$s</string>
+
+    <!-- What's typed could be: calories with no food, "500 kcal". -->
+    <string name="composer_quick_add">Quick add %1$s</string>
+    <string name="composer_quick_add_detail">Just the number, no food</string>
+    <string name="composer_unmatched_detail">Not in your foods or the catalog.</string>
+    <!-- The same on a phone where the catalog didn't open. iOS has no words for it. -->
+    <string name="composer_no_catalog_detail">Not in your foods. Its calories can still be logged: type “300 kcal”.</string>
+
+    <!-- On the best of them: the key that logs it, and with how many foods. -->
+    <string name="composer_return">return</string>
+    <string name="composer_return_logs">return · logs %1$d</string>
+    <!-- The same for a screen reader. %1$d is how many foods were typed before it. -->
+    <string name="composer_return_spoken">Return logs it</string>
+    <plurals name="composer_return_all_spoken">
+        <item quantity="one">Return logs it with the %1$d typed before it</item>
+        <item quantity="other">Return logs it with the %1$d typed before it</item>
+    </plurals>
+    <!-- For words that nothing was found for, which Return leaves. -->
+    <plurals name="composer_return_before_spoken">
+        <item quantity="one">Return logs the %1$d typed before it</item>
+        <item quantity="other">Return logs the %1$d typed before it</item>
+    </plurals>
+
+    <!-- A food typed before the one being typed. A guess, words that nothing was found for, or calories alone: "≈ 300 kcal". -->
+    <string name="composer_rough">≈ %1$s</string>
+    <!-- %1$s is a food's emoji, %2$s its name and %3$s how much of it. -->
+    <string name="composer_part">%1$s %2$s · %3$s</string>
+    <!-- What a screen reader says before all of them. -->
+    <string name="composer_also">Also logging</string>
+    <!-- Words that are still being looked for, or the start of more than is said back. -->
+    <string name="composer_looking">%1$s…</string>
+
+    <!-- While typing: what's left of the day now, and after what's typed: "1,601 → 1,511 kcal left". -->
+    <string name="composer_after">→ %1$s</string>
+    <string name="composer_after_spoken">%1$s, %2$s after it</string>
+    <string name="composer_with_spoken">%1$s, %2$s with it</string>
+    <!-- "82 g protein", and a line of them. -->
+    <string name="composer_protein">%1$s g protein</string>
+    <string name="composer_carbs">%1$s g carbs</string>
+    <string name="composer_fat">%1$s g fat</string>
+    <string name="composer_macros_left">%1$s left</string>
+    <string name="composer_macros_then">Then %1$s left</string>
+    <string name="composer_header_spoken">%1$s. %2$s</string>
+
+    <!-- Where Return logs when it isn't today: "Tuesday", or "Nov 12" further off. -->
+    <string name="composer_add">Add food</string>
+    <string name="composer_add_to">Add food to %1$s</string>
+</resources>

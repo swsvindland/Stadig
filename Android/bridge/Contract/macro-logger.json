@@ -1,0 +1,143 @@
+{
+  "clockShows" : true,
+  "completions" : [
+    "greek yogurt"
+  ],
+  "day" : {
+    "day" : "2026-12-14",
+    "said" : "today"
+  },
+  "groups" : [
+    {
+      "day" : {
+        "day" : "2026-12-12",
+        "said" : "date"
+      },
+      "kind" : "sameAs",
+      "rows" : [
+        {
+          "amount" : "1 container · 200 g",
+          "best" : true,
+          "brand" : "Corner Dairy",
+          "food" : "usda:170903",
+          "foods" : 1,
+          "fullName" : "Yogurt, Greek, plain, lowfat",
+          "id" : "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B\/0",
+          "kcal" : 146,
+          "key" : "food.usda:170903",
+          "kind" : "food",
+          "marker" : "🥣",
+          "meal" : "00000000-0000-0000-0000-000000000014",
+          "name" : "Greek yogurt, lowfat",
+          "protein" : 20,
+          "rest" : "plain",
+          "timeMillis" : 1797080400000
+        }
+      ]
+    },
+    {
+      "rows" : [
+        {
+          "best" : false,
+          "fullName" : "Greek bowl",
+          "id" : "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B\/1",
+          "kcal" : 90,
+          "key" : "quickAdd",
+          "kind" : "quickAdd",
+          "name" : "Greek bowl"
+        },
+        {
+          "best" : false,
+          "fullName" : "Greek bowl",
+          "id" : "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B\/2",
+          "kcal" : 90,
+          "key" : "usual",
+          "kind" : "usual",
+          "name" : "Greek bowl"
+        },
+        {
+          "best" : false,
+          "fullName" : "Greek bowl",
+          "id" : "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B\/3",
+          "kcal" : 90,
+          "key" : "meal",
+          "kind" : "meal",
+          "name" : "Greek bowl"
+        },
+        {
+          "best" : false,
+          "fullName" : "Greek bowl",
+          "id" : "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B\/4",
+          "kcal" : 90,
+          "key" : "again",
+          "kind" : "again",
+          "name" : "Greek bowl"
+        },
+        {
+          "best" : false,
+          "fullName" : "Greek bowl",
+          "id" : "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B\/5",
+          "kcal" : 90,
+          "key" : "favorite",
+          "kind" : "favorite",
+          "name" : "Greek bowl"
+        },
+        {
+          "best" : false,
+          "fullName" : "Greek bowl",
+          "id" : "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B\/6",
+          "kcal" : 90,
+          "key" : "mine",
+          "kind" : "mine",
+          "name" : "Greek bowl"
+        }
+      ]
+    }
+  ],
+  "header" : {
+    "after" : 1455,
+    "carbs" : 168,
+    "fat" : 54,
+    "fraction" : 0.3125,
+    "now" : 1601,
+    "protein" : 82,
+    "reading" : "left"
+  },
+  "noMatches" : false,
+  "quickAdd" : {
+    "kcal" : "90",
+    "name" : "Greek"
+  },
+  "recent" : [
+    30,
+    60,
+    120
+  ],
+  "searching" : true,
+  "text" : "greek 90 kcal",
+  "time" : {
+    "away" : true,
+    "day" : {
+      "day" : "2026-12-13",
+      "said" : "yesterday"
+    },
+    "kind" : "onDay",
+    "millis" : 1797222600000
+  },
+  "tray" : {
+    "fullNames" : [
+      "Oats, rolled",
+      "Milk, whole"
+    ],
+    "kcal" : 320,
+    "name" : "Porridge",
+    "names" : [
+      "Oats",
+      "Milk"
+    ],
+    "startMillis" : 1797253200000
+  },
+  "usualTimes" : [
+    1797253200000
+  ]
+}

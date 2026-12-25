@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -28,11 +29,18 @@ import dev.svindland.stadig.design.InkTab
 import dev.svindland.stadig.design.InkTabBar
 import dev.svindland.stadig.design.TabPage
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.textLocale
+import dev.svindland.stadig.macro.composer.WithComposer
 import dev.svindland.stadig.macro.log.LogPage
 import dev.svindland.stadig.macro.plan.PlanPage
+import dev.svindland.stadig.macro.shared.ComposerText
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
+import dev.svindland.stadig.macro.shared.MacroComposerField
+import dev.svindland.stadig.macro.shared.MacroComposerViewModel
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
+import dev.svindland.stadig.macro.shared.MacroNamedDays
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
@@ -40,6 +48,7 @@ import dev.svindland.stadig.macro.today.TodayPage
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
+import dev.svindland.stadig.macro.shared.R as SharedR
 
 /** One tab's page gives way to another's at once, as on iOS: neither is further in than the other. */
 private val AT_ONCE =
@@ -77,11 +86,16 @@ fun MainScreen(
     val pages =
         entryProvider<NavKey> {
             entry<TodayKey> {
-                TabPage { TodayPage(viewModel { MacroTodayViewModel(model) }, onOpenDay = tabs::showInLog) }
+                Tab(model, MacroComposerField.TODAY) {
+                    TodayPage(viewModel { MacroTodayViewModel(model) }, onOpenDay = tabs::showInLog)
+                }
             }
-            entry<LogKey>(metadata = AT_ONCE) { TabPage { LogPage(log) } }
+            entry<LogKey>(metadata = AT_ONCE) {
+                val shown by log.state.collectAsStateWithLifecycle()
+                Tab(model, MacroComposerField.LOG, shown.logsTo, shown.screen?.named) { LogPage(log) }
+            }
             entry<PlanKey>(metadata = AT_ONCE) {
-                TabPage { PlanPage(viewModel { MacroPlanViewModel(model) }, starting) }
+                Tab(model, MacroComposerField.PLAN) { PlanPage(viewModel { MacroPlanViewModel(model) }, starting) }
             }
         }
     val entries =
@@ -110,6 +124,33 @@ fun MainScreen(
         // Another tab's page stands under the finger at once: a double tap on a day of this week would log what's there on Log.
         NavDisplay(shown, Modifier.ignoringSecondTap(tabs.shown, fromTheFirst = false), onBack = tabs::back)
     }
+}
+
+/**
+ * A tab's first [page], over the composer that logs to [day], which is today without one. [named] is how Swift has that day named, one
+ * of [MacroNamedDays]: null when it hasn't read the day.
+ */
+@Composable
+private fun Tab(
+    model: MacroAppModel,
+    field: MacroComposerField,
+    day: String? = null,
+    named: String? = null,
+    page: @Composable () -> Unit,
+) = TabPage {
+    WithComposer(
+        // The entry's own: what's typed on one tab stays there.
+        viewModel { MacroComposerViewModel(model, field) },
+        day,
+        placeholder =
+            if (day == null) {
+                stringResource(SharedR.string.composer_add)
+            } else {
+                ComposerText.placeholder(day, named ?: MacroNamedDays.DATE, strings(), dayPatterns(), textLocale())
+            },
+        tag = if (field == MacroComposerField.TODAY) "today" else "tab",
+        page = page,
+    )
 }
 
 /**

@@ -9,13 +9,17 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import dev.svindland.stadig.macro.shared.MacroAgain
+import dev.svindland.stadig.macro.shared.MacroAgainRequest
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroAppStatus
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroReceipt
+import dev.svindland.stadig.macro.shared.MacroReceipts
 import dev.svindland.stadig.macro.shared.deleteFoods
+import dev.svindland.stadig.macro.shared.logAgain
 import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.macro.shared.undo
 import dev.svindland.stadig.swift.BridgeProblem
@@ -94,11 +98,13 @@ class RootMessagesTest {
 
     private fun count(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().size
 
-    private fun foods(): List<MacroFoodRow> =
+    private fun meals(): List<List<MacroFoodRow>> =
         runBlocking {
             val day = model.logDay(MacroLogRequest(day = null, visit = model.logVisit)) as BridgeResult.Ok
-            day.value.items.flatMap { it.meal?.foods.orEmpty() }
+            day.value.items.mapNotNull { it.meal?.foods }
         }
+
+    private fun foods(): List<MacroFoodRow> = meals().flatten()
 
     /** As a row's Delete does, from a page that doesn't wait for the answer. */
     private fun delete(food: MacroFoodRow = this.food) {
@@ -192,14 +198,29 @@ class RootMessagesTest {
     }
 
     /**
-     * The first Undo is tapped as something newer is done. Swift refuses it, which is said until it's dismissed, with nothing to try
-     * again; and the newer one's Undo is there beside it, and works.
+     * The Undo of a meal logged again is tapped as one of its foods is deleted. Swift refuses it, or it would take back the delete too,
+     * which is said until it's dismissed, with nothing to try again; and the newer one's Undo is there beside it, and works.
      */
     @Test
     fun anUndoThatCameTooLateIsSaidAndLeavesTheNewerOne() {
-        val other = foods().first { it.fullName != food.fullName }
-        delete()
-        waitFor("Deleted ${food.fullName}")
+        val before = foods().map { it.id }
+        val meal = meals().first { it.size > 1 }
+        val again =
+            MacroAgainRequest(
+                action = UUID.randomUUID().toString(),
+                day = null,
+                visit = model.logVisit,
+                kind = MacroAgain.MEAL,
+                ids = meal.map { it.id },
+                toMillis = null,
+            )
+        rule.runOnUiThread { app.scope.launch { model.logAgain(again, name = null) } }
+        rule.waitUntil(timeoutMillis = READY_MILLIS) {
+            model.news.value
+                ?.receipt
+                ?.kind == MacroReceipts.LOGGED_AGAIN
+        }
+        val other = foods().first { it.id !in before }
         val overtaken =
             checkNotNull(
                 model.news.value

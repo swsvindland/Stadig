@@ -1,0 +1,10 @@
+{
+  "away" : false,
+  "day" : {
+    "day" : "2026-12-14",
+    "said" : "today"
+  },
+  "kind" : "ago",
+  "millis" : 1797253200000,
+  "minutes" : 60
+}

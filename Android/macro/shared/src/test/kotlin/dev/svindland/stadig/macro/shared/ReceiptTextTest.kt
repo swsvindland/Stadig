@@ -23,7 +23,13 @@ class ReceiptTextTest {
     private fun line(
         receipt: MacroReceipt,
         locale: Locale = Locale.US,
-    ) = ReceiptText.line(receipt, strings, locale)
+    ) = ReceiptText.line(receipt, strings, locale, moments)
+
+    private val moments =
+        ReceiptMoments(
+            day = { day -> LogText.relative(day, strings) { "Sat, Dec 12" } },
+            time = { millis -> if (millis == 1_797_256_800_000) "9:00" else "?" },
+        )
 
     /** What's said of a tap Swift couldn't answer, or answered with a [refusal]. */
     private fun failed(
@@ -107,6 +113,32 @@ class ReceiptTextTest {
             assertNotNull(line(some), kind)
             assertFalse(some.isSilent, kind)
         }
+    }
+
+    /** Where foods were taken. A move has no calories to say, as iOS says none: they were there before. */
+    @Test
+    fun foodTakenElsewhere() {
+        val moved = receipt(MacroReceipts.MOVED, "Eggs", kcal = 210)
+        val today = MacroRelativeDay("2026-12-14", MacroPlacedDays.TODAY)
+        assertEquals("Moved 1 food to today, 9:00", line(moved.copy(toDay = today, toMillis = 1_797_256_800_000)))
+        assertEquals("Moved 2 foods to now", line(moved.copy(foods = 2, toNow = true)))
+        assertEquals("Moved 2 foods to 3 days", line(moved.copy(foods = 2, toDays = 3)))
+        val copied = receipt(MacroReceipts.COPIED, foods = 3, kcal = 1410)
+        val tomorrow = MacroRelativeDay("2026-12-15", MacroPlacedDays.TOMORROW)
+        assertEquals("Copied 3 foods to tomorrow · 1,410 kcal", line(copied.copy(toDay = tomorrow)))
+        val yesterday = MacroRelativeDay("2026-12-13", MacroPlacedDays.YESTERDAY)
+        assertEquals("Copied 3 foods to yesterday · 1,410 kcal", line(copied.copy(toDay = yesterday)))
+        val saturday = MacroRelativeDay("2026-12-12", MacroPlacedDays.DATE)
+        assertEquals("Copied 1 food to Sat, Dec 12 · 1,410 kcal", line(copied.copy(foods = 1, toDay = saturday)))
+        assertEquals("Moved 1 food to 2 days. Couldn't save 1 food", line(moved.copy(toDays = 2, unsaved = 1)))
+    }
+
+    @Test
+    fun aMealSavedChangedOrDeleted() {
+        assertEquals("Saved Lunch · 4 foods", line(receipt(MacroReceipts.MEAL_SAVED, "Lunch", foods = 4, kcal = 650)))
+        assertEquals("Saved Lunch · 1 food", line(receipt(MacroReceipts.MEAL_SAVED, "Lunch", kcal = 650)))
+        assertEquals("Updated Lunch", line(receipt(MacroReceipts.MEAL_UPDATED, "Lunch", foods = 4, kcal = 650)))
+        assertEquals("Deleted Lunch", line(receipt(MacroReceipts.MEAL_DELETED, "Lunch", foods = 4, kcal = 650)))
     }
 
     @Test

@@ -37,6 +37,7 @@ import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.macro.R
+import dev.svindland.stadig.macro.composer.ScrollsByItself
 import dev.svindland.stadig.macro.shared.MacroEnergies
 import dev.svindland.stadig.macro.shared.MacroOffer
 import dev.svindland.stadig.macro.shared.MacroOffers
@@ -104,21 +105,23 @@ private fun ChooseAnother(onChoose: () -> Unit) =
 /** The phases in order, side by side for as far as they go. */
 @Composable
 private fun Chips(phases: List<MacroPhaseChip>) =
-    Row(
-        Modifier.testTag("plan.offer.phases").horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        phases.forEachIndexed { index, phase ->
-            if (index > 0) {
-                Icon(
-                    painterResource(DesignR.drawable.ic_chevron_right),
-                    contentDescription = null,
-                    modifier = Modifier.size(with(LocalDensity.current) { 10.sp.toDp() }),
-                    tint = Ink.text3.resolve(),
-                )
+    ScrollsByItself {
+        Row(
+            Modifier.testTag("plan.offer.phases").horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            phases.forEachIndexed { index, phase ->
+                if (index > 0) {
+                    Icon(
+                        painterResource(DesignR.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        modifier = Modifier.size(with(LocalDensity.current) { 10.sp.toDp() }),
+                        tint = Ink.text3.resolve(),
+                    )
+                }
+                Chip(phase)
             }
-            Chip(phase)
         }
     }
 

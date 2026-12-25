@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -125,7 +126,20 @@ class StartPlanTest {
 
     private fun bounds(tag: String): Rect = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
-    private fun start() = rule.onNodeWithTag("plan.start").performScrollTo()
+    /** The page scrolled so that its Start is in sight, and in the app clear of the tab's composer, which the page goes under. */
+    private fun start(): SemanticsNodeInteraction {
+        val start = rule.onNodeWithTag("plan.start").performScrollTo()
+        val composer = rule.onAllNodesWithTag("tab.composer").fetchSemanticsNodes().firstOrNull() ?: return start
+        val under = bounds("plan.start").bottom - composer.boundsInRoot.top
+        if (under > 0) {
+            rule
+                .onNodeWithTag(
+                    "plan.screen",
+                ).performSemanticsAction(SemanticsActions.ScrollBy) { val _ = it(0f, under) }
+            rule.waitForIdle()
+        }
+        return start
+    }
 
     // MARK: In the app
 

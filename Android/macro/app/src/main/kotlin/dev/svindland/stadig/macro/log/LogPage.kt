@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,6 +42,8 @@ import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.R
+import dev.svindland.stadig.macro.composer.ClearOfTheComposer
+import dev.svindland.stadig.macro.composer.LocalFootRoom
 import dev.svindland.stadig.macro.shared.MacroDayItem
 import dev.svindland.stadig.macro.shared.MacroDayItems
 import dev.svindland.stadig.macro.shared.MacroFoodRow
@@ -75,7 +78,8 @@ fun LogPage(
         modifier.fillMaxSize().background(Ink.ground.resolve()).safeDrawingPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        // On a phone it stands over the day, as the title does. Where it would leave no room for the day, it goes with it.
+        // On a phone it stands over the day, as the title does. Where it would leave no room for the day, it goes with it. The height is
+        // the page's without a keyboard: the composer it's under keeps that from it (WithComposer).
         val pinned = maxHeight >= ROOM_FOR_THE_WEEK && LocalDensity.current.fontScale < STACKED_FONT_SCALE
         val week: @Composable (Modifier) -> Unit = { WeekAndLine(state, model, format, it) }
         Column(Modifier.widthIn(max = MAX_CONTENT_WIDTH).fillMaxSize()) {
@@ -176,18 +180,26 @@ private fun DayList(
     // What a tap can take from under the finger, or put there. Before the first day there's nothing for one to have been on.
     val step = remember(items) { items.flatMap { it.pieces() } }
     val steady = if (screen == null) Modifier else Modifier.ignoringSecondTap(step, fromTheFirst = false)
-    LazyColumn(
-        Modifier
-            .fillMaxSize()
-            .testTag("log.list")
-            .then(steady),
-        state = list,
-        contentPadding = PaddingValues(start = SIDE, end = SIDE, top = 4.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (over != null) item("over") { over(Modifier) }
-        items(items, key = state::key, contentType = { it.kind }) { item ->
-            Piece(item, state::isGoing, model, format, onAdd)
+    ClearOfTheComposer {
+        LazyColumn(
+            Modifier
+                .fillMaxSize()
+                .testTag("log.list")
+                .then(steady),
+            state = list,
+            contentPadding =
+                PaddingValues(
+                    start = SIDE,
+                    end = SIDE,
+                    top = 4.dp,
+                    bottom = 16.dp,
+                ) + LocalFootRoom.current,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (over != null) item("over") { over(Modifier) }
+            items(items, key = state::key, contentType = { it.kind }) { item ->
+                Piece(item, state::isGoing, model, format, onAdd)
+            }
         }
     }
 }
