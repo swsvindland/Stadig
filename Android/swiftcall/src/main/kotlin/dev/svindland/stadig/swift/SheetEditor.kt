@@ -217,6 +217,7 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
                 is BridgeResult.Ok -> {
                     steps.removeFirst()
                     step.again = false
+                    if (step.finishes) settleSave()
                     took(answer.value)
                     // Swift had something to say before it saves, and the sheet that would show it has gone.
                     // It isn't a refusal: it can be saved without what that was about.
@@ -233,9 +234,7 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
         if (!calls.done(answer)) return publish()
         over = true
         steps.clear()
-        val before = unsaved
-        unsaved = null
-        if (before != null) problems.settle(before.about)
+        settleSave()
         // What an older sheet left unsaved of the same is out of date.
         problems.settle(calls.about(calls.draft(answer)))
         if (!closed) finished()
@@ -346,6 +345,13 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
         if (unread == null) return
         unread = null
         problems.settle(this)
+    }
+
+    /** A save was answered, whether or not it was saved: one that failed before it was of an older draft, and is over. */
+    private fun settleSave() {
+        val before = unsaved ?: return
+        unsaved = null
+        problems.settle(before.about)
     }
 
     private fun publish() {

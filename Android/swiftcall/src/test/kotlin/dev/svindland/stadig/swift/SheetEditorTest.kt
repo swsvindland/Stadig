@@ -68,7 +68,7 @@ class SheetEditorTest {
     private var taps = emptyList<Tap>()
     private var finished = false
 
-    private fun TestScope.editor() =
+    private fun TestScope.editor(about: (String) -> Any = { "it" }) =
         SheetEditor(
             backgroundScope,
             OwnProblems(place),
@@ -81,7 +81,7 @@ class SheetEditorTest {
                 with = { screen, draft -> screen.copy(draft = draft) },
                 done = { it.done },
                 show = { Request("show", it) },
-                about = { "it" },
+                about = about,
             ),
             opening = Request("open", ""),
             answered = Screen(""),
@@ -319,6 +319,66 @@ class SheetEditorTest {
             }
         }
     }
+
+    /** Saved again as something else, the older failure is another's. Its end leaves this one's Try again alone, with the sheet gone too. */
+    @Test
+    fun aSaveThatFailsAsSomethingElseCanBeTriedAgain() =
+        runTest {
+            place.letsGo = true
+            val editor = editor(about = { it })
+            editor.type("1")
+            editor.save()
+            runCurrent()
+            takes()
+            fails()
+            assertEquals(setOf<Any>("1"), place.said.keys)
+            editor.type("2")
+            editor.save()
+            runCurrent()
+            editor.close()
+            takes()
+            fails()
+            assertEquals(setOf<Any>("2"), place.said.keys)
+            triesAgain()
+            assertEquals(Request("save", "2", again = true), asked.last())
+            answers(BridgeResult.Ok(Screen("2", done = true)))
+            assertTrue(place.said.isEmpty())
+        }
+
+    /** Swift held the second save back. The first was of what the draft was before, and mustn't be what Try again saves on the page. */
+    @Test
+    fun aSaveThatFailedIsOverOnceTheNextIsAnswered() =
+        runTest {
+            val editor = editor()
+            editor.type("3")
+            editor.save()
+            runCurrent()
+            takes()
+            fails()
+            editor.type("5")
+            editor.save()
+            runCurrent()
+            takes()
+            answers(BridgeResult.Ok(Screen("5", says = "a number was refused")))
+            assertEquals(Screen("5", says = "a number was refused"), shown?.screen)
+            assertEquals(null, shown?.problem)
+            editor.close()
+            assertTrue(place.said.isEmpty())
+        }
+
+    @Test
+    fun aSaveTriedAgainAndHeldBackIsntSaidToHaveFailed() =
+        runTest {
+            val editor = editor()
+            editor.save()
+            runCurrent()
+            fails()
+            triesAgain()
+            answers(BridgeResult.Ok(Screen("", says = "a number was refused")))
+            assertEquals(null, shown?.problem)
+            editor.close()
+            assertTrue(place.said.isEmpty())
+        }
 
     @Test
     fun aReadThatFailsTwiceIsStillSaid() =
