@@ -150,6 +150,21 @@ extension LiftCoreSuites {
             #expect(kept.waistCm == 85 && kept.chestCm == 104)
         }
 
+        /// What's taken is there when it's opened again: a record is read without what no body has.
+        @Test(arguments: [
+            ("bodyFatPercent", "100", false), ("bodyFatPercent", "100.5", true), ("waistCm", "1", false), ("waistCm", "0.9", true),
+            ("waistCm", "1000", false), ("weightKg", "1", false), ("weightKg", "0.9", true), ("weightKg", "1000", false),
+        ])
+        func whatIsTakenIsReadBack(size: String, text: String, refused: Bool) throws {
+            let app = try Self.kept(BodyMeasurements(id: Self.id, day: Today.december(10), chestCm: 104))
+            let sheet = try Self.typed(app, text, size, try Self.open(app, Self.id).draft)
+            #expect(try Self.field(size, sheet).refused == refused)
+            guard !refused else { return }
+            #expect(try Self.save(app, sheet.draft).done != nil)
+            let opened = try Self.open(app, Self.id)
+            #expect(try Self.field(size, opened).value == TypedNumber.decimal(text))
+        }
+
         @Test func typedAgainItsFine() throws {
             let app = try BodyScreenTests.setUp()
             var sheet = try Self.typed(app, "8x", "waistCm", try Self.open(app).draft)

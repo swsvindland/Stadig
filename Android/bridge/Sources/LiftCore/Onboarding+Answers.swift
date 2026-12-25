@@ -112,11 +112,9 @@ struct OnboardingRecords {
         }
     }
 
-    /// A measurement worth keeping: a number above nothing, and not past what a tape or a scale could say.
-    static func plausible(_ value: Double?) -> Double? {
-        guard let value, value.isFinite, value > 0, value <= 1000 else { return nil }
-        return value
-    }
+    /// A measurement worth keeping: what a tape or a scale could say, which is what's read back of one
+    /// (`BodyMeasurements.init(from:)`). One past that would be taken here and gone once it's saved.
+    static func plausible(_ value: Double?) -> Double? { value.flatMap { (1...1_000).contains($0) ? $0 : nil } }
 
     // MARK: Looking names up
 

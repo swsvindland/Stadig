@@ -76,6 +76,8 @@ enum MeasurementField: String, CaseIterable {
             return false
         }
         guard let typed = TypedNumber.decimal(text), let value = OnboardingRecords.plausible(stored(typed, units)) else { return true }
+        // Of a hundred. More would be read back as none, too.
+        if self == .bodyFatPercent, value > 100 { return true }
         if typed != shown(in: measurements, units) { measurements[keyPath: path] = value }
         return false
     }
