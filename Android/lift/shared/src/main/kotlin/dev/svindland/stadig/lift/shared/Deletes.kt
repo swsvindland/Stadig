@@ -50,7 +50,8 @@ internal class Deletes(
     private val leftOut = MutableStateFlow(emptySet<String>())
 
     /**
-     * The records a list leaves out from the tap on, whatever it was last sent: one that's deleted, until it's put back or the delete fails.
+     * The records a list leaves out from the tap on, whatever it was last sent: one that's deleted, until it's put back or the delete fails or
+     * is refused.
      */
     val away: StateFlow<Set<String>> = leftOut.asStateFlow()
 
@@ -109,6 +110,12 @@ internal class Deletes(
 
                     !undone && result.value.done -> {
                         last.value = Deleted(tap.request.kind, tap.request.id)
+                    }
+
+                    // Gone by another way, or one that Swift won't delete. The answer has the lists read again, and they
+                    // say which.
+                    !undone -> {
+                        leaveOut(tap.request.id, false)
                     }
                 }
             }

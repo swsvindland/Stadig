@@ -72,10 +72,7 @@ internal fun ThisWeekCard(
     )
 }
 
-/**
- * One of the week's sessions: the weekday, its name, its minutes and whether it's done. One to come opens its day. One that's done opens
- * nothing yet: its record has no page here, so it's words and no button.
- */
+/** One of the week's sessions: the weekday, its name, its minutes and whether it's done. It opens its day, or its record once it's done. */
 @Composable
 private fun SessionRow(
     row: PlanSessionRow,

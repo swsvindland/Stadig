@@ -240,16 +240,20 @@ class DeletesTest {
             assertEquals(listOf("delete a", "undo a", "delete a"), sent)
         }
 
-    /** What another device deleted meanwhile, say. The list has read again since. */
+    /** What another device deleted meanwhile, say, or a record Swift won't delete. It's for the lists to say, which read again. */
     @Test
     fun nothingToDeleteIsNothingToSay() =
         runTest {
             open()
+            world.revision += 1
             fake.recordAnswers += answer(done = false)
             model.delete("session", "a")
+            assertEquals(setOf("a"), model.away.value)
             advanceUntilIdle()
             assertNull(model.deleted.value)
             assertNull(model.problem.value)
+            assertEquals(emptySet(), model.away.value)
+            assertEquals(world.revision, model.mark?.revision, "the lists read again")
         }
 
     /** Swift still holds the one before, so its Undo is still up. Tried again, the newer is the one to undo. */

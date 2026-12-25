@@ -46,19 +46,24 @@ import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.today.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
-/** The page every one of Plan's is: its column on the ground, as wide as Today's, scrolling, clear of the system's bars. */
+/** The page every one of Plan's is, for [state]: its column on the ground, as wide as Today's, scrolling, clear of the system's bars. */
 @Composable
 internal fun PlanColumn(
     tag: String,
-    problem: Boolean,
+    state: PageState<*>,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // A page drawn shorter than the place it was left at moves to its end for good. Of one made again that would be the top, so it has its
+    // place back with the first answer.
+    val answered = state.screen != null || state.problem != null
+    val scrolls = if (answered) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Box(modifier.fillMaxSize().background(Ink.ground.resolve()), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier
@@ -67,8 +72,8 @@ internal fun PlanColumn(
                 .fillMaxSize()
                 .testTag(tag)
                 // Read at last, what's on the page takes the place of Try again, and the second tap of two would open it.
-                .ignoringSecondTap(problem, fromTheFirst = false)
-                .verticalScroll(rememberScrollState())
+                .ignoringSecondTap(state.problem != null, fromTheFirst = false)
+                .then(scrolls)
                 .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
@@ -82,13 +87,13 @@ internal fun PlanSubpage(
     tag: String,
     eyebrow: String,
     title: String?,
-    problem: Boolean,
+    state: PageState<*>,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PlanColumn(tag, problem, modifier) {
+    PlanColumn(tag, state, modifier) {
         RoundButton(
             icon = DesignR.drawable.ic_chevron_left,
             description = stringResource(R.string.session_back),
@@ -96,7 +101,7 @@ internal fun PlanSubpage(
             onClick = onBack,
         )
         if (title != null) PageHeading(eyebrow, title)
-        if (problem) PlanProblem(onRetry)
+        if (state.problem != null) PlanProblem(onRetry)
         content()
     }
 }

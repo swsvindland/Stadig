@@ -1,9 +1,13 @@
 package dev.svindland.stadig.lift.history
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,10 +40,20 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -158,7 +172,7 @@ internal fun historyPatterns(zone: ZoneId): HistoryPatterns {
 
 /**
  * The list is lazy: years of training are thousands of rows. Its cards are drawn a row at a time, each month's first row with the round
- * corners at the top and its last with those at the foot.
+ * corners at the top and its last with those at the foot. Before the first answer the page is blank.
  */
 @Composable
 internal fun HistoryContent(
@@ -171,10 +185,13 @@ internal fun HistoryContent(
     val screen = remember(state.screen, away) { state.screen?.without(away) }
     val problem = state.problem != null
     val list = rememberLazyListState()
-    AsksForMore(list, onHistory.more)
+    val focus = rememberRowsFocus()
     // Another row is under the finger once one goes or comes back. More of them under the last move nothing.
     val step = listOf(problem, away, screen?.sessions, screen?.activities)
     Box(modifier.fillMaxSize().background(Ink.ground.resolve()), contentAlignment = Alignment.TopCenter) {
+        // A list drawn shorter than the place it was left at moves to its end for good. Of a page made again that would be the heading.
+        if (screen == null && !problem) return@Box
+        AsksForMore(list, onHistory.more)
         LazyColumn(
             Modifier
                 .safeDrawingPadding()
@@ -188,8 +205,8 @@ internal fun HistoryContent(
             item("heading") { Heading(screen, onHistory.back) }
             if (problem) item("problem") { HistoryProblem(onHistory.retry, Modifier.padding(top = 12.dp)) }
             if (screen != null) {
-                if (screen.months.isEmpty()) item("empty") { NothingYet(Modifier.padding(top = 12.dp)) }
-                months(screen, patterns, onHistory)
+                if (screen.months.isEmpty()) item("empty") { NothingYet(focus, Modifier.padding(top = 12.dp)) }
+                months(screen, patterns, focus, onHistory)
                 // The older ones couldn't be read, and that's said where they would be too: the top is a long way up.
                 if (problem && screen.more) {
                     item("problem at the end") { HistoryProblem(onHistory.retry, Modifier.padding(top = 20.dp)) }
@@ -243,8 +260,13 @@ private fun Heading(
 private fun LazyListScope.months(
     screen: HistoryScreen,
     patterns: HistoryPatterns,
+    focus: RowsFocus,
     onHistory: OnHistory,
 ) {
+    val delete = { row: HistoryRowView ->
+        focus.leave(row.id, screen.months.flatMap { month -> month.rows.map { it.id } })
+        onHistory.delete(row)
+    }
     for (month in screen.months) {
         item(month.month, contentType = "month") {
             Box(Modifier.animateItem().padding(start = 4.dp, top = 20.dp, end = 4.dp, bottom = 8.dp)) {
@@ -253,7 +275,7 @@ private fun LazyListScope.months(
         }
         itemsIndexed(month.rows, key = { _, row -> row.id }, contentType = { _, row -> row.kind }) { index, row ->
             InItsCard(first = index == 0, last = index == month.rows.lastIndex) {
-                HistoryRow(row, patterns, onHistory)
+                HistoryRow(row, patterns, onHistory.session, { delete(row) }, Modifier.followedBy(focus, row.id))
             }
         }
     }
@@ -282,32 +304,34 @@ private fun LazyItemScope.InItsCard(
 
 /**
  * A session, which opens in full, or an activity, which has no more to it. Both are deleted by a swipe towards the start or from the menu a
- * long press opens, at once, as on iOS; a reader has it as the row's action.
+ * long press opens, at once, as on iOS; a reader has it as the row's action. With a keyboard the menu comes with Enter held on a session,
+ * and with Enter on an activity.
  */
 @Composable
 private fun HistoryRow(
     row: HistoryRowView,
     patterns: HistoryPatterns,
-    onHistory: OnHistory,
+    onSession: (id: String) -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val delete = { onHistory.delete(row) }
     val swipe =
         SwipeAction(
             stringResource(SharedR.string.history_delete),
             DesignR.drawable.ic_delete,
             Ink.bad,
             "history.delete",
-            delete,
+            onDelete,
         )
     // The list is without it from the swipe on, and one that comes back is a new row: it's never seen away.
-    SwipedRow(towardsStart = swipe, towardsEnd = null, away = false) {
+    SwipedRow(towardsStart = swipe, towardsEnd = null, away = false, modifier) {
         var menu by remember { mutableStateOf(false) }
-        Entry(row, patterns, onOpen = { onHistory.session(row.id) }, onMenu = { menu = true }, delete)
+        Entry(row, patterns, onOpen = { onSession(row.id) }, onMenu = { menu = true }, onDelete)
         if (menu) CoversThePage()
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, Modifier.tellsOfEnter()) {
             MenuItem(SharedR.string.history_delete, "history.menu.delete", destructive = true) {
                 menu = false
-                delete()
+                onDelete()
             }
         }
     }
@@ -331,7 +355,7 @@ private fun Entry(
             Modifier.combinedClickable(role = Role.Button, onLongClick = onMenu, onClick = onOpen)
         } else {
             // No button, which it would be said to be with a press that does nothing.
-            Modifier.pointerInput(Unit) {
+            Modifier.pressedByEnter(onMenu).pointerInput(Unit) {
                 detectTapGestures(
                     onLongPress = {
                         touch.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -384,17 +408,44 @@ private fun Entry(
     }
 }
 
+/** [onEnter] for a row that's no button: as Enter is let go of, as a button is pressed. */
+@Composable
+private fun Modifier.pressedByEnter(onEnter: () -> Unit): Modifier =
+    onKeyEvent { event ->
+        val enter = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.DirectionCenter
+        if (enter && event.type == KeyEventType.KeyUp) onEnter()
+        enter
+    }.takesAKeyboardsFocus()
+
+/** For what's no button. Like a button's, its focus is a keyboard's alone. */
+@Composable
+private fun Modifier.takesAKeyboardsFocus(): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val modes = LocalInputModeManager.current
+    return indication(source, LocalIndication.current)
+        .focusProperties { canFocus = modes.inputMode == InputMode.Keyboard }
+        .focusable(interactionSource = source)
+}
+
 private const val SESSION = "session"
 
 private fun HistoryScreen.newestSession() =
     months.firstNotNullOfOrNull { month -> month.rows.firstOrNull { it.kind == SESSION } }?.id
 
+/** In the place of the rows, and of the [focus] that the last of them had. */
 @Composable
-private fun NothingYet(modifier: Modifier = Modifier) {
+private fun NothingYet(
+    focus: RowsFocus,
+    modifier: Modifier = Modifier,
+) {
+    val here = remember { FocusRequester() }
+    LaunchedEffect(focus) { if (focus.isFree()) here.requestFocus() }
     Column(
         modifier
             .fillMaxWidth()
             .inkCard()
+            .focusRequester(here)
+            .takesAKeyboardsFocus()
             .padding(24.dp)
             .testTag("history.empty")
             .semantics(mergeDescendants = true) {},

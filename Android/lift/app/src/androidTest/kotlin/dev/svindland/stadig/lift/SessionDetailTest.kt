@@ -5,10 +5,13 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -174,6 +177,11 @@ class SessionDetailTest {
         val set = rule.drawn("sessionDetail.set")
         assertTrue(set, " → 40 × 7" in set)
         rule.assertUncut("sessionDetail.set")
+        val value = rule.onNode(hasText(" → 40 × 7", substring = true), useUnmergedTree = true).fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val read = value.config[SemanticsActions.GetTextLayoutResult].action
+        assertTrue("The layout can be read", read?.invoke(layouts) == true)
+        assertEquals(set, 1, layouts.single().lineCount)
     }
 
     /** Over the summary, which is as it was behind it. */

@@ -106,7 +106,7 @@ internal fun PlanContent(
     modifier: Modifier = Modifier,
 ) {
     val screen = state.screen
-    PlanColumn("plan.screen", problem = state.problem != null, modifier) {
+    PlanColumn("plan.screen", state, modifier) {
         // Nothing before the first answer: the title would move down as what goes over it came.
         if (screen != null || state.problem != null) {
             PageHeading(

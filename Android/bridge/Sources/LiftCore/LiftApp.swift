@@ -588,6 +588,12 @@ public final class LiftApp {
         if Record.kind == ScoreDayRecord.kind { scoreDaysAreStale = true }
     }
 
+    /// What a screen shows isn't what the store has. The store is read again, and the revision moves so that the screens are too.
+    func screensAreBehind() {
+        revision += 1
+        stale = true
+    }
+
     /// Puts a deleted record back as it was stored, and counts the write. One that's there already isn't written.
     func putBack(_ row: RecordVersion, now: Date) throws(LiftCoreError) {
         do {

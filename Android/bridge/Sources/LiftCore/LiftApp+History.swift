@@ -44,6 +44,8 @@ extension LiftApp {
             case .delete: try delete(kind.type, key, moment)
             case .undo: try undo(key, moment)
             }
+        // Someone had it on a list to delete it from, and it isn't the store's to delete.
+        if !done, action == .delete { screensAreBehind() }
         do {
             try refresh(moment)
         } catch {

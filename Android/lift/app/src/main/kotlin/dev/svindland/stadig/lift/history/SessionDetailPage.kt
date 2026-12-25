@@ -85,7 +85,7 @@ internal fun SessionDetailContent(
     modifier: Modifier = Modifier,
 ) {
     val screen = state.screen
-    PlanColumn("sessionDetail.screen", problem = state.problem != null, modifier) {
+    PlanColumn("sessionDetail.screen", state, modifier) {
         RoundButton(
             icon = DesignR.drawable.ic_chevron_left,
             description = stringResource(R.string.session_back),

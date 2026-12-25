@@ -76,7 +76,7 @@ internal fun ScoreContent(
         "progress.scorePage",
         eyebrow = stringResource(SharedR.string.progress_shape),
         title = state.screen?.label,
-        problem = state.problem != null,
+        state = state,
         onBack = onBack,
         onRetry = onRetry,
         modifier = modifier,

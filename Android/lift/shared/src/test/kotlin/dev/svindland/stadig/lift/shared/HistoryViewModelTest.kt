@@ -95,6 +95,19 @@ class HistoryViewModelTest {
             assertEquals(listOf(60, 120), fake.historyCalls)
         }
 
+    /** Swift refuses to send more, and that would be a problem to say. */
+    @Test
+    fun noMoreThanSwiftSends() =
+        runTest {
+            there += (there.size + 1..5_100).map { "session $it" }
+            saved["history.limit"] = 4_980
+            val history = history()
+            world.show(this, history.state)
+            repeat(3) { history.more() }
+            assertEquals(listOf(4_980, 5_000), fake.historyCalls)
+            assertEquals(5_000, shown(history).size)
+        }
+
     @Test
     fun askingTwiceAsksOnce() =
         runTest {
@@ -193,6 +206,25 @@ class HistoryViewModelTest {
             assertEquals(listOf("session 1", "session 2"), shown(history).take(2))
             world.model.tryAgain()
             assertEquals("session 2", shown(history).first())
+        }
+
+    /** One that Swift won't delete is back, and one that was gone already stays away: the list that's read again says which. */
+    @Test
+    fun aRefusedDeleteHasTheListReadAgain() =
+        runTest {
+            val history = history()
+            world.show(this, history.state)
+            fake.recordNow = {
+                world.revision += 1
+                BridgeResult.Ok(RecordAnswer(world.status(), done = false))
+            }
+            history.delete(row.copy(id = "session 1"))
+            assertEquals(listOf("session 1", "session 2"), shown(history).take(2))
+            there.remove("session 1")
+            history.delete(row.copy(id = "session 1"))
+            assertEquals(listOf("session 2", "session 3"), shown(history).take(2))
+            assertEquals(3, fake.historyCalls.size)
+            assertNull(world.model.deleted.value)
         }
 
     /** What's left out is still deleted, though the list hasn't been read since. */

@@ -95,7 +95,7 @@ internal fun ShapeContent(
         "progress.shapePage",
         eyebrow = stringResource(SharedR.string.progress_title),
         title = stringResource(SharedR.string.progress_shape),
-        problem = state.problem != null,
+        state = state,
         onBack = onShape.back,
         onRetry = onShape.retry,
         modifier = modifier,

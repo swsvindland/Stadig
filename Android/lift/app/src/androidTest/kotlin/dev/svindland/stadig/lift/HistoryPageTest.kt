@@ -3,30 +3,43 @@ package dev.svindland.stadig.lift
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.lift.history.HistoryContent
+import dev.svindland.stadig.lift.history.OnHistory
+import dev.svindland.stadig.lift.history.historyPatterns
 import dev.svindland.stadig.lift.shared.HistoryScreen
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RecordAnswer
 import dev.svindland.stadig.lift.shared.RecordRequest
@@ -47,14 +60,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
-/** The real Swift bridge, except that a delete waits or fails while a test says so, and the history is [made] into what no launch has. */
+/** The real Swift bridge, except that a delete waits, or it or the list fails, while a test says so; and the history is what a test has [made]. */
 private class HistoryMade(
     private val real: LiftAppBridge,
 ) : LiftAppBridge by real {
     val deletesFail = AtomicBoolean(false)
+    val listsFail = AtomicBoolean(false)
 
     /** What the next delete waits for. */
     @Volatile
@@ -68,6 +85,7 @@ private class HistoryMade(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<HistoryScreen> {
+        if (listsFail.get()) return BridgeResult.Failed(BridgeProblem.Storage)
         val answer = real.history(limit, nowMillis, zoneId)
         return if (answer is BridgeResult.Ok) BridgeResult.Ok(made(answer.value, limit)) else answer
     }
@@ -85,6 +103,9 @@ private class HistoryMade(
 
 /** History on a device, in the whole app, whose root has the Undo: the sample lifter's on Wednesday 16 December 2026, from the real Swift. */
 class HistoryPageTest {
+    @get:Rule
+    val keyboard = KeyboardRule()
+
     @get:Rule
     val rule = createComposeRule()
 
@@ -263,26 +284,166 @@ class HistoryPageTest {
         assertTrue(rule.drawn("progress.history").endsWith("0 sessions · 0 activities"))
     }
 
+    /** The newest [limit] of a hundred and thirty sessions in one month, by the first of [screen]'s. */
+    private fun many(
+        screen: HistoryScreen,
+        limit: Int,
+    ): HistoryScreen {
+        val month = screen.months.first()
+        val row = month.rows.first { it.kind == "session" }
+        val rows = List(MANY) { row.copy(id = UUID(0, it + 1L).toString(), title = "Session ${MANY - it}") }
+        return screen.copy(
+            sessions = MANY,
+            activities = 0,
+            months = listOf(month.copy(count = MANY, rows = rows.take(limit))),
+            more = limit < MANY,
+        )
+    }
+
     /** Sixty at a time, each lot asked for as the end of the last comes near. */
     @Test
     fun scrollingReachesTheOldest() {
-        bridge.made = { screen, limit ->
-            val month = screen.months.first()
-            val row = month.rows.first { it.kind == "session" }
-            val rows = List(MANY) { row.copy(id = "row $it", title = "Session ${MANY - it}") }
-            screen.copy(
-                sessions = MANY,
-                activities = 0,
-                months = listOf(month.copy(count = MANY, rows = rows.take(limit))),
-                more = limit < MANY,
-            )
-        }
+        bridge.made = ::many
         host()
         rule.waitUntil("The oldest is reached", 60_000) {
             rule.onNodeWithTag("history.screen").performTouchInput { swipeUp(durationMillis = 100) }
             rule.waitForIdle()
             said().any { ", Session 1, " in it }
         }
+    }
+
+    /** The page has its rows still from before the session's was over it, and is at the top of them. */
+    @Test
+    fun backFromASessionAsksForNoMore() {
+        val asked = CopyOnWriteArrayList<Int>()
+        bridge.made = { screen, limit -> many(screen, limit).also { asked += limit } }
+        host()
+        tap("history.session")
+        waitFor("sessionDetail.deleted")
+        Espresso.pressBack()
+        waitFor("history.session")
+        rule.waitForIdle()
+        assertEquals(listOf(60), asked.distinct())
+    }
+
+    /** Rows are where the button was, and a session opens on a tap. */
+    @Test
+    fun theSecondTapOnTryAgainOpensNoSession() {
+        bridge.made = ::many
+        bridge.listsFail.set(true)
+        host(first = "history.retry")
+        val button = rule.onNodeWithTag("history.retry").fetchSemanticsNode().boundsInRoot
+        bridge.listsFail.set(false)
+        rule.doubleTapInPlace("history.retry", within = "history.screen") { exists("history.session") }
+        val rows = rule.onAllNodesWithTag("history.session").fetchSemanticsNodes().map { it.boundsInRoot }
+        assertTrue("$button is over one of $rows", rows.any { button.center in it })
+        assertFalse("It opened", exists("sessionDetail.screen"))
+    }
+
+    /**
+     * What couldn't be read goes from over the rows, one of them is deleted, it's put back, and there's a new one: each moves those under it,
+     * and the second tap is on another by then.
+     */
+    @Test
+    fun theSecondTapOnRowsThatMovedOpensNothing() {
+        val seeded = LaunchArguments.parse(listOf("-seedSampleData"), debug = true).debugSession
+        val screen =
+            runBlocking {
+                model.debugSession(checkNotNull(seeded))
+                many((model.history(60) as BridgeResult.Ok).value, 60)
+            }
+        val month = screen.months.single()
+        val newer = month.copy(rows = listOf(month.rows.first().copy(id = "newer")) + month.rows)
+        var state by mutableStateOf(PageState(screen, BridgeProblem.Storage))
+        var away by mutableStateOf(emptySet<String>())
+        val moves =
+            listOf(
+                { state = PageState(screen, null) },
+                { away = setOf(month.rows.first().id) },
+                { away = emptySet() },
+                { state = PageState(screen.copy(sessions = MANY + 1, months = listOf(newer)), null) },
+            )
+        val opened = mutableListOf<String>()
+        val onHistory =
+            OnHistory(
+                session = {
+                    opened += it
+                    moves.getOrNull(opened.size - 1)?.invoke()
+                },
+            )
+        rule.setContent {
+            StadigTheme(accent = Ink.lift) {
+                HistoryContent(state, away, historyPatterns(ZoneId.of("Europe/Oslo")), onHistory)
+            }
+        }
+        for (taps in 1..moves.size) {
+            rule.doubleTapInPlace("history.session", within = "history.screen", index = 3) { opened.size >= taps }
+            assertEquals("$opened", taps, opened.size)
+        }
+    }
+
+    /**
+     * Enter has its menu, as a long press does, and has nothing else to do there: an activity doesn't open. Once it's gone the focus is on the
+     * next row, and not on Back.
+     */
+    @Test
+    fun aKeyboardDeletesAnActivity() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        host()
+        val before = said("history.activity")
+
+        fun enter(tag: String) {
+            val node = rule.onAllNodesWithTag(tag)[0]
+            node.performSemanticsAction(SemanticsActions.RequestFocus)
+            rule.letADoubleTapPass()
+            node.performKeyInput { pressKey(Key.Enter) }
+        }
+        enter("history.activity")
+        waitFor("history.menu.delete")
+        enter("history.menu.delete")
+        waitFor("toast")
+        assertFalse(before.first() in said("history.activity"))
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("history.session")[0].assertIsFocused()
+    }
+
+    /** The row after it, from the last the one before it, and from the only one what comes in its place: never Back, which leaves the page. */
+    @Test
+    fun theFocusOfARowThatGoesStaysOnThePage() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val seeded = LaunchArguments.parse(listOf("-seedSampleData"), debug = true).debugSession
+        val screen =
+            runBlocking {
+                model.debugSession(checkNotNull(seeded))
+                many((model.history(60) as BridgeResult.Ok).value, 3)
+            }
+        var away by mutableStateOf(emptySet<String>())
+        rule.setContent {
+            StadigTheme(accent = Ink.lift) {
+                HistoryContent(
+                    PageState(screen, null),
+                    away,
+                    historyPatterns(ZoneId.of("Europe/Oslo")),
+                    OnHistory(delete = { away = away + it.id }),
+                )
+            }
+        }
+
+        fun row(index: Int) = rule.onAllNodesWithTag("history.session")[index]
+
+        fun delete(index: Int) {
+            val actions = row(index).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            rule.runOnUiThread { assertTrue(actions.single().action()) }
+            rule.waitForIdle()
+        }
+        row(0).performSemanticsAction(SemanticsActions.RequestFocus)
+        delete(0)
+        row(0).assertIsFocused()
+        row(1).performSemanticsAction(SemanticsActions.RequestFocus)
+        delete(1)
+        row(0).assertIsFocused()
+        delete(0)
+        rule.onNodeWithTag("history.empty").assertIsFocused()
     }
 
     /** The message has its Undo still, and the row is still out. */
