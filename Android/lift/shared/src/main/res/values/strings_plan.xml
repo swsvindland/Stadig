@@ -9,6 +9,7 @@
     <string name="plan_options">Plan options</string>
     <string name="plan_life">Life</string>
     <string name="plan_options_next_block">Next block</string>
+    <string name="plan_focus">Focus: %1$s</string>
     <string name="plan_prioritise">Prioritise automatically</string>
     <string name="plan_next_block">Plan the next block</string>
     <string name="plan_replan_waiting">Replan the next block</string>
@@ -117,6 +118,8 @@
     <string name="next_block_each_week">Each week</string>
     <string name="next_block_start">Start this block</string>
     <string name="next_block_use">Use this plan</string>
+    <!-- Over a plan that took the place of the one that was to start. Android's own: iOS plans and saves in one go. -->
+    <string name="next_block_another">Your block has changed since you opened this, so here\'s a new plan. Nothing has started yet.</string>
     <!-- With no block to rebuild (RootView.swift). -->
     <string name="next_block_nothing">Nothing to replan</string>
     <string name="next_block_nothing_detail">An assessment isn\'t replanned: the next block is planned from your settings when it comes.</string>

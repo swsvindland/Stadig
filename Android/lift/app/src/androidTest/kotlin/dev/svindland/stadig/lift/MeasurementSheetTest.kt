@@ -20,7 +20,7 @@ class MeasurementSheetTest {
     fun close() = host.close()
 
     private fun open(twiceTheText: Boolean = false) {
-        host.launch("-tab", "body", "-sheet", "measurements", twiceTheText = twiceTheText, shows = "measurements.waist")
+        host.launch("-tab", "body", "-sheet", "measurements", twiceTheText = twiceTheText, first = "measurements.waist")
     }
 
     /** The first Save says that it couldn't be read and saves nothing; the field has the reason under it. */
@@ -63,7 +63,7 @@ class MeasurementSheetTest {
     fun aRotationKeepsWhatWasTyped() {
         open()
         host.type("measurements.waist", "82.5", save = "measurements.save")
-        host.recreate(shows = "tab.body")
+        host.recreate(first = "tab.body")
         host.waitUntil("What was typed is there") {
             host.exists("measurements.waist") && host.typed("measurements.waist") == "82.5"
         }
@@ -80,7 +80,7 @@ class MeasurementSheetTest {
         open()
         host.tap("measurements.guide")
         host.waitFor("measurements.sites")
-        host.recreate(shows = "tab.body")
+        host.recreate(first = "tab.body")
         host.waitFor("measurements.sites")
     }
 

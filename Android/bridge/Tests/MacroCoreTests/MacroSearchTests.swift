@@ -145,7 +145,7 @@ extension MacroCoreSuites {
             search.beforeSearch = { searched.append($0) }
             let words = (0..<50).map { "z\(String(UnicodeScalar(97 + $0 / 26)!))\(String(UnicodeScalar(97 + $0 % 26)!))" }
             #expect(search.answers(to: words.joined(separator: ", "), searching: true).count == 50)
-            #expect(searched.count == 50 && FoodSearch.kept == 40)
+            #expect(searched.count == 50 && FoodSearch.Answers.kept == 40)
 
             searched = []
             for word in words.reversed().prefix(40) { _ = search.answers(to: word, searching: true) }

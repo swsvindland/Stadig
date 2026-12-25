@@ -71,6 +71,27 @@ public struct BenchmarkResult: Hashable, Codable, Sendable, Identifiable {
     }
 }
 
+extension BenchmarkResult {
+    /// The most seconds, metres or floors one is held to, which nobody has done.
+    static let most = 1_000_000.0
+
+    /// Whether it's one somebody did, and not a damaged one held at either end. 0 metres and 0 floors can be typed, but a time can't
+    /// be 0.
+    public var isReal: Bool { value < Self.most && (value > 0 || benchmark.measure != .timeSeconds) }
+
+    /// As it was written, within a million seconds, metres or floors: a time is said in whole seconds, and the next result is divided by
+    /// it. More, or next to nothing, is from a damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        benchmark = try c.decode(EnduranceBenchmark.self, forKey: .benchmark)
+        day = try c.decode(Day.self, forKey: .day)
+        let result = try c.decode(Double.self, forKey: .value)
+        value = result < 0.001 ? 0 : min(result, Self.most)
+        averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate).flatMap { (0...1_000).contains($0) ? $0 : nil }
+    }
+}
+
 /// Heart-rate zones from heart-rate reserve (Karvonen).
 public struct HeartRateZones: Hashable, Codable, Sendable {
     public var resting: Double

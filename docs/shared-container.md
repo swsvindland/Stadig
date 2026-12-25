@@ -1,6 +1,6 @@
 # The shared container
 
-Stadig Lift and Stadig Macro each own their own database and publish small files for each other into the App Group container, `group.dev.svindland.stadig` (`SystemStore`'s `SharedContainer`). The record contract under each app's database (`StoredRecord`, its migrations, the newest-wins rules, the backup file) is in `SystemRecords`, which `SystemStore` re-exports. Each file is a versioned envelope, `{schemaVersion, writtenBy, writtenAt, payload}`, written atomically under file coordination, with a change notification the other app hears. The keys are the `SharedKey` extensions in `Packages/SystemStore/Sources/SystemStore/SharedContainer.swift`; the payload types are in `SystemCore`.
+Stadig Lift and Stadig Macro each own their own database and publish small files for each other into the App Group container, `group.dev.svindland.stadig` (`SystemStore`'s `SharedContainer`). The record contract under each app's database (`StoredRecord`, its migrations, the newest-wins rules, the backup file) is in `SystemRecords`, which `SystemStore` re-exports. Each file is a versioned envelope, `{schemaVersion, writtenBy, writtenAt, payload}`, written atomically under file coordination, with a change notification the other app hears. What a file is, when one is written and which copy wins are `SharedFiles`' in `SystemRecords`, where Swift on Android has them too; the App Group, the coordination and the notification are `SharedContainer`'s. The keys are the `SharedKey` extensions in `Packages/SystemRecords/Sources/SystemRecords/SharedKeys.swift`; the payload types are in `SystemCore`. A file that can't be read is named in the log by its path, the kind of error and its place in the file, with nothing of what was in it.
 
 ## The files
 
@@ -14,13 +14,15 @@ Stadig Lift and Stadig Macro each own their own database and publish small files
 | `apps/liftTrack/scores.json`, `apps/macroTrack/scores.json` | each app its own, from its store | both, for the stats | `ScoreHistory`: the app's scores day by day, for how each has moved (schema 1, new 2026-11-13) |
 | `apps/macroTrack/nutrition.json` | Stadig Macro | Stadig Lift | `NutritionSummary`: the phase and the plan's phases after it (`upcoming`, which Stadig Lift fits its blocks to), maintenance, day-by-day logging, a running fast |
 
+What an app makes of them is in `SystemCore`. The life modes are one rule for both: `LifeModePeriod.synced(file:own:)` merges the shared ones with the app's own, a period at a time, and says which the store lacks and whether the file does. A profile edited in the other app is taken up by Stadig Macro only: `SharedProfile.adopted(over:onboarded:)` is the shared one when it's newer to the millisecond and the app is set up, and `SharedProfile.newest(_:shared:)` the one an edit begins from. Stadig Lift keeps its own once it's set up, and puts its training days and classes in the file's (`sharing(over:writtenBy:now:)`). A read that finds nothing new writes nothing, or the two apps would wake each other in turn. `NutritionSummary.inForce(today:now:timeZone:)` is Stadig Macro's plan for as long as it's worth going by (28 days, and a fast for eight). It's for Android, which will ask it; the iPhone goes by the plan for as long as the file is there.
+
 ## Files from apps that left
 
 Stadig had two more apps until 2026-11-11, the hub and Stadig Mind. What they wrote (`hub/…`, `apps/knowledge/…`, and the `apps/macroTrack/meals.json` Stadig Macro wrote for the hub) can still be on devices and in iCloud. Nothing reads, rewrites or deletes those files. `AppID.knowledge` and `.hub` stay cases, and so does `TrainingPriority.Source.hub`, so a profile, a life mode or a saved block either one wrote still decodes (`LegacyDataTests` in `SystemStore`).
 
 ## Between devices
 
-The App Group only reaches the apps on one device. `FamilySync` (`SystemStore`) mirrors every file in the container into the family's CloudKit database, `iCloud.dev.svindland.stadig`, which both apps list beside their own, and writes newer copies from other devices back. Newest wins by the envelope's `writtenAt` (one no file can hold, in a damaged backup, counts as the oldest: `Date.asStamp`), and a file on disk at a newer schema than the incoming copy is never replaced. It carries files by path, not by key, so a file no app reads any more travels like any other. Deletes aren't carried; the files that need them (life modes) keep tombstones inside.
+The App Group only reaches the apps on one device. `FamilySync` (`SystemStore`) mirrors every file in the container into the family's CloudKit database, `iCloud.dev.svindland.stadig`, which both apps list beside their own, and writes newer copies from other devices back. Newest wins by the envelope's `writtenAt` (one no file can hold, in a damaged backup, counts as the oldest: `Date.asStamp`; so does the `updatedAt` of a profile or a life-mode period, as it's read), and a file on disk at a newer schema than the incoming copy is never replaced. It carries files by path, not by key, so a file no app reads any more travels like any other. Deletes aren't carried; the files that need them (life modes) keep tombstones inside.
 
 ## Changing a payload
 
@@ -40,7 +42,7 @@ The rule is that each app shows its own stats, and once both apps are set up eac
 
 - `StatsBoard.lines(shared:today:timeZone:)` (`SystemStore`) reads both summaries from the container and returns a `StatLine` for each of `StatsBoard.shown`, in the same order every time. `StatsBoard.lines(lift:macro:today:timeZone:)` (`SystemCore`) is the same from summaries in hand, which is how Stadig Lift passes its own before it's written.
 - `StatLine.apps` says which app a stat comes from: Stadig Lift, Stadig Macro or both. `sources` has each app's own number and label. `app` is the one that would decide it before anything is published. A stat both publish (Discipline) is the average of their scores and the worse of their trends.
-- `StatsBoard.bothApps(shared:today:timeZone:)` (or `bothApps(lift:macro:…)`) says whether both are publishing.
+- `StatsBoard.bothApps(shared:today:timeZone:)` (or `bothApps(lift:macro:…)`) says whether both are publishing. `StatsBoard.isSetUp(_:today:timeZone:)` says whether one is: its summary is fresh, whether or not there's a score in it, so somebody who set Stadig Macro up today isn't told to get it.
 - A summary older than 28 days (`StatsBoard.staleDays`) counts as nothing, and a summary from any other app is ignored.
 
 ### How each has moved

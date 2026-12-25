@@ -96,6 +96,32 @@ public struct FoodEntry: Hashable, Codable, Sendable, Identifiable {
     }
 }
 
+extension FoodEntry {
+    /// As it was written, but for amounts past any there could be, which are from a damaged backup (`Nutrients.held`).
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        date = try c.decode(Date.self, forKey: .date)
+        day = try c.decode(Day.self, forKey: .day)
+        name = try c.decode(String.self, forKey: .name)
+        brand = try c.decodeIfPresent(String.self, forKey: .brand)
+        foodID = try c.decodeIfPresent(String.self, forKey: .foodID)
+        amountLabel = try c.decode(String.self, forKey: .amountLabel)
+        grams = try c.decodeIfPresent(Double.self, forKey: .grams).map(Nutrients.heldAmount)
+        unitID = try c.decodeIfPresent(String.self, forKey: .unitID)
+        count = try c.decodeIfPresent(Double.self, forKey: .count).map(Nutrients.heldAmount)
+        nutrients = try c.decode(Nutrients.self, forKey: .nutrients)
+        micros = try c.decodeIfPresent([String: Double].self, forKey: .micros)
+        processing = try c.decodeIfPresent(Processing.self, forKey: .processing)
+        fermented = try c.decodeIfPresent(Bool.self, forKey: .fermented)
+        fluid = try c.decodeIfPresent(Double.self, forKey: .fluid).map(Nutrients.heldAmount)
+        source = try c.decode(EntrySource.self, forKey: .source)
+        confidence = try c.decodeIfPresent(Double.self, forKey: .confidence).map { clamp($0, 0, 1) }
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+        loggedAt = try c.decodeIfPresent(Date.self, forKey: .loggedAt)
+    }
+}
+
 /// What a day's food adds up to.
 public enum Intake {
     /// `entries` with what `doses` of supplements add. Their few calories count on a day with food
@@ -137,6 +163,19 @@ public struct WeighIn: Hashable, Codable, Sendable, Identifiable {
     }
 
     public var day: Day { Day(date) }
+}
+
+extension WeighIn {
+    /// As it was written, within a tonne: nobody weighs it, so the trend leaves it out as it did (`Weight.counts`), but the list says it.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        date = try c.decode(Date.self, forKey: .date)
+        kg = clamp(try c.decode(Double.self, forKey: .kg), 0, 1_000)
+        source = try c.decode(Source.self, forKey: .source)
+        excluded = try c.decode(Bool.self, forKey: .excluded)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
 }
 
 /// What a day's log is: still going, finished, only partly logged, or a deliberate fast. Only
@@ -259,6 +298,37 @@ public struct MacroSettings: Hashable, Codable, Sendable, Identifiable {
 
     /// Minutes after midnight for a time of day.
     public func minutes(_ time: DoseTime) -> Int { doseTimes?[time] ?? time.defaultMinutes }
+}
+
+extension MacroSettings {
+    /// As they were written, but for limits, times and hours no control sets, which are from a damaged backup: held to the nearest one
+    /// does, and a waist nobody has is as though none was set.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        onboardedAt = try c.decodeIfPresent(Date.self, forKey: .onboardedAt)
+        assessmentStart = try c.decodeIfPresent(Day.self, forKey: .assessmentStart)
+        dietHistory = try c.decode(DietHistory.self, forKey: .dietHistory)
+        phaseOverride = try c.decodeIfPresent(PhaseKind.self, forKey: .phaseOverride)
+        showAllMacros = try c.decode(Bool.self, forKey: .showAllMacros)
+        allowCloudAI = try c.decode(Bool.self, forKey: .allowCloudAI)
+        saveToHealth = try c.decode(Bool.self, forKey: .saveToHealth)
+        tracksDrinks = try c.decodeIfPresent(Bool.self, forKey: .tracksDrinks)
+        caffeineLimit = try c.decodeIfPresent(Double.self, forKey: .caffeineLimit).map { clamp($0, 0, 1_000_000) }
+        caffeineCutBack = try c.decodeIfPresent(CaffeineCutBack.self, forKey: .caffeineCutBack)
+        waterTarget = try c.decodeIfPresent(Double.self, forKey: .waterTarget).map { clamp($0, 0, 1_000_000) }
+        doseTimes = try c.decodeIfPresent([DoseTime: Int].self, forKey: .doseTimes)?.mapValues { clamp($0, 0, 24 * 60 - 1) }
+        supplementReminders = try c.decodeIfPresent(Bool.self, forKey: .supplementReminders)
+        tracksMealTiming = try c.decodeIfPresent(Bool.self, forKey: .tracksMealTiming)
+        tracksSupplements = try c.decodeIfPresent(Bool.self, forKey: .tracksSupplements)
+        fastAlerts = try c.decodeIfPresent(Bool.self, forKey: .fastAlerts)
+        fastingScreenSeen = try c.decodeIfPresent(Date.self, forKey: .fastingScreenSeen)
+        checkInPutAway = try c.decodeIfPresent(Day.self, forKey: .checkInPutAway)
+        logFirstHour = try c.decodeIfPresent(Int.self, forKey: .logFirstHour).map { clamp($0, 0, 23) }
+        logLastHour = try c.decodeIfPresent(Int.self, forKey: .logLastHour).map { clamp($0, 0, 23) }
+        finishWaistCm = try c.decodeIfPresent(Double.self, forKey: .finishWaistCm).flatMap { (1...1_000).contains($0) ? $0 : nil }
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
 }
 
 extension MacroSettings {

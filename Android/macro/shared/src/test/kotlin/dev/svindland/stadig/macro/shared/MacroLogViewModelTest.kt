@@ -173,6 +173,29 @@ class MacroLogViewModelTest {
             assertEquals(YESTERDAY, viewModel.state.value.day)
         }
 
+    /** What the composer says and where it logs are the same day, also while another is on its way or couldn't be read. */
+    @Test
+    fun theComposerLogsToTheDayOnThePage() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            assertNull(viewModel.state.value.logsTo)
+            fake.dayAnswers +=
+                listOf(day(TODAY), day(YESTERDAY), day(TODAY), BridgeResult.Failed(BridgeProblem.Storage))
+            show(viewModel)
+            for ((chosen, before, after) in listOf(
+                Triple(YESTERDAY, null, YESTERDAY),
+                Triple(TODAY, YESTERDAY, null),
+                Triple(YESTERDAY, null, YESTERDAY),
+            )) {
+                val hold = CompletableDeferred<Unit>().also { fake.dayHold = it }
+                viewModel.show(chosen)
+                assertEquals(before, viewModel.state.value.logsTo, chosen)
+                hold.complete(Unit)
+                assertEquals(after, viewModel.state.value.logsTo, chosen)
+            }
+            assertNull(viewModel.state.value.screen, "the last couldn't be read")
+        }
+
     /** The strip marks it at once. The rest is one day whole, and then the other. */
     @Test
     fun anotherDayIsShownWhenItsAnswerComes() =
@@ -883,6 +906,8 @@ class MacroLogViewModelTest {
             without.with(dayOf("a", "bc")).cards(),
             "and with its old id back",
         )
+        val moved = before.with(dayOf("b", "ac", "xy")).cards()
+        assertEquals(mapOf("b" to "b", "ac" to "a", "xy" to "x"), moved, "one of its foods is eaten earlier now")
         assertEquals(mapOf("pq" to "p"), without.with(dayOf("pq")).cards(), "another day")
         val now = LogFixtures.TODAY.items.first { it.kind == MacroDayItems.NOW }
         assertEquals(now.id, without.key(now))

@@ -58,12 +58,25 @@ public enum ProgressFacts {
 
     // MARK: Your shape
 
-    /// Whether Stadig Macro publishes any of the scores.
-    public static func macroSetUp(_ lines: [StatLine]) -> Bool { lines.contains { $0.apps.contains(.macroTrack) } }
+    /// Whether the sixth score, Vitality, waits for Stadig Macro to be set up (`StatsBoard.isSetUp`).
+    public static func waitsForMacro(_ lines: [StatLine], macroSetUp: Bool) -> Bool {
+        lines.first { $0.stat == .vitality }?.score == nil && !macroSetUp
+    }
 
-    /// Whether the sixth score, Vitality, waits for Stadig Macro to be set up.
-    public static func waitsForMacro(_ lines: [StatLine]) -> Bool {
-        lines.first { $0.stat == .vitality }?.score == nil && !macroSetUp(lines)
+    /// What Your shape says over its figure.
+    public enum ShapeIntro: Hashable, Sendable {
+        /// Every score is known, or none has been read yet: what the figure is.
+        case whole
+        /// Stadig Macro is set up too, and this many scores are known so far.
+        case some(known: Int)
+        /// It isn't, and this many are known without it.
+        case waiting(known: Int)
+    }
+
+    public static func intro(_ lines: [StatLine], macroSetUp: Bool) -> ShapeIntro {
+        // Counted as Stadig Macro counts them.
+        guard case .both(let known) = ShapeFacts(lines, bothApps: true).summary else { return .whole }
+        return waitsForMacro(lines, macroSetUp: macroSetUp) ? .waiting(known: known) : .some(known: known)
     }
 
     /// One line on what moves a score, from what the app knows.

@@ -1,6 +1,6 @@
 // How Kotlin calls Swift, the same for both apps: the one Swift thread, the zone and the process's environment, a Swift
-// object's handle, and a call's result. It packs no Swift and names no core: an app gives its own (LiftSwift or
-// MacroSwift) to SwiftProcess.start.
+// object's handle, a call's result, and the draft of a sheet that Swift answers for (SheetEditor). It packs no Swift
+// and names no core: an app gives its own (LiftSwift or MacroSwift) to SwiftProcess.start.
 plugins {
     id("stadig.android-library")
     // The unit tests' @Serializable classes (BridgeCallTest) get no serializer without it.

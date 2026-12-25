@@ -109,8 +109,7 @@ struct SharedContainerTests {
     }
 
     /// A damaged file can say any version under the first. It's read as the first, and not by counting up from what it says.
-    @Test(.timeLimit(.minutes(1)), arguments: [0, -1, -9_007_199_254_740_991, .min]) func anEnvelopeUnderTheFirstSchemaIsTheFirst(schema: Int) throws
-    {
+    @Test(.timeLimit(.minutes(1)), arguments: [0, -1, -2_000_000_000, .min]) func anEnvelopeUnderTheFirstSchemaIsTheFirst(schema: Int) throws {
         let shared = temporarySharedContainer()
         try writeRaw(
             ["schemaVersion": schema, "writtenBy": "macroTrack", "writtenAt": t0.wholeMilliseconds, "payload": [["body": "Sleep"]]],
@@ -145,11 +144,11 @@ struct SharedContainerTests {
         #expect(try Data(contentsOf: url) == original)
     }
 
-    /// Milliseconds a file could say it was written at and a date can be: a part of one apart, the first and the last there
-    /// are, and years either side.
+    /// Milliseconds a file could say it was written at and a date can be: a part of one apart, the first and the last but
+    /// one there are, and years either side.
     private static let realStamps = [
-        -9_223_372_036_854_775_808, -62_135_596_800_000, -1, 0, 1_760_000_000_000, 1_760_000_000_000.25, 1_760_000_000_000.5, 1_760_000_000_001,
-        64_092_211_200_000, 9_223_372_036_854_773_760,
+        -9_223_372_036_854_773_760, -62_135_596_800_000, -1, 0, 1_760_000_000_000, 1_760_000_000_000.25, 1_760_000_000_000.5, 1_760_000_000_001,
+        64_092_211_200_000, 9_223_372_036_854_771_712,
     ]
 
     /// Merges a file into a container that has one at the same path. True when what came in is what's there after.
@@ -178,7 +177,8 @@ struct SharedContainerTests {
         }
     }
 
-    @Test(arguments: [1e300, -1e300, 9_223_372_036_854_775_808]) func aFileWithADamagedDateLosesToAnyRealOne(damaged: Double) throws {
+    @Test(arguments: [1e300, -1e300, 9_223_372_036_854_775_808, 9_223_372_036_854_773_760, -9_223_372_036_854_775_808])
+    func aFileWithADamagedDateLosesToAnyRealOne(damaged: Double) throws {
         for real in Self.realStamps where real > 0 {
             #expect(try replaces((1, real), over: (1, damaged)), "\(real)")
             #expect(try !replaces((1, damaged), over: (1, real)), "\(real)")

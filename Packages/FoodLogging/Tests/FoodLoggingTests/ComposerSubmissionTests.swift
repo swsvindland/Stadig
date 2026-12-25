@@ -91,13 +91,16 @@ struct ComposerSubmissionTests {
 
     @Test func aMealsFoodsAreASecondApart() throws {
         let auckland = try calendar(in: "Pacific/Auckland")
-        // 10:59:59 UTC is a second before midnight there.
+        // 10:59:59 UTC is a second before midnight there, and the meal ends as the day does.
         let start = noon.addingTimeInterval(-3601)
         let made = submit("eggs, toast, 300 kcal", answers: ["eggs": found(egg), "toast": found(toast)])
         let timed = ComposerSubmission.timed(made.entries, from: start, calendar: auckland)
         #expect(timed.map(\.name) == ["Egg", "Toast", "Quick add"])
-        #expect(timed.map(\.date) == [start, start.addingTimeInterval(1), start.addingTimeInterval(2)])
-        #expect(timed.map(\.day.description) == ["2026-03-26", "2026-03-27", "2026-03-27"], "the days there, whatever the device's zone")
+        #expect(timed.map(\.date) == [start.addingTimeInterval(-2), start.addingTimeInterval(-1), start])
+        #expect(timed.allSatisfy { $0.day.description == "2026-03-26" }, "the day there, whatever the device's zone")
+        let after = ComposerSubmission.timed(made.entries, from: start.addingTimeInterval(1), calendar: auckland)
+        #expect(after.map(\.date) == [1, 2, 3].map { start.addingTimeInterval($0) })
+        #expect(after.allSatisfy { $0.day.description == "2026-03-27" })
         #expect(timed.map(\.id) == made.entries.map(\.id))
         #expect(ComposerSubmission.timed([], from: start, calendar: auckland).isEmpty)
     }

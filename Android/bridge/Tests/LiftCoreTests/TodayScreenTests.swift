@@ -137,8 +137,11 @@ extension LiftCoreSuites {
             // The block's own length, picked, is offered too: it is the one chosen.
             #expect(try Self.today(app, Self.monday, minutes: 60).shortOnTime == [30, 45, 60])
             // An unreadable length is refused, not planned.
-            #expect(throws: LiftCoreError.self) { try Self.today(app, Self.monday, minutes: -5) }
-            #expect(throws: LiftCoreError.self) { try Self.today(app, Self.monday, minutes: 601) }
+            for minutes: Int32 in [-5, 601] {
+                #expect(throws: LiftCoreError.invalidRequest("A session isn't that many minutes")) {
+                    try Self.today(app, Self.monday, minutes: minutes)
+                }
+            }
         }
 
         @Test func aSessionRunningShowsInProgress() throws {

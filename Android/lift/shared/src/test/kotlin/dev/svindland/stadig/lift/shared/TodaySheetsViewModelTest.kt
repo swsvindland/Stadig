@@ -2,8 +2,10 @@ package dev.svindland.stadig.lift.shared
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.SheetEditor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -267,7 +269,7 @@ class TodaySheetsViewModelTest {
             assertNull(state.screen)
             assertFalse(checkNotNull(state.problem).write)
             assertEquals(listOf(state.problem), said)
-            state.problem.again()
+            checkNotNull(state.problem).again()
             assertNotNull(sheets.lifeMode.value?.screen)
             assertNull(sheets.lifeMode.value?.problem)
             assertEquals(2, fake.lifeModeCalls.size)

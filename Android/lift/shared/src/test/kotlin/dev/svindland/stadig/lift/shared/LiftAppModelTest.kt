@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
+import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
@@ -233,7 +234,8 @@ class LiftAppModelTest {
             val endings =
                 listOf<Pair<String, suspend () -> Unit>>(
                     "finish" to { model.finish(FinishRequest("session-1", 3, 3, emptyList())) },
-                    "session:discard" to { model.session(SessionRequest.of(SessionActions.DISCARD)) },
+                    "session:discard" to
+                        { model.session(SessionRequest.of(SessionActions.DISCARD, sessionID = "session-1")) },
                 )
             for ((call, end) in endings) {
                 val check = CompletableDeferred<Unit>()
@@ -268,7 +270,7 @@ class LiftAppModelTest {
         runTest {
             val model = readyModel()
             fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession())
-            model.session(SessionRequest.of(SessionActions.DISCARD))
+            model.session(SessionRequest.of(SessionActions.DISCARD, sessionID = "session-1"))
             val discard = fake.log.indexOf("session:discard")
             assertEquals("alarm.cancel", fake.log[discard - 1])
         }
@@ -992,6 +994,26 @@ class LiftAppModelTest {
             assertEquals(state, model.state.value)
         }
 
+    /** What a page that's left has saved, and a machine's own step: the screens there are, are from before it. */
+    @Test
+    fun aPagesSaveSaysWhereTheAppStands() =
+        runTest {
+            val model = readyModel()
+
+            fun saved(revision: Long) = AppStatus(onboarded = true, revision, summary = null, today = "2026-12-12")
+            fake.profileEditAnswers +=
+                BridgeResult.Ok(golden<ProfileEditScreen>("profile-edit-screen.json").copy(done = saved(5)))
+            model.profileEdit(ProfileEditRequest(save = true, null, null, ProfileTyping(null, null, null)))
+            assertEquals(5L, model.mark?.revision)
+            fake.gymEditAnswers += BridgeResult.Ok(golden<GymEditScreen>("gym-edit-screen.json").copy(done = saved(6)))
+            model.gymEdit(GymEditRequest(save = true, null, null, tap = null))
+            assertEquals(6L, model.mark?.revision)
+            fake.weightStepAnswers +=
+                BridgeResult.Ok(golden<WeightStepScreen>("weight-step-screen.json").copy(done = saved(7)))
+            model.weightStep(WeightStepRequest("save", "leg-press", "20"))
+            assertEquals(7L, model.mark?.revision)
+        }
+
     /** The phase question's answer is a write with nothing done yet, so the screens hear of every answer (P218). */
     @Test
     fun everyNextBlockAnswerSaysWhereTheAppStands() =
@@ -1529,6 +1551,7 @@ class LiftAppModelTest {
             activityMinutes = Bounds(15, 240, 15),
             intensity = Bounds(1, 10, 1),
             birthYears = Bounds(1926, 2016, 1),
+            heights = Bounds(50, 300, 1),
             typedInvalid = false,
             shown = ShownMeasures(null, null, null, null),
             assessmentWeeks = 4,

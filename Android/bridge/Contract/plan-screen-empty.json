@@ -9,6 +9,9 @@
   ],
   "options" : {
     "autoPrioritise" : true,
+    "focus" : [
+
+    ],
     "planNextBlock" : false
   }
 }

@@ -198,7 +198,7 @@ struct SupplementEditor: View {
 
     var countedSummary: String {
         let amounts = tidied.facts.amounts
-        let counted = Micronutrients.all.compactMap { info in amounts[info.key].map { "\(Format.nutrient($0, info.unit)) \(Format.inSentence(info))" }
+        let counted = Micronutrients.all.compactMap { info in amounts[info.key].map { "\(Format.nutrient($0, info.unit)) \(info.inSentence)" }
         }
         let kcal = tidied.facts.nutrients.map { $0.kcal >= 1 ? ["\(Format.whole($0.kcal)) kcal"] : [] } ?? []
         guard !counted.isEmpty || !kcal.isEmpty else {
@@ -358,7 +358,7 @@ private struct LineEditor: View {
     func note(_ read: (key: String, value: Double)) -> String? {
         if let info = Micronutrients.info(read.key) {
             let printed = ingredient.unit == info.unit.symbol || (ingredient.unit == "mcg" && info.unit == .µg)
-            return printed ? "Counts as \(Format.inSentence(info))" : "Counts as \(Format.nutrient(read.value, info.unit)) \(Format.inSentence(info))"
+            return printed ? "Counts as \(info.inSentence)" : "Counts as \(Format.nutrient(read.value, info.unit)) \(info.inSentence)"
         }
         switch read.key {
         case "epa", "dha", "dpa", "ala", "otherOmega3": return "Part of omega-3"

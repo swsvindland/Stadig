@@ -48,6 +48,23 @@ struct FlatScaleTests {
         #expect(falling.status == .updated && falling.graceWeeks == nil)
     }
 
+    /// A damaged backup's maintenance and calories are held to none or a million: nobody's, and stepped from they'd take months to leave.
+    @Test("A check-in with numbers nobody worked out isn't stepped from", arguments: [0, 1_000_000])
+    func aDamagedCheckInIsNoPlaceToStart(held: Double) {
+        let usual = review(strength: .stalled)
+        let damaged = CheckIn(
+            day: monday.adding(days: -7), expenditure: held, kcal: held, protein: 160, carbs: 380, fat: 80, status: .updated, reason: "")
+        let next = review(strength: .stalled, previous: damaged)
+        #expect(next.expenditure == usual.expenditure, "from the estimate, as a first check-in's is")
+        #expect((2_500...3_500).contains(next.kcal))
+        // Under the person's own targets, it's the plan's underneath that would be stepped from.
+        let own = CheckIn(
+            day: monday.adding(days: -7), expenditure: held, kcal: 2_500, protein: 160, carbs: 300, fat: 70, status: .manual,
+            reason: "", plan: MacroTargets(kcal: held, protein: 160, carbs: 380, fat: 80))
+        let kept = review(strength: .stalled, previous: own)
+        #expect(kept.kcal == 2_500 && kept.plan.map { (2_500...3_500).contains($0.kcal) } == true)
+    }
+
     @Test("On the person's own targets the grace still counts weeks, and the plan's numbers move after it")
     func graceUnderOwnTargets() {
         let own = CheckIn(

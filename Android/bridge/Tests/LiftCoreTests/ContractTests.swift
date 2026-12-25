@@ -356,6 +356,45 @@ extension LiftCoreSuites {
             try check(MeasurementScreen.contractFull, against: "measurement-screen.json")
         }
 
+        /// Between them the files have every optional.
+        @Test func settingsMatchTheContract() throws {
+            try check(try SettingsScreen.contractFull(), against: "settings-screen.json")
+            try check(try SettingsScreen.contractEmpty(), against: "settings-screen-empty.json")
+            try check(SettingRequest(name: "focus", on: true, choice: "arms"), against: "setting-request.json")
+            try check(try ProfileEditRequest.contractAll(), against: "profile-edit-request.json")
+            try check(try ProfileEditScreen.contractFull(), against: "profile-edit-screen.json")
+
+            let full = try SettingsScreen.contractFull()
+            #expect(full.profile?.outside.isEmpty == false && full.phase != nil && !full.focus.isEmpty)
+            let page = try ProfileEditScreen.contractFull()
+            #expect(page.draft.birthYear != nil && page.draft.heightCm != nil && page.shownHeight != nil && !page.draft.recurring.isEmpty)
+        }
+
+        /// Between them the files have every optional.
+        @Test func theGymsPageMatchesTheContract() throws {
+            try check(try GymEditRequest.contractAll(), against: "gym-edit-request.json")
+            try check(try GymEditScreen.contractFull(), against: "gym-edit-screen.json")
+            try check(WeightStepRequest(action: "save", exerciseID: "leg-press", text: "20"), against: "weight-step-request.json")
+            let steps = WeightStepScreen(
+                name: "Leg Press", gym: "Full gym", unit: "kg", own: 20, usual: 2.5, refused: false, done: .contractOnboarded)
+            try check(steps, against: "weight-step-screen.json")
+            #expect(try !GymEditScreen.contractFull().ownSteps.isEmpty)
+        }
+
+        /// A phone's own paths, as short as they can be.
+        @Test func backupsMatchTheContract() throws {
+            let name = Export.backupName(on: Day(year: 2026, month: 12, day: 16))
+            let made = BackupMade(path: "/cache/share/backup/\(name)", name: name, bytes: 1_234_567, records: 412, photos: 2)
+            try check(made, against: "backup-made.json")
+            try check(RestoreAnswer(refused: nil, records: 412, status: .contractOnboarded), against: "restore-answer.json")
+            try check(RestoreAnswer(refused: nil, records: 412, status: nil), against: "restore-unread.json")
+            let refused = RestoreAnswer(refused: SystemStoreError.notABackup.errorDescription, records: 0, status: .contractOnboarded)
+            try check(refused, against: "restore-refused.json")
+            let folder = "/cache/share/\(Export.folderName(on: Day(year: 2026, month: 12, day: 16)))"
+            let files = ["sets.csv", "cardio.csv"].map { CSVFileView(name: $0, path: "\(folder)/\($0)") }
+            try check(CSVMade(files: files), against: "csv-made.json")
+        }
+
         @Test func photosMatchTheContract() throws {
             let screen = PhotosScreen(photos: [
                 PhotoView(id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", day: "2026-10-01", pose: "front"),
@@ -812,9 +851,9 @@ extension [LoadView] {
 extension SessionRequest {
     /// Typing a load with a decimal comma, with every optional present: `session-request.json`.
     static let contractTyped = SessionRequest(
-        action: "typeLoad", itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", setID: "32A4EB31-5FD7-41BE-A614-048F496AE840", minutes: 30,
-        rating: "orange", reps: 5, step: 1, text: "82,5", draft: "edit", part: 1, exerciseID: "barbell-row",
-        field: "amount", place: 2, painful: true, look: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5")
+        action: "typeLoad", itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", setID: "32A4EB31-5FD7-41BE-A614-048F496AE840",
+        sessionID: "A09E7345-4F85-4730-A1D8-07CC4DE03565", minutes: 30, rating: "orange", reps: 5, step: 1, text: "82,5",
+        draft: "edit", part: 1, exerciseID: "barbell-row", field: "amount", place: 2, painful: true, look: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5")
 }
 
 extension FinishRequest {
@@ -1258,7 +1297,7 @@ extension PlanScreen {
         canStartAssessment: false,
         prompt: NextBlockPromptView(kind: "waiting", start: "2027-01-04", headline: "Your chest gets the extra sets."),
         replan: ReplanPromptView(waiting: true, fromToday: false, reasons: ["Planned for 4 days a week; you now train 5."]),
-        options: PlanOptionsView(planNextBlock: false, replan: "waiting", autoPrioritise: true),
+        options: PlanOptionsView(planNextBlock: false, replan: "waiting", autoPrioritise: true, focus: ["Shoulders", "Chest"]),
         priorities: [
             PriorityView(label: "Conditioning", reason: "Your engine lags your lifts.", less: false, score: 38),
             PriorityView(label: "Chest", reason: "it leads the rest.", less: true, score: nil),
@@ -1278,7 +1317,7 @@ extension PlanScreen {
     /// Between setup and a block, with a knee that hurts: `plan-screen-empty.json`.
     static let contractEmpty = PlanScreen(
         block: nil, canStartAssessment: true, prompt: nil, replan: nil,
-        options: PlanOptionsView(planNextBlock: false, replan: nil, autoPrioritise: true), priorities: nil, week: nil,
+        options: PlanOptionsView(planNextBlock: false, replan: nil, autoPrioritise: true, focus: []), priorities: nil, week: nil,
         life: [PlanLifeRow(periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", kind: "injury", start: "2026-12-10", end: nil)])
 }
 
@@ -1606,6 +1645,71 @@ extension MeasurementScreen {
             MeasurementFieldView(field: "armCm", value: 36.5, refused: false), MeasurementFieldView(field: "weightKg", value: 80.3, refused: false),
         ],
         refusedNews: 2, lengthUnit: "cm", weightUnit: "kg", latestDay: "2026-12-16", canSave: true, done: .contractOnboarded)
+}
+
+extension SettingsScreen {
+    private typealias Pages = LiftCoreSuites.SettingsScreenTests
+
+    /// Someone with a class outside the gym, two areas to bring up and no supersets: `settings-screen.json`.
+    static func contractFull() throws -> SettingsScreen {
+        let app = try Pages.Today.setUp(LiftCoreSuites.ProfileEditTests.answers)
+        for area in ["chest", "shoulders"] { try Pages.set(app, "focus", on: true, area) }
+        try Pages.set(app, "supersets", on: false)
+        try Pages.set(app, "phase", "maintaining")
+        return try Pages.settings(app)
+    }
+
+    /// Before setup, with nobody to be about: `settings-screen-empty.json`.
+    static func contractEmpty() throws -> SettingsScreen { try Pages.settings(try LiftApp(path: "", inMemory: true)) }
+}
+
+extension ProfileEditRequest {
+    private typealias Pages = LiftCoreSuites.ProfileEditTests
+
+    /// A save with every optional present: `profile-edit-request.json`.
+    static func contractAll() throws -> ProfileEditRequest {
+        let page = try ProfileEditScreen.contractFull()
+        return ProfileEditRequest(save: true, original: page.original, draft: page.draft, typing: page.typing)
+    }
+}
+
+extension ProfileEditScreen {
+    private typealias Pages = LiftCoreSuites.ProfileEditTests
+
+    /// A day more and a height nobody has, and yet saved, which no real one is with something still to save: `profile-edit-screen.json`.
+    static func contractFull() throws -> ProfileEditScreen {
+        let app = try Pages.Today.setUp(Pages.answers)
+        var page = try Pages.edit(app, Pages.open(app)) { page in
+            page.draft.daysPerWeek = 5
+            page.typing = ProfileTyping(birthYear: "19", height: "18", heightUnit: "cm")
+        }
+        page.activities.newActivity.id = "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21"
+        page.done = .contractOnboarded
+        return page
+    }
+}
+
+extension GymEditRequest {
+    /// A tap with every optional present, which no real one has: `gym-edit-request.json`.
+    static func contractAll() throws -> GymEditRequest {
+        let page = try GymEditScreen.contractFull()
+        return GymEditRequest(
+            save: true, original: page.original, draft: page.draft, tap: GymTap(what: "equipment", id: "smith", on: false, up: true))
+    }
+}
+
+extension GymEditScreen {
+    private typealias Pages = LiftCoreSuites.GymEditTests
+
+    /// A gym with a leg press in twenties and a sauna just put in, and yet saved, which no real one is with something still to save:
+    /// `gym-edit-screen.json`.
+    static func contractFull() throws -> GymEditScreen {
+        let app = try Pages.Today.setUp()
+        try Pages.elsewhere(app) { $0.exerciseSteps = ["leg-press": 20] }
+        var page = try Pages.tap(app, Pages.open(app), "recovery", "sauna", on: true)
+        page.done = .contractOnboarded
+        return page
+    }
 }
 
 extension HistoryScreen {

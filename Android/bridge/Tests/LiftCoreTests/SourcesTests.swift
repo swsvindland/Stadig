@@ -53,6 +53,12 @@ extension LiftCoreSuites {
             }
         }
 
+        @Test("Settings' page has every source, and no more to show")
+        func settings() throws {
+            let shown = try sources("settings")
+            #expect(shown.topics.map(\.title) == LiftSources.all.map(\.title) && shown.others.isEmpty)
+        }
+
         @Test("every link that crosses parses as a secure web address")
         func links() throws {
             for page in LiftSources.Page.allCases {

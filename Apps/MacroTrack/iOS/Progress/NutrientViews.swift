@@ -1,4 +1,5 @@
 import FoodDatabase
+import FoodLogging
 import NutritionEngine
 import SwiftUI
 import SystemCore
@@ -6,20 +7,11 @@ import SystemCore
 extension Format {
     /// "2,150 mg", "3.2 µg", "14 g".
     static func nutrient(_ value: Double, _ unit: NutrientUnit) -> String {
-        let digits = value >= 10 ? 0 : (value >= 1 ? 1 : 2)
-        return "\(value.formatted(.number.precision(.fractionLength(0...digits)))) \(unit.symbol)"
+        "\(value.formatted(.number.precision(.fractionLength(0...NutrientAmount.digits(for: value))))) \(unit.symbol)"
     }
-
-    /// A nutrient's name mid-sentence: "vitamin D", "omega-3", "thiamin (B1)".
-    static func inSentence(_ info: NutrientInfo) -> String { info.label.prefix(1).lowercased() + info.label.dropFirst() }
 
     /// A catalog name short enough for a sentence: "Potatoes, baked" from "Potatoes, baked, flesh, without salt".
-    static func shortName(_ food: Food) -> String { shortName(food.name) }
-
-    /// The same, from an entry's name.
-    static func shortName(_ name: String) -> String {
-        name.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.prefix(2).joined(separator: ", ")
-    }
+    static func shortName(_ food: Food) -> String { FoodLabel.firstTwoParts(food.name) }
 }
 
 extension NutrientReading.Status {
@@ -60,24 +52,23 @@ struct NutrientBar: View {
                     numbers
                 }
             }
-            Ruler(value: (reading.fraction ?? 0) / 1.5, color: reading.status.color, height: 6, divisions: 0, marker: 1 / 1.5)
+            Ruler(value: reading.ruler, color: reading.status.color, height: 6, divisions: 0, marker: NutrientReading.rulerTarget)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(reading.nutrient.label): \(value)\(reading.target.map { " of \(Format.nutrient($0, unit))" } ?? ""), \(statusWords)")
     }
 
     var value: String {
-        switch reading.status {
-        case .unknown: "not enough data"
-        default: (reading.daily.map { "≈ \(Format.nutrient($0, reading.nutrient.unit))" }) ?? Format.nutrient(reading.measured, reading.nutrient.unit)
-        }
+        guard let shown = reading.shown else { return "not enough data" }
+        return "\(reading.isEstimated ? "≈ " : "")\(Format.nutrient(shown, reading.nutrient.unit))"
     }
 
     var statusWords: String {
-        switch reading.status {
+        switch reading.standing {
         case .low: "low"
-        case .high: reading.overUpper ? "over the safe upper limit" : "over"
-        case .ok: "fine"
+        case .overLimit: "over the safe upper limit"
+        case .over: "over"
+        case .fine: "fine"
         case .unknown: "unknown"
         }
     }
@@ -89,7 +80,7 @@ struct NutrientsCard: View {
     let report: MicroReport
 
     var body: some View {
-        let ready = report.days.count >= MicroAnalyst.minimumDays
+        let ready = report.isReady
         VStack(alignment: .leading, spacing: 12) {
             if ready {
                 // At the card's head rather than its foot, which is where the composer sits once
@@ -115,8 +106,7 @@ struct NutrientsCard: View {
                     .font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
             }
             if ready {
-                // Fiber is under food quality.
-                ForEach(report.readings.filter { $0.nutrient.watched && $0.nutrient.key != "fiber" }) { NutrientBar(reading: $0) }
+                ForEach(report.watched) { NutrientBar(reading: $0) }
                 Text(
                     "Daily, from the last \(report.days.count) complete days. Packaged foods often list only what the label must, so a nutrient they skip is shown as unknown rather than low."
                 )
@@ -143,7 +133,7 @@ struct NutrientTableCard: View {
                         .secondary)
                 }
             }
-            if report.days.count < MicroAnalyst.minimumDays {
+            if !report.isReady {
                 Text("After three complete days of logging, this shows which nutrients are running short, with a food that fixes each.")
                     .font(.subheadline).foregroundStyle(.secondary)
             } else {
@@ -181,7 +171,7 @@ private struct NutrientTableRow: View {
         let unit = reading.nutrient.unit
         GridRow {
             Text(reading.nutrient.label).help(reading.nutrient.why)
-            Text(reading.status == .unknown ? "—" : Format.nutrient(reading.daily ?? reading.measured, unit)).monospacedDigit()
+            Text(reading.shown.map { Format.nutrient($0, unit) } ?? "—").monospacedDigit()
             Text(reading.target.map { "\(reading.nutrient.goal == .atLeast ? "" : "≤ ")\(Format.nutrient($0, unit))" } ?? "—")
                 .monospacedDigit().foregroundStyle(.secondary)
             HStack(spacing: 8) {
@@ -198,10 +188,11 @@ private struct NutrientTableRow: View {
     }
 
     var status: String {
-        switch reading.status {
+        switch reading.standing {
         case .low: "Low"
-        case .high: reading.overUpper ? "Over the limit" : "High"
-        case .ok: "Fine"
+        case .overLimit: "Over the limit"
+        case .over: "High"
+        case .fine: "Fine"
         case .unknown: "Unknown"
         }
     }
@@ -212,7 +203,7 @@ private struct NutrientFill: View {
     let reading: NutrientReading
 
     var body: some View {
-        Ruler(value: (reading.fraction ?? 0) / 1.5, color: reading.status.color, height: 6, divisions: 0, marker: 1 / 1.5)
+        Ruler(value: reading.ruler, color: reading.status.color, height: 6, divisions: 0, marker: NutrientReading.rulerTarget)
             .accessibilityHidden(true)
     }
 }
@@ -232,9 +223,10 @@ struct AllNutrientsView: View {
                 if !wide { DetailHeader(eyebrow: "Progress", title: "Nutrients") }
                 Text(summary).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
-                ForEach(Self.bands, id: \.title) { band in
-                    RowCard(title: band.title, detail: band.detail) {
-                        ForEach(report.readings.filter { $0.status == band.status }) { NutrientDetailRow(reading: $0) }
+                ForEach(report.bands, id: \.status) { band in
+                    let words = Self.words(band.status)
+                    RowCard(title: words.title, detail: words.detail) {
+                        ForEach(band.readings) { NutrientDetailRow(reading: $0) }
                     }
                 }
                 Text(
@@ -261,13 +253,15 @@ struct AllNutrientsView: View {
         return "A day, from the last \(days) complete day\(days == 1 ? "" : "s"). The line on each ruler is its target."
     }
 
-    /// The page's cards, in the order they matter.
-    static let bands: [(title: String, detail: String?, status: NutrientReading.Status)] = [
-        ("Running short", "Under 70% of target", .low),
-        ("Over", "Past a limit", .high),
-        ("On target", nil, .ok),
-        ("Not enough data", "Too few foods list it", .unknown),
-    ]
+    /// A card's title, and what puts a nutrient in it.
+    static func words(_ status: NutrientReading.Status) -> (title: String, detail: String?) {
+        switch status {
+        case .low: ("Running short", "Under 70% of target")
+        case .high: ("Over", "Past a limit")
+        case .ok: ("On target", nil)
+        case .unknown: ("Not enough data", "Too few foods list it")
+        }
+    }
 }
 
 /// A nutrient on the full list: its ruler, why it matters, and what the numbers rest on.
@@ -283,28 +277,26 @@ private struct NutrientDetailRow: View {
                 Text("Over the safe upper limit of \(Format.nutrient(upper, unit)) a day").font(.caption.weight(.semibold)).foregroundStyle(
                     Ink.words(Ink.bad))
             }
-            if !notes.isEmpty {
-                Text(notes.joined(separator: " · ")).font(.caption2).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
+            if !reading.notes.isEmpty {
+                Text(reading.notes.map(words).joined(separator: " · ")).font(.caption2).foregroundStyle(Ink.text3).fixedSize(
+                    horizontal: false, vertical: true)
             }
         }
         .padding(.vertical, 4)
     }
 
     /// What the number rests on: how much of the food lists it, what supplements add, where most came from.
-    var notes: [String] {
-        let unit = reading.nutrient.unit
-        var notes: [String] = []
-        if reading.coverage < 1, reading.coverage > 0 { notes.append("Listed for \(Format.percent(reading.coverage)) of the calories eaten") }
-        if reading.supplemented > 0 { notes.append("\(Format.nutrient(reading.supplemented, unit)) a day from supplements") }
-        if reading.status != .ok, reading.status != .unknown, !reading.sources.isEmpty {
-            notes.append("Most from \(reading.sources.prefix(2).joined(separator: " and "))")
+    func words(_ note: NutrientReading.Note) -> String {
+        switch note {
+        case .listed(let share): "Listed for \(Format.percent(share)) of the calories eaten"
+        case .supplements(let amount): "\(Format.nutrient(amount, reading.nutrient.unit)) a day from supplements"
+        case .mostFrom(let sources): "Most from \(sources.joined(separator: " and "))"
         }
-        return notes
     }
 }
 
 /// A portion's vitamins and minerals, as a share of the day's targets.
-struct PortionNutrients: View {
+struct PortionNutrientsView: View {
     @Environment(AppModel.self) private var model
     let food: Food
     let count: Double
@@ -314,24 +306,14 @@ struct PortionNutrients: View {
     @State private var expanded = false
 
     var body: some View {
-        let n = FoodUnits.nutrients(food, count: count, unit: unit)
-        let micros = FoodUnits.micros(food, count: count, unit: unit)
-        let rows = Micronutrients.all.compactMap { info -> (NutrientInfo, Double, Double?)? in
-            let value: Double? =
-                switch info.key {
-                case "fiber": n.fiber
-                case "sodium": n.sodium
-                case "saturatedFat": n.saturatedFat
-                default: micros[info.key]
-                }
-            guard let value else { return nil }
-            return (info, value, target(info.key).map { $0 > 0 ? value / $0 : 0 })
-        }
+        let portion = PortionNutrients(
+            food, count: count, unit: unit, sex: model.profile?.sex, age: model.profile?.age(on: model.today),
+            kcal: PortionNutrients.kcal(model.analysis))
         if open {
-            list(rows, sugar: n.sugar)
-        } else if !rows.isEmpty {
+            list(portion)
+        } else if !portion.rows.isEmpty {
             DisclosureGroup(isExpanded: $expanded) {
-                list(rows, sugar: n.sugar)
+                list(portion)
             } label: {
                 Text("Vitamins and minerals").font(.subheadline.weight(.medium))
             }
@@ -340,29 +322,23 @@ struct PortionNutrients: View {
 
     /// Each nutrient the food lists, with its share of the day's target.
     @ViewBuilder
-    func list(_ rows: [(NutrientInfo, Double, Double?)], sugar: Double?) -> some View {
-        ForEach(rows, id: \.0.key) { info, value, share in
+    func list(_ portion: PortionNutrients) -> some View {
+        ForEach(portion.rows, id: \.info.key) { row in
             HStack {
-                Text(info.label).font(.subheadline)
+                Text(row.info.label).font(.subheadline)
                 Spacer()
-                Text(Format.nutrient(value, info.unit)).font(.subheadline.monospacedDigit())
-                if let share {
+                Text(Format.nutrient(row.value, row.info.unit)).font(.subheadline.monospacedDigit())
+                if let share = row.share {
                     Text(Format.percent(share)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(
                         width: 44, alignment: .trailing)
                 }
             }
         }
-        if let sugar {
+        if let sugar = portion.sugar {
             LabeledContent("Sugar", value: Format.nutrient(sugar, .g)).font(.subheadline)
         }
-        if open, rows.isEmpty, sugar == nil {
+        if open, portion.rows.isEmpty, portion.sugar == nil {
             Text("This food lists no vitamins or minerals.").font(.subheadline).foregroundStyle(.secondary)
         }
-    }
-
-    func target(_ key: String) -> Double? {
-        guard let profile = model.profile else { return nil }
-        let kcal = model.analysis?.targets.kcal ?? model.analysis?.maintenance.kcal ?? 2000
-        return Micronutrients.target(key, sex: profile.sex, age: profile.age(on: model.today), kcal: kcal)
     }
 }

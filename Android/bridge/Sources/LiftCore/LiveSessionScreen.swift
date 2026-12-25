@@ -114,7 +114,7 @@ struct LiveSessionBuilder {
         let item = live.items[index]
         guard let log = item.conditioning, let summary = item.cardioLine(distance) else { return nil }
         return ConditioningDoneView(
-            summary: summary, minutes: log.minutes, averageHeartRate: log.averageHeartRate.map { Int($0) },
+            summary: summary, minutes: log.minutes, averageHeartRate: log.averageHeartRate.map { Int(whole: $0.rounded(.towardZero)) },
             canCorrect: live.canCorrectConditioning(item: index))
     }
 

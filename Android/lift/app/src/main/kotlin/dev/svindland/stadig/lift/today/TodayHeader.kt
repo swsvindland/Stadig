@@ -41,11 +41,12 @@ import java.util.Locale
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
-/** The date over "Today", and Add beside them, whose menu opens a sheet ([onOpen]) for each thing there is to add. */
+/** The date over "Today", and beside them Settings and Add, whose menu opens a sheet ([onOpen]) for each thing there is to add. */
 @Composable
 internal fun TodayHeader(
     today: String,
     onOpen: (TodaySheet) -> Unit,
+    onSettings: () -> Unit,
 ) {
     val locale = textLocale()
     val date = remember(today, locale) { dateLine(today, locale) }
@@ -54,7 +55,17 @@ internal fun TodayHeader(
         title = stringResource(R.string.today_title),
         Modifier.testTag("today.header"),
         eyebrowTag = "today.date",
-    ) { AddMenu(onOpen) }
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AddMenu(onOpen)
+            RoundButton(
+                icon = DesignR.drawable.ic_gear,
+                description = stringResource(SharedR.string.settings_title),
+                tag = "today.settings",
+                onClick = onSettings,
+            )
+        }
+    }
 }
 
 /** A page's eyebrow over its title, where it has one, and what it has at the end of them. */

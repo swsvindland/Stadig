@@ -1,5 +1,7 @@
 import Foundation
+import OSLog
 import SystemCore
+import SystemRecords
 import Testing
 
 @testable import HealthBridge
@@ -74,6 +76,22 @@ import Testing
                 if batch.contains(7) || batch.contains(33) { throw Refused() }
             })
         #expect(saved.sorted() == (1...40).filter { $0 != 7 && $0 != 33 })
+    }
+
+    /// Health's own errors can say what they were given: the log has their kind.
+    @Test func aRefusalIsLoggedByItsKind() async throws {
+        struct Quoting: Error, CustomStringConvertible { var description: String { "won't take Porridge, 412 kcal" } }
+        let start = Date()
+        _ = await savingWhatItCan([1], stops: { _ in false }, save: { _ in throw Quoting() })
+        var lines: [String] = []
+        for _ in 0..<20 where !lines.contains(where: { $0.hasPrefix("Couldn't save 1 to Health") }) {
+            let store = try OSLogStore(scope: .currentProcessIdentifier)
+            lines = try store.getEntries(
+                at: store.position(date: start), matching: NSPredicate(format: "subsystem == %@", "dev.svindland.stadig")
+            ).map(\.composedMessage)
+        }
+        #expect(lines.contains("Couldn't save 1 to Health: \(LogWords.of(Quoting()))"))
+        #expect(!lines.contains { $0.contains("Porridge") })
     }
 
     @Test func aGoodBatchIsOneWrite() async {

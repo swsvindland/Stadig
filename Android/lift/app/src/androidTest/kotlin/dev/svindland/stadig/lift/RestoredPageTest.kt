@@ -28,6 +28,10 @@ import dev.svindland.stadig.lift.plan.OnPlan
 import dev.svindland.stadig.lift.plan.PlanContent
 import dev.svindland.stadig.lift.progress.OnProgress
 import dev.svindland.stadig.lift.progress.ProgressContent
+import dev.svindland.stadig.lift.settings.FocusPage
+import dev.svindland.stadig.lift.settings.OnSettings
+import dev.svindland.stadig.lift.settings.SettingsPage
+import dev.svindland.stadig.lift.settings.SourcesPage
 import dev.svindland.stadig.lift.shared.ExerciseScreen
 import dev.svindland.stadig.lift.shared.ExerciseViewModel
 import dev.svindland.stadig.lift.shared.LiftAppBridge
@@ -37,9 +41,13 @@ import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.shared.ProgressRange
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.lift.shared.SettingsScreen
+import dev.svindland.stadig.lift.shared.SettingsViewModel
+import dev.svindland.stadig.lift.shared.SourcesViewModel
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
+import dev.svindland.stadig.lift.shared.liftSources
 import dev.svindland.stadig.lift.today.AssessmentPage
 import dev.svindland.stadig.lift.today.TodayPage
 import dev.svindland.stadig.swift.BridgeResult
@@ -81,6 +89,14 @@ private class Withheld(
     ): BridgeResult<ExerciseScreen> {
         answers.first { it }
         return real.exercise(exerciseId, nowMillis, zoneId)
+    }
+
+    override suspend fun settings(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SettingsScreen> {
+        answers.first { it }
+        return real.settings(nowMillis, zoneId)
     }
 }
 
@@ -214,6 +230,8 @@ class RestoredPageTest {
                 onOpenAssessment = {},
                 onOpenProgress = {},
                 onOpenBody = {},
+                onReplan = {},
+                onSettings = {},
                 arguments = LaunchArguments.NONE.copy(uiTesting = true),
                 asksRecovery = false,
                 onRecoveryAsked = {},
@@ -232,6 +250,32 @@ class RestoredPageTest {
         assertKeepsItsPlace("library.detail") {
             val exercise = remember { ExerciseViewModel(model, BENCH) }
             ExercisePage(exercise, closes = false, onTop = { true }, onBack = {}, onExercise = {})
+        }
+
+    @Test
+    fun settingsKeepsItsPlace() =
+        assertKeepsItsPlace("settings.screen") {
+            SettingsPage(remember { SettingsViewModel(model) }, OnSettings({}, {}, {}), onTop = { true })
+        }
+
+    /** At twice the text: it's short. */
+    @Test
+    fun focusKeepsItsPlace() =
+        assertKeepsItsPlace("settings.focusPage", fontScale = 2f) {
+            FocusPage(remember { SettingsViewModel(model) }, fromPlan = false, onBack = {})
+        }
+
+    @Test
+    fun theSourcesKeepTheirPlace() =
+        assertKeepsItsPlace("sources.page") {
+            val sources =
+                remember {
+                    SourcesViewModel {
+                        swift.answers.first { it }
+                        liftSources("settings")
+                    }
+                }
+            SourcesPage(sources, onBack = {})
         }
 
     private companion object {

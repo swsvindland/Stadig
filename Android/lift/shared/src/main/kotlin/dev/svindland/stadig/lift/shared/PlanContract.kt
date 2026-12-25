@@ -156,6 +156,8 @@ data class PlanOptionsView(
     val replan: String?,
     /** "Prioritise automatically". */
     val autoPrioritise: Boolean,
+    /** The areas to bring up, by their labels. */
+    val focus: List<String>,
 )
 
 /** Something the block does more or less of. */

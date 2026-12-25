@@ -1,4 +1,5 @@
 import Foundation
+import SystemRecords
 
 /// What the person chose about Apple Health in one app on one device: whether the app uses Health at
 /// all, and whether it saves to it. It lives in the app's own `UserDefaults`, never in a synced record
@@ -62,7 +63,7 @@ func savingWhatItCan<Item: Sendable>(
             try await save(batch)
             saved += batch
         } catch {
-            healthLog.error("Couldn't save \(batch.count) to Health: \(String(describing: error), privacy: .public)")
+            healthLog.error("Couldn't save \(batch.count) to Health: \(LogWords.of(error), privacy: .public)")
             if stops(error) { return saved }
             guard batch.count > 1 else { continue }
             let half = batch.count / 2

@@ -34,9 +34,15 @@ public enum LiftReading {
 
     public static func photos(_ records: [ProgressPhoto]) -> [ProgressPhoto] { byDay(records, \.day) }
 
-    public static func mobility(_ records: [MobilityRecord]) -> [MobilityResult] { byDay(records, \.result.day).map(\.result) }
+    // A damaged one is held at the end of its range where it's read. It isn't a result: a test's score sets the mobility work, and a
+    // benchmark's the next block's intervals.
+    public static func mobility(_ records: [MobilityRecord]) -> [MobilityResult] {
+        byDay(records, \.result.day).map(\.result).filter(\.isReal)
+    }
 
-    public static func benchmarks(_ records: [BenchmarkRecord]) -> [BenchmarkResult] { byDay(records, \.result.day).map(\.result) }
+    public static func benchmarks(_ records: [BenchmarkRecord]) -> [BenchmarkResult] {
+        byDay(records, \.result.day).map(\.result).filter(\.isReal)
+    }
 
     /// Oldest first, for what's read by its day and whose last one counts. Of two on one day, the one saved last is the latest: these
     /// records keep no time but `updatedAt`, so one that's put right, or deleted and brought back, becomes its day's latest. The stores list

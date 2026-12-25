@@ -18,7 +18,7 @@
 #                         android_gradle :lift:app:signingReport, or ktlintFormat
 #   android_connected [module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
 #   android_connected_counts [module...]  the device tests each module's last connected run ran, failing when one ran none
-#                         (default :swift :macro:swift :lift:app :macro:app) with Gradle's connectedDebugAndroidTest on it
+#                         (default :sharing :swift :macro:swift :lift:app :macro:app) with Gradle's connectedDebugAndroidTest on it
 #   android_shot <name> [launch arg...]  launch an app's debug build (APP=lift, the default, or macro) on the phone
 #                         emulator with the arguments (and -inMemoryStore) and save a screenshot as $SHOT_DIR/<name>.png;
 #                         FONT_SCALE, NIGHT=yes|no, LOCALE (a language tag) and SCROLL (swipes up before the shot) set the
@@ -552,13 +552,14 @@ android_lint() {
 # The device tests each module's last connected run ran, from its results XML: every TEST-*.xml at any depth under
 # Android/<module path>/build/outputs/androidTest-results/connected/ (AGP nests them by variant and device), summing
 # each <testsuite>'s tests minus its skipped. Prints ":swift: 12 device tests" for each module. Returns 1 when a
-# module has no results file or ran none, naming the module and saying its test APK may not have installed:
-# Gradle passes such a run with 0 tests, so a green Gradle run alone proves nothing. Arguments: module paths, as
+# module has no results file or ran none, naming the module and saying its test APK may not have installed, and when
+# the results have a failure in them: Gradle passes a run with 0 tests, and one whose process crashed too (its results
+# hold one "testRunFailed"), so a green Gradle run alone proves nothing. Arguments: module paths, as
 # android_connected takes them (:lift:app is Android/lift/app, as settings.gradle.kts gives every module its folder).
 android_connected_counts() {
-  local module dir file suite ran skipped total rc=0
+  local module dir file suite ran skipped failures errors total failed rc=0
   local -a files
-  (( $# )) || set -- :swift :macro:swift :lift:app :macro:app
+  (( $# )) || set -- :sharing :swift :macro:swift :lift:app :macro:app
   for module in "$@"; do
     dir=Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected
     files=("${(@f)$(find $dir -name 'TEST-*.xml' 2>/dev/null)}")
@@ -567,16 +568,22 @@ android_connected_counts() {
       print -u2 "$module left no device-test results in $dir: its test APK may not have installed."
       rc=1; continue
     fi
-    total=0
+    total=0 failed=0
     for file in $files; do
       # <testsuite ...> only: the <testsuites> wrapper above them repeats their sum.
       while IFS= read -r suite; do
         ran=${${suite##* tests=\"}%%\"*}
         skipped=${${suite##* skipped=\"}%%\"*}
         total=$(( total + ran - skipped ))
+        failures=${${suite##* failures=\"}%%\"*}
+        errors=${${suite##* errors=\"}%%\"*}
+        failed=$(( failed + failures + errors ))
       done < <(grep -o '<testsuite [^>]*>' $file)
     done
-    if (( total > 0 )); then
+    if (( failed > 0 )); then
+      print -u2 "$module: $failed of its device tests failed, or its process crashed, which Gradle passes: see $dir"
+      rc=1
+    elif (( total > 0 )); then
       print "$module: $total device tests"
     else
       print -u2 "$module ran no device tests: its test APK may not have installed, and Gradle passes such a run."
@@ -586,7 +593,7 @@ android_connected_counts() {
   return $rc
 }
 
-# The device tests of the modules named (default :swift, :macro:swift, :lift:app and :macro:app) on this checkout's phone
+# The device tests of the modules named (default :sharing, :swift, :macro:swift, :lift:app and :macro:app) on this checkout's phone
 # emulator, which is booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
 # device or emulator on the machine never runs them. Each module's old results are removed first and counted after
 # (android_connected_counts), so a run that ran nothing fails instead of passing.
@@ -594,7 +601,7 @@ android_connected() {
   local serial module
   serial=$(android_serial phone) || return 1
   local -a modules=("$@")
-  (( ${#modules} )) || modules=(:swift :macro:swift :lift:app :macro:app)
+  (( ${#modules} )) || modules=(:sharing :swift :macro:swift :lift:app :macro:app)
   local -a tasks=()
   for module in $modules; do
     tasks+=("${module}:connectedDebugAndroidTest")
@@ -687,8 +694,9 @@ android_shot() {
     size=$($adb -s $serial shell wm size | tr -d '\r' | sed -n 's/.*: *//p' | tail -1)
     w=${size%x*} h=${size#*x}
     while (( swipes-- > 0 )); do
-      # From four fifths of the way down to one fifth, in the middle: a drag that scrolls content, clear of the edges.
-      $adb -s $serial shell input swipe $(( w / 2 )) $(( h * 4 / 5 )) $(( w / 2 )) $(( h / 5 )) 300
+      # From three fifths of the way down to a tenth, in the middle: a drag that scrolls content. It begins above Macro's typing
+      # field, at every SIZE: a drag on the field is the field's own and leaves the page where it was, and the picture doesn't say so.
+      $adb -s $serial shell input swipe $(( w / 2 )) $(( h * 3 / 5 )) $(( w / 2 )) $(( h / 10 )) 300
       sleep 1
     done
     $adb -s $serial exec-out screencap -p > $dir/$name.png || return 1

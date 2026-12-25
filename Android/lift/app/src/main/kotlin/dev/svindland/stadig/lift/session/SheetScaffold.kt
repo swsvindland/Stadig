@@ -25,9 +25,9 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.SheetContent
-import dev.svindland.stadig.design.handleTakesNoFocus
 import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.standsAtTheFoot
 import dev.svindland.stadig.lift.R
 
 /** A section's eyebrow, with a line at its end where there is one ("None", "2 picked"). */
@@ -57,9 +57,9 @@ internal fun DiscardSheet(
     CoversThePage()
     ModalBottomSheet(
         onDismissRequest = { closing.dismissed(onCancel) },
-        modifier = Modifier.handleTakesNoFocus(),
+        modifier = Modifier.standsAtTheFoot(closing),
         sheetState = closing.state,
-        sheetGesturesEnabled = closing.takesGestures,
+        sheetGesturesEnabled = closing.takesDrags,
         containerColor = Ink.surface.resolve(),
     ) {
         SheetContent {

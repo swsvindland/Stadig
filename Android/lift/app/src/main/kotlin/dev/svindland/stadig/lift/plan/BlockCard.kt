@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.numberLocale
@@ -115,9 +116,12 @@ internal fun BlockCard(
     }
 }
 
-/** The next block: when it starts once it's planned, or that it can be planned. */
+/** The next block: when it starts once it's planned, or that it can be planned, with the way to ([onPlan]). */
 @Composable
-internal fun NextBlockCard(prompt: NextBlockPromptView) {
+internal fun NextBlockCard(
+    prompt: NextBlockPromptView,
+    onPlan: () -> Unit,
+) {
     val strings = strings()
     val title = PlanText.promptTitle(prompt, strings, dayPatterns(), textLocale())
     Column(
@@ -137,12 +141,26 @@ internal fun NextBlockCard(prompt: NextBlockPromptView) {
             CardTitle(title)
         }
         CardText(PlanText.promptDetail(prompt, strings))
+        if (prompt.kind != "waiting") {
+            InkButton(
+                stringResource(SharedR.string.plan_next_block),
+                enabled = true,
+                testTag = "plan.nextBlock",
+                onClick = onPlan,
+                modifier = Modifier.padding(top = 4.dp),
+                icon = R.drawable.ic_sparkles,
+            )
+        }
     }
 }
 
-/** What no longer fits the plan. */
+/** What no longer fits the plan, and the way to rebuild it ([onReplan]). */
 @Composable
-internal fun OutOfStepCard(prompt: ReplanPromptView) {
+internal fun OutOfStepCard(
+    prompt: ReplanPromptView,
+    onReplan: () -> Unit,
+) {
+    val strings = strings()
     Column(
         Modifier
             .fillMaxWidth()
@@ -151,8 +169,15 @@ internal fun OutOfStepCard(prompt: ReplanPromptView) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CardTitle(PlanText.replanTitle(prompt, strings()))
+        CardTitle(PlanText.replanTitle(prompt, strings))
         for (reason in prompt.reasons) Bullet(reason)
+        InkButton(
+            PlanText.replanButton(prompt, strings),
+            enabled = true,
+            testTag = "plan.replan",
+            onClick = onReplan,
+            icon = R.drawable.ic_replan,
+        )
     }
 }
 

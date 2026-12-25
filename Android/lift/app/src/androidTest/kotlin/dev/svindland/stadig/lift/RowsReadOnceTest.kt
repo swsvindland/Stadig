@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Ink
@@ -249,5 +250,8 @@ class RowsReadOnceTest {
         launch("-skipOnboarding", "-startSession", "-sessionSheet", "swap")
         waitFor("swap.search")
         assertEquals(listOf("Search exercises"), rule.rowWords("swap.search").words)
+        assertEquals(listOf("Search exercises") to "", rule.fieldGiven())
+        rule.onNodeWithTag("swap.search").performTextInput("curl")
+        assertEquals(listOf("Search exercises") to "curl", rule.fieldGiven())
     }
 }

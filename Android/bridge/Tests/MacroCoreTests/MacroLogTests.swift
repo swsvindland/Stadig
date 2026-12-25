@@ -49,6 +49,22 @@ enum HandLog {
         return app
     }
 
+    /// A long meal of 62 foods at a minute to midnight in `zone`, from two to six days before today there, and that minute today. A second
+    /// apart they run over into the next day, by more than `LogAgain.settled` closes up.
+    static func longLateMeals(zone: String) throws -> (foods: [FoodEntry], late: MacroApp.Moment) {
+        let moment = try moment(zone: zone)
+        func late(on day: Day) -> Date { day.at(hour: 23, minute: 59, calendar: moment.calendar) }
+        let foods = (2...6).flatMap { ago in
+            let day = moment.today.adding(days: -ago)
+            return (1...62).map { place in
+                var food = food("Food \(place)", 10, at: late(on: day).wholeMilliseconds)
+                food.day = day
+                return food
+            }
+        }
+        return (foods, try self.moment(late(on: moment.today).wholeMilliseconds, zone: zone))
+    }
+
     // MARK: The calls
 
     static func day(_ app: MacroApp, _ day: String? = nil, visit: Int = 1, at millis: Int64 = now, zone: String = newYork) throws -> MacroLogDay {
@@ -309,7 +325,7 @@ extension MacroCoreSuites {
 
         @Test func aDayThatIsntOneIsRefused() throws {
             let app = try HandLog.app()
-            #expect(throws: MacroCoreError.self) { try HandLog.day(app, "yesterday") }
+            #expect(throws: MacroCoreError.invalidRequest("Not a day")) { try HandLog.day(app, "yesterday") }
             #expect(throws: MacroCoreError.self) { try app.logDayJSON(requestJSON: "{}", nowMillis: HandLog.now, zoneID: HandLog.newYork) }
             #expect(throws: MacroCoreError.unknownTimeZone("Mars/Olympus")) { try HandLog.day(app, zone: "Mars/Olympus") }
         }
@@ -401,6 +417,26 @@ extension MacroCoreSuites {
             // One food alone is a food logged.
             let one = try HandLog.again(app, "meal", [foods[0].id.uuidString])
             #expect(one.kind == "logged" && one.name == "Eggs")
+        }
+
+        /// By the phone's clock, whichever zone this process is in.
+        @Test(arguments: [HandLog.newYork, "Pacific/Auckland"], ["meal", "chip", "usual"])
+        func aLongMealAsTheDayEndsIsAllThatDays(zone: String, kind: String) throws {
+            let (foods, late) = try HandLog.longLateMeals(zone: zone)
+            let app = try HandLog.app(foods)
+            let millis = late.now.wholeMilliseconds
+            let day = kind == "usual" ? late.today.adding(days: -1) : late.today
+            let page = try HandLog.day(app, day.iso, at: millis, zone: zone)
+            let ids =
+                switch kind {
+                case "chip": try [#require(page.items.flatMap(\.chips).first { $0.kind == "sameAs" }).id]
+                case "usual": try [#require(page.items.flatMap(\.usual).first).id]
+                default: foods.prefix(62).map(\.id.uuidString)
+                }
+            #expect(try HandLog.again(app, kind, ids, on: day.iso, at: millis, zone: zone).foods == 62)
+            let known = Set(foods.map(\.id))
+            let logged = try HandLog.stored(app).filter { !known.contains($0.id) }
+            #expect(logged.allSatisfy { $0.day == day } && Set(logged.map(\.date)).count == 62)
         }
 
         @Test func eachChipLogsWhatItSays() throws {
@@ -1208,12 +1244,12 @@ extension MacroCoreSuites {
             #expect(try logged([eggs, endless], of: 3) == [1, 3, 1])
         }
 
-        /// A label read wrong. Kotlin's `Int` and a 32-bit phone's hold no more than this, and it has to be there to be deleted.
+        /// A label read wrong is held to a million of each when it's read back (`Nutrients.held`), and it has to be there to be deleted.
         @Test func aNumberNoPhoneHoldsIsStillAFood() throws {
             var label = HandLog.food("Label", 3e9, at: HandLog.at(12, 30, daysAgo: 1))
             label.micros = ["caffeine": 5e9]
             let app = try HandLog.app((2...7).map { HandLog.food("Feast", 3e9, at: HandLog.at(8, daysAgo: $0)) } + [label])
-            let most = 2_147_483_647
+            let most = 1_000_000
             let logged = try HandLog.again(app, "food", [label.id.uuidString])
             #expect(logged.kcal == most)
             let today = try HandLog.day(app)
@@ -1223,6 +1259,13 @@ extension MacroCoreSuites {
             #expect(try HandLog.day(app, HandLog.yesterday).items.flatMap(\.usual).map(\.kcal) == [most])
             #expect(try app.todayJSON(nowMillis: HandLog.now, zoneID: HandLog.newYork).contains("3000000000") == false)
             #expect(try HandLog.delete(app, [today.items.compactMap(\.meal)[0].foods[0].id]).kcal == most)
+        }
+
+        /// Enough of them come to more than Kotlin's `Int` and a 32-bit phone's hold, and are said as the most they do.
+        @Test func aDayPastAnyWholeNumberIsStillADay() throws {
+            let app = try HandLog.app((0..<2_200).map { _ in HandLog.food("Label", 3e9, at: HandLog.at(8)) })
+            let day = try HandLog.day(app)
+            #expect(day.summary.kcal == 2_147_483_647 && day.items.compactMap(\.meal).map(\.kcal) == [2_147_483_647])
         }
 
         /// The clock was an hour fast and has been put right. What was logged by it is for later until its time comes, what's logged

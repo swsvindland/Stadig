@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.SheetState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,6 +17,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -180,6 +182,20 @@ class PlanDayViewModelTest {
             assertNull(day.swap.value?.problem)
         }
 
+    /** There's nothing on the sheet to have picked from. */
+    @Test
+    fun nothingIsSwappedBeforeTheOptionsAreRead() =
+        runTest {
+            val day = viewModel()
+            val hold = CompletableDeferred<Unit>()
+            fake.planHold = hold
+            day.openSwap(BENCH)
+            day.swapTo("db-bench-press")
+            hold.complete(Unit)
+            assertEquals("barbell-bench-press", slots[BENCH])
+            assertEquals(false, day.swap.value?.done)
+        }
+
     @Test
     fun aFailedSwapKeepsTheSheet() =
         runTest {
@@ -317,11 +333,13 @@ class PlanDayViewModelTest {
                 fake.planTapHold = hold
                 day.openSwap(BENCH)
                 day.swapTo("db-bench-press")
+                val before = assertNotNull(day.swap.value).opening
                 day.closeSwap()
                 day.openSwap(BENCH)
                 hold.complete(Unit)
                 val sheet = assertNotNull(day.swap.value)
-                assertEquals(SheetState(sheet.screen, problem = null, saving = false), sheet)
+                assertEquals(SheetState(sheet.screen, problem = null, saving = false, opening = sheet.opening), sheet)
+                assertNotEquals(before, sheet.opening, "It's another sheet, though for the same slot")
                 assertEquals(answer != null, world.model.problem.value != null)
                 day.swapTo("machine-chest-press")
                 assertEquals("machine-chest-press", slots[BENCH])

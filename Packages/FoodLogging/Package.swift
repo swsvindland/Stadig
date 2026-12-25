@@ -12,7 +12,10 @@ let package = Package(
     dependencies: [.package(path: "../SystemCore"), .package(path: "../NutritionEngine"), .package(path: "../FoodDatabase")],
     targets: [
         .target(name: "FoodLogging", dependencies: ["SystemCore", "NutritionEngine", "FoodDatabase"]),
-        .testTarget(name: "FoodLoggingTests", dependencies: ["FoodLogging", "NutritionEngine", "FoodDatabase", "SystemCore"]),
+        // Fixtures: a catalog of two foods, for names that nothing in it quite fits.
+        .testTarget(
+            name: "FoodLoggingTests", dependencies: ["FoodLogging", "NutritionEngine", "FoodDatabase", "SystemCore"],
+            resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]
 )

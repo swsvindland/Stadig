@@ -174,6 +174,11 @@ extension LiftCoreSuites {
                         kind: "load", seconds: nil, reps: 1, load: LoadView(kind: .external, amount: 110, unit: "kg"), parts: [], plus: false))
         }
 
+        /// Kotlin's whole numbers are 32 bits, and a damaged backup's bench press can score more than they hold.
+        @Test(arguments: [(82.4, 82), (82.5, 83), (3_000_000_000, 2_147_483_647)]) func aScoreIsAWholeNumber(score: Double, said: Int) {
+            #expect(EstimateScoreView(score).score == said)
+        }
+
         /// Over the sample lifter too, whose weights are their own: a line that has moved, in its box.
         @Test func theLineRunsZeroToOne() throws {
             let line = try Self.estimate(try Self.benching()).line

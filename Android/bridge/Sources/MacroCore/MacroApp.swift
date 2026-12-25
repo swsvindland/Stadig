@@ -35,7 +35,7 @@ public final class MacroApp {
     /// What the last analysis is worth now.
     private var due = AnalysisDue.now
 
-    /// The last actions' answers, and what takes the last one back.
+    /// The last actions' answers, and what takes each of the last few back.
     var actions = MacroActions()
 
     /// The Now rows offered, as the visits to the Log tab took them.
@@ -44,7 +44,7 @@ public final class MacroApp {
     /// The usual meals offered on past days.
     var usualOffers = UsualOffers()
 
-    /// What the composer finds food with: `catalog` and the person's own foods.
+    /// What the composer and the logger find food with: `catalog` and the person's own foods.
     var search: FoodSearch
 
     /// The composer's one-tap foods, as they were offered: many times what a field shows.
@@ -54,11 +54,21 @@ public final class MacroApp {
     /// the last thirty keys or more.
     var matchOffers = Offers<MatchOffer>(kept: 192)
 
+    /// The rows the logger has listed, an answer's at a time: those of the last eight keys or more.
+    var loggerOffers = Offers<[LoggerOffer]>(kept: 16)
+
+    /// What the logger offers at the time it logs at, as last made.
+    var loggerSuggestions: LoggerSuggestions?
+
+    /// The taps in a composer or the logger whose save failed, by their action's id: each logs the same when it's tried again. One that the
+    /// store has answered isn't among them, whatever it answered: what it refused can't be tried again.
+    var failedTaps = Offers<FoodTap>(kept: 16)
+
     /// The logged foods whose amounts have been opened, each as it was then: a day's worth of sheets.
     var openedFoods = Offers<FoodEntry>(kept: 32)
 
-    /// The copies those sheets were opened on, each by what its sheet has saved over it, so that it can save again over its own save and
-    /// over nothing else's (`MacroApp.opened`).
+    /// Those sheets, each by the copy it has saved, so that it can save again over its own save and over nothing else's, not even another
+    /// sheet's of the same food (`MacroApp.opened`).
     var sheetSaves = Offers<String>(kept: 32)
 
     /// The plans Plan and Replan have put before the person.
@@ -73,12 +83,13 @@ public final class MacroApp {
     /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
     /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
     /// can, has to put both back to false and `setupsWeighIn` to nil, or the setup after it would save nothing. It has to empty
-    /// `actions`, `nowChips`, `usualOffers`, `tileOffers`, `matchOffers` and `openedFoods` as well, which hold food as it was logged and
-    /// offered: an Undo, a chip, a usual meal, a tile or a match from before would bring some of it back. `unfinished` and
-    /// `finishedUnsaid` too, or Try again, or the next change, would save the rest of a change to a plan that's gone. The last start
-    /// needs nothing: it's known by its plan (`PlansOnOffer.started`), so its tap has changed once that is erased. What `MacroAppModel`
-    /// holds to try again has to go with them: the offers are numbered from 1 again, and an old number would log another meal. It needs a
-    /// new `MacroOnboardingViewModel` too: the activity keeps the one that finished, and its `finished` ignores every tap.
+    /// `actions`, `nowChips`, `usualOffers`, `tileOffers`, `matchOffers`, `loggerOffers`, `loggerSuggestions`, `failedTaps` and `openedFoods`
+    /// as well, which hold food as it was logged and offered: an Undo, a chip, a usual meal, a tile, a match, a row of the logger's or a Try
+    /// again from before would bring some of it back.
+    /// `unfinished` and `finishedUnsaid` too, or Try again, or the next change, would save the rest of a change to a plan that's gone. The
+    /// last start needs nothing: it's known by its plan (`PlansOnOffer.started`), so its tap has changed once that is erased. What
+    /// `MacroAppModel` holds to try again has to go with them: the offers are numbered from 1 again, and an old number would log another
+    /// meal. It needs a new `MacroOnboardingViewModel` too: the activity keeps the one that finished, and its `finished` ignores every tap.
     private var savedSettings = false
     private var finishedSetup = false
 
@@ -221,7 +232,7 @@ public final class MacroApp {
         do {
             return try JSONDecoder().decode(Value.self, from: Data(json.utf8))
         } catch {
-            throw .invalidRequest(String(describing: error))
+            throw .invalidRequest(LogWords.of(error))
         }
     }
 
@@ -404,7 +415,7 @@ public final class MacroApp {
         }
     }
 
-    private func get<Record: StoredRecord>(_ type: Record.Type, id: UUID) throws(MacroCoreError) -> Record? {
+    func get<Record: StoredRecord>(_ type: Record.Type, id: UUID) throws(MacroCoreError) -> Record? {
         do {
             return try database.get(type, id: id)
         } catch {

@@ -48,32 +48,42 @@ extension MacroApp {
 
     /// Logs from a composer (a `MacroComposerLog`), in one write with one Undo, and says what stays in the field, as `BridgeJSON` of a
     /// `MacroComposerLogged`. Words that haven't been searched for are first, or a food that's there would be taken for one that isn't.
+    /// Sent again after it failed, a tap logs what it worked out the first time, on the day and at the time it was made: neither what's
+    /// been logged since, nor midnight, nor another time zone changes them.
     public func composerLogJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroComposerLog = try Self.decode(requestJSON)
         let day = try Self.day(request.day, moment)
-        // A meal's foods go in a second apart, so that they keep the order they were typed in.
-        let start = LogTime.date(picked: nil, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
-        func log(_ foods: [FoodEntry]) throws(MacroCoreError) -> MacroReceipt {
-            try self.log(ComposerSubmission.timed(foods, from: start, calendar: moment.calendar), as: .foods, moment)
-        }
         let answer = try once(request.action, moment) { records throws(MacroCoreError) in
-            if let tile = request.tile {
-                guard let food = tileOffers[tile] else { return MacroComposerLogged(receipt: tooLate(moment), keeping: request.text) }
-                return MacroComposerLogged(receipt: try log([LogAgain.copy(food, to: start)]), keeping: request.text)
+            let done = try log(request.action, asked: .composer(request), moment) { () throws(MacroCoreError) in
+                try tap(request, on: day, records, moment)
             }
-            search.follow(records.foodLog.eaten, now: moment.now)
-            let typed: TypedFoods
-            if let pick = request.pick {
-                guard let offer = matchOffers[pick] else { return MacroComposerLogged(receipt: tooLate(moment), keeping: request.text) }
-                guard offer.text == request.text else { throw .invalidRequest("The match '\(pick)' was offered for other words") }
-                typed = picked(offer, moment)
-            } else {
-                typed = submitted(TypedText(request.text), moment)
-            }
-            return typed.logged(typed.entries.isEmpty ? nothing(moment) : try log(typed.entries), from: request.text)
+            guard let (tap, receipt) = done else { return MacroComposerLogged(receipt: tooLate(moment), keeping: request.text) }
+            // A tile has nothing to do with the words.
+            return tap.typed?.logged(receipt, from: request.text) ?? MacroComposerLogged(receipt: receipt, keeping: request.text)
         }
         return BridgeJSON.string(answer)
+    }
+
+    /// Logs what a tap is for, as `making` works it out, and keeps that while it can be tried again. Nil when `making` finds that what was
+    /// tapped isn't known any more.
+    func log(
+        _ action: String, asked: FoodTap.Asked, _ moment: Moment, making: () throws(MacroCoreError) -> FoodTap?
+    ) throws(MacroCoreError) -> (tap: FoodTap, receipt: MacroReceipt)? {
+        var made = failedTaps[action]
+        if let made, made.asked != asked { throw Self.anothers(action, sentTo: made.asked.call, now: asked.call) }
+        if made == nil { made = try making() }
+        guard let tap = made else { return nil }
+        let receipt: MacroReceipt
+        do throws(MacroCoreError) {
+            receipt = try log(ready: tap.foods, as: tap.said, moment)
+        } catch {
+            // Only now: a tap that's answered takes no place, not for a moment, or it would push out one that can still be tried again.
+            _ = failedTaps.offer(tap, as: action)
+            throw error
+        }
+        failedTaps.remove(action)
+        return (tap, receipt)
     }
 
     /// Lets go of what search holds only to be quick, as the app leaves the screen or the phone runs short: the next key has it found
@@ -84,18 +94,48 @@ extension MacroApp {
 
     private func reading(_ typed: TypedText, searching: Bool, _ moment: Moment) -> ComposerReading {
         let answers = search.answers(to: typed.read, searching: searching)
-        guard let rest = typed.rest else { return ComposerReading(typed.read, answers: answers, personal: search.personal, date: moment.now) }
-        // With a comma after them the foods read are all before the one being typed, which is somewhere in the rest.
-        var reading = ComposerReading(typed.read + ", ", answers: answers, personal: search.personal, date: moment.now)
-        reading.matches = [.unmatched(rest, date: moment.now)]
+        let last = typed.unreadLast
+        // With a comma after them the foods read are all before the one being typed.
+        let read = last == nil ? typed.read : typed.read + ", "
+        var reading = ComposerReading(read, answers: answers, personal: search.personal, date: moment.now)
+        if let last { reading.matches = [.unmatched(last, date: moment.now)] }
+        for part in typed.tooLong where !part.isLast {
+            reading.parts.insert(part.part, at: part.place)
+            reading.earlier.insert(.init(id: part.place, unmatched: part.part.text), at: part.place)
+        }
+        for place in reading.earlier.indices { reading.earlier[place].id = place }
         return reading
+    }
+
+    /// What a tap logs: each food at its time, ready to be saved. Nil for a row or a tile that isn't known any more.
+    private func tap(_ request: MacroComposerLog, on day: Day, _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> FoodTap? {
+        let start = LogTime.date(picked: nil, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
+        if let tile = request.tile {
+            return tileOffers[tile].map {
+                FoodTap(asked: .composer(request), foods: Self.newEntries([LogAgain.copy($0, to: start, calendar: moment.calendar)], moment))
+            }
+        }
+        search.follow(records.foodLog.eaten, now: moment.now)
+        let typed: TypedFoods
+        if let pick = request.pick {
+            guard let offer = matchOffers[pick] else { return nil }
+            guard offer.text == request.text else { throw .invalidRequest("The match '\(pick)' was offered for other words") }
+            typed = picked(offer, moment)
+        } else {
+            typed = submitted(TypedText(request.text), moment)
+        }
+        // A meal's foods go in a second apart, so that they keep the order they were typed in.
+        let foods = ComposerSubmission.timed(typed.entries, from: start, calendar: moment.calendar)
+        return FoodTap(asked: .composer(request), foods: Self.newEntries(foods, moment), typed: typed)
     }
 
     /// What Return logs.
     private func submitted(_ typed: TypedText, _ moment: Moment) -> TypedFoods {
         let answers = search.answers(to: typed.read, searching: true)
         let made = ComposerSubmission(typed.read, answers: answers, personal: search.personal, date: moment.now)
-        return TypedFoods(entries: made.entries, unmatched: made.unmatched + (typed.rest.map { [$0] } ?? []), unfinished: made.keeping)
+        return TypedFoods(
+            entries: made.entries, unmatched: made.unmatched + typed.tooLong.map(\.part.text), unfinished: made.keeping, unread: typed.rest,
+            before: typed.before)
     }
 
     /// What a tap on a match logs: the foods before it as they were shown with it, and that one. Those that had no answer yet, which were
@@ -111,20 +151,41 @@ extension MacroApp {
         var typed = TypedFoods(entries: earlier.compactMap(\.entry), unmatched: earlier.compactMap(\.unmatched), unfinished: "")
         switch offer.match.kind {
         case .food, .quickAdd: typed.entries.append(offer.match.entry)
-        case .unmatched(let words): typed.unmatched.append(words)
+        case .unmatched(let words):
+            let all = TypedText(offer.text)
+            if words == all.rest {
+                typed.unread = words
+                typed.before = all.before
+            } else {
+                typed.unmatched.append(words)
+            }
         }
         return typed
     }
 }
 
 /// What's typed, as one call takes it. The foods in the first `most` letters of it are read and searched for, and what comes after them
-/// is answered as words nothing was found for: it stays in the field, where the next Return takes the foods at its front. The store has
-/// one thread, and a page of notes pasted into the field would hold everything else up while each food in it was looked for.
+/// is answered as words nothing was found for: it goes to the front of the field, where the next Return reads it. A part too long for any
+/// call is one of those words, and is read past, or no Return would get to what's after it. The store has one thread, and a page of notes
+/// pasted into the field would hold everything else up while each food in it was looked for.
 struct TypedText: Equatable {
     static let most = 500
 
+    struct TooLong: Equatable {
+        /// Which of the parts before `rest` it is, and whether it's the last there is.
+        var place: Int
+        var isLast: Bool
+        var part: AddFoodPart
+    }
+
     var read: String
+    var tooLong: [TooLong] = []
+    /// Everything before `rest`, as typed. Empty when there's none.
+    var before = ""
     var rest: String?
+
+    /// The words being typed, where they aren't read.
+    var unreadLast: String? { rest ?? tooLong.last.flatMap { $0.isLast ? $0.part.text : nil } }
 }
 
 extension TypedText {
@@ -132,16 +193,56 @@ extension TypedText {
         self.init(read: text)
         guard text.count > Self.most else { return }
         var room = Self.most
-        let parts = AddFoodText.parse(text).map(\.text)
-        let fitting = parts.prefix {
-            room -= $0.count + 2
-            return room >= 0
+        var fitting: [String] = []
+        let parts = AddFoodText.parse(text)
+        // After a comma at the end there's an empty one, which is no food to read, nor to answer for.
+        let foods = parts.last?.text.isEmpty == true ? parts.dropLast() : parts[...]
+        for (place, part) in foods.enumerated() {
+            // With the comma and the space after it.
+            let length = part.text.count + 2
+            guard length <= Self.most else {
+                tooLong.append(TooLong(place: place, isLast: place == parts.count - 1, part: part))
+                continue
+            }
+            room -= length
+            guard room >= 0 else {
+                before = foods[..<place].map(\.text).joined(separator: ", ")
+                rest = foods[place...].map(\.text).joined(separator: ", ")
+                break
+            }
+            fitting.append(part.text)
         }
-        let beyond = parts.dropFirst(fitting.count).joined(separator: ", ")
-        guard !beyond.isEmpty else { return }
+        guard rest != nil || !tooLong.isEmpty else { return }
         read = fitting.joined(separator: ", ")
-        rest = beyond
+        // The comma at the end says that the last of them isn't being typed any more.
+        if rest == nil, foods.count < parts.count { read += ", " }
     }
+}
+
+/// What a tap in a composer, the logger or a saved meal logs, as it was worked out when it was made.
+struct FoodTap {
+    enum Asked: Equatable {
+        case composer(MacroComposerLog)
+        case logger(MacroLoggerAdd)
+        case meal(MacroMealChange)
+
+        /// The call it's sent to.
+        var call: String {
+            switch self {
+            case .composer: "composerLogJSON"
+            case .logger: "loggerAddJSON"
+            case .meal: "changeMealJSON"
+            }
+        }
+    }
+
+    var asked: Asked
+    /// New entries as they're saved (`MacroApp.newEntries`), with their ids, days and times.
+    var foods: [FoodEntry]
+    /// What it says it logged.
+    var said = MacroApp.Logged.foods
+    /// What a composer's took of the words. Nil for a tile's, and the logger's.
+    var typed: TypedFoods?
 }
 
 /// What a tap takes of the words typed, and what it leaves.
@@ -152,13 +253,21 @@ struct TypedFoods {
     var unmatched: [String]
     /// What Return leaves as a food still being typed; a tap on a match leaves none.
     var unfinished: String
+    /// What's typed past what one call reads, and everything before it, as typed.
+    var unread: String?
+    var before = ""
 
-    /// What was logged, as `receipt` has it. With nothing logged the field stays as it is: what the store refused was typed all the same.
+    /// What was logged, as `receipt` has it. What the store refused was typed all the same, so the field stays as it is. With nothing to
+    /// log, what hasn't been read goes first, for the next Return to read, and all the rest after it.
     func logged(_ receipt: MacroReceipt, from text: String) -> MacroComposerLogged {
+        guard receipt.wrote || entries.isEmpty else { return MacroComposerLogged(receipt: receipt, keeping: text) }
         let find = unmatched.isEmpty ? nil : unmatched.joined(separator: ", ")
-        guard receipt.wrote else { return MacroComposerLogged(receipt: receipt, keeping: text, find: entries.isEmpty ? find : nil) }
-        // The words nothing was found for are left in it while there's no logger to open with them.
-        return MacroComposerLogged(receipt: receipt, keeping: [find ?? "", unfinished].filter { !$0.isEmpty }.joined(separator: ", "), find: find)
+        guard receipt.wrote else {
+            return MacroComposerLogged(receipt: receipt, keeping: unread.map { "\($0), \(before)" } ?? text, find: find)
+        }
+        // The words nothing was found for are left in the field while there's no logger to open with them.
+        let left = [unread, find, unfinished].compactMap { $0 }.filter { !$0.isEmpty }
+        return MacroComposerLogged(receipt: receipt, keeping: left.joined(separator: ", "), find: find)
     }
 
     /// Whether a match is something to log, and not words nothing was found for.
@@ -189,6 +298,8 @@ struct Offers<Offered> {
         if offered.count > kept { offered.removeFirst() }
         return id
     }
+
+    mutating func remove(_ id: String) { offered.removeAll { $0.id == id } }
 
     /// Nil for one that was never offered, or too long ago to know.
     subscript(id: String) -> Offered? { offered.first { $0.id == id }?.what }

@@ -36,7 +36,6 @@ import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
-import dev.svindland.stadig.lift.shared.AppProblem
 import dev.svindland.stadig.lift.shared.AppStatus
 import dev.svindland.stadig.lift.shared.FinishRequest
 import dev.svindland.stadig.lift.shared.FinishResult
@@ -53,6 +52,7 @@ import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.TodayRequest
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodayViewModel
+import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.DeviceZone
@@ -452,12 +452,12 @@ class RootProblemTest {
         assertEquals(2, bridge.finishes.size)
     }
 
-    /** On its page the page says so. Going back to the session, the person has let go of ending it: what they do next is another thing. */
+    /** The page opened in its place says so for the root, and has the same button. */
     @Test
-    fun aFinishThatFailedIsLetGoAsTheSessionIsOpenedAgain() {
+    fun aFinishThatFailedIsSaidByThePageOpenedAgain() {
         host(session = true)
         val held = CompletableDeferred<Unit>().also { bridge.finishHeld = it }
-        bridge.finishesToFail.set(2)
+        bridge.finishesToFail.set(1)
         tap("session.options")
         tap("session.finishNow")
         tap("feedback.save")
@@ -468,23 +468,23 @@ class RootProblemTest {
         waitFor(NOT_SAVED)
         tap("session.accessory")
         waitForTag("session.dock")
-        waitFor(NOT_SAVED, shown = false)
-        tap("session.options")
-        tap("session.finishNow")
-        tap("feedback.save")
-        rule.waitUntil("It was sent", 10_000) { bridge.finishes.size == 2 }
-        rule.waitForIdle()
-        // Its page says that one, with the same words.
-        waitFor(NOT_SAVED)
-        rule.onAllNodesWithText(NOT_SAVED).assertCountEquals(1)
-        rule.onNode(hasText(NOT_SAVED) and hasAnyAncestor(hasTestTag("session.screen"))).assertExists()
-        assertTrue("Its page is still there", shows("session.dock"))
+        rule.waitUntil("The root says it no more", 10_000) { !shows("root.problem") }
+        assertSaidOnTheSessionsPage()
+        tap("session.retry")
+        waitForTag("today.startSession")
+        assertEquals("The same finish", List(2) { bridge.finishes[0] }, bridge.finishes.toList())
+        rule.onAllNodesWithText(NOT_SAVED).assertCountEquals(0)
     }
 
-    /** The page it was tapped on has gone, and the one that's open in its place knows nothing of it. */
+    private fun assertSaidOnTheSessionsPage() {
+        rule.onAllNodesWithText(NOT_SAVED).assertCountEquals(1)
+        rule.onNode(hasText(NOT_SAVED) and hasAnyAncestor(hasTestTag("session.screen"))).assertExists()
+    }
+
+    /** The page it was tapped on has gone. The one in its place says it, until the person goes on with the session. */
     @Test
     fun aFinishThatFailsAfterTheSessionWasOpenedAgainIsSaid() {
-        host(session = true)
+        host(session = true, atASet = true)
         val held = CompletableDeferred<Unit>().also { bridge.finishHeld = it }
         bridge.finishesToFail.set(1)
         tap("session.options")
@@ -499,8 +499,36 @@ class RootProblemTest {
         held.complete(Unit)
         waitFor(NOT_SAVED)
         waitForTag("session.dock")
-        rule.tapOnTheMessage("root.dismiss")
+        assertSaidOnTheSessionsPage()
+        tap("logger.load.plus")
         waitFor(NOT_SAVED, shown = false)
+        assertEquals(1, bridge.finishes.size)
+    }
+
+    /** A set that failed, and the page left and opened again before the finish. One message, one button, and both go. */
+    @Test
+    fun aSetAndAFinishFromTwoPagesAreSaidOnce() {
+        host(session = true, atASet = true)
+        bridge.logsToFail.set(1)
+        bridge.finishesToFail.set(1)
+        tap("logger.ratingGreen")
+        waitFor(NOT_SAVED)
+        assertSaidOnTheSessionsPage()
+        tap("session.minimize")
+        rule.waitUntil("The root says it", 10_000) { shows("root.problem") }
+        rule.onAllNodesWithText(NOT_SAVED).assertCountEquals(1)
+        tap("session.accessory")
+        waitForTag("session.dock")
+        rule.waitUntil("The page says it", 10_000) { !shows("root.problem") }
+        tap("session.options")
+        tap("session.finishNow")
+        tap("feedback.save")
+        rule.waitUntil("It failed too", 10_000) { bridge.finishes.size == 1 && shows("session.retry") }
+        assertSaidOnTheSessionsPage()
+        tap("session.retry")
+        waitForTag("summary.screen")
+        assertEquals(2 to 2, bridge.logs.size to bridge.finishes.size)
+        rule.onAllNodesWithText(NOT_SAVED).assertCountEquals(0)
     }
 
     /** It's the person's training, and they've gone back to Today believing it's in. */

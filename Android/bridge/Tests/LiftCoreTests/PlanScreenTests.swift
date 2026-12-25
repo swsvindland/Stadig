@@ -179,7 +179,7 @@ extension LiftCoreSuites {
             _ = try LiveSessionTests.send(app, LiveSessionTests.request("start"), at: Self.now)
             let running = try Self.plan(app)
             #expect(running.replan == nil && running.options.replan == nil && running.block != nil)
-            _ = try LiveSessionTests.send(app, LiveSessionTests.request("discard"), at: Self.now)
+            _ = try LiveSessionTests.send(app, LiveSessionTests.discard(app), at: Self.now)
             #expect(try Self.plan(app).replan != nil)
         }
 

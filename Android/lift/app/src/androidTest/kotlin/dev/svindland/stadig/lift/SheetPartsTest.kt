@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
@@ -19,13 +20,19 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.MomentRow
 import dev.svindland.stadig.design.PickerWords
+import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.SheetProblem
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.resolve
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,6 +59,31 @@ class SheetPartsTest {
             .onNodeWithTag("sheet.$name")
             .fetchSemanticsNode()
             .boundsInRoot.top
+
+    /** iOS's `SheetHeading`: a grey line close over the title, which is bold, tracked by its size and in the text's own colour. */
+    @Test
+    fun aHeadingIsSetAsIOSSetsIt() {
+        var text = Color.Unspecified
+        var grey = Color.Unspecified
+        host {
+            text = Ink.text.resolve()
+            grey = Ink.text3.resolve()
+            SheetHeading(eyebrow = "Swap", title = "Barbell Row", detail = "For this session")
+        }
+
+        fun style(words: String) = rule.layoutOf(words).layoutInput.style
+
+        fun bounds(words: String) = rule.onNodeWithText(words).fetchSemanticsNode().boundsInRoot
+        val title = style("Barbell Row")
+        assertEquals(FontWeight.Bold, title.fontWeight)
+        assertEquals((-0.035).em, title.letterSpacing)
+        assertEquals(text, title.color)
+        assertEquals(grey, style("SWAP").color)
+        with(rule.density) {
+            assertEquals(2.dp.toPx(), bounds("Barbell Row").top - bounds("SWAP").bottom, 1f)
+            assertEquals(6.dp.toPx(), bounds("For this session").top - bounds("Barbell Row").bottom, 1f)
+        }
+    }
 
     /** What can't be tried again has Dismiss alone, and Dismiss is the last of two. While one is under way neither can be pressed. */
     @Test

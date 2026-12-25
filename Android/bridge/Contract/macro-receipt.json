@@ -4,6 +4,9 @@
   "foods" : 2,
   "kcal" : 165,
   "kind" : "copied",
+  "left" : [
+    "00000000-0000-0000-0000-000000000002"
+  ],
   "meals" : 1,
   "name" : "Greek yogurt",
   "of" : 3,
@@ -14,7 +17,10 @@
     "revision" : 3,
     "today" : "2026-12-14"
   },
-  "toDay" : "2026-12-15",
+  "toDay" : {
+    "day" : "2026-12-15",
+    "said" : "tomorrow"
+  },
   "toDays" : 2,
   "toMillis" : 1797357600000,
   "toNow" : false,

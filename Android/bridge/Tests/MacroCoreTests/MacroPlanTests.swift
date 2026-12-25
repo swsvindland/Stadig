@@ -519,6 +519,13 @@ extension MacroCoreSuites {
             #expect(try HandPlan.chooser(finished, over: next.id).over == next.id)
         }
 
+        /// A damaged backup can hold a check-in of no calories there could be, and Kotlin's whole numbers are 32 bits.
+        @Test(arguments: [(2_200.4, 2_200), (2_199.5, 2_200), (1e300, 2_147_483_647), (-1e300, -2_147_483_648), (.nan, 0)])
+        func aCheckInsCaloriesAreAWholeNumber(kcal: Double, said: Int) throws {
+            let phase = try #require(HandPlan.made([(.cut, 4)], from: 0).phases.first)
+            #expect(MacroCheckInRow(HandPlan.checkIn(0, for: phase, kcal: kcal), isAnswerable: false).kcal == said)
+        }
+
         // MARK: The list of phases
 
         @Test func thePhasesAreChosenOverAnOffer() throws {

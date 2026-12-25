@@ -4,6 +4,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.svindland.stadig.swift.BridgeJson
+import dev.svindland.stadig.swift.OwnProblems
+import dev.svindland.stadig.swift.SheetCalls
+import dev.svindland.stadig.swift.SheetEditor
+import dev.svindland.stadig.swift.SheetState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,7 +39,7 @@ class MeasurementViewModel(
     /** Those of [typed] that haven't been sent: they're still being typed. */
     private val unsent = mutableSetOf<String>()
 
-    private var editor: SheetEditor<MeasurementRequest, MeasurementDraftView, MeasurementScreen>? = null
+    private var editor: SheetEditor<MeasurementRequest, MeasurementDraftView, MeasurementScreen, Nothing>? = null
 
     private val isSaving get() = shown.value?.saving == true
 
@@ -101,7 +105,7 @@ class MeasurementViewModel(
 
     fun save() {
         unsent.toList().forEach(::leave)
-        editor?.finish { REQUEST.copy(save = true, draft = it) }
+        editor?.finish { draft, _ -> REQUEST.copy(save = true, draft = draft) }
     }
 
     /** Deletes the check-in that's open, which can be undone, and is done with the sheet. */
@@ -135,7 +139,7 @@ class MeasurementViewModel(
                 model::measurement,
                 { it.draft },
                 { screen, draft -> screen.copy(draft = draft) },
-                { it.done },
+                { it.done != null },
                 show = { REQUEST.copy(draft = it) },
                 about = { it.id },
             )

@@ -75,7 +75,7 @@ class TapeDoubleTapTest {
 
     @Test
     fun onCancelLeavesBody() {
-        host.launch("-tab", "body", "-sheet", "measurements", shows = "measurements.waist")
+        host.launch("-tab", "body", "-sheet", "measurements", first = "measurements.waist")
         doubleTap("measurements.cancel", under = "body.addMeasurements")
         assertFalse("Another is open", host.exists("measurements.sheet"))
     }
@@ -83,7 +83,7 @@ class TapeDoubleTapTest {
     /** One that's kept is saved as it is, with no keyboard up: the tabs aren't there while one is. */
     @Test
     fun onSaveLeavesBody() {
-        host.launch("-tab", "body", shows = "body.addMeasurements")
+        host.launch("-tab", "body", first = "body.addMeasurements")
         rule.onNodeWithTag("body.screen").performScrollToNode(hasTestTag("body.measurement"))
         rule.letADoubleTapPass()
         rule.onAllNodesWithTag("body.measurement").onFirst().performClick()

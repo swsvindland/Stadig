@@ -124,6 +124,10 @@
   ],
   "options" : {
     "autoPrioritise" : true,
+    "focus" : [
+      "Shoulders",
+      "Chest"
+    ],
     "planNextBlock" : false,
     "replan" : "waiting"
   },

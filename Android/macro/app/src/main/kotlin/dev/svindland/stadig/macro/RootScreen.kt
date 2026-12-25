@@ -12,13 +12,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -38,15 +41,16 @@ import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.TextLayoutDirection
 import dev.svindland.stadig.design.UndoMessage
 import dev.svindland.stadig.design.ignoringSecondTap
-import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.macro.log.logFormat
 import dev.svindland.stadig.macro.onboarding.OnboardingFlow
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroNews
 import dev.svindland.stadig.macro.shared.MacroOnboardingViewModel
 import dev.svindland.stadig.macro.shared.MacroProblem
+import dev.svindland.stadig.macro.shared.ReceiptMoments
 import dev.svindland.stadig.macro.shared.ReceiptText
 import dev.svindland.stadig.swift.BridgeProblem
 import kotlinx.coroutines.flow.first
@@ -91,12 +95,18 @@ private fun RootContent(
     val news by model.news.collectAsStateWithLifecycle()
     // Kept, so that a screen made again says from the first what it said before.
     var planShows by rememberSaveable { mutableStateOf(false) }
+    val room = remember { RoomForTheField() }
     RootPage(
-        problem?.let { said(it, planShows, model) },
+        problem?.let { said(it, planShows, model) }.whereThereIsRoom(room),
         news?.let { said(it, model) },
-        Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true },
+        Modifier
+            .background(Ink.ground.resolve())
+            .onSizeChanged { room.window = it.height }
+            .semantics { testTagsAsResourceId = true },
     ) {
-        Page(model, arguments, state, lastTab, clock, onPlanShows = { planShows = it })
+        CompositionLocalProvider(LocalRoomForTheField provides room) {
+            Page(model, arguments, state, lastTab, clock, onPlanShows = { planShows = it })
+        }
     }
 }
 
@@ -160,7 +170,14 @@ private fun said(
     news: MacroNews,
     model: MacroAppModel,
 ): UndoMessage? {
-    val words = ReceiptText.line(news.receipt, strings(), numberLocale())
+    val format = logFormat()
+    val words =
+        ReceiptText.line(
+            news.receipt,
+            format.strings,
+            format.numbers,
+            ReceiptMoments(format::relative, format::time),
+        )
     if (words == null) {
         LaunchedEffect(news) { model.shown(news) }
         return null

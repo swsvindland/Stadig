@@ -269,6 +269,11 @@
       "label" : "More mobile"
     }
   ],
+  "heights" : {
+    "lower" : 50,
+    "step" : 1,
+    "upper" : 300
+  },
   "intensity" : {
     "lower" : 1,
     "step" : 1,

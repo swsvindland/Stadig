@@ -2,7 +2,9 @@ package dev.svindland.stadig.lift.shared
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.OwnProblems
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch

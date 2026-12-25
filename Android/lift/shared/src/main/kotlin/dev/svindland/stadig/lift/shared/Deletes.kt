@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
+import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +72,16 @@ internal class Deletes(
 
     fun gone(deleted: Deleted) {
         last.compareAndSet(deleted, null)
+    }
+
+    /**
+     * The records have others in their place, and Swift has let go of the deleted ones too. One that was deleted here can be there again, if
+     * the backup had it changed since: a list shows what it's sent. A delete that's still out is made after this, and is answered.
+     */
+    fun forget() {
+        last.value = null
+        val out = newest.values.map { it.request }.filter { it.action == DELETE }
+        leftOut.update { it intersect out.map { request -> request.id }.toSet() }
     }
 
     private fun send(tap: Tap) {

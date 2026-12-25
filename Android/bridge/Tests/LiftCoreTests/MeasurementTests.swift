@@ -151,6 +151,27 @@ extension LiftCoreSuites {
             #expect(kept.waistCm == 85 && kept.chestCm == 104)
         }
 
+        /// What a record is read back without is refused, and nothing else is: a size that was taken and is gone when the check-in is opened
+        /// again was lost without a word. The check-in has every size: the sheet has a row for one with no side only then.
+        @Test func whatIsRefusedIsWhatIsReadAsNone() throws {
+            let app = try Self.kept()
+            let draft = try Self.open(app, Self.id).draft
+            var refusals = 0
+            for field in MeasurementField.allCases {
+                for text in ["0", "0.4", "0.9", "1", "1.1", "18.5", "99.9", "100", "100.1", "185", "999.9", "1000", "1000.1", "8500"] {
+                    let number = try #require(Double(text))
+                    var typed = BodyMeasurements(day: Today.december(16))
+                    typed[keyPath: field.path] = number
+                    let read = try JSONDecoder().decode(BodyMeasurements.self, from: JSONEncoder().encode(typed))[keyPath: field.path]
+                    let answer = try Self.field(field.rawValue, try Self.typed(app, text, field.rawValue, draft))
+                    #expect(answer.refused == (read == nil), "\(field) \(text)")
+                    if read == nil { refusals += 1 } else { #expect(answer.value == read, "\(field) \(text)") }
+                }
+            }
+            // Three are under one. Two are past a thousand, for each size and the weight; six past a hundred, for the body fat.
+            #expect(refusals == (MeasurementField.allCases.count - 1) * 5 + 9)
+        }
+
         @Test func typedAgainItsFine() throws {
             let app = try BodyScreenTests.setUp()
             var sheet = try Self.typed(app, "8x", "waistCm", try Self.open(app).draft)
@@ -392,6 +413,13 @@ extension LiftCoreSuites {
             let (there, revision) = (try Self.stored(app), app.revision)
             #expect(try Self.save(app, emptied, at: Self.now + 120_000).done != nil)
             #expect(try Self.stored(app) == there && app.revision == revision)
+        }
+
+        /// The words go into the log, which has nobody's sizes in it.
+        @Test func aSizeNobodyKnowsIsRefusedByItsNameAlone() throws {
+            let app = try BodyScreenTests.setUp()
+            let draft = Self.with(try Self.open(app).draft) { $0.values["wristCm"] = 17.5 }
+            #expect(throws: LiftCoreError.invalidRequest("Not a size of the tape's: 'wristCm'")) { try Self.save(app, draft) }
         }
 
         @Test func aFailedSaveSaysSoAndIsTriedAgain() throws {

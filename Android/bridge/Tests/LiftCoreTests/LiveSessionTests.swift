@@ -23,12 +23,15 @@ extension LiftCoreSuites {
         static func request(
             _ action: String, set: String? = nil, item: String? = nil, rating: String? = nil, reps: Int? = nil, step: Int? = nil,
             text: String? = nil, minutes: Int? = nil, draft: String? = nil, part: Int? = nil, exercise: String? = nil, field: String? = nil,
-            place: Int? = nil, painful: Bool? = nil, look: String? = nil
+            place: Int? = nil, painful: Bool? = nil, look: String? = nil, session: String? = nil
         ) -> SessionRequest {
             SessionRequest(
-                action: action, itemID: item, setID: set, minutes: minutes, rating: rating, reps: reps, step: step, text: text, draft: draft,
-                part: part, exerciseID: exercise, field: field, place: place, painful: painful, look: look)
+                action: action, itemID: item, setID: set, sessionID: session, minutes: minutes, rating: rating, reps: reps, step: step, text: text,
+                draft: draft, part: part, exerciseID: exercise, field: field, place: place, painful: painful, look: look)
         }
+
+        /// Throwing away the session that's running.
+        static func discard(_ app: LiftApp) -> SessionRequest { request("discard", session: app.live?.id.uuidString) }
 
         @discardableResult
         static func send(_ app: LiftApp, _ request: SessionRequest, at millis: Int64 = monday, zone: String = oslo) throws -> LiveSessionScreen {
@@ -184,7 +187,7 @@ extension LiftCoreSuites {
             let app = try LiftApp(path: "", inMemory: true)
             _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
             for minutes in [0, -5, 601] {
-                #expect(throws: LiftCoreError.invalidRequest("\(minutes) minutes isn't a session")) {
+                #expect(throws: LiftCoreError.invalidRequest("A session isn't that many minutes")) {
                     try Self.send(app, Self.request("start", minutes: minutes))
                 }
             }
@@ -240,7 +243,7 @@ extension LiftCoreSuites {
             let id = try Self.logger(screen).setID
             #expect(throws: LiftCoreError.unknownRating("purple")) { try Self.send(app, Self.request("log", set: id, rating: "purple")) }
             #expect(throws: LiftCoreError.invalidRequest("A set that is rated needs a rating")) { try Self.send(app, Self.request("log", set: id)) }
-            #expect(throws: LiftCoreError.invalidRequest("-1 reps isn't a count")) {
+            #expect(throws: LiftCoreError.invalidRequest("A set isn't that many reps")) {
                 try Self.send(app, Self.request("log", set: id, rating: "red", reps: -1))
             }
             #expect(Self.loggedSets(app).count == 2)
@@ -291,11 +294,11 @@ extension LiftCoreSuites {
             _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
             let id = try Self.logger(try Self.send(app, Self.request("start"))).setID
             for step in [0, 2] {
-                #expect(throws: LiftCoreError.invalidRequest("A step is -1 or 1, not \(step)")) {
+                #expect(throws: LiftCoreError.invalidRequest("A step is -1 or 1")) {
                     try Self.send(app, Self.request("load", set: id, step: step))
                 }
             }
-            #expect(throws: LiftCoreError.invalidRequest("A step is -1 or 1, not missing")) { try Self.send(app, Self.request("reps", set: id)) }
+            #expect(throws: LiftCoreError.invalidRequest("A step is missing")) { try Self.send(app, Self.request("reps", set: id)) }
         }
 
         @Test func repsStopAtNothing() throws {
@@ -1134,7 +1137,7 @@ extension LiftCoreSuites {
             let first = try Self.send(app, Self.request("start"))
             let screen = try Self.send(app, Self.request("log", set: try Self.logger(first).setID), at: Self.at(1))
             #expect(screen.live?.dock.kind == "rest")
-            #expect(try Self.send(app, Self.request("discard"), at: Self.at(2)).live == nil)
+            #expect(try Self.send(app, Self.discard(app), at: Self.at(2)).live == nil)
         }
 
         @Test func aNonFiniteLoadIsAStorageProblem() throws {
@@ -1151,7 +1154,7 @@ extension LiftCoreSuites {
                 bodyweightKg: nil, stoppedAtFormBreakdown: false, restBeforeSeconds: nil, heartRatePeak: nil, seconds: nil, style: nil)
             #expect(Self.isStorageProblem { try Self.send(app, Self.request("show"), at: Self.at(1)) })
             // The person can still get out of a session the screen can't show.
-            #expect(try Self.send(app, Self.request("discard"), at: Self.at(2)).live == nil)
+            #expect(try Self.send(app, Self.discard(app), at: Self.at(2)).live == nil)
         }
 
         // MARK: Finishing
@@ -1222,7 +1225,7 @@ extension LiftCoreSuites {
             let first = try Self.send(app, Self.request("start"), at: Self.at(0))
             let id = try #require(first.live?.id)
             let logged = try Self.send(app, Self.request("log", set: try Self.logger(first).setID), at: Self.at(1))
-            let screen = try Self.send(app, Self.request("discard"), at: Self.at(2))
+            let screen = try Self.send(app, Self.discard(app), at: Self.at(2))
             #expect(screen.live == nil && screen.ended == nil && screen.status.summary == nil)
             #expect(screen.status.revision > logged.status.revision)
             #expect(try Self.records(app).isEmpty)
@@ -1233,10 +1236,55 @@ extension LiftCoreSuites {
             let next = try Self.send(app, Self.request("start"), at: Self.at(4))
             #expect(next.live != nil && next.live?.id != id)
             // With none running, discard does nothing.
-            _ = try Self.send(app, Self.request("discard"), at: Self.at(5))
-            #expect(
-                try Self.send(app, Self.request("discard"), at: Self.at(6)).status.revision
-                    == (try Self.send(app, Self.request("show"), at: Self.at(6)).status.revision))
+            let last = Self.discard(app)
+            let over = try Self.send(app, last, at: Self.at(5))
+            let again = try Self.send(app, last, at: Self.at(6))
+            #expect(again.live == nil && again.ended == nil && again.status == over.status)
+        }
+
+        /// Sent again late, when its answer had been lost, it finds another session running. That's another workout.
+        @Test func aDiscardLeavesAnotherSessionAlone() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            _ = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let discard = Self.discard(app)
+            _ = try Self.send(app, discard, at: Self.at(1))
+            let started = try Self.send(app, Self.request("start"), at: Self.at(2))
+            let next = try Self.send(app, Self.request("log", set: try Self.logger(started).setID), at: Self.at(3))
+            let late = try Self.send(app, discard, at: Self.at(4))
+            #expect(late.live != nil && late.live?.id == next.live?.id && late.ended == nil && late.saved == nil)
+            #expect(late.status == next.status)
+            #expect(Self.loggedSets(app).count == 1)
+            #expect(try Self.send(try Self.openApp(folder), Self.request("show"), at: Self.at(5)).live?.id == next.live?.id, "Nor is its file gone")
+        }
+
+        /// It was kept before the discard got here, so it's over with a summary, as a second finish finds it.
+        @Test func aDiscardOfAFinishedSessionFindsItsSummary() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Self.started(in: folder)
+            var clock = 0
+            let done = try Self.logEverything(app, from: start, clock: &clock)
+            let id = try #require(done.live?.id)
+            let discard = Self.discard(app)
+            #expect(try Self.finish(app, id, at: Self.at(clock + 60)).summaryID == id)
+            let late = try Self.send(app, discard, at: Self.at(clock + 61))
+            #expect(late.live == nil && late.ended == id)
+            #expect(try Self.records(app).count == 1)
+        }
+
+        /// One that names none would take whatever is running.
+        @Test func aDiscardHasToNameItsSession() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
+            _ = try Self.send(app, Self.request("start"))
+            for session in [nil, "abc"] {
+                #expect(throws: LiftCoreError.invalidRequest("Not a session's id: '\(session ?? "missing")'")) {
+                    try Self.send(app, Self.request("discard", session: session))
+                }
+            }
+            #expect(app.live != nil)
         }
 
         @Test func aFinishNeedsAnIdAndKnownJoints() throws {

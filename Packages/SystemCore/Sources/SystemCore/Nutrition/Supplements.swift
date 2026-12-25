@@ -68,6 +68,19 @@ public struct SupplementIngredient: Hashable, Codable, Sendable {
     }
 }
 
+extension SupplementIngredient {
+    /// As it was written, its amount in the nutrient's own unit within a million (`Nutrients.held`). The one printed stays as it was:
+    /// a probiotic has billions.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        amount = try c.decodeIfPresent(Double.self, forKey: .amount)
+        unit = try c.decode(String.self, forKey: .unit)
+        key = try c.decodeIfPresent(String.self, forKey: .key)
+        value = try c.decodeIfPresent(Double.self, forKey: .value).map(Nutrients.held)
+    }
+}
+
 /// A supplement's label: its serving and what's in it. From the NIH Dietary Supplement Label
 /// Database, a photo of the panel, or typed in.
 public struct SupplementFacts: Hashable, Codable, Sendable, Identifiable {
@@ -99,6 +112,21 @@ public struct SupplementFacts: Hashable, Codable, Sendable, Identifiable {
         self.unit = unit
         self.ingredients = ingredients
         self.source = source
+    }
+
+    /// As it was written, but a serving of nothing, or of over a million, is of one, as it is when typed in: everything on the label
+    /// is divided by it.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        brand = try c.decodeIfPresent(String.self, forKey: .brand)
+        barcode = try c.decodeIfPresent(String.self, forKey: .barcode)
+        let serving = try c.decode(Double.self, forKey: .servingCount)
+        servingCount = (0.001...1_000_000).contains(serving) ? serving : 1
+        unit = try c.decode(String.self, forKey: .unit)
+        ingredients = try c.decode([SupplementIngredient].self, forKey: .ingredients)
+        source = try c.decode(Source.self, forKey: .source)
     }
 
     public var form: SupplementForm { SupplementForm(unit: unit) }

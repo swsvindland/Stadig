@@ -5,6 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.svindland.stadig.swift.BridgeJson
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.OwnProblems
+import dev.svindland.stadig.swift.SheetCalls
+import dev.svindland.stadig.swift.SheetEditor
+import dev.svindland.stadig.swift.SheetState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,6 +68,9 @@ private data class LifeModeSave(
     val newKind: String?,
 )
 
+/** An editor of one of these sheets. What's tapped in one is an injury's exercise. */
+private typealias TodayEditor<Request, Draft, Screen> = SheetEditor<Request, Draft, Screen, InjuryChangeView>
+
 /** What was typed for a benchmark, and which. */
 @Serializable
 private data class TypedValue(
@@ -107,9 +114,9 @@ class TodaySheetsViewModel(
     private var lifeModes = 0
     private var listing = 0
 
-    private var lifeModeEditor: SheetEditor<LifeModeRequest, LifeModeDraftView, LifeModeScreen>? = null
-    private var activityEditor: SheetEditor<ActivityRequest, ActivityDraftView, ActivityScreen>? = null
-    private var checkInEditor: SheetEditor<CheckInRequest, CheckInDraftView, CheckInScreen>? = null
+    private var lifeModeEditor: TodayEditor<LifeModeRequest, LifeModeDraftView, LifeModeScreen>? = null
+    private var activityEditor: TodayEditor<ActivityRequest, ActivityDraftView, ActivityScreen>? = null
+    private var checkInEditor: TodayEditor<CheckInRequest, CheckInDraftView, CheckInScreen>? = null
 
     /** What was saved last, by [StatusMark.revision]; null until it's known. */
     private var revision: Long? = null
@@ -196,7 +203,7 @@ class TodaySheetsViewModel(
     }
 
     private fun finishLifeMode(action: String) {
-        lifeModeEditor?.finish { lifeModeRequest(action, it) }
+        lifeModeEditor?.finish { draft, _ -> lifeModeRequest(action, draft) }
     }
 
     // The injury's list of exercises.
@@ -276,7 +283,7 @@ class TodaySheetsViewModel(
     }
 
     fun saveActivity() {
-        activityEditor?.finish { activityRequest(save = true, draft = it) }
+        activityEditor?.finish { draft, _ -> activityRequest(save = true, draft = draft) }
     }
 
     // The check-in.
@@ -327,7 +334,7 @@ class TodaySheetsViewModel(
     }
 
     fun saveCheckIn() {
-        checkInEditor?.finish { CHECK_IN.copy(save = true, draft = it) }
+        checkInEditor?.finish { draft, _ -> CHECK_IN.copy(save = true, draft = draft) }
     }
 
     private fun editCheckIn(change: (CheckInDraftView) -> CheckInDraftView) = changeCheckIn(CHECK_IN, change = change)
@@ -367,7 +374,7 @@ class TodaySheetsViewModel(
                         { request: LifeModeRequest -> askLifeMode(request, number) },
                         { it.draft },
                         { screen, draft -> screen.copy(draft = draft) },
-                        { it.done },
+                        { it.done != null },
                         show = { lifeModeRequest("show", it) },
                         about = { LifeModeSave(sheet.periodID, it.kind.takeIf { sheet.periodID == null }) },
                     )
@@ -392,7 +399,7 @@ class TodaySheetsViewModel(
                         model::activity,
                         { it.draft },
                         { screen, draft -> screen.copy(draft = draft) },
-                        { it.done },
+                        { it.done != null },
                         show = { activityRequest(save = false, draft = it) },
                         // Another activity is another, except a regular class on the day it's held.
                         about = { draft -> draft.declaredID?.let { it to day(draft.startMillis) } ?: draft.id },
@@ -407,7 +414,7 @@ class TodaySheetsViewModel(
                         model::checkIn,
                         { it.draft },
                         { screen, draft -> screen.copy(draft = draft) },
-                        { it.done },
+                        { it.done != null },
                         show = { CHECK_IN.copy(draft = it) },
                         about = { sheet },
                     )
@@ -443,25 +450,31 @@ class TodaySheetsViewModel(
         opening: Request,
         restored: Screen?,
         state: MutableStateFlow<SheetState<Screen>?>,
-    ) = SheetEditor(
-        viewModelScope,
-        problems,
-        calls,
-        opening,
-        restored,
-        show = { shown, taps ->
-            state.value = shown
-            shown.screen?.let { handle[SCREEN_KEY] = BridgeJson.encodeToString(it) }
-            // Those that were answered are in the draft, which is in the screen above.
-            if (taps.isEmpty()) handle.remove<String>(TAPS_KEY) else handle[TAPS_KEY] = BridgeJson.encodeToString(taps)
-            if (!shown.waiting) handle.remove<String>(TYPED_KEY)
-        },
-        finished = {
-            // If the process goes before the sheet is down, there's nothing to come back to.
-            forget()
-            state.value = state.value?.copy(done = true)
-        },
-    )
+    ): TodayEditor<Request, Draft, Screen> =
+        SheetEditor(
+            viewModelScope,
+            problems,
+            calls,
+            opening,
+            restored,
+            show = { shown, taps ->
+                state.value = shown
+                shown.screen?.let { handle[SCREEN_KEY] = BridgeJson.encodeToString(it) }
+                // Those that were answered are in the draft, which is in the screen above.
+                if (taps.isEmpty()) {
+                    handle.remove<String>(TAPS_KEY)
+                } else {
+                    handle[TAPS_KEY] = BridgeJson.encodeToString(taps)
+                }
+                if (!shown.waiting) handle.remove<String>(TYPED_KEY)
+            },
+            tapped = { it.exerciseID },
+            finished = {
+                // If the process goes before the sheet is down, there's nothing to come back to.
+                forget()
+                state.value = state.value?.copy(done = true)
+            },
+        )
 
     /** Nothing is open any more. */
     private fun gone() {

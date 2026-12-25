@@ -64,16 +64,11 @@ extension AppModel {
         }
     }
 
-    /// What fits what's left tonight, from the foods usually eaten now. Nothing without a calorie
-    /// target (the assessment, eating as usual): there's no "left" to fit.
+    /// What fits what's left tonight, from the foods usually eaten now.
     func whatFitsTonight(now: Date) -> [WhatFits.Option] {
-        // The engine's own test, asked first: before five there's nothing to fit, and eight weeks of
-        // history aren't gathered on every look at Today to find that out.
-        guard WhatFits.isEvening(now, calendar: .current) else { return [] }
-        // Dinner already logged for later is in tonight's plan, so it's off what's left to fit.
-        guard let targets = analysis?.targets, let left = WhatFits.left(targets, counted: dayIntake(on: today, now: now).counted) else { return [] }
-        let history = DayRange(today.adding(days: -WhatFits.historyDays), today).days.flatMap { entries(on: $0) }
-        return WhatFits.tonight(logAgain.map(\.template), left: left, eatenToday: allEntries(on: today), history: history, now: now)
+        WhatFits.tonight(
+            logAgain.map(\.template), targets: analysis?.targets, today: today, foods: allEntries(on:),
+            doses: supplementLogs.filter { $0.day == today }, now: now)
     }
 
     /// An option of What fits tonight: its foods at their usual amounts, now, with one Undo.
@@ -85,12 +80,11 @@ extension AppModel {
 
     // MARK: Glances
 
-    /// Today's tiles, in their order, each only while what it measures is tracked. Weight always,
-    /// except away (vacation or illness) with nothing weighed today, when the weigh-in isn't asked
-    /// for; supplements only on a day with doses due.
+    /// Today's tiles, in their order, each only while what it measures is tracked: weight as
+    /// `WeightGlance.isShown` has it, supplements only on a day with doses due.
     var glances: [Glance] {
         var glances: [Glance] = []
-        if todaysWeighIn != nil || !isAway { glances.append(.weight) }
+        if weightGlance.isShown(mode: analysis?.targets.mode) { glances.append(.weight) }
         if tracksDrinks { glances.append(.water) }
         if tracksSupplements, !doses(on: today).isEmpty { glances.append(.supplements) }
         if tracksMealTiming { glances.append(.lastMeal) }
@@ -112,10 +106,5 @@ extension AppModel {
     private var todaysWeighIn: WeighIn? {
         guard case .weighed(let reading, _) = weightGlance else { return nil }
         return reading
-    }
-
-    private var isAway: Bool {
-        guard let mode = analysis?.targets.mode else { return false }
-        return mode == .vacation || mode == .illness
     }
 }

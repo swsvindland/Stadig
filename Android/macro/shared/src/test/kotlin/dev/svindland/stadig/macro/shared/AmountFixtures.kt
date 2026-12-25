@@ -15,13 +15,15 @@ object AmountFixtures {
             openedUnit = "cup",
             openedCount = 1.0,
             copy = "00000000-0000-0000-0000-000000000001-1797260400000",
+            sheet = "00000000-0000-0000-0000-00000000001E",
         )
 
-    /** No key has a value and a number, and no request a food logged and one to log; this one has. */
+    /** No key has a value and a number, and no request a food logged, one of a saved meal and one to log; this one has. */
     val HALF =
         MacroAmountRequest(
             entry = "00000000-0000-0000-0000-000000000001",
             food = "usda:168878",
+            meal = "00000000-0000-0000-0000-000000000014",
             state = HALF_MORE,
             key = MacroAmountKey(MacroAmountKeys.FRACTION, value = "½", number = 1.5),
         )
@@ -55,6 +57,7 @@ object AmountFixtures {
                 changed = true,
                 timeMillis = 1_797_253_200_000,
             ),
+            letGo = true,
         )
 
     /** A food that's in no catalog, as its sheet opens. */
@@ -71,6 +74,7 @@ object AmountFixtures {
                         openedUnit = null,
                         openedCount = 1.0,
                         copy = "00000000-0000-0000-0000-000000000002-1797253200000",
+                        sheet = "00000000-0000-0000-0000-00000000001E",
                     ),
                 name = "Restaurant pasta",
                 brand = null,
@@ -98,6 +102,7 @@ object AmountFixtures {
                 changed = false,
                 timeMillis = 1_797_253_200_000,
             ),
+            letGo = false,
         )
 
     val ADD =

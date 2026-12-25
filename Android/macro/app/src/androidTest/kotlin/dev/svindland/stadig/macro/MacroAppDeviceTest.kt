@@ -238,7 +238,7 @@ class MacroAppDeviceTest {
                 assertEquals(MacroReceipts.LOGGED to "Pasta", added.kind to added.name)
                 val row = row(pasta)
 
-                val opened = MacroAmountRequest(row.id, food = null, state = null, key = null)
+                val opened = MacroAmountRequest(row.id, food = null, meal = null, state = null, key = null)
                 val amount = bridge.amount(opened, NOW, OSLO).ok().amount!!
                 assertEquals(listOf("1", 800, 41), listOf(amount.shown, amount.kcal, amount.protein))
                 val key = MacroAmountKey(MacroAmountKeys.FRACTION, "½", number = null)

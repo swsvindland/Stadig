@@ -110,8 +110,8 @@ class LifeModeSheetTest {
         host.waitForPicked("lifeMode.jointNeck")
         assertFalse(host.exists("lifeMode.sideNeckLeft"))
         val aside = rule.rowWords("lifeMode.injuryExercises")
-        assertTrue("It says ${aside.words}", Regex("\\d+ exercises set aside").matches(aside.words.single()))
-        assertFalse("It leads nowhere yet", aside.pressed)
+        assertTrue("It says ${aside.words}", Regex("\\d+ exercises set aside").matches(aside.words.first()))
+        assertEquals("It opens the list", Role.Button to true, aside.role to aside.pressed)
         assertTrue(host.exists("lifeMode.injury.sources"))
         host.tap("lifeMode.severitySevere")
         host.waitForPicked("lifeMode.severitySevere")
@@ -217,10 +217,10 @@ class LifeModeSheetTest {
 
     @Test
     fun editsSurviveARecreate() {
-        host.launch("-lifeMode", "crunch")
+        host.launch("-lifeMode", "crunch", first = "lifeMode.save")
         host.tap("lifeMode.minutes45")
         host.waitForPicked("lifeMode.minutes45")
-        host.recreate()
+        host.recreate(first = "lifeMode.save")
         host.waitForPicked("lifeMode.minutes45")
         assertEquals("One sheet", 1, rule.onAllNodesWithTag("lifeMode.sheet").fetchSemanticsNodes().size)
     }
@@ -338,7 +338,7 @@ class LifeModeSheetTest {
 
     @Test
     fun atTwiceTheFontNothingIsCut() {
-        host.launch("-lifeMode", "injury", twiceTheText = true)
+        host.launch("-lifeMode", "injury", twiceTheText = true, first = "lifeMode.save")
         host.tap("lifeMode.jointKnee")
         host.waitFor("lifeMode.sideKneeLeft")
         rule.assertTextsUncut("lifeMode.sheet")

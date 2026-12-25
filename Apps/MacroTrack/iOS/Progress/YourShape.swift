@@ -18,14 +18,14 @@ final class ShapeScores {
         earlier = StatsBoard.earlier(lines, today: model.today)
     }
 
-    /// Measured scores first, each group in the board's order; the figure keeps its fixed corners.
-    var rows: [StatLine] { lines.filter { $0.score != nil } + lines.filter { $0.score == nil } }
+    var facts: ShapeFacts { ShapeFacts(lines, bothApps: bothApps) }
 
-    var summary: String {
-        let known = lines.filter { $0.score != nil }.count
-        if known == lines.count || lines.isEmpty { return "Six scores, one figure. It grows where you do the work." }
-        if bothApps { return "\(known) of six scores so far. The rest fill in as you log and train." }
-        return "\(known == 1 ? "One score" : "\(known) scores") from your food. Stadig Lift measures the rest."
+    static func words(_ summary: ShapeFacts.Summary) -> String {
+        switch summary {
+        case .whole: "Six scores, one figure. It grows where you do the work."
+        case .both(let known): "\(known) of six scores so far. The rest fill in as you log and train."
+        case .food(let known): "\(known == 1 ? "One score" : "\(known) scores") from your food. Stadig Lift measures the rest."
+        }
     }
 }
 
@@ -63,7 +63,7 @@ private struct ShapeBody: View {
     }
 
     var summary: some View {
-        Text(scores.summary).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+        Text(ShapeScores.words(scores.facts.summary)).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 4)
     }
 
@@ -81,7 +81,7 @@ private struct ShapeBody: View {
 
     var rows: some View {
         VStack(spacing: 0) {
-            ForEach(Array(scores.rows.enumerated()), id: \.element.id) { index, line in
+            ForEach(Array(scores.facts.rows.enumerated()), id: \.element.id) { index, line in
                 if index > 0 { Rectangle().fill(Ink.hairline).frame(height: 1) }
                 ShapeRow(line: line, bothApps: scores.bothApps)
             }
@@ -98,7 +98,7 @@ private struct ShapeRow: View {
     let bothApps: Bool
 
     var body: some View {
-        let lift = line.sources.isEmpty && line.app == .liftTrack && !bothApps
+        let lift = ShapeFacts.isLifts(line, bothApps: bothApps)
         let number = Text(line.score.map(String.init) ?? "–").numeral(20).foregroundStyle(line.score == nil ? Ink.text3 : Ink.text)
         let name = Text(line.stat.label).font(.subheadline.weight(.semibold)).foregroundStyle(line.score == nil ? Ink.text2 : Ink.text)
         let chip = SourceChip(apps: line.apps.isEmpty ? [line.app] : line.apps)
@@ -230,10 +230,11 @@ struct YourShapeRow: View {
     }
 
     /// "Vitality 92 · Discipline 28".
-    var line: String {
-        let known = scores.rows.filter { $0.score != nil }
-        guard !known.isEmpty else { return "Six scores, one figure" }
-        return known.prefix(3).map { "\($0.stat.label) \($0.score ?? 0)" }.joined(separator: " · ")
+    var line: String { Self.line(scores.facts) }
+
+    static func line(_ facts: ShapeFacts) -> String {
+        guard !facts.headline.isEmpty else { return "Six scores, one figure" }
+        return facts.headline.map { "\($0.stat.label) \($0.score ?? 0)" }.joined(separator: " · ")
     }
 }
 

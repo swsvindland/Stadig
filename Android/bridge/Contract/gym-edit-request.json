@@ -1,0 +1,114 @@
+{
+  "draft" : {
+    "apparatus" : [
+      "bench",
+      "rack",
+      "pullUpBar",
+      "dipStation",
+      "box",
+      "landmine",
+      "gluteHamBench",
+      "backExtensionBench",
+      "sauna"
+    ],
+    "bar" : 20,
+    "dumbbellMax" : 50,
+    "dumbbellStep" : 2,
+    "equipment" : [
+      "barbell",
+      "ezBar",
+      "trapBar",
+      "smith",
+      "dumbbell",
+      "kettlebell",
+      "cable",
+      "machine",
+      "plateLoaded",
+      "bodyweight",
+      "band",
+      "rower",
+      "bike",
+      "stairClimber",
+      "treadmill"
+    ],
+    "kind" : "fullGym",
+    "machineStep" : 5,
+    "name" : "Full gym",
+    "ownSteps" : [
+      {
+        "exerciseID" : "leg-press",
+        "step" : 20
+      }
+    ],
+    "plates" : [
+      25,
+      20,
+      15,
+      10,
+      5,
+      2.5,
+      1.25
+    ],
+    "recoveryAnswered" : true,
+    "unit" : "kg"
+  },
+  "original" : {
+    "apparatus" : [
+      "bench",
+      "rack",
+      "pullUpBar",
+      "dipStation",
+      "box",
+      "landmine",
+      "gluteHamBench",
+      "backExtensionBench"
+    ],
+    "bar" : 20,
+    "dumbbellMax" : 50,
+    "dumbbellStep" : 2,
+    "equipment" : [
+      "barbell",
+      "ezBar",
+      "trapBar",
+      "smith",
+      "dumbbell",
+      "kettlebell",
+      "cable",
+      "machine",
+      "plateLoaded",
+      "bodyweight",
+      "band",
+      "rower",
+      "bike",
+      "stairClimber",
+      "treadmill"
+    ],
+    "kind" : "fullGym",
+    "machineStep" : 5,
+    "name" : "Full gym",
+    "ownSteps" : [
+      {
+        "exerciseID" : "leg-press",
+        "step" : 20
+      }
+    ],
+    "plates" : [
+      25,
+      20,
+      15,
+      10,
+      5,
+      2.5,
+      1.25
+    ],
+    "recoveryAnswered" : true,
+    "unit" : "kg"
+  },
+  "save" : true,
+  "tap" : {
+    "id" : "smith",
+    "on" : false,
+    "up" : true,
+    "what" : "equipment"
+  }
+}

@@ -1,6 +1,5 @@
 package dev.svindland.stadig.lift.session
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,7 +32,6 @@ import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SetKind
 import dev.svindland.stadig.lift.shared.labelRes
-import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
  * Corrects a logged set (iOS's `EditSetSheet`): the weight, the reps, a rest-pause or drop set's parts and how it felt. Swift
@@ -48,8 +46,7 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 @Composable
 internal fun EditSetSheet(
     edit: EditView,
-    @StringRes problem: Int?,
-    onRetry: () -> Unit,
+    problem: SessionProblem?,
     send: (SessionRequest) -> Unit,
 ) {
     val strings = strings()
@@ -96,17 +93,7 @@ internal fun EditSetSheet(
             send(request)
         }
         SheetHeading(eyebrow = stringResource(R.string.edit_eyebrow), title = edit.name)
-        if (problem != null) {
-            BasicText(
-                stringResource(problem),
-                modifier = Modifier.testTag("editSet.problem").semantics { liveRegion = LiveRegionMode.Polite },
-                style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
-            )
-            InkSecondaryButton(stringResource(SharedR.string.try_again), testTag = "editSet.retry", onClick = {
-                leaveField()
-                onRetry()
-            })
-        }
+        if (problem != null) CorrectionProblem(problem, "editSet")
         LoadAndReps(
             load = edit.load,
             loadTitle = edit.loadTitle,
@@ -143,4 +130,29 @@ internal fun EditSetSheet(
             }
         }
     }
+}
+
+/**
+ * What failed with a correction open, said in its sheet: the page's words are behind it. [screen] is what its identifiers begin with.
+ * What's still in a field goes ahead of its button, as it does of Save.
+ */
+@Composable
+internal fun CorrectionProblem(
+    problem: SessionProblem,
+    screen: String,
+) {
+    val leaveField = rememberLeavingAField()
+    BasicText(
+        stringResource(problem.words),
+        modifier = Modifier.testTag("$screen.problem").semantics { liveRegion = LiveRegionMode.Polite },
+        style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
+    )
+    InkSecondaryButton(
+        stringResource(problem.button),
+        testTag = "$screen.${problem.tag}",
+        onClick = {
+            leaveField()
+            problem.onButton()
+        },
+    )
 }

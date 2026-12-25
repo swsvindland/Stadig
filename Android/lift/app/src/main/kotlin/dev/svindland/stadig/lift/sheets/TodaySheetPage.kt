@@ -7,9 +7,9 @@ import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SheetProblem
 import dev.svindland.stadig.lift.R
-import dev.svindland.stadig.lift.shared.AppProblem
-import dev.svindland.stadig.lift.shared.SheetState
 import dev.svindland.stadig.lift.wordsRes
+import dev.svindland.stadig.swift.AppProblem
+import dev.svindland.stadig.swift.SheetState
 import dev.svindland.stadig.design.SheetSave as SharedSheetSave
 import dev.svindland.stadig.lift.shared.R as SharedR
 

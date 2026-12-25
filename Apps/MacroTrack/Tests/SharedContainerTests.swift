@@ -178,6 +178,28 @@ struct SharedContainerTests {
         #expect(model.analysis?.targets.mode == .crunch)
     }
 
+    /// The other app hears of every write and reads the files again, so one that says nothing new would have the two take turns.
+    @Test func aReadWithNothingNewWritesNothing() throws {
+        let environment = TestEnvironment()
+        let model = environment.model()
+        model.onboard()
+        let day = model.today
+        let mine = LifeModePeriod(kind: .vacation, start: day.adding(days: 9), end: day.adding(days: 12), createdBy: .macroTrack)
+        #expect(model.save(lifeMode: mine))
+        let theirs = LifeModePeriod(kind: .crunch(CrunchDials()), start: day, end: day.adding(days: 3), createdBy: .liftTrack)
+        try environment.shared.write([mine, theirs], to: .lifeModes, by: .liftTrack)
+        var profile = try #require(model.profile)
+        profile.heightCm = 183
+        profile.updatedAt = Date().addingTimeInterval(60)
+        try environment.shared.write(profile, to: .profile, by: .liftTrack)
+        model.readShared()
+        #expect(model.profile?.heightCm == 183 && model.lifeModes.count == 2)
+
+        let (files, writes) = (environment.shared.allFiles(), environment.store.revision)
+        model.readShared()
+        #expect(environment.shared.allFiles() == files && environment.store.revision == writes)
+    }
+
     @Test func aDeleteMadeElsewhereIsHonoured() throws {
         let environment = TestEnvironment()
         let model = environment.model()
@@ -213,6 +235,44 @@ struct SharedContainerTests {
         let shared = try #require(environment.shared.read(.lifeModes))
         #expect(shared.map(\.id) == [trip.id])
         #expect(shared.first?.isDeleted == true)
+    }
+
+    /// `LiftTrackTests` has Stadig Lift's half: what it restores and shares.
+    @Test(arguments: DamagedProfile.allCases) func aProfileWithADamagedStampNeverOutlastsAnEdit(damage: DamagedProfile) throws {
+        let first = TestEnvironment()
+        first.model().onboard()
+        let backup = try damage.damage(first.store.exportBackup(app: .macroTrack, shared: nil))
+
+        // Its own, restored: Stadig Lift's real one is newer.
+        let environment = TestEnvironment()
+        try environment.store.importBackup(backup, app: .macroTrack, shared: nil)
+        var lifts = SharedProfile.sample(createdBy: .liftTrack, updatedAt: Date().addingTimeInterval(-3600))
+        lifts.heightCm = 176
+        try environment.shared.write(lifts, to: .profile, by: .liftTrack)
+        let model = environment.model()
+        #expect(model.onboarded && model.profile?.heightCm == 176)
+
+        // The file's, from a backup restored in Stadig Lift: this app's own is newer, and so is what's changed here.
+        try damage.damage(sharedIn: environment.shared)
+        model.readShared()
+        #expect(model.profile?.heightCm == 176)
+        var edited = try #require(model.profile)
+        edited.heightCm = 183
+        model.save(profile: edited)
+        #expect(environment.shared.read(.profile)?.heightCm == 183)
+        lifts.heightCm = 190
+        try environment.shared.write(lifts, to: .profile, by: .liftTrack)
+        try damage.damage(sharedIn: environment.shared)
+        model.readShared()
+        #expect(model.profile?.heightCm == 183 && environment.model().profile?.heightCm == 183)
+        model.changeGoalAfterFinish()
+        #expect(model.profile?.heightCm == 183 && model.profile?.goals == [.biggerAndStronger], "made from this app's copy")
+
+        // An edit made in Stadig Lift since is still taken up.
+        lifts.updatedAt = Date().addingTimeInterval(60)
+        try environment.shared.write(lifts, to: .profile, by: .liftTrack)
+        model.readShared()
+        #expect(model.profile?.heightCm == 190 && environment.store.all(ProfileRecord.self).first?.profile.heightCm == 190)
     }
 
     @Test func aTripWithADamagedStampCanStillBeEditedAndDeleted() throws {

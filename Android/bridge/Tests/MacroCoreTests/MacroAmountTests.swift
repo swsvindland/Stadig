@@ -51,9 +51,13 @@ extension HandLog {
     static func amount(
         _ app: MacroApp, _ request: MacroAmountRequest, at millis: Int64 = now, zone: String = newYork
     ) throws -> MacroAmount? {
-        let screen: MacroAmountScreen = try decode(
-            app.amountJSON(requestJSON: BridgeJSON.string(request), nowMillis: millis, zoneID: zone))
-        return screen.amount
+        try amountScreen(app, request, at: millis, zone: zone).amount
+    }
+
+    static func amountScreen(
+        _ app: MacroApp, _ request: MacroAmountRequest, at millis: Int64 = now, zone: String = newYork
+    ) throws -> MacroAmountScreen {
+        try decode(app.amountJSON(requestJSON: BridgeJSON.string(request), nowMillis: millis, zoneID: zone))
     }
 
     static func save(_ app: MacroApp, _ save: MacroAmountSave, at millis: Int64 = now, zone: String = newYork) throws -> MacroReceipt {
@@ -191,18 +195,22 @@ extension MacroCoreSuites {
         @Test func aKeyThatIsNoneIsRefused() throws {
             let rice = HandLog.cupOfRice(at: HandLog.at(8))
             let app = try HandLog.app([rice], catalog: HandLog.usda)
-            func press(_ kind: String, _ value: String? = nil, number: Double? = nil) {
+            func press(_ kind: String, _ value: String? = nil, number: Double? = nil, _ words: String) {
                 let request = MacroAmountRequest(entry: rice.id.uuidString, key: MacroAmountKey(kind: kind, value: value, number: number))
-                #expect(throws: MacroCoreError.self, "\(kind) \(value ?? "")") { try HandLog.amount(app, request) }
+                #expect(throws: MacroCoreError.invalidRequest(words), "\(kind) \(value ?? "")") { try HandLog.amount(app, request) }
             }
-            press("tap")
-            press("digit")
-            press("digit", "12")
-            press("fraction", "⅛")
-            press("unit", "stone")
-            press("choose")
-            press("choose", number: 0)
-            press("ruler")
+            press("tap", nil, "There's no 'tap' key on an amount")
+            // The words go into the log, which has nothing in it of what was typed.
+            press("digit", nil, "A digit is 0 to 9")
+            press("digit", "12", "A digit is 0 to 9")
+            press("fraction", "⅛", "Not a fraction of the keypad's")
+            press("unit", "stone", "Not a unit of the food's")
+            press("choose", nil, "A choice is an amount")
+            press("choose", number: 0, "A choice is an amount")
+            press("ruler", nil, "A place on the ruler is a number")
+            #expect(throws: MacroCoreError.invalidRequest("A decimal mark is one character")) {
+                try HandLog.quick(app, HandLog.typed("412", mark: "4,"))
+            }
             #expect(throws: MacroCoreError.self) { try HandLog.amount(app, MacroAmountRequest()) }
             #expect(throws: MacroCoreError.self) {
                 try HandLog.amount(app, MacroAmountRequest(entry: rice.id.uuidString, food: HandLog.rice))
@@ -295,7 +303,7 @@ extension MacroCoreSuites {
             var sheet = try AmountSheet(app, entry: yogurt)
             try sheet.type("150")
             _ = try HandLog.delete(app, [yogurt.id.uuidString])
-            #expect(try HandLog.amount(app, sheet.request) == nil, "the sheet closes")
+            #expect(try HandLog.amountScreen(app, sheet.request) == MacroAmountScreen(letGo: false), "the sheet closes")
             let receipt = try sheet.save()
             #expect(receipt.kind == "tooLate" && receipt.canRetry == false, "in words, since a Save was pressed")
             #expect(try HandLog.stored(app).isEmpty)
@@ -307,8 +315,16 @@ extension MacroCoreSuites {
             let app = try HandLog.app([yogurt], catalog: HandLog.usda)
             var sheet = try AmountSheet(app, entry: yogurt)
             try sheet.type("150")
+            #expect(try HandLog.amountScreen(app, sheet.request).letGo == false)
             try move(yogurt, to: HandLog.at(7), in: app)
-            #expect(try HandLog.amount(app, sheet.request)?.shown == "170", "it opens again, as the food is now")
+            // The key pressed before anybody could know goes with the rest.
+            var key = sheet.request
+            key.key = MacroAmountKey(kind: "digit", value: "5")
+            for request in [sheet.request, key] {
+                let now = try HandLog.amountScreen(app, request)
+                #expect(now.letGo && now.amount?.shown == "170", "it opens again, as the food is now")
+                #expect(now.amount?.state.sheet != sheet.amount.state.sheet)
+            }
             let receipt = try sheet.save(to: HandLog.at(8))
             #expect(receipt.kind == "tooLate" && receipt.canRetry == false)
             let stored = try #require(try HandLog.stored(app).first)
@@ -335,6 +351,22 @@ extension MacroCoreSuites {
             try move(saved, to: HandLog.at(7), in: app)
             #expect(try sheet.save().kind == "tooLate")
             #expect(try HandLog.stored(app).map(\.date.wholeMilliseconds) == [HandLog.at(7)])
+        }
+
+        /// Two sheets of one food, opened before either saved. To each the other is somebody else.
+        @Test func anotherSheetOfTheSameFoodIsAnothers() throws {
+            let yogurt = HandLog.yogurt(170, at: HandLog.at(8))
+            let app = try HandLog.app([yogurt], catalog: HandLog.usda)
+            var one = try AmountSheet(app, entry: yogurt)
+            var other = try AmountSheet(app, entry: yogurt)
+            #expect(one.amount.state.copy == other.amount.state.copy && one.amount.state.sheet != other.amount.state.sheet)
+            try one.press(.choose, number: 150)
+            try other.press(.choose, number: 200)
+            #expect(try one.save().kind == "saved")
+            #expect(try other.save().kind == "tooLate")
+            #expect(try HandLog.amountScreen(app, other.request).letGo)
+            #expect(try one.save().kind == "saved")
+            #expect(try HandLog.stored(app).map(\.amountLabel) == ["150 g"])
         }
 
         private func move(_ food: FoodEntry, to millis: Int64, in app: MacroApp) throws {
@@ -384,12 +416,29 @@ extension MacroCoreSuites {
             #expect(try HandLog.stored(last).map(\.nutrients.kcal) == [1_600])
         }
 
+        /// And with Save as the first this process hears of the sheet, whose answer is lost too: twice what was logged is still twice that.
+        @Test func aSaveFirstAfterTheAppHasBeenEndedCanBeSavedAgain() throws {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let path = folder.appendingPathComponent("macro.sqlite").path
+            let pasta = HandLog.food("Restaurant pasta", 800, at: HandLog.at(8))
+            var sheet = try AmountSheet(try HandLog.app([pasta], path: path), entry: pasta)
+            try sheet.type("2")
+
+            let next = try MacroApp(path: path, catalogPath: "", inMemory: false)
+            for _ in 0..<2 {
+                #expect(try HandLog.save(next, MacroAmountSave(action: UUID().uuidString, request: sheet.request)).kind == "saved")
+                #expect(try HandLog.stored(next).map(\.nutrients.kcal) == [1_600])
+            }
+        }
+
         /// A key pressed on what's no longer on screen isn't taken for one on what is.
         @Test func aKeyOnAnAmountThatsGoneIsLetGo() throws {
             let yogurt = HandLog.yogurt(170, at: HandLog.at(8))
             let app = try HandLog.app([yogurt], catalog: HandLog.usda)
             var sheet = try AmountSheet(app, entry: yogurt)
             sheet.amount.state.unit = "stone"
+            #expect(try HandLog.amountScreen(app, sheet.request).letGo)
             try sheet.press(.digit, "5")
             #expect(sheet.amount.shown == "170" && sheet.amount.unit == "g")
         }

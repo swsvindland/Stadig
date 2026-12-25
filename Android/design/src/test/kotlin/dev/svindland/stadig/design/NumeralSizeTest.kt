@@ -24,4 +24,11 @@ class NumeralSizeTest {
 
     @Test
     fun aSmallNumeralFollowsTheScaledBodyAtTwiceTheFontScale() = assertEquals(34f, numeralPoints(17f, 2f))
+
+    @Test
+    fun aTitleGrowsWithTheTextToHalfAgain() {
+        assertEquals(32f, titlePoints(32f))
+        assertEquals(41f, titlePoints(41f))
+        assertEquals(48f, titlePoints(64f))
+    }
 }

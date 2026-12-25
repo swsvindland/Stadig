@@ -1,5 +1,6 @@
 import Foundation
 import SystemCore
+import SystemRecords
 
 #if canImport(HealthKit)
 import HealthKit
@@ -139,7 +140,7 @@ extension HealthBridge {
         do {
             result = try await descriptor.result(for: store)
         } catch {
-            healthLog.error("Couldn't read body mass changes: \(String(describing: error), privacy: .public)")
+            healthLog.error("Couldn't read body mass changes: \(LogWords.of(error), privacy: .public)")
             return nil
         }
         guard let next = Self.anchorData(result.newAnchor) else { return nil }
@@ -161,7 +162,7 @@ extension HealthBridge {
         do {
             return try NSKeyedArchiver.archivedData(withRootObject: anchor, requiringSecureCoding: true)
         } catch {
-            healthLog.error("Couldn't keep a Health anchor: \(String(describing: error), privacy: .public)")
+            healthLog.error("Couldn't keep a Health anchor: \(LogWords.of(error), privacy: .public)")
             return nil
         }
     }
@@ -171,7 +172,7 @@ extension HealthBridge {
         do {
             return try NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: data)
         } catch {
-            healthLog.error("Couldn't read a Health anchor, so reading from the start: \(String(describing: error), privacy: .public)")
+            healthLog.error("Couldn't read a Health anchor, so reading from the start: \(LogWords.of(error), privacy: .public)")
             return nil
         }
     }
@@ -232,7 +233,7 @@ extension HealthBridge {
                     held[id, default: []].formUnion(entry.objects.compactMap { $0.metadata?[HKMetadataKeySyncIdentifier] as? String })
                 }
             } catch {
-                healthLog.error("Couldn't read what's in saved foods: \(String(describing: error), privacy: .public)")
+                healthLog.error("Couldn't read what's in saved foods: \(LogWords.of(error), privacy: .public)")
                 return nil
             }
         }
@@ -324,7 +325,7 @@ extension HealthBridge {
                 let entries = try await descriptor.result(for: store).filter { $0.sourceRevision.source.bundleIdentifier == own }
                 if !entries.isEmpty { try await store.delete(entries) }
             } catch {
-                healthLog.error("Couldn't delete food entries: \(String(describing: error), privacy: .public)")
+                healthLog.error("Couldn't delete food entries: \(LogWords.of(error), privacy: .public)")
             }
         }
     }

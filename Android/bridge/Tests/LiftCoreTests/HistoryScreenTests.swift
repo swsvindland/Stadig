@@ -137,6 +137,13 @@ extension LiftCoreSuites {
             }
         }
 
+        @Test func aListIsOneToFiveThousandRows() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            for limit: Int32 in [-1, 0, 5001] {
+                #expect(throws: LiftCoreError.invalidRequest("That many rows isn't a list")) { try Self.history(app, limit) }
+            }
+        }
+
         // MARK: A session's detail
 
         @Test func aSessionsSetsAreBadgedAsIOSBadgesThem() throws {

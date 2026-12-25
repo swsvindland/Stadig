@@ -92,6 +92,8 @@
     <string name="onboarding_plan_two">Your plan will balance both.</string>
     <string name="onboarding_plan_many">Your plan will balance them.</string>
     <string name="onboarding_birth_year_range">Enter the full year, %1$s to %2$s.</string>
+    <string name="onboarding_height_range_cm">Enter your height in centimetres, %1$s to %2$s.</string>
+    <string name="onboarding_height_range_in">Enter your height in inches, %1$s to %2$s.</string>
     <string name="onboarding_minutes_short">%1$d min</string>
     <!-- "Mon, Wed · 60 min · evening": the days, the minutes and the time of day. -->
     <string name="onboarding_recurring_caption">%1$s · %2$s · %3$s</string>
@@ -477,4 +479,12 @@
     <string name="summary_moved_before">%1$s →</string>
     <string name="summary_next">Next: %1$s</string>
     <string name="summary_next_on">Next: %1$s on %2$s</string>
+    <string name="data_restore_lets_go">What couldn\'t be saved before this won\'t be tried again.</string>
+    <!-- What became of a backup that was picked to restore. -->
+    <plurals name="data_restored">
+        <item quantity="one">Restored %1$d record.</item>
+        <item quantity="other">Restored %1$d records.</item>
+    </plurals>
+    <string name="data_restored_unread">The backup was restored, but Stadig Lift couldn\'t read it back. Restore the same file again; nothing is lost by it.</string>
+    <string name="data_not_restored">The backup couldn\'t be restored, and nothing here was changed. Try again.</string>
 </resources>

@@ -3,7 +3,9 @@ package dev.svindland.stadig.lift.shared
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.SheetState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -51,6 +53,9 @@ class PlanDayViewModel(
 
     private var opening: Opening? = null
 
+    /** Counts them, for the page to tell the sheet that's opened from the one on its way down. */
+    private var openings = 0
+
     init {
         handle.get<String>(SLOT_KEY)?.let(::open)
     }
@@ -80,7 +85,7 @@ class PlanDayViewModel(
      */
     fun swapTo(exerciseID: String) {
         val open = opening ?: return
-        if (sheet.value?.run { saving || done } != false) return
+        if (sheet.value?.run { screen == null || saving || done } != false) return
         val answer =
             NO_PLAN_ANSWER.copy(
                 action = "swap",
@@ -111,7 +116,7 @@ class PlanDayViewModel(
     private fun open(slotID: String) {
         val scope = CoroutineScope(viewModelScope.coroutineContext + Job(viewModelScope.coroutineContext.job))
         val open = Opening(slotID, scope).also { opening = it }
-        sheet.value = SheetState(screen = null, problem = null, saving = false)
+        sheet.value = SheetState(screen = null, problem = null, saving = false, opening = ++openings)
         readOptions(open)
     }
 
