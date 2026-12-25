@@ -9,19 +9,22 @@ class AppProblem(
     val problem: BridgeProblem,
     /** Something the person did wasn't saved. Else it was only a read that failed. */
     val write: Boolean,
-    /** The person dismissed it: whatever of it still waits to be sent is let go. What is out already can't be called back. */
+    /**
+     * The person dismissed it: whatever of it still waits to be sent is let go. What is out already can't be called back. A problem that's
+     * over because it was put right, or because a newer one has taken its place, isn't let go of.
+     */
     val letGo: () -> Unit = {},
     /**
-     * It can't be sent again as it was, and what's left is for the person to do in the session: put a number right, say how many it was,
-     * or see that the set isn't there any more. Nothing offers to try it again.
+     * It can't be sent again as it was, and what's left is for the person to do where they made it, which nothing here can do for them.
+     * Nothing offers to try it again. Only Stadig Lift has these: a set of the session that's open, with a number to put right.
      */
     val inTheSession: Boolean = false,
     /** What trying again does with this one: sends the same answer again, or reads again. */
     val again: () -> Unit,
 ) {
     /**
-     * Whether trying again can come to anything. What Swift has no meaning for it refuses every time: an injury that has ended, a slot that
-     * has gone. And what a newer app has written stays so until this one is updated. There's only to let go of those.
+     * Whether trying again can come to anything. What Swift has no meaning for it refuses every time: what it was about has ended or gone.
+     * And what a newer app has written stays so until this one is updated. There's only to let go of those.
      */
     val canTryAgain: Boolean
         get() = !inTheSession && problem != BridgeProblem.InvalidInput && problem != BridgeProblem.NewerData
@@ -29,7 +32,10 @@ class AppProblem(
 
 /** Where an app keeps what failed until it's put right, for whichever screen is showing to say. It's the app's own model. */
 interface ProblemPlace {
-    /** Keeps [problem] until [settle] is called with the same [about], or the person lets go of it. A newer one about the same takes its place. */
+    /**
+     * Keeps [problem] until [settle] is called with the same [about], or the person lets go of it. A newer one about the same takes its
+     * place, and the older one is over without being let go of ([AppProblem.letGo]): what it was for is still to be done.
+     */
     fun say(
         about: Any,
         problem: AppProblem,
@@ -46,9 +52,9 @@ interface ProblemPlace {
  * What one ViewModel has said in the app's [place]. That outlives the ViewModel, and a problem that only the ViewModel could have tried
  * again is over when it goes: its button would do nothing, for good.
  *
- * Two can say something about the same: Plan and Today each have the life modes' sheet. The newest is the one that's said, and once the
- * same is saved from either, what's left of it is over, whoever said it: tried again, it would be made twice, or put back as it was. One
- * that goes takes only what it said itself.
+ * Two can say something about the same, where two pages have the same sheet. The newest is the one that's said, and once the same is
+ * saved from either, what's left of it is over, whoever said it: tried again, it would be made twice, or put back as it was. One that
+ * goes takes only what it said itself.
  */
 class OwnProblems(
     private val place: ProblemPlace,

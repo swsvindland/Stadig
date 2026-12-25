@@ -25,6 +25,8 @@ class SheetEditorTest {
     private data class Screen(
         val draft: String,
         val done: Boolean = false,
+        /** What Swift says of the draft. */
+        val says: String = "",
     )
 
     private data class Tap(
@@ -36,18 +38,24 @@ class SheetEditorTest {
     private class Place : ProblemPlace {
         val said = linkedMapOf<Any, AppProblem>()
 
+        /** It lets go of all that's over, as if the person had dismissed it: put right, or a newer one has taken its place. */
+        var letsGo = false
+
         override fun say(
             about: Any,
             problem: AppProblem,
         ) {
-            said[about] = problem
+            val older = said.put(about, problem)
+            if (letsGo && older !== problem) older?.letGo()
         }
 
         override fun settle(
             about: Any,
             only: AppProblem?,
         ) {
-            if (only == null || said[about] === only) said -= about
+            if (only != null && said[about] !== only) return
+            val over = said.remove(about)
+            if (letsGo) over?.letGo()
         }
     }
 
@@ -95,6 +103,14 @@ class SheetEditorTest {
 
     private fun TestScope.fails() = answers(BridgeResult.Failed(BridgeProblem.Storage))
 
+    /** Try again, on the one thing that's said. */
+    private fun TestScope.triesAgain() {
+        place.said.values
+            .single()
+            .again()
+        runCurrent()
+    }
+
     private fun SheetEditor<Request, String, Screen, Tap>.type(text: String) =
         change({ text }, replaces = "typing") { Request("type", it) }
 
@@ -117,6 +133,19 @@ class SheetEditorTest {
             assertEquals(listOf("1", "1205"), asked.map { it.draft }, "The first was out")
             takes()
             assertFalse(checkNotNull(shown).waiting)
+        }
+
+    /** What's out is answered, and what Swift says of it is shown under what was typed since. */
+    @Test
+    fun typingLeavesTheOneThatsOut() =
+        runTest {
+            val editor = editor()
+            editor.type("1")
+            runCurrent()
+            editor.type("12")
+            answers(BridgeResult.Ok(Screen("1", says = "too little")))
+            assertEquals(Screen("12", says = "too little"), shown?.screen)
+            assertEquals(listOf("1", "12"), asked.map { it.draft })
         }
 
     @Test
@@ -177,8 +206,10 @@ class SheetEditorTest {
             // Taken back.
             tap("squat", false)
             assertEquals(listOf(Tap("squat", true), Tap("row", true), Tap("squat", false)), taps)
-            repeat(3) { takes() }
-            assertEquals(listOf("squat true", "row true", "squat false"), asked.map { it.what })
+            // And made after all: it's the same as the first, and not as the last.
+            tap("squat", true)
+            repeat(4) { takes() }
+            assertEquals(listOf("squat true", "row true", "squat false", "squat true"), asked.map { it.what })
             assertEquals(emptyList(), taps)
         }
 
@@ -244,5 +275,81 @@ class SheetEditorTest {
             runCurrent()
             takes()
             assertEquals(Request("save", "1", again = false), asked.last())
+        }
+
+    /** Swift had something to say of it and saved nothing, so what goes next can't be taken for one that was saved. */
+    @Test
+    fun aSaveThatWasAnsweredIsntTheSameAgain() =
+        runTest {
+            val editor = editor()
+            editor.save()
+            runCurrent()
+            editor.close()
+            answers(BridgeResult.Ok(Screen("", says = "are you sure?")))
+            triesAgain()
+            assertEquals(Request("save", "", again = false), asked.last())
+            // This one's answer is lost.
+            fails()
+            triesAgain()
+            assertEquals(Request("save", "", again = true), asked.last())
+        }
+
+    /** The older failure is over when the newer is said, and an app's model may let go of it then. The save is still to be made. */
+    @Test
+    fun aSaveThatFailsTwiceCanBeTriedAgain() {
+        for (closes in listOf(false, true)) {
+            runTest {
+                place.letsGo = true
+                asked.clear()
+                finished = false
+                val editor = editor()
+                editor.save()
+                runCurrent()
+                fails()
+                if (closes) editor.close()
+                triesAgain()
+                fails()
+                val problem = place.said.values.single()
+                if (!closes) assertEquals(problem, shown?.problem, "The sheet still says it")
+                triesAgain()
+                assertEquals(3, asked.size, "Try again asked Swift again")
+                answers(BridgeResult.Ok(Screen("", done = true)))
+                assertEquals(!closes, finished)
+                assertTrue(place.said.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun aReadThatFailsTwiceIsStillSaid() =
+        runTest {
+            place.letsGo = true
+            val editor = editor()
+            editor.type("1")
+            runCurrent()
+            fails()
+            triesAgain()
+            fails()
+            assertEquals(place.said.values.single(), checkNotNull(shown).problem)
+            triesAgain()
+            takes()
+            assertEquals(null, shown?.problem)
+            assertTrue(place.said.isEmpty())
+        }
+
+    /** The person's own Dismiss is of the one that's said. */
+    @Test
+    fun aSaveLetGoOfIsntMadeLater() =
+        runTest {
+            val editor = editor()
+            editor.save()
+            runCurrent()
+            fails()
+            editor.close()
+            place.said.values
+                .single()
+                .letGo()
+            triesAgain()
+            assertEquals(1, asked.size)
         }
 }

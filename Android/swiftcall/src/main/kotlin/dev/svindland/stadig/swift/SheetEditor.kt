@@ -21,7 +21,7 @@ data class SheetState<out Screen>(
     /**
      * What the person asked to save couldn't be any more, so nothing was, and [screen] has what took its place. The sheet says so, and
      * a second tap there is of the button that was under it before. It's over once they ask for this one. If that can't be saved either
-     * it's another again, and a screen that was slow to draw may not see it go between: the plan's own id tells the two apart.
+     * it's another again, and a screen that was slow to draw may not see it go between: an id in [screen] has to tell the two apart.
      */
     val another: Boolean = false,
     /** Which opening of its sheet it is, where that can be opened again while the one before is on its way down. */
@@ -30,15 +30,15 @@ data class SheetState<out Screen>(
 
 /** One of the sheets as [SheetEditor] needs it: how to ask Swift, and where the answer has its draft and its `done`. */
 class SheetCalls<Request, Draft, Screen>(
-    val ask: suspend (Request) -> BridgeResult<Screen>,
-    val draft: (Screen) -> Draft,
-    val with: (Screen, Draft) -> Screen,
+    internal val ask: suspend (Request) -> BridgeResult<Screen>,
+    internal val draft: (Screen) -> Draft,
+    internal val with: (Screen, Draft) -> Screen,
     /** Whether it's saved, ended or deleted. */
-    val done: (Screen) -> Boolean,
+    internal val done: (Screen) -> Boolean,
     /** Asks for the sheet as the draft stands. */
-    val show: (Draft) -> Request,
+    internal val show: (Draft) -> Request,
     /** What a save is of. One that failed is out of date once another sheet has saved, ended or deleted the same. */
-    val about: (Draft) -> Any,
+    internal val about: (Draft) -> Any,
 )
 
 /**
@@ -77,7 +77,7 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
         val tap: Tap? = null,
         /** What kind of change it is, where a newer one of the kind says all that it does. */
         val kind: Any? = null,
-        /** Whether it's been sent already, and is again just as it was. */
+        /** Whether it's been sent already with no answer, and is again just as it was. */
         var again: Boolean = false,
         val request: (Draft, again: Boolean) -> Request,
     )
@@ -216,6 +216,7 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
 
                 is BridgeResult.Ok -> {
                     steps.removeFirst()
+                    step.again = false
                     took(answer.value)
                     // Swift had something to say before it saves, and the sheet that would show it has gone.
                     // It isn't a refusal: it can be saved without what that was about.
@@ -232,8 +233,9 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
         if (!calls.done(answer)) return publish()
         over = true
         steps.clear()
-        unsaved?.let { problems.settle(it.about) }
+        val before = unsaved
         unsaved = null
+        if (before != null) problems.settle(before.about)
         // What an older sheet left unsaved of the same is out of date.
         problems.settle(calls.about(calls.draft(answer)))
         if (!closed) finished()
@@ -256,7 +258,7 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
     }
 
     private fun wasntRead(what: BridgeProblem) {
-        val problem = AppProblem(what, write = false, letGo = ::letGoOfTheRead, again = ::askAgain)
+        val problem = problem(what, write = false, letGo = ::letGoOfTheRead, again = ::askAgain)
         unread = problem
         publish()
         problems.say(this, problem)
@@ -283,10 +285,11 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
         if (closed) steps.clear()
         settleRead()
         val about = calls.about(changes.fold(calls.draft(screen)) { draft, step -> step.change(draft) })
-        // The same sheet's, saved again as something else.
-        unsaved?.let { if (it.about != about) problems.settle(it.about) }
-        val problem = AppProblem(what, write = true, letGo = ::letGo, again = ::saveAgain)
+        val problem = problem(what, write = true, letGo = ::letGo, again = ::saveAgain)
+        val before = unsaved
         unsaved = Unsaved(finish, screen, changes, about, problem)
+        // The same sheet's, saved again as something else.
+        if (before != null && before.about != about) problems.settle(before.about)
         publish()
         problems.say(about, problem)
     }
@@ -302,8 +305,24 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
         run()
     }
 
+    /**
+     * A problem that says which one it is when it's let go of. The app may let go of one that a newer has taken the place of, and that
+     * mustn't take what the newer one's Try again would send.
+     */
+    private fun problem(
+        what: BridgeProblem,
+        write: Boolean,
+        letGo: (AppProblem) -> Unit,
+        again: () -> Unit,
+    ): AppProblem {
+        lateinit var problem: AppProblem
+        problem = AppProblem(what, write, letGo = { letGo(problem) }, again = again)
+        return problem
+    }
+
     /** The person dismissed the save that failed. */
-    private fun letGo() {
+    private fun letGo(problem: AppProblem) {
+        if (unsaved?.problem !== problem) return
         unsaved = null
         if (closed) {
             over = true
@@ -316,8 +335,8 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
      * The person dismissed it. What it was for is let go already, or goes with the next change. A sheet that never opened still says so
      * itself, with a way to try again or close it: with nothing on it, it would be open where nobody sees it.
      */
-    private fun letGoOfTheRead() {
-        if (answered == null) return
+    private fun letGoOfTheRead(problem: AppProblem) {
+        if (answered == null || unread !== problem) return
         unread = null
         publish()
     }
