@@ -182,7 +182,12 @@ class MacroQuickAddViewModel(
 
     fun tryAgain(problem: MacroProblem) = model.tryAgain(problem)
 
-    fun dismiss(problem: MacroProblem) = model.dismiss(problem)
+    /** What's typed stays in its field, so if it couldn't be read it's asked for again: the button would go on with the number from before. */
+    fun dismiss(problem: MacroProblem) {
+        val isUnread = shown.value?.waiting == true
+        model.dismiss(problem)
+        if (isUnread) open?.ask()
+    }
 
     /** The sheet was closed, or has gone down by itself. */
     fun close() {

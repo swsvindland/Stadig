@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -38,6 +39,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,10 +63,12 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.MomentRow
 import dev.svindland.stadig.design.NumeralText
-import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.PickerWords
 import dev.svindland.stadig.design.SheetCard
+import dev.svindland.stadig.design.SheetColumn
+import dev.svindland.stadig.design.SheetFrame
 import dev.svindland.stadig.design.SheetProblem
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.repeatingClickable
 import dev.svindland.stadig.design.resolve
@@ -103,22 +108,85 @@ internal fun AmountSheet(model: MacroAmountViewModel) {
         model.press(kind, value)
     }
     val isLogged = sheet.entry != null
-    PageSheet(
+    val said: Any? = state.problem ?: "changed".takeIf { state.screen?.hasChanged == true }
+    val beside = keysStandBeside()
+    val keypad: @Composable (Modifier) -> Unit = { AmountKeypad(fractions = amount?.fractions ?: true, press, it) }
+    // What was over it moves as what's said goes, so the second tap on Dismiss is held back here. The keys and Save stay where they are.
+    val body: @Composable (Modifier) -> Unit = { modifier ->
+        SheetColumn(modifier.ignoringSecondTap(said ?: Unit, fromTheFirst = false)) {
+            AmountProblem(state, model::tryAgain, model::dismiss)
+            AmountBody(sheet, state, model, keys)
+        }
+    }
+    SheetFrame(
         tag = "amount.panel",
         barLabel = stringResource(if (isLogged) R.string.amount_cancel else R.string.amount_close),
         barTag = if (isLogged) "entryEditor.cancel" else "portion.close",
         onBar = model::close,
         onDismiss = model::close,
         done = state.done,
-        // What's under a finger as the sheet opens, as something's said over it, and as the choices become another unit's.
-        step = listOf(amount == null, amount?.unit, state.problem, state.screen?.hasChanged),
+        // What's under a finger as the sheet opens, as something comes to be said over it, and as the choices become another unit's. That it's
+        // said no longer is none: the first key ends it, and the next can be as quick as the second tap of two.
+        step = listOf(amount == null, amount?.unit, timesSaid(said)),
         onKey = { typed(it, press) },
-        foot = { AmountFoot(sheet, state, press, model::save) },
+        foot = {
+            if (!beside) {
+                keypad(Modifier)
+                AmountSave(sheet, state, model::save, Modifier.padding(top = 12.dp))
+            }
+        },
     ) {
-        AmountProblem(state, model::tryAgain, model::dismiss)
-        AmountBody(sheet, state, model, keys)
+        if (beside) {
+            Row(Modifier.padding(end = 16.dp)) {
+                Column(Modifier.weight(1f)) {
+                    body(Modifier.weight(1f, fill = false))
+                    AmountSave(sheet, state, model::save, Modifier.padding(horizontal = 16.dp))
+                }
+                keypad(Modifier.width(KEYS_BESIDE))
+            }
+        } else {
+            body(Modifier)
+        }
     }
 }
+
+/** How often something has come to be said: another count for each, and none for its going. */
+@Composable
+private fun timesSaid(what: Any?): Int {
+    val last = remember { LastSaid() }
+    if (what != last.what) {
+        last.what = what
+        if (what != null) last.times += 1
+    }
+    return last.times
+}
+
+private class LastSaid {
+    var what: Any? = null
+    var times = 0
+}
+
+/**
+ * Whether the keys stand beside what they set. On a phone on its side they'd leave no room over them, and Save would be out of the window.
+ * With too little across for both they stay under it.
+ */
+@Composable
+private fun keysStandBeside(): Boolean {
+    val across = LocalWindowInfo.current.containerSize.width
+    return isWindowShort() && with(LocalDensity.current) { across.toDp() } >= WIDE_ENOUGH
+}
+
+/** A window as short as a phone's on its side: what stands still at a sheet's foot leaves little or nothing of what's over it. */
+@Composable
+internal fun isWindowShort(): Boolean =
+    with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.height
+            .toDp()
+    } < SHORT
+
+private val SHORT = 480.dp
+private val WIDE_ENOUGH = 480.dp
+private val KEYS_BESIDE = 224.dp
 
 /** What a keyboard's key types, as iOS has it: a digit, either mark, and delete. */
 private fun typed(
@@ -182,7 +250,7 @@ private fun ColumnScope.AmountBody(
     val amount = screen?.amount
     FoodHeader(sheet, amount)
     if (amount == null) return
-    Quantity(amount, keys, model::press, onSave = { if (amount.canSave) model.save() })
+    Quantity(amount, keys, model::press, onSave = { if (state.canSave) model.save() })
     amount.ruler?.let { AmountRuler(it, AmountText.ruler(it, strings, numbers), model::slide) }
     Column(verticalArrangement = Arrangement.spacedBy(CHIP_GAP)) {
         Choices(
@@ -230,20 +298,22 @@ private fun ColumnScope.AmountBody(
     }
 }
 
-/** The keys and the sheet's one action, which stay as what's over them scrolls. */
+/** There's an amount, and it's the one that's shown. */
+private val MacroSheetState<MacroAmountShown>.canSave get() = screen?.amount?.canSave == true && showsAllThatsSet
+
+/** The sheet's one action, which stays as what's over it scrolls. */
 @Composable
-private fun ColumnScope.AmountFoot(
+private fun AmountSave(
     sheet: MacroAmountSheet,
     state: MacroSheetState<MacroAmountShown>,
-    onKey: (kind: String, value: String?) -> Unit,
     onSave: () -> Unit,
+    modifier: Modifier,
 ) {
     val strings = strings()
     val numbers = numberLocale()
     val amount = state.screen?.amount
     val time = state.screen?.toMillis?.let { logFormat().time(it) }
     val plain = stringResource(if (sheet.entry != null) R.string.amount_save_plain else R.string.amount_add_plain)
-    AmountKeypad(fractions = amount?.fractions ?: true, onKey)
     InkButton(
         when {
             // The one it opens with, a moment before there's a number for it.
@@ -253,10 +323,10 @@ private fun ColumnScope.AmountFoot(
 
             else -> AmountText.add(amount, time, strings, numbers)
         },
-        enabled = amount?.canSave == true && !state.saving,
+        enabled = state.canSave && !state.saving,
         testTag = if (sheet.entry != null) "entryEditor.save" else "portion.add",
         onClick = onSave,
-        modifier = Modifier.padding(top = 12.dp),
+        modifier = modifier,
     )
 }
 

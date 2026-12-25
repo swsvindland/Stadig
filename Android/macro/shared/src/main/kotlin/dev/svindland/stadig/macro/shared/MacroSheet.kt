@@ -26,7 +26,15 @@ data class MacroSheetState<out Screen>(
     val saving: Boolean,
     /** There's nothing more to do here: the sheet goes down, and is closed once it has. */
     val done: Boolean,
-)
+    /** Something changed here has yet to reach Swift, or couldn't: [screen] doesn't have what comes of it. */
+    val waiting: Boolean = false,
+) {
+    /**
+     * Whether what's set is what's shown. What couldn't be read waits unseen behind what's said of it, until it's tried again or let go of:
+     * a save would have it, and nobody would know.
+     */
+    val showsAllThatsSet get() = problem == null || !waiting
+}
 
 /**
  * What a ViewModel's edited sheets have in common: [model], where what they couldn't do is kept, and the scope they ask Swift in. A
@@ -103,6 +111,12 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
     /** What the sheet shows may have moved. */
     fun ask() = editor.ask()
 
+    /** As [SheetEditor.letGoOfTheRest]. */
+    fun letGoOfTheRest() = editor.letGoOfTheRest()
+
+    /** As [SheetEditor.letGoOfWaiting]. */
+    fun letGoOfWaiting() = editor.letGoOfWaiting()
+
     /**
      * What the sheet is for, or its Delete. [request] is given the id of the action: a new one for each tap, also for Try again on the
      * open sheet, which saves what the sheet has by then. Once the sheet has closed it's sent again as it was, with the id it had. So the
@@ -149,7 +163,9 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
         val state = latest ?: return
         val screen = state.screen
         if (!isDone && screen != null && isGone(screen)) close()
-        show(MacroSheetState(screen, sheets.problems.said(state.problem), state.saving || isDone, isDone))
+        show(
+            MacroSheetState(screen, sheets.problems.said(state.problem), state.saving || isDone, isDone, state.waiting),
+        )
     }
 }
 

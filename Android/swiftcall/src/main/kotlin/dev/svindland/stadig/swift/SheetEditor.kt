@@ -161,6 +161,30 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
     }
 
     /**
+     * What Swift is being asked about has gone, so what the person did to it since goes too, a save they asked for with it: it was all for
+     * what they had in front of them. It's for the one who asks to say, before the answer is given back. True when there was any.
+     */
+    fun letGoOfTheRest(): Boolean {
+        if (steps.size <= 1) return false
+        val isLost = steps.drop(1).any { it.keeps }
+        while (steps.size > 1) steps.removeLast()
+        // They'd have brought back what has moved since the one that's out was asked ([ask]).
+        steps += asItStands()
+        publish()
+        return isLost
+    }
+
+    /**
+     * The person has let go of what failed: what was changed and hasn't reached Swift goes, since nothing on the sheet shows it. Once
+     * it's on its way again it stays.
+     */
+    fun letGoOfWaiting() {
+        if (sending || steps.isEmpty()) return
+        steps.clear()
+        publish()
+    }
+
+    /**
      * The sheet was closed. What was changed goes with it, unless a save, an end or a delete was asked for: that still goes, and one
      * that failed can still be tried again from the page.
      */
@@ -211,7 +235,9 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
             if (steps.firstOrNull() !== step) continue
             when (answer) {
                 is BridgeResult.Failed -> {
-                    return failed(answer.problem)
+                    failed(answer.problem)
+                    // What was changed while a save was out isn't what failed, and the sheet has to show it before the next one.
+                    if (closed || !step.finishes) return
                 }
 
                 is BridgeResult.Ok -> {

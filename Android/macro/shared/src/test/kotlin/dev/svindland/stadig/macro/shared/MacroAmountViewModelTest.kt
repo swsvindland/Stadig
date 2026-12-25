@@ -55,9 +55,12 @@ class MacroAmountViewModelTest {
             }
             val food = food ?: return BridgeResult.Ok(MacroAmountScreen(null, letGo = false))
             val state = request.state ?: return BridgeResult.Ok(MacroAmountScreen(food, letGo = false))
+            // As Swift does, whatever the key is.
+            if (state.copy != food.state.copy) return BridgeResult.Ok(MacroAmountScreen(food, letGo = true))
             val text = request.key?.let { state.after(it) } ?: state.text
             val now = state.copy(text = text, selected = request.key == null && state.selected)
-            return BridgeResult.Ok(MacroAmountScreen(food.copy(state = now, shown = text), letGo = false))
+            val amount = food.copy(state = now, shown = text, changed = text != food.state.text)
+            return BridgeResult.Ok(MacroAmountScreen(amount, letGo = false))
         }
 
         private fun MacroAmountState.after(key: MacroAmountKey): String =
@@ -81,7 +84,7 @@ class MacroAmountViewModelTest {
     private val opened =
         checkNotNull(
             AmountFixtures.CUPS.amount,
-        ).let { it.copy(state = it.state.copy(selected = true)) }
+        ).let { it.copy(state = it.state.copy(selected = true), changed = false) }
 
     @BeforeTest
     fun setUp() {
@@ -187,6 +190,52 @@ class MacroAmountViewModelTest {
         assertNull(amount.now.problem)
     }
 
+    /** The sheet can't show a key that Swift never had, so none may be in what's saved, nor under the keys that come after. */
+    @Test
+    fun aKeyThatFailedIsLetGoWithWhatsSaidOfIt() {
+        val amount = editing()
+        keypad.fails = BridgeProblem.Storage
+        amount.type("1")
+        assertTrue(amount.now.waiting)
+        assertEquals("1½", amount.text)
+        assertFalse(amount.now.showsAllThatsSet)
+        amount.dismiss(assertNotNull(amount.now.problem))
+        assertFalse(amount.now.waiting)
+        assertTrue(amount.now.showsAllThatsSet)
+        amount.type("150")
+        assertEquals("150", amount.text)
+    }
+
+    @Test
+    fun theKeysOfASaveThatCouldntGoAreLetGoWithIt() {
+        val amount = editing()
+        val hold = CompletableDeferred<Unit>().also { keypad.hold = it }
+        keypad.fails = BridgeProblem.Storage
+        amount.type("150")
+        amount.save()
+        hold.complete(Unit)
+        assertTrue(amount.now.waiting)
+        amount.dismiss(assertNotNull(amount.now.problem))
+        assertFalse(amount.now.waiting)
+        fake.receipts += receipt(MacroReceipts.SAVED)
+        amount.type("200")
+        amount.save()
+        assertEquals(listOf("200"), saves.map { it.request.state?.text })
+    }
+
+    /** By then the next key has sent it again, and both will show. */
+    @Test
+    fun whatsOnItsWayAgainIsntLetGo() {
+        val amount = editing()
+        keypad.fails = BridgeProblem.Storage
+        amount.type("5")
+        val hold = CompletableDeferred<Unit>().also { keypad.hold = it }
+        amount.type("6")
+        amount.dismiss(assertNotNull(amount.now.problem))
+        hold.complete(Unit)
+        assertEquals("56", amount.text)
+    }
+
     @Test
     fun aSheetThatCouldntOpenSaysSo() {
         keypad.fails = BridgeProblem.Storage
@@ -246,6 +295,22 @@ class MacroAmountViewModelTest {
         assertTrue(amount.now.done)
         amount.close()
         assertNull(model.problem.value)
+    }
+
+    /** What was pressed while it was out is on the sheet before anyone can save again. */
+    @Test
+    fun aKeyBehindASaveThatFailsIsShown() {
+        val amount = editing()
+        val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+        fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED))
+        amount.save()
+        amount.type("7")
+        hold.complete(Unit)
+        assertEquals("7", amount.text)
+        assertFalse(amount.now.waiting)
+        assertEquals(MacroTap(MacroDoing.SAVE, ROW.fullName), amount.now.problem?.tap, "It's still not saved")
+        amount.save()
+        assertEquals(listOf("1½", "7"), saves.map { it.request.state?.text })
     }
 
     /** On the sheet it's another tap on Save, with what's there by then. */
@@ -494,13 +559,105 @@ class MacroAmountViewModelTest {
         assertEquals(4, keypad.asked.size)
     }
 
+    /** [opened], since something else has changed it. */
+    private val changed = opened.copy(shown = "2", state = opened.state.copy(text = "2", copy = "newer"))
+
+    /** The amount jumps from what was typed to what the food has now, and it has to say why. */
+    @Test
+    fun aFoodThatChangesBehindItSaysSoAtOnce() {
+        val amount = editing()
+        amount.type("9")
+        amount.setTime(LATER)
+        keypad.food = changed
+        moves(revision = 3)
+        assertTrue(amount.now.screen!!.hasChanged)
+        assertEquals("2", amount.text)
+        assertNull(amount.now.screen?.toMillis)
+        assertNull(amount.now.problem)
+        amount.type("3")
+        assertFalse(amount.now.screen!!.hasChanged)
+        assertEquals("3", amount.text)
+    }
+
+    /** Nothing's lost, so there's nothing to say: "your change wasn't saved" would be of one nobody made. */
+    @Test
+    fun anUntouchedSheetOnlyShowsWhatsThereNow() {
+        val amount = editing()
+        keypad.food = changed
+        moves(revision = 3)
+        assertEquals("2", amount.text)
+        assertFalse(amount.now.screen!!.hasChanged)
+    }
+
+    /** They were for the food as it was: none of them clears the words nobody has read yet, and the Save isn't of what's there now. */
+    @Test
+    fun whatsPressedBeforeItsSaidIsLetGo() {
+        val amount = editing()
+        keypad.food = changed
+        val hold = CompletableDeferred<Unit>().also { keypad.hold = it }
+        moves(revision = 3)
+        amount.type("5")
+        amount.setTime(LATER)
+        amount.save()
+        assertTrue(amount.now.saving)
+        hold.complete(Unit)
+        assertTrue(amount.now.screen!!.hasChanged)
+        assertEquals("2", amount.text)
+        assertNull(amount.now.screen?.toMillis)
+        assertFalse(amount.now.saving)
+        assertEquals(emptyList(), saves)
+    }
+
+    /** A food to log can go too, from the catalog's units. The time it was opened for isn't the sheet's to lose. */
+    @Test
+    fun theTimeItOpenedForStays() {
+        val amount = adding(toMillis = LATER)
+        amount.setTime(LATER + 60_000)
+        keypad.food = changed
+        moves(revision = 3)
+        assertTrue(amount.now.screen!!.hasChanged)
+        assertEquals(LATER, amount.now.screen?.toMillis)
+    }
+
+    /** It moved twice, and the second time is still asked about. */
+    @Test
+    fun whatMovesAgainIsAskedForAgain() {
+        val amount = editing()
+        amount.type("9")
+        keypad.food = changed
+        val hold = CompletableDeferred<Unit>().also { keypad.hold = it }
+        moves(revision = 3)
+        amount.type("5")
+        moves(revision = 3, today = "2026-12-17")
+        val asked = keypad.asked.size
+        hold.complete(Unit)
+        assertEquals(asked + 1, keypad.asked.size)
+        assertNull(keypad.asked.last().key)
+        assertTrue(amount.now.screen!!.hasChanged, "It hasn't been read yet")
+        assertFalse(amount.now.waiting)
+    }
+
+    @Test
+    fun aKeyBehindASaveThatsTooLateIsLetGo() {
+        val amount = editing()
+        val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+        fake.receipts += receipt(MacroReceipts.TOO_LATE, canRetry = false)
+        amount.save()
+        amount.type("7")
+        keypad.food = changed
+        hold.complete(Unit)
+        assertTrue(amount.now.screen!!.hasChanged)
+        assertEquals("2", amount.text)
+        assertFalse(amount.now.waiting)
+    }
+
     /** What was set on it is of the food as it was. It's shown as it is now, and Save is of that. */
     @Test
     fun aFoodThatHasChangedIsShownAsItIs() {
         val amount = editing()
         amount.type("9")
         amount.setTime(LATER)
-        keypad.food = opened.copy(shown = "2", state = opened.state.copy(text = "2", copy = "newer"))
+        keypad.food = changed
         fake.receipts += listOf(receipt(MacroReceipts.TOO_LATE, canRetry = false), receipt(MacroReceipts.SAVED))
         amount.save()
         assertTrue(amount.now.screen!!.hasChanged)

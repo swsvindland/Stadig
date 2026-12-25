@@ -335,6 +335,20 @@ private fun keptOfEachPage(
     return kept
 }
 
+/** What a sheet has over its foot, as a column that scrolls. */
+@Composable
+fun SheetColumn(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) = Column(
+    modifier
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 16.dp)
+        .padding(bottom = 12.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+    content = content,
+)
+
 /** A [SheetFrame] whose [body] is a column that scrolls, each page from its own place. */
 @Composable
 fun PageSheet(
@@ -351,11 +365,5 @@ fun PageSheet(
     foot: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit = {},
     body: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit,
 ) = SheetFrame(tag, barLabel, barTag, onBar, onDismiss, done, step, page, onBack, onKey, foot) { close ->
-    Column(
-        Modifier
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) { body(close) }
+    SheetColumn { body(close) }
 }

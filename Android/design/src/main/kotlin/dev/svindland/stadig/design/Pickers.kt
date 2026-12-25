@@ -50,6 +50,8 @@ import androidx.compose.ui.window.DialogProperties
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -140,7 +142,7 @@ fun MomentRow(
             val clock = rememberTimePickerState(now.hour, now.minute, clockHas24Hours())
             PickerDialog(label, "$tag.clock", tag, words, onClose = { step = null }, onOk = {
                 step = null
-                onPick(momentAt(day, clock.hour, clock.minute, zone))
+                onPick(momentAt(day, clock.hour, clock.minute, zone, was = millis))
             }) {
                 // Upright whichever way the phone is: the dialog is as wide as this one.
                 TimePicker(
@@ -156,19 +158,23 @@ fun MomentRow(
     }
 }
 
-/** The moment a clock in [zone] showed that time on that [day]. One the clocks went past in spring is as much later. */
+/**
+ * The moment a clock in [zone] showed that time on that [day]. One the clocks went past in spring is as much later. In the hour they show
+ * twice in autumn it's in the one that [was] is in, and the very minute it was in is [was] itself: with its seconds, which the pickers
+ * don't show, OK with nothing picked would be another time.
+ */
 internal fun momentAt(
     day: String,
     hour: Int,
     minute: Int,
     zone: ZoneId,
-): Long =
-    LocalDate
-        .parse(day)
-        .atTime(hour, minute)
-        .atZone(zone)
-        .toInstant()
-        .toEpochMilli()
+    was: Long,
+): Long {
+    val before = Instant.ofEpochMilli(was).atZone(zone)
+    val picked = LocalDate.parse(day).atTime(hour, minute)
+    if (picked == before.toLocalDateTime().truncatedTo(ChronoUnit.MINUTES)) return was
+    return ZonedDateTime.ofLocal(picked, zone, before.offset).toInstant().toEpochMilli()
+}
 
 /** The clock in the page's own colours. Material fills what's picked with a violet and a pink the palette doesn't have. */
 @OptIn(ExperimentalMaterial3Api::class)

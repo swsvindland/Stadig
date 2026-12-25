@@ -163,6 +163,36 @@ class MacroQuickAddViewModelTest {
         assertFalse(quick.now.done)
     }
 
+    /** The button says what Add would log, so it can't keep the number from before what was typed while the last one was out. */
+    @Test
+    fun whatsTypedBehindAnAddThatFailsIsRead() {
+        val quick = adding()
+        quick.type(MacroQuickAddField.KCAL, "4")
+        val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+        fake.receipts += storage
+        quick.add()
+        quick.type(MacroQuickAddField.KCAL, "42")
+        hold.complete(Unit)
+        assertEquals("42", asked.last().kcal)
+        assertFalse(quick.now.waiting)
+        assertNotNull(quick.now.problem)
+    }
+
+    /** The field has it and the button hasn't, so Add waits for it: until it's tried again, or dismissed, which leaves it typed. */
+    @Test
+    fun whatCouldntBeReadHoldsAddBackAndIsReadOnceDismissed() {
+        val quick = adding()
+        fake.quickAddAnswers.addFirst(storage)
+        quick.type(MacroQuickAddField.KCAL, "42")
+        assertFalse(quick.now.showsAllThatsSet)
+        assertEquals("42", quick.typed.kcal)
+        quick.dismiss(assertNotNull(quick.now.problem))
+        assertEquals(listOf("", "42", "42"), asked.map { it.kcal })
+        assertNull(quick.now.problem)
+        assertTrue(quick.now.showsAllThatsSet)
+        assertFalse(quick.now.waiting)
+    }
+
     /** "toward today" is yesterday's word by then. */
     @Test
     fun midnightAsksAgain() {

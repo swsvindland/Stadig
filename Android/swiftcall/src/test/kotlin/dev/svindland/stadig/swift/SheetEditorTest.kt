@@ -213,6 +213,79 @@ class SheetEditorTest {
             assertEquals(emptyList(), taps)
         }
 
+    /** The change isn't what failed. Left in line it would be in the next save with the sheet never having shown what came of it. */
+    @Test
+    fun whatsChangedBehindASaveThatFailsGoesOn() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            takes()
+            editor.save()
+            runCurrent()
+            editor.add("b")
+            fails()
+            assertEquals(Request("add", "ab"), asked.last())
+            takes()
+            assertFalse(checkNotNull(shown).waiting)
+            assertTrue(checkNotNull(shown?.problem).write, "It's still not saved")
+            assertEquals(3, asked.size)
+        }
+
+    @Test
+    fun whatsLetGoOfIsntUnderTheNextChange() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            editor.add("b")
+            fails()
+            assertTrue(checkNotNull(shown).waiting)
+            editor.letGoOfWaiting()
+            assertFalse(checkNotNull(shown).waiting)
+            assertEquals("", shown?.screen?.draft)
+            editor.add("c")
+            runCurrent()
+            assertEquals(Request("add", "c"), asked.last())
+        }
+
+    /** It's shown when it's answered, as what's behind it is. */
+    @Test
+    fun whatsOnItsWayIsntLetGoOf() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            editor.add("b")
+            editor.letGoOfWaiting()
+            takes()
+            takes()
+            assertEquals("ab", shown?.screen?.draft)
+        }
+
+    /** What Swift is being asked about has gone, so the changes behind it have nothing to be made to, and nor has the save. */
+    @Test
+    fun whatsBehindOneThatsGoneIsLetGo() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            editor.add("b")
+            editor.save()
+            assertTrue(checkNotNull(shown).saving)
+            assertTrue(editor.letGoOfTheRest())
+            assertFalse(checkNotNull(shown).saving)
+            assertFalse(editor.letGoOfTheRest())
+            takes()
+            assertEquals(Request("show", "a"), asked.last(), "What has moved meanwhile was theirs to bring back")
+            takes()
+            assertFalse(checkNotNull(shown).waiting)
+            assertEquals("a", shown?.screen?.draft)
+            editor.save()
+            runCurrent()
+            assertEquals(Request("save", "a"), asked.last())
+        }
+
     /** On the sheet it's of what is there by then: a new one, which mustn't be taken for the last one's answer. */
     @Test
     fun aSaveTriedAgainOnTheSheetIsANewOne() =
