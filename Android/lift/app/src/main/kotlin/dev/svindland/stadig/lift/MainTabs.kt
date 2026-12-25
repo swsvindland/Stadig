@@ -24,10 +24,7 @@ import kotlinx.serialization.Serializable
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
-/**
- * The bar's tabs, in its order: what each is called there, and the first page of its stack. iOS's last, Body, comes with its page: a tab
- * with nothing behind it does nothing.
- */
+/** The bar's tabs, in its order: what each is called there, and the first page of its stack. */
 enum class MainTab(
     internal val root: NavKey,
     @StringRes internal val title: Int,
@@ -37,6 +34,7 @@ enum class MainTab(
     TODAY(TodayKey, R.string.today_title, R.drawable.ic_goal_stronger, "tab.today"),
     PLAN(PlanKey, SharedR.string.plan_title, R.drawable.ic_welcome_calendar, "tab.plan"),
     PROGRESS(ProgressKey, SharedR.string.progress_title, DesignR.drawable.ic_tab_progress, "tab.progress"),
+    BODY(BodyKey, SharedR.string.body_title, DesignR.drawable.ic_tab_body, "tab.body"),
 }
 
 /** Plan's place, the root of its tab. */
@@ -89,6 +87,14 @@ data class SessionDetailKey(
     val sessionID: String,
     val from: DetailFrom,
 ) : NavKey
+
+/** Body's place, the root of its tab. */
+@Serializable
+data object BodyKey : NavKey
+
+/** The ratios, the sides and what the program does about them, over Body. */
+@Serializable
+data object ProportionsKey : NavKey
 
 /**
  * The main screen's back stacks: one for each of the [tabs], which keeps its pages while another shows, and one [over] them all for the
@@ -230,5 +236,6 @@ internal val NavKey.tab: MainTab?
             is AssessmentKey -> MainTab.TODAY
             is PlanWhyKey, is PlanDaysKey, is PlanDayKey, is ExerciseKey -> MainTab.PLAN
             is ShapeKey, is ScoreKey, is RatingsKey, is HistoryKey -> MainTab.PROGRESS
+            is ProportionsKey -> MainTab.BODY
             else -> null
         }

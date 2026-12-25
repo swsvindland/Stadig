@@ -10,7 +10,7 @@
     },
     {
       "action" : "Two minutes with a tape.",
-      "actionable" : false,
+      "actionable" : true,
       "detail" : "No tape measurements yet.",
       "id" : "measure",
       "kind" : "measure",

@@ -774,7 +774,7 @@ class ContractTest {
                             title = "Measurements due",
                             detail = "No tape measurements yet.",
                             action = "Two minutes with a tape.",
-                            actionable = false,
+                            actionable = true,
                         ),
                     ),
                 replan = TodayReplanView(waiting = false, reason = "Planned for 4 days a week; you now train 5."),

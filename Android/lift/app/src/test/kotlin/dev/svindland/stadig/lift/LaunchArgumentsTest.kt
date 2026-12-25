@@ -103,11 +103,23 @@ class LaunchArgumentsTest {
         for (tab in plan + progress + listOf("today", "body", "settings")) {
             assertEquals(tab, tab in plan, parsed("-tab", tab).opensPlan)
             assertEquals(tab, tab in progress, parsed("-tab", tab).opensProgress)
+            assertEquals(tab, tab == "body", parsed("-tab", tab).opensBody)
         }
         assertFalse(parsed("-startSession").opensPlan)
         val exercise = parsed("-tab", "progress", "-exercise", "barbell-bench-press")
         assertTrue(exercise.opensPlan)
         assertFalse(exercise.opensProgress)
+    }
+
+    @Test
+    fun bodyArgumentsReadIOSNames() {
+        fun body(vararg args: String) = LaunchArguments.parse(listOf("-tab", "body", *args), debug = true)
+        assertEquals(listOf(TodayKey, BodyKey), body().firstPages())
+        assertEquals(listOf(TodayKey, BodyKey, ProportionsKey), body("-proportions").firstPages())
+        assertFalse(body().measures)
+        assertTrue(body("-sheet", "measurements").measures)
+        assertNull("It's Body's, not Today's", body("-sheet", "measurements").todaySheet)
+        assertFalse(body("-exercise", "barbell-bench-press").opensBody)
     }
 
     /** `-sheet`'s other two names open the next block's sheet, over whichever tab it is. */

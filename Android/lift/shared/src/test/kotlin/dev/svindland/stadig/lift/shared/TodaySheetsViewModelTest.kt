@@ -1701,6 +1701,26 @@ class TodaySheetsViewModelTest {
             assertNull(sheets().taken.benchmarkValue)
         }
 
+    /** The check-in says when the tape was last taken, and it was just now, over it. What was tapped before that stays. */
+    @Test
+    fun theTapeTakenAsksTheCheckInAgain() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            sheets.hurt("toeTouch", true)
+            val asked = fake.checkInCalls.size
+            fake.checkInNow = { BridgeResult.Ok(checkInAnswer(it).copy(measured = "2026-12-16")) }
+            sheets.tapeTaken()
+            assertEquals(asked + 1, fake.checkInCalls.size)
+            val last = fake.checkInCalls.last()
+            assertEquals(null to false, last.changed to last.save)
+            val screen = checkNotNull(sheets.checkIn.value?.screen)
+            assertEquals("2026-12-16", screen.measured)
+            assertTrue(screen.draft.entry("toeTouch").painful)
+            sheets.close()
+            sheets.tapeTaken()
+            assertEquals(asked + 1, fake.checkInCalls.size, "Nothing is open")
+        }
+
     /** Open past midnight, a sheet is asked for again as it stands: what Swift offers and says of it goes by the day. */
     @Test
     fun aSheetIsAskedForAgainOnANewDay() =

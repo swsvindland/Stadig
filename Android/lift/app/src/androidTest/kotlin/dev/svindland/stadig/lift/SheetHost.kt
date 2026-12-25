@@ -38,6 +38,7 @@ import dev.svindland.stadig.lift.shared.LifeModeRequest
 import dev.svindland.stadig.lift.shared.LifeModeScreen
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.TodaySheet
@@ -163,15 +164,18 @@ internal class SheetHost(
         runBlocking { built.debugSession(checkNotNull(arguments.debugSession)) }
         val today = TodayViewModel(built, SavedStateHandle())
         sheets = TodaySheetsViewModel(built, SavedStateHandle())
+        val tape = MeasurementViewModel(built, SavedStateHandle())
         if (open != null) rule.runOnUiThread { sheets.open(open) }
         val page: @Composable () -> Unit = {
             StadigTheme(accent = Ink.lift) {
                 TodayPage(
                     today,
                     sheets,
+                    tape,
                     onOpenSession = { openedSession.value = true },
                     onOpenAssessment = {},
                     onOpenProgress = {},
+                    onOpenBody = {},
                     arguments = LaunchArguments.NONE.copy(uiTesting = true),
                     asksRecovery = true,
                     onRecoveryAsked = {},
@@ -185,13 +189,14 @@ internal class SheetHost(
     }
 
     /**
-     * The app, as a debug launch with [args] opens it, on a phone in [language]. `-locale` won't do: what it tells the page doesn't
-     * reach a sheet, whose window reads the phone's own.
+     * The app, as a debug launch with [args] opens it, on a phone in [language], until [shows] is there. `-locale` won't do: what it
+     * tells the page doesn't reach a sheet, whose window reads the phone's own.
      */
     fun launch(
         vararg args: String,
         twiceTheText: Boolean = false,
         language: String? = null,
+        shows: String = "today.scores",
     ) {
         if (language != null) {
             inLanguage = true
@@ -205,7 +210,7 @@ internal class SheetHost(
         val all = arrayOf("-inMemoryStore", "-uiTesting", "-seedSampleData", *args)
         val intent = Intent(instrumentation.targetContext, MainActivity::class.java).putExtra("args", all)
         scenario = ActivityScenario.launch<MainActivity>(intent)
-        waitFor("today.scores", timeout = 30_000)
+        waitFor(shows, timeout = 30_000)
     }
 
     /** [page]'s clock goes on to [millis], and the app reads what day it is, as it does by the minute. */
@@ -217,10 +222,11 @@ internal class SheetHost(
     /** Puts [content] in [activity]. What a page keeps is found again by the place it was made in, so it's this one for each activity. */
     private fun show(activity: Activity) = (activity as ComponentActivity).setContent { content?.invoke() }
 
-    fun recreate() {
+    /** [shows] is what's there once it has been made again. */
+    fun recreate(shows: String = "today.scores") {
         val made = checkNotNull(scenario).recreate()
         if (content != null) made.onActivity(::show)
-        waitFor("today.scores", timeout = 30_000)
+        waitFor(shows, timeout = 30_000)
     }
 
     fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()

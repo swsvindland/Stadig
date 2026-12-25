@@ -710,7 +710,7 @@ extension TodayScreen {
                 action: "Mobility tests and measurements.", actionable: true),
             ActionView(
                 id: "measure", kind: "measure", title: "Measurements due", detail: "No tape measurements yet.",
-                action: "Two minutes with a tape.", actionable: false),
+                action: "Two minutes with a tape.", actionable: true),
         ],
         replan: TodayReplanView(waiting: false, reason: "Planned for 4 days a week; you now train 5."),
         recovery: RecoveryQuestionView(

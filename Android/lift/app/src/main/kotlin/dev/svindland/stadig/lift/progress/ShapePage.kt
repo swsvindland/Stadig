@@ -71,6 +71,8 @@ internal class OnShape(
     /** Strength is Progress itself, under this. */
     val strength: () -> Unit = {},
     val score: (stat: String) -> Unit = {},
+    /** Physique is Body's. */
+    val body: () -> Unit = {},
 )
 
 /** Your shape, over Progress: the six scores as one figure, with what they were some months ago behind it, and a row each. */
@@ -79,10 +81,11 @@ internal fun ShapePage(
     model: ShapeViewModel,
     onBack: () -> Unit,
     onScore: (stat: String) -> Unit,
+    onBody: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
-    ShapeContent(state, OnShape(onBack, model::retry, onBack, onScore), modifier)
+    ShapeContent(state, OnShape(onBack, model::retry, onBack, onScore, onBody), modifier)
 }
 
 @Composable
@@ -116,11 +119,12 @@ internal fun ShapeContent(
     }
 }
 
-/** What a tap on a row opens; null for one that opens nothing, or Body, which has no page yet. */
+/** What a tap on a row opens; null for one that opens nothing. */
 private fun OnShape.opening(row: ShapeRowView): (() -> Unit)? =
     when (row.opens) {
         "strength" -> strength
         "score" -> ({ score(row.line.stat) })
+        "body" -> body
         else -> null
     }
 

@@ -57,6 +57,24 @@ class CheckInSheetTest {
 
     private fun type(number: String) = host.type("checkIn.benchmarkValue", number, save = "checkIn.save")
 
+    /** Over the check-in, which keeps what was tapped in it and says that the tape was taken. */
+    @Test
+    fun theTapeOpensOverTheCheckIn() {
+        host.page(open = TodaySheet.CheckIn)
+        host.tap("checkIn.toeTouch")
+        host.tap("checkIn.toeTouch.2")
+        val taken = "Measured Wed, Dec 16"
+        assertFalse(rule.drawn("checkIn.tape") == taken)
+        host.tap("checkIn.tape")
+        host.waitFor("measurements.waist")
+        host.type("measurements.waist", "82.5", save = "measurements.save")
+        host.tap("measurements.save")
+        host.waitFor("measurements.save", shown = false)
+        assertTrue("The check-in is there still", host.exists("checkIn.sheet"))
+        host.waitUntil("It says so") { rule.drawn("checkIn.tape") == taken }
+        assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
+    }
+
     @Test
     fun aHoldIsStartedStoppedAndSaved() {
         host.page(open = TodaySheet.CheckIn, onThePhonesClock = true)
@@ -160,7 +178,7 @@ class CheckInSheetTest {
         assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
     }
 
-    /** Each test and the benchmark is a part of its own to go to: their "It hurt" and "Result" sound alike. */
+    /** The tape, each test and the benchmark is a part of its own to go to: their "It hurt" and "Result" sound alike. */
     @Test
     fun itsPartsAreHeadings() {
         host.page(open = TodaySheet.CheckIn)
@@ -175,10 +193,10 @@ class CheckInSheetTest {
                         .orEmpty()
                         .joinToString { it.text }
                 }
-        assertEquals("The page's own and seven parts: $headings", 8, headings.size)
+        assertEquals("The page's own and eight parts: $headings", 9, headings.size)
         assertTrue(
             "They are $headings",
-            headings.containsAll(listOf("TOE TOUCH", "DEEP SQUAT HOLD", "CONDITIONING BENCHMARK")),
+            headings.containsAll(listOf("TAPE", "TOE TOUCH", "DEEP SQUAT HOLD", "CONDITIONING BENCHMARK")),
         )
     }
 

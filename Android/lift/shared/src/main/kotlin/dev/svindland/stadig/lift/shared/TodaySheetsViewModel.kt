@@ -425,6 +425,11 @@ class TodaySheetsViewModel(
         checkInEditor?.ask()
     }
 
+    /** The tape was taken from the check-in, which says when it last was. */
+    fun tapeTaken() {
+        checkInEditor?.ask()
+    }
+
     /** The day a moment falls on; the draft's own day, as Swift logs it. */
     private fun day(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(zone.value).toLocalDate()
 

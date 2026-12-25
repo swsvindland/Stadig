@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Body, iOS's words (BodyView.swift). The header: "Last check-in today", "Last check-in Saturday", "Last check-in 10 Nov". -->
+    <string name="body_title">Body</string>
+    <string name="body_last_check_in">Last check-in %1$s</string>
+    <string name="body_today">today</string>
+    <string name="body_problem">Couldn\'t load your measurements.</string>
+    <string name="body_add_check_in">Add check-in</string>
+
+    <!-- Physique's score, and waist to height on a ruler from 0.40 to 0.60. -->
+    <string name="body_physique_spoken">%1$s %2$d of 100</string>
+    <string name="body_waist_to_height">Waist to height</string>
+    <string name="body_waist_to_height_range">0.40 to 0.49 is the healthy range</string>
+    <string name="body_waist_to_height_spoken">Waist to height %1$s. 0.40 to 0.49 is the healthy range.</string>
+
+    <!-- The waist over the weeks: "Down 3.5 cm in 12 weeks, about 0.3 a week.", "Level over 12 weeks." -->
+    <string name="body_waist">Waist</string>
+    <plurals name="body_weeks">
+        <item quantity="one">%1$d week</item>
+        <item quantity="other">%1$d weeks</item>
+    </plurals>
+    <string name="body_waist_down">Down %1$s in %2$s,</string>
+    <string name="body_waist_up">Up %1$s in %2$s,</string>
+    <string name="body_waist_level">Level over %1$s.</string>
+    <string name="body_waist_rate">about %1$s a week.</string>
+    <string name="body_waist_over">Waist over %1$s</string>
+    <string name="body_waist_from_to">From %1$s to %2$s</string>
+    <string name="body_waist_ends_today">Today</string>
+
+    <!-- A size with its unit, "82.5 cm", and a share of the body, "22.5%". -->
+    <string name="body_size">%1$s %2$s</string>
+    <string name="body_percent">%1$s%%</string>
+    <string name="unit_cm">cm</string>
+    <string name="unit_inch">in</string>
+    <!-- How far a size has moved: "+1.5", "−3.5". -->
+    <string name="body_change_up">+%1$s</string>
+    <string name="body_change_down">−%1$s</string>
+
+    <!-- The latest tape. -->
+    <string name="body_tape_chest">Chest</string>
+    <string name="body_tape_hips">Hips</string>
+    <string name="body_tape_arm">Arm</string>
+    <string name="body_tape_thigh">Thigh</string>
+
+    <!-- The rows: "V-taper targets · a side lagging · 3 to work on". -->
+    <string name="body_proportions">Proportions</string>
+    <string name="body_proportions_begin">Measure once a block, at the deload check-in</string>
+    <string name="body_targets">%1$s targets</string>
+    <string name="body_targets_off">Targets off</string>
+    <string name="body_side_lagging">a side lagging</string>
+    <string name="body_to_work_on" tools:ignore="PluralsCandidate">%1$d to work on</string>
+
+    <!-- Every check-in: "waist 95.5 cm · shoulders 113 cm · 82.5 kg". -->
+    <string name="body_check_ins">Check-ins</string>
+    <string name="body_check_in_waist">waist %1$s</string>
+    <string name="body_check_in_shoulders">shoulders %1$s</string>
+    <string name="body_edit">Edit…</string>
+    <string name="body_delete">Delete</string>
+
+    <!-- Proportions, over Body. -->
+    <string name="proportions_ratios">Ratios</string>
+    <string name="proportions_targets_off">Proportion targets off</string>
+    <string name="proportions_begin">Measure once a block, at the deload check-in. It takes a few minutes with a tape.</string>
+    <string name="proportions_add">Add measurements</string>
+    <string name="proportions_fat_loss">fat loss closes it</string>
+    <string name="proportions_target">target %1$s</string>
+    <string name="proportions_on_target">on target</string>
+    <string name="proportions_body_fat">Body fat</string>
+    <string name="proportions_from_health">from Health</string>
+    <string name="proportions_entered">entered</string>
+    <string name="proportions_tape_estimate">tape estimate, a soft signal</string>
+    <string name="proportions_ffmi">FFMI</string>
+    <string name="proportions_ffmi_estimated">%1$s, about ±1</string>
+    <string name="proportions_since_first">%1$s since first</string>
+    <string name="proportions_sides">Left and right</string>
+    <string name="proportions_left">Left</string>
+    <string name="proportions_right">Right</string>
+    <string name="proportions_even">Even enough: a centimetre or so either way is normal, and tape readings vary that much.</string>
+    <string name="proportions_program">What the program does about it</string>
+    <string name="proportions_auto_off">Auto-prioritisation is off, so the next block won\'t act on these.</string>
+
+    <!-- The tape's sheet: "Body · Thu 10 Dec", or "Body · check-in" for a new one. -->
+    <string name="measurements_eyebrow">Body · %1$s</string>
+    <string name="measurements_eyebrow_new">Body · check-in</string>
+    <string name="measurements_title">Measurements</string>
+    <string name="measurements_detail">In the morning, before eating or training, the tape snug but not pressing in. Skip any you like.</string>
+    <string name="measurements_day">Day</string>
+    <string name="measurements_guide">Where the tape goes</string>
+    <string name="measurements_torso">Torso</string>
+    <string name="measurements_neck">Neck</string>
+    <string name="measurements_shoulders">Shoulders</string>
+    <string name="measurements_chest">Chest</string>
+    <string name="measurements_waist">Waist at the navel</string>
+    <string name="measurements_natural_waist">Waist at its narrowest</string>
+    <string name="measurements_hips">Hips, at the hip bones</string>
+    <string name="measurements_glutes">Glutes, at the widest</string>
+    <string name="measurements_torso_footer">The waist at the navel matters most: leanness and the nutrition phase come from it.</string>
+    <string name="measurements_limbs">Arms and legs</string>
+    <string name="measurements_arm_flexed">Upper arm, flexed</string>
+    <string name="measurements_arm">Upper arm</string>
+    <string name="measurements_thigh">Thigh</string>
+    <string name="measurements_calf">Calf</string>
+    <!-- A side of a limb, "Left upper arm, flexed", where iOS has L and R beside the fields. -->
+    <string name="measurements_left">Left %1$s</string>
+    <string name="measurements_right">Right %1$s</string>
+    <string name="measurements_limbs_footer">Both sides, so a side that\'s lagging shows up.</string>
+    <string name="measurements_unsided">Before sides were measured</string>
+    <string name="measurements_weight">Body weight</string>
+    <string name="measurements_body_fat">Body fat</string>
+    <!-- Android's own (P183): nothing else gives the app a weight here yet. -->
+    <string name="measurements_weight_footer">Stadig Lift works from the last weight you enter here.</string>
+    <string name="measurements_refused">Type a number, such as 85.5</string>
+
+    <!-- Where the tape goes, so that every check-in is taken the same way. -->
+    <string name="guide_how">In the morning, before eating or training. Keep the tape level and snug on the skin without pressing in, and breathe out normally before reading it. The same way every time matters more than any one reading.</string>
+    <string name="guide_neck">Just below the larynx, the tape sloping slightly down at the front.</string>
+    <string name="guide_shoulders">Around the widest point of the shoulders, arms relaxed at your sides.</string>
+    <string name="guide_chest">Level with the nipples.</string>
+    <string name="guide_waist">Level with the navel, relaxed, not sucked in.</string>
+    <string name="guide_natural_waist">The narrowest point between the ribs and the hips.</string>
+    <string name="guide_hips_name">Hips</string>
+    <string name="guide_hips">Around the top of the hip bones.</string>
+    <string name="guide_glutes_name">Glutes</string>
+    <string name="guide_glutes">Around the widest point of the buttocks, feet together.</string>
+    <string name="guide_arm">Flexed, at the peak of the biceps, with the arm raised to shoulder height.</string>
+    <string name="guide_thigh">Standing, just below the fold under the glutes.</string>
+    <string name="guide_calf">Standing, at the widest point.</string>
+    <string name="guide_sides">A centimetre between sides is normal, and a reading can vary that much. The program only acts on a difference that shows at two check-ins at least two weeks apart.</string>
+</resources>

@@ -123,24 +123,26 @@ private fun Hero(strength: StrengthView) {
                 }
             }
         }
-        StrengthMoved(strength.line)
+        MovedChip(strength.line, Modifier.padding(bottom = 6.dp).testTag("progress.strengthChange"))
     }
 }
 
 private const val HERO = 76
 
-/** The chip: how far Strength has moved, or where it's heading before there's anything to measure from. */
+/** The chip beside a score: how far it has moved, or where it's heading before there's anything to measure from. */
 @Composable
-private fun StrengthMoved(line: StatLineView) {
+internal fun MovedChip(
+    line: StatLineView,
+    modifier: Modifier = Modifier,
+) {
     val strings = strings()
     val locale = textLocale()
-    val chip = Modifier.padding(bottom = 6.dp).testTag("progress.strengthChange")
     val change = line.change
     if (change != null) {
         val spoken = ScoreText.changeSpoken(change, strings, locale)
-        ChangeChip(ScoreText.chip(change, strings, locale), spoken, change.direction, chip)
+        ChangeChip(ScoreText.chip(change, strings, locale), spoken, change.direction, modifier)
     } else {
-        ScoreText.trendChip(line.trend, strings, locale)?.let { ChangeChip(it, it, heading(line.trend), chip) }
+        ScoreText.trendChip(line.trend, strings, locale)?.let { ChangeChip(it, it, heading(line.trend), modifier) }
     }
 }
 

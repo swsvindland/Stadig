@@ -24,6 +24,8 @@ internal val SheetState<*>.isEnding: Boolean
  * However it goes down, by a swipe, Back, Cancel or being done, [onClose] is told once it has: until then the page takes it to be open,
  * and asks about the sauna only after.
  *
+ * A sheet with a page of its own over its first names it in [page], and goes back from it by [onBack]: Cancel is Back there.
+ *
  * [step] is what of the sheet, as it changes, puts other rows under the finger that changed it. [onDismissProblem] lets go of what can't
  * be tried again.
  */
@@ -34,6 +36,8 @@ internal fun <Screen> TodaySheetPage(
     onClose: () -> Unit,
     onDismissProblem: () -> Unit,
     step: (Screen) -> Any = {},
+    page: String = "",
+    onBack: (() -> Unit)? = null,
     foot: @Composable (Screen) -> Unit,
     content: @Composable ColumnScope.(Screen) -> Unit,
 ) {
@@ -42,12 +46,14 @@ internal fun <Screen> TodaySheetPage(
     if (screen == null && problem == null) return
     PageSheet(
         tag = "$name.sheet",
-        barLabel = stringResource(SharedR.string.sheet_cancel),
+        barLabel = stringResource(if (onBack == null) SharedR.string.sheet_cancel else R.string.session_back),
         barTag = "$name.cancel",
         onBar = onClose,
         onDismiss = onClose,
         done = state.done,
         step = screen?.let(step) ?: Unit,
+        page = page,
+        onBack = onBack,
         foot = { if (screen != null) foot(screen) },
     ) {
         if (problem != null) {

@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.Density
 import androidx.lifecycle.SavedStateHandle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.lift.body.BodyContent
+import dev.svindland.stadig.lift.body.OnBody
 import dev.svindland.stadig.lift.exercise.ExercisePage
 import dev.svindland.stadig.lift.history.HistoryContent
 import dev.svindland.stadig.lift.history.OnHistory
@@ -30,6 +32,7 @@ import dev.svindland.stadig.lift.shared.ExerciseScreen
 import dev.svindland.stadig.lift.shared.ExerciseViewModel
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.shared.ProgressRange
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
@@ -186,6 +189,12 @@ class RestoredPageTest {
     fun planKeepsItsPlace() = assertKeepsItsPlace(read { plan() }, "plan.screen") { PlanContent(it, OnPlan()) }
 
     @Test
+    fun bodyKeepsItsPlace() =
+        assertKeepsItsPlace(read { body() }, "body.screen") {
+            BodyContent(it, emptySet(), OnBody())
+        }
+
+    @Test
     fun aSessionKeepsItsPlace() {
         val rows = read { history(60) }.months.flatMap { it.rows }
         val session = rows.first { it.kind == "session" }.id
@@ -200,9 +209,11 @@ class RestoredPageTest {
             TodayPage(
                 remember { TodayViewModel(model, SavedStateHandle()) },
                 remember { TodaySheetsViewModel(model, SavedStateHandle()) },
+                remember { MeasurementViewModel(model, SavedStateHandle()) },
                 onOpenSession = {},
                 onOpenAssessment = {},
                 onOpenProgress = {},
+                onOpenBody = {},
                 arguments = LaunchArguments.NONE.copy(uiTesting = true),
                 asksRecovery = false,
                 onRecoveryAsked = {},

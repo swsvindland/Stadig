@@ -65,6 +65,7 @@ import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.LaunchArguments
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.rest.rememberNotificationAsk
+import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.TodayEvent
 import dev.svindland.stadig.lift.shared.TodayLive
 import dev.svindland.stadig.lift.shared.TodayScreen
@@ -96,9 +97,9 @@ private const val PERCENT = 100f
  * Today, for [model]: the date and Add, this week, the life modes in force, today's session with Start and Short on time (or, with one
  * running, its Resume) and the line under it, the scores, what's worth doing next, and the week's questions.
  *
- * [sheets] has the sheets over it; [launchSheet] is one a debug launch opens, and [onLaunched] says it has. [onOpenSession] opens the
- * session's page: when Start has begun one, and on Resume. [onOpenAssessment] opens the assessment's, and [onOpenProgress] Progress, which
- * has the scores in full.
+ * [sheets] has the sheets over it, and [tape] the one that opens over the check-in; [launchSheet] is one a debug launch opens, and
+ * [onLaunched] says it has. [onOpenSession] opens the session's page: when Start has begun one, and on Resume. [onOpenAssessment] opens
+ * the assessment's, [onOpenProgress] Progress, which has the scores in full, and [onOpenBody] Body, for the tape.
  *
  * Start asks for notifications the first time ([arguments] says when not to). While [asksRecovery], the gym's sauna question pops up
  * too; [onRecoveryAsked] is it being answered or put away.
@@ -111,9 +112,11 @@ private const val PERCENT = 100f
 fun TodayPage(
     model: TodayViewModel,
     sheets: TodaySheetsViewModel,
+    tape: MeasurementViewModel,
     onOpenSession: () -> Unit,
     onOpenAssessment: () -> Unit,
     onOpenProgress: () -> Unit,
+    onOpenBody: () -> Unit,
     arguments: LaunchArguments,
     asksRecovery: Boolean,
     onRecoveryAsked: () -> Unit,
@@ -175,6 +178,7 @@ fun TodayPage(
                     onResume = onOpenSession,
                     onOpenAssessment = onOpenAssessment,
                     onOpenProgress = onOpenProgress,
+                    onOpenBody = onOpenBody,
                 )
             }
         }
@@ -190,7 +194,7 @@ fun TodayPage(
             onPutAway = onRecoveryAsked,
         )
     }
-    TodaySheets(sheets)
+    TodaySheets(sheets, tape)
 }
 
 /** The page's cards, in iOS's order. */
@@ -204,6 +208,7 @@ private fun TodayColumn(
     onResume: () -> Unit,
     onOpenAssessment: () -> Unit,
     onOpenProgress: () -> Unit,
+    onOpenBody: () -> Unit,
 ) {
     // An answer takes its row away, and what's under it comes up under the finger: a double tap on Didn't would put the week away. So
     // does a sheet that's saved, at once on a phone whose animations are off.
@@ -233,6 +238,7 @@ private fun TodayColumn(
                 when (action.kind) {
                     "deloadEarly" -> model.deloadNow(action.id)
                     "checkIn" -> onOpen(TodaySheet.CheckIn)
+                    "measure" -> onOpenBody()
                 }
             },
             onRooms = model::answerRecovery,

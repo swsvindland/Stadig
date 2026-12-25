@@ -30,6 +30,9 @@ import dev.svindland.stadig.design.LocalCovers
 import dev.svindland.stadig.design.TabPage
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.lift.body.BodyPage
+import dev.svindland.stadig.lift.body.MeasurementSheet
+import dev.svindland.stadig.lift.body.ProportionsPage
 import dev.svindland.stadig.lift.exercise.ExerciseEntry
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.history.HistoryPage
@@ -47,11 +50,13 @@ import dev.svindland.stadig.lift.session.Said
 import dev.svindland.stadig.lift.session.SessionPage
 import dev.svindland.stadig.lift.session.SummaryPage
 import dev.svindland.stadig.lift.shared.AppState
+import dev.svindland.stadig.lift.shared.BodyViewModel
 import dev.svindland.stadig.lift.shared.Ended
 import dev.svindland.stadig.lift.shared.HistoryViewModel
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiveBarViewModel
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
+import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.PlanDayViewModel
 import dev.svindland.stadig.lift.shared.PlanViewModel
 import dev.svindland.stadig.lift.shared.ProgressRange
@@ -148,6 +153,8 @@ fun MainScreen(
         }
     // `-sessionDetail` opens once, when the history knows which session is the newest.
     var detailLaunched by rememberSaveable { mutableStateOf(false) }
+    // Body, and Proportions over it, which is drawn from the same screen.
+    val body = viewModel { BodyViewModel(model) }
     // `-planPage day` opens once too, when Plan knows which day is next.
     var dayLaunched by rememberSaveable { mutableStateOf(false) }
     val bar = viewModel { LiveBarViewModel(model, clock) }
@@ -213,9 +220,11 @@ fun MainScreen(
                         TodayPage(
                             today,
                             viewModel { TodaySheetsViewModel(model, createSavedStateHandle()) },
+                            viewModel { MeasurementViewModel(model, createSavedStateHandle()) },
                             onOpenSession = { if (stacks.top == TodayKey) openSession() },
                             onOpenAssessment = { stacks.open(AssessmentKey, from = TodayKey) },
                             onOpenProgress = { if (stacks.top == TodayKey) stacks.select(MainTab.PROGRESS) },
+                            onOpenBody = { if (stacks.top == TodayKey) stacks.select(MainTab.BODY) },
                             arguments = arguments,
                             launchSheet = arguments.todaySheet.takeUnless { sheetLaunched },
                             onLaunched = { sheetLaunched = true },
@@ -287,6 +296,7 @@ fun MainScreen(
                         viewModel { ShapeViewModel(model, progress.range) },
                         onBack = { stacks.close(ShapeKey) },
                         onScore = { stacks.open(ScoreKey(it), from = ShapeKey) },
+                        onBody = { if (stacks.top == ShapeKey) stacks.select(MainTab.BODY) },
                     )
                 }
                 entry<ScoreKey> { key ->
@@ -308,6 +318,34 @@ fun MainScreen(
                         key.from,
                         onBack = { stacks.close(key) },
                     )
+                }
+                entry<BodyKey>(metadata = AT_ONCE) {
+                    val tape = viewModel { MeasurementViewModel(model, createSavedStateHandle()) }
+                    LaunchedEffect(Unit) {
+                        if (arguments.measures && !sheetLaunched) tape.open(null)
+                        sheetLaunched = true
+                    }
+                    TabPage {
+                        BodyPage(
+                            body,
+                            onProportions = { stacks.open(ProportionsKey, from = BodyKey) },
+                            onMeasure = { if (stacks.top == BodyKey) tape.open(it) },
+                            onRetry = {
+                                body.retry()
+                                bar.refresh()
+                            },
+                        )
+                    }
+                    MeasurementSheet(tape)
+                }
+                entry<ProportionsKey> {
+                    val tape = viewModel { MeasurementViewModel(model, createSavedStateHandle()) }
+                    ProportionsPage(
+                        body,
+                        onBack = { stacks.close(ProportionsKey) },
+                        onMeasure = { if (stacks.top == ProportionsKey) tape.open(null) },
+                    )
+                    MeasurementSheet(tape)
                 }
                 entry<ExerciseKey> { ExerciseEntry(model, stacks, it) }
                 entry<SessionKey> {
@@ -352,6 +390,7 @@ fun MainScreen(
                 MainTab.TODAY -> today.read
                 MainTab.PLAN -> plan.read
                 MainTab.PROGRESS -> progress.read
+                MainTab.BODY -> body.read
             }
         LaunchedEffect(bar, read) { read.collect(bar::pageRead) }
     }

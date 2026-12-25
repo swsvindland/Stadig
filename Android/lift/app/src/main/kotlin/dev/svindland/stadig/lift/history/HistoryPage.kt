@@ -281,11 +281,12 @@ private fun LazyListScope.months(
     }
 }
 
-/** A row's part of its month's card: the ground, the corners that are its, and the line over any but the first. */
+/** A row's part of the card it's in, a month's or all the check-ins': the ground, the corners that are its, and the [line] over it. */
 @Composable
-private fun LazyItemScope.InItsCard(
+internal fun LazyItemScope.InItsCard(
     first: Boolean,
     last: Boolean,
+    line: Boolean = !first,
     row: @Composable () -> Unit,
 ) {
     val top = if (first) CARD_RADIUS else 0.dp
@@ -297,7 +298,7 @@ private fun LazyItemScope.InItsCard(
             .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = foot, bottomEnd = foot))
             .background(Ink.surface.resolve()),
     ) {
-        if (!first) Hairline(Modifier.padding(horizontal = 14.dp))
+        if (line) Hairline(Modifier.padding(horizontal = 14.dp))
         row()
     }
 }
