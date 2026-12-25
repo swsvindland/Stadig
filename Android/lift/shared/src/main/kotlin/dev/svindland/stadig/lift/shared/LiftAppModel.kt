@@ -607,6 +607,62 @@ class LiftAppModel(
     suspend fun weightStep(request: WeightStepRequest): BridgeResult<WeightStepScreen> =
         sheet({ it.done }) { at, zoneId -> bridge.weightStep(request, at, zoneId) }
 
+    /** Writes a backup into [folder], as [plan]: what the person has stays as it is. */
+    suspend fun makeBackup(folder: String): BridgeResult<BackupMade> {
+        val zoneId = knownZone()
+        return bridge.makeBackup(folder, clock(), zoneId)
+    }
+
+    /** Writes the CSV files into [folder], as [makeBackup]. */
+    suspend fun makeCsv(folder: String): BridgeResult<CSVMade> {
+        val zoneId = knownZone()
+        return bridge.makeCsv(folder, clock(), zoneId)
+    }
+
+    /**
+     * Restores the backup at [path]. One that was taken in sets [AppState.Ready] with its status, and what's held here about the records
+     * there were before is let go of: tried again or put back now, it would go over the restored ones. The session goes on, and so does
+     * what there is to say of it.
+     */
+    suspend fun restoreBackup(path: String): BridgeResult<RestoreAnswer> {
+        val zoneId = knownZone()
+        val result = bridge.restoreBackup(path, clock(), zoneId)
+        if (result is BridgeResult.Ok) {
+            if (result.value.refused == null) forgetWhatWasDone(andTheSession = false)
+            // In, and not read again: what's shown is from before, until a read works.
+            result.value.status?.let(::ready) ?: refresh()
+        }
+        return result
+    }
+
+    /** Debug builds only: erases everything, the session with it. Its rest's alarm has nothing to say then. */
+    suspend fun debugErase(): BridgeResult<AppStatus> {
+        val zoneId = knownZone()
+        val result = bridge.debugErase(clock(), zoneId)
+        if (result is BridgeResult.Ok) {
+            forgetWhatWasDone(andTheSession = true)
+            restAlarm.cancel()
+            armed = null
+            lastScreen = null
+            untoldCancel = null
+            unsavedSet = null
+            settledTo = made
+            unheard.value = emptyList()
+            ready(result.value)
+        }
+        return result
+    }
+
+    /** None of what failed is tried again, no tap goes on being sent, and the last delete can't be put back. */
+    private fun forgetWhatWasDone(andTheSession: Boolean) {
+        val gone = unresolved.filterKeys { andTheSession || it !is SessionWork }
+        gone.keys.forEach(::forget)
+        gone.values.forEach { it.letGo() }
+        planTaps.forget()
+        deletes.forget()
+        saySo()
+    }
+
     /** The newest [limit] of History, 1 to 5000, as [plan]. A list that grows asks for the whole of it each time, to where it has come. */
     suspend fun history(limit: Int): BridgeResult<HistoryScreen> {
         val zoneId = knownZone()

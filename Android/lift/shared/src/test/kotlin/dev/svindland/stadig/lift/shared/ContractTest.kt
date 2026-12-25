@@ -195,6 +195,15 @@ class ContractTest {
     }
 
     @Test
+    fun backupsDecodeAndEncodeBack() {
+        assertRoundTrips<BackupMade>("backup-made.json")
+        assertRoundTrips<RestoreAnswer>("restore-answer.json")
+        assertRoundTrips<RestoreAnswer>("restore-refused.json")
+        assertRoundTrips<RestoreAnswer>("restore-unread.json")
+        assertRoundTrips<CSVMade>("csv-made.json")
+    }
+
+    @Test
     fun photosDecodeAndEncodeBack() {
         assertRoundTrips<PhotosScreen>("photos-screen.json")
         assertRoundTrips<PhotoRequest>("photo-request.json")
@@ -694,6 +703,11 @@ class ContractTest {
                 "gym-edit-screen.json" to typeOf<GymEditScreen>(),
                 "weight-step-request.json" to typeOf<WeightStepRequest>(),
                 "weight-step-screen.json" to typeOf<WeightStepScreen>(),
+                "backup-made.json" to typeOf<BackupMade>(),
+                "restore-answer.json" to typeOf<RestoreAnswer>(),
+                "restore-refused.json" to typeOf<RestoreAnswer>(),
+                "restore-unread.json" to typeOf<RestoreAnswer>(),
+                "csv-made.json" to typeOf<CSVMade>(),
                 "photos-screen.json" to typeOf<PhotosScreen>(),
                 "photo-request.json" to typeOf<PhotoRequest>(),
                 "photo-size.json" to typeOf<PhotoSize>(),

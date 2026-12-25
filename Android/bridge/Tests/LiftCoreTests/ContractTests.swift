@@ -381,6 +381,20 @@ extension LiftCoreSuites {
             #expect(try !GymEditScreen.contractFull().ownSteps.isEmpty)
         }
 
+        /// A phone's own paths, as short as they can be.
+        @Test func backupsMatchTheContract() throws {
+            let name = Export.backupName(on: Day(year: 2026, month: 12, day: 16))
+            let made = BackupMade(path: "/cache/share/backup/\(name)", name: name, bytes: 1_234_567, records: 412, photos: 2)
+            try check(made, against: "backup-made.json")
+            try check(RestoreAnswer(refused: nil, records: 412, status: .contractOnboarded), against: "restore-answer.json")
+            try check(RestoreAnswer(refused: nil, records: 412, status: nil), against: "restore-unread.json")
+            let refused = RestoreAnswer(refused: SystemStoreError.notABackup.errorDescription, records: 0, status: .contractOnboarded)
+            try check(refused, against: "restore-refused.json")
+            let folder = "/cache/share/\(Export.folderName(on: Day(year: 2026, month: 12, day: 16)))"
+            let files = ["sets.csv", "cardio.csv"].map { CSVFileView(name: $0, path: "\(folder)/\($0)") }
+            try check(CSVMade(files: files), against: "csv-made.json")
+        }
+
         @Test func photosMatchTheContract() throws {
             let screen = PhotosScreen(photos: [
                 PhotoView(id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", day: "2026-10-01", pose: "front"),

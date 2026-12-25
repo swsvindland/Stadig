@@ -58,6 +58,10 @@ class FakeLiftAppBridge(
     val settingAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
     val profileEditAnswers = ConcurrentLinkedQueue<BridgeResult<ProfileEditScreen>>()
     val gymEditAnswers = ConcurrentLinkedQueue<BridgeResult<GymEditScreen>>()
+    val backupAnswers = ConcurrentLinkedQueue<BridgeResult<BackupMade>>()
+    val restoreAnswers = ConcurrentLinkedQueue<BridgeResult<RestoreAnswer>>()
+    val csvAnswers = ConcurrentLinkedQueue<BridgeResult<CSVMade>>()
+    val eraseAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
     val weightStepAnswers = ConcurrentLinkedQueue<BridgeResult<WeightStepScreen>>()
     val detailAnswers = ConcurrentLinkedQueue<BridgeResult<SessionDetailScreen>>()
     val recordAnswers = ConcurrentLinkedQueue<BridgeResult<RecordAnswer>>()
@@ -88,6 +92,11 @@ class FakeLiftAppBridge(
     val settingCalls = mutableListOf<SettingRequest>()
     val profileEditCalls = mutableListOf<ProfileEditRequest>()
     val gymEditCalls = mutableListOf<GymEditRequest>()
+
+    /** The folders and files asked for. */
+    val backupCalls = mutableListOf<String>()
+    val restoreCalls = mutableListOf<String>()
+    val csvCalls = mutableListOf<String>()
     val weightStepCalls = mutableListOf<WeightStepRequest>()
 
     /** Each photo sent, with its picture, and each picture asked for. */
@@ -542,6 +551,48 @@ class FakeLiftAppBridge(
         return heldBack(
             weightStepAnswers.poll() ?: checkNotNull(weightStepNow?.invoke(request)) { "No weight steps queued" },
         )
+    }
+
+    override suspend fun makeBackup(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BackupMade> {
+        log += "makeBackup"
+        backupCalls += folder
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(checkNotNull(backupAnswers.poll()) { "No backup queued" })
+    }
+
+    override suspend fun restoreBackup(
+        path: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RestoreAnswer> {
+        log += "restoreBackup"
+        restoreCalls += path
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(checkNotNull(restoreAnswers.poll()) { "No restore queued" })
+    }
+
+    override suspend fun makeCsv(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<CSVMade> {
+        log += "makeCsv"
+        csvCalls += folder
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(checkNotNull(csvAnswers.poll()) { "No CSV files queued" })
+    }
+
+    override suspend fun debugErase(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> {
+        log += "debugErase"
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(checkNotNull(eraseAnswers.poll()) { "No erase queued" })
     }
 
     override suspend fun photos(

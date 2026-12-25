@@ -65,6 +65,11 @@ internal class Deletes(
         last.compareAndSet(deleted, null)
     }
 
+    /** The records have others in their place, and Swift has let go of the deleted ones too. */
+    fun forget() {
+        last.value = null
+    }
+
     private fun send(tap: Tap) {
         val before = newest.put(tap.request.about, tap)
         if (before == null) scope.launch { sendNewest(tap.request.about) }

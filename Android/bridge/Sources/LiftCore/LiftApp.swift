@@ -474,6 +474,28 @@ public final class LiftApp {
             today: moment.today)
     }
 
+    /// Lets go of all this handle has of the records, for a restore or an erase, which puts others in their place: they're read again,
+    /// the days' scores too, and what was deleted, planned or typed before can't be put back, started or saved over them. It's one write.
+    /// The session in progress stays.
+    func forgetRecords() {
+        read = nil
+        copies = [:]
+        stale = true
+        scoreDaysAreStale = true
+        unsavedScores = [:]
+        unsavedScoresLogged = false
+        scoresStandUntil = nil
+        setup = nil
+        preview = nil
+        photoList = nil
+        lastDeleted = LastDeleted()
+        checkInRefusals = nil
+        measurementRefusals = nil
+        endings = [:]
+        untaught = [:]
+        revision += 1
+    }
+
     // MARK: The scores, day by day
 
     /// The day's scores into the store and the history all the days make, as iOS's `RecordStore.recordScores`: saved only when they change

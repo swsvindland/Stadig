@@ -219,6 +219,33 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<WeightStepScreen>
 
+    /** Writes a backup of everything into [folder], made if it isn't there. It's there whole, or it failed and nothing is. */
+    suspend fun makeBackup(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BackupMade>
+
+    /** Merges the backup at [path] into what's here. One that can't be is [RestoreAnswer.refused], and changed nothing. */
+    suspend fun restoreBackup(
+        path: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RestoreAnswer>
+
+    /** Writes the records as CSV files into the day's own folder in [folder], in place of the one made earlier that day. */
+    suspend fun makeCsv(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<CSVMade>
+
+    /** Debug builds only: erases everything. Nobody is set up after it. */
+    suspend fun debugErase(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
+
     /**
      * The newest [limit] sessions and activities by month, 1 to 5000: a list that grows asks for the whole of it each time, to where it
      * has come. Asking is as for [plan].
@@ -531,6 +558,32 @@ class RealLiftAppBridge(
             val sent = BridgeJson.encodeToString(request)
             bridgeJson<WeightStepScreen>(app.use { it.weightStepJSON(sent, nowMillis, zoneId) })
         }
+
+    override suspend fun makeBackup(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BackupMade> =
+        swiftCall(TAG) { bridgeJson<BackupMade>(app.use { it.makeBackupJSON(folder, nowMillis, zoneId) }) }
+
+    override suspend fun restoreBackup(
+        path: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RestoreAnswer> =
+        swiftCall(TAG) { bridgeJson<RestoreAnswer>(app.use { it.restoreBackupJSON(path, nowMillis, zoneId) }) }
+
+    override suspend fun makeCsv(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<CSVMade> =
+        swiftCall(TAG) { bridgeJson<CSVMade>(app.use { it.makeCSVJSON(folder, nowMillis, zoneId) }) }
+
+    override suspend fun debugErase(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> = swiftCall(TAG) { bridgeJson<AppStatus>(app.use { it.debugErase(nowMillis, zoneId) }) }
 
     override suspend fun history(
         limit: Int,
