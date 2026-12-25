@@ -59,9 +59,10 @@ class ProfileEditViewModelTest {
                     it.copy(birthYear = year ?: original.birthYear)
                 }
             }
-        val goesOn = draft != original && !request.save
-        if (request.save && draft != original) {
-            stored = draft
+        val merged = stored.with(draft, original)
+        val goesOn = merged != stored && !request.save
+        if (request.save && merged != stored) {
+            stored = merged
             world.revision += 1
         }
         return golden.copy(
@@ -70,6 +71,27 @@ class ProfileEditViewModelTest {
             typing = request.typing,
             refused = if (typed != null && year == null) listOf("birthYear") else emptyList(),
             done = world.status().takeIf { request.save },
+        )
+    }
+
+    /** What was changed from [original] to [draft], on what's stored by now. */
+    private fun ProfileDraft.with(
+        draft: ProfileDraft,
+        original: ProfileDraft,
+    ): ProfileDraft {
+        fun <Value> take(field: (ProfileDraft) -> Value) = field(if (field(draft) != field(original)) draft else this)
+        return copy(
+            goals = take { it.goals },
+            daysPerWeek = take { it.daysPerWeek },
+            minutesPerSession = take { it.minutesPerSession },
+            preferredDays = take { it.preferredDays },
+            experience = take { it.experience },
+            recurring = take { it.recurring },
+            sex = take { it.sex },
+            birthYear = take { it.birthYear },
+            heightCm = take { it.heightCm },
+            weightUnit = take { it.weightUnit },
+            lengthUnit = take { it.lengthUnit },
         )
     }
 
@@ -275,9 +297,48 @@ class ProfileEditViewModelTest {
             )
         }
 
+    /** It's another unit's page by the time Swift is asked: the number is still what the field said it was. */
+    @Test
+    fun aHeightKeepsTheUnitTheFieldSaid() =
+        runTest(dispatcher) {
+            stored = stored.copy(lengthUnit = "cm")
+            val page = open()
+            stored = stored.copy(lengthUnit = "inch")
+            world.revision += 1
+            val hold = CompletableDeferred<Unit>()
+            fake.sheetHold = hold
+            world.model.refresh()
+            advanceUntilIdle()
+            page.typeHeight("170")
+            hold.complete(Unit)
+            advanceUntilIdle()
+            val last = fake.profileEditCalls.last()
+            assertEquals("170" to "cm", last.typing.height to last.typing.heightUnit)
+            assertEquals("inch", last.draft?.lengthUnit)
+        }
+
+    /** In two windows, say: the one that goes first doesn't close it for the other. */
+    @Test
+    fun twoOfAPageCloseWithTheLast() =
+        runTest(dispatcher) {
+            val page = open()
+            val other = ViewModelStore()
+            other.put("page", ProfileEditViewModel(world.model, ProfilePage.ABOUT_YOU, SavedStateHandle()))
+            advanceUntilIdle()
+            other.clear()
+            page.change { it.copy(daysPerWeek = 6) }
+            advanceUntilIdle()
+            assertEquals(6, page.shown.daysPerWeek)
+            leaves()
+            assertEquals(6 to 1, stored.daysPerWeek to saves)
+        }
+
+    /** The page's saved state, as Android takes it when the app is left: before the save is answered. */
+    private fun kept() = SavedStateHandle(handle.keys().associateWith { handle.get<Any?>(it) })
+
     /** A new process, with what the page's saved state has. */
-    private fun madeAgain() {
-        handle = SavedStateHandle(handle.keys().associateWith { handle.get<Any?>(it) })
+    private fun madeAgain(from: SavedStateHandle = kept()) {
+        handle = from
         store = ViewModelStore()
         world = PlanWorld(dispatcher)
         fake.profileEditNow = { BridgeResult.Ok(answer(it)) }
@@ -320,6 +381,30 @@ class ProfileEditViewModelTest {
                 }
             advanceUntilIdle()
             assertEquals(1988, stored.birthYear)
+        }
+
+    /** The system ended the app as it was left. The page is from before what it saved there, which is no reason to keep that. */
+    @Test
+    fun whatWasSavedAsTheAppEndedCanBeTakenBack() =
+        runTest(dispatcher) {
+            val days = stored.daysPerWeek
+            val page = open()
+            page.change { it.copy(daysPerWeek = 6) }
+            advanceUntilIdle()
+            val asItStopped = kept()
+            page.leave()
+            advanceUntilIdle()
+            assertEquals(6, stored.daysPerWeek)
+            madeAgain(asItStopped)
+            val again = open()
+            assertEquals(6, again.shown.daysPerWeek)
+            again.change { it.copy(minutesPerSession = 90) }
+            advanceUntilIdle()
+            again.change { it.copy(daysPerWeek = days) }
+            advanceUntilIdle()
+            assertEquals(days, again.shown.daysPerWeek)
+            leaves()
+            assertEquals(days to 90, stored.daysPerWeek to stored.minutesPerSession)
         }
 
     /** Both edit the profile. What one couldn't save isn't over because the other was saved. */

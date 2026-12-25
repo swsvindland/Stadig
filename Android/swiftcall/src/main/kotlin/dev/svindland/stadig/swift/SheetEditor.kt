@@ -182,9 +182,10 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
 
     /**
      * Asks for the sheet as it stands: what Swift says of the same draft has moved, or what's asked for with it. What still waits to be
-     * sent brings that back itself. The one that's out was asked before.
+     * sent brings that back itself. The one that's out was asked before. Nobody sees a closed one: it's asked for as it's opened again.
      */
     fun ask() {
+        if (closed) return
         val waiting = if (sending) steps.drop(1) else steps
         if (waiting.isEmpty()) add(asItStands()) else run()
     }

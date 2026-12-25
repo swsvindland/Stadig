@@ -1,5 +1,7 @@
 package dev.svindland.stadig.lift
 
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.espresso.Espresso
@@ -95,6 +97,27 @@ class ProfilePagesTest {
         host.tap("settings.lengthUnitInch")
         val inches = (centimetres / 2.54 * 10).roundToInt() / 10.0
         host.waitUntil("It's $inches in") { host.typed("settings.height").toDoubleOrNull() == inches }
+    }
+
+    /** The unit is picked from the keyboard, with the number still being typed. */
+    @Test
+    fun aHeightBeingTypedIsSaidInTheOtherUnit() {
+        open("profile")
+        host.type("settings.height", "175", save = "settings.height")
+        host.tap("settings.lengthUnitInch")
+        host.waitUntil("It's 68.9 in") { host.typed("settings.height") == "68.9" }
+        host.tap("settings.lengthUnitCm")
+        host.waitUntil("It's 175 cm") { host.typed("settings.height") == "175" }
+    }
+
+    /** A screen reader goes from one to the next: a card has several. */
+    @Test
+    fun aCardsPartsAreHeadings() {
+        open("profile")
+        host.waitFor("settings.days6")
+        for (part in listOf("Days a week", "Longest session", "Preferred days")) {
+            rule.onNode(hasText(part) and isHeading()).assertExists()
+        }
     }
 
     @Test

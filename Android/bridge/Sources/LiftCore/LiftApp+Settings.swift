@@ -50,9 +50,9 @@ extension LiftApp {
         return BridgeJSON.string(status(moment))
     }
 
-    /// One of the profile's pages after a `ProfileEditRequest`, as `BridgeJSON` of a `ProfileEditScreen`. For as long as nothing on it is
-    /// changed the page follows the profile, whatever changes that. Once something is, it keeps what it started from, and a save puts only
-    /// what was changed onto the profile as it is by then (`EditedCopy`).
+    /// One of the profile's pages after a `ProfileEditRequest`, as `BridgeJSON` of a `ProfileEditScreen`. For as long as the profile has
+    /// everything on it, changed elsewhere to the same or by a save that came twice, the page follows it. Once something isn't in it, the
+    /// page keeps what it started from, and a save puts only what was changed onto the profile as it is by then (`EditedCopy`).
     public func profileEditJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: ProfileEditRequest = try Self.decode(requestJSON)
@@ -69,14 +69,11 @@ extension LiftApp {
         var typing = request.typing
         let refused = try typing.read(into: &edit, today: moment.today)
         let read = edit.value
-        edit.catchUp(to: latest)
+        edit.catchUp(to: latest, applying: latest.applying(_:from:))
         if request.save, edit.isPending {
             var profile = latest.applying(edit.value, from: edit.original)
-            // Changed to the same elsewhere meanwhile, or a save that came twice: it's as asked.
-            if profile != latest {
-                profile.updatedAt = moment.now
-                try save([ProfileRecord(profile)])
-            }
+            profile.updatedAt = moment.now
+            try save([ProfileRecord(profile)])
             edit.saved(profile)
         }
         typing.follow(edit.value, read: read, refused: refused)

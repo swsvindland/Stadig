@@ -35,6 +35,9 @@ internal fun LiftAppModel.profileCalls(page: ProfilePage) =
         pending = { it.draft != it.original },
     )
 
+/** The unit the height is shown in. What's typed stays in the one it was typed in until Swift has made it the page's. */
+val ProfileEditScreen.heightUnit: String get() = typing.heightUnit?.takeIf { typing.height != null } ?: draft.lengthUnit
+
 internal fun ProfileEdit.request(save: Boolean) = ProfileEditRequest(save, original, draft, typing)
 
 /** About you, or Outside the gym: what's changed there is saved as the page is left ([leave]), over whatever the profile is by then. */
@@ -44,10 +47,10 @@ class ProfileEditViewModel(
     private val handle: SavedStateHandle,
 ) : ViewModel() {
     private val page = model.profilePage(page)
-    private val opening = this.page.open(handle[KEPT_KEY])
     val state: StateFlow<EditedState<ProfileEditScreen, Nothing>> = this.page.state
 
     init {
+        this.page.open(handle[KEPT_KEY])
         // Changed elsewhere, or another day: a page with nothing of its own on it catches up.
         viewModelScope.launch { model.marks.drop(1).collect { this@ProfileEditViewModel.page.editor?.ask() } }
         viewModelScope.launch { state.collect { handle[KEPT_KEY] = this@ProfileEditViewModel.page.keepsake() } }
@@ -60,8 +63,13 @@ class ProfileEditViewModel(
     /** What's in the birth year's field, as typed. */
     fun typeBirthYear(text: String) = type("birthYear") { it.typing.copy(birthYear = text) }
 
-    /** The same of the height's, in the unit shown as it's typed. */
-    fun typeHeight(text: String) = type("height") { it.typing.copy(height = text, heightUnit = it.draft.lengthUnit) }
+    /** The same of the height's, in the unit that's shown as it's typed: another can have come by the time it's sent. */
+    fun typeHeight(text: String) {
+        val unit =
+            state.value.sheet.screen
+                ?.heightUnit
+        type("height") { it.typing.copy(height = text, heightUnit = unit) }
+    }
 
     private fun type(
         field: String,
@@ -73,7 +81,7 @@ class ProfileEditViewModel(
     /** The app is left with the page open: it may be ended there. */
     fun leave() = page.keep()
 
-    override fun onCleared() = page.close(opening)
+    override fun onCleared() = page.close()
 
     private companion object {
         const val KEPT_KEY = "profileEdit"

@@ -774,6 +774,24 @@ class SheetEditorTest {
             assertTrue(place.said.isEmpty())
         }
 
+    /** Its save can still be on its way when what's stored moves, and what's asked for then would be answered to nobody. */
+    @Test
+    fun aPageThatsGoneIsntAskedFor() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            takesThePages()
+            leaves(editor)
+            editor.ask()
+            runCurrent()
+            savesThePage()
+            editor.ask()
+            runCurrent()
+            assertEquals(listOf("add", "save"), asked.map { it.what })
+            assertTrue(waiting.isEmpty())
+        }
+
     /** Dismissed with the page gone, it's let go. */
     @Test
     fun aPagesSaveLetGoOfIsOver() =

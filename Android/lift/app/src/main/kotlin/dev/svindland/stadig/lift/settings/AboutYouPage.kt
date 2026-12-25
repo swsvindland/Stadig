@@ -37,6 +37,7 @@ import dev.svindland.stadig.lift.onboarding.WeekdayChoice
 import dev.svindland.stadig.lift.shared.OnboardingText
 import dev.svindland.stadig.lift.shared.ProfileEditScreen
 import dev.svindland.stadig.lift.shared.ProfileEditViewModel
+import dev.svindland.stadig.lift.shared.heightUnit
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
@@ -77,7 +78,7 @@ internal fun AboutYouPage(
                 groupLabel = stringResource(SharedR.string.settings_lifting_for),
             )
         }
-        Basics(screen, model)
+        Basics(screen, state.sheet.waiting, model)
         Caption(stringResource(SharedR.string.settings_profile_next_block))
     }
 }
@@ -151,6 +152,7 @@ private fun Schedule(
 @Composable
 private fun Basics(
     screen: ProfileEditScreen,
+    waiting: Boolean,
     model: ProfileEditViewModel,
 ) {
     val draft = screen.draft
@@ -174,10 +176,11 @@ private fun Basics(
                 KeyboardType.Number,
                 suffix = null,
                 message = OnboardingText.birthYearRange(screen.birthYears, strings),
-                placeholder = stringResource(R.string.onboarding_body_birth_year_hint),
+                waiting = waiting,
                 onType = model::typeBirthYear,
             )
-            val inches = draft.lengthUnit == "inch"
+            val unit = screen.heightUnit
+            val unitName = if (unit == "inch") R.string.onboarding_unit_in else R.string.onboarding_unit_cm
             MeasureField(
                 OnboardingText.measurement(screen.shownHeight, locale),
                 screen.typing.height.takeIf { "height" in screen.refused },
@@ -185,8 +188,9 @@ private fun Basics(
                 stringResource(R.string.onboarding_body_height),
                 "settings.height",
                 KeyboardType.Decimal,
-                suffix = stringResource(if (inches) R.string.onboarding_unit_in else R.string.onboarding_unit_cm),
-                message = OnboardingText.heightRange(screen.heights, draft.lengthUnit, strings),
+                suffix = stringResource(unitName),
+                message = OnboardingText.heightRange(screen.heights, unit, strings),
+                waiting = waiting,
                 onType = model::typeHeight,
             )
             UnitChoices(

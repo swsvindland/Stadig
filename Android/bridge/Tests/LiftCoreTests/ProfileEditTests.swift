@@ -72,6 +72,21 @@ extension LiftCoreSuites {
             #expect(caughtUp.original.daysPerWeek == 5 && caughtUp.draft.daysPerWeek == 5 && !caughtUp.isChanged)
         }
 
+        /// The system ends the app as it's left. The page was held before that save was answered, and is made again from it.
+        @Test func whatWasSavedAfterThePageWasHeldCanBeTakenBack() throws {
+            let app = try Today.setUp(Self.answers)
+            let opened = try Self.open(app)
+            let held = try Self.edit(app, opened) { ($0.draft.daysPerWeek, $0.typing.birthYear) = (6, "1988") }
+            try Self.edit(app, held, save: true)
+            let again = try Self.edit(app, held)
+            #expect(!again.isChanged && again.draft.daysPerWeek == 6 && again.draft.birthYear == 1988)
+            let back = try Self.edit(app, again) { ($0.draft.daysPerWeek, $0.typing.birthYear) = (opened.draft.daysPerWeek, "1985") }
+            #expect(back.isChanged && back.draft.daysPerWeek == opened.draft.daysPerWeek && back.draft.birthYear == 1985)
+            try Self.edit(app, back, save: true) { $0.draft.experience = "experienced" }
+            let profile = try Self.stored(app)
+            #expect(profile.schedule.daysPerWeek == opened.draft.daysPerWeek && profile.birthYear == 1985 && profile.experience == .experienced)
+        }
+
         @Test func aWaitingEditIsKeptWhenTheProfileMoves() throws {
             let app = try Today.setUp(Self.answers)
             let page = try Self.edit(app, Self.open(app)) { $0.draft.experience = "experienced" }

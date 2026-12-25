@@ -49,15 +49,14 @@ internal class EditedPage<Request, Draft, Screen, Tap : Any>(
     /** For the changes; null before the page has first been opened. */
     var editor: SheetEditor<Request, Draft, Screen, Tap>? = null
         private set
-    private var openings = 0
 
-    /**
-     * The page is opened. It's given which opening this is, to [close]. A process that was made again has nothing here, and goes on from
-     * what the page's saved state has ([keepsake]).
-     */
-    fun open(keepsake: String?): Int {
-        openings += 1
-        if (editor?.reopen() == true) return openings
+    /** The pages that show it: one that's opened again while the one before still fades, or one in each of two windows. */
+    private var opened = 0
+
+    /** The page is opened. A process that was made again has nothing here, and goes on from what the page's saved state has ([keepsake]). */
+    fun open(keepsake: String?) {
+        opened += 1
+        if (editor?.reopen() == true) return
         val before = keepsake?.let(::read)
         shown.value = NOTHING
         val editor =
@@ -81,7 +80,6 @@ internal class EditedPage<Request, Draft, Screen, Tap : Any>(
 
             null -> Unit
         }
-        return openings
     }
 
     /** What the page's saved state should have of what's shown now. */
@@ -95,9 +93,10 @@ internal class EditedPage<Request, Draft, Screen, Tap : Any>(
         editor?.keep(save)
     }
 
-    /** The page has gone, and is saved. One that's opened again as the one before it still fades is that one's no longer. */
-    fun close(opening: Int) {
-        if (opening != openings) return
+    /** A page of it has gone. With the last of them it's saved, and over. */
+    fun close() {
+        opened -= 1
+        if (opened > 0) return
         keep()
         editor?.close()
     }

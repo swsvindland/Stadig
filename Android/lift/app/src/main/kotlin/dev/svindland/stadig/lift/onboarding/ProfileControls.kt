@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +20,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSegmented
 import dev.svindland.stadig.design.InkTextField
 import dev.svindland.stadig.design.WeekdayChips
+import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.R as SharedR
@@ -88,13 +90,25 @@ private fun UnitChoice(
     tagPrefix: String,
     onPick: (String) -> Unit,
 ) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // A number that's being typed is let go of first: the field says it in the unit that's picked, and it was typed in the other.
+    val leaveField = rememberLeavingAField()
     BasicText(title, style = TextStyle(fontSize = 15.sp, color = Ink.text2.resolve()))
-    InkSegmented(options, selected, tagPrefix, onPick, groupLabel = title)
+    InkSegmented(
+        options,
+        selected,
+        tagPrefix,
+        { picked ->
+            leaveField()
+            onPick(picked)
+        },
+        groupLabel = title,
+    )
 }
 
 /**
- * A number that Swift reads. While it has focus (and until Swift has answered the last thing typed, which is when [answer] is another) it
- * shows what the person typed; after, the text Swift [refused], with what's wrong with it ([message]), or Swift's own [value].
+ * A number that Swift reads. While it has focus (and until Swift has answered the last thing typed, which is when [answer] is another and
+ * nothing is [waiting] for one) it shows what the person typed; after, the text Swift [refused], with what's wrong with it ([message]), or
+ * Swift's own [value].
  */
 @Composable
 internal fun MeasureField(
@@ -107,6 +121,7 @@ internal fun MeasureField(
     suffix: String?,
     message: String,
     placeholder: String = "—",
+    waiting: Boolean = false,
     onType: (String) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -114,10 +129,12 @@ internal fun MeasureField(
     // The answer on show when the text was typed: while it still is, Swift hasn't answered it. Any answer is a new one, so this ends
     // however quickly it came.
     var typedOn by remember { mutableStateOf<Any?>(null) }
-    val waiting = typedOn != null && typedOn === answer
+    val unanswered = typedOn != null && (waiting || typedOn === answer)
+    // It's over with that: what waits after it is something else's.
+    if (typedOn != null && !unanswered) SideEffect { typedOn = null }
     val atRest = refused ?: value
     InkTextField(
-        value = if (focused || waiting) typed else atRest,
+        value = if (focused || unanswered) typed else atRest,
         onValueChange = {
             typed = it
             typedOn = answer

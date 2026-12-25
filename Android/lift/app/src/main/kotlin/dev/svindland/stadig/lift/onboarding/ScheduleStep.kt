@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -96,7 +98,7 @@ internal fun BlockTitle(
     val detailStyle = TextStyle(fontSize = 14.sp, color = Ink.text3.resolve())
     if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            BasicText(title, style = titleStyle)
+            BasicText(title, Modifier.semantics { heading() }, style = titleStyle)
             if (detail != null) BasicText(detail, style = detailStyle)
         }
     } else {
@@ -105,7 +107,7 @@ internal fun BlockTitle(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            BasicText(title, style = titleStyle)
+            BasicText(title, Modifier.semantics { heading() }, style = titleStyle)
             if (detail != null) BasicText(detail, style = detailStyle)
         }
     }
