@@ -170,13 +170,9 @@
     <!-- The green dot beside an activity that's logged, to a screen reader. -->
     <string name="today_logged_spoken">Done</string>
     <string name="today_logged_line">%1$d min · effort %2$d</string>
+    <!-- The scores' card, which opens Progress: "Your scores", and "All progress" at its end. -->
     <string name="today_scores">Your scores</string>
-    <string name="today_score_none">–</string>
-    <string name="today_score_none_spoken">Not measured yet</string>
-    <string name="today_trend_rising">rising</string>
-    <string name="today_trend_on_pace">on pace</string>
-    <string name="today_trend_steady">steady</string>
-    <string name="today_trend_slipping">slipping</string>
+    <string name="today_all_progress">All progress</string>
     <!-- The questions about the week gone by (WeekQuestions.swift): "Mon · Upper A", and to a screen reader "How hard was
          Monday's Upper A: Easy". -->
     <string name="today_questions">How was the week?</string>

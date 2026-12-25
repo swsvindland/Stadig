@@ -101,6 +101,8 @@ private val WORDS_REACH = 28.dp
 /** The most its own words grow: they stand in a fixed ring, and past this they run into it. */
 private const val LARGEST_WORDS = 1.12f
 
+internal fun figureWordsScale(fontScale: Float): Float = minOf(fontScale, LARGEST_WORDS)
+
 /**
  * The six scores drawn as one figure (Stadig.swift's `ScoreShape`): a hexagon whose spokes are rulers, the first of [axes] at the top and
  * the rest clockwise from it. It grows where the work is done. A score nothing measures yet leaves its spoke dashed and the figure open
@@ -122,7 +124,7 @@ fun ScoreFigure(
                     ?: stringResource(R.string.figure_not_measured, axis.label)
             }.joinToString()
     val density = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, LARGEST_WORDS))) {
+    CompositionLocalProvider(LocalDensity provides Density(density.density, figureWordsScale(density.fontScale))) {
         val labels = axes.map { figureWords(it) }
         val colors =
             FigureColors(

@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Progress, Your shape and the pages behind them, in iOS's words (Progress/ProgressTab.swift). -->
+
+    <!-- A score, on Today's card too: "–" and "Not measured yet" without one, where it's heading in a word, and how far it has moved
+         (ScoreChange in SystemCore): "+2", "−1", "steady"; in a chip "+2 this month", "Steady since August"; and to a screen reader
+         "up 2 this month", "down 1 since the last check-in". -->
+    <string name="score_none">–</string>
+    <string name="score_none_spoken">Not measured yet</string>
+    <!-- One of several in a card that's one button, to a screen reader: "Endurance: 57, up 12 this year". -->
+    <string name="score_named">%1$s: %2$s</string>
+    <string name="score_trend_rising">rising</string>
+    <string name="score_trend_on_pace">on pace</string>
+    <string name="score_trend_steady">steady</string>
+    <string name="score_trend_slipping">slipping</string>
+    <string name="score_up">+%1$d</string>
+    <string name="score_down">−%1$d</string>
+    <string name="score_steady">steady</string>
+    <string name="score_chip">%1$s %2$s</string>
+    <string name="score_chip_steady">Steady %1$s</string>
+    <string name="score_up_spoken">up %1$d %2$s</string>
+    <string name="score_down_spoken">down %1$d %2$s</string>
+    <string name="score_steady_spoken">steady %1$s</string>
+    <string name="score_this_month">this month</string>
+    <string name="score_this_year">this year</string>
+    <string name="score_since">since %1$s</string>
+    <string name="score_since_check_in">since the last check-in</string>
+
+    <!-- The page. Month and Year are what its changes are over. -->
+    <string name="progress_title">Progress</string>
+    <string name="progress_range">Changes over</string>
+    <string name="progress_month">Month</string>
+    <string name="progress_year">Year</string>
+    <!-- Strength's card: "3 points to Intermediate. Overhead press gets you there fastest." -->
+    <string name="progress_strength">Strength</string>
+    <string name="progress_strength_empty">Scores appear once the main lifts have working weights: usually in the first two weeks.</string>
+    <plurals name="progress_next_level">
+        <item quantity="one">%1$d point to %2$s.</item>
+        <item quantity="other">%1$d points to %2$s.</item>
+    </plurals>
+    <string name="progress_fastest">%1$s gets you there fastest.</string>
+    <!-- The levels under its ruler. "Intermediate" is short where the names beside it leave it no room. -->
+    <string name="progress_level_beginner">Beginner</string>
+    <string name="progress_level_novice">Novice</string>
+    <string name="progress_level_intermediate">Intermediate</string>
+    <string name="progress_level_intermediate_short">Intermed.</string>
+    <string name="progress_level_advanced">Advanced</string>
+    <string name="progress_level_elite">Elite</string>
+    <!-- Its lifts, and one to a screen reader: "Bench press: score 53, Novice, 100 kg estimated, weakest". -->
+    <string name="progress_lifts">By lift</string>
+    <string name="progress_lifts_detail">Score from your best estimated max</string>
+    <string name="progress_weakest">Weakest</string>
+    <string name="progress_not_scored">Not scored yet</string>
+    <string name="progress_lift_spoken">%1$s: score %2$d, %3$s</string>
+    <string name="progress_lift_estimated">%1$s %2$s estimated</string>
+    <string name="progress_lift_weakest">weakest</string>
+    <!-- What a screen reader says a tap on the other three scores does. -->
+    <string name="progress_opens_shape">Opens Your shape</string>
+    <!-- The rows under them: "Your ratings are mostly on the mark · 17 checks so far". -->
+    <string name="progress_shape">Your shape</string>
+    <string name="progress_shape_caption">All six scores as one figure</string>
+    <string name="progress_ratings">Your ratings</string>
+    <plurals name="progress_ratings_line">
+        <item quantity="one">%1$s · %2$d check so far</item>
+        <item quantity="other">%1$s · %2$d checks so far</item>
+    </plurals>
+    <string name="progress_problem">Couldn\'t load Progress.</string>
+
+    <!-- Your shape. -->
+    <string name="shape_intro">Six scores, one figure. It grows where you do the work.</string>
+    <string name="shape_intro_waiting">Five scores so far. The sixth is measured by Stadig Macro.</string>
+    <string name="shape_waiting">Waiting on Stadig Macro</string>
+    <string name="shape_get_macro">Get it</string>
+    <!-- Which app measures a score, in a chip, and to a screen reader: "Measured by Stadig Lift and Stadig Macro". -->
+    <string name="shape_source_lift">Lift</string>
+    <string name="shape_source_macro">Macro</string>
+    <string name="shape_source_both">Lift + Macro</string>
+    <!-- The line under a score, on what moves it. -->
+    <string name="shape_limiter">%1$s is the limiter</string>
+    <string name="shape_cardio">%1$d min of cardio a week</string>
+    <string name="shape_measured_by_macro">Measured by Stadig Macro. Also free.</string>
+    <string name="shape_nutrition_joins">%1$s. Nutrition joins with Stadig Macro</string>
+    <string name="shape_tape_waist">Tape your waist on Body to measure it</string>
+    <!-- A row to a screen reader, after the score's name: "57, up 12 this year. Hips is the limiter". -->
+    <string name="shape_row_spoken">%1$s. %2$s</string>
+
+    <!-- Endurance's page. A test's result with its change since the one before: "24:10 (+4%)". -->
+    <string name="endurance_title">Endurance</string>
+    <string name="endurance_score_spoken">Score %1$d</string>
+    <string name="endurance_cardio">Cardio a week</string>
+    <string name="endurance_minutes">%1$d min</string>
+    <string name="endurance_recovery">Between-set recovery</string>
+    <string name="endurance_recovery_improving">Improving</string>
+    <string name="endurance_recovery_holding">Holding</string>
+    <string name="endurance_metres">%1$s m</string>
+    <string name="endurance_floors">%1$s floors</string>
+    <string name="endurance_better">+%1$s</string>
+    <string name="endurance_changed">%1$s (%2$s)</string>
+    <string name="endurance_longer_cardio">%1$s: cardio after lifting can run five minutes longer.</string>
+    <string name="endurance_sessions_too_short">%1$s. Sessions of 45 minutes or more give cardio time for it.</string>
+
+    <!-- Agility's page. -->
+    <string name="agility_title">Agility</string>
+    <string name="agility_limiter">Limiter: %1$s</string>
+    <string name="agility_empty">Six quick mobility tests find your weakest area: the one a session\'s mobility works on.</string>
+    <plurals name="agility_within">
+        <item quantity="one">Each is your best in the last %1$d day, or your latest if there\'s none that recent.</item>
+        <item quantity="other">Each is your best in the last %1$d days, or your latest if there\'s none that recent.</item>
+    </plurals>
+    <string name="agility_physio">%1$s: pain or getting worse. See a physio rather than stretching harder.</string>
+
+    <!-- Discipline's page. The gauge to a screen reader: "Adherence 92%, In the zone". -->
+    <string name="discipline_title">Training discipline</string>
+    <string name="discipline_zone">Zone %1$d–%2$d%%</string>
+    <string name="discipline_nothing_planned">Nothing planned yet</string>
+    <string name="discipline_unknown">unknown</string>
+    <string name="discipline_spoken">Adherence %1$s, %2$s</string>
+    <string name="discipline_planned" tools:ignore="PluralsCandidate">%1$d of %2$d planned in the last four weeks.</string>
+    <plurals name="discipline_planned_exempt">
+        <item quantity="one">%1$d of %2$d planned in the last four weeks, %3$d day exempt.</item>
+        <item quantity="other">%1$d of %2$d planned in the last four weeks, %3$d days exempt.</item>
+    </plurals>
+    <string name="discipline_note">Rest days and deloads are part of the plan. Vacations, illness and exempt crunch days never count.</string>
+
+    <!-- Your ratings. -->
+    <plurals name="ratings_checks">
+        <item quantity="one">%1$d check so far. Machines are safer to take to failure, so they check your Easy and Just right; what they learn applies to free weights too.</item>
+        <item quantity="other">%1$d checks so far. Machines are safer to take to failure, so they check your Easy and Just right; what they learn applies to free weights too.</item>
+    </plurals>
+</resources>

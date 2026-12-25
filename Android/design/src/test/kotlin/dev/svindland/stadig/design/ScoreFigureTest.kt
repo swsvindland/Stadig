@@ -90,6 +90,11 @@ class ScoreFigureTest {
         }
     }
 
+    /** They stand in a ring that doesn't grow. */
+    @Test
+    fun theWordsGrowWithTheTextOnlySoFar() =
+        assertEquals(listOf(0.85f, 1f, 1.1f, 1.12f, 1.12f), listOf(0.85f, 1f, 1.1f, 1.3f, 2f).map(::figureWordsScale))
+
     @Test
     fun theTicksAreEveryTenAndLongerOnTheRings() {
         val ticks = figureTicks()

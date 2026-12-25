@@ -174,7 +174,9 @@ data class EarlierScoreView(
 /** One score's own page: the one asked for, and the others null. All of them are before onboarding. */
 @Serializable
 data class ScoreScreen(
+    /** "endurance", and what it's called in [label]. */
     val stat: String,
+    val label: String,
     val endurance: EnduranceView?,
     val agility: AgilityView?,
     val discipline: DisciplineView?,

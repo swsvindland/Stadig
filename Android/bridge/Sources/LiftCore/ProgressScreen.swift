@@ -154,7 +154,9 @@ struct EarlierScoreView: Codable, Equatable {
 
 /// One score's own page: the one asked for, and the others nil. All of them are before onboarding.
 struct ScoreScreen: Codable, Equatable {
+    /// "endurance", and what it's called in `label`.
     var stat: String
+    var label: String
     var endurance: EnduranceView?
     var agility: AgilityView?
     var discipline: DisciplineView?
@@ -380,10 +382,20 @@ extension EarlierView {
 
 extension ScoreScreen {
     /// The scores with a page of their own.
-    enum Page: String { case endurance, agility, discipline }
+    enum Page: String {
+        case endurance, agility, discipline
+
+        fileprivate var kind: StatKind {
+            switch self {
+            case .endurance: .endurance
+            case .agility: .agility
+            case .discipline: .discipline
+            }
+        }
+    }
 
     init(_ page: Page, _ state: LiftApp.ReadState) {
-        self.init(stat: page.rawValue, endurance: nil, agility: nil, discipline: nil)
+        self.init(stat: page.rawValue, label: page.kind.label, endurance: nil, agility: nil, discipline: nil)
         guard let analysis = state.analysis else { return }
         switch page {
         case .endurance:

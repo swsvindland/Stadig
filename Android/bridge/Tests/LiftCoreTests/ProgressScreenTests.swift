@@ -339,8 +339,8 @@ extension LiftCoreSuites {
                 try Self.progress(app)
                     == ProgressScreen(range: "month", block: nil, strength: nil, others: [], ratings: nil, sessions: 0, activities: 0))
             #expect(try Self.shape(app, "year") == ShapeScreen(range: "year", waiting: false, rows: [], earlier: nil))
-            for stat in ["endurance", "agility", "discipline"] {
-                #expect(try Self.score(app, stat) == ScoreScreen(stat: stat, endurance: nil, agility: nil, discipline: nil))
+            for (stat, label) in [("endurance", "Endurance"), ("agility", "Agility"), ("discipline", "Discipline")] {
+                #expect(try Self.score(app, stat) == ScoreScreen(stat: stat, label: label, endurance: nil, agility: nil, discipline: nil))
             }
         }
 

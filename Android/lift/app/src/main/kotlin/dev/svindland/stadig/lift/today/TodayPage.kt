@@ -97,7 +97,8 @@ private const val PERCENT = 100f
  * running, its Resume) and the line under it, the scores, what's worth doing next, and the week's questions.
  *
  * [sheets] has the sheets over it; [launchSheet] is one a debug launch opens, and [onLaunched] says it has. [onOpenSession] opens the
- * session's page: when Start has begun one, and on Resume. [onOpenAssessment] opens the assessment's.
+ * session's page: when Start has begun one, and on Resume. [onOpenAssessment] opens the assessment's, and [onOpenProgress] Progress, which
+ * has the scores in full.
  *
  * Start asks for notifications the first time ([arguments] says when not to). While [asksRecovery], the gym's sauna question pops up
  * too; [onRecoveryAsked] is it being answered or put away.
@@ -112,6 +113,7 @@ fun TodayPage(
     sheets: TodaySheetsViewModel,
     onOpenSession: () -> Unit,
     onOpenAssessment: () -> Unit,
+    onOpenProgress: () -> Unit,
     arguments: LaunchArguments,
     asksRecovery: Boolean,
     onRecoveryAsked: () -> Unit,
@@ -169,6 +171,7 @@ fun TodayPage(
                     },
                     onResume = onOpenSession,
                     onOpenAssessment = onOpenAssessment,
+                    onOpenProgress = onOpenProgress,
                 )
             }
         }
@@ -197,6 +200,7 @@ private fun TodayColumn(
     onStart: () -> Unit,
     onResume: () -> Unit,
     onOpenAssessment: () -> Unit,
+    onOpenProgress: () -> Unit,
 ) {
     // An answer takes its row away, and what's under it comes up under the finger: a double tap on Didn't would put the week away. So
     // does a sheet that's saved, at once on a phone whose animations are off.
@@ -218,7 +222,7 @@ private fun TodayColumn(
                 style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Ink.text2.resolve()),
             )
         }
-        if (screen.scores.isNotEmpty()) ScoresCard(screen.scores)
+        if (screen.scores.isNotEmpty()) ScoresCard(screen.scores, onOpenProgress)
         NextRows(
             screen,
             onAssessment = onOpenAssessment,

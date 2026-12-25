@@ -63,7 +63,7 @@ fun ChangeChip(
         Mark(
             R.drawable.ic_chevron_down,
             direction.color.resolve(),
-            11.sp,
+            16.sp,
             Modifier.rotate(if (direction == ChangeDirection.Up) 180f else 0f),
         )
     }
