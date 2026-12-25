@@ -12,13 +12,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -91,12 +94,18 @@ private fun RootContent(
     val news by model.news.collectAsStateWithLifecycle()
     // Kept, so that a screen made again says from the first what it said before.
     var planShows by rememberSaveable { mutableStateOf(false) }
+    val room = remember { RoomForTheField() }
     RootPage(
-        problem?.let { said(it, planShows, model) },
+        problem?.let { said(it, planShows, model) }.whereThereIsRoom(room),
         news?.let { said(it, model) },
-        Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true },
+        Modifier
+            .background(Ink.ground.resolve())
+            .onSizeChanged { room.window = it.height }
+            .semantics { testTagsAsResourceId = true },
     ) {
-        Page(model, arguments, state, lastTab, clock, onPlanShows = { planShows = it })
+        CompositionLocalProvider(LocalRoomForTheField provides room) {
+            Page(model, arguments, state, lastTab, clock, onPlanShows = { planShows = it })
+        }
     }
 }
 

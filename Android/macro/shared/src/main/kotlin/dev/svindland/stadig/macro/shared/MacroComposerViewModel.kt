@@ -289,16 +289,19 @@ class MacroComposerViewModel(
         val sent = unanswered.find(log::isAgain) ?: log
         logging = true
         viewModelScope.launch {
-            val answer = model.composerLog(sent.request, about, name) { logged(sent, it) }
+            var again = false
+            val answer = model.composerLog(sent.request, about, name) { logged(sent, it, again) }
+            again = true
             if (answer is BridgeResult.Failed && sent !in unanswered) unanswered += sent
             logging = false
         }
     }
 
-    /** [sent] is in, by the tap itself or by trying it again. */
+    /** [sent] is in, by the tap itself or by trying it [again] at the root. */
     private fun logged(
         sent: Sent,
         answer: MacroComposerLogged,
+        again: Boolean,
     ) {
         val request = sent.request
         val receipt = answer.receipt
@@ -309,9 +312,10 @@ class MacroComposerViewModel(
         ) {
             mutableState.update { it.copy(logs = it.logs + 1) }
         }
-        // Last night's, tried again at breakfast: the same words are typed for today, and are only lost by being taken.
-        val isForTheFieldsDay = request.day == typed.value.day && sent.stretch == model.stretch
-        if (answer.keeping != request.text && isForTheFieldsDay) {
+        // Last night's, tried again at breakfast: the same words are typed for today, and are only lost by being taken. A tap's own are the
+        // ones in the field, though the day has turned since.
+        val isForTheField = !again || (request.day == typed.value.day && sent.stretch == model.stretch)
+        if (answer.keeping != request.text && isForTheField) {
             typed.update { it.copy(logged = Logged(request.text, answer.keeping)) }
         }
     }

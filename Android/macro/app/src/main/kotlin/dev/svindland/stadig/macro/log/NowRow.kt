@@ -37,6 +37,7 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.macro.R
+import dev.svindland.stadig.macro.composer.ScrollsByItself
 import dev.svindland.stadig.macro.shared.LogText
 import dev.svindland.stadig.macro.shared.MacroDayItem
 import dev.svindland.stadig.macro.shared.MacroNowChip
@@ -86,12 +87,14 @@ private fun Chips(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val widest = maxWidth
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            for (chip in chips) Chip(chip, format, { onChip(chip) }, Modifier.widthIn(max = widest))
+        ScrollsByItself {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (chip in chips) Chip(chip, format, { onChip(chip) }, Modifier.widthIn(max = widest))
+            }
         }
     }
 }

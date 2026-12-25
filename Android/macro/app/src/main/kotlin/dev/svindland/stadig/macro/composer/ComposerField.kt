@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -43,6 +44,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -73,8 +75,7 @@ internal fun ComposerField(
     field: TextFieldState,
     placeholder: String,
     tag: String,
-    typing: Boolean,
-    onTyping: (Boolean) -> Unit,
+    held: ComposerFocus,
     onLog: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -88,9 +89,11 @@ internal fun ComposerField(
         delay(twice)
         logged = 0
     }
+    val typing = held.isInUse
     val line = if (typing) LocalAccent.current else Ink.hairline
     Row(
         modifier
+            .onFocusChanged { held.isInRow = it.hasFocus }
             .fillMaxWidth()
             .heightIn(min = HEIGHT)
             .background(Ink.surface.resolve(), CircleShape)
@@ -104,9 +107,11 @@ internal fun ComposerField(
                 Modifier
                     .weight(1f)
                     .testTag("$tag.composer")
-                    // By what it says when it's empty, which is also where it logs to: with words in it nothing else does.
-                    .semantics { contentDescription = placeholder }
-                    .onFocusChanged { onTyping(it.isFocused) },
+                    // Where it logs to, which it says when it's empty. TalkBack reads a field's words and then this; it reads no
+                    // description of a field that has any.
+                    .semantics { stateDescription = placeholder }
+                    .focusRequester(held.field)
+                    .onFocusChanged { held.isInField = it.isFocused },
             textStyle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, color = Ink.text.resolve()),
             // The names of foods, in any language, and no sentence: iOS corrects and capitalises nothing here either.
             keyboardOptions =
@@ -151,7 +156,10 @@ internal fun ComposerField(
                     "$tag.send",
                     MaterialTheme.colorScheme.onPrimary,
                     fill = LocalAccent.current.resolve(),
-                ) { onLog(field.text.toString()) }
+                ) {
+                    held.backToTheField()
+                    onLog(field.text.toString())
+                }
             } else if (typing) {
                 RoundKey(
                     R.drawable.ic_close_keyboard,

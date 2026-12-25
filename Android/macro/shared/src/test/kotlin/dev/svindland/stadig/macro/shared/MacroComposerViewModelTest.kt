@@ -502,6 +502,23 @@ class MacroComposerViewModelTest {
             assertEquals(MacroWordsLeft("2 eggs", ""), viewModel.state.value.left)
         }
 
+    /** They were logged as they stand there, so left in the field they'd be logged again. */
+    @Test
+    fun wordsLoggedAsTheDayTurnsAreTaken() =
+        runTest {
+            val model = model(status(today = "2026-12-15"))
+            val viewModel = composer(model)
+            val _ = show(viewModel)
+            val answer = CompletableDeferred<Unit>().also { fake.composerLogHold = it }
+            fake.composerLogAnswers += logged()
+            viewModel.type("2 eggs")
+            viewModel.log("2 eggs")
+            model.refresh()
+            viewModel.show("2026-12-14")
+            answer.complete(Unit)
+            assertEquals(MacroWordsLeft("2 eggs", ""), viewModel.state.value.left)
+        }
+
     @Test
     fun anotherDaysTriedAgainLeavesTheWords() =
         runTest {

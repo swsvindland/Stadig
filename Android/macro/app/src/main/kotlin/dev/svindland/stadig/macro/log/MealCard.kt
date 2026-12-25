@@ -51,6 +51,7 @@ import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.Measure
+import dev.svindland.stadig.macro.composer.ScrollsByItself
 import dev.svindland.stadig.macro.shared.LogText
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroKinds
@@ -217,9 +218,11 @@ private fun MealMenu(
                 modifier = Modifier.size(20.dp),
             )
         }
-        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
-            MenuItem(SharedR.string.log_repeat_now, "log.hourMenu.repeat") { choose(onRepeat) }
-            MenuItem(SharedR.string.log_remove, "log.hourMenu.remove", destructive = true) { choose(onRemove) }
+        ScrollsByItself {
+            DropdownMenu(open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
+                MenuItem(SharedR.string.log_repeat_now, "log.hourMenu.repeat") { choose(onRepeat) }
+                MenuItem(SharedR.string.log_remove, "log.hourMenu.remove", destructive = true) { choose(onRemove) }
+            }
         }
     }
 }

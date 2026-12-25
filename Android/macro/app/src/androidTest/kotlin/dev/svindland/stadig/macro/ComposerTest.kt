@@ -1,17 +1,22 @@
 package dev.svindland.stadig.macro
 
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.WindowManager.LayoutParams
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
@@ -31,7 +36,6 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -45,11 +49,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -140,6 +146,9 @@ class ComposerTest {
 
     private val screen by lazy { StateRestorationTester(rule) }
 
+    /** How high the app's window is; null is as high as the phone's. */
+    private var windowHeight by mutableStateOf<Dp?>(null)
+
     @Before
     fun asTheAppsManifestSays() =
         rule.runOnUiThread {
@@ -164,7 +173,11 @@ class ComposerTest {
         val parsed = LaunchArguments.parse(arguments.toList(), debug = true)
         screen.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                MacroTheme { RootScreen(app.model, parsed, clock = { app.now }) }
+                Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+                    Box(windowHeight?.let { Modifier.height(it) } ?: Modifier.fillMaxHeight()) {
+                        MacroTheme { RootScreen(app.model, parsed, clock = { app.now }) }
+                    }
+                }
             }
         }
         waitFor(waitFor)
@@ -385,6 +398,32 @@ class ComposerTest {
         rule.onNodeWithTag("today.composer").assertIsNotFocused()
     }
 
+    /** The tiles were there before it failed to look, and come back in the button's place. */
+    @Test
+    fun aSecondTapOnTryAgainLogsNoTile() {
+        open()
+        startTyping()
+        waitFor("today.usual.3")
+        val tiles = (0..3).map { bounds("today.usual.$it") }
+        bridge.failsToAnswer.set(true)
+        rule.onNodeWithTag("today.composer").performTextInput("x")
+        waitFor("composer.retry")
+        rule.onNodeWithTag("today.composer").performTextClearance()
+        rule.waitForIdle()
+        val button = bounds("composer.retry")
+        val at = tiles.map(button::intersect).first { it.width > 0 && it.height > 0 }
+        rule.letADoubleTapPass()
+        bridge.failsToAnswer.set(false)
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("composer.retry").performClick()
+        advanceUntil { nodes("today.usual.3").isNotEmpty() }
+        assertEquals(tiles, (0..3).map { bounds("today.usual.$it") })
+        rule.onRoot().performTouchInput { click(at.center) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(0, bridge.sent.size)
+    }
+
     /** Frame by frame, with the clock stopped. */
     private fun advanceUntil(condition: () -> Boolean) =
         waitUntil {
@@ -551,7 +590,7 @@ class ComposerTest {
     @Test
     fun theLogTabsFieldLogsToItsDay() {
         openLog(daysAgo = 1)
-        waitUntil { rule.onAllNodes(hasContentDescription("Add food to Tuesday")).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil { logsTo() == "Add food to Tuesday" }
         val before = foods(TUESDAY)
         startTyping("tab.composer")
         assertEquals("tiles are for today", emptyList<SemanticsNode>(), nodes("tab.usual.0"))
@@ -626,6 +665,188 @@ class ComposerTest {
         }
     }
 
+    private fun key(
+        code: Int,
+        meta: Int = 0,
+    ) {
+        val now = SystemClock.uptimeMillis()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            InstrumentationRegistry.getInstrumentation().sendKeySync(KeyEvent(now, now, action, code, 0, meta))
+        }
+        rule.waitForIdle()
+    }
+
+    private fun tab() = key(KeyEvent.KEYCODE_TAB)
+
+    private fun tabBack() = key(KeyEvent.KEYCODE_TAB, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
+
+    private fun enter() {
+        rule.letADoubleTapPass()
+        key(KeyEvent.KEYCODE_ENTER)
+    }
+
+    private fun waitForTheFocusOn(tag: String) =
+        waitUntil { rule.onAllNodes(isFocused() and hasTestTag(tag)).fetchSemanticsNodes().size == 1 }
+
+    private fun startTypingWithKeys() {
+        startTyping()
+        waitUntil { keyboardHeight() > 0 }
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    }
+
+    /** The keyboard on the screen goes as the focus leaves the field, and the tiles are what it has gone to. */
+    @Test
+    fun aKeyGoesFromTheFieldToTheTilesAndBack() {
+        open()
+        startTypingWithKeys()
+        waitFor("today.usual.3")
+        tabBack()
+        waitForTheFocusOn("today.usual.3")
+        waitUntil { keyboardHeight() == 0 }
+        rule.waitForIdle()
+        waitForTheFocusOn("today.usual.3")
+        rule.onNodeWithTag("today.typingHeader").assertIsDisplayed()
+        rule.onNodeWithTag("today.screen").assertIsNotDisplayed()
+        enter()
+        waitUntil { bridge.logged.get() == 1 }
+        waitForTheFocusOn("today.usual.3")
+        tab()
+        waitForTheFocusOn("today.composer")
+        tab()
+        waitForTheFocusOn("today.closeKeyboard")
+        waitUntil { keyboardHeight() == 0 }
+        rule.onNodeWithTag("today.typingHeader").assertIsDisplayed()
+        // That was the last of it.
+        tab()
+        waitForNo("today.typingHeader")
+        rule.onNodeWithTag("today.screen").assertIsDisplayed()
+    }
+
+    /** What has the focus goes with the words it was for, and the next food is typed. */
+    @Test
+    fun aMatchAndSendLoggedWithAKeyLeaveTheFieldReady() {
+        open()
+        startTypingWithKeys()
+        type("banana", best = "Banana")
+        tabBack()
+        waitForTheFocusOn("today.match.0")
+        enter()
+        waitUntil { typed() == "" }
+        waitForTheFocusOn("today.composer")
+        type("2 egg", best = "Egg")
+        tab()
+        waitForTheFocusOn("today.send")
+        enter()
+        waitUntil { typed() == "" && bridge.logged.get() == 2 }
+        waitForTheFocusOn("today.composer")
+        bridge.failsToAnswer.set(true)
+        rule.onNodeWithTag("today.composer").performTextInput("lentils")
+        waitFor("composer.retry")
+        tabBack()
+        waitForTheFocusOn("composer.retry")
+        bridge.failsToAnswer.set(false)
+        enter()
+        waitFor("today.match.0")
+        waitForTheFocusOn("today.composer")
+    }
+
+    @Test
+    fun whatAKeyComesToOnTodayIsClearOfTheComposer() {
+        open(fontScale = 2f)
+        everyStopIsClear("today.screen", "today.composer")
+    }
+
+    @Test
+    fun andOnTheLog() {
+        openLog(daysAgo = 1)
+        everyStopIsClear("log.list", "tab.composer")
+    }
+
+    @Test
+    fun andOnThePlan() {
+        open("-tab", "plan", waitFor = "plan.screen")
+        everyStopIsClear("plan.screen", "tab.composer")
+    }
+
+    /** It stands over the composer, and goes by itself. */
+    @Test
+    fun norIsItUnderTheUndoMessage() {
+        open()
+        startTyping()
+        press("today.usual.0")
+        waitFor("toast.undo")
+        back()
+        waitForNo("today.typingHeader")
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        var press = 0
+        while (scrolled("today.screen") == 0f && press < MOST_STOPS) {
+            press += 1
+            tab()
+        }
+        val at =
+            rule
+                .onNode(
+                    isFocused() and hasAnyAncestor(hasTestTag("today.screen")),
+                ).fetchSemanticsNode()
+                .boundsInRoot
+        assertTrue("$at over ${bounds("toast")}", at.height > 0 && at.bottom <= bounds("toast").top)
+    }
+
+    /** Tab by Tab through the [page]: each thing that gets the focus is brought in sight, and not under the field. */
+    private fun everyStopIsClear(
+        page: String,
+        composer: String,
+    ) {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val stops = isFocused() and hasAnyAncestor(hasTestTag(page))
+        var stopped = 0
+        var press = 0
+        while (press < MOST_STOPS) {
+            press += 1
+            tab()
+            val at = rule.onAllNodes(stops).fetchSemanticsNodes().singleOrNull()
+            if (at == null && stopped > 0) break
+            if (at == null) continue
+            stopped += 1
+            val foot = bounds(composer).top
+            assertTrue(
+                "$stopped: ${at.boundsInRoot} over $foot",
+                at.boundsInRoot.height > 0 && at.boundsInRoot.bottom <= foot,
+            )
+        }
+        assertTrue("It ends", press < MOST_STOPS)
+        assertTrue("$stopped stops, and the page has to scroll for one of them", scrolled(page) > 0)
+    }
+
+    /** As on a phone on its side: its bar would leave less than the field's height under the status bar. */
+    @Test
+    fun aFailureWaitsWhereTheFieldWouldBeCut() {
+        open()
+        startTyping()
+        waitUntil { keyboardHeight() > 0 }
+        type("banana", best = "Banana")
+        val whole = bounds("today.composer").height
+        val density = rule.activity.resources.displayMetrics.density
+        windowHeight = (keyboardHeight() / density).dp + 130.dp
+        rule.waitForIdle()
+        assertEquals(whole, bounds("today.composer").height)
+        val place = bounds("today.composer")
+        bridge.failsALog.set(true)
+        rule.onNodeWithTag("today.composer").performImeAction()
+        waitUntil { app.model.problem.value != null }
+        rule.waitForIdle()
+        assertEquals(emptyList<SemanticsNode>(), nodes("root.problem"))
+        assertEquals(place, bounds("today.composer"))
+        assertEquals("banana", typed())
+        back()
+        waitFor("root.problem")
+        assertEquals("not as it's on its way", 0, keyboardHeight())
+        rule.onNodeWithTag("root.problem").assertIsDisplayed()
+        press("root.tryAgain")
+        waitUntil { typed() == "" }
+        waitForNo("root.problem")
+    }
+
     /** The page is back where it was, and a tap that sent the keyboard away does nothing on it. */
     @Test
     fun thePageKeepsItsPlaceUnderIt() {
@@ -669,11 +890,13 @@ class ComposerTest {
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
         rule.onNodeWithTag("log.list").assertIsDisplayed()
-        assertEquals("still today's", "Add food", said("tab.composer"))
+        assertEquals("still today's", "Add food", logsTo())
         rule.letADoubleTapPass()
         tap()
-        waitUntil { said("tab.composer").startsWith("Add food to ") }
+        waitUntil { logsTo()?.startsWith("Add food to ") == true }
     }
+
+    private fun logsTo() = nodes("tab.composer").single().config.getOrNull(SemanticsProperties.StateDescription)
 
     private fun scrolled(tag: String) =
         rule
@@ -806,7 +1029,13 @@ class ComposerTest {
             said("today.typingHeader"),
             Regex("^[\\d,]+ kcal left, [\\d,]+ after it\\. Then ").containsMatchIn(said("today.typingHeader")),
         )
-        assertEquals("With words in it too", "Add food", said("today.composer"))
+        val field = nodes("today.composer").single().config
+        assertEquals("With words in it too", "Add food", field.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(
+            "It would be read in place of none of them",
+            null,
+            field.getOrNull(SemanticsProperties.ContentDescription),
+        )
         assertEquals("2 eggs, banana", typed())
         assertEquals("Log it", said("today.send"))
         assertNotEquals(null, nodes("today.send").single().config.getOrNull(SemanticsActions.OnClick))
@@ -814,5 +1043,8 @@ class ComposerTest {
 
     private companion object {
         const val TUESDAY = "2026-12-15"
+
+        /** More than any of the pages has. */
+        const val MOST_STOPS = 80
     }
 }

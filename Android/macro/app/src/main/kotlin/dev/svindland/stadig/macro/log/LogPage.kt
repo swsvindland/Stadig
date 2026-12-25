@@ -42,6 +42,7 @@ import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.R
+import dev.svindland.stadig.macro.composer.ClearOfTheComposer
 import dev.svindland.stadig.macro.composer.LocalFootRoom
 import dev.svindland.stadig.macro.shared.MacroDayItem
 import dev.svindland.stadig.macro.shared.MacroDayItems
@@ -179,18 +180,26 @@ private fun DayList(
     // What a tap can take from under the finger, or put there. Before the first day there's nothing for one to have been on.
     val step = remember(items) { items.flatMap { it.pieces() } }
     val steady = if (screen == null) Modifier else Modifier.ignoringSecondTap(step, fromTheFirst = false)
-    LazyColumn(
-        Modifier
-            .fillMaxSize()
-            .testTag("log.list")
-            .then(steady),
-        state = list,
-        contentPadding = PaddingValues(start = SIDE, end = SIDE, top = 4.dp, bottom = 16.dp) + LocalFootRoom.current,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (over != null) item("over") { over(Modifier) }
-        items(items, key = state::key, contentType = { it.kind }) { item ->
-            Piece(item, state::isGoing, model, format, onAdd)
+    ClearOfTheComposer {
+        LazyColumn(
+            Modifier
+                .fillMaxSize()
+                .testTag("log.list")
+                .then(steady),
+            state = list,
+            contentPadding =
+                PaddingValues(
+                    start = SIDE,
+                    end = SIDE,
+                    top = 4.dp,
+                    bottom = 16.dp,
+                ) + LocalFootRoom.current,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (over != null) item("over") { over(Modifier) }
+            items(items, key = state::key, contentType = { it.kind }) { item ->
+                Piece(item, state::isGoing, model, format, onAdd)
+            }
         }
     }
 }

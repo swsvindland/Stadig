@@ -35,6 +35,7 @@ import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.PageHeading
 import dev.svindland.stadig.macro.R
+import dev.svindland.stadig.macro.composer.ClearOfTheComposer
 import dev.svindland.stadig.macro.composer.LocalFootRoom
 import dev.svindland.stadig.macro.dayPatterns
 import dev.svindland.stadig.macro.shared.MacroOffer
@@ -85,42 +86,44 @@ fun PlanContent(
     ) {
         // Before there's anything on the page, nothing can have moved under a finger.
         val hold = if (state.isEmpty) Modifier else Modifier.ignoringSecondTap(state.places(), fromTheFirst = false)
-        Column(
-            hold
-                .safeDrawingPadding()
-                .widthIn(max = MAX_CONTENT_WIDTH)
-                .fillMaxSize()
-                .testTag("plan.screen")
-                .verticalScroll(rememberScrollState())
-                .padding(LocalFootRoom.current)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // What has no card of its own stands a little further in than the cards do.
-            val inset = Modifier.padding(horizontal = 4.dp)
-            val screen = state.screen
-            if (!state.isEmpty) Header(screen?.place, onReplan.takeIf { screen?.canReplan == true }, inset)
-            if (state.problem != null) {
-                BasicText(
-                    stringResource(R.string.plan_problem),
-                    modifier = inset.semantics { liveRegion = LiveRegionMode.Polite },
-                    style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
-                )
-                InkButton(
-                    stringResource(R.string.try_again),
-                    enabled = true,
-                    testTag = "plan.retry",
-                    onClick = onRetry,
-                )
-            }
-            if (screen != null) {
-                Cards(screen) { offer ->
-                    OfferCard(
-                        offer,
-                        sent = sent == offer.id,
-                        onStart = { onStart(offer.id) },
-                        onChoose = onChoose?.let { { it(offer.id) } },
+        ClearOfTheComposer {
+            Column(
+                hold
+                    .safeDrawingPadding()
+                    .widthIn(max = MAX_CONTENT_WIDTH)
+                    .fillMaxSize()
+                    .testTag("plan.screen")
+                    .verticalScroll(rememberScrollState())
+                    .padding(LocalFootRoom.current)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // What has no card of its own stands a little further in than the cards do.
+                val inset = Modifier.padding(horizontal = 4.dp)
+                val screen = state.screen
+                if (!state.isEmpty) Header(screen?.place, onReplan.takeIf { screen?.canReplan == true }, inset)
+                if (state.problem != null) {
+                    BasicText(
+                        stringResource(R.string.plan_problem),
+                        modifier = inset.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
                     )
+                    InkButton(
+                        stringResource(R.string.try_again),
+                        enabled = true,
+                        testTag = "plan.retry",
+                        onClick = onRetry,
+                    )
+                }
+                if (screen != null) {
+                    Cards(screen) { offer ->
+                        OfferCard(
+                            offer,
+                            sent = sent == offer.id,
+                            onStart = { onStart(offer.id) },
+                            onChoose = onChoose?.let { { it(offer.id) } },
+                        )
+                    }
                 }
             }
         }
