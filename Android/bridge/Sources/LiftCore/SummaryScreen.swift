@@ -4,8 +4,8 @@ import LiftEngine
 import SystemCore
 
 // What a finished session taught, as Kotlin receives it (`SummaryScreen` in SessionContract.swift): the numbers and the facts
-// of iOS's summary, from `SessionTally` and `SummaryFacts`, with the lessons `SessionEnding.lessons` worked out as it ended. The
-// words and the formatting are Kotlin's; nothing here is calculated beyond choosing which fact goes where.
+// of iOS's summary, from `SessionTally` and `SummaryFacts`, with the lessons `SessionEnding.lessons` works out as it's first
+// asked for. The words and the formatting are Kotlin's; nothing here is calculated beyond choosing which fact goes where.
 
 extension SummaryScreen {
     /// The summary of `record`, set against `baseline` (this handle's, when it ended the session) and the sessions before it.

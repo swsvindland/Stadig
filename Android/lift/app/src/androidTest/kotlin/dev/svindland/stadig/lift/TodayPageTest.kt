@@ -592,7 +592,7 @@ class TodayPageTest {
         val card = rule.rowWords("today.scores")
         assertEquals(Role.Button to true, card.role to card.pressed)
         val said = card.words.single()
-        assertTrue(said, said.startsWith("Your scores. Strength: "))
+        assertTrue(said, said.startsWith("Your scores. Strength: ") && said.endsWith(". All progress"))
         for (score in built.today().scores) {
             val change = checkNotNull(score.change) { "${score.label} has moved" }
             val points = if (change.points == 0) "steady" else "${abs(change.points)}"

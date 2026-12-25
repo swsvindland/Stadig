@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -39,6 +40,7 @@ internal fun ScoresCard(
     val locale = textLocale()
     val columns = if (stacksForLargeText()) 1 else 2
     val title = stringResource(SharedR.string.today_scores)
+    val more = stringResource(SharedR.string.today_all_progress)
     val all =
         ScoreText.together(
             scores.map { ScoreText.named(it.label, it.score, it.change, strings, locale) },
@@ -51,13 +53,13 @@ internal fun ScoresCard(
             .inkCard()
             .testTag("today.scores")
             .clickable(role = Role.Button, onClick = onOpen)
-            .spokenAs(nameAndHint(title, all))
+            .spokenAs(nameAndHint(nameAndHint(title, all), more))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        TitleAndNote(title, stringResource(SharedR.string.today_all_progress))
+        TitleAndNote(title, more)
         for (line in scores.chunked(columns)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.Bottom) {
                 for (score in line) {
                     val place = Modifier.weight(1f).testTag("today.score${score.stat.asSuffix()}")
                     ScoreCell(score.label, score.score, score.change, score.trend, place)

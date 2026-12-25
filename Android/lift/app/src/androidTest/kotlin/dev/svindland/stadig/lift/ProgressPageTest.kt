@@ -6,6 +6,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -150,7 +153,7 @@ class ProgressPageTest {
     ) = rule.rowWords(tag, index).words.joinToString(" ")
 
     @Test
-    fun monthAndYearChangeTheNumbers() {
+    fun monthAndYearChangeWhatItSays() {
         host()
         rule.onNodeWithTag("progress.rangeMonth").assertIsSelected()
         val month = rule.drawn("progress.strengthChange") to words("progress.otherScores")
@@ -267,18 +270,71 @@ class ProgressPageTest {
         val since = ScoreChangeView(-12, "since", since = "2025-09-01", withYear = true)
         bridge.made = { screen ->
             val strength = checkNotNull(screen.strength)
+            // The last of them as one that has never been done.
+            val unscored =
+                strength.lifts.last().copy(
+                    exerciseID = null,
+                    score = null,
+                    fraction = null,
+                    level = null,
+                    estimate = null,
+                    weakest = false,
+                )
             screen.copy(
-                strength = strength.copy(line = strength.line.copy(change = since)),
+                strength =
+                    strength.copy(
+                        line = strength.line.copy(change = since),
+                        lifts = strength.lifts.dropLast(1) + unscored,
+                    ),
                 others = screen.others.map { it.copy(change = since) },
             )
         }
         host(fontScale = 2f, width = 320.dp)
-        val parts = listOf("eyebrow", "rangeMonth", "rangeYear", "strength", "otherScores", "shape", "ratings")
-        for (part in parts) rule.assertTextsUncut("progress.$part")
+        rule.assertTextsUncut("progress.screen")
         for (row in 0 until count("progress.lift")) rule.assertUncut("progress.lift", row)
         tap("progress.ratings")
         waitFor("progress.ratingsCard")
         rule.assertTextsUncut("progress.ratingsPage")
+    }
+
+    /** Beside the title, where the range has the least room. */
+    @Test
+    fun theRangeFitsBesideTheTitle() {
+        host(width = 320.dp)
+        assertTheRangeIsWhole()
+    }
+
+    @Test
+    fun theRangeFitsInLargerText() {
+        host(fontScale = 1.3f, width = 320.dp)
+        assertTheRangeIsWhole()
+    }
+
+    private fun assertTheRangeIsWhole() {
+        for (part in listOf("eyebrow", "rangeMonth", "rangeYear")) rule.assertTextsUncut("progress.$part")
+    }
+
+    /** Two of the names have "steady" under them there, and the third beside it. */
+    @Test
+    fun theSmallScoresStandOnOneLine() {
+        bridge.made = { screen ->
+            val steady = ScoreChangeView(0, "thisMonth", since = null, withYear = false)
+            screen.copy(others = screen.others.map { it.copy(change = steady) })
+        }
+        host(width = 360.dp)
+        val said = { node: SemanticsNode ->
+            node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }
+        }
+        val numbers = mutableListOf<SemanticsNode>()
+
+        fun walk(node: SemanticsNode) {
+            if (said(node)?.toIntOrNull() != null) numbers += node
+            node.children.forEach(::walk)
+        }
+        walk(rule.onNodeWithTag("progress.otherScores", useUnmergedTree = true).fetchSemanticsNode())
+        assertEquals(3, numbers.size)
+        val feet = numbers.map { unclipped(it).bottom }
+        assertEquals("$feet", 1, feet.distinct().size)
     }
 
     private companion object {

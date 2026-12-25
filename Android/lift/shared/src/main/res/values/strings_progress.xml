@@ -71,7 +71,7 @@
     <string name="shape_intro_waiting">Five scores so far. The sixth is measured by Stadig Macro.</string>
     <string name="shape_waiting">Waiting on Stadig Macro</string>
     <string name="shape_get_macro">Get it</string>
-    <!-- Which app measures a score, in a chip, and to a screen reader: "Measured by Stadig Lift and Stadig Macro". -->
+    <!-- Which app measures a score, in a chip. It's for the eye. -->
     <string name="shape_source_lift">Lift</string>
     <string name="shape_source_macro">Macro</string>
     <string name="shape_source_both">Lift + Macro</string>

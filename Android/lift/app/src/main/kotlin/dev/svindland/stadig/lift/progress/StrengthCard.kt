@@ -69,9 +69,7 @@ internal fun StrengthCard(strength: StrengthView) {
         val fraction = strength.line.fraction
         if (strength.line.score != null && fraction != null) {
             Hero(strength)
-            val levels = levels()
-            val reached = levels.indexOfFirst { it.name == strength.level }
-            LevelRuler(fraction.toFloat(), levels, reached.takeIf { it >= 0 })
+            LevelRuler(fraction.toFloat(), levels(), strength.reached)
             strength.next?.let { NextLevel(it) }
         } else {
             Eyebrow(stringResource(SharedR.string.progress_strength))
@@ -81,7 +79,7 @@ internal fun StrengthCard(strength: StrengthView) {
     }
 }
 
-/** The levels in order, as Swift names them. */
+/** The levels in order: [StrengthView.reached] is a place among them. */
 @Composable
 private fun levels(): List<LevelLabel> =
     listOf(

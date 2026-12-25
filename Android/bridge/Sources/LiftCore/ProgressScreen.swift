@@ -67,6 +67,8 @@ struct StrengthView: Codable, Equatable {
     /// Its score and `fraction` are the overall score's own. Without one, a sentence says when it comes.
     var line: StatLineView
     var level: String?
+    /// Its place among the five a ruler marks, from 0; nil before the first, and with nothing scored.
+    var reached: Int?
     /// Nil at the top level, and with nothing scored.
     var next: NextLevelView?
     /// Every lift, strongest first and what isn't scored after.
@@ -294,8 +296,8 @@ extension StrengthView {
                     category, analysis.strength[category], weakest: analysis.strength.weakest?.category == category, unit: unit))
         }
         self.init(
-            line: line, level: overall.map(StrengthStandards.level), next: ProgressFacts.nextLevel(analysis).map(NextLevelView.init),
-            lifts: lifts)
+            line: line, level: overall.map(StrengthStandards.level), reached: overall.flatMap(StrengthStandards.reached),
+            next: ProgressFacts.nextLevel(analysis).map(NextLevelView.init), lifts: lifts)
     }
 }
 

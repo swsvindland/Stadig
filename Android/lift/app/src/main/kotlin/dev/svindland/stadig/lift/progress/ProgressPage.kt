@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -114,6 +115,7 @@ private fun Header(
             onSelect = { picked -> onRange(ProgressRange.entries.first { it.token == picked }) },
             modifier = modifier,
             groupLabel = stringResource(SharedR.string.progress_range),
+            fitWords = true,
         )
     }
     if (stacksForLargeText()) {
@@ -151,7 +153,8 @@ private fun OtherScores(
             for (line in others) ScoreCell(line.label, line.score, line.change, line.trend)
         }
     } else {
-        Row(card, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        // On their foot: a change that goes under its name makes that cell the taller one.
+        Row(card, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
             for (line in others) ScoreCell(line.label, line.score, line.change, line.trend, Modifier.weight(1f))
         }
     }

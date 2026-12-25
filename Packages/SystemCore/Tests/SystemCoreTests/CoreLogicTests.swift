@@ -187,6 +187,14 @@ struct UnitTests {
 
 @Suite("Strength scoring")
 struct StrengthScoringTests {
+    /// A ruler marks the level by its place, and the words beside it say its name.
+    @Test func theLevelReachedIsTheOneThatsNamed() {
+        let levels = ["Beginner", "Novice", "Intermediate", "Advanced", "Elite"]
+        for score in stride(from: 0, through: 130, by: 0.5) {
+            #expect(StrengthStandards.level(for: score) == StrengthStandards.reached(score).map { levels[$0] } ?? "Untrained", "\(score)")
+        }
+    }
+
     @Test func anchorsAtReferenceBodyweight() {
         // A 100 kg bench at 80 kg bodyweight is 1.25 × BW: the intermediate anchor.
         let score = StrengthStandards.score(.horizontalPress, oneRepMaxKg: 100, bodyweightKg: 80, sex: .male)

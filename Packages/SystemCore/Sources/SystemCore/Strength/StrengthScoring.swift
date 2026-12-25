@@ -17,6 +17,9 @@ public enum StrengthStandards {
         }
     }
 
+    /// Which of the anchors a score has come to, from 0 for beginner; nil before the first.
+    public static func reached(_ score: Double) -> Int? { anchors.lastIndex { $0 <= score } }
+
     /// Reference bodyweight the ratios are written for.
     static func referenceBodyweight(_ sex: BiologicalSex) -> Double {
         switch sex {
