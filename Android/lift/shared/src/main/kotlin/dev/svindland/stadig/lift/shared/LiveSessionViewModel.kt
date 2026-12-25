@@ -258,6 +258,10 @@ class LiveSessionViewModel(
     }
 
     private suspend fun save(finish: SessionAct.Finish): Boolean {
+        if (model.unsaved.waitsOnceMore(finish)) {
+            queue(Work.Save(finish))
+            return false
+        }
         if (model.unsaved.holdsBack(finish)) {
             mutableState.update { it.copy(finishing = false) }
             sayWhatFailed()

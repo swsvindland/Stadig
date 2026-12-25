@@ -1500,34 +1500,110 @@ class LiveSessionViewModelTest {
             }
         }
 
-    /** Tapped again it's the same set, and it has yet to be answered. The finish was let go of with that tap. */
+    /** A set, the finish and the same set again, all before the first is answered, which fails. What's sent after that gets [then]. */
+    private fun TestScope.tappedAgainBehindAFinish(
+        model: LiftAppModel,
+        vararg then: BridgeResult<LiveSessionScreen>,
+        discards: Boolean = false,
+    ): LiveSessionViewModel {
+        fake.statusAnswers += readyStatus()
+        fake.sessionAnswers += inFront("set-1")
+        model.sessionShows(true)
+        val viewModel = viewModel(model)
+        runCurrent()
+        val gate = CompletableDeferred<Unit>().also { fake.sessionHold = it }
+        fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+        fake.sessionAnswers += then
+        viewModel.send(SET)
+        runCurrent()
+        viewModel.finish(3, 3, emptyList())
+        viewModel.send(SET)
+        if (discards) viewModel.send(DISCARD)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    /** Tapped again it's the same set, and it has yet to be answered. The finish goes behind it, once. */
     @Test
     fun aFinishBehindASetTappedAgainIsntSentWithoutIt() =
         runTest {
-            for (again in listOf(saved(revision = 2), BridgeResult.Failed(BridgeProblem.Storage))) {
-                fake.sessionAnswers.clear()
-                fake.sessionCalls.clear()
-                fake.statusAnswers += readyStatus()
-                fake.sessionAnswers += inFront("set-1")
-                val model = model()
-                model.sessionShows(true)
-                val viewModel = viewModel(model)
-                runCurrent()
-                val gate = CompletableDeferred<Unit>().also { fake.sessionHold = it }
-                fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
-                fake.sessionAnswers += again
-                viewModel.send(SET)
-                runCurrent()
-                viewModel.finish(3, 3, emptyList())
-                viewModel.send(SET)
-                gate.complete(Unit)
-                advanceUntilIdle()
-                assertEquals(emptyList(), fake.finishCalls)
-                assertEquals(List(2) { SET }, fake.sessionCalls.filter { it.action == SessionActions.LOG })
-                assertEquals(false, viewModel.state.value.finishing)
-                assertEquals(again is BridgeResult.Failed, viewModel.state.value.unsaved, "The set has its own answer")
-                assertNull(model.problem.value)
-            }
+            val model = model()
+            fake.finishAnswers += finished()
+            val viewModel = tappedAgainBehindAFinish(model, saved(revision = 2))
+            assertEquals(listOf("session:log", "session:log", "finish"), loggedAndFinished())
+            assertEquals(Ended.Summary("session-1"), viewModel.state.value.ended)
+            assertNull(model.problem.value)
+        }
+
+    /** The set isn't in the second time either: the two are said together, and go together. */
+    @Test
+    fun aFinishBehindASetThatFailedTwiceIsSaidWithIt() =
+        runTest {
+            val model = model()
+            val viewModel = tappedAgainBehindAFinish(model, BridgeResult.Failed(BridgeProblem.Storage))
+            assertEquals(emptyList(), fake.finishCalls)
+            assertEquals(false, viewModel.state.value.finishing)
+            assertEquals(true, viewModel.state.value.unsaved)
+            assertNull(model.problem.value)
+            fake.sessionAnswers += saved(revision = 2)
+            fake.finishAnswers += finished()
+            viewModel.retry()
+            advanceUntilIdle()
+            assertEquals(Ended.Summary("session-1"), viewModel.state.value.ended)
+        }
+
+    /** The set is in and the finish isn't: with nothing said, they'd take the session to be over. */
+    @Test
+    fun aFinishThatFailsBehindASetTappedAgainIsSaid() =
+        runTest {
+            val model = model()
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            val viewModel = tappedAgainBehindAFinish(model, saved(revision = 2))
+            assertEquals(1, fake.finishCalls.size)
+            assertEquals(false, viewModel.state.value.finishing)
+            assertEquals(true, viewModel.state.value.unsaved)
+        }
+
+    /** They've thought better of it: the end they asked for last is the one there is. */
+    @Test
+    fun aDiscardAfterASetTappedAgainIsTheOnlyEnd() =
+        runTest {
+            val model = model()
+            val over = LiveFixtures.ok(LiveFixtures.noSession(revision = 3))
+            val viewModel = tappedAgainBehindAFinish(model, saved(revision = 2), over, discards = true)
+            assertEquals(emptyList(), fake.finishCalls)
+            assertEquals(1, ends())
+            assertEquals(Ended.Gone, viewModel.state.value.ended)
+            assertNull(model.problem.value)
+        }
+
+    /**
+     * Its sheet goes while Try again is still at the set before it, which fails again. Opened anew the correction has other numbers, and
+     * nobody has tapped Save on those.
+     */
+    @Test
+    fun aSaveThatTryAgainDidntGetToGoesWithItsSheet() =
+        runTest {
+            val model = model()
+            val failed = BridgeResult.Failed(BridgeProblem.Storage)
+            val viewModel = correcting(failed, failed, model = model)
+            model.sessionShows(true)
+            viewModel.send(SET)
+            viewModel.send(save)
+            runCurrent()
+            val gate = tryingAgain(viewModel, failed)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            viewModel.send(cancel)
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(true, model.problem.value?.inTheSession, "It isn't in, and only they can see to that")
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.correctionScreen("set"))
+            viewModel.send(open)
+            fake.sessionAnswers += saved(revision = 3)
+            viewModel.retry()
+            advanceUntilIdle()
+            assertEquals(1, fake.sessionCalls.count { it.action == SessionActions.EDIT_SAVE })
         }
 
     /** Swift had thrown it away the first time, and leaves the one that's running since alone: the old one is over, and that's all. */

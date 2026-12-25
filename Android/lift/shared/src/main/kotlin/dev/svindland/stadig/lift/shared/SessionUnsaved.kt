@@ -166,12 +166,23 @@ internal class SessionUnsaved(
     }
 
     /**
+     * Whether [finish] goes behind a set they've tapped again since, which has its answer still to come. That tap let go of the finish as
+     * all they do does, but nobody has heard of it yet: it's still what they asked for, and is said if it can't go. Another end they've
+     * asked for since is the one that counts.
+     */
+    fun waitsOnceMore(finish: SessionAct.Finish): Boolean {
+        if (finish.problem != null || waitedFor(finish)?.isAnswered != false) return false
+        if (acts.any { it is SessionAct.End && it !== finish }) return false
+        if (finish !in acts) acts += finish
+        return true
+    }
+
+    /**
      * Whether [finish] has to wait: something from before it isn't in, and they couldn't know when they tapped it. The two are said
-     * together then. Tapped again after that, it goes without. A set that was tapped again meanwhile is still that set: it's waited for
-     * too, and has an answer of its own to come.
+     * together then. Tapped again after that, it goes without.
      */
     fun holdsBack(finish: SessionAct.Finish): Boolean {
-        val lost = acts.lastOrNull { act -> finish.behind.any { it === act || it.isTheSetOf(act) } } ?: return false
+        val lost = waitedFor(finish) ?: return false
         if (lost.isAnswered) {
             // Swift only asked something of it. That was for the page to show, and it's news to whoever has gone on to finish.
             val why = lost.problem ?: lost.isLeftInTheSession(BridgeProblem.Unexpected)
@@ -180,6 +191,10 @@ internal class SessionUnsaved(
         publish()
         return true
     }
+
+    /** The last of what [finish] waits for that isn't in. A set that was tapped again meanwhile is still that set. */
+    private fun waitedFor(finish: SessionAct.Finish): SessionAct? =
+        acts.lastOrNull { act -> finish.behind.any { it === act || it.isTheSetOf(act) } }
 
     private fun SessionAct.isTheSetOf(other: SessionAct): Boolean =
         this is SessionAct.Logging && other is SessionAct.Logging && isFor(other.request)
@@ -252,6 +267,12 @@ internal class SessionUnsaved(
                 if (page?.sendAgain(next) != true) break
             }
             trying = false
+            // A correction swiped away before its turn came can't be sent any more: opened anew, Swift has other numbers in it.
+            for (act in acts) {
+                val why = act.problem?.problem ?: continue
+                if (act is SessionAct.Logging && act.isClosed && act.canBeSent) act.isLeftInTheSession(why)
+            }
+            publish()
         }
     }
 
