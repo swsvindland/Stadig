@@ -694,8 +694,9 @@ android_shot() {
     size=$($adb -s $serial shell wm size | tr -d '\r' | sed -n 's/.*: *//p' | tail -1)
     w=${size%x*} h=${size#*x}
     while (( swipes-- > 0 )); do
-      # From four fifths of the way down to one fifth, in the middle: a drag that scrolls content, clear of the edges.
-      $adb -s $serial shell input swipe $(( w / 2 )) $(( h * 4 / 5 )) $(( w / 2 )) $(( h / 5 )) 300
+      # From three fifths of the way down to a tenth, in the middle: a drag that scrolls content. It begins above Macro's typing
+      # field, at every SIZE: a drag on the field is the field's own and leaves the page where it was, and the picture doesn't say so.
+      $adb -s $serial shell input swipe $(( w / 2 )) $(( h * 3 / 5 )) $(( w / 2 )) $(( h / 10 )) 300
       sleep 1
     done
     $adb -s $serial exec-out screencap -p > $dir/$name.png || return 1

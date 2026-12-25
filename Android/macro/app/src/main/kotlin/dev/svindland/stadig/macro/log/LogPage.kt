@@ -42,8 +42,10 @@ import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.R
+import dev.svindland.stadig.macro.amount.AmountSheet
 import dev.svindland.stadig.macro.composer.ClearOfTheComposer
 import dev.svindland.stadig.macro.composer.LocalFootRoom
+import dev.svindland.stadig.macro.shared.MacroAmountViewModel
 import dev.svindland.stadig.macro.shared.MacroDayItem
 import dev.svindland.stadig.macro.shared.MacroDayItems
 import dev.svindland.stadig.macro.shared.MacroFoodRow
@@ -59,18 +61,25 @@ private val SIDE = 16.dp
 /**
  * The Log tab: a day as its meals, with what's waiting at a time between them, under the days of the week and what's left of it.
  *
+ * A tap on a food opens its [amount]. [covered] is whether the main screen has something half done over the page, which with what the page
+ * has open itself keeps it on its day while the app is away ([MacroLogViewModel.midway]).
+ *
  * [onAdd] opens the logger at a time. Without it, which is until there is one, nothing that would open it is drawn: the open hours, and
  * every + but a usual meal's own.
  */
 @Composable
 fun LogPage(
     model: MacroLogViewModel,
+    amount: MacroAmountViewModel,
     modifier: Modifier = Modifier,
+    covered: Boolean = false,
     onAdd: ((Long) -> Unit)? = null,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     var choosing by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(choosing) { model.midway = choosing }
+    val opened by amount.sheet.collectAsStateWithLifecycle()
+    val midway = choosing || opened != null || covered
+    LaunchedEffect(midway) { model.midway = midway }
 
     val format = logFormat()
     val day = state.day ?: state.strip?.today
@@ -96,7 +105,7 @@ fun LogPage(
                 Problem(model::retry, Modifier.padding(horizontal = SIDE).padding(bottom = 12.dp))
             }
             if (pinned) week(Modifier.padding(horizontal = SIDE).padding(bottom = 4.dp))
-            DayList(state, model, format, onAdd, over = week.takeUnless { pinned })
+            DayList(state, model, format, amount::openLogged, onAdd, over = week.takeUnless { pinned })
         }
     }
     if (choosing && day != null) {
@@ -109,6 +118,7 @@ fun LogPage(
             onClose = { choosing = false },
         )
     }
+    AmountSheet(amount)
 }
 
 /** The day couldn't be read. What's under it is the day as it was before, if that is there. */
@@ -153,6 +163,7 @@ private fun DayList(
     state: MacroLogState,
     model: MacroLogViewModel,
     format: LogFormat,
+    onOpen: (MacroFoodRow) -> Unit,
     onAdd: ((Long) -> Unit)?,
     over: (@Composable (Modifier) -> Unit)?,
 ) {
@@ -198,7 +209,7 @@ private fun DayList(
         ) {
             if (over != null) item("over") { over(Modifier) }
             items(items, key = state::key, contentType = { it.kind }) { item ->
-                Piece(item, state::isGoing, model, format, onAdd)
+                Piece(item, state::isGoing, model, format, onOpen, onAdd)
             }
         }
     }
@@ -211,9 +222,10 @@ private fun Piece(
     isGoing: (MacroFoodRow) -> Boolean,
     model: MacroLogViewModel,
     format: LogFormat,
+    onOpen: (MacroFoodRow) -> Unit,
     onAdd: ((Long) -> Unit)?,
 ) {
-    item.meal?.let { MealCard(it, isGoing, model, format) }
+    item.meal?.let { MealCard(it, isGoing, model, format, onOpen) }
     if (item.usual.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             for (usual in item.usual) UsualMealCard(usual, format, onLog = { model.log(usual) }, onAdd = onAdd)

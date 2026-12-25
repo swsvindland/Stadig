@@ -9,6 +9,8 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
@@ -45,13 +47,15 @@ class InstalledPeerFiles(
             try {
                 if (isThere()) readAll() else PeerReading.NotThere
             } catch (failure: Exception) {
+                // Given up meanwhile, which is no failure.
+                ensureActive()
                 // Its process died, or it refused. The words could name a file, so only the kind is said.
                 Log.w(TAG, "The other app's files couldn't be read (${failure.javaClass.simpleName})")
                 PeerReading.Failed
             }
         }
 
-    private fun readAll(): PeerReading {
+    private suspend fun readAll(): PeerReading {
         // Unstable: with a stable one, Android ends this app too when the other's process dies while it's read.
         val client = context.contentResolver.acquireUnstableContentProviderClient(family.authority)
         if (client == null) {
@@ -63,11 +67,12 @@ class InstalledPeerFiles(
             client.use {
                 buildMap {
                     for (path in family.served) {
+                        currentCoroutineContext().ensureActive()
                         try {
                             val bytes = it.bytes(path)
                             if (bytes != null) put(path, bytes) else unread += 1
                         } catch (_: FileNotFoundException) {
-                            // It has none yet.
+                            // It has none yet, or can't open it, which it says in the same way.
                         } catch (_: IOException) {
                             unread += 1
                         }

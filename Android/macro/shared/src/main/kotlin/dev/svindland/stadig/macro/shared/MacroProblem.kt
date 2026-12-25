@@ -22,6 +22,11 @@ class MacroProblem(
      */
     internal val action: String? = null,
     /**
+     * The person let go of it ([MacroAppModel.dismiss]): whatever of it was still to be sent isn't. Not when it's over in any other way,
+     * put right or with a newer one in its place, since what it was for is then done, or still to be.
+     */
+    internal val letGo: () -> Unit = {},
+    /**
      * What trying again does: sends the very same request with the action it had, or reads again. Null when Swift has said that it
      * wouldn't change anything, and all there is to do is let go of it.
      */

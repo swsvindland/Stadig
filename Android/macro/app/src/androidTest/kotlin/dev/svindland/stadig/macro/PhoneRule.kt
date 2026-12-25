@@ -1,0 +1,75 @@
+package dev.svindland.stadig.macro
+
+import android.app.LocaleManager
+import android.content.res.Configuration
+import android.os.LocaleList
+import android.os.ParcelFileDescriptor
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertTrue
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+
+/**
+ * The phone's text at twice its size, for the test this is on. A sheet is a window of its own: it goes by the phone's settings, and not by
+ * the density that a test gives the page behind it.
+ */
+@Target(AnnotationTarget.FUNCTION)
+annotation class TwiceTheText
+
+/** The phone in the language [tag], for the test this is on: a sheet's numbers go by it as its text does by [TwiceTheText]. From Android 13. */
+@Target(AnnotationTarget.FUNCTION)
+annotation class PhoneIn(
+    val tag: String,
+)
+
+/**
+ * Sets the phone as a test's [TwiceTheText] and [PhoneIn] say, and puts it back after. It goes before the Compose rule, whose activity
+ * would be made again by the change. The language is set as the app's own, so nothing else on the device changes.
+ *
+ * If a run is killed meanwhile: `adb shell settings put system font_scale 1.0`.
+ */
+class PhoneRule : TestWatcher() {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private var usualSize: Float? = null
+    private var isInALanguage = false
+
+    override fun starting(description: Description) {
+        if (description.getAnnotation(TwiceTheText::class.java) != null) {
+            usualSize = context.resources.configuration.fontScale
+            size(2f)
+        }
+        description.getAnnotation(PhoneIn::class.java)?.let {
+            isInALanguage = true
+            speak(LocaleList.forLanguageTags(it.tag))
+            waitFor("The app hears of ${it.tag}") { locales[0].toLanguageTag() == it.tag }
+        }
+    }
+
+    override fun finished(description: Description) {
+        usualSize?.let(::size)
+        if (isInALanguage) speak(LocaleList.getEmptyLocaleList())
+    }
+
+    private fun size(scale: Float) {
+        val output = instrumentation.uiAutomation.executeShellCommand("settings put system font_scale $scale")
+        ParcelFileDescriptor.AutoCloseInputStream(output).use { val _ = it.readBytes() }
+        waitFor("The text is $scale of its size") { fontScale == scale }
+    }
+
+    private fun speak(languages: LocaleList) {
+        context.getSystemService(LocaleManager::class.java).applicationLocales = languages
+    }
+
+    /** By the device's clock: there's no page yet, and no test's clock. */
+    private fun waitFor(
+        what: String,
+        condition: Configuration.() -> Boolean,
+    ) {
+        val end = System.currentTimeMillis() + 15_000
+        while (!context.resources.configuration.condition()) {
+            assertTrue("$what within 15 seconds", System.currentTimeMillis() < end)
+            Thread.sleep(50)
+        }
+    }
+}

@@ -25,8 +25,9 @@ fun sharedFolder(context: Context): File = File(context.noBackupFilesDir, "share
  * Serves this app's own shared files to the other Stadig app: read only, a fixed list of them, and to nobody else.
  *
  * A caller needs two things. Android asks for the first, the manifest's `signature` permission, before it lets anyone
- * reach the provider with anything but [getType]. The second is asked here, of every call that could say anything: that the caller is the other
- * app's package and has this app's signing key. The second is the one that counts, and holds without the first.
+ * reach the provider with anything but [getType]. The second is asked here, of every call that could say anything: that
+ * the caller is the other app's package and has this app's signing key. The second is the one that counts, and holds
+ * without the first.
  *
  * It runs before `Application.onCreate`, and may be all this process was started for. So it never calls Swift.
  */

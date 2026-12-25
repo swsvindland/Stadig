@@ -8,10 +8,13 @@ import android.system.Os
 import android.system.OsConstants
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -139,6 +142,30 @@ class InstalledPeerFilesTest {
                 Os.close(pipe)
             }
             assertEquals("The next file isn't there to be had", PeerReading.Failed, reading.await())
+        }
+
+    /** The other app is left alone from then on, but for the call it's in. */
+    @Test
+    fun aClosedLinkSendsNoFurtherCall() =
+        runBlocking {
+            folder.write("core/profile.json", "the profile")
+            val scope = CoroutineScope(Job() + Dispatchers.Default)
+            val link =
+                SharedLink(
+                    peer("holds"),
+                    take = { error("It took what came after the close") },
+                    scope,
+                    limit = 30.seconds,
+                )
+            link.ask()
+            withTimeout(30.seconds) {
+                while (HoldsTheFirstCall.calls.get() == 0) delay(20.milliseconds)
+                link.close()
+                HoldsTheFirstCall.goOn.countDown()
+                scope.coroutineContext.job.children
+                    .forEach { it.join() }
+            }
+            assertEquals(1, HoldsTheFirstCall.calls.get())
         }
 
     /** How much of [most] bytes the pipe took; none while it's full. */

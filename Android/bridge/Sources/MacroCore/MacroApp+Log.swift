@@ -144,8 +144,8 @@ extension MacroApp {
 
     /// Saves edits of foods in the log, each stamped past its own copy (`EntryEdits.edited`), and says so as `kind`. A food that's
     /// gone meanwhile isn't brought back by an edit. With `silently` nothing is said, so there's no Undo of it, and the one still on
-    /// screen goes on taking back what it says. An amount's sheet that saves gives the copy it was opened on (`sheet`), and can save again
-    /// over what this stores (`sheetSaves`).
+    /// screen goes on taking back what it says. An amount's sheet that saves gives its id (`sheet`), and can save again over what this stores
+    /// (`sheetSaves`).
     func update(
         _ edits: [FoodEntry], as kind: MacroReceiptKind, silently: Bool = false, sheet: String? = nil, _ moment: Moment
     ) throws(MacroCoreError) -> MacroReceipt {

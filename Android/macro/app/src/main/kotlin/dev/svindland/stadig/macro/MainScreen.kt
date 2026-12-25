@@ -29,22 +29,35 @@ import dev.svindland.stadig.design.InkTab
 import dev.svindland.stadig.design.InkTabBar
 import dev.svindland.stadig.design.TabPage
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
+import dev.svindland.stadig.macro.amount.QuickAddSheet
 import dev.svindland.stadig.macro.composer.WithComposer
 import dev.svindland.stadig.macro.log.LogPage
+import dev.svindland.stadig.macro.plan.CheckInsPage
 import dev.svindland.stadig.macro.plan.PlanPage
+import dev.svindland.stadig.macro.plan.PlanSheets
 import dev.svindland.stadig.macro.shared.ComposerText
+import dev.svindland.stadig.macro.shared.MacroAmountViewModel
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
+import dev.svindland.stadig.macro.shared.MacroChangePlanViewModel
+import dev.svindland.stadig.macro.shared.MacroCheckInsViewModel
 import dev.svindland.stadig.macro.shared.MacroComposerField
 import dev.svindland.stadig.macro.shared.MacroComposerViewModel
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.MacroNamedDays
+import dev.svindland.stadig.macro.shared.MacroNumbers
+import dev.svindland.stadig.macro.shared.MacroPlanSheetsViewModel
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
+import dev.svindland.stadig.macro.shared.MacroQuickAddViewModel
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
+import dev.svindland.stadig.macro.shared.MacroWeekAnswersViewModel
+import dev.svindland.stadig.macro.shared.plan
 import dev.svindland.stadig.macro.today.TodayPage
+import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
@@ -76,12 +89,19 @@ fun MainScreen(
 ) {
     // The activity's own, and not its page's entry's: it hears of the tab being left, and of the app being away, with no page there.
     val log = viewModel { MacroLogViewModel(model, createSavedStateHandle()) }
-    val starting = viewModel { MacroStartPlanViewModel(model, createSavedStateHandle()) }
+    val starting = viewModel { MacroStartPlanViewModel(model) }
+    val changing = viewModel { MacroChangePlanViewModel(model) }
+    val week = viewModel { MacroWeekAnswersViewModel(model) }
+    val sheets = viewModel { MacroPlanSheetsViewModel(model, createSavedStateHandle()) }
+    val amount = viewModel { MacroAmountViewModel(model, createSavedStateHandle()) }
+    val quickAdd = viewModel { MacroQuickAddViewModel(model, createSavedStateHandle()) }
     val tabs = rememberMainTabs(asked = MacroTab.named(arguments.tab), log, lastTab)
     val planShows = tabs.shown == MacroTab.PLAN && tabs.atRoot
     SideEffect { onPlanShows(planShows) }
     TellOfTimeAway(log, clock)
     OpenOnTheDayAsked(model, log, arguments)
+    OpenTheSheetAsked(model, sheets, arguments)
+    OpenQuickAddAsked(model, log, quickAdd, arguments)
 
     val pages =
         entryProvider<NavKey> {
@@ -92,10 +112,24 @@ fun MainScreen(
             }
             entry<LogKey>(metadata = AT_ONCE) {
                 val shown by log.state.collectAsStateWithLifecycle()
-                Tab(model, MacroComposerField.LOG, shown.logsTo, shown.screen?.named) { LogPage(log) }
+                val adding by quickAdd.state.collectAsStateWithLifecycle()
+                Tab(model, MacroComposerField.LOG, shown.logsTo, shown.screen?.named) {
+                    LogPage(log, amount, covered = adding != null)
+                }
             }
             entry<PlanKey>(metadata = AT_ONCE) {
-                Tab(model, MacroComposerField.PLAN) { PlanPage(viewModel { MacroPlanViewModel(model) }, starting) }
+                Tab(model, MacroComposerField.PLAN) {
+                    PlanPage(
+                        viewModel { MacroPlanViewModel(model) },
+                        starting,
+                        changing,
+                        sheets,
+                        onOpenCheckIns = { tabs.open(CheckInsKey, from = PlanKey) },
+                    )
+                }
+            }
+            entry<CheckInsKey> {
+                CheckInsPage(viewModel { MacroCheckInsViewModel(model) }, week, onBack = { tabs.close(CheckInsKey) })
             }
         }
     val entries =
@@ -121,9 +155,12 @@ fun MainScreen(
     ) {
         // Today's pages are under another tab's, so that Back, and the look back a gesture gives, find Today there.
         val shown = listOf(MacroTab.TODAY, tabs.shown).distinct().flatMap(entries::getValue)
-        // Another tab's page stands under the finger at once: a double tap on a day of this week would log what's there on Log.
-        NavDisplay(shown, Modifier.ignoringSecondTap(tabs.shown, fromTheFirst = false), onBack = tabs::back)
+        // Another page stands under the finger at once: a double tap on a day of this week would log what's there on Log.
+        val top = tabs.pages(tabs.shown).last()
+        NavDisplay(shown, Modifier.ignoringSecondTap(top, fromTheFirst = false), onBack = tabs::back)
     }
+    PlanSheets(sheets)
+    QuickAddSheet(quickAdd)
 }
 
 /**
@@ -183,5 +220,54 @@ private fun OpenOnTheDayAsked(
         done = true
         val ready = model.state.filterIsInstance<MacroAppState.Ready>().first()
         log.show(LocalDate.parse(ready.status.today).minusDays(daysAgo.toLong()).toString())
+    }
+}
+
+/**
+ * A debug launch's `-sheet replan`, or `-sheet phase`: the phases over what's on offer, and on to a mini-cut's length with
+ * `-miniCutLength`. Once, as [OpenOnTheDayAsked].
+ */
+@Composable
+private fun OpenTheSheetAsked(
+    model: MacroAppModel,
+    sheets: MacroPlanSheetsViewModel,
+    arguments: LaunchArguments,
+) {
+    val sheet = arguments.sheet ?: return
+    var done by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (done) return@LaunchedEffect
+        done = true
+        when (sheet) {
+            "replan" -> {
+                sheets.replan()
+            }
+
+            "phase" -> {
+                val page = (model.plan() as? BridgeResult.Ok)?.value
+                val offer = page?.recommendation ?: page?.next ?: return@LaunchedEffect
+                sheets.chooseOver(offer.id)
+                if (arguments.miniCutLength) sheets.askLength()
+            }
+        }
+    }
+}
+
+/** A debug launch's `-log quickAdd`: for the day `-daysAgo` has put on the Log tab, as on iOS. Once, as [OpenOnTheDayAsked], which goes first. */
+@Composable
+private fun OpenQuickAddAsked(
+    model: MacroAppModel,
+    log: MacroLogViewModel,
+    quickAdd: MacroQuickAddViewModel,
+    arguments: LaunchArguments,
+) {
+    if (arguments.log != "quickAdd") return
+    val mark = MacroNumbers.mark(numberLocale())
+    var done by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (done) return@LaunchedEffect
+        done = true
+        val _ = model.state.filterIsInstance<MacroAppState.Ready>().first()
+        quickAdd.open(mark, log.state.value.logsTo)
     }
 }

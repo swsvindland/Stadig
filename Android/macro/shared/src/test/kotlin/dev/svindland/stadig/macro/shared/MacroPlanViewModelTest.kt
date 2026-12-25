@@ -179,7 +179,7 @@ class MacroPlanViewModelTest {
             assertEquals(PlanFixtures.RUNNING, plan.state.value.screen)
         }
 
-    /** The status as it was then: one asked before it moved is no answer to it. */
+    /** One asked before the status moved is still out, but it's the newest that counts, and that has its answer. */
     @Test
     fun aRefusalDoesntGoByAnOlderReading() =
         runTest {

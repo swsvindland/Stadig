@@ -35,7 +35,7 @@ class SharedLink(
     /** Conflated: any number of askings while a reading is under way come to one more. */
     private val askings = Channel<Unit>(Channel.CONFLATED)
 
-    /** How many readings have ended, given up ones included. */
+    /** Moves on as each reading ends, a given up one too, and as there will be no more of them. */
     private val ended = MutableStateFlow(0)
 
     /** What [take] has had, by path. Only [reader] touches it. */
@@ -46,36 +46,54 @@ class SharedLink(
             for (asking in askings) readOnce()
         }
 
+    init {
+        // A scope that ended before it had begun a reading.
+        val _ = reader.invokeOnCompletion { ended.update { it + 1 } }
+    }
+
     /** Reads now, or once more after the reading that's running. */
     fun ask() {
         val _ = askings.trySend(Unit)
     }
 
-    /** Asks, and returns at the end of a reading or after [atMost], whichever is first. For setup, which may wait a moment. */
+    /**
+     * Asks, and returns at the end of a reading or after [atMost], whichever is first, and at once where there will be none. For setup,
+     * which may wait a moment.
+     */
     suspend fun askAndWait(atMost: Duration) {
         val before = ended.value
-        // Closed: there will be no reading to wait for.
-        if (askings.trySend(Unit).isFailure) return
+        if (!reader.isActive || askings.trySend(Unit).isFailure) return
         val _ = withTimeoutOrNull(atMost) { ended.first { it != before } }
     }
 
-    /** No reading begins after this, and what one under way brings isn't taken. */
+    /** No reading begins after this, and what one under way brings isn't taken. Nobody waits for it any longer. */
     fun close() {
         val _ = askings.close()
         reader.cancel()
+        ended.update { it + 1 }
     }
 
     private suspend fun readOnce() =
         coroutineScope {
             // Beside the wait, not in it: a call stuck in the other app can't be cancelled, and the wait has to end all the same.
             val reading = async { read() }
-            val answer = withTimeoutOrNull(limit) { reading.await() }
-            when (answer) {
-                is PeerReading.Files -> takeWhatDiffers(answer.byPath)
-                PeerReading.NotThere, PeerReading.Failed -> Unit
-                null -> Log.w(TAG, "The other app took too long, and its answer is dropped")
+            try {
+                when (val answer = withTimeoutOrNull(limit) { reading.await() }) {
+                    is PeerReading.Files -> {
+                        takeWhatDiffers(answer.byPath)
+                    }
+
+                    PeerReading.NotThere, PeerReading.Failed -> {}
+
+                    null -> {
+                        // It's to send no more calls than the one it's in.
+                        reading.cancel()
+                        Log.w(TAG, "The other app took too long, and its answer is dropped")
+                    }
+                }
+            } finally {
+                ended.update { it + 1 }
             }
-            ended.update { it + 1 }
             // And here the scope waits for a reading that was given up, before the next asking is looked at.
         }
 

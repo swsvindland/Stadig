@@ -20,6 +20,12 @@
             android:authorities="${applicationId}.here"
             android:exported="true"
             android:permission="${applicationId}.permission.READ_SHARED" />
+        <!-- In the test's own process, which holds it and counts its calls. -->
+        <provider
+            android:name="dev.svindland.stadig.sharing.HoldsTheFirstCall"
+            android:authorities="${applicationId}.holds"
+            android:exported="true"
+            android:permission="${applicationId}.permission.READ_SHARED" />
         <!-- No permission, so that the check in code is all there is between it and the shell. -->
         <provider
             android:name="dev.svindland.stadig.sharing.OpenToTheShell"
