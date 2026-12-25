@@ -15,6 +15,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -106,5 +107,59 @@ class SessionKeyboardTest {
         assertEquals("$way", listOf("session.minimize", "session.options", "logger.load.minus"), way.take(3))
         val dock = way.drop(2).dropLast(1)
         assertTrue("$way", dock.all { it.startsWith("logger.") } && dock.last() == "logger.ratingRed")
+    }
+
+    /** Both presses of a hurried Enter, on what has [tag]. */
+    private fun enterTwice(tag: String) {
+        waitFor(tag)
+        rule.letADoubleTapPass()
+        // Nothing on a screen that was last touched takes the focus: a key pressed ends that.
+        press(KeyEvent.KEYCODE_TAB)
+        rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.waitUntil("$tag has the focus", 10_000) { focused() == tag }
+        repeat(2) { instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER) }
+        rule.waitForIdle()
+    }
+
+    /** The sheet goes at once, with the rest under it: the second press isn't for the rest's buttons, or for another set. */
+    @Test
+    fun aSecondEnterOnMissedIsForNothingUnderIt() {
+        launch("set")
+        rule.onNodeWithTag("logger.ratingRed").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("logger.missedSheet")
+        enterTwice("logger.missed.3")
+        waitFor("rest.length")
+        rule.letADoubleTapPass()
+        assertTrue("The rest goes on", exists("rest.length"))
+        assertEquals(1, rule.onAllNodesWithTag("session.loggedSet").fetchSemanticsNodes().size)
+    }
+
+    /** Nor is it for the page's menu, which the focus goes back to. */
+    @Test
+    fun aSecondEnterOnKeepGoingIsForNothingUnderIt() {
+        launch("set")
+        rule.onNodeWithTag("session.options").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("session.discard")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("session.discard").performSemanticsAction(SemanticsActions.OnClick)
+        enterTwice("session.cancelDiscard")
+        rule.waitUntil("The sheet has gone", 10_000) { !exists("session.discardSheet") }
+        rule.waitForIdle()
+        assertFalse("The menu opened", exists("session.discard"))
+        assertTrue("The session goes on", exists("session.dock"))
+    }
+
+    /** The session has gone with the first, and Today is there: the second doesn't start another. */
+    @Test
+    fun aSecondEnterOnDiscardStartsNothing() {
+        launch("set")
+        rule.onNodeWithTag("session.options").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("session.discard")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("session.discard").performSemanticsAction(SemanticsActions.OnClick)
+        enterTwice("session.confirmDiscard")
+        waitFor("today.startSession")
+        rule.letADoubleTapPass()
+        assertFalse("Another session began", exists("session.dock"))
     }
 }

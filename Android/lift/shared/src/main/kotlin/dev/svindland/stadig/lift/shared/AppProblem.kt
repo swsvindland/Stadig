@@ -21,13 +21,17 @@ class AppProblem(
     /** What trying again does with this one: sends the same answer again, or reads again. */
     val again: () -> Unit,
 ) {
-    /**
-     * Whether trying again can come to anything. What Swift has no meaning for it refuses every time: an injury that has ended, a slot that
-     * has gone. And what a newer app has written stays so until this one is updated. There's only to let go of those.
-     */
+    /** Whether trying again can come to anything ([canPass]). If not, there's only to let go of it. */
     val canTryAgain: Boolean
-        get() = !inTheSession && problem != BridgeProblem.InvalidInput && problem != BridgeProblem.NewerData
+        get() = !inTheSession && problem.canPass
 }
+
+/**
+ * Whether the same, asked again, can get through. What Swift has no meaning for it refuses every time: an injury that has ended, a slot
+ * that has gone. And what a newer app has written stays so until this one is updated.
+ */
+internal val BridgeProblem.canPass: Boolean
+    get() = this != BridgeProblem.InvalidInput && this != BridgeProblem.NewerData
 
 /**
  * What one ViewModel has said on [LiftAppModel.say]. The model outlives the ViewModel, and a problem that only the ViewModel could

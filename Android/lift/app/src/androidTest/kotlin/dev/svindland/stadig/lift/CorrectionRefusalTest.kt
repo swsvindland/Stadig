@@ -94,7 +94,7 @@ class CorrectionRefusalTest {
         rule.setContent {
             modes = LocalInputModeManager.current
             StadigTheme(accent = Ink.lift) {
-                EditSetSheet(edit, problem = null, onRetry = {}, send = { sent += it })
+                EditSetSheet(edit, problem = null, send = { sent += it })
             }
         }
         rule.waitUntil(timeoutMillis = 10_000) { exists("editSet.save") }

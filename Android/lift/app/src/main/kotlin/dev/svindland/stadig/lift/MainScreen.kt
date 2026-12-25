@@ -159,12 +159,11 @@ fun MainScreen(
         if (stacks.sessionIsCovered && bar.noneRuns() && stacks.sessionIsCovered) stacks.closeSession()
     }
 
-    fun openSession() {
-        model.sessionOpened()
-        stacks.openOver(SessionKey)
-    }
-    // The session's page there is, by its ViewModel: Resume makes another, which knows nothing of what failed on the one before.
-    var sessionPage by remember { mutableStateOf<LiveSessionViewModel?>(null) }
+    fun openSession() = stacks.openOver(SessionKey)
+
+    // What of the session wasn't saved is the page's to say while it shows, and the root's while it doesn't.
+    val sessionShows = stacks.top == SessionKey
+    LaunchedEffect(sessionShows) { model.sessionShows(sessionShows) }
     val haptics = LocalHapticFeedback.current
     val strings = strings()
     // What a screen reader is told of a hold that ran out, whichever page is up. Left there, it would stand at the top of every page after.
@@ -191,13 +190,8 @@ fun MainScreen(
                         val all = strings.plural(R.plurals.hold_all_that_counts, news.seconds, news.seconds)
                         ranOut = ranOut.say(all)
                     }
-
-                    is SessionNews.NotSaved -> {
-                        // The model says it, unless its page does.
-                    }
                 }
-                val by = (news as? SessionNews.NotSaved)?.on
-                model.heard(news, itsPageShows = stacks.top == SessionKey && by === sessionPage)
+                model.heard(news)
             }
         }
     }
@@ -285,12 +279,6 @@ fun MainScreen(
                                 SystemClock::elapsedRealtime,
                             )
                         }
-                    DisposableEffect(session) {
-                        sessionPage = session
-                        onDispose { if (sessionPage === session) sessionPage = null }
-                    }
-                    val onTop = stacks.top == SessionKey
-                    LaunchedEffect(session, onTop) { if (onTop) model.sessionShows(session) }
                     SessionPage(
                         session,
                         // The page goes on fading as an exercise's opens over it, and the session isn't to go from under that.

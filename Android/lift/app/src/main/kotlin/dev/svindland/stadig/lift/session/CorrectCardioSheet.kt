@@ -1,6 +1,5 @@
 package dev.svindland.stadig.lift.session
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,14 +13,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
-import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.inkCard
@@ -36,7 +31,6 @@ import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.design.R as DesignR
-import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** What the sheet's tags begin with, as iOS's identifiers do. */
 private const val SCREEN = "editCardio"
@@ -96,8 +90,7 @@ internal fun CardioDoneLine(
 internal fun CorrectCardioSheet(
     edit: EditView,
     numbers: List<CardioFieldView>,
-    @StringRes problem: Int?,
-    onRetry: () -> Unit,
+    problem: SessionProblem?,
     send: (SessionRequest) -> Unit,
 ) {
     val refused = RefusedNumbers(edit.refused, remember { BringIntoViewRequester() })
@@ -126,18 +119,7 @@ internal fun CorrectCardioSheet(
     ) {
         val enterTheField = entersTheOpenField()
         SheetHeading(eyebrow = stringResource(R.string.edit_cardio_eyebrow), title = edit.name)
-        if (problem != null) {
-            BasicText(
-                stringResource(problem),
-                modifier = Modifier.testTag("$SCREEN.problem").semantics { liveRegion = LiveRegionMode.Polite },
-                style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
-            )
-            InkSecondaryButton(
-                stringResource(SharedR.string.try_again),
-                testTag = "$SCREEN.retry",
-                onClick = onRetry,
-            )
-        }
+        if (problem != null) CorrectionProblem(problem, SCREEN)
         CardioFields(
             numbers,
             CardioEntry(screen = SCREEN, refused = refused) { action, field, step, text ->
