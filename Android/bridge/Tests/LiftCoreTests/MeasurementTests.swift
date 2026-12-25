@@ -151,9 +151,9 @@ extension LiftCoreSuites {
         }
 
         /// What a record is read back without is refused, and nothing else is: a size that was taken and is gone when the check-in is opened
-        /// again was lost without a word.
+        /// again was lost without a word. The check-in has every size: the sheet has a row for one with no side only then.
         @Test func whatIsRefusedIsWhatIsReadAsNone() throws {
-            let app = try Self.kept(BodyMeasurements(id: Self.id, day: Today.december(10), chestCm: 104))
+            let app = try Self.kept()
             let draft = try Self.open(app, Self.id).draft
             var refusals = 0
             for field in MeasurementField.allCases {
