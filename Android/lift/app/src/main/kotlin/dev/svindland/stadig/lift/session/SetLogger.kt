@@ -394,6 +394,7 @@ internal fun MissedSheet(
         modifier = Modifier.standsAtTheFoot(closing),
         // Its few rows show whole at once, as the dialog's did: not half the screen to drag up.
         sheetState = closing.state,
+        sheetGesturesEnabled = closing.takesDrags,
         containerColor = Ink.surface.resolve(),
     ) {
         SheetContent {

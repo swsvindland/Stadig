@@ -59,7 +59,7 @@ internal fun DiscardSheet(
         onDismissRequest = { closing.dismissed(onCancel) },
         modifier = Modifier.standsAtTheFoot(closing),
         sheetState = closing.state,
-        sheetGesturesEnabled = closing.takesGestures,
+        sheetGesturesEnabled = closing.takesDrags,
         containerColor = Ink.surface.resolve(),
     ) {
         SheetContent {

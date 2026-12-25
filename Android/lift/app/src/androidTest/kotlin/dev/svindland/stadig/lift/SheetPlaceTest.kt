@@ -33,6 +33,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isRoot
@@ -155,7 +156,7 @@ class SheetPlaceTest {
                     inSight = it.positionInRoot().y < it.findRootCoordinates().size.height
                     if (closed > 0 && inSight) cameBack = true
                 }
-            Box(seen.fillMaxWidth().height(body.dp))
+            Box(seen.testTag("body").fillMaxWidth().height(body.dp))
             if (typing) {
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { focus.requestFocus() }
@@ -374,12 +375,12 @@ class SheetPlaceTest {
     fun aSheetThatShrinksBitByBitStandsOnTheWindowsFoot() {
         val belongs = rests()
         for (frame in ofItsOpening(TALL)) {
-            openFor(maxOf(0, frame - STEPS + 1), TALL)
+            openFor(frame, TALL)
             repeat(STEPS) {
                 rule.runOnUiThread { body -= (TALL - SHORT) / STEPS }
                 frames(1)
             }
-            assertRests(belongs, "$STEPS steps, the last in frame $frame")
+            assertRests(belongs, "$STEPS steps, begun after frame $frame")
         }
     }
 
@@ -539,6 +540,70 @@ class SheetPlaceTest {
             up()
         }
 
+    /** A finger scrolls what's in the sheet up, further than a tap moves, and lets go of it. */
+    private fun scrollAndLetGo(of: String) =
+        rule.onNodeWithTag(of).performTouchInput {
+            down(Offset(centerX, height / 2f))
+            moveBy(Offset(0f, -viewConfiguration.touchSlop - 1))
+            moveBy(Offset(0f, -20f))
+            up()
+        }
+
+    /**
+     * As it opens, somebody who knows what they're after scrolls to it at once. Let go of in most frames of the opening, that closed it. The
+     * sheet that's short at first has its answer just after.
+     */
+    @Test
+    fun aSheetScrolledAsItOpensStays() {
+        val belongs = rests()
+        for (frame in OPENING) {
+            for (first in listOf(TALL, SHORT)) {
+                openFor(frame, first)
+                scrollAndLetGo("body")
+                rule.runOnUiThread { body = TALL }
+                assertRests(belongs, "$first dp tall, scrolled after frame $frame")
+            }
+        }
+    }
+
+    @Test
+    fun aSheetOfAFewRowsScrolledAsItOpensStays() {
+        val gone: () -> Unit = { closed++ }
+        val rooms = RecoveryQuestionView(listOf(ChoiceOption("sauna", "Sauna", detail = null)), popUp = true)
+        val sheets =
+            mapOf<String, @Composable () -> Unit>(
+                "logger.missedSheet" to { MissedSheet(listOf(3, 2, 1), onDismiss = gone, onPick = {}) },
+                "today.recoveryPrompt" to { RecoveryPrompt(rooms, onAnswer = {}, onPutAway = gone) },
+            )
+        for ((name, sheet) in sheets) {
+            rule.runOnIdle { open = false }
+            rule.waitForIdle()
+            tag = name
+            other = sheet
+            for (frame in OPENING) {
+                openFor(frame)
+                scrollAndLetGo(name)
+                comeToRest()
+                assertTrue("$name is gone, scrolled after frame $frame", isThere())
+                assertEquals("$name, scrolled after frame $frame", 0, closed)
+            }
+        }
+    }
+
+    /** Once it's up it can be dragged, by its handle too, which is over what the tag is on. */
+    @Test
+    fun aSheetThatsUpIsPutAwayByItsHandle() {
+        openFor(0)
+        comeToRest()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("sheet").performTouchInput {
+            down(topCenter - Offset(0f, 20.dp.toPx()))
+            repeat(4) { moveBy(Offset(0f, height / 4f)) }
+            up()
+        }
+        assertStaysClosed("dragged by its handle")
+    }
+
     @Test
     fun aSheetUnderAFingerIsLeftToItAndThenGoesToItsPlace() {
         val belongs = rests()
@@ -591,6 +656,16 @@ class SheetPlaceTest {
     @Test
     fun aSheetThatHasGrownIsStillClosedByBack() = assertCloses("backed out of") { goBack() }
 
+    @Test
+    fun aSheetThatHasGrownIsStillPutAwayByATapBesideIt() =
+        assertCloses("tapped beside") {
+            rule
+                .onNode(
+                    isRoot() and hasAnyDescendant(hasTestTag("sheet")),
+                ).performTouchInput { click(Offset(centerX, 5f)) }
+        }
+
+    /** That nothing shows it again. That it goes whatever holds it up is [SheetClosingTest]'s. */
     @Test
     fun aSheetThatHasGrownStillGoesOnceItIsDone() = assertCloses("done") { rule.runOnUiThread { done = true } }
 
@@ -646,6 +721,9 @@ class SheetPlaceTest {
 
         /** For about how many frames a motion goes on by less than a pixel: 11 for a tall sheet, 15 for a short one. */
         val SETTLING = 10..16
+
+        /** Every frame of an opening, to past its end. */
+        val OPENING = 1..35
 
         const val A_WHILE = 20
         const val MOST_FRAMES = 90

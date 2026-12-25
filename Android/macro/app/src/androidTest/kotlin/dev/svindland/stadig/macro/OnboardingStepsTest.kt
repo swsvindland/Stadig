@@ -6,8 +6,12 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -42,6 +46,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.graphics.Insets
@@ -50,6 +55,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.forgetEnters
+import dev.svindland.stadig.macro.onboarding.BirthYearSheet
 import dev.svindland.stadig.macro.onboarding.OnboardingFlow
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroOnboardingViewModel
@@ -61,6 +67,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -274,6 +281,37 @@ class OnboardingStepsTest {
         tap("onboarding.birthYear")
         waitFor("onboarding.birthYears")
         tag("onboarding.height").assertIsFocused()
+    }
+
+    /** Scrolled at once and let go of before they were up, they closed by themselves. */
+    @Test
+    fun theYearsScrolledAsTheyOpenStay() {
+        var open by mutableStateOf(false)
+        var closed = 0
+        rule.setContent {
+            MacroTheme {
+                if (open) BirthYearSheet(first = 1935, last = 2010, shown = 1990, onPick = {}, onDismiss = { closed++ })
+            }
+        }
+        for (frame in 1..35) {
+            rule.mainClock.autoAdvance = true
+            rule.runOnIdle { open = false }
+            rule.waitForIdle()
+            rule.mainClock.autoAdvance = false
+            rule.runOnUiThread { open = true }
+            repeat(frame) { rule.mainClock.advanceTimeByFrame() }
+            tag("onboarding.birthYears").performTouchInput {
+                down(center)
+                moveBy(Offset(0f, -viewConfiguration.touchSlop - 1))
+                moveBy(Offset(0f, -20f))
+                up()
+            }
+            rule.mainClock.advanceTimeBy(5_000)
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            assertTrue("The years are gone, scrolled after frame $frame", exists("onboarding.birthYears"))
+            assertEquals("Told, scrolled after frame $frame", 0, closed)
+        }
     }
 
     /**

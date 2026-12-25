@@ -82,7 +82,7 @@ internal fun RecoveryPrompt(
         onDismissRequest = { closing.dismissed(onPutAway) },
         modifier = Modifier.standsAtTheFoot(closing),
         sheetState = closing.state,
-        sheetGesturesEnabled = closing.takesGestures,
+        sheetGesturesEnabled = closing.takesDrags,
         containerColor = Ink.surface.resolve(),
     ) {
         SheetContent {

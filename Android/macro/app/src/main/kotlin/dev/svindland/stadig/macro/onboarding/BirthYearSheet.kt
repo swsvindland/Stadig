@@ -60,6 +60,7 @@ internal fun BirthYearSheet(
         onDismissRequest = { closing.dismissed(onDismiss) },
         modifier = Modifier.standsAtTheFoot(closing),
         sheetState = closing.state,
+        sheetGesturesEnabled = closing.takesDrags,
         containerColor = Ink.ground.resolve(),
     ) {
         SheetContent {

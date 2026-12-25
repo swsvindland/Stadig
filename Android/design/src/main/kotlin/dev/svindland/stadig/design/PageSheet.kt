@@ -59,9 +59,9 @@ import kotlinx.coroutines.launch
  * How a sheet goes down by itself: its [state], and what it was asked to do once it's down. Every sheet with a button that ends it
  * uses one, or that button cuts it off, and the second tap of a double tap lands on the page behind.
  *
- * Material lets a finger drag a sheet only once it has come up. After that a sheet that's moving takes any touch on it for a drag at once,
- * and a drag stops the motion it was in. So it [takesGestures] only while it isn't going down: that same second tap would leave it up, with
- * what it was asked for undone.
+ * A sheet that has come up and is moving takes any touch on it for a drag at once, and a drag stops the motion it was in. So it
+ * [takesDrags] only while it isn't going down: that same second tap would leave it up, with what it was asked for undone. Nor does it on
+ * its way up.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Stable
@@ -78,9 +78,18 @@ class SheetClosing internal constructor(
     /** Where it belonged when it was last measured ([measured]). */
     private var place: Int? = null
 
-    /** For `sheetGesturesEnabled`: false from when the sheet is asked to go down. */
+    /** False from when the sheet is asked to go down: nothing on it is to stop that, or to be done as well. */
     var takesGestures by mutableStateOf(true)
         private set
+
+    /**
+     * For every sheet's `sheetGesturesEnabled`: once it has come up, and until it's asked to go down.
+     *
+     * Material keeps the handle from being dragged before that, but not what's in the sheet from being scrolled, and a finger that lets go
+     * of a scroll has the sheet settle as after a drag. In most frames of the opening that was out of the window: the sheet closed, with
+     * nobody asking for it.
+     */
+    val takesDrags get() = takesGestures && state.isVisible
 
     /**
      * Hides the sheet with its own motion, and then does [then]. While it goes down for one tap, another does nothing. A finger that had
@@ -98,7 +107,6 @@ class SheetClosing internal constructor(
         if (hiding?.isActive == true) return
         asked = then
         takesGestures = false
-        placing?.cancel()
         hiding =
             scope.launch {
                 while (!hide()) {
@@ -131,6 +139,7 @@ class SheetClosing internal constructor(
      * then only takes the motion over, and what was asked for is still done.
      */
     fun dismissed(otherwise: () -> Unit) {
+        // One asked for in the frame that took the sheet down would have it up again, after its owner was told that it's gone.
         placing?.cancel()
         if (asked == null) otherwise() else finish()
     }
@@ -154,9 +163,7 @@ class SheetClosing internal constructor(
         // Asked while the sheet is measured, which isn't to be done again for the answer.
         val isComingUp =
             Snapshot.withoutReadObservation { state.isAnimationRunning && state.targetValue == SheetValue.Expanded }
-        if (!isComingUp) return
-        placing?.cancel()
-        placing = scope.launch { state.show() }
+        if (isComingUp) placing = scope.launch { state.show() }
     }
 
     /** Does what was asked, once. */
@@ -243,7 +250,7 @@ fun SheetFrame(
         onDismissRequest = { closing.dismissed(onDismiss) },
         modifier = Modifier.standsAtTheFoot(closing),
         sheetState = closing.state,
-        sheetGesturesEnabled = closing.takesGestures,
+        sheetGesturesEnabled = closing.takesDrags,
         containerColor = Ink.ground.resolve(),
     ) {
         // Asked before the sheet's own, which closes it. On its way down it's the sheet's again.
