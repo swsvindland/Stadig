@@ -430,7 +430,7 @@ fun NoteField(
             Modifier
                 .fillMaxWidth()
                 .testTag(tag)
-                .fieldName(prompt)
+                .semantics { contentDescription = prompt }
                 .onFocusChanged { typed = if (it.isFocused) shown else null },
         textStyle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, color = Ink.text.resolve()),
         cursorBrush = SolidColor(LocalAccent.current.resolve()),
