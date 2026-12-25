@@ -52,7 +52,7 @@ data class LoadView(
 ) {
     init {
         require((amount != null) == kind.carriesAmount) {
-            if (kind.carriesAmount) "A $kind load carries an amount" else "A $kind load carries no amount, not $amount"
+            if (kind.carriesAmount) "A $kind load carries an amount" else "A $kind load carries no amount"
         }
     }
 }

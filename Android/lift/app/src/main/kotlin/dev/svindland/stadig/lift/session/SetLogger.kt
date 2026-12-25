@@ -390,8 +390,8 @@ private fun MissedSheet(
     CoversThePage()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        // Its few rows show whole at once, as the dialog's did: not half the screen to drag up.
         modifier = Modifier.handleTakesNoFocus(),
+        // Its few rows show whole at once, as the dialog's did: not half the screen to drag up.
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Ink.surface.resolve(),
     ) {
