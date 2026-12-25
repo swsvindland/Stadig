@@ -5,10 +5,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.lift.shared.LifeModeRequest
 import org.junit.After
@@ -149,6 +151,8 @@ class InjuryExercisesTest {
         host.bridge.failing = { (it as? LifeModeRequest)?.change != null }
         host.tap("injury.exercise", index = at)
         host.waitFor("injury.problem")
+        // A screen reader would hear it of both.
+        assertFalse("The form under it says it too", host.exists("lifeMode.problem"))
         assertTrue(
             "It's on the screen",
             rule
@@ -161,6 +165,34 @@ class InjuryExercisesTest {
         list.performScrollToNode(hasTestTag("injury.exercise") and isCalled(last))
         host.waitUntil("$last is allowed") {
             (0 until host.count("injury.exercise")).any { name(it) == last && state(it) == "Allowed" }
+        }
+    }
+
+    /** The list gone without it being tried again, the form says it: the exercise isn't as they left it. */
+    @Test
+    fun aTapThatFailedIsSaidByTheFormOnceTheListHasGone() {
+        openTheList()
+        host.bridge.failing = { (it as? LifeModeRequest)?.change != null }
+        host.tap("injury.exercise", index = aside())
+        host.waitFor("injury.problem")
+        host.tap("injury.done")
+        host.waitFor("injury.sheet", shown = false)
+        host.waitFor("lifeMode.problem")
+        host.tap("lifeMode.retry")
+        host.waitFor("lifeMode.problem", shown = false)
+    }
+
+    /** Turned with a word half typed: the list is there again, with what was typed and what it finds. */
+    @Test
+    fun aRotationKeepsWhatWasTyped() {
+        openTheList()
+        val word = name(1).substringBefore(' ')
+        rule.onNodeWithTag("injury.search").performTextReplacement(word)
+        host.recreate(first = "injury.search")
+        assertEquals(word, host.typed("injury.search"))
+        host.waitUntil("They're all called $word") {
+            val found = host.count("injury.exercise")
+            found > 0 && (0 until found).all { word in name(it) }
         }
     }
 
@@ -181,7 +213,15 @@ class InjuryExercisesTest {
         host.waitFor("injury.exercise")
         rule.assertTextsUncut("injury.sheet")
         host.type("injury.search", "Squat", save = "injury.search")
-        host.waitFor("injury.exercise")
+        // Over the keyboard, where the heading and the field would leave no room for what's found.
+        val least = with(rule.density) { 48.dp.toPx() }
+        host.waitUntil("A squat can be read") {
+            rule
+                .onAllNodesWithTag("injury.exercise")
+                .fetchSemanticsNodes()
+                .firstOrNull()
+                ?.let { "Squat" in name() && it.boundsInRoot.height >= least } == true
+        }
     }
 
     private companion object {

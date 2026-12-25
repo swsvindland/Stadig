@@ -83,6 +83,8 @@ internal fun InjuryExercisesSheet(
     val scroll = rememberLazyListState()
     val says = problem != null && !form.isEnding
     LaunchedEffect(problem, says) { if (says) scroll.animateScrollToItem(SEARCH_ITEM) }
+    // At large text the heading and the field leave no room over the keyboard for what's found.
+    LaunchedEffect(typed) { if (typed.isNotEmpty()) scroll.animateScrollToItem(SEARCH_ITEM) }
     SheetFrame(
         tag = "injury.sheet",
         barLabel = stringResource(SharedR.string.injury_list_done),

@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.plan
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,8 +72,11 @@ private const val TAG = "nextBlock"
 internal fun NextBlockSheet(model: NextBlockViewModel) {
     val state = model.state.collectAsStateWithLifecycle().value ?: return
     val replan by model.replan.collectAsStateWithLifecycle()
-    // There's nothing of it until Swift has planned, or couldn't.
-    if (state.screen == null && state.problem == null) return
+    // There's nothing of it until Swift has planned, or couldn't. Back is for it already, and not for the page it's coming over.
+    if (state.screen == null && state.problem == null) {
+        BackHandler { model.close(state.opening) }
+        return
+    }
     key(state.opening) {
         CoversThePage()
         Sheet(state, replan, model, onClose = { model.close(state.opening) })

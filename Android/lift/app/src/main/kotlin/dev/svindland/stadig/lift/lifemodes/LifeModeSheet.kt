@@ -76,8 +76,10 @@ private const val FIVE_ACROSS_ROWS_SCALE = 1.2f
 @Composable
 internal fun LifeModeSheet(sheets: TodaySheetsViewModel) {
     val state = sheets.lifeMode.collectAsStateWithLifecycle().value ?: return
+    // The list over the form says what couldn't be sent, and a screen reader would hear it of both.
+    val listed = sheets.injuryList.collectAsStateWithLifecycle().value != null
     TodaySheetPage(
-        state,
+        if (listed) state.copy(problem = null) else state,
         TAG,
         onClose = sheets::close,
         onDismissProblem = sheets::dismissProblem,

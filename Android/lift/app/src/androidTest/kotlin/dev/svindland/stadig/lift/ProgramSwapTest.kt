@@ -1,7 +1,14 @@
 package dev.svindland.stadig.lift
 
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.lift.shared.PlanAnswer
 import dev.svindland.stadig.swift.BridgeProblem
 import org.junit.After
@@ -76,10 +83,36 @@ class ProgramSwapTest {
     @Test
     fun aDrillHasNoSwap() {
         openTheDay()
-        val lifts = (0 until host.count("day.swap")).map { rule.rowWords("day.swap", it).words.single() }
-        val names = slots()
-        assertTrue("$names", lifts.size in 1 until names.size)
-        assertTrue("$lifts", lifts.all { button -> names.any { it in button } })
+        val cards = (0 until host.count("day.block")).map { rule.drawn("day.block", it) }
+        val ofLifts = cards.map { it.startsWith("MAIN LIFTS") || it.startsWith("ACCESSORIES") }
+        assertTrue("$cards", true in ofLifts && false in ofLifts)
+        val blocks = rule.onAllNodesWithTag("day.block", useUnmergedTree = true).fetchSemanticsNodes()
+        for ((block, lifts) in blocks.zip(ofLifts)) {
+            val rows = block.tagged("day.slot")
+            assertTrue(rows > 0)
+            assertEquals("${block.config}, lifts: $lifts", if (lifts) rows else 0, block.tagged("day.swap"))
+        }
+        val button = rule.onAllNodesWithTag("day.swap")[0]
+        button.assertHeightIsAtLeast(48.dp)
+        button.assertWidthIsAtLeast(48.dp)
+    }
+
+    /** How many in this one have [tag]. */
+    private fun SemanticsNode.tagged(tag: String): Int =
+        children.sumOf { it.tagged(tag) } + if (config.getOrNull(SemanticsProperties.TestTag) == tag) 1 else 0
+
+    /** The lift is named, and nothing is called the best of none. */
+    @Test
+    fun withNothingToSwapToThereIsNoCard() {
+        openTheDay()
+        host.bridge.swapsForNothing = true
+        val lift = swapped()
+        host.tap("day.swap")
+        host.waitFor("programSwap.sheet")
+        val words = rule.drawn("programSwap.sheet")
+        assertTrue(words, lift in words)
+        assertFalse(words, "BEST FITS" in words)
+        assertFalse(host.exists("programSwap.option"))
     }
 
     /** `-planPage swap`: over the next day, whose first lift it is. */

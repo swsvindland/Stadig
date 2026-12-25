@@ -1,7 +1,11 @@
 package dev.svindland.stadig.lift
 
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.NextBlockRequest
 import dev.svindland.stadig.swift.BridgeProblem
@@ -52,6 +56,7 @@ class NextBlockSheetTest {
         assertEquals("Start this block", rule.drawn("nextBlock.start"))
         assertTrue(host.count("nextBlock.day") > 0)
         assertFalse(host.exists("nextBlock.reasons"))
+        rule.onNodeWithTag("nextBlock.why").assertHeightIsAtLeast(48.dp)
         host.tap("nextBlock.why")
         host.waitFor("nextBlock.reasons")
         assertEquals("Hide why", rule.drawn("nextBlock.why"))
@@ -156,21 +161,50 @@ class NextBlockSheetTest {
 
     /** What offered the plan goes on doing so until it has been read again. A tap there would plan another. */
     @Test
-    fun aPageStillToBeReadPlansNothing() {
-        host.tabs("-seedSampleData", "-outOfStep", "-tab", "plan", first = "plan.replan")
-        host.tap("plan.replan")
+    fun aPageStillToBeReadPlansNothing() = replanAndTapAgain("-tab", "plan", offer = "plan.replan")
+
+    /** Today's row, too. */
+    @Test
+    fun aTodayStillToBeReadPlansNothing() = replanAndTapAgain(offer = "today.replan")
+
+    private fun replanAndTapAgain(
+        vararg tab: String,
+        offer: String,
+    ) {
+        host.tabs("-seedSampleData", "-outOfStep", *tab, first = offer)
+        host.tap(offer)
         host.waitFor("nextBlock.start")
         val read = CompletableDeferred<Unit>()
         host.bridge.readsAfter = read
         host.tap("nextBlock.start")
         host.waitFor("nextBlock.sheet", shown = false)
-        host.tap("plan.replan")
+        host.tap(offer)
         rule.waitForIdle()
         assertFalse("It opened again", host.exists("nextBlock.sheet"))
         assertEquals(1, requests("show").size)
         host.bridge.readsAfter = null
         read.complete(Unit)
-        host.waitFor("plan.outOfStep", shown = false)
+        host.waitFor(offer, shown = false)
+    }
+
+    /** Nothing is up yet, and Back is for it all the same: the page under it stays, and no sheet comes over whatever is there next. */
+    @Test
+    fun backWhileItsPlannedCallsItOff() {
+        host.tabs("-seedSampleData", "-outOfStep", "-tab", "plan", first = "plan.replan")
+        val planned = CompletableDeferred<Unit>()
+        host.bridge.answersAfter = planned
+        host.tap("plan.replan")
+        host.waitUntil("The plan is asked for") { requests("show").size == 1 }
+        rule.waitForIdle()
+        Espresso.pressBack()
+        rule.waitForIdle()
+        assertTrue("Plan was left", host.exists("plan.replan"))
+        host.bridge.answersAfter = null
+        planned.complete(Unit)
+        rule.waitForIdle()
+        assertFalse("It opened after all", host.exists("nextBlock.sheet"))
+        host.tap("plan.replan")
+        host.waitFor("nextBlock.start")
     }
 
     /** From an assessment, which gives way the same day. */

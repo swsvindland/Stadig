@@ -51,6 +51,9 @@ class PlanDayViewModel(
 
     private var opening: Opening? = null
 
+    /** Counts them, for the page to tell the sheet that's opened from the one on its way down. */
+    private var openings = 0
+
     init {
         handle.get<String>(SLOT_KEY)?.let(::open)
     }
@@ -111,7 +114,7 @@ class PlanDayViewModel(
     private fun open(slotID: String) {
         val scope = CoroutineScope(viewModelScope.coroutineContext + Job(viewModelScope.coroutineContext.job))
         val open = Opening(slotID, scope).also { opening = it }
-        sheet.value = SheetState(screen = null, problem = null, saving = false)
+        sheet.value = SheetState(screen = null, problem = null, saving = false, opening = ++openings)
         readOptions(open)
     }
 

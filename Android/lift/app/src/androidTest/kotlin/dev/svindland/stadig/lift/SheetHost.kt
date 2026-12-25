@@ -84,11 +84,18 @@ internal class SheetsBridge(
     /** What Plan and Today are read after, while there is one. */
     @Volatile var readsAfter: CompletableDeferred<Unit>? = null
 
+    /** What the sheets' answers come after, while there is one. */
+    @Volatile var answersAfter: CompletableDeferred<Unit>? = null
+
+    /** Whether there's nothing in the gym to swap a lift for. */
+    @Volatile var swapsForNothing = false
+
     private suspend fun <Screen> answer(
         request: Any,
         ask: suspend () -> BridgeResult<Screen>,
     ): BridgeResult<Screen> {
         asked += request
+        answersAfter?.await()
         if (failing?.invoke(request) != true) return ask()
         failing = null
         return BridgeResult.Failed(failsWith)
@@ -121,7 +128,15 @@ internal class SheetsBridge(
         request: ProgramSwapRequest,
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<ProgramSwapScreen> = answer(request) { real.programSwap(request, nowMillis, zoneId) }
+    ): BridgeResult<ProgramSwapScreen> =
+        answer(request) {
+            val answer = real.programSwap(request, nowMillis, zoneId)
+            if (answer is BridgeResult.Ok && swapsForNothing) {
+                BridgeResult.Ok(answer.value.copy(options = emptyList()))
+            } else {
+                answer
+            }
+        }
 
     override suspend fun planAnswer(
         answer: PlanAnswer,
