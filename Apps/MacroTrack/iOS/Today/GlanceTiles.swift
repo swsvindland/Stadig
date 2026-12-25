@@ -45,10 +45,9 @@ struct GlanceTiles: View {
 
     /// "Since lunch", or "Since your snack": the meal by its name on the Log tab's cards.
     static func since(_ meal: Moment) -> String {
-        let name = MealName.of(meal)
-        switch name {
-        case "Breakfast", "Lunch", "Dinner": return "Since \(name.lowercased())"
-        default: return "Since your \(name.lowercased())"
+        switch MealName.since(meal) {
+        case .named(let name): "Since \(name)"
+        case .your(let name): "Since your \(name)"
         }
     }
 }

@@ -137,7 +137,7 @@ private struct GoalPicker: View {
             }
         }
         .padding(.vertical, 6)
-        Stepper(value: $goal, in: 12...longest, step: goal >= 48 ? 12 : 1) {
+        Stepper(value: $goal, in: Fasting.shortestGoal...longest, step: Fasting.goalStep(at: goal)) {
             LabeledContent("Goal", value: Format.goal(goal))
         }
         .accessibilityIdentifier("fast.goalStepper")
@@ -151,8 +151,7 @@ private struct SafetySection: View {
     var body: some View {
         Section {
             ForEach(FastSafety.whoShouldnt, id: \.self) { Label($0, systemImage: "person.crop.circle.badge.exclamationmark").font(.subheadline) }
-            Text("Stop and eat if you're \(FastSafety.stopIf.map { $0.lowercased() }.joined(separator: ", ")).")
-                .font(.subheadline)
+            Text(FastSafety.stopSentence).font(.subheadline)
             Toggle("I've read this", isOn: $read)
                 .accessibilityIdentifier("fast.acknowledge")
         } header: {
@@ -191,7 +190,7 @@ private struct RunningFast: View {
             }
             Stepper(
                 value: Binding(get: { status.fast.goalHours }, set: { model.updateFast(goalHours: $0) }),
-                in: 12...model.longestFast, step: status.fast.goalHours >= 48 ? 12 : 1
+                in: Fasting.shortestGoal...model.longestFast, step: Fasting.goalStep(at: status.fast.goalHours)
             ) {
                 LabeledContent("Goal", value: Format.goal(status.fast.goalHours))
             }

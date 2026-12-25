@@ -409,11 +409,15 @@ public enum FastSafety {
         case under18
         case underweight(bmi: Double)
 
-        public var reason: String {
+        public var reason: String { reason(locale: .current) }
+
+        /// The reason with its number written as `locale` writes one.
+        public func reason(locale: Locale) -> String {
             switch self {
-            case .under18: "Fasts over a day aren't offered under 18: growing bodies need regular meals."
+            case .under18: return "Fasts over a day aren't offered under 18: growing bodies need regular meals."
             case .underweight(let bmi):
-                "Fasts over a day aren't offered at a BMI of \(bmi.formatted(.number.precision(.fractionLength(1)))): there's too little in reserve."
+                let shown = bmi.formatted(.number.precision(.fractionLength(1)).locale(locale))
+                return "Fasts over a day aren't offered at a BMI of \(shown): there's too little in reserve."
             }
         }
     }
