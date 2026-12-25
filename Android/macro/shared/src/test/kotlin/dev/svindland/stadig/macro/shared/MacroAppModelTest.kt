@@ -942,6 +942,8 @@ class MacroAppModelTest {
             again { model.undo(8) }
             val move = MealFixtures.PLACE.copy(intent = MacroPlaceIntents.MOVE)
             again { model.placeFoods(move.copy(action = it, days = listOf(it)), OATS) }
+            val turned = mapOf("one" to move.ids, "another" to move.ids.reversed())
+            again { model.placeFoods(move.copy(action = it, ids = turned.getValue(it)), OATS) }
             for (kind in listOf(MacroMealChanges.RENAME, MacroMealChanges.UPDATE, MacroMealChanges.DELETE)) {
                 again { model.changeMeal(MealFixtures.CHANGE.copy(action = it, kind = kind, name = it), "Sandwich") }
             }
@@ -1034,6 +1036,12 @@ class MacroAppModelTest {
                 { model.changeMeal(remove, OATS) },
             ) { model.changeMeal(remove.copy(foods = listOf("cheese")), "Cheese") }
             stays({ model.changeMeal(replace, OATS) }) { model.changeMeal(replace.copy(amount = cheese), "Cheese") }
+            val out = remove.copy(foods = listOfNotNull(replace.amount?.entry))
+            stays({ model.changeMeal(replace, OATS) }) { model.changeMeal(out, OATS) }
+            val rename = log.copy(kind = MacroMealChanges.RENAME)
+            stays({ model.changeMeal(rename, "Lunch") }) {
+                model.changeMeal(rename.copy(kind = MacroMealChanges.UPDATE), "Lunch")
+            }
             stays(
                 { model.changeMeal(replace, OATS) },
             ) { model.changeMeal(log.copy(kind = MacroMealChanges.RENAME), "Lunch") }
