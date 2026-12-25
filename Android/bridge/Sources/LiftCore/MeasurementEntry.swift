@@ -63,6 +63,13 @@ enum MeasurementField: String, CaseIterable {
         }
     }
 
+    /// Every size there is in a check-in, by its field's name.
+    static func values(of measurements: BodyMeasurements) -> [String: Double] {
+        var values: [String: Double] = [:]
+        for field in allCases { values[field.rawValue] = measurements[keyPath: field.path] }
+        return values
+    }
+
     /// What its field shows, to one decimal.
     func shown(in measurements: BodyMeasurements, _ units: UnitPreference) -> Double? {
         measurements[keyPath: path].map { (shown($0, units) * 10).rounded() / 10 }

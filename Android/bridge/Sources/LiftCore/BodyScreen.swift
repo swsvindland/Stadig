@@ -172,6 +172,15 @@ struct MeasurementDraftView: Codable, Equatable {
     /// Each size as it's stored, in centimetres, kilograms and percent, by its name (`MeasurementField`). One that wasn't measured isn't
     /// there. Swift's to change, a typed one by `changed`.
     var values: [String: Double]
+    /// What it was as the sheet opened on it, by which a Save knows what has been changed there. Nil for a new one.
+    var opened: MeasurementOpenedView?
+}
+
+/// A kept check-in as its sheet opened on it.
+struct MeasurementOpenedView: Codable, Equatable {
+    var day: String
+    /// As the draft's.
+    var values: [String: Double]
 }
 
 struct MeasurementScreen: Codable, Equatable {
@@ -302,35 +311,49 @@ extension RatioView {
 
 // MARK: From the draft, and back
 
+extension MeasurementOpenedView {
+    init(_ measurements: BodyMeasurements) { self.init(day: measurements.day.iso, values: MeasurementField.values(of: measurements)) }
+}
+
 extension MeasurementDraftView {
-    init(_ measurements: BodyMeasurements) {
-        var values: [String: Double] = [:]
-        for field in MeasurementField.allCases { values[field.rawValue] = measurements[keyPath: field.path] }
-        self.init(id: measurements.id.uuidString, day: measurements.day.iso, values: values)
+    init(_ measurements: BodyMeasurements, opened: MeasurementOpenedView?) {
+        self.init(
+            id: measurements.id.uuidString, day: measurements.day.iso, values: MeasurementField.values(of: measurements), opened: opened)
     }
 
     /// What the draft says over the one that's `stored`, if there is one: what the sheet has no field for (a note) stays as it is there.
     func measurements(over stored: BodyMeasurements?, id: UUID, today: Day) throws(LiftCoreError) -> BodyMeasurements {
-        for (name, value) in values where MeasurementField(rawValue: name) == nil || !value.isFinite {
+        for (name, value) in Array(values) + Array(opened?.values ?? [:]) where MeasurementField(rawValue: name) == nil || !value.isFinite {
             throw .invalidRequest("Not a size of the tape's: '\(name)' at \(value)")
         }
         let picked = try LiftApp.day(day, "check-in")
         // One kept further east can have tomorrow's day here. It's only a day that's picked now that can't be ahead.
-        let day = picked == stored?.day ? picked : min(picked, today)
+        let day = picked == stored?.day || picked.iso == opened?.day ? picked : min(picked, today)
         var measurements = stored ?? BodyMeasurements(id: id, day: day)
         measurements.day = day
         for field in MeasurementField.allCases { measurements[keyPath: field.path] = values[field.rawValue] }
         return measurements
     }
+
+    /// What a Save of what the sheet shows writes: its day and its sizes where they aren't what it opened on, a size that was emptied
+    /// among them. The rest is as `stored` has it by now, which can have been changed on another device while the sheet was open.
+    func changes(in shown: BodyMeasurements, over stored: BodyMeasurements?) -> BodyMeasurements {
+        guard let opened, var changed = stored else { return shown }
+        if shown.day.iso != opened.day { changed.day = shown.day }
+        for field in MeasurementField.allCases where shown[keyPath: field.path] != opened.values[field.rawValue] {
+            changed[keyPath: field.path] = shown[keyPath: field.path]
+        }
+        return changed
+    }
 }
 
 extension MeasurementScreen {
     init(
-        _ measurements: BodyMeasurements, stored: BodyMeasurements?, refusals: LiftApp.Refusals, units: UnitPreference, today: Day,
-        done: AppStatus?
+        _ measurements: BodyMeasurements, opened: MeasurementOpenedView?, stored: BodyMeasurements?, refusals: LiftApp.Refusals,
+        units: UnitPreference, today: Day, done: AppStatus?
     ) {
         self.init(
-            draft: MeasurementDraftView(measurements), isNew: stored == nil,
+            draft: MeasurementDraftView(measurements, opened: opened), isNew: stored == nil,
             fields: MeasurementField.allCases.filter { $0.isOffered(in: measurements, over: stored) }.map { field in
                 MeasurementFieldView(
                     field: field.rawValue, value: field.shown(in: measurements, units), refused: refusals.numbers.contains(RefusedNumber(field)))

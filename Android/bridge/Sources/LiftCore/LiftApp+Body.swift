@@ -35,9 +35,12 @@ extension LiftApp {
             guard !request.save, request.changed == nil else { throw .invalidRequest("There's no check-in to change or save") }
             let opened = try openedMeasurements(request.id, state, moment)
             measurementRefusals = nil
+            measurementSent = nil
+            let kept = request.id == nil ? nil : opened
             return BridgeJSON.string(
                 MeasurementScreen(
-                    opened, stored: request.id == nil ? nil : opened, refusals: Refusals(), units: units, today: moment.today, done: nil))
+                    opened, opened: kept.map(MeasurementOpenedView.init), stored: kept, refusals: Refusals(), units: units, today: moment.today,
+                    done: nil))
         }
         let id = try Self.id(draft.id, "check-in")
         let stored = state.measurements.first { $0.id == id }
@@ -54,11 +57,21 @@ extension LiftApp {
         let saves = request.save && !refusals.hold(now: moment.now) && !measurements.isEmpty
         // Kept ahead of the save, which can fail: a number put right along with it stays so, and the next Save isn't held for the old one.
         measurementRefusals = DraftRefusals(id: id, refusals: refusals)
-        // One that changes nothing is done with, as one asked for again does.
-        if saves, measurements != stored, try !isDeleted(id) { try save([MeasurementRecord(measurements, updatedAt: moment.now)]) }
+        if saves {
+            // A Save whose answer was lost, and the person has gone on typing: what's kept is this sheet's own, so all of the sheet goes, a
+            // number that's back to what it opened on too.
+            let changed = stored == measurementSent ? measurements : draft.changes(in: measurements, over: stored)
+            // One that changes nothing is done with, as one asked for again does. So is one that would leave nothing in the check-in, what
+            // the sheet shows of it having been taken away elsewhere.
+            if changed != stored, !changed.isEmpty, try !isDeleted(id) {
+                measurementSent = changed
+                try save([MeasurementRecord(changed, updatedAt: moment.now)])
+            }
+        }
         return BridgeJSON.string(
             MeasurementScreen(
-                measurements, stored: stored, refusals: refusals, units: units, today: moment.today, done: saves ? status(moment) : nil))
+                measurements, opened: draft.opened, stored: stored, refusals: refusals, units: units, today: moment.today,
+                done: saves ? status(moment) : nil))
     }
 
     /// Whether the check-in is deleted. A Save sent before that was answered would put it back, over its Undo.
