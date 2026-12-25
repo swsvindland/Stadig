@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - A body fat of 0% counts as not measured. It was taken for somebody already as lean as they should get, which changed the advice in both apps.
 - Your shape counts the scores you have. It said "Five scores so far" to somebody with two.
 - If you've just set up Stadig Macro, Your shape no longer says it's waiting for it.
+- VoiceOver says once, not twice, that a score on Your shape isn't measured yet.
 - A backup with a number far too big to be real no longer stops the app from opening once it's restored. A number like that is brought back to what could be, or left out.
 
 ### Stadig Macro

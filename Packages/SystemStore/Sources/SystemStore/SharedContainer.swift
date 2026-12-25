@@ -106,9 +106,9 @@ public struct SharedContainer: Sendable {
         _ value: T, to key: SharedKey<T>, by app: AppID, now: Date = Date(),
         carryOver: (inout T, T) -> Void, stamp: (inout T, Date) -> Void
     ) throws -> Bool {
-        // The envelope is dated by the clock, whatever `now` the payload gets.
+        // The envelope is dated by the clock when it's written, whatever `now` the payload gets: between devices the later file wins.
         let wrote = try files.writeIfChanged(
-            value, to: key, by: app, now: now, writtenAt: Date(), pastTheCopy: false, carryOver: carryOver, stamp: stamp)
+            value, to: key, by: app, now: now, writtenAt: { Date() }, pastTheCopy: false, carryOver: carryOver, stamp: stamp)
         if wrote { Self.postChange() }
         return wrote
     }

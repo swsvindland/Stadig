@@ -119,7 +119,7 @@ final class AppModel {
     /// What Stadig Macro published, for the scores it measures.
     private(set) var macroSummary: AppSummary?
     /// Whether Stadig Macro is set up, from its first day on: Your shape waits for it no longer, whether it has scores yet or not.
-    var macroSetUp: Bool { StatsBoard.isSetUp(macroSummary, today: today) }
+    var macroSetUp: Bool { StatsBoard.isSetUp(macroSummary, today: today, timeZone: .current) }
     /// Stadig Macro's scores day by day, for how its scores have moved.
     @ObservationIgnored private var macroScores: ScoreHistory?
     /// This app's own scores day by day, from its store (`ScoreDayRecord`), as last published.

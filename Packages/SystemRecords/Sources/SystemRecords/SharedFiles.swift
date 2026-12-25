@@ -99,10 +99,11 @@ public struct SharedFiles: Sendable {
     /// and the payload's own "updated" stamp keeps saying when the content last changed. `carryOver`
     /// copies the stamps that don't count as content from the file on disk into the new value before
     /// the two are compared (as encoded bytes, so dates match to the millisecond they're stored at);
-    /// `stamp` dates the value, by `now`, when it is written, and the envelope says `writtenAt`. Returns whether it wrote.
+    /// `stamp` dates the value, by `now`, when it is written, and the envelope says `writtenAt`, asked at that moment and not before what's
+    /// there was read. Returns whether it wrote.
     @discardableResult
     public func writeIfChanged<T>(
-        _ value: T, to key: SharedKey<T>, by app: AppID, now: Date, writtenAt: Date, pastTheCopy: Bool,
+        _ value: T, to key: SharedKey<T>, by app: AppID, now: Date, writtenAt: () -> Date, pastTheCopy: Bool,
         carryOver: (inout T, T) -> Void, stamp: (inout T, Date) -> Void
     ) throws -> Bool {
         var value = value
@@ -117,7 +118,7 @@ public struct SharedFiles: Sendable {
             if try encoder.encode(unchanged) == encoder.encode(previous) { return false }
         }
         stamp(&value, now)
-        try write(value, to: key, by: app, now: writtenAt, pastTheCopy: pastTheCopy)
+        try write(value, to: key, by: app, now: writtenAt(), pastTheCopy: pastTheCopy)
         return true
     }
 
@@ -128,7 +129,7 @@ public struct SharedFiles: Sendable {
         _ value: T, to key: SharedKey<T>, by app: AppID, stamp: WritableKeyPath<T, Date>, now: Date, pastTheCopy: Bool
     ) throws -> Bool {
         try writeIfChanged(
-            value, to: key, by: app, now: now, writtenAt: now, pastTheCopy: pastTheCopy,
+            value, to: key, by: app, now: now, writtenAt: { now }, pastTheCopy: pastTheCopy,
             carryOver: { $0[keyPath: stamp] = $1[keyPath: stamp] },
             stamp: { $0[keyPath: stamp] = $1 })
     }

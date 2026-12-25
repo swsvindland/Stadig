@@ -39,7 +39,7 @@ public enum SharedExchange {
     ///
     /// The later file wins, by the date in its envelope, and of two with one date the one whose bytes sort last, so that both folders end
     /// with the same. Life modes are merged period by period, whichever file is the later: by its date alone, a trip set in one app could
-    /// wait unseen in the other after a reading that failed.
+    /// wait unseen in the other after a reading that failed. A damaged file here gives way, whatever date it says.
     public static func take(_ file: Data, at path: String, from app: AppID, into files: SharedFiles, by me: AppID, now: Date) throws -> Taken {
         guard served(by: app).contains(path), let kind = Kind.all[path], file.count <= largestFile, let coming = EnvelopeHeader.read(file)
         else { return .refused }
@@ -72,8 +72,8 @@ public enum SharedExchange {
             }
             // The same periods in both: the files' dates decide which envelope they're in, or two apps reading at once would swap for ever.
             if merged != mine { isLater = true } else if merged != theirs { isLater = false }
-        } else if path == SharedKey.lifeModes.path {
-            // The one here can't be read, so there's nothing to merge.
+        } else if onDisk.schemaVersion <= kind.schemaVersion, !kind.reads(here) {
+            // Damaged here, so there's nothing to merge, and the date it says would keep a good one out.
             isLater = true
         } else if !bothWrite {
             // Only the other app writes it, so a date that can't be right came from its clock once, and would keep all its news out until

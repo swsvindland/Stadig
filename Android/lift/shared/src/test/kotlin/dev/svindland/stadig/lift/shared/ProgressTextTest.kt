@@ -101,6 +101,8 @@ class ProgressTextTest {
             "Not measured yet. Measured by Stadig Macro. Also free.",
             ProgressText.rowSpoken(vitality, strings, uk),
         )
+        val unknown = vitality.copy(caption = ShapeCaptionView("notMeasured", text = null, minutes = null))
+        assertEquals("Not measured yet", ProgressText.rowSpoken(unknown, strings, uk))
     }
 
     @Test

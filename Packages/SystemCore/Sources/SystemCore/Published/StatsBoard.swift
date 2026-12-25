@@ -126,7 +126,7 @@ public enum StatsBoard {
     }
 
     /// Whether the app that published this is set up here: it counts from its first day, before it has a score to give.
-    public static func isSetUp(_ summary: AppSummary?, today: Day, timeZone: TimeZone = .current) -> Bool {
+    public static func isSetUp(_ summary: AppSummary?, today: Day, timeZone: TimeZone) -> Bool {
         summary?.isFresh(today: today, timeZone: timeZone) ?? false
     }
 

@@ -56,6 +56,14 @@ struct StatsBoardTests {
         #expect(!lines(macro: macro(daysAgo: 0)).contains { $0.apps.contains(.macroTrack) }, "which no line of the board says")
     }
 
+    /// The days are the zone's it's given and never the phone's: at one moment it's 28 days ago on Kiritimati and 29 in Pago Pago.
+    @Test func setUpGoesByTheZoneItsGiven() throws {
+        let summary = AppSummary(app: .macroTrack, updated: monday.adding(days: -29).at(hour: 12, minute: 0, timeZone: utc))
+        for (zone, setUp) in [("Pacific/Kiritimati", true), ("Pacific/Pago_Pago", false)] {
+            #expect(StatsBoard.isSetUp(summary, today: monday, timeZone: try #require(TimeZone(identifier: zone))) == setUp, "\(zone)")
+        }
+    }
+
     @Test func aTrendThatKnowsBeatsOneThatDoesnt() {
         #expect(StatsBoard.worst([.notEnoughData, .ahead]) == .ahead)
         #expect(StatsBoard.worst([.notEnoughData]) == .notEnoughData)

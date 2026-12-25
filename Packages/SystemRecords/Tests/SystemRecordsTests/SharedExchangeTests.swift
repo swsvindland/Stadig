@@ -32,12 +32,42 @@ struct SharedExchangeTests {
             end: Day(t, timeZone: .gmt).adding(days: end), createdBy: .macroTrack, updatedAt: updated, deletedAt: deleted ? updated : nil)
     }
 
-    /// Hands a file from Macro to Lift over the one Lift has: what became of it, and what's there after.
-    private func take(_ file: Data, at path: String, over here: Data? = nil, now: Date = t) throws -> (taken: SharedExchange.Taken, after: Data?) {
+    /// Each of the files the apps write, with something in it that can be read.
+    private func good(_ path: String, at date: Date) throws -> Data {
+        switch path {
+        case Self.profile: try envelope(profile(height: 180), at: date)
+        case Self.lifeModes: try envelope([trip(1, at: t)], schema: 2, at: date)
+        case Self.summary: try envelope(macro(50), at: date)
+        case "apps/macroTrack/scores.json": try envelope(ScoreHistory(app: .macroTrack), at: date)
+        case "apps/macroTrack/nutrition.json":
+            try envelope(NutritionSummary(phase: nil, maintenanceKcal: 2_400, days: [], updated: t), at: date)
+        case "apps/liftTrack/summary.json": try envelope(AppSummary(app: .liftTrack, updated: t), schema: 2, by: .liftTrack, at: date)
+        case "apps/liftTrack/scores.json": try envelope(ScoreHistory(app: .liftTrack), by: .liftTrack, at: date)
+        default:
+            try envelope(
+                SystemCalendar(currentBlock: nil, deloads: [], checkIns: [], updated: t, publishedBy: .liftTrack), by: .liftTrack, at: date)
+        }
+    }
+
+    /// The same file with nothing in it that's known, by a schema `newer` than its own.
+    private func unknown(_ path: String, newer: Int = 0, at date: Date) throws -> Data {
+        let schema = try #require(EnvelopeHeader.read(good(path, at: t))).schemaVersion
+        return raw(#"{"nothing": "it knows"}"#, schema: schema + newer, at: "\(date.wholeMilliseconds)")
+    }
+
+    /// The files only `app` writes.
+    private func own(_ app: AppID) -> [String] { SharedExchange.served(by: app).filter { $0 != Self.profile && $0 != Self.lifeModes } }
+
+    /// Hands a file from one app to the other, from Macro to Lift unless it says, over the one that's there: what became of it, and what's
+    /// there after.
+    private func take(
+        _ file: Data, at path: String, from app: AppID = .macroTrack, over here: Data? = nil, now: Date = t
+    ) throws -> (taken: SharedExchange.Taken, after: Data?) {
         let files = temporarySharedFiles()
         defer { try? FileManager.default.removeItem(at: files.directory) }
         if let here { try files.put(here, at: path) }
-        let taken = try SharedExchange.take(file, at: path, from: .macroTrack, into: files, by: .liftTrack, now: now)
+        let me: AppID = app == .macroTrack ? .liftTrack : .macroTrack
+        let taken = try SharedExchange.take(file, at: path, from: app, into: files, by: me, now: now)
         return (taken, files.data(at: path))
     }
 
@@ -100,19 +130,45 @@ struct SharedExchangeTests {
 
     @Test func aDamagedPayloadNeverReplacesAGoodOne() throws {
         for path in SharedExchange.served(by: .macroTrack) {
-            let here: Data =
-                switch path {
-                case Self.profile: try envelope(profile(height: 180), at: t)
-                case Self.lifeModes: try envelope([trip(1, at: t)], schema: 2, at: t)
-                case Self.summary: try envelope(macro(50), at: t)
-                case "apps/macroTrack/scores.json": try envelope(ScoreHistory(app: .macroTrack), at: t)
-                default: try envelope(NutritionSummary(phase: nil, maintenanceKcal: 2_400, days: [], updated: t), at: t)
-                }
-            let schema = path == Self.lifeModes ? 2 : 1
-            let damaged = raw(#"{"nothing": "it knows"}"#, schema: schema, at: "\(ms(t, 60_000).wholeMilliseconds)")
+            let here = try good(path, at: t)
+            let damaged = try unknown(path, at: ms(t, 60_000))
             let result = try take(damaged, at: path, over: here)
             #expect(result.taken == .refused && result.after == here, "\(path)")
             #expect(try take(damaged, at: path).after == nil, "\(path), with none here")
+        }
+    }
+
+    /// Version 1 of the life modes and of Lift's summary are read as they are, so one that can't be is damaged too.
+    @Test(arguments: [(AppID.macroTrack, "core/life-modes.json"), (.liftTrack, "apps/liftTrack/summary.json")])
+    func aDamagedOneOfAnOlderSchemaDoesntEither(app: AppID, path: String) throws {
+        let here = try good(path, at: t)
+        let result = try take(unknown(path, newer: -1, at: ms(t, 60_000)), at: path, from: app, over: here)
+        #expect(result.taken == .refused && result.after == here)
+    }
+
+    /// Damaged here, the date it says is worth nothing: the good one comes in over one dated the same or later.
+    @Test func aDamagedCopyHereGivesWay() throws {
+        for (app, path) in SharedExchange.served(by: .macroTrack).map({ (AppID.macroTrack, $0) }) + own(.liftTrack).map({ (.liftTrack, $0) }) {
+            let coming = try good(path, at: t)
+            for later: Int64 in [-60_000, 0, 60_000, 2 * Self.day] {
+                let result = try take(coming, at: path, from: app, over: unknown(path, at: ms(t, later)))
+                #expect(result.taken == .written && result.after == coming, "\(path), \(later) ms later")
+            }
+        }
+    }
+
+    /// What a newer app than this wrote can't be read here either, and isn't damaged. Nothing this app knows replaces it, the profile
+    /// included, and of two such files the later stands.
+    @Test func aCopyOfANewerSchemaStays() throws {
+        for path in SharedExchange.served(by: .macroTrack) {
+            let here = try unknown(path, newer: 1, at: t)
+            let known = try take(good(path, at: ms(t, 60_000)), at: path, over: here)
+            #expect(known.taken == .older && known.after == here, "\(path)")
+        }
+        for path in own(.macroTrack) {
+            let here = try unknown(path, newer: 1, at: t)
+            #expect(try take(unknown(path, newer: 1, at: ms(t, -1)), at: path, over: here).taken == .older, "\(path)")
+            #expect(try take(unknown(path, newer: 1, at: ms(t, 1)), at: path, over: here).taken == .written, "\(path)")
         }
     }
 
@@ -265,6 +321,18 @@ struct SharedExchangeTests {
         // An edit of the profile is stamped past the copy it changes, so there the date can't get stuck and decides alone.
         let profileAhead = try envelope(profile(height: 180), at: ms(t, 400 * Self.day))
         #expect(try take(try envelope(profile(height: 170), at: t), at: Self.profile, over: profileAhead).taken == .older)
+    }
+
+    /// So it is with every file that only one app writes.
+    @Test func everyOwnersNewsGetsPastSuchACopy() throws {
+        for app in [AppID.macroTrack, .liftTrack] {
+            #expect(own(app).count == 3)
+            for path in own(app) {
+                let news = try good(path, at: t)
+                let result = try take(news, at: path, from: app, over: good(path, at: ms(t, 400 * Self.day)))
+                #expect(result.taken == .written && result.after == news, "\(path)")
+            }
+        }
     }
 
     @Test func aDayAheadIsStillADate() throws {
