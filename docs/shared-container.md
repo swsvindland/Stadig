@@ -14,6 +14,8 @@ Stadig Lift and Stadig Macro each own their own database and publish small files
 | `apps/liftTrack/scores.json`, `apps/macroTrack/scores.json` | each app its own, from its store | both, for the stats | `ScoreHistory`: the app's scores day by day, for how each has moved (schema 1, new 2026-11-13) |
 | `apps/macroTrack/nutrition.json` | Stadig Macro | Stadig Lift | `NutritionSummary`: the phase and the plan's phases after it (`upcoming`, which Stadig Lift fits its blocks to), maintenance, day-by-day logging, a running fast |
 
+What each app makes of them is one rule for both, in `SystemCore`: `LifeModePeriod.synced(file:own:)` merges the shared life modes with the app's own, a period at a time, and says which the store lacks and whether the file does; `SharedProfile.adopted(over:onboarded:)` is the shared profile when it's newer to the millisecond, for an app that's set up, and `SharedProfile.newest(_:shared:)` the one an edit begins from. A read that finds nothing new writes nothing, or the two apps would wake each other in turn. `NutritionSummary.inForce(today:now:timeZone:)` is Stadig Macro's plan for as long as it's worth going by (28 days, and a fast for eight); Android asks it, and the iPhone doesn't yet.
+
 ## Files from apps that left
 
 Stadig had two more apps until 2026-11-11, the hub and Stadig Mind. What they wrote (`hub/…`, `apps/knowledge/…`, and the `apps/macroTrack/meals.json` Stadig Macro wrote for the hub) can still be on devices and in iCloud. Nothing reads, rewrites or deletes those files. `AppID.knowledge` and `.hub` stay cases, and so does `TrainingPriority.Source.hub`, so a profile, a life mode or a saved block either one wrote still decodes (`LegacyDataTests` in `SystemStore`).
@@ -40,7 +42,7 @@ The rule is that each app shows its own stats, and once both apps are set up eac
 
 - `StatsBoard.lines(shared:today:timeZone:)` (`SystemStore`) reads both summaries from the container and returns a `StatLine` for each of `StatsBoard.shown`, in the same order every time. `StatsBoard.lines(lift:macro:today:timeZone:)` (`SystemCore`) is the same from summaries in hand, which is how Stadig Lift passes its own before it's written.
 - `StatLine.apps` says which app a stat comes from: Stadig Lift, Stadig Macro or both. `sources` has each app's own number and label. `app` is the one that would decide it before anything is published. A stat both publish (Discipline) is the average of their scores and the worse of their trends.
-- `StatsBoard.bothApps(shared:today:timeZone:)` (or `bothApps(lift:macro:…)`) says whether both are publishing.
+- `StatsBoard.bothApps(shared:today:timeZone:)` (or `bothApps(lift:macro:…)`) says whether both are publishing. `StatsBoard.isSetUp(_:today:timeZone:)` says whether one is: its summary is fresh, whether or not there's a score in it, so somebody who set Stadig Macro up today isn't told to get it.
 - A summary older than 28 days (`StatsBoard.staleDays`) counts as nothing, and a summary from any other app is ignored.
 
 ### How each has moved

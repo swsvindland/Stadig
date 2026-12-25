@@ -354,4 +354,18 @@ extension SharedProfile {
         file.updatedAt = now
         return file
     }
+
+    /// This shared profile where an app takes it up in place of its `own`: once set up, and only when this is the newer, in whole
+    /// milliseconds, the precision both are stored at. Nil when its own stands. Setup reads the shared one itself.
+    public func adopted(over own: SharedProfile?, onboarded: Bool) -> SharedProfile? {
+        func milliseconds(_ date: Date) -> Double { (date.timeIntervalSince1970 * 1000).rounded() }
+        guard onboarded, let own, milliseconds(updatedAt) > milliseconds(own.updatedAt) else { return nil }
+        return self
+    }
+
+    /// The newer of an app's `own` profile and the shared one, to make an edit from: one made in the other app isn't written over with an
+    /// older copy.
+    public static func newest(_ own: SharedProfile, shared: SharedProfile?) -> SharedProfile {
+        shared.map { $0.updatedAt > own.updatedAt ? $0 : own } ?? own
+    }
 }

@@ -168,7 +168,9 @@ struct ProgressTab: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                YourShape(lines: model.stats, changes: changes, earlier: model.earlierShape, analysis: analysis) { stat in
+                YourShape(
+                    lines: model.stats, macroSetUp: model.macroSetUp, changes: changes, earlier: model.earlierShape, analysis: analysis
+                ) { stat in
                     switch stat {
                     case .strength, .vitality: break
                     case .physique: model.tab = .body
@@ -341,6 +343,8 @@ struct StrengthCard: View {
 struct YourShape: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let lines: [StatLine]
+    /// Whether Stadig Macro is set up too, with scores to give yet or not (`AppModel.macroSetUp`).
+    let macroSetUp: Bool
     /// How far each moved, by stat (`AppModel.changes(over:)`).
     let changes: [StatKind: ScoreChange]
     /// The scores as they stood a few months ago, dashed behind (`AppModel.earlierShape`).
@@ -348,22 +352,16 @@ struct YourShape: View {
     let analysis: LiftAnalysis
     let open: (StatKind) -> Void
 
-    private var macroSetUp: Bool { ProgressFacts.macroSetUp(lines) }
-
     /// The figure beside its rows rather than over them, where there's room.
     var sideBySide = false
 
     var body: some View {
         let axes = ScoreShape.axes(lines, earlier: earlier)
-        let waiting = ProgressFacts.waitsForMacro(lines)
+        let waiting = ProgressFacts.waitsForMacro(lines, macroSetUp: macroSetUp)
         VStack(alignment: .leading, spacing: 10) {
-            Text(
-                waiting
-                    ? "Five scores so far. The sixth is measured by Stadig Macro."
-                    : "Six scores, one figure. It grows where you do the work."
-            )
-            .font(.subheadline).foregroundStyle(Ink.text2)
-            .padding(.horizontal, 4)
+            Text(Self.words(ProgressFacts.intro(lines, macroSetUp: macroSetUp)))
+                .font(.subheadline).foregroundStyle(Ink.text2)
+                .padding(.horizontal, 4)
             if sideBySide {
                 HStack(alignment: .center, spacing: 32) {
                     figure(axes, waiting: waiting).frame(maxWidth: 400)
@@ -374,6 +372,15 @@ struct YourShape: View {
                 rows.padding(.top, 4)
             }
             SourcesLink(.progressShape).padding(.horizontal, 4)
+        }
+    }
+
+    static func words(_ intro: ProgressFacts.ShapeIntro) -> String {
+        switch intro {
+        case .whole: "Six scores, one figure. It grows where you do the work."
+        case .some(let known): "\(known) of six scores so far. The rest fill in as you log and train."
+        case .waiting(5): "Five scores so far. The sixth is measured by Stadig Macro."
+        case .waiting(let known): "\(known) of six scores so far. Stadig Macro measures Vitality, and the rest fill in as you train."
         }
     }
 
@@ -1014,7 +1021,8 @@ struct YourShapePage: View {
             VStack(alignment: .leading, spacing: 8) {
                 if !sizeClass.isWide { DetailHeader(eyebrow: "Progress", title: "Your shape") }
                 YourShape(
-                    lines: model.stats, changes: model.changes(over: range), earlier: model.earlierShape, analysis: model.analysis ?? analysis
+                    lines: model.stats, macroSetUp: model.macroSetUp, changes: model.changes(over: range), earlier: model.earlierShape,
+                    analysis: model.analysis ?? analysis
                 ) { stat in
                     switch stat {
                     case .strength: dismiss()

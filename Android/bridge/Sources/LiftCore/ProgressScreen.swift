@@ -334,8 +334,9 @@ extension ShapeScreen {
         self.init(range: range.rawValue, waiting: false, rows: [], earlier: nil)
         guard let analysis = state.analysis, let standings = state.standings else { return }
         let lines = standings.lines
-        let (macroSetUp, changes) = (ProgressFacts.macroSetUp(lines), standings.changes(over: range))
-        waiting = ProgressFacts.waitsForMacro(lines)
+        // Nothing of Stadig Macro's is read on Android yet.
+        let (macroSetUp, changes) = (false, standings.changes(over: range))
+        waiting = ProgressFacts.waitsForMacro(lines, macroSetUp: macroSetUp)
         rows = Self.order.compactMap { stat in
             lines.first { $0.stat == stat }.map { line in
                 ShapeRowView(

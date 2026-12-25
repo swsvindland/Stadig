@@ -38,14 +38,12 @@ struct TwoFoldersTests {
 
         /// Both iOS apps' `syncLifeModes` and what each does with the profile, then what it publishes.
         mutating func readShared(_ now: Date) throws {
-            let own = Array(periods.values)
-            let file = files.read(.lifeModes) ?? []
-            let merged = LifeModePeriod.merge([file, own])
-            for period in merged where periods[period.id] != period { save(period) }
-            if merged != file { try files.write(merged, to: .lifeModes, by: id, now: now, pastTheCopy: true) }
+            let sync = LifeModePeriod.synced(file: files.read(.lifeModes) ?? [], own: Array(periods.values))
+            for period in sync.arrived { save(period) }
+            if sync.fileIsBehind { try files.write(sync.merged, to: .lifeModes, by: id, now: now, pastTheCopy: true) }
 
             let shared = files.envelope(.profile)
-            if id == .macroTrack, let newer = shared?.payload, newer.updatedAt.wholeMilliseconds > profile.updatedAt.wholeMilliseconds {
+            if id == .macroTrack, let newer = shared?.payload.adopted(over: profile, onboarded: true) {
                 profile = newer
                 saves += 1
             }

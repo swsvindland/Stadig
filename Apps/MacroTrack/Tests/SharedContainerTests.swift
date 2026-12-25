@@ -178,6 +178,28 @@ struct SharedContainerTests {
         #expect(model.analysis?.targets.mode == .crunch)
     }
 
+    /// The other app hears of every write and reads the files again, so one that says nothing new would have the two take turns.
+    @Test func aReadWithNothingNewWritesNothing() throws {
+        let environment = TestEnvironment()
+        let model = environment.model()
+        model.onboard()
+        let day = model.today
+        let mine = LifeModePeriod(kind: .vacation, start: day.adding(days: 9), end: day.adding(days: 12), createdBy: .macroTrack)
+        #expect(model.save(lifeMode: mine))
+        let theirs = LifeModePeriod(kind: .crunch(CrunchDials()), start: day, end: day.adding(days: 3), createdBy: .liftTrack)
+        try environment.shared.write([mine, theirs], to: .lifeModes, by: .liftTrack)
+        var profile = try #require(model.profile)
+        profile.heightCm = 183
+        profile.updatedAt = Date().addingTimeInterval(60)
+        try environment.shared.write(profile, to: .profile, by: .liftTrack)
+        model.readShared()
+        #expect(model.profile?.heightCm == 183 && model.lifeModes.count == 2)
+
+        let (files, writes) = (environment.shared.allFiles(), environment.store.revision)
+        model.readShared()
+        #expect(environment.shared.allFiles() == files && environment.store.revision == writes)
+    }
+
     @Test func aDeleteMadeElsewhereIsHonoured() throws {
         let environment = TestEnvironment()
         let model = environment.model()

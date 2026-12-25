@@ -118,6 +118,8 @@ final class AppModel {
     private(set) var sharedProfile: SharedProfile?
     /// What Stadig Macro published, for the scores it measures.
     private(set) var macroSummary: AppSummary?
+    /// Whether Stadig Macro is set up, from its first day on: Your shape waits for it no longer, whether it has scores yet or not.
+    var macroSetUp: Bool { StatsBoard.isSetUp(macroSummary, today: today) }
     /// Stadig Macro's scores day by day, for how its scores have moved.
     @ObservationIgnored private var macroScores: ScoreHistory?
     /// This app's own scores day by day, from its store (`ScoreDayRecord`), as last published.
@@ -385,20 +387,16 @@ final class AppModel {
     /// what iCloud brought. The file goes first so that on a tie its copy wins and no app rewrites it.
     /// Returns the periods in force, end after start.
     private func syncLifeModes() -> [LifeModePeriod] {
-        let own = store.all(LifeModeRecord.self).map(\.period)
-        let file = shared.read(.lifeModes) ?? []
-        let merged = LifeModePeriod.merge([file, own])
-        let mine = Dictionary(own.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let arrived = merged.filter { mine[$0.id] != $0 }
-        if !arrived.isEmpty { store.save(arrived.map(LifeModeRecord.init)) }
-        if merged != file {
+        let sync = LifeModePeriod.synced(file: shared.read(.lifeModes) ?? [], own: store.all(LifeModeRecord.self).map(\.period))
+        if !sync.arrived.isEmpty { store.save(sync.arrived.map(LifeModeRecord.init)) }
+        if sync.fileIsBehind {
             do {
-                try shared.write(merged, to: .lifeModes, by: .liftTrack)
+                try shared.write(sync.merged, to: .lifeModes, by: .liftTrack)
             } catch {
                 appLog.error("Couldn't share the life modes: \(error.localizedDescription)")
             }
         }
-        return LiftReading.lifeModesInForce(merged)
+        return LiftReading.lifeModesInForce(sync.merged)
     }
 
     var state: LiftState? {
