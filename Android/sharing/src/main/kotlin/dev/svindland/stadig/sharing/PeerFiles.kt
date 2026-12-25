@@ -20,7 +20,10 @@ sealed interface PeerReading {
 interface PeerFiles {
     fun isThere(): Boolean
 
-    /** Its files as they are now. It may never answer: [SharedLink] gives a reading up, and lets one wait at a time. */
+    /**
+     * Its files as they are now. It may never answer: [SharedLink] gives a reading up, and lets one wait at a time. Cancelled, it sends the
+     * other app no further call after the one it's in.
+     */
     suspend fun read(): PeerReading
 
     /** One for each time it says something changed, while collected; it ends at once where the app isn't there to say it. */

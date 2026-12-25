@@ -25,10 +25,25 @@ class MergedManifestTest {
     private fun Element.android(name: String): String? =
         getAttributeNodeNS("http://schemas.android.com/apk/res/android", name)?.value
 
+    /** What another app can start. Only "false" keeps one shut: left out or a resource's, it can be open. */
     @Test
-    fun oneProviderIsOpenToOthersAndAsksForThePermission() {
-        val provider = all("provider").single { it.android("exported") == "true" }
-        assertEquals("dev.svindland.stadig.sharing.SharedFilesProvider", provider.android("name"))
+    fun whatIsOpenToOthersIsNamedHere() {
+        val open =
+            listOf("activity", "activity-alias", "service", "receiver", "provider")
+                .flatMap(::all)
+                .filter { it.android("exported") != "false" }
+        val names = open.map { it.android("name") }
+        assertEquals(listOf("dev.svindland.stadig.lift.MainActivity", PROFILES, PROVIDER), names)
+        // androidx's, for adb to set the app's profile up by: nobody else has what it asks for.
+        assertEquals("android.permission.DUMP", open.single { it.android("name") == PROFILES }.android("permission"))
+    }
+
+    @Test
+    fun theProviderAsksForThePermission() {
+        val provider = all("provider").single { it.android("name") == PROVIDER }
+        assertEquals("true", provider.android("exported"))
+        // Shut off by a line of another module's, it would serve nobody, and nothing else here would say so.
+        assertEquals(null, provider.android("enabled"))
         assertEquals("dev.svindland.stadig.lift.shared", provider.android("authorities"))
         // For reading and for writing: with no permission for writing, any app could start this one's process by it.
         assertEquals(OWN, provider.android("permission"))
@@ -58,6 +73,8 @@ class MergedManifestTest {
     }
 
     private companion object {
+        const val PROVIDER = "dev.svindland.stadig.sharing.SharedFilesProvider"
+        const val PROFILES = "androidx.profileinstaller.ProfileInstallReceiver"
         const val OWN = "dev.svindland.stadig.lift.permission.READ_SHARED"
         const val OTHERS = "dev.svindland.stadig.macro.permission.READ_SHARED"
     }

@@ -9,6 +9,9 @@ import android.system.OsConstants
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.io.FileDescriptor
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Stadig Lift's provider, with this test's own package in Stadig Macro's place. */
 open class OpenToThisPackage : SharedFilesProvider() {
@@ -18,6 +21,22 @@ open class OpenToThisPackage : SharedFilesProvider() {
 
 /** The same in this process. */
 class OpenHere : OpenToThisPackage()
+
+/** Its first call waits for the test, and all of them are counted. */
+class HoldsTheFirstCall : OpenToThisPackage() {
+    override fun openFile(
+        uri: Uri,
+        mode: String,
+    ): ParcelFileDescriptor {
+        if (calls.incrementAndGet() == 1) check(goOn.await(30, TimeUnit.SECONDS)) { "Nobody let it go on" }
+        return super.openFile(uri, mode)
+    }
+
+    companion object {
+        val calls = AtomicInteger(0)
+        val goOn = CountDownLatch(1)
+    }
+}
 
 /** With the shell in Stadig Macro's place, which has another key. */
 class OpenToTheShell : SharedFilesProvider() {

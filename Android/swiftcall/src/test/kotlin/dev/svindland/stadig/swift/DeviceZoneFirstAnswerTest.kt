@@ -16,6 +16,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
+/** Until all that's on its way to the Swift thread by now is done. */
+private fun waitForSwift() = runBlocking { withContext(SwiftThread.dispatcher) { } }
+
 /** What [DeviceZone.zone] says before and after Swift's first answer, and who asks for it. The zone is the process's own. */
 class DeviceZoneFirstAnswerTest {
     private val coreBefore = SwiftProcess.core
@@ -50,22 +53,35 @@ class DeviceZoneFirstAnswerTest {
             override fun problem(failure: Exception): BridgeProblem? = null
         }
 
-    /** An application as far as [DeviceZone.start] needs one. */
+    /** An application as far as [DeviceZone.start] needs one, and the phone that tells it of a change. */
     private class Application : ContextWrapper(null) {
+        private var receiver: BroadcastReceiver? = null
+
         override fun getApplicationContext(): Context = this
 
         override fun registerReceiver(
             receiver: BroadcastReceiver?,
             filter: IntentFilter?,
-        ): Intent? = null
+        ): Intent? {
+            this.receiver = receiver
+            return null
+        }
+
+        fun phoneMovesTo(zoneId: String) {
+            val said =
+                object : Intent() {
+                    override fun getStringExtra(name: String?) = zoneId.takeIf { name == EXTRA_TIMEZONE }
+                }
+            checkNotNull(receiver) { "Nothing listens to the phone" }.onReceive(this, said)
+            waitForSwift()
+        }
     }
 
     /** A process started only to serve a file goes through the start and no further: asking would load Swift for nothing. */
     @Test
     fun theFirstCheckAsks() {
         DeviceZone.start(Application(), core { "Etc/GMT" })
-        // Behind whatever the start put on the Swift thread.
-        runBlocking { withContext(SwiftThread.dispatcher) { } }
+        waitForSwift()
         assertEquals(0, asked.get(), "The start asks nothing")
         assertNull(DeviceZone.zone.value)
 
@@ -121,15 +137,16 @@ class DeviceZoneFirstAnswerTest {
 
     @Test
     fun aChangeBeforeTheFirstCheckLoadsNothing() {
-        SwiftProcess.core = core { "Etc/GMT" }
-        runBlocking { DeviceZone.phoneMoved("Asia/Tokyo").join() }
+        val application = Application()
+        DeviceZone.start(application, core { "Etc/GMT" })
+        application.phoneMovesTo("Asia/Tokyo")
         assertEquals(0, asked.get())
         assertNull(DeviceZone.zone.value)
 
         // From the first answer on, a change is told at once.
         check()
         SwiftProcess.core = core { "Asia/Tokyo" }
-        runBlocking { DeviceZone.phoneMoved("Asia/Tokyo").join() }
+        application.phoneMovesTo("Asia/Tokyo")
         assertEquals(2, asked.get())
         assertEquals("Asia/Tokyo", DeviceZone.zone.value)
     }
