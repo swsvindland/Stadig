@@ -13,8 +13,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -331,9 +333,14 @@ class CheckInsPageTest {
     @Test
     fun aQuickChangeOfMindIsTaken() {
         open()
-        chip("tiredness.fresh").performScrollTo()
-        val from = bounds("checkIn.tiredness.fresh").center
-        val to = bounds("checkIn.tiredness.fine").center
+        // The narrowest phone has them one over the other, and it's the lower one that can be below the page's foot.
+        chip("tiredness.fine").performScrollTo()
+        val (from, to) =
+            listOf("tiredness.fresh", "tiredness.fine").map {
+                val node = chip(it).fetchSemanticsNode()
+                assertEquals("$it is all in sight", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
+                node.boundsInRoot.center
+            }
         rule.onNodeWithTag("checkIns.screen").performTouchInput {
             val origin = bounds("checkIns.screen").topLeft
             click(from - origin)
@@ -383,12 +390,11 @@ class CheckInsPageTest {
     fun atTwiceTheFontTheChipsStack() {
         val page = sent()
         var fontScale by mutableStateOf(1f)
-        // A tablet's width to begin with: twice the phone's.
-        var smaller by mutableStateOf(2f)
+        // A tablet's to begin with, whatever the screen is that this runs on.
+        var width by mutableStateOf(640f)
         show {
-            CompositionLocalProvider(
-                LocalDensity provides Density(LocalDensity.current.density / smaller, fontScale),
-            ) { Page(page) }
+            val window = LocalWindowInfo.current.containerSize.width
+            CompositionLocalProvider(LocalDensity provides Density(window / width, fontScale)) { Page(page) }
         }
 
         fun question(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
@@ -405,7 +411,8 @@ class CheckInsPageTest {
         assertTrue(notReally.right < some.left && notReally.top == some.top)
         assertEquals(notReally.left, chips("keepGoing.yes").single().left, 0.5f)
 
-        smaller = 1f
+        // Most phones'.
+        width = 411f
         rule.waitForIdle()
         val (first, second) = chips("hunger.notReally", "hunger.some")
         assertTrue("Over them", question(hungry).bottom <= first.top + 0.5f)
@@ -462,14 +469,23 @@ class CheckInsPageTest {
             }
         }
 
-        fun text(words: String) = rule.onNodeWithText(words, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertTrue(text("Yours").left > text("Wed, Dec 23").right)
-        assertTrue("On its line", text("Yours").center.y in text("Wed, Dec 23").top..text("Wed, Dec 23").bottom)
+        /** Where the day is and whose it is, with both in sight. */
+        fun line(): List<Rect> {
+            rule.onNodeWithText("Yours", useUnmergedTree = true).performScrollTo()
+            return listOf("Wed, Dec 23", "Yours").map {
+                val node = rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode()
+                assertEquals("$it is all in sight", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
+                node.boundsInRoot
+            }
+        }
+        val (day, whose) = line()
+        assertTrue("Beside it", whose.left > day.right && whose.center.y in day.top..day.bottom)
 
         fontScale = 2f
         rule.waitForIdle()
-        assertTrue("Under it", text("Yours").top >= text("Wed, Dec 23").bottom)
-        assertTrue(text("Yours").width > text("Yours").height)
+        val (over, under) = line()
+        assertTrue("Under it", under.top >= over.bottom)
+        assertTrue("In one piece", under.width > under.height)
     }
 
     /** A page that has none is maintenance alone, with no card that has nothing in it. */

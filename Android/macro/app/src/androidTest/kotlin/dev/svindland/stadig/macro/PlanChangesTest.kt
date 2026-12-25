@@ -321,6 +321,36 @@ class PlanChangesTest {
         assertEquals(listOf("replan"), pressed)
     }
 
+    /** The decision's card is shorter without its button, and what's under it comes up by as much. */
+    @Test
+    fun aDoubleTapOnKeepCuttingDoesntUseTheUpdatedPlan() {
+        val pressed = mutableListOf<String>()
+        val page = sent("-seedPlan").copy(check = check())
+        var decision by mutableStateOf(
+            MacroPlanDecision("the plan", "After this week", "5 weeks of slow gain.", keepCutting = true),
+        )
+        show {
+            PlanContent(
+                MacroPlanState(page.copy(decision = decision), null),
+                sent = null,
+                held = emptySet(),
+                taps(
+                    start = { pressed += it.id },
+                    change = {
+                        pressed += it.kind
+                        decision = decision.copy(keepCutting = false)
+                    },
+                ),
+            )
+        }
+        rule.onNodeWithTag("plan.keepCutting").performClick()
+        rule.onNodeWithTag("plan.useUpdated").performClick()
+        assertEquals(listOf(MacroPlanChanges.KEEP_CUTTING), pressed)
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("plan.useUpdated").performClick()
+        assertEquals(listOf(MacroPlanChanges.KEEP_CUTTING, "the check"), pressed)
+    }
+
     /** They want some 415 dp, so a phone has one over the other. Words at 0.6 of their size are what fits them on a line on one. */
     @Test
     fun theTwoButtonsShareALineWhereTheyFit() {
