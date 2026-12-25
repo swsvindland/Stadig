@@ -57,15 +57,14 @@ struct FoodQualityTags: View {
 
 /// The week's calories by NOVA group, as one bar.
 struct ProcessingBar: View {
-    let report: QualityReport
+    let parts: [QualityFacts.Part]
 
     var body: some View {
         GeometryReader { proxy in
             HStack(spacing: 2) {
-                ForEach(Processing.allCases, id: \.self) { group in
-                    let share = report.shares[group] ?? 0
-                    if share > 0 {
-                        Rectangle().fill(group.color).frame(width: max(3, (proxy.size.width - 6) * share))
+                ForEach(parts, id: \.group) { part in
+                    if part.share > 0 {
+                        Rectangle().fill(part.group.color).frame(width: max(3, (proxy.size.width - 6) * part.share))
                     }
                 }
             }
@@ -73,15 +72,15 @@ struct ProcessingBar: View {
         }
         .frame(height: 12)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            Processing.allCases.compactMap { g in report.shares[g].map { "\(g.label) \(Format.percent($0))" } }.joined(separator: ", "))
+        .accessibilityLabel(parts.map { "\($0.group.label) \(Format.percent($0.share))" }.joined(separator: ", "))
     }
 }
 
 /// Whole against ultra-processed, fermented foods and fiber, on Progress.
 struct QualityCard: View {
-    let report: QualityReport
-    let fiber: NutrientReading?
+    let facts: QualityFacts
+
+    init(report: QualityReport, fiber: NutrientReading?) { facts = QualityFacts(report, fiber: fiber) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -97,7 +96,7 @@ struct QualityCard: View {
                     days
                 }
             }
-            if report.days.count < QualityAnalyst.minimumDays {
+            if !facts.isReady {
                 Text(
                     "After three complete days of logging, this shows how much of what you eat is whole food, how much is ultra-processed, and how often something fermented is in it."
                 )
@@ -106,7 +105,7 @@ struct QualityCard: View {
                 processing
                 Divider()
                 fermented
-                if let fiber, fiber.status != .unknown {
+                if let fiber = facts.fiber {
                     Divider()
                     NutrientBar(reading: fiber)
                 }
@@ -119,68 +118,67 @@ struct QualityCard: View {
     var title: some View { Text("Food quality").font(.callout.weight(.semibold)) }
 
     @ViewBuilder var days: some View {
-        if !report.days.isEmpty {
-            Text("Last \(report.days.count) complete day\(report.days.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
+        if facts.days > 0 {
+            Text("Last \(facts.days) complete day\(facts.days == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
         }
     }
 
     @ViewBuilder var processing: some View {
-        if report.known {
+        if let ultra = facts.ultra {
             VStack(alignment: .leading, spacing: 10) {
-                ProcessingBar(report: report)
+                ProcessingBar(parts: facts.bar)
                 legend
                 row(
-                    title: "Ultra-processed", value: Format.percent(report.share(.ultraProcessed) ?? 0),
-                    aim: "under \(Format.percent(QualityAnalyst.ultraAim))", status: report.ultraStatus)
-                if !report.ultraSources.isEmpty, report.ultraStatus != .good {
+                    title: "Ultra-processed", value: Format.percent(ultra),
+                    aim: "under \(Format.percent(QualityAnalyst.ultraAim))", status: facts.ultraStatus)
+                if !facts.mostFrom.isEmpty {
                     Text(
-                        "Most from \(report.ultraSources.prefix(2).map { "\(Format.shortName($0.name)) (\(Format.percent($0.share)))" }.joined(separator: " and "))."
+                        "Most from \(facts.mostFrom.map { "\(FoodLabel.firstTwoParts($0.name)) (\(Format.percent($0.share)))" }.joined(separator: " and "))."
                     )
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                if report.ultraStatus != .good {
+                if facts.isOverAim {
                     Text("In a small trial, people ate about 500 kcal a day more when their meals were ultra-processed.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                if report.coverage < 0.95 {
-                    Text("How processed it is is known for \(Format.percent(report.coverage)) of the calories logged.")
+                if facts.saysCoverage {
+                    Text("How processed it is is known for \(Format.percent(facts.coverage)) of the calories logged.")
                         .font(.caption2).foregroundStyle(.tertiary)
                 }
             }
         } else {
             Text(
-                "Too little of what was logged says how processed it is (\(Format.percent(report.coverage)) of the calories). Foods from the catalogs and barcodes usually do; quick adds and your own foods don't."
+                "Too little of what was logged says how processed it is (\(Format.percent(facts.coverage)) of the calories). Foods from the catalogs and barcodes usually do; quick adds and your own foods don't."
             )
             .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     var legend: some View {
-        let groups = Processing.allCases.filter { (report.shares[$0] ?? 0) >= 0.005 }
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { ForEach(groups, id: \.self) { legendItem($0) } }
-            VStack(alignment: .leading, spacing: 4) { ForEach(groups, id: \.self) { legendItem($0) } }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { ForEach(facts.legend, id: \.group) { legendItem($0) } }
+            VStack(alignment: .leading, spacing: 4) { ForEach(facts.legend, id: \.group) { legendItem($0) } }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
     }
 
-    func legendItem(_ group: Processing) -> some View {
+    func legendItem(_ part: QualityFacts.Part) -> some View {
         HStack(spacing: 4) {
-            Circle().fill(group.color).frame(width: 8, height: 8)
-            Text("\(group.label) \(Format.percent(report.shares[group] ?? 0))").monospacedDigit()
+            Circle().fill(part.group.color).frame(width: 8, height: 8)
+            Text("\(part.group.label) \(Format.percent(part.share))").monospacedDigit()
         }
     }
 
     var fermented: some View {
         VStack(alignment: .leading, spacing: 4) {
             row(
-                title: "Fermented foods", value: "\(report.fermentedDays) of \(report.days.count) days",
-                aim: "most days", status: report.fermentedStatus)
+                title: "Fermented foods", value: "\(facts.fermentedDays) of \(facts.days) days",
+                aim: "most days", status: facts.fermentedStatus)
             Text(
-                report.fermentedFoods.isEmpty
+                facts.fermentedFrom.isEmpty
                     ? "In a small Stanford trial, yogurt, kefir, kimchi or sauerkraut every day made gut bacteria more varied and lowered markers of inflammation."
-                    : "From \(report.fermentedFoods.prefix(2).map(Format.shortName).joined(separator: " and "))."
+                    : "From \(facts.fermentedFrom.map(FoodLabel.firstTwoParts).joined(separator: " and "))."
             )
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }

@@ -255,7 +255,7 @@ struct AmountPanel: View {
             NutrientSummary(nutrients: nutrients).accessibilityIdentifier("amount.summary")
             if let food, let fold = draft.foldAmount {
                 // At no amount too, or it would fold up as the last digit's deleted.
-                PortionNutrients(food: food, count: fold.count, unit: fold.unit)
+                PortionNutrientsView(food: food, count: fold.count, unit: fold.unit)
                     .tint(Ink.text2)
             }
         }

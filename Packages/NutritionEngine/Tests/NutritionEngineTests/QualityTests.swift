@@ -108,4 +108,19 @@ struct QualityTests {
         let column = try #require(diary.header.firstIndex(of: "nova"))
         #expect(diary.rows.first?[column] == "4")
     }
+
+    @Test("foods with the same calories, or eaten as often, are named in the same order every time")
+    func tiedFoodsKeepTheirOrder() {
+        let days = (1...3).map { today.adding(days: -$0) }
+        let ultra = ["Pretzels", "Cola", "Nuggets", "Biscuits"]
+        let fermented = ["Skyr", "Kefir", "Kimchi", "Ayran"]
+        let entries = days.flatMap { day in
+            ultra.map { entry(day, $0, kcal: 250, .ultraProcessed) } + fermented.map { entry(day, $0, kcal: 100, .whole, fermented: true) }
+        }
+        for _ in 0..<20 {
+            let report = QualityAnalyst.report(entries: entries, complete: Set(days), today: today)
+            #expect(report.ultraSources.map(\.name) == ["Biscuits", "Cola", "Nuggets"])
+            #expect(report.fermentedFoods == ["Ayran", "Kefir", "Kimchi", "Skyr"])
+        }
+    }
 }

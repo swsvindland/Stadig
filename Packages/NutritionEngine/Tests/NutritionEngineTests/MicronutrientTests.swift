@@ -109,4 +109,15 @@ struct MicronutrientTests {
         // The simulated foods list no vitamins: unknown, not low.
         #expect(a.micros.reading("potassium")?.status == .unknown)
     }
+
+    @Test("foods with the same amount are named in the same order every time")
+    func tiedFoodsKeepTheirOrder() {
+        let days = (1...3).map { today.adding(days: -$0) }
+        let names = ["Oats", "Beans", "Kale", "Almonds", "Tofu"]
+        let entries = days.flatMap { day in names.map { entry(day, $0, kcal: 100, fiber: 2) } }
+        for _ in 0..<20 {
+            let report = MicroAnalyst.report(entries: entries, complete: Set(days), profile: profile(), kcal: 2300, today: today)
+            #expect(report.reading("fiber")?.sources == ["Almonds", "Beans", "Kale"])
+        }
+    }
 }

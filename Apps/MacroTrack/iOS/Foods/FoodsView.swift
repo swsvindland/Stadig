@@ -520,7 +520,7 @@ struct FoodInspector: View {
             }
             .inkRows()
             Section {
-                if let unit { PortionNutrients(food: food, count: amount.count, unit: unit, open: true) }
+                if let unit { PortionNutrientsView(food: food, count: amount.count, unit: unit, open: true) }
             } header: {
                 SectionEyebrow("Nutrients")
             }
