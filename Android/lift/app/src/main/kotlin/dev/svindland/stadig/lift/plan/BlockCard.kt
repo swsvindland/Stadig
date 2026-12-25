@@ -148,6 +148,7 @@ internal fun NextBlockCard(
                 testTag = "plan.nextBlock",
                 onClick = onPlan,
                 modifier = Modifier.padding(top = 4.dp),
+                icon = R.drawable.ic_sparkles,
             )
         }
     }
@@ -170,7 +171,13 @@ internal fun OutOfStepCard(
     ) {
         CardTitle(PlanText.replanTitle(prompt, strings))
         for (reason in prompt.reasons) Bullet(reason)
-        InkButton(PlanText.replanButton(prompt, strings), enabled = true, testTag = "plan.replan", onClick = onReplan)
+        InkButton(
+            PlanText.replanButton(prompt, strings),
+            enabled = true,
+            testTag = "plan.replan",
+            onClick = onReplan,
+            icon = R.drawable.ic_replan,
+        )
     }
 }
 
