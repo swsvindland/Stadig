@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.session
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,7 +36,6 @@ import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
-import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -97,7 +97,7 @@ internal fun CardioDoneLine(
 internal fun CorrectCardioSheet(
     edit: EditView,
     numbers: List<CardioFieldView>,
-    problem: BridgeProblem?,
+    @StringRes problem: Int?,
     onRetry: () -> Unit,
     send: (SessionRequest) -> Unit,
 ) {
@@ -129,14 +129,17 @@ internal fun CorrectCardioSheet(
         SheetHeading(eyebrow = stringResource(R.string.edit_cardio_eyebrow), title = edit.name)
         if (problem != null) {
             BasicText(
-                stringResource(R.string.session_problem),
+                stringResource(problem),
                 modifier = Modifier.testTag("$SCREEN.problem").semantics { liveRegion = LiveRegionMode.Polite },
                 style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
             )
             InkSecondaryButton(
                 stringResource(SharedR.string.try_again),
                 testTag = "$SCREEN.retry",
-                onClick = onRetry,
+                onClick = {
+                    leaveField()
+                    onRetry()
+                },
             )
         }
         CardioFields(

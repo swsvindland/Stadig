@@ -27,12 +27,16 @@ internal class LogFormat(
 ) {
     private val time = pattern(if (hours24) "Hm" else "hm")
     private val hour = pattern(if (hours24) "H" else "h")
+    private val moment = pattern(if (hours24) "yMMMdHm" else "yMMMdhm")
 
     /** "12:30", or "12:30 PM". */
     fun time(millis: Long): String = whole(time.format(here(millis)))
 
     /** "12", or "12 PM". */
     fun hour(millis: Long): String = whole(hour.format(here(millis)))
+
+    /** "Dec 14, 2026, 12:30 PM": a day and its time, for a row that picks both. */
+    fun moment(millis: Long): String = whole(moment.format(here(millis)))
 
     /** The hour itself, 0 to 23, which is what iOS names its buttons by. */
     fun hourOfDay(millis: Long): Int = here(millis).hour

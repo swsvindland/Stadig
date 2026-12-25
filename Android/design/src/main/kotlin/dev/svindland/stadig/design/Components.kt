@@ -58,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -386,8 +387,23 @@ fun <T> InkSegmented(
 }
 
 /**
+ * A button that keeps the focus it has while it's disabled. A Save can't be pressed while it saves, and one that then fails has the focus
+ * still, for the next Enter to try again. Once the focus is somewhere else, a disabled one takes none.
+ */
+@Composable
+private fun Modifier.pressable(
+    enabled: Boolean,
+    onClick: () -> Unit,
+): Modifier {
+    var hasFocus by remember { mutableStateOf(false) }
+    return onFocusChanged { hasFocus = it.isFocused }
+        .clickable(enabled = enabled || hasFocus, role = Role.Button) { if (enabled) onClick() }
+        .semantics { if (!enabled) disabled() }
+}
+
+/**
  * The one action on a screen: full width, filled with the accent. A disabled button is dimmed and says so. [description],
- * when given, is what a screen reader says for it in place of its words.
+ * when given, is what a screen reader says for it in place of its words. An [icon] goes before the words, which say what it does.
  */
 @Composable
 fun InkButton(
@@ -397,6 +413,7 @@ fun InkButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     description: String? = null,
+    @DrawableRes icon: Int? = null,
 ) {
     Box(
         modifier
@@ -406,21 +423,26 @@ fun InkButton(
             .clip(RoundedCornerShape(16.dp))
             .background(LocalAccent.current.resolve())
             .testTag(testTag)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .pressable(enabled, onClick)
             .then(if (description != null) Modifier.spokenAs(description) else Modifier)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(
-            text,
-            style =
-                TextStyle(
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    textAlign = TextAlign.Center,
-                ),
-        )
+        val color = MaterialTheme.colorScheme.onPrimary
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (icon != null) Mark(icon, color, 17.sp)
+            BasicText(
+                text,
+                modifier = Modifier.weight(1f, fill = false),
+                style =
+                    TextStyle(
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = color,
+                        textAlign = TextAlign.Center,
+                    ),
+            )
+        }
     }
 }
 
@@ -447,7 +469,7 @@ fun InkSecondaryButton(
             .clip(RoundedCornerShape(16.dp))
             .background(Ink.raised.resolve())
             .testTag(testTag)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .pressable(enabled, onClick)
             .then(if (description != null) Modifier.spokenAs(description) else Modifier)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,

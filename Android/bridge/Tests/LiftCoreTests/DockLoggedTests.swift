@@ -63,6 +63,38 @@ extension LiftCoreSuites {
             #expect(try Self.logged(next) == nil)
         }
 
+        /// A tap that logs says whether it's in: Swift answers one that isn't too, and the app can't take that for a set that was saved.
+        @Test(arguments: Refused.Kind.allCases) func aTapSaysWhetherItsIn(_ kind: Refused.Kind) throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let dock = try Refused.front(kind, in: folder)
+            #expect(try dock.show().saved == nil)
+            #expect(try Refused.type(kind, dock, "1e2").saved == nil)
+            #expect(try Refused.tap(kind, dock, at: 5).saved == false, "A refused number holds it")
+            #expect(try Refused.tap(kind, dock, at: 1000).saved == true)
+            #expect(try Refused.tap(kind, dock, at: 1005).saved == true, "Tapped again, it's in all the same")
+        }
+
+        @Test func aSetThatIsntInFrontIsntSaved() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let dock = try Refused.front(.warmup, in: folder)
+            #expect(try dock.send("skipItem").saved == nil)
+            #expect(try dock.send("log", at: 1000).saved == false)
+            #expect(try Session.send(dock.app, Session.request("discard"), at: Session.at(dock.after + 3)).saved == nil)
+            #expect(try dock.send("log", at: 5000).saved == false, "Nor is one whose session is over")
+        }
+
+        @Test func aMissedThatAsksHowManyIsntSaved() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let dock = try Refused.front(.rated, in: folder)
+            let asked = try dock.send("log", rating: "red")
+            #expect(try Session.logger(asked).asksMissed && asked.saved == false)
+            #expect(try dock.send("missedClose").saved == nil)
+            #expect(try dock.send("log", rating: "red", reps: 2, at: 1000).saved == true)
+        }
+
         /// What has no reps or load to log is named the same way: a hold, the sauna and the mobility test.
         @Test func aHoldTheSaunaAndTheTestAreNamedToo() throws {
             let folder = try TodayScreenTests.makeFolder()

@@ -1,0 +1,162 @@
+{
+  "earlier" : {
+    "period" : "since",
+    "scores" : [
+      {
+        "score" : 52,
+        "stat" : "strength"
+      },
+      {
+        "score" : 98,
+        "stat" : "endurance"
+      },
+      {
+        "score" : 65,
+        "stat" : "agility"
+      },
+      {
+        "score" : 96,
+        "stat" : "discipline"
+      },
+      {
+        "score" : 76,
+        "stat" : "physique"
+      }
+    ],
+    "since" : "2026-11-01",
+    "withYear" : false
+  },
+  "range" : "month",
+  "rows" : [
+    {
+      "caption" : {
+        "kind" : "limiter",
+        "text" : "Overhead press"
+      },
+      "getMacro" : false,
+      "line" : {
+        "apps" : [
+          "liftTrack"
+        ],
+        "change" : {
+          "period" : "thisMonth",
+          "points" : 5,
+          "withYear" : false
+        },
+        "fraction" : 0.58,
+        "label" : "Strength",
+        "score" : 58,
+        "stat" : "strength",
+        "trend" : "notEnoughData"
+      },
+      "opens" : "strength"
+    },
+    {
+      "caption" : {
+        "kind" : "cardioMinutes",
+        "minutes" : 163
+      },
+      "getMacro" : false,
+      "line" : {
+        "apps" : [
+          "liftTrack"
+        ],
+        "change" : {
+          "period" : "thisMonth",
+          "points" : 2,
+          "withYear" : false
+        },
+        "fraction" : 1,
+        "label" : "Endurance",
+        "score" : 100,
+        "stat" : "endurance",
+        "trend" : "notEnoughData"
+      },
+      "opens" : "score"
+    },
+    {
+      "caption" : {
+        "kind" : "limiter",
+        "text" : "Hips"
+      },
+      "getMacro" : false,
+      "line" : {
+        "apps" : [
+          "liftTrack"
+        ],
+        "change" : {
+          "period" : "thisMonth",
+          "points" : 0,
+          "withYear" : false
+        },
+        "fraction" : 0.65,
+        "label" : "Agility",
+        "score" : 65,
+        "stat" : "agility",
+        "trend" : "notEnoughData"
+      },
+      "opens" : "score"
+    },
+    {
+      "caption" : {
+        "kind" : "measuredByMacro"
+      },
+      "getMacro" : true,
+      "line" : {
+        "apps" : [
+          "macroTrack"
+        ],
+        "label" : "Vitality",
+        "stat" : "vitality",
+        "trend" : "notEnoughData"
+      }
+    },
+    {
+      "caption" : {
+        "kind" : "nutritionJoins",
+        "text" : "Training 100%"
+      },
+      "getMacro" : false,
+      "line" : {
+        "apps" : [
+          "liftTrack"
+        ],
+        "change" : {
+          "period" : "thisMonth",
+          "points" : 5,
+          "withYear" : false
+        },
+        "fraction" : 1,
+        "label" : "Discipline",
+        "score" : 100,
+        "stat" : "discipline",
+        "trend" : "notEnoughData"
+      },
+      "opens" : "score"
+    },
+    {
+      "caption" : {
+        "kind" : "label",
+        "text" : "Proportions"
+      },
+      "getMacro" : false,
+      "line" : {
+        "apps" : [
+          "liftTrack"
+        ],
+        "change" : {
+          "period" : "thisMonth",
+          "points" : 1,
+          "withYear" : false
+        },
+        "fraction" : 0.77,
+        "label" : "Physique",
+        "score" : 77,
+        "stat" : "physique",
+        "trend" : "notEnoughData"
+      },
+      "opens" : "body"
+    }
+  ],
+  "waiting" : true
+}

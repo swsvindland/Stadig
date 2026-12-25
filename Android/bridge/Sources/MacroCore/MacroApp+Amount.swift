@@ -22,13 +22,14 @@ extension MacroApp {
     public func amountJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroAmountRequest = try Self.decode(requestJSON)
-        guard var open = try open(request, try records(at: moment), moment) else { return BridgeJSON.string(MacroAmountScreen()) }
+        guard var open = try open(request, try records(at: moment), moment) else { return BridgeJSON.string(MacroAmountScreen(letGo: false)) }
         // A key on an amount that's gone was for what isn't on screen any more.
         if let key = request.key, open.isAsSent { try open.draft.press(key) }
         let copy = open.draft.entry.map { openedFoods.offer($0, as: Self.copyID($0, in: request.meal)) }
         var amount = MacroAmount(open.draft, copy: copy, locale: Self.plain)
+        if copy != nil { amount.state.sheet = (open.isAsSent ? request.state?.sheet : nil) ?? UUID().uuidString }
         if request.meal != nil { amount.timeMillis = nil }
-        return BridgeJSON.string(MacroAmountScreen(amount: amount))
+        return BridgeJSON.string(MacroAmountScreen(amount: amount, letGo: !open.isAsSent))
     }
 
     /// Saves an amount, a time or both, or logs the food (a `MacroAmountSave`), and says so as `BridgeJSON` of a `MacroReceipt`: "saved",
@@ -48,7 +49,7 @@ extension MacroApp {
                 guard let edited = draft.edited(at: picked ?? entry.date, now: moment.now, locale: Self.plain) else {
                     return notSaved([entry.name], moment)
                 }
-                return try update([edited], as: .saved, silently: true, sheet: request.request.state?.copy, moment)
+                return try update([edited], as: .saved, silently: true, sheet: request.request.state?.sheet, moment)
             }
             guard let record = request.record, let source = request.source.flatMap(EntrySource.init(rawValue:)) else {
                 throw .invalidRequest("A food to log needs its record's id and a source")
@@ -98,7 +99,7 @@ extension MacroApp {
         switch (request.entry, request.food) {
         case (let id?, nil):
             guard let stored = try food(id, in: request.meal, records) else { return nil }
-            if let state = request.state, let copy = opened(stored, in: request.meal, as: state.copy),
+            if let state = request.state, let copy = opened(stored, in: request.meal, as: state),
                 let draft = AmountDraft(state, entry: copy, food: copy.foodID.flatMap(catalog.food(id:)))
             {
                 return OpenAmount(draft: draft, isAsSent: true)
@@ -126,17 +127,20 @@ extension MacroApp {
     static func copyID(_ food: FoodEntry, in meal: String?) -> String { MacroTile.id(food) + (meal.map { "/\($0)" } ?? "") }
 
     /// The logged food as it was when its sheet opened, which is what the amount was set on: twice what was logged is twice that, also when
-    /// it's saved again after an answer that was lost. On iOS the sheet holds the food itself. Nil when anything else has changed it since,
-    /// moved it, say, which a save would take back, and when this process never had the one before.
-    private func opened(_ stored: FoodEntry, in meal: String?, as copy: String?) -> FoodEntry? {
-        guard let copy else { return nil }
+    /// it's saved again after an answer that was lost. On iOS the sheet holds the food itself. Nil when anything but this sheet has changed
+    /// it since, moved it, say, which a save would take back, and when this process never had the one before.
+    private func opened(_ stored: FoodEntry, in meal: String?, as state: MacroAmountState) -> FoodEntry? {
+        guard let copy = state.copy else { return nil }
         let now = Self.copyID(stored, in: meal)
         if now == copy {
             // The iPhone sets an amount in a saved meal without another stamp for the food.
             if let before = openedFoods[copy], before != stored { return nil }
+            // A Save can be the first this process hears of the sheet, and the one after it is of the same food.
+            _ = openedFoods.offer(stored, as: copy)
             return stored
         }
-        return sheetSaves[now] == copy ? openedFoods[copy] : nil
+        guard let sheet = state.sheet, sheetSaves[now] == sheet else { return nil }
+        return openedFoods[copy]
     }
 
     // MARK: - Quick add

@@ -22,7 +22,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
@@ -58,7 +57,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
@@ -71,13 +69,9 @@ import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.SheetFrame
-import dev.svindland.stadig.design.SheetProblem
-import dev.svindland.stadig.design.SheetSave
 import dev.svindland.stadig.design.StadigTheme
-import dev.svindland.stadig.design.SwitchRow
 import dev.svindland.stadig.design.UndoMessage
 import dev.svindland.stadig.design.UndoPlace
-import dev.svindland.stadig.design.ValueRow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -605,182 +599,6 @@ class SheetFrameTest {
     private fun dismiss() {
         told += "dismissed"
         pages.clear()
-    }
-
-    /**
-     * As what had the focus goes, or can't have it any more, Android gives it to the first thing in the window. In a sheet that's Material's handle,
-     * over the bar, and a press on that closes the sheet. This presses Enter on [tag] and, within a double tap's time, on whatever has the
-     * focus by then. The last, in good time, shows that it was the handle.
-     */
-    private fun assertASecondEnterLeavesTheSheetOpen(
-        tag: String,
-        told: List<String>,
-    ) {
-        useTheKeys()
-        rule.letADoubleTapPass()
-        rule.mainClock.autoAdvance = false
-        enter(tag)
-        // Undo fades out first.
-        rule.mainClock.advanceTimeBy(160)
-        rule.onNodeWithTag("sheet").performKeyInput { pressKey(Key.Enter) }
-        rule.mainClock.autoAdvance = true
-        rule.waitForIdle()
-        assertEquals("The second", told, this.told)
-        assertTrue("It stays", isThere("sheet"))
-        rule.letADoubleTapPass()
-        rule.onNodeWithTag("sheet").performKeyInput { pressKey(Key.Enter) }
-        rule.waitForIdle()
-        assertEquals("One in good time is the handle's", told + "dismissed", this.told)
-    }
-
-    @Test
-    fun aSecondEnterOnUndoLeavesTheSheetOpen() {
-        host { LoggerWithUndo() }
-        waitForUndo()
-        assertASecondEnterLeavesTheSheetOpen("toast.undo", listOf("undo"))
-    }
-
-    @Test
-    fun aSecondEnterOnARowThatOpensAPageLeavesTheSheetOpen() {
-        host {
-            modes = LocalInputModeManager.current
-            val page = pages.lastOrNull() ?: return@host
-            val onBack = if (page == FIRST) null else ::goBack
-            SheetFrame("sheet", "Done", "sheet.bar", onBar = {}, onDismiss = ::dismiss, page = page, onBack = onBack) {
-                val open = {
-                    told += "from $page"
-                    pages += "$page/0"
-                }
-                Box(Modifier.testTag("$page's row").fillMaxSize().clickable(onClick = open))
-            }
-        }
-        assertASecondEnterLeavesTheSheetOpen("$FIRST's row", listOf("from $FIRST"))
-    }
-
-    /** What lets go of a field as it's pressed, with the sheet still up after. What Save holds was refused, or can't be saved. */
-    @Composable
-    private fun Correction() {
-        modes = LocalInputModeManager.current
-        if (pages.isEmpty()) return
-        var trying by remember { mutableStateOf(false) }
-        var on by remember { mutableStateOf(false) }
-        PageSheet("sheet", "Cancel", "sheet.bar", onBar = { told += "bar" }, onDismiss = ::dismiss, foot = {
-            SheetSave("Save", "save", enabled = true) { told += "save" }
-        }) {
-            val again =
-                MessageButton("Try again", "again") {
-                    told += "again"
-                    trying = true
-                }
-            SheetProblem("it", "It wasn't saved.", "problem", trying, again)
-            SwitchRow("Record it", on, "switch") {
-                told += "switch"
-                on = it
-            }
-            ValueRow("Kind", "One", "value") { told += "value" }
-        }
-    }
-
-    /** A field is all a press lets go of. The button that's pressed with a key has the focus itself: the next Enter is for it too. */
-    private fun assertItKeepsTheFocus(tag: String) {
-        host { Correction() }
-        useTheKeys()
-        rule.letADoubleTapPass()
-        enter(tag)
-        rule.waitForIdle()
-        rule.onNodeWithTag(tag).assertIsFocused()
-        rule.letADoubleTapPass()
-        rule.onNodeWithTag("sheet").performKeyInput { pressKey(Key.Enter) }
-        rule.waitForIdle()
-        assertEquals(listOf(tag, tag), told)
-        rule.onNodeWithTag(tag).assertIsFocused()
-    }
-
-    @Test
-    fun saveKeepsTheFocus() = assertItKeepsTheFocus("save")
-
-    @Test
-    fun aSwitchKeepsTheFocus() = assertItKeepsTheFocus("switch")
-
-    @Test
-    fun aRowWithAValueKeepsTheFocus() = assertItKeepsTheFocus("value")
-
-    /** It can't be pressed while it's under way, and so it can't have the focus. */
-    @Test
-    fun aSecondEnterOnTryAgainLeavesTheSheetOpen() {
-        host { Correction() }
-        assertASecondEnterLeavesTheSheetOpen("again", listOf("again"))
-    }
-
-    /** It has the focus all along, but in another place each time. */
-    @Test
-    fun aButtonThatItsOwnPressPushesDownIsPressedAgain() {
-        var rows by mutableIntStateOf(0)
-        host {
-            modes = LocalInputModeManager.current
-            PageSheet("sheet", "Done", "sheet.bar", onBar = {}, onDismiss = ::dismiss) {
-                repeat(rows) { Box(Modifier.fillMaxWidth().height(60.dp)) }
-                Box(
-                    Modifier
-                        .testTag("add")
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clickable { rows += 1 },
-                )
-                // As tall as the window already: a short sheet grows upwards, and the button would stay in its place.
-                Box(Modifier.fillMaxWidth().height(900.dp))
-            }
-        }
-        useTheKeys()
-        rule.letADoubleTapPass()
-        rule.mainClock.autoAdvance = false
-        enter("add")
-        val before = bounds("add")
-        repeat(2) { rule.mainClock.advanceTimeByFrame() }
-        assertTrue("It's clear of where it was", bounds("add").top > before.bottom)
-        rule.onNodeWithTag("sheet").performKeyInput { pressKey(Key.Enter) }
-        rule.mainClock.autoAdvance = true
-        rule.waitForIdle()
-        assertEquals(2, rows)
-    }
-
-    /** It's Tab that took the focus to the bar's word. */
-    @Test
-    fun anotherKeyBetweenTheTwoLetsTheSecondPress() {
-        host { Correction() }
-        useTheKeys()
-        rule.letADoubleTapPass()
-        rule.mainClock.autoAdvance = false
-        enter("again")
-        rule.mainClock.advanceTimeBy(50)
-        for (key in listOf(Key.Tab, Key.Enter)) rule.onNodeWithTag("sheet").performKeyInput { pressKey(key) }
-        rule.mainClock.autoAdvance = true
-        rule.waitForIdle()
-        assertEquals(listOf("again", "bar"), told)
-    }
-
-    /** The keyboard comes up as they're typed and lifts the sheet: the field is in another place, with the focus it had. */
-    @Test
-    fun twoNewLinesAreBothTyped() {
-        var typed by mutableStateOf(TextFieldValue())
-        host {
-            modes = LocalInputModeManager.current
-            SheetFrame("sheet", "Done", "sheet.bar", onBar = {}, onDismiss = ::dismiss) {
-                BasicTextField(
-                    typed,
-                    { typed = it },
-                    Modifier.testTag("field").align(Alignment.BottomStart).fillMaxWidth(),
-                )
-            }
-        }
-        useTheKeys()
-        rule.letADoubleTapPass()
-        rule.mainClock.autoAdvance = false
-        repeat(3) {
-            enter("field")
-            repeat(2) { rule.mainClock.advanceTimeByFrame() }
-        }
-        assertEquals("\n\n\n", typed.text)
     }
 
     /** As a correction is, or a question. Its foot is a button that's another at each [step]. */

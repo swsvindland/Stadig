@@ -59,6 +59,25 @@ fun numeralStyle(
     )
 }
 
+/** What a page's or a sheet's title is set in at the default font scale. */
+private const val TITLE_SIZE = 32f
+
+/** A title's size on screen, in dp, where [scaled] is what the font scale makes of it: iOS's `PageTitle` stops at half again, and wraps. */
+internal fun titlePoints(scaled: Float): Float = minOf(scaled, TITLE_SIZE * 1.5f)
+
+/** iOS's `PageTitle`: bold and tightly tracked, on as many lines as it takes. */
+@Composable
+internal fun titleStyle(): TextStyle {
+    val density = LocalDensity.current
+    return TextStyle(
+        fontSize = with(density) { titlePoints(TITLE_SIZE.sp.toDp().value).dp.toSp() },
+        lineHeight = 1.125.em,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.035).em,
+        color = Ink.text.resolve(),
+    )
+}
+
 /** A number set as a numeral: one line, shrinking to half its size rather than wrapping. */
 @Composable
 fun NumeralText(

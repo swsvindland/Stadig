@@ -20,11 +20,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.SheetContent
 import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.standsAtTheFoot
 import dev.svindland.stadig.lift.R
 
 /** A section's eyebrow, with a line at its end where there is one ("None", "2 picked"). */
@@ -51,40 +54,44 @@ internal fun DiscardSheet(
     onCancel: () -> Unit,
 ) {
     val closing = rememberSheetClosing()
+    CoversThePage()
     ModalBottomSheet(
         onDismissRequest = { closing.dismissed(onCancel) },
+        modifier = Modifier.standsAtTheFoot(closing),
         sheetState = closing.state,
-        sheetGesturesEnabled = closing.takesGestures,
+        sheetGesturesEnabled = closing.takesDrags,
         containerColor = Ink.surface.resolve(),
     ) {
-        Column(
-            Modifier
-                .testTag("session.discardSheet")
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            BasicText(
-                stringResource(R.string.discard_title),
-                modifier = Modifier.semantics { heading() },
-                style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink.text.resolve()),
-            )
-            BasicText(
-                stringResource(R.string.discard_message),
-                style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()),
-            )
-            InkSecondaryButton(
-                stringResource(R.string.discard_confirm),
-                testTag = "session.confirmDiscard",
-                destructive = true,
-                onClick = { closing.close(onDiscard) },
-            )
-            InkSecondaryButton(
-                stringResource(R.string.discard_cancel),
-                testTag = "session.cancelDiscard",
-                onClick = { closing.close(onCancel) },
-            )
+        SheetContent {
+            Column(
+                Modifier
+                    .testTag("session.discardSheet")
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                BasicText(
+                    stringResource(R.string.discard_title),
+                    modifier = Modifier.semantics { heading() },
+                    style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink.text.resolve()),
+                )
+                BasicText(
+                    stringResource(R.string.discard_message),
+                    style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()),
+                )
+                InkSecondaryButton(
+                    stringResource(R.string.discard_confirm),
+                    testTag = "session.confirmDiscard",
+                    destructive = true,
+                    onClick = { closing.close(onDiscard) },
+                )
+                InkSecondaryButton(
+                    stringResource(R.string.discard_cancel),
+                    testTag = "session.cancelDiscard",
+                    onClick = { closing.close(onCancel) },
+                )
+            }
         }
     }
 }

@@ -110,7 +110,7 @@ extension MacroApp {
         let copy = meal.foods.first { $0.id == food.id }?.updatedAt ?? food.updatedAt
         food.updatedAt = max(moment.now, copy.addingTimeInterval(0.001))
         let receipt = try apply(SavedMealEdits.replacing(food: food.id, in: meal, with: food), moment)
-        if receipt.wrote, let opened = request.state?.copy { _ = sheetSaves.offer(opened, as: Self.copyID(food, in: request.meal)) }
+        if receipt.wrote, let sheet = request.state?.sheet { _ = sheetSaves.offer(sheet, as: Self.copyID(food, in: request.meal)) }
         return receipt
     }
 

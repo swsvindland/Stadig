@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.SheetState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -145,6 +146,39 @@ class PlanDayViewModelTest {
             day.openSwap(BENCH)
             day.swapTo("db-bench-press")
             assertNull(viewModel(recreated(handle)).swap.value)
+        }
+
+    /** The slot went while its options were on screen. Another try would find it gone too. */
+    @Test
+    fun aSwapThatCantWorkIsLetGo() =
+        runTest {
+            val day = viewModel()
+            day.openSwap(BENCH)
+            fake.planTapAnswers += BridgeResult.Failed(BridgeProblem.InvalidInput)
+            day.swapTo("db-bench-press")
+            assertEquals(
+                false,
+                day.swap.value
+                    ?.problem
+                    ?.canTryAgain,
+            )
+            day.dismissProblem()
+            assertNull(day.swap.value?.problem)
+            assertNull(world.model.problem.value)
+            assertNotNull(day.swap.value?.screen)
+        }
+
+    /** With nothing on the sheet there's only to try again or close it: put away, it would stay open with nothing to see. */
+    @Test
+    fun optionsThatCouldntBeReadArentPutAway() =
+        runTest {
+            val day = viewModel()
+            fake.programSwapAnswers += STORAGE
+            day.openSwap(BENCH)
+            day.dismissProblem()
+            assertNotNull(day.swap.value?.problem).again()
+            assertNotNull(day.swap.value?.screen)
+            assertNull(day.swap.value?.problem)
         }
 
     @Test

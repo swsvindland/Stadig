@@ -15,10 +15,10 @@ extension LiftCoreSuites {
         @discardableResult
         static func lifeMode(
             _ app: LiftApp, _ action: String = "show", period: String? = nil, choice: String? = nil, draft: LifeModeDraftView? = nil,
-            moved: String? = nil, toggle: String? = nil, query: String? = nil, at millis: Int64 = now
+            moved: String? = nil, change: InjuryChangeView? = nil, query: String? = nil, at millis: Int64 = now
         ) throws -> LifeModeScreen {
             let request = LifeModeRequest(
-                action: action, periodID: period, choice: choice, draft: draft, moved: moved, toggle: toggle, query: query)
+                action: action, periodID: period, choice: choice, draft: draft, moved: moved, change: change, query: query)
             return try decoded(app.lifeModeJSON(requestJSON: BridgeJSON.string(request), nowMillis: millis, zoneID: Today.oslo))
         }
 
@@ -173,18 +173,48 @@ extension LiftCoreSuites {
             #expect(try Self.lifeMode(app, draft: trip, query: "").exercises == nil)
         }
 
-        @Test func aToggleGoesIntoTheDraftOnly() throws {
+        @Test func aTapGoesIntoTheDraftOnly() throws {
             let (app, stored, sheet) = try Self.opened(.injury(Self.knee), 10, nil)
             let before = app.revision
-            let allowed = try Self.lifeMode(app, draft: sheet.draft, toggle: Self.squat, query: "")
+            let allowed = try Self.tapped(app, sheet.draft, out: false)
             #expect(allowed.draft.injury?.changes == [InjuryChangeView(exerciseID: Self.squat, out: false)])
             #expect(try !Self.row(allowed).out && allowed.setAside == sheet.setAside.map { $0 - 1 })
-            // The same tap again sets it aside, by hand now.
-            let removed = try Self.lifeMode(app, draft: allowed.draft, toggle: Self.squat, query: "")
+            // Tapped again it's set aside, by hand now.
+            let removed = try Self.tapped(app, allowed.draft, out: true)
             #expect(removed.draft.injury?.changes == [InjuryChangeView(exerciseID: Self.squat, out: true)])
             #expect(try Self.row(removed).out && removed.setAside == sheet.setAside)
             #expect(try app.revision == before && Self.periods(app) == [stored], "nothing is saved until Save")
             #expect(try Self.lifeMode(app, period: stored.id.uuidString).draft == sheet.draft, "and closed without one, it's gone")
+        }
+
+        /// A tap on a row of the list, which says what the row didn't: allowed for one that's set aside, and set aside for one that's allowed.
+        static func tapped(_ app: LiftApp, _ draft: LifeModeDraftView, _ id: String = squat, out: Bool) throws -> LifeModeScreen {
+            try lifeMode(app, draft: draft, change: InjuryChangeView(exerciseID: id, out: out), query: "")
+        }
+
+        /// A tap that failed goes again later, and the exercise's own page may have answered the same by then: it's still what was tapped,
+        /// and never the other way round.
+        @Test(arguments: [true, false]) func aTapThatComesLateIsWhatWasTapped(out: Bool) throws {
+            let before = Self.with(Self.knee) { $0.allowed = out ? [Self.squat] : [] }
+            let (app, stored, sheet) = try Self.opened(.injury(before), 10, nil)
+            #expect(try Self.row(Self.lifeMode(app, draft: sheet.draft, query: "")).out == !out)
+            try Self.onItsPage(app, out ? "ruleOut" : "allow", Self.squat, stored)
+            let tapped = try Self.tapped(app, sheet.draft, out: out)
+            #expect(tapped.draft.injury?.changes == [InjuryChangeView(exerciseID: Self.squat, out: out)])
+            #expect(try Self.row(tapped).out == out)
+            #expect(try Self.lifeMode(app, "save", draft: tapped.draft).done != nil)
+            let after = Self.with(Self.knee) { ($0.allowed, $0.removed) = out ? ([], [Self.squat]) : ([Self.squat], []) }
+            #expect(try Self.periods(app).map(\.kind) == [.injury(after)])
+        }
+
+        /// The same tap twice: over the draft that has it, and over a store that has had it from the Save sent behind it.
+        @Test(arguments: [true, false]) func aTapThatComesTwiceIsMadeOnce(out: Bool) throws {
+            let (app, _, sheet) = try Self.opened(.injury(Self.with(Self.knee) { $0.allowed = out ? [Self.squat] : [] }), 10, nil)
+            let once = try Self.tapped(app, sheet.draft, out: out)
+            #expect(try Self.tapped(app, once.draft, out: out) == once)
+            #expect(try Self.lifeMode(app, "save", draft: once.draft).done != nil)
+            let late = try Self.tapped(app, sheet.draft, out: out)
+            #expect(late.draft == once.draft && late.exercises == once.exercises && late.setAside == once.setAside)
         }
 
         /// One set aside by hand stays in the list when nothing that hurts loads it any more, so it can be allowed again.
@@ -197,7 +227,7 @@ extension LiftCoreSuites {
 
         @Test func savingKeepsTheOverrides() throws {
             let (app, stored, sheet) = try Self.opened(.injury(Self.knee), 10, nil)
-            let allowed = try Self.lifeMode(app, draft: sheet.draft, toggle: Self.squat, query: "")
+            let allowed = try Self.tapped(app, sheet.draft, out: false)
             #expect(try Self.lifeMode(app, "save", draft: allowed.draft).done != nil)
             #expect(try Self.periods(app).map(\.kind) == [.injury(Self.with(Self.knee) { $0.allowed = [Self.squat] })])
             // Opened again, it's the injury's own and no change to it.
@@ -211,7 +241,7 @@ extension LiftCoreSuites {
         /// The list is one page of the editor: what was tapped there is still in the draft when the editor changes something else.
         @Test func aTapThenAnotherPartThenSaveKeepsBoth() throws {
             let (app, _, sheet) = try Self.opened(.injury(Self.knee), 10, nil)
-            let allowed = try Self.lifeMode(app, draft: sheet.draft, toggle: Self.squat, query: "").draft
+            let allowed = try Self.tapped(app, sheet.draft, out: false).draft
             let wrist = InjuredPartView(joint: "wrist", side: "right")
             let both = try Self.lifeMode(app, draft: Self.with(allowed) { $0.injury?.parts.append(wrist) }).draft
             #expect(try Self.lifeMode(app, "save", draft: both).done != nil)
@@ -233,8 +263,8 @@ extension LiftCoreSuites {
                 $0.injury?.severity = "moderate"
             }
             let spared = try #require(try Self.rows(app, new).first { !$0.out }).exerciseID
-            let allowed = try Self.lifeMode(app, draft: new, toggle: Self.squat, query: "")
-            let both = try Self.lifeMode(app, draft: allowed.draft, toggle: spared, query: "")
+            let allowed = try Self.tapped(app, new, out: false)
+            let both = try Self.tapped(app, allowed.draft, spared, out: true)
             #expect(try !Self.row(both).out && Self.row(both, spared).out && Self.periods(app).isEmpty)
             #expect(try Self.lifeMode(app, "save", draft: both.draft).done != nil)
             #expect(
@@ -274,7 +304,7 @@ extension LiftCoreSuites {
         /// An injury's save that failed, an answer on the page of an exercise it rules out, and the save again: neither undoes the other.
         @Test func aSaveTriedAgainKeepsWhatAPageAnsweredSince() throws {
             let (app, stored, sheet) = try Self.opened(.injury(Self.knee), 10, nil)
-            let tapped = try Self.lifeMode(app, draft: sheet.draft, toggle: Self.squat, query: "").draft
+            let tapped = try Self.tapped(app, sheet.draft, out: false).draft
             let draft = Self.with(tapped) { $0.injury?.note = "Stairs" }
             try Self.savedAgain(app, draft) { try Self.onItsPage(app, "allow", "leg-extension", stored) }
             guard case .injury(let kept) = try #require(try Self.periods(app).first).kind else { return #expect(Bool(false)) }
@@ -284,7 +314,7 @@ extension LiftCoreSuites {
         /// The list and the page about the same exercise: the save was asked for again, so what it says is what's wanted.
         @Test func aSaveTriedAgainWinsOverItsPage() throws {
             let (app, stored, sheet) = try Self.opened(.injury(Self.with(Self.knee) { $0.allowed = [Self.squat] }), 10, nil)
-            let draft = try Self.lifeMode(app, draft: sheet.draft, toggle: Self.squat, query: "").draft
+            let draft = try Self.tapped(app, sheet.draft, out: true).draft
             try Self.savedAgain(app, draft) {
                 try Self.onItsPage(app, "ruleOut", Self.squat, stored)
                 try Self.onItsPage(app, "allow", Self.squat, stored)
@@ -438,6 +468,7 @@ extension LiftCoreSuites {
             let app = try Today.setUp()
             let draft = try Self.lifeMode(app, choice: "injury").draft
             let trip = try Self.lifeMode(app, choice: "vacation").draft
+            let tap = InjuryChangeView(exerciseID: Self.squat, out: false)
             func refused(_ what: String, moved: String? = nil, _ change: @escaping (inout LifeModeDraftView) -> Void) -> (String, () throws -> Void) {
                 (what, { try Self.lifeMode(app, draft: Self.with(draft, change), moved: moved) })
             }
@@ -456,11 +487,14 @@ extension LiftCoreSuites {
                     refused("a joint", { $0.injury?.parts = [InjuredPartView(joint: "tail", side: "both")] }),
                     refused("a severity", { $0.injury?.severity = "awful" }),
                     // A tap in the injury's list is one thing, about an exercise there is and an injury.
-                    ("a tap on no exercise", { try Self.lifeMode(app, draft: draft, toggle: "no-such-lift") }),
-                    ("a tap with a save", { try Self.lifeMode(app, "save", draft: draft, toggle: Self.squat) }),
-                    ("a tap with a date", { try Self.lifeMode(app, draft: draft, moved: "start", toggle: Self.squat) }),
-                    ("a tap in no sheet", { try Self.lifeMode(app, choice: "injury", toggle: Self.squat) }),
-                    ("a tap in a trip", { try Self.lifeMode(app, draft: trip, toggle: Self.squat) }),
+                    (
+                        "a tap on no exercise",
+                        { try Self.lifeMode(app, draft: draft, change: InjuryChangeView(exerciseID: "no-such-lift", out: true)) }
+                    ),
+                    ("a tap with a save", { try Self.lifeMode(app, "save", draft: draft, change: tap) }),
+                    ("a tap with a date", { try Self.lifeMode(app, draft: draft, moved: "start", change: tap) }),
+                    ("a tap in no sheet", { try Self.lifeMode(app, choice: "injury", change: tap) }),
+                    ("a tap in a trip", { try Self.lifeMode(app, draft: trip, change: tap) }),
                 ])
         }
     }

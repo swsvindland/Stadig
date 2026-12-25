@@ -23,7 +23,7 @@ object ReceiptText {
 
     /**
      * That it failed or was refused: "Couldn't save Oats". Null for a read, which has no tap to say it by. A start's refusal says that
-     * the plan is here as it stands today only where it is: on the Plan tab, by [planShows].
+     * the plan is here as it stands today only where it is, which is what [planShows] says: on the Plan tab, and in a sheet.
      */
     fun failed(
         problem: MacroProblem,
@@ -38,12 +38,6 @@ object ReceiptText {
         if (refusal is MacroPlanResult) return refused(refusal, problem.tap?.doing, planShows, strings)
         return problem.tap?.let { failed(it, strings) }
     }
-
-    /** What a start's refusal says, on the sheet that asked: [MacroPlanResults.CHANGED], or that it wasn't saved. */
-    fun refused(
-        answer: MacroPlanResult,
-        strings: Strings,
-    ): String = refused(answer, MacroDoing.START, planShows = true, strings)
 
     private fun refused(
         answer: MacroPlanResult,

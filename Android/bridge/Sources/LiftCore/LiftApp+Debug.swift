@@ -44,7 +44,7 @@ extension LiftApp {
     }
 
     /// `-seedSampleData`: the sample lifter, up to yesterday, as iOS's `SampleData.seedIfEmpty` saves it. No steps, which Android doesn't
-    /// read, and no scores by the day, which it doesn't keep.
+    /// read.
     private func seedSampleLifter(_ moment: Moment) throws(LiftCoreError) {
         guard try current(moment).profile == nil else { return }
         let life = SampleLifter.life(
@@ -58,6 +58,10 @@ extension LiftApp {
         try save(life.activities.map { ActivityRecord(log: $0, updatedAt: moment.now) })
         try save(life.mobility.map { MobilityRecord($0, updatedAt: moment.now) })
         try save([BenchmarkRecord(life.benchmark, updatedAt: moment.now)])
+        try reload(moment)
+        // The scores day by day since they began, arriving at today's.
+        guard let lines = read?.standings?.lines else { return }
+        try save(SampleLifter.scores(arrivingAt: lines, since: life.start, today: moment.today, timeZone: moment.zone))
         try reload(moment)
     }
 

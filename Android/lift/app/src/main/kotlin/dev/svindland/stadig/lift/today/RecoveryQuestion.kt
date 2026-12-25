@@ -25,9 +25,10 @@ import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.InkSmallButton
+import dev.svindland.stadig.design.SheetContent
 import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
-import dev.svindland.stadig.design.tellsOfEnter
+import dev.svindland.stadig.design.standsAtTheFoot
 import dev.svindland.stadig.lift.shared.RecoveryQuestionView
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -79,47 +80,49 @@ internal fun RecoveryPrompt(
     fun answer(rooms: List<String>) = closing.close { onAnswer(rooms) }
     ModalBottomSheet(
         onDismissRequest = { closing.dismissed(onPutAway) },
+        modifier = Modifier.standsAtTheFoot(closing),
         sheetState = closing.state,
-        sheetGesturesEnabled = closing.takesGestures,
+        sheetGesturesEnabled = closing.takesDrags,
         containerColor = Ink.surface.resolve(),
     ) {
-        Column(
-            Modifier
-                .testTag("today.recoveryPrompt")
-                .tellsOfEnter()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            BasicText(
-                stringResource(SharedR.string.today_recovery),
-                modifier = Modifier.semantics { heading() },
-                style =
-                    TextStyle(
-                        fontSize = 20.sp,
-                        lineHeight = 25.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Ink.text.resolve(),
-                    ),
-            )
-            BasicText(
-                stringResource(SharedR.string.today_recovery_detail),
-                style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()),
-            )
-            for (room in question.rooms) {
+        SheetContent {
+            Column(
+                Modifier
+                    .testTag("today.recoveryPrompt")
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                BasicText(
+                    stringResource(SharedR.string.today_recovery),
+                    modifier = Modifier.semantics { heading() },
+                    style =
+                        TextStyle(
+                            fontSize = 20.sp,
+                            lineHeight = 25.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Ink.text.resolve(),
+                        ),
+                )
+                BasicText(
+                    stringResource(SharedR.string.today_recovery_detail),
+                    style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()),
+                )
+                for (room in question.rooms) {
+                    InkSecondaryButton(
+                        room.label,
+                        testTag = "today.recoveryPrompt${room.id.asSuffix()}",
+                        onClick = { answer(listOf(room.id)) },
+                    )
+                }
                 InkSecondaryButton(
-                    room.label,
-                    testTag = "today.recoveryPrompt${room.id.asSuffix()}",
-                    onClick = { answer(listOf(room.id)) },
+                    stringResource(SharedR.string.today_recovery_neither),
+                    testTag = "today.recoveryPromptNeither",
+                    onClick = { answer(emptyList()) },
                 )
             }
-            InkSecondaryButton(
-                stringResource(SharedR.string.today_recovery_neither),
-                testTag = "today.recoveryPromptNeither",
-                onClick = { answer(emptyList()) },
-            )
         }
     }
 }

@@ -572,7 +572,7 @@ extension MacroAmountState {
     /// A cup and a half of rice that was logged as one.
     static let contractCups = MacroAmountState(
         text: "1½", unit: "cup", selected: false, typed: true, base: 1, openedUnit: "cup", openedCount: 1,
-        copy: "00000000-0000-0000-0000-000000000001-1797260400000")
+        copy: "00000000-0000-0000-0000-000000000001-1797260400000", sheet: contractID(30).uuidString)
 }
 
 extension MacroAmountScreen {
@@ -588,13 +588,15 @@ extension MacroAmountScreen {
             ],
             ruler: MacroAmountRuler(value: 1.5, most: 4, step: 0.5, text: "1½", unit: "cups"), kcal: 308, protein: 6, carbs: 67, fat: 1,
             canSave: true,
-            fractions: true, changed: true, timeMillis: HandLog.at(8)))
+            fractions: true, changed: true, timeMillis: HandLog.at(8)), letGo: true)
 
     /// A food that's in no catalog, opened: `macro-amount-screen-times.json`, and Kotlin's fixture too.
     static func contractTimes() throws -> MacroAmountScreen {
         let pasta = HandLog.food("Restaurant pasta", 800, at: HandLog.at(8), id: contractID(2))
         let request = MacroAmountRequest(entry: pasta.id.uuidString)
-        return MacroAmountScreen(amount: try HandLog.amount(try HandLog.app([pasta]), request))
+        var screen = try HandLog.amountScreen(try HandLog.app([pasta]), request)
+        screen.amount?.state.sheet = contractID(30).uuidString
+        return screen
     }
 }
 

@@ -58,6 +58,14 @@ public struct TrainingBlock: Hashable, Codable, Sendable, Identifiable {
         self.deloadReason = deloadReason
     }
 
+    /// The most weeks gone through one by one, ten years of them. The scheduler makes blocks of four to eight; a damaged
+    /// backup can hold any number, under none or in the billions, or a day thousands of years off for the deload or the
+    /// end, and a page that went through those would never be drawn.
+    public static let mostWeeks = 520
+    public static func counted(_ weeks: Int) -> Int { clamp(weeks, 0, mostWeeks) }
+    /// `loadingWeeks` to go through one by one.
+    public var countedLoadingWeeks: Int { Self.counted(loadingWeeks) }
+
     public var plannedDeloadStart: Day { start.adding(weeks: loadingWeeks) }
     public var effectiveDeloadStart: Day { deloadStart ?? plannedDeloadStart }
     public var end: Day { endOverride ?? effectiveDeloadStart.adding(days: deloadWeeks * 7 - 1) }
@@ -73,13 +81,44 @@ public struct TrainingBlock: Hashable, Codable, Sendable, Identifiable {
         if day < start { return .before }
         if day > end { return .after }
         if day >= effectiveDeloadStart, deloadRange != nil { return .deload }
-        return .loading(min(loadingWeeks - 1, start.days(until: day) / 7))
+        return .loading(min(max(1, countedLoadingWeeks) - 1, start.days(until: day) / 7))
     }
 
     /// The day benchmark tests and check-ins land: the end of the deload, when fresh.
     public var checkInDay: Day? { deloadRange?.end }
 
-    public var weeksTotal: Int { (start.days(until: end) + 1 + 6) / 7 }
+    /// One of a block's weeks: the run of days `week(of:)` gives one name.
+    public struct Week: Hashable, Sendable {
+        public var week: BlockWeek
+        public var range: DayRange
+    }
+
+    /// The block's weeks in order, each once: the loading weeks, the last with the days the block gained
+    /// (`BlockScheduler.aligned`) or cut short by an early deload or a trip, then the deload, one week
+    /// however long: what `week(of:)` says of each day, so what's shown is what's trained. A loading week
+    /// the block never got to isn't one of them, and a block that ends before it starts has none. Worked
+    /// out from the block's dates, never a day at a time, and `mostWeeks` loading weeks at most, the last
+    /// with every day that's left: a damaged one could be thousands of years off.
+    public var weeks: [Week] {
+        guard start <= end else { return [] }
+        let deload = deloadRange.map { DayRange(max($0.start, start), $0.end) }
+        let lastLoading = deload.map { $0.start.adding(days: -1) } ?? end
+        var weeks: [Week] = []
+        if start <= lastLoading {
+            let count = min(max(1, countedLoadingWeeks), start.days(until: lastLoading) / 7 + 1)
+            weeks = (0..<count).map { index in
+                let first = start.adding(weeks: index)
+                return Week(week: .loading(index), range: DayRange(first, index == count - 1 ? lastLoading : first.adding(days: 6)))
+            }
+        }
+        if let deload { weeks.append(Week(week: .deload, range: deload)) }
+        return weeks
+    }
+
+    /// Which of `weeks` a day is in, counted from 1: the first before the block, the last after it.
+    public func weekNumber(on day: Day) -> Int { max(1, weeks.count { $0.range.start <= day }) }
+
+    public var weeksTotal: Int { weeks.count }
 }
 
 /// A block's length from Stadig Macro's plan (`BlockScheduler.fit`), and the phase it's planned for.

@@ -75,6 +75,7 @@ internal fun LifeModeSheet(sheets: TodaySheetsViewModel) {
         state,
         TAG,
         onClose = sheets::close,
+        onDismissProblem = sheets::dismissProblem,
         foot = { SheetSave(TAG, enabled = it.canSave && !state.isEnding, onSave = sheets::saveLifeMode) },
     ) { screen ->
         val strings = strings()

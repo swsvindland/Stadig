@@ -136,12 +136,15 @@ object LiveFixtures {
         live: LiveView?,
         status: AppStatus = status(),
         ended: String? = null,
-    ) = LiveSessionScreen(status = status, live = live, ended = ended, edit = null)
+        saved: Boolean? = null,
+    ) = LiveSessionScreen(status = status, live = live, ended = ended, edit = null, saved = saved)
 
+    /** [saved] is for the answer to a set: whether it's in. */
     fun loggerScreen(
         revision: Long = 1,
         startedMillis: Long = START,
-    ) = screen(live(dock(DockKind.Logger), startedMillis = startedMillis), status(revision))
+        saved: Boolean? = null,
+    ) = screen(live(dock(DockKind.Logger), startedMillis = startedMillis), status(revision), saved = saved)
 
     /** The set [setID] open to be corrected. */
     fun correctionScreen(

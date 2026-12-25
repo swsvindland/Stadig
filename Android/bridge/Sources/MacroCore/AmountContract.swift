@@ -21,7 +21,7 @@ struct MacroAmountRequest: Codable, Equatable {
     var key: MacroAmountKey?
 }
 
-/// The amount being set, as it goes there and back. Kotlin reads nothing in it.
+/// The amount being set, as it goes there and back. Kotlin reads only `selected`, for the mark on the numeral.
 struct MacroAmountState: Codable, Equatable {
     /// What the keys have made, with a point: "1½", "0.", or empty.
     var text: String
@@ -38,6 +38,9 @@ struct MacroAmountState: Codable, Equatable {
     var openedCount: Double
     /// The logged food as it was when the sheet opened: its id with the time it was last changed. Nil for a food to log.
     var copy: String?
+    /// The sheet itself, as two can be opened on the same copy: an id made as it opens, and another when what was sent is let go of. Nil for
+    /// a food to log.
+    var sheet: String?
 }
 
 struct MacroAmountKey: Codable, Equatable {
@@ -58,7 +61,7 @@ enum MacroAmountKeyKind: String, CaseIterable {
     case less, more
     /// One of the `choices`.
     case choose
-    /// A place on the ruler, from 0 to its `most`: the amount is the step nearest it.
+    /// A place on the ruler: the amount is the step nearest it. A screen reader goes a step at a time, past `most` too.
     case ruler
     /// One of the `units`.
     case unit
@@ -68,6 +71,9 @@ enum MacroAmountKeyKind: String, CaseIterable {
 struct MacroAmountScreen: Codable, Equatable {
     /// Nil when the food has gone: the sheet closes.
     var amount: MacroAmount?
+    /// Whether the state that was sent has been let go of, and the key with it: something else has changed the food since, or it isn't
+    /// counted that way any more. `amount` is then the food as it opens now.
+    var letGo: Bool
 }
 
 struct MacroAmount: Codable, Equatable {

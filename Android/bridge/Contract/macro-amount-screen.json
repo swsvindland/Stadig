@@ -39,6 +39,7 @@
       "openedCount" : 1,
       "openedUnit" : "cup",
       "selected" : false,
+      "sheet" : "00000000-0000-0000-0000-00000000001E",
       "text" : "1½",
       "typed" : true,
       "unit" : "cup"
@@ -56,5 +57,6 @@
         "label" : "g"
       }
     ]
-  }
+  },
+  "letGo" : true
 }

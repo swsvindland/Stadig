@@ -147,6 +147,12 @@ object SessionActions {
     /** "Take it again", for the finished test [SessionRequest.itemID] names. */
     const val RETAKE_TEST = "retakeTest"
 
+    /**
+     * What the person has done and won't do again, saved: a set, a cardio piece, a sauna or a test, and the correction of one. Each names
+     * its set, and Swift answers one whose set isn't in front any more by changing nothing, so it can be sent again.
+     */
+    internal val LOGGING = setOf(LOG, LOG_TIMED, EDIT_SAVE, CARDIO_RATE, CARDIO_LOG, HEAT_RATE, TEST_SAVE)
+
     /** [SessionRequest.draft]'s two values. */
     const val DRAFT_DOCK = "dock"
     const val DRAFT_EDIT = "edit"
@@ -165,6 +171,11 @@ data class LiveSessionScreen(
     val ended: String?,
     /** The correction that is open, with its numbers as they stand. */
     val edit: EditView?,
+    /**
+     * Whether what the request logs or corrects is in; null for one that does neither. One that isn't has been answered all the same: its
+     * set isn't in front, a refused number holds it, or Missed asks how many.
+     */
+    val saved: Boolean?,
 )
 
 /**

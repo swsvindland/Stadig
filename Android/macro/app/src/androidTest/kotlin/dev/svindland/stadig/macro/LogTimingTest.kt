@@ -8,6 +8,9 @@ import dev.svindland.stadig.macro.catalog.CatalogFile
 import dev.svindland.stadig.macro.core.MacroApp
 import dev.svindland.stadig.macro.shared.MacroAgain
 import dev.svindland.stadig.macro.shared.MacroAgainRequest
+import dev.svindland.stadig.macro.shared.MacroAmountKey
+import dev.svindland.stadig.macro.shared.MacroAmountKeys
+import dev.svindland.stadig.macro.shared.MacroAmountRequest
 import dev.svindland.stadig.macro.shared.MacroAppStatus
 import dev.svindland.stadig.macro.shared.MacroComposerLog
 import dev.svindland.stadig.macro.shared.MacroComposerRequest
@@ -19,6 +22,7 @@ import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroLoggerAdd
 import dev.svindland.stadig.macro.shared.MacroLoggerRequest
 import dev.svindland.stadig.macro.shared.MacroPickedTime
+import dev.svindland.stadig.macro.shared.MacroQuickAdd
 import dev.svindland.stadig.macro.shared.MacroTodayScreen
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.swift.BridgeResult
@@ -91,6 +95,7 @@ class LogTimingTest {
             bridge(store) { measure(it) }
             // And once more, for the first search there is to find nothing warm.
             bridge(store) { measureTheComposer(it) }
+            bridge(store) { measureTheAmount(it) }
             bridge(store) { measureTheLogger(it) }
             measureTheOtherWrites(store)
         }
@@ -223,6 +228,32 @@ class LogTimingTest {
         }
     }
 
+    /** A food's sheet: opened, then 1, 5 and 0 on its keypad, each asked for with what the one before came to, and a quick add as it's typed. */
+    private suspend fun measureTheAmount(bridge: RealMacroAppBridge) {
+        val now = NOW + 2_000 * 60_000L
+        val _ = bridge.status(now, OSLO).ok()
+        val foods =
+            bridge
+                .logDay(MacroLogRequest(day = YESTERDAY, visit = 0), now, OSLO)
+                .ok()
+                .foods()
+        for (run in 0 until RUNS) {
+            val food = foods[run % foods.size].id
+            val opened = MacroAmountRequest(food, food = null, meal = null, state = null, key = null)
+            var amount = time(AMOUNT) { bridge.amount(opened, now, OSLO) }.amount
+            for (digit in listOf("1", "5", "0")) {
+                val key = MacroAmountKey(MacroAmountKeys.DIGIT, digit, number = null)
+                val pressed = MacroAmountRequest(food, food = null, meal = null, checkNotNull(amount).state, key)
+                amount = time(AMOUNT_KEY) { bridge.amount(pressed, now, OSLO) }.amount
+            }
+            check(amount?.state?.text == "150")
+            for (kcal in listOf("3", "30", "300")) {
+                val typed = MacroQuickAdd(kcal, "20", "", "", "", mark = ".", day = null, toMillis = null)
+                time(QUICK_ADD) { bridge.quickAdd(typed, now, OSLO) }
+            }
+        }
+    }
+
     /**
      * What else is saved from the Log and Today pages, and the call after each: a page asks for itself again as soon as the status
      * moves. They have no calls of their own yet, so these go to Swift's debug entry, and the time is Swift's.
@@ -348,6 +379,9 @@ class LogTimingTest {
         const val PASTES = 5
         const val PASTE = "twenty foods pasted"
         const val PASTE_SEARCH = "the search for them"
+        const val AMOUNT = "a food's amount opened"
+        const val AMOUNT_KEY = "a key on its keypad"
+        const val QUICK_ADD = "a key in a quick add"
         const val PASTE_KEY = "a letter typed after them"
         const val LOGGER_FIRST = "the logger, the first time"
         const val LOGGER_KEY = "a letter typed in the logger"
@@ -415,6 +449,9 @@ class LogTimingTest {
                     KEY_BY_HOURS,
                     PASTE,
                     PASTE_SEARCH,
+                    AMOUNT,
+                    AMOUNT_KEY,
+                    QUICK_ADD,
                     PASTE_KEY,
                 ) +
                 listOf(LOGGER_FIRST, LOGGER_KEY, LOGGER_SEARCH, LOGGER_TIME, LOGGER_LIST, LOGGER_ADD) +

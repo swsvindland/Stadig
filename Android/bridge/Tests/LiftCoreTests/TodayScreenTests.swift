@@ -661,7 +661,16 @@ extension LiftCoreSuites {
             #expect(scores.map(\.score) == lines.map(\.score) && scores.map(\.trend) == lines.map(\.trend.rawValue))
             // The bench press and the tests scored theirs. Set up today, there's nothing planned yet for Discipline to go on.
             #expect(scores.first?.score != nil && scores.first { $0.stat == "agility" }?.score != nil)
-            #expect(scores.last == ScoreView(stat: "discipline", label: StatKind.discipline.label, score: nil, trend: "notEnoughData"))
+            #expect(scores.last == ScoreView(stat: "discipline", label: StatKind.discipline.label, score: nil, trend: "notEnoughData", change: nil))
+        }
+
+        /// A month of scores behind it: the sample lifter's three weeks count from their first day.
+        @Test func theScoresSayHowFarTheyMoved() throws {
+            let app = try PlanScreenTests.seeded()
+            let scores = try Self.today(app, Self.december16).scores
+            #expect(scores.allSatisfy { $0.change?.period == "thisMonth" })
+            #expect(try #require(scores.first?.change).points > 0)
+            #expect(scores.map(\.change) == TodayRows.scores.map { app.read?.standings?.changes(over: .month)[$0].map(ScoreChangeView.init) })
         }
 
         /// The board drops a summary a month old. This one is made now, whatever the machine's clock says "now" is.

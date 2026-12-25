@@ -47,9 +47,15 @@ extension MacroCoreSuites {
             #expect(read("1 5") == nil && read("1  000") == nil && read("0 500") == nil && read("1000 000") == nil && read("1. 5") == nil)
         }
 
+        /// It's never a decimal mark, so what isn't thousands is no number.
+        @Test func theArabicThousandsMarkGoesAsASpaceDoes() {
+            #expect(read("1٬000") == 1_000 && read("١٬٠٠٠") == 1_000 && read("١٬٢٣٤٬٥٦٧٫٥") == 1_234_567.5 && read("1٬000.5") == 1_000.5)
+            #expect(read("1٬5") == nil && read("0٬500") == nil && read("1٬00") == nil && read("٬5") == nil && read("5٬") == nil)
+        }
+
         @Test func anythingElseIsNoNumber() {
             for text in ["", " ", ".", ",", "-5", "1e2", "80kg", "1½", "1 1/2", "lots", "1.2.3", "1'000"] { #expect(read(text) == nil, "\(text)") }
-            #expect(read("١٬٠٠٠") == nil && read("١٫٥") == 1.5 && read("１２") == 12)
+            #expect(read("١٫٥") == 1.5 && read("１２") == 12)
         }
     }
 }

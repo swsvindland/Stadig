@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.session
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,7 +33,6 @@ import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SetKind
 import dev.svindland.stadig.lift.shared.labelRes
-import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
@@ -41,14 +41,14 @@ import dev.svindland.stadig.lift.shared.R as SharedR
  * names the set, and the answer redraws it, which is why an open correction survives a recreate. Save and Cancel end it, but
  * for a Save over a number that was refused, which Swift holds ([CorrectionSave]).
  *
- * A number typed into a field is sent when the field loses focus, which a tap on Save or a rating doesn't do in touch mode: so
- * each of those lets go of the focus first, and what was typed is sent before it (the dock does the same). Cancel doesn't: a
- * typed edit is dropped with the correction, as Swift drops it once the correction is closed (ruling P112).
+ * A number typed into a field is sent when the field loses focus, which a tap on Save, Try again or a rating doesn't do in touch
+ * mode: so each of those lets go of the field first, and what was typed is sent before it. Cancel doesn't: a typed edit is dropped
+ * with the correction, as Swift drops it once the correction is closed (ruling P112).
  */
 @Composable
 internal fun EditSetSheet(
     edit: EditView,
-    problem: BridgeProblem?,
+    @StringRes problem: Int?,
     onRetry: () -> Unit,
     send: (SessionRequest) -> Unit,
 ) {
@@ -98,11 +98,14 @@ internal fun EditSetSheet(
         SheetHeading(eyebrow = stringResource(R.string.edit_eyebrow), title = edit.name)
         if (problem != null) {
             BasicText(
-                stringResource(R.string.session_problem),
+                stringResource(problem),
                 modifier = Modifier.testTag("editSet.problem").semantics { liveRegion = LiveRegionMode.Polite },
                 style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
             )
-            InkSecondaryButton(stringResource(SharedR.string.try_again), testTag = "editSet.retry", onClick = onRetry)
+            InkSecondaryButton(stringResource(SharedR.string.try_again), testTag = "editSet.retry", onClick = {
+                leaveField()
+                onRetry()
+            })
         }
         LoadAndReps(
             load = edit.load,

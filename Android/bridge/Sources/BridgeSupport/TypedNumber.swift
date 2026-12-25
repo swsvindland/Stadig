@@ -45,8 +45,8 @@ package enum TypedNumber {
     /// A number typed in a field of its own, on a phone whose own decimal mark is `decimalMark`. That one is always the decimal mark, and
     /// so is "٫", which nobody groups by. The other of "." and "," groups thousands where it stands as they're written: before three
     /// digits each time, after one to three with no 0 first. Else it's a decimal mark too, as in `decimal`. So "1,000" is a thousand on an
-    /// English phone and one on a Norwegian one, and "1,5" is one and a half on both. Spaces of any kind between groups go: "1 000". The
-    /// full-width marks a Japanese keyboard has are read as "." and ",". Else as `decimal`.
+    /// English phone and one on a Norwegian one, and "1,5" is one and a half on both. Spaces of any kind between groups go, "1 000", and so
+    /// does "٬" (U+066C), which is for nothing else. The full-width marks a Japanese keyboard has are read as "." and ",". Else as `decimal`.
     package static func amount(_ text: String, decimalMark: Character) -> Double? {
         let text = String(text.trimmingCharacters(in: .whitespacesAndNewlines).map { fullWidth[$0] ?? $0 })
         let point = text.firstIndex { $0 == decimalMark || $0 == arabicMark } ?? text.endIndex
@@ -54,7 +54,8 @@ package enum TypedNumber {
         for mark in marks where mark != decimalMark && mark != arabicMark { whole = ungrouped(whole) { $0 == mark } ?? whole }
         let plain = whole + text[point...]
         let end = plain.firstIndex(where: isMark) ?? plain.endIndex
-        return decimal((ungrouped(String(plain[..<end]), by: \.isWhitespace) ?? String(plain[..<end])) + plain[end...])
+        let separates = { (character: Character) in character.isWhitespace || character == arabicGroups }
+        return decimal((ungrouped(String(plain[..<end]), by: separates) ?? String(plain[..<end])) + plain[end...])
     }
 
     /// The digits of a whole number whose thousands are apart, or nil when that isn't how it's written.
@@ -77,6 +78,7 @@ package enum TypedNumber {
     }
 
     private static let arabicMark: Character = "\u{066B}"
+    private static let arabicGroups: Character = "\u{066C}"
     private static let marks: [Character] = [".", ",", arabicMark]
     private static let fullWidth: [Character: Character] = ["\u{FF0E}": ".", "\u{FF0C}": ","]
 

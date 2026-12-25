@@ -146,7 +146,7 @@ class CorrectCardioSheetTest {
         assertEquals(saved, words("session.cardioDone"))
     }
 
-    /** As in a set's correction: what's pressed with a key keeps the focus. The sheet's handle would get it, and the next Enter be Cancel. */
+    /** As in a set's correction: what's pressed with a key keeps the focus, for the next Enter. */
     @Test
     fun aKeyboardPressesTheSameButtonAgain() {
         done()
@@ -173,7 +173,12 @@ class CorrectCardioSheetTest {
             press("editCardio.amount.plus") { rule.drawn("editCardio.amount.entry") != before }
         }
         focus("editCardio.ratingEasy")
-        repeat(2) { press("editCardio.ratingEasy") { picked("editCardio.ratingEasy") } }
+        repeat(2) {
+            press("editCardio.ratingEasy") { picked("editCardio.ratingEasy") }
+            // Another in between, by something that leaves the focus where it is.
+            rule.onNodeWithTag("editCardio.ratingJustRight").performSemanticsAction(SemanticsActions.OnClick)
+            rule.waitUntil("Just right is picked", 10_000) { picked("editCardio.ratingJustRight") }
+        }
     }
 
     /** The keyboard never put away: Save sends what is typed and then itself, and has to stop at what was refused. */

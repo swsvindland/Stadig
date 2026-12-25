@@ -41,6 +41,7 @@ class LiftApplication : Application() {
                         AlarmManagerRestAlarm(AlarmManagerClock(this), PreferencesRestRecord.of(this))
                     },
                 inFront = { AppForeground.inFront },
+                cameToFront = AppForeground.cameToFront,
             )
         }
 

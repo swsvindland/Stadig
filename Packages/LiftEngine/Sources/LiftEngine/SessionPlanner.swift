@@ -317,7 +317,10 @@ public enum SessionPlanner {
         let experience = context.profile.experience
 
         var notes: [String] = []
-        if assessment {
+        // An assessment's own note comes first: its page shows it, and Today's line is the one after it.
+        if assessment, blockWeek == .deload {
+            notes.append("Assessment week \(block.weekNumber(on: date)): a deload, so the sets are lighter and nowhere near failure.")
+        } else if assessment {
             notes.append(
                 week < 2
                     ? "Assessment week \(week + 1): for anything new, pick a weight you think you can do for the reps shown, and rate it. The next set adjusts."
