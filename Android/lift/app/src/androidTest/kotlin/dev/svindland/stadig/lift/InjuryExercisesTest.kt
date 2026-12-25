@@ -16,6 +16,7 @@ import dev.svindland.stadig.lift.shared.LifeModeRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -196,6 +197,22 @@ class InjuryExercisesTest {
         }
     }
 
+    /** And where they had got to in what it found: the phone turned is no new search. */
+    @Test
+    fun aRotationLeavesTheListWhereItWas() {
+        openTheList()
+        rule.onNodeWithTag("injury.search").performTextReplacement(COMMON)
+        host.waitUntil("What's found is a $COMMON") { host.exists("injury.exercise") && COMMON in name() }
+        val first = name()
+        rule.onNodeWithTag("injury.list").performScrollToIndex(DOWN)
+        rule.waitForIdle()
+        val top = name()
+        assertNotEquals("It has moved", first, top)
+        host.recreate(first = "injury.exercise")
+        rule.waitForIdle()
+        assertEquals(top, name())
+    }
+
     private fun isCalled(name: String) =
         androidx.compose.ui.test.SemanticsMatcher("is called $name") { node ->
             node.config
@@ -227,5 +244,9 @@ class InjuryExercisesTest {
     private companion object {
         /** Past what a phone shows of the list at once. */
         const val FAR = 30
+
+        /** In enough names that what's found is longer than the screen, and how far down it to go. */
+        const val COMMON = "Squat"
+        const val DOWN = 8
     }
 }

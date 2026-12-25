@@ -148,13 +148,14 @@ class LiveSessionViewModel(
     }
 
     /**
-     * After a failure: sends what wasn't saved again, in the order it was done. When it's only a read that failed, asks again for the look
-     * that did, or for the screen.
+     * After a failure: sends what wasn't saved again, in the order it was done. When none of it can be sent, or it's only a read that
+     * failed, asks again for the look that did, or for the screen.
      */
     fun retry() {
         val look = failedLook
+        val now = mutableState.value
         when {
-            mutableState.value.unsaved -> model.unsaved.tryAgain()
+            now.unsaved && now.canTryAgain -> model.unsaved.tryAgain()
             look != null -> queue(look)
             else -> show()
         }

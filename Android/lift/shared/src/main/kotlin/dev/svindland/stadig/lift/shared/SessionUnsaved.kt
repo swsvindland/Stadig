@@ -29,6 +29,20 @@ internal sealed class SessionAct {
             other.itemID == request.itemID &&
                 other.setID == request.setID &&
                 corrects == (other.action == SessionActions.EDIT_SAVE || other.action == SessionActions.EDIT_CANCEL)
+
+        /** Whether [screen] still has the set in front of them, which is where Swift asks something of it or says what it won't have. */
+        fun isInFront(screen: LiveSessionScreen): Boolean {
+            val set =
+                if (corrects) {
+                    screen.edit?.setID
+                } else {
+                    screen.live
+                        ?.dock
+                        ?.logger
+                        ?.setID
+                }
+            return !isClosed && set == request.setID
+        }
     }
 
     sealed class End : SessionAct()
@@ -37,10 +51,13 @@ internal sealed class SessionAct {
         val request: SessionRequest,
     ) : End()
 
-    /** [behind] is what still waited for its answer as this was tapped: without it, they'd finish a session that lacks it unknowingly. */
+    /**
+     * [behind] is what still waited for its answer as this was tapped, or as it was sent again with it: without it, they'd finish a
+     * session that lacks it unknowingly.
+     */
     class Finish(
         val request: FinishRequest,
-        val behind: List<SessionAct>,
+        var behind: List<SessionAct>,
     ) : End()
 }
 
@@ -66,6 +83,8 @@ internal class SessionUnsaved(
     /** What sends them again and shows what comes of it: the newest page there has been, though it can have gone since. */
     private var page: LiveSessionViewModel? = null
     private var showing = false
+
+    /** Try again was tapped, and is still sending. */
     private var trying = false
 
     /** What of it the root has been given to say. */
@@ -77,6 +96,10 @@ internal class SessionUnsaved(
             val said = acts.mapNotNull { it.problem }.filterNot { it.inTheSession }
             return (said.lastOrNull { it.canTryAgain } ?: said.lastOrNull())?.problem
         }
+
+    /** Nobody can know yet how this one goes: it's out for the first time, or Try again is, which sends it. */
+    private val SessionAct.isOut: Boolean
+        get() = !isAnswered || (trying && canBeSent)
 
     fun opened(by: LiveSessionViewModel) {
         page = by
@@ -128,14 +151,14 @@ internal class SessionUnsaved(
                 // A Save that's still out stays: whoever swipes the sheet away meanwhile takes it to be in, and is told if it isn't.
                 val takesItsPlace =
                     request.action in SessionActions.LOGGING ||
-                        (request.action == SessionActions.EDIT_CANCEL && isAnswered)
+                        (request.action == SessionActions.EDIT_CANCEL && !isOut)
                 takesItsPlace && isFor(request)
             }
         }
 
     fun finishes(request: FinishRequest): SessionAct.Finish {
         acts.removeAll { it is SessionAct.End }
-        return SessionAct.Finish(request, behind = acts.filterNot { it.isAnswered }).also {
+        return SessionAct.Finish(request, behind = acts.filter { it.isOut }).also {
             acts += it
             publish()
         }
@@ -143,16 +166,22 @@ internal class SessionUnsaved(
 
     /**
      * Whether [finish] has to wait: something from before it isn't in, and they couldn't know when they tapped it. The two are said
-     * together then. Tapped again after that, it goes without.
+     * together then. Tapped again after that, it goes without. A set that was tapped again meanwhile is still that set: it's waited for
+     * too, and has an answer of its own to come.
      */
     fun holdsBack(finish: SessionAct.Finish): Boolean {
-        val lost = finish.behind.lastOrNull { it in acts } ?: return false
-        // Swift only asked something of it. That was for the page to show, and it's news to whoever has gone on to finish.
-        val why = lost.problem ?: lost.isLeftInTheSession(BridgeProblem.Unexpected)
-        if (finish in acts) finish.failed(why.problem, why.inTheSession)
+        val lost = acts.lastOrNull { act -> finish.behind.any { it === act || it.isTheSetOf(act) } } ?: return false
+        if (lost.isAnswered) {
+            // Swift only asked something of it. That was for the page to show, and it's news to whoever has gone on to finish.
+            val why = lost.problem ?: lost.isLeftInTheSession(BridgeProblem.Unexpected)
+            if (finish in acts) finish.failed(why.problem, why.inTheSession)
+        }
         publish()
         return true
     }
+
+    private fun SessionAct.isTheSetOf(other: SessionAct): Boolean =
+        this is SessionAct.Logging && other is SessionAct.Logging && isFor(other.request)
 
     /** What came of [act], the first time or again. */
     fun answered(
@@ -160,7 +189,7 @@ internal class SessionUnsaved(
         answer: BridgeResult<LiveSessionScreen>,
     ) {
         val before = act.problem
-        val saved = (answer as? BridgeResult.Ok)?.value?.saved
+        val screen = (answer as? BridgeResult.Ok)?.value
         act.isAnswered = true
         when {
             answer is BridgeResult.Failed -> {
@@ -172,17 +201,18 @@ internal class SessionUnsaved(
             }
 
             // Tapped twice, both are over: the second gets an answer that has nothing more to say.
-            saved == true -> {
+            screen?.saved == true -> {
                 acts.removeAll { it is SessionAct.Logging && it.isFor(act.request) }
             }
 
-            // They've been told that it wasn't saved, and it still isn't. The page would show what it asks, and they aren't on it.
-            before != null && !showing -> {
-                act.isLeftInTheSession(before.problem)
+            // They've been told that it wasn't saved, or have swiped its sheet away and take it to be in, and it isn't. Swift has asked
+            // something of it, which they'd see on the page if it's in front of them there, or the set isn't in front any more.
+            (before != null || act.isClosed) && !(showing && screen != null && act.isInFront(screen)) -> {
+                act.isLeftInTheSession(before?.problem ?: BridgeProblem.Unexpected)
             }
 
             // The page shows what it asks.
-            saved == false -> {
+            screen?.saved == false -> {
                 act.problem = null
             }
 
@@ -207,6 +237,11 @@ internal class SessionUnsaved(
     fun tryAgain() {
         if (trying) return
         trying = true
+        // What they knew of when they tapped a finish, they don't once it's sent again.
+        for (finish in acts.filterIsInstance<SessionAct.Finish>()) {
+            finish.behind +=
+                acts.filter { it !== finish && it.isOut }
+        }
         model.inTurn {
             val sent = mutableSetOf<SessionAct>()
             while (true) {

@@ -83,8 +83,14 @@ internal fun InjuryExercisesSheet(
     val scroll = rememberLazyListState()
     val says = problem != null && !form.isEnding
     LaunchedEffect(problem, says) { if (says) scroll.animateScrollToItem(SEARCH_ITEM) }
-    // At large text the heading and the field leave no room over the keyboard for what's found.
-    LaunchedEffect(typed) { if (typed.isNotEmpty()) scroll.animateScrollToItem(SEARCH_ITEM) }
+    // At large text the heading and the field leave no room over the keyboard for what's found. A search that was there as the phone was
+    // turned has nothing new to show, and the list stays where they left it.
+    var scrolledFor by rememberSaveable { mutableStateOf(typed) }
+    LaunchedEffect(typed) {
+        val news = typed != scrolledFor
+        scrolledFor = typed
+        if (news && typed.isNotEmpty()) scroll.animateScrollToItem(SEARCH_ITEM)
+    }
     SheetFrame(
         tag = "injury.sheet",
         barLabel = stringResource(SharedR.string.injury_list_done),
