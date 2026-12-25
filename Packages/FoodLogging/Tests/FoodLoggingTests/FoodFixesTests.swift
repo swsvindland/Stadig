@@ -110,6 +110,27 @@ struct FoodFixesTests {
         }
     }
 
+    /// Two of the USDA catalog's foods in a file of their own, where nothing better comes first: a spinach salad for "spinach", and a
+    /// soy yogurt for the yogurts. (Their rows of `foods` copied from `usda.db` to an empty file with its tables, `terms` filled from
+    /// their names, and the search index rebuilt.)
+    @Test func aPoorMatchIsntOffered() throws {
+        let file = try #require(Bundle.module.url(forResource: "two-foods", withExtension: "db", subdirectory: "Fixtures"))
+        let catalog = FoodCatalog(usda: file, off: nil, region: "us")
+        func best(_ name: String) throws -> FoodMatch { try #require(catalog.candidates(name: name, brand: nil, limit: 3).first) }
+
+        let salad = try best("spinach")
+        let folate = try #require(Micronutrients.info("folate"))
+        #expect(salad.food.id == "usda:2709831" && salad.score < FoodFix.minimumMatchScore)
+        #expect(MicroFix.find(for: folate, target: 400, personal: [], catalog: catalog) == nil)
+        // Only the name keeps it out: somebody who eats it is offered it.
+        #expect(MicroFix.find(for: folate, target: 400, personal: [PersonalFood(food: salad.food, score: 1)], catalog: empty) != nil)
+
+        let soy = try best("plain yogurt")
+        #expect(soy.food.id == "usda:175227" && soy.score < FoodFix.minimumMatchScore)
+        #expect(FermentedFix.find(personal: [], catalog: catalog) == nil)
+        #expect(FermentedFix.find(personal: [PersonalFood(food: soy.food, score: 1)], catalog: empty) != nil)
+    }
+
     @Test func theFermentedFoodTheyLogMostIsTheOne() throws {
         func fermented(_ name: String, score: Double) -> PersonalFood {
             PersonalFood(

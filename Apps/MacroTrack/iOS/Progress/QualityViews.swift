@@ -78,9 +78,15 @@ struct ProcessingBar: View {
 
 /// Whole against ultra-processed, fermented foods and fiber, on Progress.
 struct QualityCard: View {
-    let facts: QualityFacts
+    let report: QualityReport
+    let fiber: NutrientReading?
 
-    init(report: QualityReport, fiber: NutrientReading?) { facts = QualityFacts(report, fiber: fiber) }
+    // Worked out here and not as the card is made, which is at every pass of Progress: this runs when the report has changed.
+    var body: some View { QualityCardContent(facts: QualityFacts(report, fiber: fiber)) }
+}
+
+private struct QualityCardContent: View {
+    let facts: QualityFacts
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

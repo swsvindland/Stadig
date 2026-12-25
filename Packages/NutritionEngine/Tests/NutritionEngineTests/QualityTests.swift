@@ -123,4 +123,15 @@ struct QualityTests {
             #expect(report.fermentedFoods == ["Ayran", "Kefir", "Kimchi", "Skyr"])
         }
     }
+
+    /// Six in ten of the calories have to say how processed they are.
+    @Test func processingNeedsMostOfTheCalories() {
+        let days = (1...3).map { today.adding(days: -$0) }
+        func report(known: Double) -> QualityReport {
+            let entries = days.flatMap { [entry($0, "Rice", kcal: known, .whole), entry($0, "Quick add", kcal: 1_000 - known, nil)] }
+            return QualityAnalyst.report(entries: entries, complete: Set(days), today: today)
+        }
+        #expect(!report(known: 590).known && report(known: 590).ultraStatus == .unknown)
+        #expect(report(known: 600).known && report(known: 600).ultraStatus == .good)
+    }
 }

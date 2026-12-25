@@ -64,7 +64,8 @@ extension NutrientReading {
         return notes
     }
 
-    /// The food or supplement most of it came from, which is the one to change when it's over its safe limit.
+    /// The food or supplement most of it came from, which is what's named when it's over its safe limit. It can be a food where a
+    /// supplement is what took it over.
     public var overLimitSource: String? { sources.first }
 }
 
@@ -76,7 +77,8 @@ extension MicroReport {
     public var watched: [NutrientReading] { readings.filter { $0.nutrient.watched && $0.nutrient.key != "fiber" } }
 
     /// The shortest nutrient a food can help with, which is what the week's food is looked for. The one put away ("Not now")
-    /// counts too, so the next one in its place has no food to log until it comes back.
+    /// counts too, so the next one in its place has no food to log, and can't be done for the day, until the one put away is no
+    /// longer the shortest.
     public var shortest: NutrientReading? { flagged.first { $0.nutrient.goal == .atLeast && $0.status == .low } }
 
     /// Every nutrient in the order it matters: running short, over, on target, then not enough data. No band is empty.

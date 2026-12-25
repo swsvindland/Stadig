@@ -82,12 +82,16 @@ struct WeekFoodTests {
         #expect(!FoodAction.nutrient(sodium).isUrgent && !FoodAction.quality(.ultra).isUrgent)
     }
 
-    /// On the iPhone too, the food is looked for the shortest nutrient whether or not it's put away, so the one in its place has none
-    /// to log until the first comes back. The owner has this one to look at.
+    /// On the iPhone too, the food is looked for the shortest nutrient whether or not it's put away. The one in its place has none to
+    /// log, and isn't done for the day whatever is eaten, until the first is no longer the shortest. The owner has this one to look at.
     @Test func theFoodIsForTheShortestEvenPutAway() throws {
         let analysis = analysis(ultra: 0.1, fermentedDays: 7, try short())
         #expect(analysis.micros.shortest?.id == "calcium")
         #expect(week(analysis, fix: ("calcium", "usda:tofu"), away: ["calcium"]) == ["iron"])
+        let lentils = eaten("Lentils", id: "usda:lentils")
+        #expect(week(analysis, todays: [lentils], fix: ("calcium", "usda:tofu"), away: ["calcium"]) == ["iron"])
+        // Calcium back, it's calcium's place again.
+        #expect(week(analysis, fix: ("calcium", "usda:tofu")) == ["calcium"])
     }
 
     @Test func theNumbersWaitForThreeDaysAndAFixDoesnt() throws {
@@ -117,5 +121,12 @@ struct WeekFoodTests {
         #expect(until.timeIntervalSince(now) == 72 * 3_600)
         #expect(PutAway.isHidden(until: until, now: now) && PutAway.isHidden(until: until, now: until.addingTimeInterval(-1)))
         #expect(!PutAway.isHidden(until: until, now: until) && !PutAway.isHidden(until: nil, now: now))
+    }
+
+    @Test func aClockSetBackKeepsItAwayUntilThatMoment() {
+        let now = Date(timeIntervalSince1970: 1_793_455_200)
+        let until = PutAway.until(now: now)
+        #expect(PutAway.isHidden(until: until, now: now.addingTimeInterval(-86_400)), "four days by the clock, for one set back a day")
+        #expect(!PutAway.isHidden(until: until, now: until))
     }
 }

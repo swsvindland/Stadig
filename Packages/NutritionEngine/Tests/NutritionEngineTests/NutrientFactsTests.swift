@@ -92,4 +92,13 @@ struct NutrientFactsTests {
         report.days.removeLast()
         #expect(report.shortest == nil, "two days say nothing yet")
     }
+
+    /// Iron past its safe limit is one to get enough of too, and the last thing to offer a food for.
+    @Test func nothingIsOfferedForWhatIsOver() throws {
+        let days = (1...3).map { Day(year: 2026, month: 12, day: $0) }
+        let over = try Self.reading("iron", .high, measured: 60, target: 8, supplemented: 50, upper: 45)
+        let report = MicroReport(days: days, readings: [over, try Self.reading("sodium", .high, measured: 190)])
+        #expect(over.overUpper && report.flagged.map(\.id) == ["iron", "sodium"])
+        #expect(report.shortest == nil)
+    }
 }
