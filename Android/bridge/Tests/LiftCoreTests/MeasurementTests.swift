@@ -342,14 +342,46 @@ extension LiftCoreSuites {
             #expect(try Self.stored(app) == [expected])
         }
 
-        /// A Save landed and its answer was lost, so the sheet is still open. A number put back to what it opened on is a change from that.
-        @Test func aNumberPutBackAfterALostAnswerIsSaved() throws {
+        /// A Save landed and its answer was lost, so it's sent again as it was. What was changed elsewhere stays the second time too.
+        @Test func theSameSaveTwicePutsNothingBack() throws {
             let app = try Self.kept()
-            let opened = try Self.open(app, Self.id).draft
-            try Self.save(app, try Self.typed(app, "84", "waistCm", opened).draft)
-            #expect(try Self.stored(app).map(\.waistCm) == [84])
-            try Self.save(app, opened, at: Self.now + 1000)
-            #expect(try Self.stored(app) == [Self.full])
+            let typed = try Self.typed(app, "84", "waistCm", try Self.open(app, Self.id).draft).draft
+            try Self.elsewhere(app) { $0.chestCm = 111 }
+            let expected = try Self.changed(app) { $0.waistCm = 84 }
+            try Self.save(app, typed, at: Self.now + 120_000)
+            #expect(try Self.stored(app) == [expected])
+            let revision = app.revision
+            #expect(try Self.save(app, typed, at: Self.now + 121_000).done != nil)
+            #expect(try Self.stored(app) == [expected] && app.revision == revision)
+        }
+
+        /// Two sheets were opened on it before either was saved: the second leaves what the first saved.
+        @Test func theSecondOfTwoSheetsLeavesTheFirsts() throws {
+            let app = try Self.kept()
+            let (one, other) = (try Self.open(app, Self.id).draft, try Self.open(app, Self.id).draft)
+            try Self.save(app, try Self.typed(app, "84", "waistCm", one).draft)
+            try Self.save(app, try Self.typed(app, "111", "chestCm", other).draft, at: Self.now + 1000)
+            var expected = Self.full
+            (expected.waistCm, expected.chestCm) = (84, 111)
+            #expect(try Self.stored(app) == [expected])
+        }
+
+        /// A field shows one decimal of what's kept. That number typed again, after another, is the size it was, to its last digit.
+        @Test(arguments: [
+            ("waistCm", false, 85.55, 85.6), ("waistCm", true, 85.55, 33.7), ("weightKg", false, 82.46, 82.5), ("weightKg", true, 82.46, 181.8),
+            ("bodyFatPercent", false, 17.24, 17.2),
+        ]) func aNumberPutBackAsItWasShownIsTheSizeItWas(name: String, imperial: Bool, kept: Double, shown: Double) throws {
+            var full = Self.full
+            full[keyPath: try #require(MeasurementField(rawValue: name)).path] = kept
+            let app = try Self.kept(full) { if imperial { ($0.lengthUnit, $0.weightUnit) = ("inch", "lb") } }
+            let opened = try Self.open(app, Self.id)
+            #expect(try Self.field(name, opened).value == shown)
+            let (typed, revision) = (try Self.typed(app, "31", name, opened.draft).draft, app.revision)
+            #expect(typed != opened.draft)
+            let back = try Self.typed(app, "\(shown)", name, typed).draft
+            #expect(back == opened.draft)
+            #expect(try Self.save(app, back).done != nil)
+            #expect(try Self.stored(app) == [full] && app.revision == revision)
         }
 
         /// What the sheet still shows was taken away elsewhere, and the rest was emptied here: a check-in of nothing isn't kept.

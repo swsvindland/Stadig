@@ -51,8 +51,6 @@ public final class LiftApp {
     var checkInRefusals: DraftRefusals?
     /// The same of the tape's sheet, which opens over the check-in.
     var measurementRefusals: DraftRefusals?
-    /// What that sheet last sent to the store, whether or not it was told that it landed.
-    var measurementSent: BodyMeasurements?
     /// What each session this handle ended was set against, and what it taught, for its summary.
     var endings: [UUID: SummaryBaseline] = [:]
     /// Those of them no summary has asked about yet. What they taught goes by the record as it's read again, and that can fail as one ends.

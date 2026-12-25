@@ -35,7 +35,6 @@ extension LiftApp {
             guard !request.save, request.changed == nil else { throw .invalidRequest("There's no check-in to change or save") }
             let opened = try openedMeasurements(request.id, state, moment)
             measurementRefusals = nil
-            measurementSent = nil
             let kept = request.id == nil ? nil : opened
             return BridgeJSON.string(
                 MeasurementScreen(
@@ -52,19 +51,16 @@ extension LiftApp {
             guard let text = request.text?.trimmingCharacters(in: .whitespacesAndNewlines) else {
                 throw .invalidRequest("What was typed says so, if only nothing")
             }
-            refusals.changed(RefusedNumber(field), refused: field.read(text, into: &measurements, units), now: moment.now)
+            refusals.changed(RefusedNumber(field), refused: field.read(text, into: &measurements, opened: draft.opened, units), now: moment.now)
         }
         let saves = request.save && !refusals.hold(now: moment.now) && !measurements.isEmpty
         // Kept ahead of the save, which can fail: a number put right along with it stays so, and the next Save isn't held for the old one.
         measurementRefusals = DraftRefusals(id: id, refusals: refusals)
         if saves {
-            // A Save whose answer was lost, and the person has gone on typing: what's kept is this sheet's own, so all of the sheet goes, a
-            // number that's back to what it opened on too.
-            let changed = stored == measurementSent ? measurements : draft.changes(in: measurements, over: stored)
+            let changed = draft.changes(in: measurements, over: stored)
             // One that changes nothing is done with, as one asked for again does. So is one that would leave nothing in the check-in, what
             // the sheet shows of it having been taken away elsewhere.
             if changed != stored, !changed.isEmpty, try !isDeleted(id) {
-                measurementSent = changed
                 try save([MeasurementRecord(changed, updatedAt: moment.now)])
             }
         }
