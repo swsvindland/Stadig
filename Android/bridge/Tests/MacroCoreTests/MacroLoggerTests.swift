@@ -64,6 +64,7 @@ extension MacroCoreSuites {
             #expect(same.timeMillis == HandLog.at(9, 5, daysAgo: 1) && same.name == SavedMeals.suggestedName(yesterday) && same.food == nil)
             let meal = try #require(screen.rows(.myMeals).first)
             #expect(meal.kind == "meal" && meal.name == "Porridge" && meal.foods == 2 && meal.kcal == 360 && meal.protein == 14)
+            #expect(screen.rows.compactMap(\.meal) == [porridge.id.uuidString] && meal.meal != nil, "it opens that one's page")
             let again = try #require(screen.rows(.logAgain).first { $0.name == "Banana" })
             #expect(again.kind == "again" && again.amount == "1 serving" && again.kcal == 100 && again.protein == 4 && again.foods == nil)
             #expect(again.marker == FoodMarker.of("Banana"))

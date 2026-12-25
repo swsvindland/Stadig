@@ -234,7 +234,7 @@ struct MacroReceipt: Codable, Equatable {
     var toMillis: Int64?
     var toNow: Bool
     var toDays: Int?
-    /// The `unsaved` foods of a move or a copy, which stay picked out.
+    /// The `unsaved` foods of a move, which are where they were and stay picked out.
     var left: [String]?
     var weight: MacroWeight?
     /// What `undo` takes to take it back; nil when there's nothing to.

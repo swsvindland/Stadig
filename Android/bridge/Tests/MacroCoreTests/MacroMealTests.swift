@@ -274,6 +274,30 @@ extension MacroCoreSuites {
             #expect(meal.name == "Lunch" && meal.foods == theirs.foods && meal.updatedAt > theirs.updatedAt)
         }
 
+        /// Renamed by something else since the records were read: the update is of that one's foods, and leaves its name.
+        @Test func anUpdateIsOfTheStoresOwnCopy() throws {
+            let app = try HandLog.app(Self.foods, meals: [Self.sandwich])
+            _ = try HandLog.page(app, Self.sandwich)
+            var theirs = Self.sandwich
+            theirs.name = "Lunch"
+            theirs.foods.removeLast()
+            theirs.updatedAt = MacroAppTests.date(HandLog.now + 60_000)
+            try app.database.save([theirs])
+            let updated = try HandLog.change(app, .update, Self.sandwich, Self.foods)
+            #expect(updated.kind == "mealUpdated" && updated.name == "Lunch" && updated.foods == 3)
+            let meal = try #require(try HandLog.savedMeals(app).first)
+            #expect(meal.name == "Lunch" && meal.foods == Self.foods && meal.updatedAt > theirs.updatedAt)
+        }
+
+        /// It would have none left, and no meal has none.
+        @Test func anUpdateFromFoodsThatAreGoneIsTooLate() throws {
+            let app = try HandLog.app(Self.foods, meals: [Self.sandwich])
+            _ = try HandLog.delete(app, Self.foods.map(\.id.uuidString))
+            let late = try HandLog.change(app, .update, Self.sandwich, Self.foods)
+            #expect(late.kind == "tooLate" && late.canRetry == false)
+            #expect(try HandLog.savedMeals(app) == [Self.sandwich])
+        }
+
         @Test func aChangeThatFailsChangesNothing() throws {
             let app = try HandLog.app(Self.foods, meals: [Self.sandwich])
             let action = UUID().uuidString
@@ -356,6 +380,28 @@ extension MacroCoreSuites {
             #expect(late.kind == "tooLate")
             _ = try HandLog.change(app, .remove, Self.sandwich, [Self.turkey], at: HandLog.now + 4_000)
             #expect(try HandLog.amount(app, Self.request(Self.turkey)) == nil)
+        }
+
+        /// The iPhone sets an amount in a meal without another stamp for the food. The sheet has that amount from then on.
+        @Test func anAmountSetElsewhereUnderTheSameStampIsNoticed() throws {
+            let app = try HandLog.app(meals: [Self.sandwich])
+            var half = try #require(try HandLog.amount(app, Self.request(Self.turkey))).state
+            half.text = "0.5"
+            half.typed = true
+            half.selected = false
+            var theirs = Self.sandwich
+            theirs.foods[1].nutrients.kcal = 60
+            theirs.updatedAt = MacroAppTests.date(HandLog.now + 1_000)
+            try app.put([theirs], HandLog.moment(HandLog.now + 1_000))
+            let late = try HandLog.change(app, .replace, Self.sandwich, amount: Self.request(Self.turkey, half), at: HandLog.now + 2_000)
+            #expect(late.kind == "tooLate")
+            #expect(try HandLog.savedMeals(app) == [theirs])
+            let now = try #require(try HandLog.amount(app, Self.request(Self.turkey, half)))
+            #expect(now.kcal == 60 && now.state.text == "1")
+            half.copy = now.state.copy
+            let saved = try HandLog.change(app, .replace, Self.sandwich, amount: Self.request(Self.turkey, half), at: HandLog.now + 3_000)
+            #expect(saved.kind == "saved")
+            #expect(try HandLog.savedMeals(app).first?.foods.map(\.nutrients.kcal) == [160, 30, 130])
         }
 
         @Test func anAmountIsSavedWhereItsFrom() throws {

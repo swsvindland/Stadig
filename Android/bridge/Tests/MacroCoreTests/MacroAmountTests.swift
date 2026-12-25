@@ -337,6 +337,20 @@ extension MacroCoreSuites {
             #expect(try HandLog.stored(app).map(\.date.wholeMilliseconds) == [HandLog.at(7)])
         }
 
+        /// The store keeps whole milliseconds, and the food was held as it was logged until then.
+        @Test func aFoodReadAgainIsNoChangeToIt() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            _ = try HandLog.day(app)
+            var yogurt = HandLog.yogurt(170, at: HandLog.at(8))
+            yogurt.date += 0.000_25
+            try app.put([yogurt], HandLog.moment())
+            var sheet = try AmountSheet(app, entry: yogurt)
+            try sheet.type("150")
+            app.records = nil
+            #expect(try sheet.save().kind == "saved")
+            #expect(try HandLog.stored(app).map(\.amountLabel) == ["150 g"])
+        }
+
         private func move(_ food: FoodEntry, to millis: Int64, in app: MacroApp) throws {
             var moved = food
             moved.date = MacroAppTests.date(millis)

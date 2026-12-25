@@ -297,7 +297,7 @@ data class MacroReceipt(
     val toMillis: Long?,
     val toNow: Boolean,
     val toDays: Int?,
-    /** The [unsaved] foods of a move or a copy, which stay picked out. */
+    /** The [unsaved] foods of a move, which are where they were and stay picked out. */
     val left: List<String>?,
     val weight: MacroWeight?,
     /** What [MacroLogBridge.undo] takes to take it back; null when there's nothing to. */

@@ -169,7 +169,8 @@ extension MacroCoreSuites {
             #expect(throws: MacroCoreError.self) { try HandLog.undo(app, moved.undo) }
             app.beforeDelete = nil
             #expect(try HandLog.stored(app).map(\.day.iso) == ["2026-12-13", "2026-12-13", "2026-12-15", "2026-12-15"])
-            #expect(try HandLog.settle(app).revision == moved.status.revision + 1, "Kotlin reads the pages again")
+            // Kotlin reads the status again when an Undo fails, and the pages with it.
+            #expect(try MacroAppTests.status(app).revision == moved.status.revision + 1)
             #expect(try HandLog.undo(app, moved.undo).kind == "undone")
             #expect(try HandLog.stored(app).map(\.id) == Self.lunch.map(\.id))
             #expect(try HandLog.undo(app, moved.undo).kind == "nothing")
@@ -213,40 +214,59 @@ extension MacroCoreSuites {
             #expect(try HandLog.stored(app, Self.soup)?.day.iso == "2026-12-14")
         }
 
-        /// It comes in between, and the store keeps it. The other is moved, and the person is told of this one.
-        @Test func aFoodTheStorePassesOverStaysAndIsSaid() throws {
-            let app = try HandLog.app(Self.lunch)
-            func passedOver(_ foods: [FoodEntry], _ days: [String]) throws -> MacroReceipt {
-                app.beforeSave = { _ in
-                    app.beforeSave = nil
-                    _ = try? app.database.save(
-                        foods.map { food in
-                            var theirs = food
-                            theirs.updatedAt = MacroAppTests.date(HandLog.now + 3_600_000)
-                            return theirs
-                        })
-                }
-                return try HandLog.place(app, Self.lunch, on: days)
-            }
-            let some = try passedOver([Self.bread], [HandLog.tomorrow])
-            #expect(some.kind == "moved" && some.foods == 1 && some.unsaved == 1 && some.left == [Self.bread.id.uuidString])
-            #expect(try HandLog.stored(app, Self.bread)?.day.iso == HandLog.yesterday && HandLog.stored(app, Self.soup)?.day.iso == HandLog.tomorrow)
-            let undone = try HandLog.undo(app, some.undo)
-            #expect(undone.kind == "undone" && undone.foods == 1 && undone.unsaved == nil, "the one that stayed is nothing to it")
-            #expect(try HandLog.stored(app, Self.soup)?.day.iso == HandLog.yesterday)
-
-            let other = try HandLog.app(Self.lunch)
-            other.beforeSave = { _ in
-                other.beforeSave = nil
-                _ = try? other.database.save(
-                    Self.lunch.map { food in
+        /// Lunch moved to `days`, while later copies of `foods` come into the store, which keeps those.
+        private static func moved(passingOver foods: [FoodEntry], _ app: MacroApp, on days: [String]) throws -> MacroReceipt {
+            app.beforeSave = { _ in
+                app.beforeSave = nil
+                _ = try? app.database.save(
+                    foods.map { food in
                         var theirs = food
                         theirs.updatedAt = MacroAppTests.date(HandLog.now + 3_600_000)
                         return theirs
                     })
             }
-            let none = try HandLog.place(other, Self.lunch, on: [HandLog.tomorrow])
+            return try HandLog.place(app, lunch, on: days)
+        }
+
+        /// The other is moved, and the person is told of this one, which has no more to it on several days.
+        @Test(arguments: [[HandLog.tomorrow], [HandLog.tomorrow, "2026-12-16", "2026-12-17"]])
+        func aFoodTheStorePassesOverStaysAndIsSaid(days: [String]) throws {
+            let app = try HandLog.app(Self.lunch)
+            let some = try Self.moved(passingOver: [Self.bread], app, on: days)
+            #expect(some.kind == "moved" && some.foods == 1 && some.unsaved == 1 && some.left == [Self.bread.id.uuidString])
+            #expect(try HandLog.stored(app, Self.bread)?.day.iso == HandLog.yesterday && HandLog.stored(app, Self.soup)?.day.iso == HandLog.tomorrow)
+            let undone = try HandLog.undo(app, some.undo)
+            #expect(undone.kind == "undone" && undone.foods == 1 && undone.unsaved == nil, "the one that stayed is nothing to it")
+            #expect(try HandLog.stored(app).map(\.day.iso) == [HandLog.yesterday, HandLog.yesterday])
+        }
+
+        @Test func aMoveTheStorePassesOverIsRefused() throws {
+            let app = try HandLog.app(Self.lunch)
+            let none = try Self.moved(passingOver: Self.lunch, app, on: [HandLog.tomorrow])
             #expect(none.kind == "notSaved" && none.foods == 2 && none.undo == nil && none.toDay == nil && none.canRetry == false)
+        }
+
+        /// The foods stay where they are, and the days after the first have copies all the same: it's those that are said, and taken back.
+        @Test func aMoveThatOnlyLeftItsCopiesIsACopy() throws {
+            for first in 14...19 {
+                let app = try HandLog.app(Self.lunch)
+                let copied = try Self.moved(passingOver: Self.lunch, app, on: ["2026-12-\(first + 1)", "2026-12-\(first)"])
+                #expect(copied.kind == "copied" && copied.foods == 2 && copied.kcal == 400 && copied.toDays == nil)
+                #expect(copied.toDay?.day == "2026-12-\(first + 1)")
+                #expect(copied.unsaved == 2 && copied.left == Self.lunch.map(\.id.uuidString))
+                #expect(try HandLog.stored(app).map(\.day.iso) == [13, 13, first + 1, first + 1].map { "2026-12-\($0)" })
+                #expect(try HandLog.undo(app, copied.undo).kind == "undone")
+                #expect(try HandLog.stored(app).map(\.id) == Self.lunch.map(\.id))
+            }
+        }
+
+        /// Logged at a time that was picked, they have one moment, and the page has them in an order all the same.
+        @Test(arguments: [FoodMove.Intent.move, .copy]) func foodsOfOneMomentKeepThePagesOrder(intent: FoodMove.Intent) throws {
+            let foods = (1...8).map { HandLog.food("Food \($0)", 100, at: HandLog.at(13, daysAgo: 1)) }
+            let app = try HandLog.app(foods)
+            let page = try app.records(at: HandLog.moment()).entries(Set(foods.map(\.id))).map(\.name)
+            _ = try HandLog.place(app, foods, intent, now: true)
+            #expect(try HandLog.stored(app).filter { $0.day.iso == HandLog.today }.map(\.name) == page)
         }
 
         @Test func aLaterMoveIsTheOneToTakeBack() throws {
@@ -256,6 +276,29 @@ extension MacroCoreSuites {
             #expect(try HandLog.undo(app, first.undo).kind == "tooLate")
             #expect(try HandLog.undo(app, second.undo).kind == "undone")
             #expect(try HandLog.stored(app).map(\.day.iso) == [HandLog.tomorrow, HandLog.tomorrow])
+        }
+
+        /// The copies are what's left of the move by then.
+        @Test func aMovesUndoTakesItsCopiesOutWhenItsFoodsAreGone() throws {
+            for gone in [2, 4] {
+                let app = try HandLog.app(Self.lunch)
+                let moved = try HandLog.place(app, Self.lunch, on: ["2026-12-14", "2026-12-15"])
+                // By something else: deleted here, they'd have an Undo of their own.
+                try app.delete(FoodEntry.self, ids: HandLog.stored(app).prefix(gone).map(\.id), HandLog.moment())
+                let undone = try HandLog.undo(app, moved.undo)
+                #expect(undone.kind == (gone == 2 ? "undone" : "tooLate") && undone.foods == 0 && undone.unsaved == nil)
+                #expect(try HandLog.stored(app).isEmpty)
+            }
+        }
+
+        /// Its Undo would delete the copy from where it is by now.
+        @Test func aCopyMovedOnIsNoLongerTheMovesToTakeBack() throws {
+            let app = try HandLog.app(Self.lunch)
+            let first = try HandLog.place(app, Self.lunch, on: [HandLog.today, HandLog.tomorrow])
+            let copy = try #require(try HandLog.stored(app).last)
+            _ = try HandLog.place(app, [copy], on: ["2026-12-16"])
+            #expect(try HandLog.undo(app, first.undo).kind == "tooLate")
+            #expect(try HandLog.stored(app).map(\.day.iso) == [HandLog.today, HandLog.today, HandLog.tomorrow, "2026-12-16"])
         }
 
         @Test func foodsGoToOnePlaceThatThereIs() throws {

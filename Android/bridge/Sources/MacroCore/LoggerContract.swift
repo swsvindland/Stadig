@@ -123,6 +123,8 @@ struct MacroLoggerRow: Codable, Equatable {
     var marker: String?
     /// The food whose amount a tap on the row opens (`MacroAmountRequest.food`). Nil for a row that opens nothing.
     var food: String?
+    /// The saved meal whose page a tap on the row opens (`MacroMealRequest.saved`). Nil for a row that isn't one.
+    var meal: String?
     /// Whether Return logs this one.
     var best: Bool
 }

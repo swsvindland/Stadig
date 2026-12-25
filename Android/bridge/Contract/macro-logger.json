@@ -27,6 +27,7 @@
           "key" : "food.usda:170903",
           "kind" : "food",
           "marker" : "🥣",
+          "meal" : "00000000-0000-0000-0000-000000000014",
           "name" : "Greek yogurt, lowfat",
           "protein" : 20,
           "rest" : "plain",

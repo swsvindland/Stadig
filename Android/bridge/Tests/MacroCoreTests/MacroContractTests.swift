@@ -200,6 +200,7 @@ extension MacroCoreSuites {
             try check(MacroMealRequest.contractEveryField, against: "macro-meal-request.json")
             try check(MacroMealScreen.contractSaved, against: "macro-meal-saved.json")
             try check(MacroMealScreen.contractSoFar, against: "macro-meal-so-far.json")
+            try check(MacroMealSave.contractSaved, against: "macro-meal-save.json")
             try check(MacroMealChange.contractEveryField, against: "macro-meal-change.json")
             // A meal that has gone.
             #expect(BridgeJSON.string(MacroMealScreen()) == "{}")
@@ -491,6 +492,12 @@ extension MacroMealScreen {
             save: MacroMealSave(state: "changed", meal: contractID(20).uuidString, name: "Sandwich", suggestedName: "Turkey and bread")))
 }
 
+extension MacroMealSave {
+    /// Foods logged that are a saved meal as it was saved: `macro-meal-save.json`, and Kotlin's fixture too.
+    static let contractSaved = MacroMealSave(
+        state: "saved", meal: contractID(20).uuidString, name: "Sandwich", suggestedName: "Turkey and bread")
+}
+
 extension MacroMealChange {
     /// `macro-meal-change.json`, and Kotlin's fixture too. No change has every field; this one does, so that the file names them all.
     static let contractEveryField = MacroMealChange(
@@ -655,7 +662,8 @@ extension MacroLoggerScreen {
                     MacroLoggerRow(
                         id: "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B/0", key: "food.usda:170903", kind: "food", name: "Greek yogurt, lowfat",
                         rest: "plain", fullName: "Yogurt, Greek, plain, lowfat", brand: "Corner Dairy", amount: "1 container · 200 g", kcal: 146,
-                        protein: 20, foods: 1, timeMillis: HandLog.at(8, daysAgo: 2), marker: "🥣", food: "usda:170903", best: true)
+                        protein: 20, foods: 1, timeMillis: HandLog.at(8, daysAgo: 2), marker: "🥣", food: "usda:170903",
+                        meal: contractID(20).uuidString, best: true)
                 ]),
             MacroLoggerGroup(
                 rows: zip(1..., ["quickAdd", "usual", "meal", "again", "favorite", "mine"]).map { place, kind in

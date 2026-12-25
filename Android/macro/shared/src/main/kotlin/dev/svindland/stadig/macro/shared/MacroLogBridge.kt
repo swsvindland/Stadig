@@ -140,11 +140,14 @@ suspend fun MacroAppModel.deleteFoods(
     return receipt(foods, tap) { nowMillis, zoneId -> deleteFoods(request, nowMillis, zoneId) }
 }
 
-/** Takes back the action whose receipt had [token], and that receipt has been said. */
+/**
+ * Takes back the action whose receipt had [token], and that receipt has been said. A move's is two writes, its foods put back and then its
+ * copies deleted, and the first can be in when it fails.
+ */
 suspend fun MacroAppModel.undo(token: Int): BridgeResult<MacroReceipt> {
     undoTaken(token)
     val tap = MacroTap(MacroDoing.UNDO, null)
-    return receipt(UndoOf(token), tap) { nowMillis, zoneId -> undo(token, nowMillis, zoneId) }
+    return receipt(UndoOf(token), tap, halfWay = true) { nowMillis, zoneId -> undo(token, nowMillis, zoneId) }
 }
 
 /** What an Undo is about: its own action, which can still be taken back after another has been, or has failed to be. */
@@ -156,5 +159,8 @@ private data class UndoOf(
 internal suspend fun MacroAppModel.receipt(
     about: Any,
     tap: MacroTap,
+    action: String? = null,
+    halfWay: Boolean = false,
     call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<MacroReceipt>,
-): BridgeResult<MacroReceipt> = write(about, tap, MacroReceipt::status, { it }, call)
+): BridgeResult<MacroReceipt> =
+    write(about, tap, MacroReceipt::status, { it }, call, action = action, halfWay = halfWay)

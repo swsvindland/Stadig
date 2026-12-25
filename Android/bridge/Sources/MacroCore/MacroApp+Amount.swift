@@ -131,7 +131,11 @@ extension MacroApp {
     private func opened(_ stored: FoodEntry, in meal: String?, as copy: String?) -> FoodEntry? {
         guard let copy else { return nil }
         let now = Self.copyID(stored, in: meal)
-        if now == copy { return stored }
+        if now == copy {
+            // The iPhone sets an amount in a saved meal without another stamp for the food. The log's have one with every change.
+            if meal != nil, let before = openedFoods[copy], before != stored { return nil }
+            return stored
+        }
         return sheetSaves[now] == copy ? openedFoods[copy] : nil
     }
 

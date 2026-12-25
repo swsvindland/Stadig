@@ -940,6 +940,19 @@ class MacroAppModelTest {
             again { model.logAgain(all.copy(action = it, ids = listOf(it)), null) }
             again { model.deleteFoods(LogFixtures.TWO_FOODS.copy(action = it), "Breakfast") }
             again { model.undo(8) }
+            val move = MealFixtures.PLACE.copy(intent = MacroPlaceIntents.MOVE)
+            again { model.placeFoods(move.copy(action = it, days = listOf(it)), OATS) }
+            for (kind in listOf(MacroMealChanges.RENAME, MacroMealChanges.UPDATE, MacroMealChanges.DELETE)) {
+                again { model.changeMeal(MealFixtures.CHANGE.copy(action = it, kind = kind, name = it), "Sandwich") }
+            }
+            // The record is what stays the same from one Save to the next, and the food from one amount to the next.
+            val save = MealFixtures.CHANGE.copy(kind = MacroMealChanges.SAVE, meal = null)
+            again { model.changeMeal(save.copy(action = it, name = it), "Sandwich") }
+            val replace = MealFixtures.CHANGE.copy(kind = MacroMealChanges.REPLACE, foods = emptyList())
+            val half = AmountFixtures.HALF
+            again { model.changeMeal(replace.copy(action = it, amount = half.copy(key = null, food = it)), OATS) }
+            val remove = MealFixtures.CHANGE.copy(kind = MacroMealChanges.REMOVE, amount = null)
+            again { model.changeMeal(remove.copy(action = it), OATS) }
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
             advanceUntilIdle()
         }
@@ -968,6 +981,89 @@ class MacroAppModelTest {
             }
             model.dismiss()
             assertEquals(MacroTap(MacroDoing.SAVE, null), model.unsaved, "and the day's is still there")
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            advanceUntilIdle()
+        }
+
+    /**
+     * Copied to another day or logged on one, or the same once more, isn't what failed; nor is another food of the meal, or something else
+     * done to it. Of two that failed, both are there to try again.
+     */
+    @Test
+    fun somethingLikeItDoesntSettleAFailure() =
+        runTest {
+            val model = readyModel()
+
+            suspend fun stays(
+                failed: suspend () -> Unit,
+                other: suspend () -> Unit,
+            ) {
+                fake.receipts += listOf(STORAGE, receipt(revision = 4), STORAGE)
+                failed()
+                val said = assertNotNull(model.problem.value)
+                other()
+                assertSame(said, model.problem.value)
+                other()
+                assertNotSame(said, model.problem.value)
+                model.dismiss()
+                assertSame(said, model.problem.value)
+                model.dismiss()
+                assertNull(model.problem.value)
+            }
+            val copy = MealFixtures.PLACE.copy(toMillis = null, days = listOf("2026-12-15"))
+            val wednesday = copy.copy(action = "another", days = listOf("2026-12-16"))
+            stays({ model.placeFoods(copy, null) }) { model.placeFoods(wednesday, null) }
+            stays({ model.placeFoods(copy, null) }) { model.placeFoods(copy.copy(action = "another"), null) }
+            val move = copy.copy(intent = MacroPlaceIntents.MOVE)
+            stays({ model.placeFoods(move, null) }) { model.placeFoods(move.copy(ids = move.ids.take(1)), null) }
+            stays({ model.placeFoods(move, null) }) { model.placeFoods(copy.copy(action = "another"), null) }
+
+            val log = MealFixtures.CHANGE.copy(amount = null)
+            stays(
+                { model.changeMeal(log, "Lunch") },
+            ) { model.changeMeal(log.copy(action = "another", day = null), "Lunch") }
+            val remove = log.copy(kind = MacroMealChanges.REMOVE)
+            val replace =
+                remove.copy(
+                    kind = MacroMealChanges.REPLACE,
+                    foods = emptyList(),
+                    amount = AmountFixtures.HALF,
+                )
+            val cheese = AmountFixtures.HALF.copy(entry = "cheese")
+            stays(
+                { model.changeMeal(remove, OATS) },
+            ) { model.changeMeal(remove.copy(foods = listOf("cheese")), "Cheese") }
+            stays({ model.changeMeal(replace, OATS) }) { model.changeMeal(replace.copy(amount = cheese), "Cheese") }
+            stays(
+                { model.changeMeal(replace, OATS) },
+            ) { model.changeMeal(log.copy(kind = MacroMealChanges.RENAME), "Lunch") }
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            advanceUntilIdle()
+        }
+
+    /** The page it was tapped on can tell, and takes the same tap for that one again. */
+    @Test
+    fun aMoveOrAMealsChangeThatFailedIsKnownByItsAction() =
+        runTest {
+            val model = readyModel()
+
+            suspend fun known(
+                action: String,
+                tap: suspend () -> Unit,
+            ) {
+                fake.receipts += listOf(STORAGE, receipt(revision = 4))
+                tap()
+                assertTrue(model.canTryAgain(action))
+                val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+                model.tryAgain()
+                runCurrent()
+                assertTrue(model.isTryingAgain(action))
+                hold.complete(Unit)
+                runCurrent()
+                assertFalse(model.isTryingAgain(action) || model.canTryAgain(action))
+            }
+            known(MealFixtures.PLACE.action) { model.placeFoods(MealFixtures.PLACE, null) }
+            known(MealFixtures.CHANGE.action) { model.changeMeal(MealFixtures.CHANGE, "Sandwich") }
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
             advanceUntilIdle()
         }
@@ -1093,6 +1189,21 @@ class MacroAppModelTest {
             advanceUntilIdle()
             assertEquals(8, fake.writes.last().first)
             assertNull(model.problem.value)
+        }
+
+    /** A move's is two writes: its foods may be back, with the copies still there. The page shows that, and the rest is there to try again. */
+    @Test
+    fun anUndoThatFailedReadsTheStatus() =
+        runTest {
+            val model = readyModel()
+            val reads = fake.statusCalls.size
+            fake.receipts += STORAGE
+            fake.statusAnswers += ok(onboarded = true, revision = 5)
+            model.undo(8)
+            runCurrent()
+            assertEquals(reads + 1, fake.statusCalls.size)
+            assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 5).value), model.state.value)
+            assertEquals(MacroTap(MacroDoing.UNDO, null), model.unsaved)
         }
 
     /** The failure was of something else, and the last thing done can still be taken back. */

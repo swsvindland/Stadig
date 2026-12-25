@@ -99,6 +99,9 @@ object MealFixtures {
             ),
         )
 
+    /** Foods logged that are that meal, as it was saved. */
+    val AS_SAVED = MacroMealSave(MacroMealStates.SAVED, SANDWICH_ID, "Sandwich", "Turkey and bread")
+
     /** No change has every field; this one does. */
     val CHANGE =
         MacroMealChange(

@@ -150,6 +150,8 @@ data class MacroLoggerRow(
     val marker: String?,
     /** The food whose amount a tap on the row opens ([MacroAmountRequest.food]). Null for a row that opens nothing. */
     val food: String?,
+    /** The saved meal whose page a tap on the row opens ([MacroMealRequest.saved]). Null for a row that isn't one. */
+    val meal: String?,
     /** Whether Return logs this one. */
     val best: Boolean,
 )

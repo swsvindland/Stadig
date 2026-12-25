@@ -302,7 +302,7 @@ extension MacroLoggerRow {
         case .meal(let meal):
             self.init(
                 id: id, key: "meal.\(meal.id)", .meal, name: meal.name, fullName: meal.name, kcal: meal.nutrients.kcal,
-                protein: meal.nutrients.protein, foods: meal.foods.count)
+                protein: meal.nutrients.protein, foods: meal.foods.count, meal: meal.id.uuidString)
         case .again(let item):
             let food = item.template
             self.init(
@@ -327,12 +327,12 @@ extension MacroLoggerRow {
     private init(
         id: String, key: String, _ kind: MacroLoggerRowKind, name: String, rest: String? = nil, fullName: String, brand: String? = nil,
         amount: String? = nil, kcal: Double, protein: Double? = nil, foods: Int? = nil, timeMillis: Int64? = nil, marker: String? = nil,
-        food: String? = nil, best: Bool = false
+        food: String? = nil, meal: String? = nil, best: Bool = false
     ) {
         self.init(
             id: id, key: key, kind: kind.rawValue, name: name, rest: rest, fullName: fullName, brand: brand, amount: amount,
             kcal: Int(whole: kcal), protein: protein.map { Int(whole: $0) }, foods: foods, timeMillis: timeMillis, marker: marker, food: food,
-            best: best)
+            meal: meal, best: best)
     }
 }
 

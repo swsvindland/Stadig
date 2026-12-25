@@ -92,6 +92,7 @@ class MacroContractTest {
         assertMatches("macro-meal-request.json", MealFixtures.REQUEST)
         assertMatches("macro-meal-saved.json", MealFixtures.SAVED)
         assertMatches("macro-meal-so-far.json", MealFixtures.SO_FAR)
+        assertMatches("macro-meal-save.json", MealFixtures.AS_SAVED)
         assertMatches("macro-meal-change.json", MealFixtures.CHANGE)
         // A meal that has gone.
         assertEquals(MacroMealScreen(null), BridgeJson.decodeFromString("{}"))
@@ -467,6 +468,7 @@ class MacroContractTest {
                 "macro-meal-request.json" to typeOf<MacroMealRequest>(),
                 "macro-meal-saved.json" to typeOf<MacroMealScreen>(),
                 "macro-meal-so-far.json" to typeOf<MacroMealScreen>(),
+                "macro-meal-save.json" to typeOf<MacroMealSave>(),
                 "macro-meal-change.json" to typeOf<MacroMealChange>(),
             )
     }

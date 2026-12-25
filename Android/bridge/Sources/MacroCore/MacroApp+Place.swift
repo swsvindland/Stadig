@@ -15,27 +15,30 @@ extension MacroApp {
         let request: MacroPlaceRequest = try Self.decode(requestJSON)
         guard let intent = FoodMove.Intent(rawValue: request.intent) else { throw .invalidRequest("Foods aren't taken to '\(request.intent)'") }
         let place = try FoodPlace(request)
-        let receipt = try once(request.action, moment) { _ throws(MacroCoreError) in
-            let foods = try stored(try Self.ids(request.ids))
+        let receipt = try once(request.action, moment) { records throws(MacroCoreError) in
+            let foods = try stored(records.entries(try Self.ids(request.ids)))
             guard !foods.isEmpty else { return tooLate(moment) }
             var receipt = try save(place.move(foods, intent, moment), of: foods, as: intent == .move ? .moved : .copied, moment)
-            if receipt.wrote { place.say(in: &receipt, moment) }
+            let there = intent == .move && receipt.said == .copied ? place.ofTheCopies : place
+            if receipt.wrote { there.say(in: &receipt, moment) }
             return receipt
         }
         return BridgeJSON.string(receipt)
     }
 
-    /// Foods in the log as the store has them, in date order. Not as they're held: a food the store has a later copy of would be passed over
-    /// and stay where it was, with its copies on the other days.
-    private func stored(_ ids: Set<UUID>) throws(MacroCoreError) -> [FoodEntry] {
+    /// The foods as the store has them, in date order, and at one moment in the order they're held, which is the page's. Not as they're held:
+    /// a food the store has a later copy of would be passed over and stay where it was, with its copies on the other days.
+    private func stored(_ held: [FoodEntry]) throws(MacroCoreError) -> [FoodEntry] {
         var foods: [FoodEntry] = []
-        for id in ids {
-            if let food = try get(FoodEntry.self, id: id) { foods.append(food) }
+        for food in held {
+            if let food = try get(FoodEntry.self, id: food.id) { foods.append(food) }
         }
         return MacroReading.entries(foods)
     }
 
-    /// Saves a move of `foods`, or copies of them, with one Undo for all of it.
+    /// Saves a move of `foods`, or copies of them, with one Undo for all of it. The store can pass a food over that has a later copy of its
+    /// own, and none of the copies, which are new to it. When it passes over every one of a move's, the copies are what's left to say and to
+    /// take back.
     private func save(_ placed: FoodMove, of foods: [FoodEntry], as kind: MacroReceiptKind, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
         let moved = EntryEdits.edited(placed.moved, over: foods, at: moment.now, calendar: moment.calendar).map { food in
             var food = food
@@ -50,28 +53,32 @@ extension MacroApp {
         guard !stored.isEmpty else { return notSaved(foods.map(\.name), moment) }
 
         let ids = Set(stored.map(\.id))
-        let left = Set(all.indices.filter { !ids.contains(all[$0].id) }.map { $0 % foods.count }).sorted().map { foods[$0].id.uuidString }
-        let copies = stored.map(\.id).filter { id in !foods.contains { $0.id == id } }
-        let undo = actions.undoable(moved.isEmpty ? .added(copies) : .moved(foods.filter { ids.contains($0.id) }, copies: copies))
-        var receipt = receipt(kind, stored, unsaved: left.count, name: foods.count == 1 ? foods[0].name : nil, undo: undo, moment)
-        receipt.foods = foods.count - left.count
+        let there = foods.filter { ids.contains($0.id) }
+        let left = moved.map(\.id).filter { !ids.contains($0) }.map(\.uuidString)
+        let copies = stored.map(\.id).filter { id in !there.contains { $0.id == id } }
+        let undo = actions.undoable(there.isEmpty ? .added(copies) : .moved(there, copies: copies))
+        var receipt = receipt(
+            there.isEmpty ? .copied : kind, stored, unsaved: left.count, name: foods.count == 1 ? foods[0].name : nil, undo: undo, moment)
+        receipt.foods = there.isEmpty ? foods.count : there.count
         receipt.left = left.isEmpty ? nil : left
         return receipt
     }
 
     /// Takes a move back: the foods at the times and on the days they were, and then its copies out. Only those: a food's amount changed since
-    /// stays changed. The copies go last, so that nothing's lost when that fails, and the Undo that then threw can be tried again.
+    /// stays changed. The copies go last, so that nothing's lost when that fails, and the Undo that then threw can be tried again. They go
+    /// when the foods themselves have been deleted since, too.
     func takeBack(_ before: [FoodEntry], copies: [UUID], _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
         let now = records.entries(Set(before.map(\.id)))
-        guard !now.isEmpty else { return tooLate(moment) }
+        let copies = records.entries(Set(copies)).map(\.id)
+        guard !now.isEmpty || !copies.isEmpty else { return tooLate(moment) }
         let back = now.map { food in
             var food = food
             if let was = before.first(where: { $0.id == food.id }) { (food.date, food.day) = (was.date, was.day) }
             return food
         }
         let stored = try store(EntryEdits.restored(back, over: now, at: moment.now, calendar: moment.calendar), moment)
-        guard !stored.isEmpty else { return notSaved(back.map(\.name), as: .notUndone, moment) }
-        try delete(FoodEntry.self, ids: records.entries(Set(copies)).map(\.id), moment)
+        guard !stored.isEmpty || back.isEmpty else { return notSaved(back.map(\.name), as: .notUndone, moment) }
+        try delete(FoodEntry.self, ids: copies, moment)
         return receipt(.undone, stored, unsaved: back.count - stored.count, moment)
     }
 }
@@ -96,6 +103,12 @@ private enum FoodPlace {
             self = .days(days.sorted())
         default: throw .invalidRequest("Foods go to now, to a time or to days")
         }
+    }
+
+    /// Where a move leaves copies: on the days after its first.
+    var ofTheCopies: FoodPlace {
+        guard case .days(let days) = self else { return self }
+        return .days(Array(days.dropFirst()))
     }
 
     func move(_ foods: [FoodEntry], _ intent: FoodMove.Intent, _ moment: MacroApp.Moment) -> FoodMove {

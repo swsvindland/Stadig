@@ -74,36 +74,49 @@ internal class RealMacroMealBridge(
 suspend fun MacroAppModel.meal(request: MacroMealRequest): BridgeResult<MacroMealScreen> =
     ask { nowMillis, zoneId -> meal(request, nowMillis, zoneId) }
 
-/** Moves or copies foods. [name] is the food's when there's one. It's about where those foods are, so that moving them again settles it. */
+/**
+ * Moves or copies foods. [name] is the food's when there's one. A move is about where those foods are, so moving them again settles one that
+ * failed, wherever they went. Another copy is another, as with a chip ([logAgain]), so each is about itself.
+ */
 suspend fun MacroAppModel.placeFoods(
     request: MacroPlaceRequest,
     name: String?,
 ): BridgeResult<MacroReceipt> {
+    val about = if (request.intent == MacroPlaceIntents.MOVE) MovedFoods(request.ids.toSet()) else request.action
     val tap = MacroTap(MacroDoing.SAVE, name)
-    return receipt(
-        PlaceOf(request.ids.toSet(), request.intent),
-        tap,
-    ) { nowMillis, zoneId -> placeFoods(request, nowMillis, zoneId) }
+    return receipt(about, tap, request.action) { nowMillis, zoneId -> placeFoods(request, nowMillis, zoneId) }
 }
 
-/** Makes, changes, deletes or logs a saved meal. [name] is what it's said by when it fails: the meal's, or the food's in it. */
+/**
+ * Makes, changes, deletes or logs a saved meal. [name] is what it's said by when it fails: the meal's, or the food's in it. The same change
+ * made again settles one that failed, and one to another food of the meal doesn't. A meal logged is another each time, as with a chip
+ * ([logAgain]).
+ */
 suspend fun MacroAppModel.changeMeal(
     change: MacroMealChange,
     name: String?,
 ): BridgeResult<MacroReceipt> {
     val doing = if (change.kind == MacroMealChanges.DELETE) MacroDoing.DELETE else MacroDoing.SAVE
-    val about = MealOf(change.meal ?: change.record ?: change.action, change.kind)
-    return receipt(about, MacroTap(doing, name)) { nowMillis, zoneId -> changeMeal(change, nowMillis, zoneId) }
+    val about =
+        when (change.kind) {
+            MacroMealChanges.LOG -> change.action
+            MacroMealChanges.REMOVE -> MealOf(change.meal, change.kind, change.foods.singleOrNull())
+            MacroMealChanges.REPLACE -> MealOf(change.meal, change.kind, change.amount?.entry)
+            else -> MealOf(change.meal ?: change.record, change.kind, food = null)
+        }
+    return receipt(about, MacroTap(doing, name), change.action) { nowMillis, zoneId ->
+        changeMeal(change, nowMillis, zoneId)
+    }
 }
 
-/** What taking these [foods] somewhere is about. */
-private data class PlaceOf(
+/** What moving these [foods] is about. */
+private data class MovedFoods(
     val foods: Set<String>,
-    val intent: String,
 )
 
-/** What a change of this [kind] to the [meal] with this id is about. */
+/** What a change of this [kind] to the [meal] with this id is about, or to one [food] of it. */
 private data class MealOf(
-    val meal: String,
+    val meal: String?,
     val kind: String,
+    val food: String?,
 )

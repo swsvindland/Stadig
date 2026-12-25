@@ -59,6 +59,7 @@ object LoggerFixtures {
         timeMillis = null,
         marker = null,
         food = null,
+        meal = null,
         best = false,
     )
 
@@ -74,6 +75,7 @@ object LoggerFixtures {
             timeMillis = NOW - HOUR - 2 * DAY,
             marker = "🥣",
             food = "usda:170903",
+            meal = "00000000-0000-0000-0000-000000000014",
             best = true,
         )
 
@@ -173,7 +175,7 @@ object LoggerFixtures {
                         day = null,
                         listOf(
                             row(1, "meal.${id(8)}", MacroLoggerRows.MEAL, "Porridge", 360)
-                                .copy(protein = 14, foods = 2),
+                                .copy(protein = 14, foods = 2, meal = id(8)),
                         ),
                     ),
                     MacroLoggerGroup(
