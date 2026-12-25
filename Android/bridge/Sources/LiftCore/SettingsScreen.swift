@@ -105,6 +105,8 @@ extension ProfileTyping {
         if let height {
             let unit = edit.value.units.length
             let typedIn: LengthUnit = try LiftApp.named(heightUnit ?? unit.rawValue, "length unit")
+            // Said from here on: without it, the number would be read in whichever unit the page is in by the next time.
+            heightUnit = typedIn.rawValue
             edit.value.heightCm = edit.original.heightCm
             edit.value.units.length = typedIn
             var taken = edit.value.take(height: height)
@@ -123,10 +125,12 @@ extension ProfileTyping {
     }
 
     /// Lets go of what was typed where the page now has something else than was `read` from it: the profile has moved, and the page with
-    /// it. Read again next time, it would be a change that nobody made. What's `refused` was never in there, and stays to be put right.
+    /// it. Read again next time, it would be a change that nobody made. A height goes with its unit too, which is what the field says it's
+    /// in. What's `refused` was never in there, and stays to be put right.
     mutating func follow(_ profile: SharedProfile, read: SharedProfile, refused: [String]) {
         if profile.birthYear != read.birthYear, !refused.contains("birthYear") { birthYear = nil }
-        if profile.heightCm != read.heightCm, !refused.contains("height") { (height, heightUnit) = (nil, nil) }
+        let moved = profile.heightCm != read.heightCm || profile.units.length != read.units.length
+        if moved, !refused.contains("height") { (height, heightUnit) = (nil, nil) }
     }
 }
 

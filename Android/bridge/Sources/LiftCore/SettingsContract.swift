@@ -96,7 +96,7 @@ struct ProfileDraft: Codable, Equatable {
 struct ProfileTyping: Codable, Equatable {
     var birthYear: String?
     var height: String?
-    /// The unit `height` was typed in, which the page's may not be any more. The page's, when there's none.
+    /// The unit `height` was typed in, which the page's may not be any more. The page's, when there's none; the answer says which.
     var heightUnit: String?
 }
 

@@ -223,6 +223,25 @@ extension LiftCoreSuites {
             #expect(try page.shownHeight == 170 && Self.stored(app).heightCm == 170 && Self.stored(app).units.length == .cm)
         }
 
+        /// It's answered with the unit it was read in. Without one it would be read in the page's unit of the next time, as another height.
+        @Test func aHeightTypedWithoutAUnitIsSaidInOne() throws {
+            let app = try Today.setUp(Self.with(Self.answers) { $0.lengthUnit = "inch" })
+            var page = try Self.edit(app, Self.open(app), save: true) { $0.typing.height = "70" }
+            #expect(page.typing.height == "70" && page.typing.heightUnit == "inch")
+            page = try Self.edit(app, page, save: true) { $0.draft.lengthUnit = "cm" }
+            #expect(try page.shownHeight == 177.8 && Self.stored(app).heightCm == 177.8 && page.typing == Self.nothingTyped)
+        }
+
+        /// The field says which unit it's in, and that's the profile's.
+        @Test func whatWasTypedGoesOnceTheUnitHasMoved() throws {
+            let app = try Today.setUp(Self.answers)
+            let page = try Self.edit(app, Self.open(app), save: true) { ($0.typing.height, $0.typing.heightUnit) = ("170", "cm") }
+            #expect(page.typing.height == "170" && !page.isChanged)
+            try Self.elsewhere(app) { $0.units.length = .inch }
+            let moved = try Self.edit(app, page)
+            #expect(moved.typing == Self.nothingTyped && moved.draft.lengthUnit == "inch" && moved.shownHeight == 66.9 && !moved.isChanged)
+        }
+
         // MARK: What a page can't say
 
         /// Values another app or an iPhone keeps, which no control here has: they're no change of this page's, and one next to them leaves

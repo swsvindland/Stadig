@@ -54,6 +54,16 @@ extension LiftCoreSuites {
             #expect(try Self.step(app, "save", "100").own == 100)
         }
 
+        /// A step is kept to the hundredth, and judged by what's kept.
+        @Test func aThousandthIsNoStep() throws {
+            let app = try Today.setUp()
+            try Self.step(app, "save", "20", "lat-pulldown")
+            let refused = try Self.step(app, "save", "0.004", "lat-pulldown")
+            #expect(try refused.refused && refused.own == 20 && Self.stored(app).exerciseSteps == ["lat-pulldown": 20])
+            let usual = try Self.step(app, "save", "5.004", "lat-pulldown")
+            #expect(try !usual.refused && usual.own == nil && Self.stored(app).exerciseSteps.isEmpty)
+        }
+
         /// It follows the gym's again, whatever that's changed to later.
         @Test func theUsualStepClearsIt() throws {
             let app = try Today.setUp()

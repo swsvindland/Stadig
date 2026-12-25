@@ -79,6 +79,22 @@ extension LiftCoreSuites {
             #expect(kept.isChanged && kept.draft == changed.draft && kept.original.name == "The other one")
         }
 
+        /// A tap on a page that's behind is on the gym as it is: put on the older one, a save would undo what changed since.
+        @Test func aTapIsOnTheGymAsItIs() throws {
+            let app = try Today.setUp()
+            let page = try Self.open(app)
+            try Self.elsewhere(app) { $0.machineStep = 7.5 }
+            let tapped = try Self.tap(app, page, "dumbbellMax", up: true)
+            #expect(tapped.original.machineStep == 7.5 && tapped.draft.machineStep == 7.5 && tapped.isChanged)
+            try Self.save(app, tapped)
+            #expect(try Self.stored(app).machineStep == 7.5 && Self.stored(app).dumbbellMax == tapped.draft.dumbbellMax)
+            // And one that takes the page's only change back has it follow the gym again.
+            let without = try Self.tap(app, Self.open(app), "fixture", "rack", on: false)
+            try Self.elsewhere(app) { $0.name = "The other one" }
+            let back = try Self.tap(app, without, "fixture", "rack", on: true)
+            #expect(back.draft.name == "The other one" && !back.isChanged)
+        }
+
         // MARK: Taps
 
         @Test func changingTheUnitBringsItsPlates() throws {
@@ -225,6 +241,29 @@ extension LiftCoreSuites {
             let gym = try Self.stored(app)
             #expect(gym.name == "Home" && gym.id != first.id)
             #expect(try app.database.all(LiftSettings.self).first?.gymID == gym.id)
+        }
+
+        /// The gym went in and the settings that point at it didn't: the same save again finds nothing to change on the gym.
+        @Test(arguments: [true, false]) func aSaveTriedAgainPointsAtTheGym(neverPointed: Bool) throws {
+            let app = try Today.setUp()
+            let first = try Self.stored(app)
+            try app.delete(Gym.self, ids: [first.id], now: Self.date(Self.now))
+            if neverPointed {
+                var settings = try #require(app.read).settings
+                (settings.gymID, settings.updatedAt) = (nil, Self.date(Self.now))
+                try app.save([settings])
+            }
+            let page = Self.with(try Self.open(app)) { $0.draft.name = "Home" }
+            app.beforeSave = { if $0 == LiftSettings.self { app.database.nextCommitFailure = RecordAnswerTests.diskFull } }
+            #expect(throws: LiftCoreError.self) { try Self.save(app, page) }
+            app.beforeSave = nil
+            let gym = try Self.stored(app)
+            #expect(try gym.name == "Home" && app.database.all(LiftSettings.self).first?.gymID != gym.id)
+            #expect(try Self.save(app, page).done != nil)
+            #expect(try app.database.all(LiftSettings.self).first?.gymID == gym.id)
+            // And that's all there was to it.
+            let before = app.revision
+            #expect(try Self.save(app, page).done?.revision == before && Self.stored(app).id == gym.id)
         }
 
         @Test func savingNothingWritesNothing() throws {

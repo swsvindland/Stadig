@@ -109,8 +109,8 @@ public struct Gym: Codable, Hashable, Sendable, Identifiable {
     public func setting(step: Double?, for exercise: Exercise) -> Gym {
         var gym = self
         let usual = GymIncrements(gym: self, equipment: exercise.equipment).usualStep
-        if let step, step > 0, GymIncrements.takesOwnStep(exercise), abs(step - (usual ?? 0)) > 1e-9 {
-            gym.exerciseSteps[exercise.id] = (step * 100).rounded() / 100
+        if let step = step.map(GymIncrements.hundredths), step > 0, GymIncrements.takesOwnStep(exercise), abs(step - (usual ?? 0)) > 1e-9 {
+            gym.exerciseSteps[exercise.id] = step
         } else {
             gym.exerciseSteps[exercise.id] = nil
         }

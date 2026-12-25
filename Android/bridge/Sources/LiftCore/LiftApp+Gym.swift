@@ -23,14 +23,24 @@ extension LiftApp {
         } else if request.original != nil || request.draft != nil {
             throw .invalidRequest("Half a page's copy says nothing of what was changed")
         }
+        // Before the tap, which would otherwise be on a gym that's gone and undo what changed since; and after it, when it's the one that
+        // takes the page's last change back.
+        edit.catchUp(to: state.gym)
         if let tap = request.tap { edit.value = try edit.value.tapped(tap) }
         edit.catchUp(to: state.gym)
         if request.save, edit.isPending {
             let gym = state.gym.applying(edit.value, from: edit.original)
-            if gym != state.gym { try save(gym: gym, state, moment) }
+            try keep(gym, state, moment)
             edit.saved(gym)
         }
         return BridgeJSON.string(GymEditScreen(edit, catalog: catalog, done: request.save ? status(moment) : nil))
+    }
+
+    /// Saves the gym when that changes it, and when the settings don't point at it: a first gym's save can have stopped short of them, and
+    /// the same save tried again finds the gym as asked.
+    private func keep(_ gym: Gym, _ state: ReadState, _ moment: Moment) throws(LiftCoreError) {
+        guard gym != state.gym || (state.gymIsSaved && state.settings.gymID != gym.id) else { return }
+        try save(gym: gym, state, moment)
     }
 
     /// The step one exercise goes up by at the person's gym (a `WeightStepRequest`), as `BridgeJSON` of a `WeightStepScreen`. One that can't
@@ -56,7 +66,7 @@ extension LiftApp {
                 refused = true
             }
         }
-        if gym != state.gym { try save(gym: gym, state, moment) }
+        if action != .show, !refused { try keep(gym, state, moment) }
         return BridgeJSON.string(
             WeightStepScreen(
                 name: exercise.name, gym: gym.name, unit: gym.unit.rawValue, own: gym.step(for: exercise),

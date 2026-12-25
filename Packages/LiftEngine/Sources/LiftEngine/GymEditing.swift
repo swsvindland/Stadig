@@ -46,8 +46,13 @@ extension Gym {
 }
 
 extension GymIncrements {
-    /// A step someone typed for an exercise, in the gym's unit: over nothing and at most 100 (more is a slip).
+    /// What an exercise's own step is kept to, and so what it's judged by: a thousandth would be kept as no step at all.
+    static func hundredths(_ step: Double) -> Double { (step * 100).rounded() / 100 }
+
+    /// A step someone typed for an exercise, in the gym's unit and to the hundredth it's kept to: over nothing and at most 100 (more is a
+    /// slip).
     public static func plausibleStep(_ value: Double) -> Double? {
+        let value = hundredths(value)
         guard value > 0, value <= 100 else { return nil }
         return value
     }
