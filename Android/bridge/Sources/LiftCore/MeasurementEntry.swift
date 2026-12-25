@@ -63,6 +63,15 @@ enum MeasurementField: String, CaseIterable {
         }
     }
 
+    /// As a record is read (`BodyMeasurements.init(from:)`): what's none there would be taken here and gone once it's saved.
+    private func plausible(_ stored: Double) -> Double? {
+        switch self {
+        case .weightKg: BodyMeasurements.plausibleWeight(stored)
+        case .bodyFatPercent: BodyMeasurements.plausibleBodyFat(stored)
+        default: BodyMeasurements.plausibleSize(stored)
+        }
+    }
+
     /// What its field shows, to one decimal.
     func shown(in measurements: BodyMeasurements, _ units: UnitPreference) -> Double? {
         measurements[keyPath: path].map { (shown($0, units) * 10).rounded() / 10 }
@@ -75,9 +84,7 @@ enum MeasurementField: String, CaseIterable {
             measurements[keyPath: path] = nil
             return false
         }
-        guard let typed = TypedNumber.decimal(text), let value = OnboardingRecords.plausible(stored(typed, units)) else { return true }
-        // Of a hundred. More would be read back as none, too.
-        if self == .bodyFatPercent, value > 100 { return true }
+        guard let typed = TypedNumber.decimal(text), let value = plausible(stored(typed, units)) else { return true }
         if typed != shown(in: measurements, units) { measurements[keyPath: path] = value }
         return false
     }

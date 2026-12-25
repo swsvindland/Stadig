@@ -150,19 +150,24 @@ extension LiftCoreSuites {
             #expect(kept.waistCm == 85 && kept.chestCm == 104)
         }
 
-        /// What's taken is there when it's opened again: a record is read without what no body has.
-        @Test(arguments: [
-            ("bodyFatPercent", "100", false), ("bodyFatPercent", "100.5", true), ("waistCm", "1", false), ("waistCm", "0.9", true),
-            ("waistCm", "1000", false), ("weightKg", "1", false), ("weightKg", "0.9", true), ("weightKg", "1000", false),
-        ])
-        func whatIsTakenIsReadBack(size: String, text: String, refused: Bool) throws {
+        /// What a record is read back without is refused, and nothing else is: a size that was taken and is gone when the check-in is opened
+        /// again was lost without a word.
+        @Test func whatIsRefusedIsWhatIsReadAsNone() throws {
             let app = try Self.kept(BodyMeasurements(id: Self.id, day: Today.december(10), chestCm: 104))
-            let sheet = try Self.typed(app, text, size, try Self.open(app, Self.id).draft)
-            #expect(try Self.field(size, sheet).refused == refused)
-            guard !refused else { return }
-            #expect(try Self.save(app, sheet.draft).done != nil)
-            let opened = try Self.open(app, Self.id)
-            #expect(try Self.field(size, opened).value == TypedNumber.decimal(text))
+            let draft = try Self.open(app, Self.id).draft
+            var refusals = 0
+            for field in MeasurementField.allCases {
+                for text in ["0", "0.4", "0.9", "1", "1.1", "18.5", "99.9", "100", "100.1", "185", "999.9", "1000", "1000.1", "8500"] {
+                    var typed = BodyMeasurements(day: Today.december(16))
+                    typed[keyPath: field.path] = try #require(TypedNumber.decimal(text))
+                    let read = try JSONDecoder().decode(BodyMeasurements.self, from: JSONEncoder().encode(typed))[keyPath: field.path]
+                    let answer = try Self.field(field.rawValue, try Self.typed(app, text, field.rawValue, draft))
+                    #expect(answer.refused == (read == nil), "\(field) \(text)")
+                    if read == nil { refusals += 1 } else { #expect(answer.value == read, "\(field) \(text)") }
+                }
+            }
+            // Three under one and two past a thousand of each size and the weight; six past a hundred of the body fat.
+            #expect(refusals == (MeasurementField.allCases.count - 1) * 5 + 6)
         }
 
         @Test func typedAgainItsFine() throws {

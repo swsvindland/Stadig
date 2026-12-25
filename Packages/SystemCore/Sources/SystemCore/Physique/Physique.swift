@@ -92,6 +92,12 @@ public struct BodyMeasurements: Hashable, Codable, Sendable, Identifiable {
     /// was 635 kg.
     public static func plausibleWeight(_ kg: Double?) -> Double? { kg.flatMap { (1...1_000).contains($0) ? $0 : nil } }
 
+    /// `cm`, where a tape could say it of somebody; nil otherwise, as though it hadn't been measured.
+    public static func plausibleSize(_ cm: Double?) -> Double? { cm.flatMap { (1...1_000).contains($0) ? $0 : nil } }
+
+    /// `percent`, where it's a share of somebody; nil otherwise.
+    public static func plausibleBodyFat(_ percent: Double?) -> Double? { percent.flatMap { (0...100).contains($0) ? $0 : nil } }
+
     public var shoulderToWaist: Double? {
         guard let s = shouldersCm, let w = waistCm, w > 0 else { return nil }
         return s / w
@@ -139,13 +145,11 @@ public struct BodyMeasurements: Hashable, Codable, Sendable, Identifiable {
     /// divided by each other, and what a damaged backup holds made numbers past any that can be said or written to a file.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        func size(_ key: CodingKeys) throws -> Double? {
-            try c.decodeIfPresent(Double.self, forKey: key).flatMap { (1...1_000).contains($0) ? $0 : nil }
-        }
+        func size(_ key: CodingKeys) throws -> Double? { Self.plausibleSize(try c.decodeIfPresent(Double.self, forKey: key)) }
         id = try c.decode(UUID.self, forKey: .id)
         day = try c.decode(Day.self, forKey: .day)
         weightKg = Self.plausibleWeight(try c.decodeIfPresent(Double.self, forKey: .weightKg))
-        bodyFatPercent = try c.decodeIfPresent(Double.self, forKey: .bodyFatPercent).flatMap { (0...100).contains($0) ? $0 : nil }
+        bodyFatPercent = Self.plausibleBodyFat(try c.decodeIfPresent(Double.self, forKey: .bodyFatPercent))
         neckCm = try size(.neckCm)
         shouldersCm = try size(.shouldersCm)
         chestCm = try size(.chestCm)
