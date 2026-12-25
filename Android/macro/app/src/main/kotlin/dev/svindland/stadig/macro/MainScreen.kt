@@ -29,14 +29,17 @@ import dev.svindland.stadig.design.InkTab
 import dev.svindland.stadig.design.InkTabBar
 import dev.svindland.stadig.design.TabPage
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
+import dev.svindland.stadig.macro.amount.QuickAddSheet
 import dev.svindland.stadig.macro.composer.WithComposer
 import dev.svindland.stadig.macro.log.LogPage
 import dev.svindland.stadig.macro.plan.CheckInsPage
 import dev.svindland.stadig.macro.plan.PlanPage
 import dev.svindland.stadig.macro.plan.PlanSheets
 import dev.svindland.stadig.macro.shared.ComposerText
+import dev.svindland.stadig.macro.shared.MacroAmountViewModel
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroChangePlanViewModel
@@ -45,8 +48,10 @@ import dev.svindland.stadig.macro.shared.MacroComposerField
 import dev.svindland.stadig.macro.shared.MacroComposerViewModel
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.MacroNamedDays
+import dev.svindland.stadig.macro.shared.MacroNumbers
 import dev.svindland.stadig.macro.shared.MacroPlanSheetsViewModel
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
+import dev.svindland.stadig.macro.shared.MacroQuickAddViewModel
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
 import dev.svindland.stadig.macro.shared.MacroWeekAnswersViewModel
@@ -88,12 +93,15 @@ fun MainScreen(
     val changing = viewModel { MacroChangePlanViewModel(model) }
     val week = viewModel { MacroWeekAnswersViewModel(model) }
     val sheets = viewModel { MacroPlanSheetsViewModel(model, createSavedStateHandle()) }
+    val amount = viewModel { MacroAmountViewModel(model, createSavedStateHandle()) }
+    val quickAdd = viewModel { MacroQuickAddViewModel(model, createSavedStateHandle()) }
     val tabs = rememberMainTabs(asked = MacroTab.named(arguments.tab), log, lastTab)
     val planShows = tabs.shown == MacroTab.PLAN && tabs.atRoot
     SideEffect { onPlanShows(planShows) }
     TellOfTimeAway(log, clock)
     OpenOnTheDayAsked(model, log, arguments)
     OpenTheSheetAsked(model, sheets, arguments)
+    OpenQuickAddAsked(model, log, quickAdd, arguments)
 
     val pages =
         entryProvider<NavKey> {
@@ -104,7 +112,10 @@ fun MainScreen(
             }
             entry<LogKey>(metadata = AT_ONCE) {
                 val shown by log.state.collectAsStateWithLifecycle()
-                Tab(model, MacroComposerField.LOG, shown.logsTo, shown.screen?.named) { LogPage(log) }
+                val adding by quickAdd.state.collectAsStateWithLifecycle()
+                Tab(model, MacroComposerField.LOG, shown.logsTo, shown.screen?.named) {
+                    LogPage(log, amount, covered = adding != null)
+                }
             }
             entry<PlanKey>(metadata = AT_ONCE) {
                 Tab(model, MacroComposerField.PLAN) {
@@ -149,6 +160,7 @@ fun MainScreen(
         NavDisplay(shown, Modifier.ignoringSecondTap(top, fromTheFirst = false), onBack = tabs::back)
     }
     PlanSheets(sheets)
+    QuickAddSheet(quickAdd)
 }
 
 /**
@@ -238,5 +250,24 @@ private fun OpenTheSheetAsked(
                 if (arguments.miniCutLength) sheets.askLength()
             }
         }
+    }
+}
+
+/** A debug launch's `-log quickAdd`: for the day `-daysAgo` has put on the Log tab, as on iOS. Once, as [OpenOnTheDayAsked], which goes first. */
+@Composable
+private fun OpenQuickAddAsked(
+    model: MacroAppModel,
+    log: MacroLogViewModel,
+    quickAdd: MacroQuickAddViewModel,
+    arguments: LaunchArguments,
+) {
+    if (arguments.log != "quickAdd") return
+    val mark = MacroNumbers.mark(numberLocale())
+    var done by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (done) return@LaunchedEffect
+        done = true
+        val _ = model.state.filterIsInstance<MacroAppState.Ready>().first()
+        quickAdd.open(mark, log.state.value.logsTo)
     }
 }

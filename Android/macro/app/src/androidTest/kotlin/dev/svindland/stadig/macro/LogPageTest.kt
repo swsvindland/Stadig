@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -50,6 +51,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.log.LogPage
 import dev.svindland.stadig.macro.shared.MacroAgainRequest
+import dev.svindland.stadig.macro.shared.MacroAmountViewModel
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroAppStatus
@@ -182,10 +184,12 @@ class LogPageTest {
         app.seed("-seedSampleData", "-seedPlan", *arguments)
         val log = MacroLogViewModel(app.model, SavedStateHandle())
         if (day != null) rule.runOnUiThread { log.show(day) }
-        show(fontScale, width) { LogPage(log, onAdd = onAdd) }
+        show(fontScale, width) { LogPage(log, amounts, onAdd = onAdd) }
         waitFor(waitFor)
         return log
     }
+
+    private val amounts by lazy { MacroAmountViewModel(app.model, SavedStateHandle()) }
 
     private fun show(
         fontScale: Float,
@@ -269,8 +273,8 @@ class LogPageTest {
                 ).assertIsDisplayed()
             for (food in meal.foods) {
                 val row = scrollTo(food)
-                // One stop for a reader, with nothing to tap until there's an amount to open.
-                row.assertHasNoClickAction()
+                // One stop for a reader, which opens its amount.
+                row.assertHasClickAction()
                 assertEquals(emptyList<SemanticsNode>(), row.fetchSemanticsNode().children)
                 assertTrue(
                     row.fetchSemanticsNode().said(),
@@ -696,7 +700,7 @@ class LogPageTest {
     fun theCalendarStaysOpenPastMidnight() {
         app.seed("-seedSampleData", "-seedPlan")
         val log = MacroLogViewModel(app.model, SavedStateHandle())
-        val content: @Composable () -> Unit = { MacroTheme { LogPage(log) } }
+        val content: @Composable () -> Unit = { MacroTheme { LogPage(log, amounts) } }
         rule.activityRule.scenario.onActivity { it.setContent(content = content) }
         waitForDay(TODAY)
         press("log.title")

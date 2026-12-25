@@ -140,6 +140,13 @@ suspend fun MacroAppModel.deleteFoods(
     return receipt(foods, tap) { nowMillis, zoneId -> deleteFoods(request, nowMillis, zoneId) }
 }
 
+/** The same for the one food an open sheet is of, which is what it's [about]. The sheet says what goes wrong. */
+internal suspend fun MacroAppModel.deleteFood(
+    request: MacroFoodsRequest,
+    about: Any,
+): BridgeResult<MacroReceipt> =
+    receipt(about, tap = null) { nowMillis, zoneId -> deleteFoods(request, nowMillis, zoneId) }
+
 /** Takes back the action whose receipt had [token], and that receipt has been said. */
 suspend fun MacroAppModel.undo(token: Int): BridgeResult<MacroReceipt> {
     undoTaken(token)
@@ -155,6 +162,6 @@ private data class UndoOf(
 /** [MacroAppModel.write] for a call whose whole answer is a receipt. */
 internal suspend fun MacroAppModel.receipt(
     about: Any,
-    tap: MacroTap,
+    tap: MacroTap?,
     call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<MacroReceipt>,
 ): BridgeResult<MacroReceipt> = write(about, tap, MacroReceipt::status, { it }, call)

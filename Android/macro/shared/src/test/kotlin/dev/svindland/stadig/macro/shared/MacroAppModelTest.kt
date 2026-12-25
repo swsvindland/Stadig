@@ -677,41 +677,50 @@ class MacroAppModelTest {
             assertEquals(MacroAppState.Ready(after), model.state.value)
         }
 
-    /** Save pressed again on a sheet that's still open is another action, and the end of what failed. One of another food isn't. */
+    /** The sheet has a way of its own to try again. What was said of the same before is over all the same once it's in. */
     @Test
-    fun savingTheSameFoodAgainSettlesWhatFailed() =
+    fun whatASheetCouldntSaveIsTheSheetsToSay() =
         runTest {
             val model = readyModel()
-            fake.receipts += listOf(STORAGE, BridgeResult.Ok(saved), BridgeResult.Ok(saved))
+            val tooLate = BridgeResult.Ok(saved.copy(kind = MacroReceipts.TOO_LATE, canRetry = false))
+            fake.receipts += listOf(STORAGE, tooLate, STORAGE, BridgeResult.Ok(saved), BridgeResult.Ok(saved))
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
-            val edit = AmountFixtures.ADD.copy(request = AmountFixtures.HALF.copy(food = null), record = null)
-            val other = edit.copy(action = "other", request = edit.request.copy(entry = "another"))
-            model.saveAmount(edit, "Oats")
+            assertEquals(STORAGE, model.saveAmount(AmountFixtures.ADD, "the oats"))
+            assertEquals(tooLate, model.saveAmount(AmountFixtures.ADD, "the oats"))
+            assertEquals(STORAGE, model.saveQuickAdd(AmountFixtures.ADD_LUNCH, "a lunch"))
+            assertNull(model.problem.value)
+
+            model.say(MacroProblem("the oats", BridgeProblem.Storage, oats) {})
+            model.saveAmount(AmountFixtures.ADD, "the rice")
             assertEquals(oats, model.unsaved)
-            model.saveAmount(other, "Rice")
-            assertEquals(oats, model.unsaved)
-            model.saveAmount(edit.copy(action = "again"), "Oats")
+            model.saveAmount(AmountFixtures.ADD, "the oats")
             assertNull(model.problem.value)
         }
 
-    /** The record is what stays the same from one Add to the next. */
+    /** What it was for is done, or still to be, when it's over in any other way. */
     @Test
-    fun addingAgainSettlesWhatFailed() =
+    fun onlyTheirOwnDismissLetsGoOfIt() =
         runTest {
             val model = readyModel()
-            fake.receipts += listOf(STORAGE, receipt(revision = 4), STORAGE, receipt(revision = 5))
-            fake.settleAnswers += ok(onboarded = true, revision = 5, analysis = 2)
-            val add = AmountFixtures.ADD.copy(request = AmountFixtures.HALF.copy(entry = null))
-            model.saveAmount(add, "Oats")
-            assertNotNull(model.problem.value)
-            model.saveAmount(add.copy(action = "again"), "Oats")
-            assertNull(model.problem.value)
+            var letGo = 0
 
-            model.saveQuickAdd(AmountFixtures.ADD_LUNCH, null)
-            assertEquals(MacroTap(MacroDoing.SAVE, null), model.unsaved)
-            model.saveQuickAdd(AmountFixtures.ADD_LUNCH.copy(action = "again"), null)
+            fun problem() = MacroProblem("the oats", BridgeProblem.Storage, oats, letGo = { letGo += 1 }) {}
+            val first = problem()
+            model.say(first)
+            model.say(problem())
+            model.dismiss(first)
+            assertNotNull(model.problem.value, "A newer one has its place")
+            model.settle("the oats")
+            val dropped = problem().also(model::say)
+            model.drop(first)
+            assertNotNull(model.problem.value)
+            model.drop(dropped)
             assertNull(model.problem.value)
-            assertEquals(4, fake.writes.size)
+            assertEquals(0, letGo)
+            val dismissed = problem().also(model::say)
+            model.dismiss(dismissed)
+            model.dismiss(dismissed)
+            assertEquals(1, letGo)
         }
 
     // Trying again, and letting go

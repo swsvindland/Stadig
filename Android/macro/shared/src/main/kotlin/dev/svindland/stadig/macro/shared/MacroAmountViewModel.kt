@@ -1,0 +1,325 @@
+package dev.svindland.stadig.macro.shared
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.SheetCalls
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+
+/** The food whose amount is open, and what the page that opened it asked for. */
+@Serializable
+data class MacroAmountSheet(
+    /** The food that's logged ([MacroFoodRow.id]); null for one to log. */
+    val entry: String?,
+    /** The catalog's food to log; null for one that's logged. */
+    val food: String?,
+    /** What the page calls it. */
+    val name: String,
+    /** How a food to log was found, as [MacroAmountSave.source] has it. */
+    val source: String?,
+    /** The day a food to log is for; null is today. */
+    val day: String?,
+    /** When it was eaten, if a time was picked before the sheet opened. */
+    val toMillis: Long?,
+    /** The id a food to log will have ([MacroAmountSave.record]). */
+    val record: String?,
+    /** What a save of it is about ([MacroAmountViewModel.openFood]). */
+    val about: AmountOf,
+)
+
+/**
+ * What a save from an amount's sheet is about: the food logged, or for one to log the catalog's food with the day and the time it's for.
+ * Those are the same each time the sheet is opened for it, so a food that's logged from the second is the end of what the first couldn't
+ * log, and trying that again can't log another. Someone who means the same food twice in one meal, the first of which failed, finds one.
+ */
+@Serializable
+data class AmountOf(
+    val food: String,
+    val day: String?,
+    val toMillis: Long?,
+)
+
+/** What the amount's sheet has: Swift's answer, and the time picked on it. */
+@Serializable
+data class MacroAmountShown(
+    /** Null when the food has gone. */
+    val amount: MacroAmount?,
+    /** When it was eaten, if the person has picked a time; null keeps the food's own, or is now for one to log. */
+    val toMillis: Long?,
+    /** Whether it's saved, logged or deleted. */
+    val isIn: Boolean,
+    /**
+     * Something else has changed the food since the sheet opened, so what was set on it wasn't saved, and [amount] is of the food as it is
+     * now. The sheet says so until the person sets another.
+     */
+    val hasChanged: Boolean,
+)
+
+/** What a change on the sheet is made to. */
+private data class AmountDraft(
+    val state: MacroAmountState?,
+    val toMillis: Long?,
+    val hasChanged: Boolean = false,
+)
+
+private sealed interface AmountAsk {
+    data class Show(
+        val draft: AmountDraft,
+        val key: MacroAmountKey?,
+    ) : AmountAsk
+
+    data class Save(
+        val draft: AmountDraft,
+        val action: String,
+    ) : AmountAsk
+
+    data class Delete(
+        val action: String,
+    ) : AmountAsk
+}
+
+/**
+ * A food's amount: of one that's logged, to change it, its time or both, or to delete it; and of one to log. Every number is Swift's: a
+ * key, a chip and the ruler are sent in the order they're pressed, each with what the one before came to, and Save goes after them. So
+ * 1, 5, 0 and Save is 150 however slow Swift is.
+ *
+ * The sheet closes once what it was opened for is in, or its food has gone. What failed leaves it as it is, with what was entered.
+ */
+class MacroAmountViewModel(
+    private val model: MacroAppModel,
+    private val handle: SavedStateHandle,
+) : ViewModel() {
+    private val opened = MutableStateFlow<MacroAmountSheet?>(null)
+    private val shown = MutableStateFlow<MacroSheetState<MacroAmountShown>?>(null)
+    private val sheets = MacroSheets(model, viewModelScope)
+    private var open: MacroSheet<AmountAsk, AmountDraft, MacroAmountShown>? = null
+
+    /** The food whose sheet is open, the way down included; null for none. */
+    val sheet: StateFlow<MacroAmountSheet?> = opened.asStateFlow()
+
+    /** What the sheet shows; null while none is open. */
+    val state: StateFlow<MacroSheetState<MacroAmountShown>?> = shown.asStateFlow()
+
+    init {
+        handle.read<MacroAmountSheet>(SHEET)?.let { start(it, handle.read<MacroAmountShown>(SHOWN)) }
+        // A food can be deleted or moved behind the sheet: by an Undo, or from another device.
+        viewModelScope.launch { model.moves().collect { open?.ask() } }
+    }
+
+    /** Opens the amount of a food that's logged. Nothing happens while a sheet is open: that's the second of two taps. */
+    fun openLogged(row: MacroFoodRow) =
+        open(
+            MacroAmountSheet(
+                entry = row.id,
+                food = null,
+                name = row.fullName,
+                source = null,
+                day = null,
+                toMillis = null,
+                record = null,
+                about = AmountOf(row.id, day = null, toMillis = null),
+            ),
+        )
+
+    /**
+     * Opens the amount of a food to log, by its id in the catalog, on [day], or today without one, at [toMillis] if a time was picked.
+     * [source] is how it was found.
+     */
+    fun openFood(
+        food: String,
+        name: String,
+        source: String,
+        day: String?,
+        toMillis: Long?,
+    ) = open(
+        MacroAmountSheet(
+            entry = null,
+            food,
+            name,
+            source,
+            day,
+            toMillis,
+            record = newID(),
+            // Today by its date: tomorrow the same food is another day's.
+            about = AmountOf(food, day ?: (model.state.value as? MacroAppState.Ready)?.status?.today, toMillis),
+        ),
+    )
+
+    private fun open(sheet: MacroAmountSheet) {
+        if (open != null) return
+        handle.write(SHEET, sheet)
+        start(sheet, before = null)
+    }
+
+    private fun start(
+        sheet: MacroAmountSheet,
+        before: MacroAmountShown?,
+    ) {
+        opened.value = sheet
+        lateinit var opening: MacroSheet<AmountAsk, AmountDraft, MacroAmountShown>
+        opening =
+            MacroSheet(
+                sheets,
+                sheet.about,
+                name = { sheet.name },
+                SheetCalls(
+                    ask = { ask(it, sheet, opening) },
+                    draft = { AmountDraft(it.amount?.state, it.toMillis, it.hasChanged) },
+                    with = { screen, draft -> screen.copy(toMillis = draft.toMillis, hasChanged = draft.hasChanged) },
+                    done = MacroAmountShown::isIn,
+                    show = { AmountAsk.Show(it, key = null) },
+                    about = { sheet.about },
+                ),
+                opening = AmountAsk.Show(AmountDraft(state = null, sheet.toMillis), key = null),
+                before,
+                isGone = { it.amount == null },
+                show = { show(it) },
+            )
+        open = opening
+        opening.open()
+    }
+
+    private fun show(state: MacroSheetState<MacroAmountShown>) {
+        val before = shown.value?.screen
+        val screen = state.screen
+        // A food that has gone is still on the sheet as that goes down.
+        shown.value = if (state.done && screen?.amount == null) state.copy(screen = before) else state
+        if (state.done) {
+            forget()
+        } else if (screen != null) {
+            handle.write(SHOWN, screen)
+        }
+    }
+
+    private suspend fun ask(
+        what: AmountAsk,
+        sheet: MacroAmountSheet,
+        opening: MacroSheet<AmountAsk, AmountDraft, MacroAmountShown>,
+    ): BridgeResult<MacroAmountShown> =
+        when (what) {
+            is AmountAsk.Show -> {
+                show(what.draft, what.key, sheet)
+            }
+
+            is AmountAsk.Save -> {
+                val answer = model.saveAmount(save(what, sheet), sheet.about)
+                asItIsNow(answer, sheet, opening) ?: opening.outcome(answer, ::done)
+            }
+
+            is AmountAsk.Delete -> {
+                val food = MacroFoodsRequest(what.action, listOfNotNull(sheet.entry))
+                opening.outcome(model.deleteFood(food, sheet.about), ::done)
+            }
+        }
+
+    private suspend fun show(
+        draft: AmountDraft,
+        key: MacroAmountKey?,
+        sheet: MacroAmountSheet,
+    ): BridgeResult<MacroAmountShown> =
+        when (val answer = model.amount(MacroAmountRequest(sheet.entry, sheet.food, draft.state, key))) {
+            is BridgeResult.Ok -> {
+                BridgeResult.Ok(MacroAmountShown(answer.value.amount, draft.toMillis, isIn = false, draft.hasChanged))
+            }
+
+            is BridgeResult.Failed -> {
+                answer
+            }
+        }
+
+    private fun done() = MacroAmountShown(amount = null, toMillis = null, isIn = true, hasChanged = false)
+
+    /**
+     * The food as it is now, when the save [answered] that something else has changed it, for the sheet to go on with. Null for any other
+     * answer, and when there's nothing to go on with: the food has gone, or the sheet has. Then it's said as a save that failed.
+     */
+    private suspend fun asItIsNow(
+        answered: BridgeResult<MacroReceipt>,
+        sheet: MacroAmountSheet,
+        opening: MacroSheet<AmountAsk, AmountDraft, MacroAmountShown>,
+    ): BridgeResult<MacroAmountShown>? {
+        if ((answered as? BridgeResult.Ok)?.value?.kind != MacroReceipts.TOO_LATE || !opening.isOpen) return null
+        val now = show(AmountDraft(state = null, toMillis = null, hasChanged = true), key = null, sheet)
+        if (now !is BridgeResult.Ok) return null
+        if (now.value.amount == null) opening.goes()
+        return now.takeIf { opening.isOpen }
+    }
+
+    private fun save(
+        what: AmountAsk.Save,
+        sheet: MacroAmountSheet,
+    ) = MacroAmountSave(
+        what.action,
+        MacroAmountRequest(sheet.entry, sheet.food, what.draft.state, key = null),
+        sheet.record,
+        what.draft.toMillis,
+        sheet.day,
+        sheet.source,
+    )
+
+    /** A key of the keypad, one of [MacroAmountKeys]. Each counts, however fast they come: 5 and 5 is 55. */
+    fun press(
+        kind: String,
+        value: String? = null,
+    ) = send(MacroAmountKey(kind, value, number = null))
+
+    /** One of the chips of half to twice the usual amount. */
+    fun choose(choice: MacroAmountChoice) = send(MacroAmountKey(MacroAmountKeys.CHOOSE, value = null, choice.value))
+
+    /** A place on the ruler. While a finger goes along it only the last one waits for Swift. */
+    fun slide(place: Double) =
+        send(MacroAmountKey(MacroAmountKeys.RULER, value = null, place), replaces = MacroAmountKeys.RULER)
+
+    private fun send(
+        key: MacroAmountKey,
+        replaces: Any? = null,
+    ) {
+        open?.change({ it.copy(hasChanged = false) }, replaces) { AmountAsk.Show(it, key) }
+    }
+
+    /** When it was eaten, which can be later than now: food planned. */
+    fun setTime(millis: Long) {
+        open?.change({ it.copy(toMillis = millis, hasChanged = false) }) { AmountAsk.Show(it, key = null) }
+    }
+
+    /** Save, or Add for a food to log. */
+    fun save() {
+        open?.finish(MacroDoing.SAVE) { draft, action -> AmountAsk.Save(draft, action) }
+    }
+
+    fun delete() {
+        if (opened.value?.entry == null) return
+        open?.finish(MacroDoing.DELETE) { _, action -> AmountAsk.Delete(action) }
+    }
+
+    fun tryAgain(problem: MacroProblem) = model.tryAgain(problem)
+
+    fun dismiss(problem: MacroProblem) = model.dismiss(problem)
+
+    /** The sheet was closed, or has gone down by itself. */
+    fun close() {
+        open?.close()
+        open = null
+        opened.value = null
+        shown.value = null
+        forget()
+    }
+
+    /** A new process doesn't open it again. */
+    private fun forget() {
+        handle.remove<String>(SHEET)
+        handle.remove<String>(SHOWN)
+    }
+
+    override fun onCleared() = sheets.cleared()
+
+    private companion object {
+        const val SHEET = "amount.sheet"
+        const val SHOWN = "amount.shown"
+    }
+}

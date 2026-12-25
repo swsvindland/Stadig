@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A food's amount and quick add (amount/), in iOS's words (AmountPanel.swift, Editors.swift). -->
+<resources>
+    <string name="amount_cancel">Cancel</string>
+    <string name="amount_close">Close</string>
+    <!-- The sheet's one action before there's an amount for it. -->
+    <string name="amount_save_plain">Save</string>
+    <string name="amount_add_plain">Add</string>
+    <string name="amount_name">Amount</string>
+    <!-- − and +, for a screen reader. -->
+    <string name="amount_less">Less</string>
+    <string name="amount_more">More</string>
+    <string name="amount_eaten">Eaten</string>
+    <!-- What takes the food out of the log, and, for a screen reader, the key that takes back the last one. -->
+    <string name="amount_delete">Delete</string>
+    <!-- The calendar's and the clock's. -->
+    <string name="amount_ok">OK</string>
+
+    <string name="quick_add_calories">Calories</string>
+    <string name="quick_add_kcal">kcal</string>
+    <string name="quick_add_grams">g</string>
+    <string name="quick_add_nothing">0</string>
+    <string name="quick_add_optional">Optional</string>
+    <string name="quick_add_name">Name</string>
+    <string name="quick_add_next">Next</string>
+</resources>

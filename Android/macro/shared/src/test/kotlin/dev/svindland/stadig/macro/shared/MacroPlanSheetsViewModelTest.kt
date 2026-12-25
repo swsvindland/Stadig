@@ -586,7 +586,10 @@ class MacroPlanSheetsViewModelTest {
             // Opened and closed, they were only looked at. On the way to another plan, the card's isn't to start from the root.
             fake.chooserAnswers += BridgeResult.Ok(PlanFixtures.CHOOSER.copy(over = card))
             sheets.chooseOver(card)
+            assertSame(problem, sheets.now.problem)
             sheets.choose(kind("miniCut"))
+            assertNull(sheets.now.problem)
+            sheets.closePhases()
             assertNull(model.problem.value)
         }
 

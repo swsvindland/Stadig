@@ -8,6 +8,9 @@ import dev.svindland.stadig.macro.catalog.CatalogFile
 import dev.svindland.stadig.macro.core.MacroApp
 import dev.svindland.stadig.macro.shared.MacroAgain
 import dev.svindland.stadig.macro.shared.MacroAgainRequest
+import dev.svindland.stadig.macro.shared.MacroAmountKey
+import dev.svindland.stadig.macro.shared.MacroAmountKeys
+import dev.svindland.stadig.macro.shared.MacroAmountRequest
 import dev.svindland.stadig.macro.shared.MacroAppStatus
 import dev.svindland.stadig.macro.shared.MacroComposerLog
 import dev.svindland.stadig.macro.shared.MacroComposerRequest
@@ -16,6 +19,7 @@ import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogRequest
+import dev.svindland.stadig.macro.shared.MacroQuickAdd
 import dev.svindland.stadig.macro.shared.MacroTodayScreen
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.swift.BridgeResult
@@ -88,6 +92,7 @@ class LogTimingTest {
             bridge(store) { measure(it) }
             // And once more, for the first search there is to find nothing warm.
             bridge(store) { measureTheComposer(it) }
+            bridge(store) { measureTheAmount(it) }
             measureTheOtherWrites(store)
         }
         val optimized = runBlocking { optimized(store) }
@@ -177,6 +182,31 @@ class LogTimingTest {
             bridge.releaseMemory().ok()
             check(time(PASTE) { bridge.composer(many, now, OSLO) }.searching)
             check(time(PASTE_SEARCH) { bridge.composer(many.copy(search = true), now, OSLO) }.foods == PASTED)
+        }
+    }
+
+    /** A food's sheet: opened, then 1, 5 and 0 on its keypad, each asked for with what the one before came to, and a quick add as it's typed. */
+    private suspend fun measureTheAmount(bridge: RealMacroAppBridge) {
+        val now = NOW + 2_000 * 60_000L
+        val _ = bridge.status(now, OSLO).ok()
+        val foods =
+            bridge
+                .logDay(MacroLogRequest(day = YESTERDAY, visit = 0), now, OSLO)
+                .ok()
+                .foods()
+        for (run in 0 until RUNS) {
+            val food = foods[run % foods.size].id
+            var amount = time(AMOUNT) { bridge.amount(MacroAmountRequest(food, null, null, null), now, OSLO) }.amount
+            for (digit in listOf("1", "5", "0")) {
+                val key = MacroAmountKey(MacroAmountKeys.DIGIT, digit, number = null)
+                val pressed = MacroAmountRequest(food, null, checkNotNull(amount).state, key)
+                amount = time(AMOUNT_KEY) { bridge.amount(pressed, now, OSLO) }.amount
+            }
+            check(amount?.state?.text == "150")
+            for (kcal in listOf("3", "30", "300")) {
+                val typed = MacroQuickAdd(kcal, "20", "", "", "", mark = ".", day = null, toMillis = null)
+                time(QUICK_ADD) { bridge.quickAdd(typed, now, OSLO) }
+            }
         }
     }
 
@@ -305,6 +335,9 @@ class LogTimingTest {
         const val PASTES = 5
         const val PASTE = "twenty foods pasted"
         const val PASTE_SEARCH = "the search for them"
+        const val AMOUNT = "a food's amount opened"
+        const val AMOUNT_KEY = "a key on its keypad"
+        const val QUICK_ADD = "a key in a quick add"
 
         /** What people type: words of the catalog's and of the sample's log, short, long, several at once, and one that isn't food. */
         val TYPED =
@@ -365,6 +398,9 @@ class LogTimingTest {
                     KEY_BY_HOURS,
                     PASTE,
                     PASTE_SEARCH,
+                    AMOUNT,
+                    AMOUNT_KEY,
+                    QUICK_ADD,
                 ) +
                 listOf(WEIGH_IN, MARK).flatMap { listOf(it.save, it.after, it.settle) }
 

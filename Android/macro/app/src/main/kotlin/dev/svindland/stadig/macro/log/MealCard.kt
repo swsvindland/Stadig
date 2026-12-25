@@ -65,7 +65,7 @@ private val CARD_SHAPE = RoundedCornerShape(22.dp)
 
 /**
  * A meal: what it's called and when, its protein, carbs and fat, what it adds up to and its menu, then its foods, of which those
- * that are going ([isGoing]) are swiped away.
+ * that are going ([isGoing]) are swiped away. A tap on a food has [onOpen] open its amount.
  */
 @Composable
 internal fun MealCard(
@@ -73,6 +73,7 @@ internal fun MealCard(
     isGoing: (MacroFoodRow) -> Boolean,
     model: MacroLogViewModel,
     format: LogFormat,
+    onOpen: (MacroFoodRow) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth().inkCard().clip(CARD_SHAPE)) {
@@ -91,7 +92,14 @@ internal fun MealCard(
                         .height(1.dp)
                         .background(Ink.hairline.resolve()),
                 )
-                FoodRow(food, isGoing(food), format, onAgain = { model.again(food) }, onDelete = { model.delete(food) })
+                FoodRow(
+                    food,
+                    isGoing(food),
+                    format,
+                    onOpen = { onOpen(food) },
+                    onAgain = { model.again(food) },
+                    onDelete = { model.delete(food) },
+                )
             }
         }
     }

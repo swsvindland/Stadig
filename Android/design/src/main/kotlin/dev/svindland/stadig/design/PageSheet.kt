@@ -40,6 +40,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -220,6 +222,9 @@ private val LocalInASheet = staticCompositionLocalOf { false }
  * a page keeps with `rememberSaveable`, its scroll place too, is its own, and is there again when the page over it has gone. A page that was
  * gone back from is forgotten: opened again, it's new.
  *
+ * A keyboard's keys that nothing in the sheet has taken go to [onKey], which says whether it takes them: for one that's typed on
+ * without a field.
+ *
  * A sheet over a sheet goes in the [body] of the one under it, which stays as it was, and takes no second tap as the other goes.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -234,6 +239,7 @@ fun SheetFrame(
     step: Any = Unit,
     page: String = "",
     onBack: (() -> Unit)? = null,
+    onKey: (KeyEvent) -> Boolean = { false },
     foot: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit = {},
     body: @Composable BoxScope.(close: (() -> Unit) -> Unit) -> Unit,
 ) {
@@ -264,6 +270,7 @@ fun SheetFrame(
                 .align(Alignment.CenterHorizontally)
                 .ignoringSecondTap(there, fromTheFirst = false)
                 .sheetKeys(back)
+                .onKeyEvent(onKey)
                 .navigationBarsPadding(),
         ) {
             LostFocusPlace()
@@ -340,9 +347,10 @@ fun PageSheet(
     step: Any = Unit,
     page: String = "",
     onBack: (() -> Unit)? = null,
+    onKey: (KeyEvent) -> Boolean = { false },
     foot: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit = {},
     body: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit,
-) = SheetFrame(tag, barLabel, barTag, onBar, onDismiss, done, step, page, onBack, foot) { close ->
+) = SheetFrame(tag, barLabel, barTag, onBar, onDismiss, done, step, page, onBack, onKey, foot) { close ->
     Column(
         Modifier
             .verticalScroll(rememberScrollState())

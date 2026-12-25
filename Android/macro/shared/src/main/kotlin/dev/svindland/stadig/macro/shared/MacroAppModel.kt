@@ -13,7 +13,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -177,6 +179,13 @@ class MacroAppModel(
 
     /** The person has let go of what [problem] says: it's never sent. What's out already can't be called back. */
     fun dismiss(problem: MacroProblem) {
+        if (keyOf(problem) == null) return
+        drop(problem)
+        problem.letGo()
+    }
+
+    /** There's nobody left to try [problem] again. A newer one about the same stays. */
+    internal fun drop(problem: MacroProblem) {
         keyOf(problem)?.let { end(it, putRight = false) }
     }
 
@@ -376,6 +385,18 @@ class MacroAppModel(
         }
     }
 
+    /**
+     * Each time what a sheet has open may have moved under it: something was written, or it's another day. Not for how things are as
+     * it's asked for.
+     */
+    internal fun moves(): Flow<Unit> =
+        state
+            .filterIsInstance<MacroAppState.Ready>()
+            .map { it.status.revision to it.status.today }
+            .distinctUntilChanged()
+            .drop(1)
+            .map { }
+
     /** What [call] answers, with the clock and zone of now. */
     internal suspend fun <T> ask(
         call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<T>,
@@ -403,13 +424,16 @@ class MacroAppModel(
      * [finished] has the actions of earlier calls that this one's answer says it finished, whatever they were about, and [action] is
      * this one's, for a later answer to say the same of.
      *
+     * Without a [tap] nothing is said of a failure or a refusal: the sheet it's from has a way of its own to try again, and says so
+     * here itself ([MacroSheet]). What was said before [about] the same is over all the same once it's in.
+     *
      * It runs in the model's own scope, and the caller only waits for it, as [completeOnboarding] does: what was tapped is done,
      * shown and said even when the screen it was tapped on has gone. The analysis follows once the writes have stopped for
      * [SETTLE_MILLIS], one for all of them.
      */
     internal suspend fun <T> write(
         about: Any,
-        tap: MacroTap,
+        tap: MacroTap?,
         status: (T) -> MacroAppStatus,
         receipt: (T) -> MacroReceipt?,
         call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<T>,
@@ -455,9 +479,9 @@ class MacroAppModel(
                             val refused = refusal(result.value)
                             if (canRetry != null) {
                                 val retry = tryAgain.takeIf { canRetry }
-                                say(MacroProblem(about, problem = null, tap, answer, again = retry))
+                                if (tap != null) say(MacroProblem(about, problem = null, tap, answer, again = retry))
                             } else if (refused != null) {
-                                refuse(about, tap, refused, inItsPlace = again)
+                                if (tap != null) refuse(about, tap, refused, inItsPlace = again)
                             } else {
                                 val saidItFailed =
                                     when {
@@ -475,7 +499,9 @@ class MacroAppModel(
                         }
 
                         is BridgeResult.Failed -> {
-                            say(MacroProblem(about, result.problem, tap, action = action, again = tryAgain))
+                            if (tap != null) {
+                                say(MacroProblem(about, result.problem, tap, action = action, again = tryAgain))
+                            }
                             if (halfWay) refresh()
                         }
                     }

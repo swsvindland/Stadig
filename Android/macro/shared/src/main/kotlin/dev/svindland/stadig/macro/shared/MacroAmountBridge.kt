@@ -92,32 +92,21 @@ suspend fun MacroAppModel.amount(request: MacroAmountRequest): BridgeResult<Macr
     ask { nowMillis, zoneId -> amount(request, nowMillis, zoneId) }
 
 /**
- * Saves an amount or logs the food. [name] is the food's. It's about the one food its sheet is of, so that Save pressed again there is
- * the end of what failed before.
+ * Saves an amount or logs the food, which is what it's [about]: Save pressed again on its sheet is the end of what failed before. The
+ * sheet says what goes wrong.
  */
-suspend fun MacroAppModel.saveAmount(
+internal suspend fun MacroAppModel.saveAmount(
     save: MacroAmountSave,
-    name: String,
-): BridgeResult<MacroReceipt> {
-    val food = AmountOf(save.request.entry ?: save.record ?: save.action)
-    val tap = MacroTap(MacroDoing.SAVE, name)
-    return receipt(food, tap) { nowMillis, zoneId -> saveAmount(save, nowMillis, zoneId) }
-}
+    about: Any,
+): BridgeResult<MacroReceipt> = receipt(about, tap = null) { nowMillis, zoneId -> saveAmount(save, nowMillis, zoneId) }
 
 /** What a quick add comes to, with the clock and zone of now. */
 suspend fun MacroAppModel.quickAdd(typed: MacroQuickAdd): BridgeResult<MacroQuickAddScreen> =
     ask { nowMillis, zoneId -> quickAdd(typed, nowMillis, zoneId) }
 
-/** Logs a quick add. [name] is the one typed, or null for one without. It's about its sheet's one food, as [saveAmount] is. */
-suspend fun MacroAppModel.saveQuickAdd(
+/** Logs a quick add. It's [about] its sheet's one food, as [saveAmount] is. */
+internal suspend fun MacroAppModel.saveQuickAdd(
     save: MacroQuickAddSave,
-    name: String?,
-): BridgeResult<MacroReceipt> {
-    val tap = MacroTap(MacroDoing.SAVE, name)
-    return receipt(AmountOf(save.record), tap) { nowMillis, zoneId -> saveQuickAdd(save, nowMillis, zoneId) }
-}
-
-/** What a save of the [food] with this id is about. */
-private data class AmountOf(
-    val food: String,
-)
+    about: Any,
+): BridgeResult<MacroReceipt> =
+    receipt(about, tap = null) { nowMillis, zoneId -> saveQuickAdd(save, nowMillis, zoneId) }

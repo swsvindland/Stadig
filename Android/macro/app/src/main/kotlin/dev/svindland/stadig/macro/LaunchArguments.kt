@@ -39,6 +39,8 @@ data class LaunchArguments(
     val sheet: String?,
     /** `-miniCutLength`, with `-sheet phase`: on to how long a mini-cut runs. */
     val miniCutLength: Boolean,
+    /** `-log quickAdd`: quick add, over whichever tab it is. The logger's other pages open nothing yet. */
+    val log: String?,
 ) {
     companion object {
         val NONE =
@@ -52,6 +54,7 @@ data class LaunchArguments(
                 daysAgo = null,
                 sheet = null,
                 miniCutLength = false,
+                log = null,
             )
 
         fun parse(
@@ -69,6 +72,7 @@ data class LaunchArguments(
                 daysAgo = valueAfter("-daysAgo", args)?.toIntOrNull(),
                 sheet = valueAfter("-sheet", args),
                 miniCutLength = "-miniCutLength" in args,
+                log = valueAfter("-log", args),
             )
         }
 

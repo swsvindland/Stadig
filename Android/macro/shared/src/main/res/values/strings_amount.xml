@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A food's amount and quick add (AmountText), in iOS's words (AmountPanel.swift, Editors.swift, LoggerSheet.swift). -->
+<resources>
+    <!-- The sheet's one action, with what the amount comes to: "Save · 165 kcal", "Add at 12:30 · 165 kcal". -->
+    <string name="amount_save">Save · %1$s</string>
+    <string name="amount_add">Add · %1$s</string>
+    <string name="amount_add_at">Add at %1$s · %2$s</string>
+    <!-- After the numeral, for a food that isn't counted in units: twice what was logged is "2" and "× 1 serving". -->
+    <string name="amount_times">× %1$s</string>
+    <!-- One of the choices of such a food: "1.5×". -->
+    <string name="amount_multiple">%1$s×</string>
+
+    <!-- Where a food's numbers are from. -->
+    <string name="amount_source_usda">USDA FoodData Central</string>
+    <string name="amount_source_off">Open Food Facts</string>
+    <string name="amount_source_custom">My food</string>
+    <string name="amount_source_recipe">Recipe</string>
+    <string name="amount_source_label">From its label</string>
+
+    <!-- Something else changed the food while its amount was open, and the sheet has it as it is now. iOS saves over it, and has no words. -->
+    <string name="amount_changed">This food has changed since you opened it, so your change wasn\'t saved.</string>
+    <!-- Swift couldn't say what an amount comes to. iOS has no words for it: nothing there can fail. -->
+    <string name="amount_problem">Couldn\'t work out this amount.</string>
+
+    <!-- Quick add. The day is as LogText.relative has it: "today", "Sat, Dec 12". -->
+    <string name="quick_add_button">Add %1$s</string>
+    <string name="quick_add_note">Quick adds count toward %1$s but aren\'t suggested again.</string>
+</resources>

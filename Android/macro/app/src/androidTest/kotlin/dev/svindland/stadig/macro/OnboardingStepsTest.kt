@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
@@ -338,6 +339,17 @@ class OnboardingStepsTest {
                     .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, tall))
                     .build()
             }
+            // One left up by the test before can still be on its way into this window. Its motion is told apart from the insets above, and
+            // while that goes on the page listens to nothing else.
+            ViewCompat.setWindowInsetsAnimationCallback(
+                frame,
+                object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_STOP) {
+                    override fun onProgress(
+                        insets: WindowInsetsCompat,
+                        runningAnimations: List<WindowInsetsAnimationCompat>,
+                    ) = insets
+                },
+            )
         }
         return { height ->
             rule.runOnUiThread {
