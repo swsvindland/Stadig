@@ -150,7 +150,7 @@ public final class LiftApp {
     /// in any other call, the day's scores are kept (`recordScores`), which moves nothing: no screen is behind for it.
     public func todayJSON(minutes: Int32, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
-        guard (0...600).contains(minutes) else { throw .invalidRequest("\(minutes) minutes isn't a session") }
+        guard (0...600).contains(minutes) else { throw .invalidRequest("A session isn't that many minutes") }
         try restoreLive(moment)
         let state = try current(moment)
         return BridgeJSON.string(TodayScreen(state, moment: moment, minutes: minutes == 0 ? nil : Int(minutes), live: live))
@@ -174,7 +174,7 @@ public final class LiftApp {
 
         let guide = OnboardingGuide(reusedProfile: false, nutritionPlanned: false, healthAvailable: request.healthAvailable)
         var arrived = step
-        guard (-1...1).contains(request.move) else { throw .invalidRequest("A move is -1, 0 or 1, not \(request.move)") }
+        guard (-1...1).contains(request.move) else { throw .invalidRequest("A move is -1, 0 or 1") }
         // A forward move holds while the step needs an answer; a move past either end stays where it is.
         for _ in 0..<abs(request.move) {
             if request.move > 0 {
@@ -293,7 +293,7 @@ public final class LiftApp {
         do {
             return try JSONDecoder().decode(Value.self, from: Data(json.utf8))
         } catch {
-            throw .invalidRequest(String(describing: error))
+            throw .invalidRequest(LogWords.of(error))
         }
     }
 

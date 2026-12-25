@@ -119,12 +119,23 @@ struct ProgressFactsTests {
 
     @Test func sixScoresWaitOnlyWithoutMacro() {
         let lift = [reading(.strength, 58, "Novice"), reading(.discipline, 84, "Training 84%")]
-        #expect(!ProgressFacts.macroSetUp(lines(lift)) && ProgressFacts.waitsForMacro(lines(lift)))
-        #expect(ProgressFacts.waitsForMacro([]), "nothing published yet")
+        #expect(ProgressFacts.waitsForMacro(lines(lift), macroSetUp: false))
+        #expect(ProgressFacts.waitsForMacro([], macroSetUp: false), "nothing published yet")
         let measured = lines(lift, macro: [reading(.vitality, 72, "Logged 26 of the last 28 days")])
-        #expect(ProgressFacts.macroSetUp(measured) && !ProgressFacts.waitsForMacro(measured))
-        let unscored = lines(lift, macro: [reading(.vitality, nil, "Log a week of meals")])
-        #expect(ProgressFacts.macroSetUp(unscored) && !ProgressFacts.waitsForMacro(unscored), "set up, with nothing to score yet")
+        #expect(!ProgressFacts.waitsForMacro(measured, macroSetUp: true))
+        #expect(!ProgressFacts.waitsForMacro(lines(lift), macroSetUp: true), "its first day, with nothing to score yet")
+    }
+
+    @Test func theFigureCountsTheScoresItHas() {
+        let two = [reading(.strength, 58, "Novice"), reading(.discipline, 84, "Training 84%")]
+        let five = two + [reading(.physique, 77, "Proportions"), reading(.endurance, 48, "Engine"), reading(.agility, 0, "Six tests")]
+        let vitality = [reading(.vitality, 72, "Logged 26 of the last 28 days")]
+        #expect(ProgressFacts.intro(lines(two), macroSetUp: false) == .waiting(known: 2))
+        #expect(ProgressFacts.intro(lines(five), macroSetUp: false) == .waiting(known: 5), "a score of 0 is one")
+        #expect(ProgressFacts.intro(lines(five), macroSetUp: true) == .some(known: 5), "Stadig Macro's first day")
+        #expect(ProgressFacts.intro(lines(two, macro: vitality), macroSetUp: true) == .some(known: 3))
+        #expect(ProgressFacts.intro(lines(five, macro: vitality), macroSetUp: true) == .whole)
+        #expect(ProgressFacts.intro([], macroSetUp: false) == .whole, "before anything is read")
     }
 
     @Test func eachScoreSaysWhatMovesIt() {
@@ -147,7 +158,7 @@ struct ProgressFactsTests {
             [reading(.discipline, 84, "Training 84%")], macro: [reading(.vitality, 72, "Logged 26 of 28"), reading(.discipline, 92, "Nutrition 92%")])
         func caption(_ stat: StatKind, _ lines: [StatLine], _ analysis: LiftAnalysis) -> ProgressFacts.ShapeCaption {
             ProgressFacts.caption(
-                stat, line: lines.first { $0.stat == stat }, analysis: analysis, macroSetUp: ProgressFacts.macroSetUp(lines))
+                stat, line: lines.first { $0.stat == stat }, analysis: analysis, macroSetUp: lines.contains { $0.apps.contains(.macroTrack) })
         }
         #expect(caption(.strength, known, lagging) == .limiter("Overhead press"))
         #expect(caption(.strength, known, level) == .label("Novice"))

@@ -143,7 +143,7 @@ extension MacroApp {
 
     /// What the fields come to, on the day and at the time it would be logged at.
     private static func entry(_ typed: MacroQuickAdd, _ moment: Moment) throws(MacroCoreError) -> FoodEntry {
-        guard let mark = typed.mark.first, typed.mark.count == 1 else { throw .invalidRequest("'\(typed.mark)' isn't a decimal mark") }
+        guard let mark = typed.mark.first, typed.mark.count == 1 else { throw .invalidRequest("A decimal mark is one character") }
         func number(_ text: String) -> Double {
             // What isn't in digits alone may be a fraction, "1½", which iOS reads in these fields too.
             let value = TypedNumber.amount(text, decimalMark: mark) ?? FoodUnits.parseCount(text) ?? 0
@@ -175,12 +175,12 @@ extension AmountDraft {
         switch MacroAmountKeyKind(rawValue: key.kind) {
         case .digit:
             guard let digit = key.value.flatMap(Int.init), (0...9).contains(digit) else {
-                throw .invalidRequest("'\(key.value ?? "")' isn't a digit")
+                throw .invalidRequest("A digit is 0 to 9")
             }
             amount.press(.digit(digit))
         case .fraction:
             guard let glyph = key.value, glyph.count == 1, AmountEntry.fractions.isSuperset(of: glyph) else {
-                throw .invalidRequest("'\(key.value ?? "")' isn't a fraction of the keypad's")
+                throw .invalidRequest("Not a fraction of the keypad's")
             }
             if takesFractions { amount.press(.fraction(glyph)) }
         case .point: amount.press(.point)
@@ -194,7 +194,7 @@ extension AmountDraft {
             guard let place = key.number else { throw .invalidRequest("A place on the ruler is a number") }
             if let ruler { amount.choose(FoodUnits.snapped(place, to: ruler.step)) }
         case .unit:
-            guard let unit = units.first(where: { $0.id == key.value }) else { throw .invalidRequest("The food has no unit '\(key.value ?? "")'") }
+            guard let unit = units.first(where: { $0.id == key.value }) else { throw .invalidRequest("Not a unit of the food's") }
             amount.change(to: unit)
         case nil: throw .invalidRequest("There's no '\(key.kind)' key on an amount")
         }

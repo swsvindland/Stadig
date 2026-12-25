@@ -73,6 +73,28 @@ struct TodayAndShapeTests {
         #expect(vitality.apps == [.macroTrack])
     }
 
+    @Test("Somebody who has Stadig Macro isn't told to get it on its first day, before it has a score")
+    func macrosFirstDay() throws {
+        let app = TestApp()
+        let model = app.model()
+        SampleData.seedIfEmpty(model)
+        #expect(!model.macroSetUp)
+        try app.shared.write(AppSummary(app: .macroTrack, updated: Date()), to: .summary(.macroTrack), by: .macroTrack)
+        model.readShared()
+        #expect(model.macroSetUp)
+        #expect(model.stats.first { $0.stat == .vitality }?.score == nil)
+    }
+
+    @Test("Your shape counts the scores it has")
+    func shapesWords() {
+        #expect(YourShape.words(.whole) == "Six scores, one figure. It grows where you do the work.")
+        #expect(YourShape.words(.waiting(known: 5)) == "Five scores so far. The sixth is measured by Stadig Macro.")
+        #expect(
+            YourShape.words(.waiting(known: 2))
+                == "2 of six scores so far. Stadig Macro measures Vitality, and the rest fill in as you train.")
+        #expect(YourShape.words(.some(known: 3)) == "3 of six scores so far. The rest fill in as you log and train.")
+    }
+
     @Test("Publishing records today's scores in the store and the shared file; someone new sees no change")
     func scoresAreRecorded() throws {
         let app = TestApp()

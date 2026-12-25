@@ -41,6 +41,43 @@ struct PersonalFoodsTests {
         #expect(try ranked([eaten("eggs", daysAgo: -0.5)]).foods.first?.score == 1)
     }
 
+    /// Foods logged in one go score the same, and so does everything not logged yet: by name, then by id, so a search has them in one
+    /// order at every launch.
+    @Test func foodsLevelOnTheirScoreGoByName() throws {
+        // The ids run against the names, and the last ten foods share one.
+        let names = (0..<20).map { String(format: "Dish %02d", min($0, 10)) }
+        func level(_ n: Int) -> String { n < 10 ? "id \(40 - n)" : "id \(50 + n)" }
+        let together = (0..<20).map { n in
+            var entry = eaten(level(n), daysAgo: 1)
+            entry.name = names[n]
+            return entry
+        }
+        #expect(try ranked(together.reversed()).foods.map(\.food.id) == (0..<20).map(level))
+        // A favorite's name is the catalog's, and it's among the first four hundred by it.
+        func dish(_ id: String) -> Food {
+            var dish = food(id)
+            dish.name = "Dish \(999 - (Int(id.dropFirst(5)) ?? 0))"
+            return dish
+        }
+        let favorites = Set((0..<450).map { "dish \($0)" })
+        for known in [[:], Dictionary(uniqueKeysWithValues: favorites.map { ($0, dish($0)) })] {
+            let personal = try #require(
+                PersonalFoods.ranked([], favorites: favorites, own: [], corrections: [:], known: known, now: noon, food: dish))
+            #expect(personal.foods.map(\.food.name) == (550...949).map { "Dish \($0)" })
+        }
+    }
+
+    /// By the name that's shown: one corrected since keeps its old name in the log.
+    @Test func aCorrectedFoodGoesByItsNewName() throws {
+        let entries = [eaten("Zander", daysAgo: 1), eaten("Melon", daysAgo: 1)]
+        #expect(try ranked(entries).foods.map(\.food.name) == ["Melon", "Zander"])
+        var corrected = food("Zander")
+        corrected.name = "Aubergine"
+        for known in [[:], ["Melon": food("Melon")]] {
+            #expect(try ranked(entries, corrections: ["Zander": corrected], known: known).foods.map(\.food.name) == ["Aubergine", "Melon"])
+        }
+    }
+
     @Test func theLastPortionIsTheLatestEaten() throws {
         let personal = try ranked([eaten("eggs", daysAgo: 3, grams: 50), eaten("eggs", daysAgo: 1, grams: 120), eaten("eggs", daysAgo: 2, grams: 80)])
         let eggs = try #require(personal.foods.first)
@@ -108,5 +145,13 @@ struct PersonalFoodsTests {
         #expect(ranked(cancelledAfter: 0) == nil, "while the entries are read")
         #expect(ranked(cancelledAfter: 3) == nil, "while the foods are looked up")
         #expect(ranked(cancelledAfter: 4)?.foods.count == 2)
+        var asked = 0
+        let favorite = PersonalFoods.ranked(
+            [], favorites: ["kefir"], own: [], corrections: [:], known: [:], now: noon,
+            food: {
+                asked += 1
+                return food($0)
+            }, isCancelled: { true })
+        #expect(favorite == nil && asked == 0, "before a favorite is looked up")
     }
 }

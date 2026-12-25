@@ -18,7 +18,7 @@ extension LiftApp {
         case .testRate:
             guard !timed else { return }
             if let place = request.place, !test.test.ratings.indices.contains(place) {
-                throw .invalidRequest("\(place) isn't a place in the test's ratings")
+                throw .invalidRequest("No such place in the test's ratings")
             }
             test.rating = request.place
         case .testHurt:

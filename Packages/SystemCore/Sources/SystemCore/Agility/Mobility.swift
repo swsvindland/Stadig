@@ -136,7 +136,10 @@ public struct MobilityResult: Hashable, Codable, Sendable, Identifiable {
 
 extension MobilityResult {
     /// The most one is held to either way, which nobody has managed.
-    public static let most = 1_000_000.0
+    static let most = 1_000_000.0
+
+    /// Whether it's one somebody did, and not a damaged one held at either end.
+    public var isReal: Bool { abs(value) < Self.most }
 
     /// As it was written, within a million either way (a reach can stop short of the toes): a rating is a place in its list, a whole
     /// number, and more is from a damaged backup.

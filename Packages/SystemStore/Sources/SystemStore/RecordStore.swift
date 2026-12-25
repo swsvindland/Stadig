@@ -135,7 +135,7 @@ public final class RecordStore {
                 break
             } catch {
                 storeLog.error(
-                    "\(name, privacy: .public): couldn't open the \(candidate.status, privacy: .public) store: \(String(describing: error), privacy: .public)"
+                    "\(name, privacy: .public): couldn't open the \(candidate.status, privacy: .public) store: \(LogWords.of(error), privacy: .public)"
                 )
             }
         }
@@ -401,7 +401,7 @@ public final class RecordStore {
             }
             try context.save()
         } catch {
-            storeLog.error("\(self.name, privacy: .public): erase failed: \(String(describing: error), privacy: .public)")
+            storeLog.error("\(self.name, privacy: .public): erase failed: \(LogWords.of(error), privacy: .public)")
             context.rollback()
         }
         changed(kinds: nil)
@@ -559,7 +559,7 @@ public final class RecordStore {
         do {
             return try context.fetch(descriptor)
         } catch {
-            storeLog.error("Couldn't fetch \(kind, privacy: .public) rows: \(String(describing: error), privacy: .public)")
+            storeLog.error("Couldn't fetch \(kind, privacy: .public) rows: \(LogWords.of(error), privacy: .public)")
             return []
         }
     }
@@ -615,7 +615,7 @@ public final class RecordStore {
             saved = true
             patch?()
         } catch {
-            storeLog.error("\(self.name, privacy: .public): save failed: \(String(describing: error), privacy: .public)")
+            storeLog.error("\(self.name, privacy: .public): save failed: \(LogWords.of(error), privacy: .public)")
             context.rollback()
         }
         changed(kinds: [kind], cachePatched: saved && patch != nil)
@@ -735,7 +735,7 @@ public final class RecordStore {
         do {
             return try context.fetchHistory(descriptor).first?.token
         } catch {
-            storeLog.error("\(self.name, privacy: .public): couldn't read the store's history: \(String(describing: error), privacy: .public)")
+            storeLog.error("\(self.name, privacy: .public): couldn't read the store's history: \(LogWords.of(error), privacy: .public)")
             return nil
         }
     }
@@ -769,7 +769,7 @@ public final class RecordStore {
         do {
             return try !context.fetchHistory(descriptor).isEmpty
         } catch {
-            storeLog.error("\(self.name, privacy: .public): couldn't read the store's history: \(String(describing: error), privacy: .public)")
+            storeLog.error("\(self.name, privacy: .public): couldn't read the store's history: \(LogWords.of(error), privacy: .public)")
             return true
         }
     }
@@ -781,7 +781,7 @@ public final class RecordStore {
             transactions = try context.fetchHistory(foreignHistory(since: token))
         } catch {
             // Can't tell whose they are: refresh, the safe side.
-            storeLog.error("\(self.name, privacy: .public): couldn't read the store's history: \(String(describing: error), privacy: .public)")
+            storeLog.error("\(self.name, privacy: .public): couldn't read the store's history: \(LogWords.of(error), privacy: .public)")
             return .unknown
         }
         var ids: Set<PersistentIdentifier> = []
@@ -814,7 +814,7 @@ public final class RecordStore {
                 .compactMap { _, rows in Self.newest(rows).map { WrittenRecord(version: $0, rows: rows) } }
             return Dictionary(grouping: records, by: \.version.kind)
         } catch {
-            storeLog.error("\(self.name, privacy: .public): couldn't read the changed rows: \(String(describing: error), privacy: .public)")
+            storeLog.error("\(self.name, privacy: .public): couldn't read the changed rows: \(LogWords.of(error), privacy: .public)")
             return nil
         }
     }

@@ -312,7 +312,7 @@ extension MeasurementDraftView {
     /// What the draft says over the one that's `stored`, if there is one: what the sheet has no field for (a note) stays as it is there.
     func measurements(over stored: BodyMeasurements?, id: UUID, today: Day) throws(LiftCoreError) -> BodyMeasurements {
         for (name, value) in values where MeasurementField(rawValue: name) == nil || !value.isFinite {
-            throw .invalidRequest("Not a size of the tape's: '\(name)' at \(value)")
+            throw .invalidRequest("Not a size of the tape's: '\(name)'")
         }
         let picked = try LiftApp.day(day, "check-in")
         // One kept further east can have tomorrow's day here. It's only a day that's picked now that can't be ahead.

@@ -1,5 +1,6 @@
 import Foundation
 import SystemCore
+import SystemRecords
 import Testing
 
 @testable import NutritionEngine
@@ -163,5 +164,50 @@ struct SampleEaterTests {
         #expect(Set(evening.map(\.id)).isDisjoint(with: eaten.map(\.id)), "new entries, not yesterday's moved")
         #expect(today(at: 12, 30).map(\.name) == ["8:3"], "only what's past")
         #expect(today(at: 7, 0).isEmpty)
+    }
+
+    /// The board as Stadig Macro reads it: its own two scores, and three of Stadig Lift's, one a stat both have.
+    static var board: [StatLine] {
+        func summary(_ app: AppID, _ scores: KeyValuePairs<StatKind, Double?>) -> AppSummary {
+            AppSummary(
+                app: app, updated: now, stats: scores.map { StatReading(stat: $0.key, score: $0.value, label: "", trend: .onPace, updated: now) })
+        }
+        return StatsBoard.lines(
+            lift: summary(.liftTrack, [.strength: 61, .agility: nil, .discipline: 84]),
+            macro: summary(.macroTrack, [.vitality: 91.62, .discipline: 28.34]), today: today, timeZone: calendar.timeZone)
+    }
+
+    static func scores(since back: Int, timeZone: TimeZone = calendar.timeZone) -> [ScoreDayRecord] {
+        SampleEater.scores(arrivingAt: board, since: today.adding(days: -back), today: today, timeZone: timeZone)
+    }
+
+    /// The scores behind the sample's changes, on one fixed day, as the iPhone's sample had them. Stadig Lift's aren't in them.
+    @Test func theSamplesScoresArriveAtTodays() {
+        let days = Self.scores(since: 24)
+        #expect(days.allSatisfy { $0.scores.count == 2 })
+        let expected: [StatKind: [Double]] = [
+            .vitality: [
+                92.7, 92.7, 92.8, 92.9, 92.9, 92.7, 92.4, 92.3, 92.4, 92.6, 92.6, 92.4, 92.2, 92.0, 92.0, 92.2, 92.3, 92.1, 91.9,
+                91.7, 91.7, 91.8, 91.9, 91.8,
+            ],
+            .discipline: [
+                25.6, 25.9, 26.2, 26.2, 26.1, 26.1, 26.2, 26.5, 26.8, 26.9, 26.8, 26.8, 26.9, 27.1, 27.4, 27.6, 27.5, 27.5, 27.5,
+                27.7, 28.0, 28.2, 28.2, 28.2,
+            ],
+        ]
+        for (stat, scores) in expected { #expect(days.map { $0.scores[stat] } == scores, "\(stat)") }
+    }
+
+    @Test func theSamplesDaysEndYesterday() {
+        #expect(Self.scores(since: 24).map(\.day) == (0..<24).map { Self.today.adding(days: $0 - 24) })
+        #expect(Self.scores(since: 1).map(\.day) == [Self.today.adding(days: -1)])
+        #expect(Self.scores(since: 0).isEmpty)
+    }
+
+    @Test func theSamplesStampsAreTheZonesNine() throws {
+        for zone in ["Pacific/Kiritimati", "America/New_York", "Europe/Oslo"] {
+            let zone = try #require(TimeZone(identifier: zone))
+            #expect(Self.scores(since: 3, timeZone: zone).allSatisfy { $0.updatedAt == $0.day.at(hour: 21, minute: 0, timeZone: zone) }, "\(zone)")
+        }
     }
 }

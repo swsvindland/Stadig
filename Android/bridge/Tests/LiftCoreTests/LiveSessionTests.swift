@@ -187,7 +187,7 @@ extension LiftCoreSuites {
             let app = try LiftApp(path: "", inMemory: true)
             _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
             for minutes in [0, -5, 601] {
-                #expect(throws: LiftCoreError.invalidRequest("\(minutes) minutes isn't a session")) {
+                #expect(throws: LiftCoreError.invalidRequest("A session isn't that many minutes")) {
                     try Self.send(app, Self.request("start", minutes: minutes))
                 }
             }
@@ -243,7 +243,7 @@ extension LiftCoreSuites {
             let id = try Self.logger(screen).setID
             #expect(throws: LiftCoreError.unknownRating("purple")) { try Self.send(app, Self.request("log", set: id, rating: "purple")) }
             #expect(throws: LiftCoreError.invalidRequest("A set that is rated needs a rating")) { try Self.send(app, Self.request("log", set: id)) }
-            #expect(throws: LiftCoreError.invalidRequest("-1 reps isn't a count")) {
+            #expect(throws: LiftCoreError.invalidRequest("A set isn't that many reps")) {
                 try Self.send(app, Self.request("log", set: id, rating: "red", reps: -1))
             }
             #expect(Self.loggedSets(app).count == 2)
@@ -294,11 +294,11 @@ extension LiftCoreSuites {
             _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
             let id = try Self.logger(try Self.send(app, Self.request("start"))).setID
             for step in [0, 2] {
-                #expect(throws: LiftCoreError.invalidRequest("A step is -1 or 1, not \(step)")) {
+                #expect(throws: LiftCoreError.invalidRequest("A step is -1 or 1")) {
                     try Self.send(app, Self.request("load", set: id, step: step))
                 }
             }
-            #expect(throws: LiftCoreError.invalidRequest("A step is -1 or 1, not missing")) { try Self.send(app, Self.request("reps", set: id)) }
+            #expect(throws: LiftCoreError.invalidRequest("A step is missing")) { try Self.send(app, Self.request("reps", set: id)) }
         }
 
         @Test func repsStopAtNothing() throws {

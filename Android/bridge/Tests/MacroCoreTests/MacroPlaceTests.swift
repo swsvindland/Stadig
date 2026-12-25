@@ -307,7 +307,7 @@ extension MacroCoreSuites {
             #expect(throws: MacroCoreError.self) { try HandLog.place(app, Self.lunch, now: true, to: HandLog.now) }
             #expect(throws: MacroCoreError.self) { try HandLog.place(app, Self.lunch, now: true, on: [HandLog.today]) }
             #expect(throws: MacroCoreError.self) { try HandLog.place(app, Self.lunch, to: HandLog.now, on: [HandLog.today]) }
-            #expect(throws: MacroCoreError.self) { try HandLog.place(app, Self.lunch, on: [HandLog.today, "Tuesday"]) }
+            #expect(throws: MacroCoreError.invalidRequest("Not a day")) { try HandLog.place(app, Self.lunch, on: [HandLog.today, "Tuesday"]) }
             let request = BridgeJSON.string(MacroPlaceRequest(action: UUID().uuidString, ids: [], intent: "lend", now: true, days: []))
             #expect(throws: MacroCoreError.self) { try app.placeFoodsJSON(requestJSON: request, nowMillis: HandLog.now, zoneID: HandLog.newYork) }
             #expect(try HandLog.stored(app) == Self.lunch)

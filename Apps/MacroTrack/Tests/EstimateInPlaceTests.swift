@@ -3,7 +3,9 @@ import FoodIntelligence
 import FoodLogging
 import Foundation
 import NutritionEngine
+import OSLog
 import SystemCore
+import SystemStore
 import Testing
 
 @testable import MacroTrack
@@ -253,6 +255,41 @@ struct EstimateInPlaceTests {
         #expect(model.estimates.isEmpty)
         #expect(model.logger != nil)
         #expect(model.takeLoggerText() == "qqxzv")
+    }
+
+    /// Apple's model says what it found no food in, which the row shows. The log, which outlives the row and can be sent to somebody, says
+    /// only what kind of error it was.
+    @Test func whatWasTypedStaysOutOfTheLog() async throws {
+        let typed = "qqxlogz"
+        let error = MealAIError.notFood("No food or drink found in “\(typed)”. Try naming what you ate.")
+        let start = Date()
+        let setup = try setup(throwing: error)
+        setup.composer.text = typed
+        await setup.composer.submit()
+        setup.gate.open()
+        await settle(setup.model)
+        guard case .failed(let why) = try #require(setup.model.estimates.first).state else {
+            Issue.record("expected the row to say why")
+            return
+        }
+        #expect(why.contains(typed))
+
+        let logged = try await Self.logged(since: start)
+        #expect(logged.contains("An estimate in place failed: \(LogWords.of(error))"))
+        #expect(!logged.contains { $0.contains(typed) })
+    }
+
+    /// The app's own lines since a moment, the private parts of them too. A line can take a moment to get there.
+    @concurrent private static func logged(since start: Date) async throws -> [String] {
+        for _ in 0..<20 {
+            let store = try OSLogStore(scope: .currentProcessIdentifier)
+            let lines = try store.getEntries(
+                at: store.position(date: start), matching: NSPredicate(format: "subsystem == %@", "dev.svindland.stadig.macro")
+            ).map(\.composedMessage)
+            if lines.contains(where: { $0.hasPrefix("An estimate in place failed") }) { return lines }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return []
     }
 
     @Test func dismissingAWorkingRowStopsIt() async throws {

@@ -16,7 +16,7 @@ public enum LiftCoreError: Error, Equatable {
     /// The store's file was written by a newer version of the app. It isn't opened or changed.
     case newerData
     /// A request that isn't what the bridge sends: JSON that doesn't decode, or a step or name LiftEngine has no
-    /// meaning for. The words are the decoder's or the name's, for the log.
+    /// meaning for. The words are for the log: what kind of fault it is and where, or the name, and no number that came with it.
     case invalidRequest(String)
 }
 

@@ -76,9 +76,7 @@ public enum StatsBoard {
     /// while they're fresh.
     static func fresh(lift: AppSummary?, macro: AppSummary?, today: Day, timeZone: TimeZone) -> [AppSummary] {
         [lift, macro].compactMap(\.self)
-            .filter {
-                ($0.app == .liftTrack || $0.app == .macroTrack) && Day($0.updated, timeZone: timeZone).days(until: today) <= staleDays
-            }
+            .filter { ($0.app == .liftTrack || $0.app == .macroTrack) && $0.isFresh(today: today, timeZone: timeZone) }
     }
 
     /// Every stat shown, in the same order every time, including the ones nothing has published yet,
@@ -125,6 +123,11 @@ public enum StatsBoard {
         var scores: [StatKind: Int] = [:]
         for (stat, change) in changes where change.period == period { scores[stat] = min(100, max(0, Int(whole: change.then))) }
         return EarlierShape(scores: scores, period: period)
+    }
+
+    /// Whether the app that published this is set up here: it counts from its first day, before it has a score to give.
+    public static func isSetUp(_ summary: AppSummary?, today: Day, timeZone: TimeZone = .current) -> Bool {
+        summary?.isFresh(today: today, timeZone: timeZone) ?? false
     }
 
     /// Whether both apps are publishing: the point at which each shows all the stats, not only its own.

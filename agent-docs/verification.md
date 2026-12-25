@@ -130,6 +130,10 @@ And 2026-12-22 (what gets slower as the history grows, both apps, `claude/app-pe
 
 ## Verified by hand, still current
 
+- 2026-12-25, what Your shape says before all six scores are known (`2a1b5fef`), on the iPhone simulator (iOS 27.3), Stadig Lift with `-seedSampleData -tab progress -yourShape`:
+  - Without Stadig Macro, looked at: "Five scores so far. The sixth is measured by Stadig Macro."
+  - With a Stadig Macro set up today that has no score yet, its summary written into the simulator's container by hand: "5 of six scores so far. The rest fill in as you log and train.", with no "Get it" and nothing waiting.
+  - Not seen: fewer than five scores, which are only tested.
 - 2026-12-24, Stadig Macro's composer on Android (M5b Task 8, `claude/android-apps`), the debug build on this checkout's phone emulator (Android 17, its own keyboard) with `-seedSampleData -seedPlan -seedToday`, at a phone's 411 by 923 dp unless it says otherwise; shots in the git-ignored `.superpowers/sdd/shots/` (`t8-*`):
   - "2 eggs, toa" typed on Today and on the Log tab's yesterday, light, at night and at 200%: what's left before and after it (on yesterday what was logged), three breads with the best nearest the field, the egg as a chip, "return · logs 2" on the best. An empty field with the keyboard: four one-tap foods. Without it: "Add food", and "Add food to Wednesday" on the Log tab's yesterday, over a page that fades out under the field.
   - At 200% on 320 by 640 dp the best match is whole and the header gives way to it, down to its first line; it scrolls.
