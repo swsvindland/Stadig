@@ -135,8 +135,13 @@ public struct ComposerReading: Sendable {
     /// time zone, and its `updatedAt` the device's clock.
     public static func quickAdd(_ part: AddFoodPart, kcal: Double, date: Date) -> FoodEntry {
         FoodEntry(
-            date: date, name: part.words.isEmpty ? "Quick add" : part.words.joined(separator: " ").capitalized,
-            amountLabel: "1 serving", nutrients: Nutrients(kcal: kcal, protein: 0, carbs: 0, fat: 0), source: .quickAdd)
+            date: date, name: quickAddName(part), amountLabel: "1 serving", nutrients: Nutrients(kcal: kcal, protein: 0, carbs: 0, fat: 0),
+            source: .quickAdd)
+    }
+
+    /// The name calories typed as calories have in the log: the words with them, "Coffee" for "coffee 120 cal".
+    public static func quickAddName(_ part: AddFoodPart) -> String {
+        part.words.isEmpty ? "Quick add" : part.words.joined(separator: " ").capitalized
     }
 }
 

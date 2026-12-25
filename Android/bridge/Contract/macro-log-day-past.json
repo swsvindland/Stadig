@@ -176,6 +176,10 @@
         "kcal" : 95,
         "later" : false,
         "protein" : 4,
+        "save" : {
+          "state" : "alone",
+          "suggestedName" : "Apples"
+        },
         "startMillis" : 1797192600000,
         "title" : "Snack"
       },

@@ -94,6 +94,8 @@ struct MacroMealCard: Codable, Equatable {
     var later: Bool
     /// In the order eaten.
     var foods: [MacroFoodRow]
+    /// What its foods are to the saved meals, for its menu.
+    var save: MacroMealSave
 }
 
 /// A food logged.
@@ -226,11 +228,14 @@ struct MacroReceipt: Codable, Equatable {
     var kcal: Int
     /// Milligrams, in place of the calories of a drink with next to none.
     var caffeine: Int?
-    /// Where a move or a copy went.
-    var toDay: String?
+    /// Where a move or a copy went: to a day, at its foods' own times or at `toMillis`, to `toNow` or to `toDays`, how many. The day's
+    /// `said` is a `PlacedDay` raw value, which has "tomorrow" too.
+    var toDay: MacroRelativeDay?
     var toMillis: Int64?
     var toNow: Bool
     var toDays: Int?
+    /// The `unsaved` foods of a move, which are where they were and stay picked out.
+    var left: [String]?
     var weight: MacroWeight?
     /// What `undo` takes to take it back; nil when there's nothing to.
     var undo: Int?
@@ -270,7 +275,7 @@ enum MacroReceiptKind: String, CaseIterable {
 
     /// Those no call answers with yet, and that Kotlin has no words for: it would do them and say nothing. `once` holds the calls to
     /// this and Kotlin's ReceiptTextTest the words, over `macro-receipt-kinds-unsent.json`. A call that brings one takes it out of here.
-    static let unsent: Set<MacroReceiptKind> = [.moved, .copied, .mealSaved, .mealUpdated, .mealDeleted, .weighedIn]
+    static let unsent: Set<MacroReceiptKind> = [.weighedIn]
 }
 
 /// A weight as it's shown, with a point for its mark.

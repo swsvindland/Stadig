@@ -19,6 +19,9 @@ import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogRequest
+import dev.svindland.stadig.macro.shared.MacroLoggerAdd
+import dev.svindland.stadig.macro.shared.MacroLoggerRequest
+import dev.svindland.stadig.macro.shared.MacroPickedTime
 import dev.svindland.stadig.macro.shared.MacroQuickAdd
 import dev.svindland.stadig.macro.shared.MacroTodayScreen
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
@@ -93,6 +96,7 @@ class LogTimingTest {
             // And once more, for the first search there is to find nothing warm.
             bridge(store) { measureTheComposer(it) }
             bridge(store) { measureTheAmount(it) }
+            bridge(store) { measureTheLogger(it) }
             measureTheOtherWrites(store)
         }
         val optimized = runBlocking { optimized(store) }
@@ -182,6 +186,45 @@ class LogTimingTest {
             bridge.releaseMemory().ok()
             check(time(PASTE) { bridge.composer(many, now, OSLO) }.searching)
             check(time(PASTE_SEARCH) { bridge.composer(many.copy(search = true), now, OSLO) }.foods == PASTED)
+            // And typed on after them.
+            val next = ", ${TYPED[PASTED]}"
+            for (end in 1..next.length) {
+                val ask = many.copy(text = many.text + next.take(end))
+                val _ = time(PASTE_KEY) { bridge.composer(ask, now, OSLO) }
+            }
+        }
+    }
+
+    /** The same typing in the logger, which lists other days' foods and saved meals too; then a time picked, what's there for it, and a tap. */
+    private suspend fun measureTheLogger(bridge: RealMacroAppBridge) {
+        val now = NOW + 2_000 * 60_000L
+        val empty = MacroLoggerRequest("", day = null, pickedMillis = null, search = false)
+        val _ = bridge.status(now, OSLO).ok()
+        time(LOGGER_FIRST) { bridge.logger(empty, now, OSLO) }
+        for (words in TYPED) {
+            for (end in 1..words.length) {
+                val ask = empty.copy(text = words.take(end))
+                val known = time(LOGGER_KEY) { bridge.logger(ask, now, OSLO) }
+                if (known.searching) {
+                    check(
+                        !time(LOGGER_SEARCH) { bridge.logger(ask.copy(search = true), now, OSLO) }.searching,
+                    )
+                }
+            }
+        }
+        for (run in 0 until RUNS) {
+            val at = now + (run + 1) * 60_000L
+            val hourAgo = MacroPickedTime(day = null, hour = null, minute = null, ago = 60)
+            val picked = time(LOGGER_TIME) { bridge.loggerTime(hourAgo, at, OSLO) }.millis
+            val shown = time(LOGGER_LIST) { bridge.logger(empty.copy(pickedMillis = picked), at, OSLO) }
+            val row =
+                shown.groups
+                    .first()
+                    .rows
+                    .first()
+            val add = MacroLoggerAdd(newAction(), text = null, row = row.id, day = null, pickedMillis = picked)
+            check(time(LOGGER_ADD) { bridge.loggerAdd(add, at, OSLO) }.foods > 0)
+            val _ = bridge.settle(at, OSLO).ok()
         }
     }
 
@@ -196,10 +239,11 @@ class LogTimingTest {
                 .foods()
         for (run in 0 until RUNS) {
             val food = foods[run % foods.size].id
-            var amount = time(AMOUNT) { bridge.amount(MacroAmountRequest(food, null, null, null), now, OSLO) }.amount
+            val opened = MacroAmountRequest(food, food = null, meal = null, state = null, key = null)
+            var amount = time(AMOUNT) { bridge.amount(opened, now, OSLO) }.amount
             for (digit in listOf("1", "5", "0")) {
                 val key = MacroAmountKey(MacroAmountKeys.DIGIT, digit, number = null)
-                val pressed = MacroAmountRequest(food, null, checkNotNull(amount).state, key)
+                val pressed = MacroAmountRequest(food, food = null, meal = null, checkNotNull(amount).state, key)
                 amount = time(AMOUNT_KEY) { bridge.amount(pressed, now, OSLO) }.amount
             }
             check(amount?.state?.text == "150")
@@ -338,6 +382,13 @@ class LogTimingTest {
         const val AMOUNT = "a food's amount opened"
         const val AMOUNT_KEY = "a key on its keypad"
         const val QUICK_ADD = "a key in a quick add"
+        const val PASTE_KEY = "a letter typed after them"
+        const val LOGGER_FIRST = "the logger, the first time"
+        const val LOGGER_KEY = "a letter typed in the logger"
+        const val LOGGER_SEARCH = "a search in the logger"
+        const val LOGGER_TIME = "a time picked"
+        const val LOGGER_LIST = "the logger at that time"
+        const val LOGGER_ADD = "a row's +"
 
         /** What people type: words of the catalog's and of the sample's log, short, long, several at once, and one that isn't food. */
         val TYPED =
@@ -401,7 +452,9 @@ class LogTimingTest {
                     AMOUNT,
                     AMOUNT_KEY,
                     QUICK_ADD,
+                    PASTE_KEY,
                 ) +
+                listOf(LOGGER_FIRST, LOGGER_KEY, LOGGER_SEARCH, LOGGER_TIME, LOGGER_LIST, LOGGER_ADD) +
                 listOf(WEIGH_IN, MARK).flatMap { listOf(it.save, it.after, it.settle) }
 
         val SEED = NO_SEED

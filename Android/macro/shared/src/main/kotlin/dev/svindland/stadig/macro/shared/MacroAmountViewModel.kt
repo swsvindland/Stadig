@@ -222,7 +222,7 @@ class MacroAmountViewModel(
         key: MacroAmountKey?,
         sheet: MacroAmountSheet,
     ): BridgeResult<MacroAmountShown> =
-        when (val answer = model.amount(MacroAmountRequest(sheet.entry, sheet.food, draft.state, key))) {
+        when (val answer = model.amount(MacroAmountRequest(sheet.entry, sheet.food, meal = null, draft.state, key))) {
             is BridgeResult.Ok -> {
                 BridgeResult.Ok(MacroAmountShown(answer.value.amount, draft.toMillis, isIn = false, draft.hasChanged))
             }
@@ -255,7 +255,7 @@ class MacroAmountViewModel(
         sheet: MacroAmountSheet,
     ) = MacroAmountSave(
         what.action,
-        MacroAmountRequest(sheet.entry, sheet.food, what.draft.state, key = null),
+        MacroAmountRequest(sheet.entry, sheet.food, meal = null, what.draft.state, key = null),
         sheet.record,
         what.draft.toMillis,
         sheet.day,

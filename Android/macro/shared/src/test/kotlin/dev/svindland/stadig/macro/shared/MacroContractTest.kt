@@ -87,6 +87,32 @@ class MacroContractTest {
     }
 
     @Test
+    fun movesAndMealsMatch() {
+        assertMatches("macro-place-request.json", MealFixtures.PLACE)
+        assertMatches("macro-meal-request.json", MealFixtures.REQUEST)
+        assertMatches("macro-meal-saved.json", MealFixtures.SAVED)
+        assertMatches("macro-meal-so-far.json", MealFixtures.SO_FAR)
+        assertMatches("macro-meal-save.json", MealFixtures.AS_SAVED)
+        assertMatches("macro-meal-change.json", MealFixtures.CHANGE)
+        // A meal that has gone.
+        assertEquals(MacroMealScreen(null), BridgeJson.decodeFromString("{}"))
+    }
+
+    @Test
+    fun theLoggersRequestsMatch() {
+        assertMatches("macro-logger-request.json", LoggerFixtures.PICKED)
+        assertMatches("macro-logger-add.json", LoggerFixtures.ADD)
+        assertMatches("macro-picked-time.json", LoggerFixtures.TIME)
+        assertMatches("macro-logger-time.json", LoggerFixtures.AN_HOUR_AGO)
+    }
+
+    @Test
+    fun theLoggerMatches() {
+        assertMatches("macro-logger.json", LoggerFixtures.TYPED)
+        assertMatches("macro-logger-suggested.json", LoggerFixtures.SUGGESTED)
+    }
+
+    @Test
     fun todaysLogMatches() = assertMatches("macro-log-day.json", LogFixtures.TODAY)
 
     @Test
@@ -99,8 +125,9 @@ class MacroContractTest {
     }
 
     /**
-     * Every kind Swift has, by the names [MacroReceipts], [MacroAgain], [MacroRelativeDays], [MacroNamedDays] and [MacroAmountKeys]
-     * have for them, and no name Swift hasn't.
+     * Every kind Swift has, by the names [MacroReceipts], [MacroAgain], [MacroRelativeDays], [MacroNamedDays], [MacroPlacedDays],
+     * [MacroPlaceIntents], [MacroMealStates], [MacroMealChanges], [MacroAmountKeys] and the logger's [MacroLoggerTimes],
+     * [MacroLoggerGroups] and [MacroLoggerRows] have for them, and no name Swift hasn't.
      */
     @Test
     fun theKindsMatch() {
@@ -111,8 +138,22 @@ class MacroContractTest {
         assertEquals(days.toSet(), names(MacroRelativeDays::class.java))
         val named = BridgeJson.decodeFromString<List<String>>(resource("macro-named-days.json"))
         assertEquals(named.toSet(), names(MacroNamedDays::class.java))
+        val placed = BridgeJson.decodeFromString<List<String>>(resource("macro-placed-days.json"))
+        assertEquals(placed.toSet(), names(MacroPlacedDays::class.java))
+        val intents = BridgeJson.decodeFromString<List<String>>(resource("macro-place-intents.json"))
+        assertEquals(intents.toSet(), names(MacroPlaceIntents::class.java))
+        val states = BridgeJson.decodeFromString<List<String>>(resource("macro-meal-states.json"))
+        assertEquals(states.toSet(), names(MacroMealStates::class.java))
+        val changes = BridgeJson.decodeFromString<List<String>>(resource("macro-meal-changes.json"))
+        assertEquals(changes.toSet(), names(MacroMealChanges::class.java))
         val keys = BridgeJson.decodeFromString<List<String>>(resource("macro-amount-keys.json"))
         assertEquals(keys.toSet(), names(MacroAmountKeys::class.java))
+        val times = BridgeJson.decodeFromString<List<String>>(resource("macro-logger-times.json"))
+        assertEquals(times.toSet(), names(MacroLoggerTimes::class.java))
+        val groups = BridgeJson.decodeFromString<List<String>>(resource("macro-logger-groups.json"))
+        assertEquals(groups.toSet(), names(MacroLoggerGroups::class.java))
+        val rows = BridgeJson.decodeFromString<List<String>>(resource("macro-logger-rows.json"))
+        assertEquals(rows.toSet(), names(MacroLoggerRows::class.java))
     }
 
     /** The values of an object's string constants. */
@@ -417,6 +458,18 @@ class MacroContractTest {
                 "macro-quick-add.json" to typeOf<MacroQuickAdd>(),
                 "macro-quick-add-screen.json" to typeOf<MacroQuickAddScreen>(),
                 "macro-quick-add-save.json" to typeOf<MacroQuickAddSave>(),
+                "macro-logger-request.json" to typeOf<MacroLoggerRequest>(),
+                "macro-logger.json" to typeOf<MacroLoggerScreen>(),
+                "macro-logger-suggested.json" to typeOf<MacroLoggerScreen>(),
+                "macro-logger-add.json" to typeOf<MacroLoggerAdd>(),
+                "macro-picked-time.json" to typeOf<MacroPickedTime>(),
+                "macro-logger-time.json" to typeOf<MacroLoggerTime>(),
+                "macro-place-request.json" to typeOf<MacroPlaceRequest>(),
+                "macro-meal-request.json" to typeOf<MacroMealRequest>(),
+                "macro-meal-saved.json" to typeOf<MacroMealScreen>(),
+                "macro-meal-so-far.json" to typeOf<MacroMealScreen>(),
+                "macro-meal-save.json" to typeOf<MacroMealSave>(),
+                "macro-meal-change.json" to typeOf<MacroMealChange>(),
             )
     }
 }

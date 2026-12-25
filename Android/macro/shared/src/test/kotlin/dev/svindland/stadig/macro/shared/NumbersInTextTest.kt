@@ -45,6 +45,7 @@ class NumbersInTextTest {
     private val hero = TodayFixtures.PLANNED.hero
     private val week = TodayFixtures.PLANNED.week
     private val deleted = LogFixtures.DELETED.copy(name = null, foods = 1102)
+    private val moments = ReceiptMoments(day = { it.day }, time = { "9:00" })
 
     /** By the function that says them, what each says of numbers this phone would write its own way: said once the phone is Arabic. */
     private val said: Map<String, List<Any?>> by lazy {
@@ -70,7 +71,10 @@ class NumbersInTextTest {
                     deleted.copy(kind = MacroReceipts.LOGGED_MEAL, name = "Lunch", of = 1103),
                     deleted.copy(kind = MacroReceipts.LOGGED_MEALS, meals = 12, caffeine = 1063),
                     deleted.copy(kind = MacroReceipts.UNDONE, unsaved = 1102),
-                ).map { ReceiptText.line(it, strings, locale) },
+                    deleted.copy(kind = MacroReceipts.MOVED, toDays = 12),
+                    deleted.copy(kind = MacroReceipts.COPIED, toDays = 12, kcal = 1410),
+                    deleted.copy(kind = MacroReceipts.MEAL_SAVED, name = "Lunch"),
+                ).map { ReceiptText.line(it, strings, locale, moments) },
             "ReceiptText.failed" to listOf(ReceiptText.failed(refused(), planShows = true, strings)),
             "MacroTodayText.eyebrow" to
                 listOf(MacroTodayPlaces.PHASE, MacroTodayPlaces.ASSESSMENT).map {

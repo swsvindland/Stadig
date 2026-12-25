@@ -1,6 +1,9 @@
 package dev.svindland.stadig.macro.composer
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -44,6 +49,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -62,10 +75,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.LocalUndoHeight
 import dev.svindland.stadig.design.UndoPlace
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.macro.LocalRoomForTheField
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
+import dev.svindland.stadig.macro.RoomForTheField
 import dev.svindland.stadig.macro.shared.MacroComposerPart
 import dev.svindland.stadig.macro.shared.MacroComposerState
 import dev.svindland.stadig.macro.shared.MacroComposerViewModel
@@ -73,20 +89,55 @@ import dev.svindland.stadig.macro.shared.MacroWordsLeft
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 
-/** How far over the composer its ground fades in, so that what scrolls under it isn't sliced at a label. */
+/** How far over the composer the page fades out, so that what scrolls under it isn't sliced at a label. */
 private val FADE = 40.dp
 
 /** The room at the foot of a tab's page that the composer stands on: what the page scrolls ends clear of it. Nothing without one. */
 internal val LocalFootRoom = compositionLocalOf { PaddingValues() }
 
 /**
+ * For what scrolls a tab's page: what gets the focus in [content] is brought clear of the composer and of the Undo message over it, and
+ * not only into the page, which goes on under them. What scrolls by itself inside of it, sideways or in a menu, is in a [ScrollsByItself].
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ClearOfTheComposer(content: @Composable () -> Unit) {
+    val room = LocalFootRoom.current
+    val message = LocalUndoHeight.current
+    val density = LocalDensity.current
+    val clear =
+        remember(room, message, density) {
+            object : BringIntoViewSpec {
+                override fun calculateScrollDistance(
+                    offset: Float,
+                    size: Float,
+                    containerSize: Float,
+                ): Float {
+                    val foot = with(density) { room.calculateBottomPadding().toPx() } + message()
+                    return super.calculateScrollDistance(offset, size, maxOf(0f, containerSize - foot))
+                }
+            }
+        }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides clear, content = content)
+}
+
+/** In a [ClearOfTheComposer]: the whole of what scrolls here is in sight. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ScrollsByItself(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalBringIntoViewSpec provides WHOLE, content = content)
+
+@OptIn(ExperimentalFoundationApi::class)
+private val WHOLE = object : BringIntoViewSpec {}
+
+/**
  * A tab's [page] with the composer at its foot, as every tab has on iOS: one field, where what's typed is logged to [day] (null is
  * today, whichever day that is by then), and which says so when it's empty ([placeholder]). What it could be comes up over the field,
- * the best of it nearest, and Return logs that; with the keyboard up and nothing typed, today's usual foods are a tap each. While the
- * field has the keyboard the page gives way to what's left of the day now and after what's typed, the same on every tab.
+ * the best of it nearest, and Return logs that; with the keyboard up and nothing typed, today's usual foods are a tap each. While it's in
+ * use ([ComposerFocus]) the page gives way to what's left of the day now and after what's typed, the same on every tab.
  *
  * The page keeps its room and its place while it's covered, whatever the keyboard does, and is under the composer the rest of the time:
- * it ends what it scrolls with [LocalFootRoom]. The Undo snackbar stands over the composer.
+ * it ends what it scrolls with [LocalFootRoom], in a [ClearOfTheComposer]. The Undo snackbar stands over the composer.
  *
  * [tag] is where it is, for its test tags: "today" on Today and "tab" on the others. [onFind] opens the logger with words that nothing
  * was found for; without one, they're only said to be that.
@@ -103,10 +154,12 @@ internal fun WithComposer(
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val field = rememberTextFieldState()
-    var typing by remember { mutableStateOf(false) }
-    val focus = LocalFocusManager.current
     val input = LocalInputModeManager.current
+    val held = remember(input) { ComposerFocus(input) }
+    val typing = held.isInUse
+    val focus = LocalFocusManager.current
     val aside = remember { FocusAside() }
+    val wayBack = remember { WayBack() }
     val close =
         remember(focus, input, aside) {
             { if (input.inputMode == InputMode.Touch) focus.clearFocus() else aside.take() }
@@ -114,8 +167,15 @@ internal fun WithComposer(
     // Before the next touch or key: that logs to the day in sight.
     SideEffect { model.show(day) }
     Tell(model, field, typing)
+    LaunchedEffect(held.isOwed) { if (held.isOwed) held.field.requestFocus() }
     LaunchedEffect(state.left) { state.left?.let { model.took(it, done = field.take(it)) } }
-    WhenTheKeyboardGoes(typing, close)
+    WhenTheKeyboardGoes(held, close)
+    LaunchedEffect(wayBack.isTaken) {
+        // The page is laid out uncovered by the time this runs.
+        if (wayBack.isTaken) {
+            val _ = focus.moveFocus(FocusDirection.Previous)
+        }
+    }
     BackHandler(enabled = typing, onBack = close)
 
     val typed = field.text.isNotBlank()
@@ -123,25 +183,40 @@ internal fun WithComposer(
     val room = remember(density) { ComposerRoom(density) }
     val bars = WindowInsets.safeDrawing
     val ime = WindowInsets.ime
+    val needs = LocalRoomForTheField.current
     Layout(
         contents =
             listOf(
                 { UndoPlace { Page(state, room, covered = typing, aside, close, page) } },
-                { Ground(fades = !typing) },
+                { Ground(wayBack.place) },
                 {
                     // There when nothing is over the field too, so that a tap on what goes isn't followed by one on what comes in its
                     // place. A search's answer changes the rows by itself, and so does a log.
-                    Box(Modifier.ignoringSecondTap(state.offered(typed) to state.logs, fromTheFirst = false)) {
+                    Box(
+                        Modifier
+                            .ignoringSecondTap(
+                                listOf(state.offered(typed), state.logs, state.problem != null),
+                                fromTheFirst = false,
+                            ).onFocusChanged { held.isOverIt(it.hasFocus) },
+                    ) {
                         // As it's drawn: by the time of a tap there can be another.
                         val drawn = state
                         val screen = drawn.screen
                         if (drawn.problem != null) {
-                            ComposerProblem(onRetry = model::retry)
+                            ComposerProblem(
+                                onRetry = {
+                                    held.backToTheField()
+                                    model.retry()
+                                },
+                            )
                         } else if (typed && screen != null) {
                             ComposerMatches(
                                 screen,
                                 tag,
-                                onLog = { match -> model.log(match, screen, field.text.toString()) },
+                                onLog = { match ->
+                                    held.backToTheField()
+                                    model.log(match, screen, field.text.toString())
+                                },
                                 onFind,
                             )
                         } else if (typing && !typed) {
@@ -155,8 +230,7 @@ internal fun WithComposer(
                             field,
                             placeholder,
                             tag,
-                            typing,
-                            onTyping = { typing = it },
+                            held,
                             onLog = model::log,
                             onClose = close,
                         )
@@ -164,8 +238,9 @@ internal fun WithComposer(
                 },
                 { Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) },
             ),
-        modifier = modifier.fillMaxSize(),
-        measurePolicy = remember(room, typing, typed, bars, ime) { ComposerLayout(room, typing, typed, bars, ime) },
+        modifier = modifier.fillMaxSize().onPreviewKeyEvent(wayBack::hears),
+        measurePolicy =
+            remember(room, typing, typed, bars, ime, needs) { ComposerLayout(room, typing, typed, bars, ime, needs) },
     )
 }
 
@@ -189,21 +264,76 @@ private fun TextFieldState.take(left: MacroWordsLeft): Boolean {
 }
 
 /**
+ * Where the focus is in a composer. It's in use for as long as anything of it has the focus: what's over the field is only there then,
+ * and Tab goes from the field to that and back. A finger gives the focus to the field alone.
+ */
+@Stable
+internal class ComposerFocus(
+    private val input: InputModeManager,
+) {
+    /** The field has it, and with it the keyboard. */
+    var isInField by mutableStateOf(false)
+
+    /** The button beside the field has it. */
+    private var isBeside by mutableStateOf(false)
+
+    /** What's over the field has it: a match, a tile, Try again. */
+    private var isOverIt by mutableStateOf(false)
+
+    /**
+     * A finger came down, and Android took the focus from where a key had put it. That's no way out: the field is to have it. The keyboard
+     * waits for a finger on the field itself, or what this one is on would move from under it. True until the field loses the focus again.
+     */
+    var isOwed by mutableStateOf(false)
+
+    val isInUse get() = isInField || isBeside || isOverIt || isOwed
+
+    fun isBeside(now: Boolean) {
+        if (isBeside && !now) lost()
+        isBeside = now
+    }
+
+    fun isOverIt(now: Boolean) {
+        if (isOverIt && !now) lost()
+        isOverIt = now
+    }
+
+    private fun lost() {
+        if (input.inputMode == InputMode.Touch) isOwed = true
+    }
+
+    val field = FocusRequester()
+
+    /**
+     * How many times Enter or a tap was just for the words in the field, until a double tap's time is up. The second of two finds the field
+     * empty, or finds the focus in it that the first gave back: as a Return it would be the way out, or log words nobody has seen a match for.
+     */
+    var presses by mutableIntStateOf(0)
+
+    /** Before what has the focus goes, pressed with a key: the words it was for are done with, and the next food is typed. */
+    fun backToTheField() {
+        presses += 1
+        if (isInUse && !isInField) field.requestFocus()
+    }
+}
+
+/**
  * A field keeps the focus as Android takes the keyboard away, for Back or the keyboard's own way out. Here the page is under both, so
- * [close] is called as it starts down. One that never came up, with keys on a desk, is over with Back or the field's own button.
+ * [close] is called as it starts down. One that never came up, with keys on a desk, is over with Back or the field's own button. One that
+ * goes because the focus has left the field for what's over it is no way out.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WhenTheKeyboardGoes(
-    typing: Boolean,
+    held: ComposerFocus,
     close: () -> Unit,
 ) {
     val headed = WindowInsets.imeAnimationTarget
     val density = LocalDensity.current
-    LaunchedEffect(typing, headed, density) {
-        if (!typing) return@LaunchedEffect
+    LaunchedEffect(held.isInField, headed, density) {
+        if (!held.isInField) return@LaunchedEffect
         val _ = snapshotFlow { headed.getBottom(density) > 0 }.dropWhile { !it }.first { !it }
-        close()
+        if (held.isInField) close()
     }
 }
 
@@ -230,6 +360,32 @@ private class FocusAside {
     }
 }
 
+/**
+ * Where Shift-Tab goes from the first thing in a composer: to the page before it, as Tab goes on from the last. The page is covered then,
+ * and what's on it can't have the focus, so this has it until the page is back, and passes it on to the last thing there. The focus went
+ * round otherwise, from the field to the button beside it for good.
+ */
+@Stable
+private class WayBack {
+    /** Nothing else leads here: not Tab, an arrow, or Android as it looks for something to give the focus to. */
+    private var open by mutableStateOf(false)
+
+    var isTaken by mutableStateOf(false)
+        private set
+
+    val place =
+        Modifier
+            .onFocusChanged { isTaken = it.isFocused }
+            .focusProperties { canFocus = open }
+            .focusTarget()
+
+    /** Before the key does anything. It's still for what has the focus. */
+    fun hears(event: KeyEvent): Boolean {
+        if (event.type == KeyEventType.KeyDown) open = event.key == Key.Tab && event.isShiftPressed
+        return false
+    }
+}
+
 /** What the rows over the field say, of each: their ids are others in every answer. */
 private fun MacroComposerState.offered(typed: Boolean): List<Any> =
     if (typed) screen?.matches.orEmpty().map { it.copy(id = "") } else tiles
@@ -252,31 +408,43 @@ private fun Page(
         if (covered) TypingCover(state, onClose)
     },
     // The second tap of a double tap that sent the keyboard away isn't for the page that's back.
-    modifier = Modifier.ignoringSecondTap(covered, fromTheFirst = false).then(aside.place),
+    modifier =
+        Modifier
+            .ignoringSecondTap(covered, fromTheFirst = false)
+            .then(aside.place)
+            .then(if (covered) Modifier else Modifier.fadingOutAtTheFoot()),
     measurePolicy = remember(room) { PageLayout(room) },
 )
 
-/** The ground behind the composer. What's on the page goes under it, and [fades] out over the last of the way: what covers it doesn't. */
+/**
+ * What's on the page goes into the ground over the last of its way under the composer. The page does it and not the [Ground] over it: the
+ * Undo message stands between the two, on the same foot, and would fade as well.
+ */
 @Composable
-private fun Ground(fades: Boolean) {
+private fun Modifier.fadingOutAtTheFoot(): Modifier {
+    val ground = Ink.ground.resolve()
+    return drawWithContent {
+        drawContent()
+        val fade = FADE.toPx()
+        val colors = listOf(ground.copy(alpha = 0f), ground.copy(alpha = 0.85f), ground)
+        drawRect(
+            Brush.verticalGradient(colors, startY = size.height - fade, endY = size.height),
+            topLeft = Offset(0f, size.height - fade),
+            size = Size(size.width, fade),
+        )
+    }
+}
+
+/** The ground behind the composer. What's on the page goes under it. */
+@Composable
+private fun Ground(modifier: Modifier) {
     val ground = Ink.ground.resolve()
     Box(
-        Modifier
+        modifier
             .fillMaxSize()
             // A touch beside the field isn't for a row under it.
             .pointerInput(Unit) {}
-            .drawBehind {
-                if (fades) {
-                    val fade = FADE.toPx()
-                    val colors = listOf(ground.copy(alpha = 0f), ground.copy(alpha = 0.85f), ground)
-                    drawRect(
-                        Brush.verticalGradient(colors, startY = -fade, endY = 0f),
-                        topLeft = Offset(0f, -fade),
-                        size = Size(size.width, fade),
-                    )
-                }
-                drawRect(ground)
-            },
+            .drawBehind { drawRect(ground) },
     )
 }
 
@@ -312,6 +480,12 @@ private object FootLayout : MeasurePolicy {
             field.place(0, if (fits) over else 0)
         }
     }
+
+    /** The field's alone. */
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurables: List<IntrinsicMeasurable>,
+        width: Int,
+    ): Int = measurables.last().minIntrinsicHeight(width)
 }
 
 /** As wide as the page's own things are, clear of the system's bars at the sides. */
@@ -355,6 +529,7 @@ private class ComposerLayout(
     private val typed: Boolean,
     private val bars: WindowInsets,
     private val ime: WindowInsets,
+    private val needs: RoomForTheField,
 ) : MultiContentMeasurePolicy {
     override fun MeasureScope.measure(
         measurables: List<List<Measurable>>,
@@ -366,8 +541,9 @@ private class ComposerLayout(
         val height = maxOf(0, constraints.maxHeight - covered)
         // By the keyboard itself: with a failure's bar at the window's foot, that is what stands clear of it, and there's nothing left to.
         if (ime.getBottom(this) == 0 || room.height == 0) room.height = constraints.maxHeight
+        needs.field = checkNotNull(foot).minIntrinsicHeight(constraints.maxWidth) + bars.getTop(this)
 
-        val field = checkNotNull(foot).measure(wide.copy(maxHeight = height))
+        val field = foot.measure(wide.copy(maxHeight = height))
         val free = height - field.height
         val left = if (typing) checkNotNull(page).minIntrinsicHeight(constraints.maxWidth) else height / 3
         val best = if (typing && typed) over?.minIntrinsicHeight(constraints.maxWidth) ?: 0 else 0

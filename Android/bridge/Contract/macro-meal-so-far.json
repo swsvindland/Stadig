@@ -1,0 +1,51 @@
+{
+  "meal" : {
+    "carbs" : 33,
+    "fat" : 4,
+    "foods" : [
+      {
+        "food" : {
+          "caption" : "Corner Dairy · 85 g",
+          "estimate" : false,
+          "fullName" : "Turkey, sliced",
+          "id" : "00000000-0000-0000-0000-000000000001",
+          "kcal" : 120,
+          "later" : false,
+          "leadGrams" : 22,
+          "leadMacro" : "protein",
+          "marker" : "🦃",
+          "name" : "Turkey",
+          "timeMillis" : 1797183000000
+        },
+        "kept" : true
+      },
+      {
+        "food" : {
+          "caption" : "2 slices",
+          "estimate" : false,
+          "fullName" : "Bread, rye",
+          "id" : "00000000-0000-0000-0000-000000000002",
+          "kcal" : 160,
+          "later" : false,
+          "leadGrams" : 31,
+          "leadMacro" : "carbs",
+          "marker" : "🍞",
+          "name" : "Bread",
+          "timeMillis" : 1797183060000
+        },
+        "kept" : true
+      }
+    ],
+    "kcal" : 280,
+    "kept" : 2,
+    "name" : "Sandwich",
+    "protein" : 28,
+    "save" : {
+      "meal" : "00000000-0000-0000-0000-000000000014",
+      "name" : "Sandwich",
+      "state" : "changed",
+      "suggestedName" : "Turkey and bread"
+    },
+    "startMillis" : 1797183000000
+  }
+}

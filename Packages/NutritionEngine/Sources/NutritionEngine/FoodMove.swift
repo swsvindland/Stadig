@@ -3,7 +3,7 @@ import SystemCore
 
 /// Where a move or a copy puts each food.
 public struct FoodMove: Hashable, Sendable {
-    public enum Intent: String, Sendable { case move, copy }
+    public enum Intent: String, CaseIterable, Sendable { case move, copy }
 
     /// The foods moved, at their new times, to save as edits (``EntryEdits``), which take a food's day
     /// from its time when that changes. One already at that time keeps the day it was on: food logged in
@@ -45,12 +45,7 @@ public struct FoodMove: Hashable, Sendable {
         }
     }
 
-    /// A new entry takes its day from the device's time zone; these were placed by the calendar's.
     private static func copied(_ entries: [FoodEntry], to dates: [Date], calendar: Calendar) -> [FoodEntry] {
-        zip(entries, dates).map { entry, date in
-            var copy = LogAgain.copy(entry, to: date, source: .copied)
-            copy.day = Day(date, calendar: calendar)
-            return copy
-        }
+        zip(entries, dates).map { LogAgain.copy($0, to: $1, source: .copied, calendar: calendar) }
     }
 }

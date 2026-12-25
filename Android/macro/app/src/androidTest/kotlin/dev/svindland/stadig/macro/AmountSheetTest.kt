@@ -139,7 +139,7 @@ class AmountSheetTest {
     private fun amount(food: MacroFoodRow): MacroAmount =
         runBlocking {
             app.model.amount(
-                MacroAmountRequest(food.id, food = null, state = null, key = null),
+                MacroAmountRequest(food.id, food = null, meal = null, state = null, key = null),
             ) as BridgeResult.Ok
         }.value.amount!!
 

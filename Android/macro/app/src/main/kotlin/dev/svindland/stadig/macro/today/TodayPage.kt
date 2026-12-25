@@ -33,6 +33,7 @@ import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.PageHeading
 import dev.svindland.stadig.macro.R
+import dev.svindland.stadig.macro.composer.ClearOfTheComposer
 import dev.svindland.stadig.macro.composer.LocalFootRoom
 import dev.svindland.stadig.macro.shared.MacroTodayPlace
 import dev.svindland.stadig.macro.shared.MacroTodayState
@@ -68,36 +69,38 @@ fun TodayContent(
             .background(Ink.ground.resolve()),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(
-            Modifier
-                .safeDrawingPadding()
-                .widthIn(max = MAX_CONTENT_WIDTH)
-                .fillMaxSize()
-                .testTag("today.screen")
-                .verticalScroll(rememberScrollState())
-                .padding(LocalFootRoom.current)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // What has no card of its own stands a little further in than the cards do.
-            val inset = Modifier.padding(horizontal = 4.dp)
-            if (state.problem != null) {
-                BasicText(
-                    stringResource(R.string.today_problem),
-                    modifier = inset.semantics { liveRegion = LiveRegionMode.Polite },
-                    style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
-                )
-                InkButton(
-                    stringResource(R.string.try_again),
-                    enabled = true,
-                    testTag = "today.retry",
-                    onClick = onRetry,
-                )
-            }
-            state.screen?.let { screen ->
-                Header(screen.day, screen.place, inset)
-                Hero(screen.hero, inset)
-                WeekCard(screen.week, onOpenDay)
+        ClearOfTheComposer {
+            Column(
+                Modifier
+                    .safeDrawingPadding()
+                    .widthIn(max = MAX_CONTENT_WIDTH)
+                    .fillMaxSize()
+                    .testTag("today.screen")
+                    .verticalScroll(rememberScrollState())
+                    .padding(LocalFootRoom.current)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                // What has no card of its own stands a little further in than the cards do.
+                val inset = Modifier.padding(horizontal = 4.dp)
+                if (state.problem != null) {
+                    BasicText(
+                        stringResource(R.string.today_problem),
+                        modifier = inset.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
+                    )
+                    InkButton(
+                        stringResource(R.string.try_again),
+                        enabled = true,
+                        testTag = "today.retry",
+                        onClick = onRetry,
+                    )
+                }
+                state.screen?.let { screen ->
+                    Header(screen.day, screen.place, inset)
+                    Hero(screen.hero, inset)
+                    WeekCard(screen.week, onOpenDay)
+                }
             }
         }
     }

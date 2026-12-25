@@ -120,7 +120,13 @@ struct LogTimeTests {
             #expect(copies.map { $0.date.timeIntervalSince(late) } == [-2, -1, 0, 1])
             #expect(meal.map { $0.date.timeIntervalSince(late) } == [-1, 0, 1])
             #expect(caughtUp.map(\.date) == copies.map(\.date))
-            #expect((copies + meal).allSatisfy { Day($0.date, calendar: zone.calendar) == yesterday })
+            #expect(copies.allSatisfy { Day($0.date, calendar: zone.calendar) == yesterday })
+            // The day each is filed under is that one too, in whichever zone this runs: elsewhere it's another as the day ends or as it starts.
+            let early = zone.at(yesterday, 0, 30)
+            let atHalfPast =
+                LogAgain.copy(Moment(entries: foods), to: early, calendar: zone.calendar)
+                + SavedMeal(name: "Breakfast", foods: foods).entries(at: early, calendar: zone.calendar)
+            #expect((copies + meal + caughtUp + atHalfPast).allSatisfy { $0.day == yesterday })
         }
     }
 }
