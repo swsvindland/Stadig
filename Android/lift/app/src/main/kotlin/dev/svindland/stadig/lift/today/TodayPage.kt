@@ -140,6 +140,9 @@ fun TodayPage(
             onLaunched()
         }
     }
+    // As Plan's column, it has the place it was left at back with its first answer.
+    val answered = state.screen != null || state.problem != null
+    val scrolls = if (answered) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Box(
         modifier
             .fillMaxSize()
@@ -154,7 +157,7 @@ fun TodayPage(
                 .testTag("today.screen")
                 // Read at last, the cards take the place of Try again, and the second tap of two would land on them.
                 .ignoringSecondTap(state.problem != null, fromTheFirst = false)
-                .verticalScroll(rememberScrollState())
+                .then(scrolls)
                 .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

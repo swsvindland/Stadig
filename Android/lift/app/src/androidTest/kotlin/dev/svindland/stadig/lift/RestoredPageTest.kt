@@ -1,16 +1,23 @@
 package dev.svindland.stadig.lift
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
+import androidx.lifecycle.SavedStateHandle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.lift.exercise.ExercisePage
 import dev.svindland.stadig.lift.history.HistoryContent
 import dev.svindland.stadig.lift.history.OnHistory
 import dev.svindland.stadig.lift.history.SessionDetailContent
@@ -19,17 +26,26 @@ import dev.svindland.stadig.lift.plan.OnPlan
 import dev.svindland.stadig.lift.plan.PlanContent
 import dev.svindland.stadig.lift.progress.OnProgress
 import dev.svindland.stadig.lift.progress.ProgressContent
+import dev.svindland.stadig.lift.shared.ExerciseScreen
+import dev.svindland.stadig.lift.shared.ExerciseViewModel
+import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.shared.ProgressRange
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.lift.shared.TodayScreen
+import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
+import dev.svindland.stadig.lift.shared.TodayViewModel
+import dev.svindland.stadig.lift.today.AssessmentPage
+import dev.svindland.stadig.lift.today.TodayPage
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,6 +56,31 @@ import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
 
+/** The real Swift. A page that reads for itself has no answer until it [answers]. */
+private class Withheld(
+    private val real: LiftAppBridge,
+) : LiftAppBridge by real {
+    val answers = MutableStateFlow(true)
+
+    override suspend fun today(
+        minutes: Int?,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<TodayScreen> {
+        answers.first { it }
+        return real.today(minutes, nowMillis, zoneId)
+    }
+
+    override suspend fun exercise(
+        exerciseId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ExerciseScreen> {
+        answers.first { it }
+        return real.exercise(exerciseId, nowMillis, zoneId)
+    }
+}
+
 /**
  * A page made again after the system has stopped the app: Swift has yet to be asked for what's on it, and once that's here the page is where
  * it was scrolled to. What's on it is the sample lifter's, from the real Swift.
@@ -49,10 +90,11 @@ class RestoredPageTest {
     val rule = createComposeRule()
 
     private val restoring = StateRestorationTester(rule)
+    private val swift = Withheld(RealLiftAppBridge("", inMemory = true))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val model =
         LiftAppModel(
-            RealLiftAppBridge("", inMemory = true),
+            swift,
             { NOON },
             MutableStateFlow("Europe/Oslo"),
             {},
@@ -76,39 +118,56 @@ class RestoredPageTest {
     private fun <Screen> read(ask: suspend LiftAppModel.() -> BridgeResult<Screen>): Screen =
         (runBlocking { model.ask() } as BridgeResult.Ok).value
 
-    /** [content] over [screen], swiped up in [page], is where it was once it's made again and has its answer. */
+    /** [content] over [screen], in [page], where it's Swift's answer to what the page has asked. */
     private fun <Screen> assertKeepsItsPlace(
         screen: Screen,
         page: String,
         content: @Composable (PageState<Screen>) -> Unit,
+    ) = assertKeepsItsPlace(page) {
+        val state = remember { mutableStateOf(PageState<Screen>(screen.takeIf { swift.answers.value }, null)) }
+        LaunchedEffect(Unit) {
+            swift.answers.first { it }
+            state.value = PageState(screen, null)
+        }
+        content(state.value)
+    }
+
+    /** [content], swiped up in [page], is where it was once it's made again and has its answer. Until then it's drawn without one. */
+    private fun assertKeepsItsPlace(
+        page: String,
+        fontScale: Float = 1f,
+        content: @Composable () -> Unit,
     ) {
-        val answered = PageState(screen, null)
-        val again = mutableStateOf(PageState<Screen>(null, null))
-        var restored = false
         restoring.setContent {
-            StadigTheme(accent = Ink.lift) { content(if (restored) again.value else answered) }
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                StadigTheme(accent = Ink.lift) { content() }
+            }
         }
 
-        // For a list it's by the row that's first and how far that has gone, for a column in pixels.
-        fun place() =
+        // The one thing on the page that scrolls. A list's place is by the row that's first and how far that has gone, a column's in pixels.
+        fun range() =
             rule
-                .onNodeWithTag(page)
-                .fetchSemanticsNode()
-                .config
-                .getOrNull(SemanticsProperties.VerticalScrollAxisRange)
-                ?.value
-                ?.invoke()
-        assertEquals(0f, place())
+                .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+                .fetchSemanticsNodes()
+                .singleOrNull()
+                ?.config
+                ?.get(SemanticsProperties.VerticalScrollAxisRange)
+
+        // Drawn with its answer it's longer than the screen, and before that there's nothing to scroll.
+        fun waitForIt() = rule.waitUntil("$page has its answer", 30_000) { (range()?.maxValue?.invoke() ?: 0f) > 0f }
+        waitForIt()
+        assertEquals(0f, range()?.value?.invoke())
         rule.onNodeWithTag(page).performTouchInput { swipeUp() }
         rule.waitForIdle()
-        val left = checkNotNull(place())
+        val left = checkNotNull(range()).value()
         assertTrue("It scrolls, to $left", left > 0f)
-        restored = true
+        swift.answers.value = false
         restoring.emulateSavedInstanceStateRestore()
         rule.waitForIdle()
-        rule.runOnIdle { again.value = answered }
-        rule.waitForIdle()
-        assertEquals(left, place())
+        assertEquals("Not yet", 0f, range()?.maxValue?.invoke() ?: 0f)
+        swift.answers.value = true
+        waitForIt()
+        assertEquals(left, range()?.value?.invoke())
     }
 
     @Test
@@ -135,7 +194,38 @@ class RestoredPageTest {
         }
     }
 
+    @Test
+    fun todayKeepsItsPlace() =
+        assertKeepsItsPlace("today.screen") {
+            TodayPage(
+                remember { TodayViewModel(model, SavedStateHandle()) },
+                remember { TodaySheetsViewModel(model, SavedStateHandle()) },
+                onOpenSession = {},
+                onOpenAssessment = {},
+                onOpenProgress = {},
+                arguments = LaunchArguments.NONE.copy(uiTesting = true),
+                asksRecovery = false,
+                onRecoveryAsked = {},
+            )
+        }
+
+    /** At twice the text: it's short. */
+    @Test
+    fun theAssessmentKeepsItsPlace() =
+        assertKeepsItsPlace("today.assessmentPage", fontScale = 2f) {
+            AssessmentPage(remember { TodayViewModel(model, SavedStateHandle()) }, onBack = {})
+        }
+
+    @Test
+    fun anExerciseKeepsItsPlace() =
+        assertKeepsItsPlace("library.detail") {
+            val exercise = remember { ExerciseViewModel(model, BENCH) }
+            ExercisePage(exercise, closes = false, onTop = { true }, onBack = {}, onExercise = {})
+        }
+
     private companion object {
+        const val BENCH = "barbell-bench-press"
+
         /** Noon in Oslo. */
         val NOON = Instant.parse("2026-12-16T11:00:00Z").toEpochMilli()
     }
