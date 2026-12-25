@@ -131,6 +131,14 @@ class CorrectionRefusalTest {
         rule.waitForIdle()
     }
 
+    /**
+     * The button's own action, as TalkBack taps. A field that was just opened brings the keyboard up, and the sheet scrolls to keep the
+     * field over it: a touch aimed before that lands beside the button.
+     */
+    private fun tapWithAKeyboardComing(tag: String) {
+        rule.onNodeWithTag(tag).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+    }
+
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     /** What was last said, with the mark that makes the same words a change. */
@@ -167,10 +175,9 @@ class CorrectionRefusalTest {
         val drop = checkNotNull(heavy.parts).parts.first().copy(amount = 1100.0, load = load(1100.0))
         edit = heavy.copy(load = load(1250.5), parts = heavy.parts?.copy(parts = listOf(drop)))
         host()
-        // Before there's a keyboard to move it from under the tap.
         rule.onNodeWithTag("editSet.part.1.weight").performScrollTo().performClick()
         for ((tag, typed) in listOf("editSet.load.entry" to "1250.5", "editSet.part.1.load.entry" to "1100")) {
-            rule.onNodeWithTag(tag).performScrollTo().performClick()
+            tapWithAKeyboardComing(tag)
             assertEquals(
                 typed,
                 rule
@@ -225,10 +232,13 @@ class CorrectionRefusalTest {
     ) {
         rule.onNodeWithTag(entry).performScrollTo().performClick()
         rule.onNodeWithTag(entry).performTextReplacement("9")
-        rule.onNodeWithTag(retry).performScrollTo().performClick()
+        tapWithAKeyboardComing(retry)
         rule.waitForIdle()
-        assertEquals(listOf(action), sent.map { it.action })
-        assertEquals(1, retriedAfter)
+        assertEquals(
+            "What was sent, and how much of it before Try again",
+            listOf(action) to 1,
+            sent.map { it.action } to retriedAfter,
+        )
     }
 
     @Test
