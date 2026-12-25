@@ -198,8 +198,9 @@ extension ConditioningPlan {
         minutes = clamp(try c.decode(Int.self, forKey: .minutes), 0, 24 * 60)
         zones = try c.decode(ClosedRange<Int>.self, forKey: .zones)
         style = try c.decode(ConditioningSpec.Style.self, forKey: .style)
-        workSeconds = try c.decodeIfPresent(Int.self, forKey: .workSeconds)
-        restSeconds = try c.decodeIfPresent(Int.self, forKey: .restSeconds)
+        // As a set's are: a round is the two together.
+        workSeconds = try c.decodeIfPresent(Int.self, forKey: .workSeconds).map { clamp($0, 0, 100_000_000) }
+        restSeconds = try c.decodeIfPresent(Int.self, forKey: .restSeconds).map { clamp($0, 0, 100_000_000) }
         // A kind or a unit a later version adds, on a device without it: the piece is for its minutes, and the session opens.
         target = (try? c.decodeIfPresent(CardioTarget.self, forKey: .target)) ?? nil
     }
@@ -327,7 +328,8 @@ extension OverflowItem {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         kind = try c.decode(SessionBlockKind.self, forKey: .kind)
         title = try c.decode(String.self, forKey: .title).replacingOccurrences(of: "Zone 2", with: "easy cardio")
-        minutes = try c.decode(Int.self, forKey: .minutes)
+        // Within a day, as the day's own blocks are: Android reads it as a 32-bit number.
+        minutes = clamp(try c.decode(Int.self, forKey: .minutes), 0, 24 * 60)
         stat = try c.decode(StatKind.self, forKey: .stat)
     }
 }

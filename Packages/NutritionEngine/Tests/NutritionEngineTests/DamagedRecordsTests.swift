@@ -29,7 +29,7 @@ struct DamagedRecordsTests {
     @Test func aWeightAndATapeAreKept() throws {
         for kg in [0, 20.5, 68, 82.45, 399.9, 635, 1_000] { #expect(try read(weighIn, "kg", kg).kg == kg) }
         for cm in [1, 61, 96.5, 180, 1_000] {
-            #expect(try read(tape, "cm", cm).cm == cm && read(settings, "finishWaistCm", cm).finishWaistCm == cm)
+            #expect(try taped(cm, checkIn).waist?.cm == cm && read(settings, "finishWaistCm", cm).finishWaistCm == cm)
         }
     }
 
@@ -87,9 +87,20 @@ struct DamagedRecordsTests {
         #expect(read.kg == held && !Weight.counts(read))
     }
 
-    @Test(arguments: [1e300, -1e300, 0, 1e-300]) func aWaistNobodyHasIsNone(damaged: Double) throws {
+    @Test(arguments: [1e300, -1e300, 0, 1e-300, 0.9, 1_001]) func aWaistNobodyHasIsNone(damaged: Double) throws {
         #expect(try read(settings, "finishWaistCm", damaged).finishWaistCm == nil)
-        #expect(try read(tape, "cm", damaged).cm == (damaged > 1 ? 1_000 : 1))
+        // The week's tape goes, and nothing else of its check-in.
+        let whole = checkIn
+        var untaped = whole
+        untaped.waist = nil
+        #expect(try taped(damaged, whole) == untaped)
+    }
+
+    /// The last weight kept is what a plan's first calories are worked out from while there's no trend.
+    @Test(arguments: [1e300, -1e300, 0, 15, 500]) func aWeightNobodyHasIsNoPlaceToStartFrom(damaged: Double) throws {
+        let real = weighIn
+        let held = try read(weighIn, "kg", damaged)
+        #expect(WeighInForm.latest([held]) == nil && WeighInForm.latest([real, held]) == real)
     }
 
     /// Plan counts a phase's weeks out one by one: a billion took all the memory there is, and fewer than none stopped the app.
@@ -318,6 +329,11 @@ struct DamagedRecordsTests {
         settings.logLastHour = 22
         settings.finishWaistCm = 88
         return settings
+    }
+
+    /// The check-in with this waist in it.
+    private func taped(_ cm: Double, _ checkIn: CheckIn) throws -> CheckIn {
+        try read(checkIn, "waist", ["cm": cm, "day": json(tape)["day"] as Any])
     }
 
     /// A field by the name it's written under.

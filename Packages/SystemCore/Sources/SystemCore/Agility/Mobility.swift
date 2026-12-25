@@ -135,6 +135,9 @@ public struct MobilityResult: Hashable, Codable, Sendable, Identifiable {
 }
 
 extension MobilityResult {
+    /// The most one is held to either way, which nobody has managed.
+    public static let most = 1_000_000.0
+
     /// As it was written, within a million either way (a reach can stop short of the toes): a rating is a place in its list, a whole
     /// number, and more is from a damaged backup.
     public init(from decoder: any Decoder) throws {
@@ -142,7 +145,7 @@ extension MobilityResult {
         id = try c.decode(UUID.self, forKey: .id)
         test = try c.decode(MobilityTest.self, forKey: .test)
         day = try c.decode(Day.self, forKey: .day)
-        value = clamp(try c.decode(Double.self, forKey: .value), -1_000_000, 1_000_000)
+        value = clamp(try c.decode(Double.self, forKey: .value), -Self.most, Self.most)
         painful = try c.decode(Bool.self, forKey: .painful)
     }
 }

@@ -72,12 +72,3 @@ public struct TapeReading: Hashable, Codable, Sendable {
         self.day = day
     }
 }
-
-extension TapeReading {
-    /// As it was written, within a centimetre and ten metres: anything else is from a damaged backup.
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        cm = clamp(try c.decode(Double.self, forKey: .cm), 1, 1_000)
-        day = try c.decode(Day.self, forKey: .day)
-    }
-}

@@ -148,7 +148,6 @@ struct DamagedValuesTests {
         for lift in ["barbell-back-squat", "trap-bar-deadlift"] { #expect(firstLoad(lift, in: gym) == firstLoad(lift, in: usual), "\(lift)") }
     }
 
-    /// The load the logger starts a lift never done at, for someone it knows nothing of: from the gym's bar.
     /// Under a hundredth it's the usual one, too: a warm-up starts from the empty bar, and what's lifted is divided by.
     @Test(arguments: [1e-300, 0.0099]) func aBarOfNextToNothingIsTheUsualOne(bar: Double) {
         var gym = Gym.preset(.fullGym, unit: .kg)
@@ -169,6 +168,7 @@ struct DamagedValuesTests {
         #expect(Warmup.plateRamp(to: 120, reps: 8, increments: gym.increments(for: squat)) == nil)
     }
 
+    /// The load the logger starts a lift never done at, for someone it knows nothing of: from the gym's bar.
     private func firstLoad(_ id: String, in gym: Gym) -> Double {
         let exercise = Fixture.catalog.resolve(id)
         let item = LiveItem(plan: DockSupport.item(id, [DockSupport.set(.working, nil, 8)], block: .main))
@@ -310,6 +310,42 @@ struct DamagedValuesTests {
     }
 
     /// The generator plans up to six sets a week, rests of five minutes and holds of two.
+    /// What didn't fit the day is offered at its minutes, which an Android phone reads as a 32-bit number.
+    @Test func whatDidntFitIsHeldToADay() throws {
+        for minutes in [0, 8, 20, 90, 1_440] { #expect(try read(overflow, "minutes", minutes).minutes == minutes) }
+        for (damaged, held) in [(-1, 0), (1_441, 1_440), (2_000_000_000, 1_440)] {
+            #expect(try read(overflow, "minutes", damaged).minutes == held)
+        }
+    }
+
+    /// A round's seconds, which are added together.
+    @Test func aRoundsSecondsAreHeld() throws {
+        for key in ["workSeconds", "restSeconds"] {
+            func seconds(_ value: Int) throws -> Int? {
+                let read = try read(rounds, key, value)
+                return key == "workSeconds" ? read.workSeconds : read.restSeconds
+            }
+            for real in [0, 15, 60, 240, 3_600] { #expect(try seconds(real) == real) }
+            for (damaged, held) in [(-1, 0), (2_000_000_000, 100_000_000)] { #expect(try seconds(damaged) == held, "\(key)") }
+        }
+    }
+
+    /// A reach or a time past any there could be isn't a result: the weakest test sets the mobility work, and a benchmark that slips puts
+    /// intervals in the next block. Its record stays as it came.
+    @Test(arguments: [1e300, -1e300]) func aTestNobodyDidIsntReadAsOne(damaged: Double) throws {
+        let day = Fixture.start
+        let reach = MobilityResult(test: .sitAndReach, day: day, value: -4)
+        let row = BenchmarkResult(benchmark: .row2k, day: day, value: 480)
+        #expect(LiftReading.mobility([MobilityRecord(reach)]) == [reach] && LiftReading.benchmarks([BenchmarkRecord(row)]) == [row])
+        let tests = [MobilityRecord(reach), MobilityRecord(try read(reach, "value", damaged))]
+        #expect(LiftReading.mobility(tests) == [reach])
+        let benchmarks = [BenchmarkRecord(row), BenchmarkRecord(try read(row, "value", abs(damaged)))]
+        #expect(LiftReading.benchmarks(benchmarks) == [row])
+    }
+
+    private let overflow = OverflowItem(kind: .conditioning, title: "20 min easy cardio", minutes: 20, stat: .endurance)
+    private let rounds = ConditioningPlan(minutes: 12, zones: 4...5, style: .intervals, workSeconds: 60, restSeconds: 90)
+
     @Test func aRealSlotIsKept() throws {
         for sets in 0...100 {
             #expect(try read(fullSlot, "sets", [sets, 3]).sets == [sets, 3])
@@ -352,6 +388,7 @@ struct DamagedValuesTests {
                 "seconds": { $0.seconds = nil }, "supersetGroup": { $0.supersetGroup = nil }, "restFiller": { $0.restFiller = nil },
                 "conditioning": { $0.conditioning = nil }, "reason": { $0.reason = nil }, "fastSets": { $0.fastSets = nil },
             ])
+        try readsBack(overflow, optionals: [:])
         try readsBack(
             heat,
             optionals: [

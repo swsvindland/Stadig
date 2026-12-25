@@ -19,6 +19,14 @@ struct HeldValuesTests {
         for minutes in 0...1_440 { #expect(try read(profile.schedule, "minutesPerSession", minutes).minutesPerSession == minutes) }
     }
 
+    /// The free minutes of a busy week, from none; its most is a day's, and an Android phone reads them as a 32-bit number.
+    @Test func aBusyWeeksMinutesAreHeldToADay() throws {
+        for minutes in 0...1_440 { #expect(try read(dials, "minutesAvailable", minutes).minutesAvailable == minutes) }
+        for (damaged, held) in [(-1, 0), (1_441, 1_440), (2_000_000_000, 1_440)] {
+            #expect(try read(dials, "minutesAvailable", damaged).minutesAvailable == held)
+        }
+    }
+
     @Test func aClassIsKept() throws {
         for minutes in 0...1_440 { #expect(try read(bjj, "minutes", minutes).minutes == minutes) }
         for effort in 1...10 { #expect(try read(bjj, "intensity", effort).intensity == effort) }
@@ -210,6 +218,7 @@ struct HeldValuesTests {
     /// adds is passed over. A field added here and left out of that would only be seen with a value: give it one.
     @Test func everyOtherFieldIsReadAsItWasWritten() throws {
         try readsBack(profile.schedule)
+        try readsBack(dials)
         try readsBack(RepRange(8, 12))
         try readsBack(bjj)
         try readsBack(
@@ -283,6 +292,7 @@ struct HeldValuesTests {
 
     // MARK: Reading
 
+    private let dials = CrunchDials(minutesAvailable: 25, equipment: .hotelGym, food: .eatingOut, exemptFromDiscipline: true)
     private let bjj = RecurringActivity(activity: .bjj, weekdays: [.tuesday, .thursday], minutes: 75, intensity: 7, timeOfDay: .morning)
     private let log = ActivityLog(
         type: .bjj, start: Date(timeIntervalSince1970: 1_780_000_000.25), minutes: 75, intensity: 8, source: .declared(UUID()),

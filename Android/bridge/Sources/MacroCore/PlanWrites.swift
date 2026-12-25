@@ -374,7 +374,7 @@ extension MacroApp {
     ) throws(MacroCoreError) -> PlanSteps {
         let stored = try all(PhasePlan.self)
         var start = PlanStart.make(
-            plan, fromPlanCheck: fromPlanCheck, analysis: analysis, latestWeighIn: records.weighIns.last { !$0.excluded }, storedPlans: stored,
+            plan, fromPlanCheck: fromPlanCheck, analysis: analysis, latestWeighIn: WeighInForm.latest(records.weighIns), storedPlans: stored,
             current: records.plan, checkIns: records.checkIns, settings: records.settings, today: moment.today, now: moment.now)
         var started = start.plan
         // Its days begin with the tap, not when the page worked it out. A plan check's is the running plan, which began long ago.

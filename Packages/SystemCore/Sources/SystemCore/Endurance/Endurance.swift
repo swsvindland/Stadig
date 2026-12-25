@@ -72,6 +72,9 @@ public struct BenchmarkResult: Hashable, Codable, Sendable, Identifiable {
 }
 
 extension BenchmarkResult {
+    /// The most seconds, metres or floors one is held to, which nobody has done.
+    public static let most = 1_000_000.0
+
     /// As it was written, within a million seconds, metres or floors: a time is said in whole seconds, and the next result is divided by
     /// it. More, or next to nothing, is from a damaged backup.
     public init(from decoder: any Decoder) throws {
@@ -80,7 +83,7 @@ extension BenchmarkResult {
         benchmark = try c.decode(EnduranceBenchmark.self, forKey: .benchmark)
         day = try c.decode(Day.self, forKey: .day)
         let result = try c.decode(Double.self, forKey: .value)
-        value = result < 0.001 ? 0 : min(result, 1_000_000)
+        value = result < 0.001 ? 0 : min(result, Self.most)
         averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate).flatMap { (0...1_000).contains($0) ? $0 : nil }
     }
 }

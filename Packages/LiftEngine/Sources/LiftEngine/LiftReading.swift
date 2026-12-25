@@ -33,9 +33,15 @@ public enum LiftReading {
 
     public static func photos(_ records: [ProgressPhoto]) -> [ProgressPhoto] { records.sorted { $0.day < $1.day } }
 
-    public static func mobility(_ records: [MobilityRecord]) -> [MobilityResult] { records.map(\.result).sorted { $0.day < $1.day } }
+    // A damaged one is held at the end of its range where it's read. It isn't a result: a test's score sets the mobility work, and a
+    // benchmark's the next block's intervals.
+    public static func mobility(_ records: [MobilityRecord]) -> [MobilityResult] {
+        records.map(\.result).filter { abs($0.value) < MobilityResult.most }.sorted { $0.day < $1.day }
+    }
 
-    public static func benchmarks(_ records: [BenchmarkRecord]) -> [BenchmarkResult] { records.map(\.result).sorted { $0.day < $1.day } }
+    public static func benchmarks(_ records: [BenchmarkRecord]) -> [BenchmarkResult] {
+        records.map(\.result).filter { $0.value < BenchmarkResult.most }.sorted { $0.day < $1.day }
+    }
 
     public static func weeks(_ records: [WeekAnswers]) -> [WeekAnswers] { records.sorted { $0.week < $1.week } }
 

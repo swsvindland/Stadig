@@ -37,6 +37,17 @@ public struct CrunchDials: Hashable, Codable, Sendable {
     }
 }
 
+extension CrunchDials {
+    /// As it was written, with a day's minutes at most: more is from a damaged backup, and Android reads them as a 32-bit number.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        minutesAvailable = clamp(try c.decode(Int.self, forKey: .minutesAvailable), 0, 24 * 60)
+        equipment = try c.decode(EquipmentAccess.self, forKey: .equipment)
+        food = try c.decode(FoodControl.self, forKey: .food)
+        exemptFromDiscipline = try c.decode(Bool.self, forKey: .exemptFromDiscipline)
+    }
+}
+
 public enum BodySide: String, CaseIterable, Codable, Sendable {
     case left, right, both
 
