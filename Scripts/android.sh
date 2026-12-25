@@ -552,11 +552,12 @@ android_lint() {
 # The device tests each module's last connected run ran, from its results XML: every TEST-*.xml at any depth under
 # Android/<module path>/build/outputs/androidTest-results/connected/ (AGP nests them by variant and device), summing
 # each <testsuite>'s tests minus its skipped. Prints ":swift: 12 device tests" for each module. Returns 1 when a
-# module has no results file or ran none, naming the module and saying its test APK may not have installed:
-# Gradle passes such a run with 0 tests, so a green Gradle run alone proves nothing. Arguments: module paths, as
+# module has no results file or ran none, naming the module and saying its test APK may not have installed, and when
+# the results have a failure in them: Gradle passes a run with 0 tests, and one whose process crashed too (its results
+# hold one "testRunFailed"), so a green Gradle run alone proves nothing. Arguments: module paths, as
 # android_connected takes them (:lift:app is Android/lift/app, as settings.gradle.kts gives every module its folder).
 android_connected_counts() {
-  local module dir file suite ran skipped total rc=0
+  local module dir file suite ran skipped failures errors total failed rc=0
   local -a files
   (( $# )) || set -- :swift :macro:swift :lift:app :macro:app
   for module in "$@"; do
@@ -567,16 +568,22 @@ android_connected_counts() {
       print -u2 "$module left no device-test results in $dir: its test APK may not have installed."
       rc=1; continue
     fi
-    total=0
+    total=0 failed=0
     for file in $files; do
       # <testsuite ...> only: the <testsuites> wrapper above them repeats their sum.
       while IFS= read -r suite; do
         ran=${${suite##* tests=\"}%%\"*}
         skipped=${${suite##* skipped=\"}%%\"*}
         total=$(( total + ran - skipped ))
+        failures=${${suite##* failures=\"}%%\"*}
+        errors=${${suite##* errors=\"}%%\"*}
+        failed=$(( failed + failures + errors ))
       done < <(grep -o '<testsuite [^>]*>' $file)
     done
-    if (( total > 0 )); then
+    if (( failed > 0 )); then
+      print -u2 "$module: $failed of its device tests failed, or its process crashed, which Gradle passes: see $dir"
+      rc=1
+    elif (( total > 0 )); then
       print "$module: $total device tests"
     else
       print -u2 "$module ran no device tests: its test APK may not have installed, and Gradle passes such a run."
