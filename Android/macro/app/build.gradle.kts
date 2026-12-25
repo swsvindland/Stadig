@@ -1,5 +1,6 @@
 import dev.svindland.stadig.buildlogic.androidVersions
 import dev.svindland.stadig.buildlogic.pinned
+import dev.svindland.stadig.buildlogic.testsReadTheMergedManifest
 
 plugins {
     id("stadig.android-application")
@@ -92,9 +93,13 @@ androidComponents {
     }
 }
 
+// MergedManifestTest reads what the release ships, every module's part of it included.
+testsReadTheMergedManifest()
+
 dependencies {
     implementation(project(":design"))
     implementation(project(":macro:shared"))
+    implementation(project(":sharing"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

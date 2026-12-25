@@ -36,8 +36,6 @@ import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.SwiftHandle
 import dev.svindland.stadig.swift.SwiftThread
 import dev.svindland.stadig.swift.swiftCall
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -74,8 +72,9 @@ class LiftAppDeviceTest {
 
     @Before
     fun noteTheZone() {
-        // The application asked Swift for it as the process began; the first answer waits for the library to load.
-        zoneBefore = runBlocking { DeviceZone.zone.filterNotNull().first() }
+        // The process's first check asks Swift for it, and waits for the library to load; none has a zone before that.
+        runBlocking { DeviceZone.check().join() }
+        zoneBefore = DeviceZone.zone.value
     }
 
     @After

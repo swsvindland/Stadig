@@ -96,6 +96,7 @@ Stadig Lift and Stadig Macro are coming to Android as Compose screens over the s
 |---|---|
 | `Android/bridge` | `LiftCore`, a Swift package over LiftEngine, ExerciseLibrary, SystemCore and SystemRecords: the coarse calls Stadig Lift's Kotlin makes (`LiftApp`: the store in `lift.sqlite`, onboarding, Today and the live session with its file), with Java generated for them by swift-java. Not one of the eleven packages: no Apple app uses it. |
 | `Android/swift` | Builds the bridge for each Android ABI and packs it with the Swift runtime, Foundation and ICU |
+| `Android/sharing` | How the two apps read each other's shared files, and nobody else does: the provider, the reader and the link between them, in Kotlin alone |
 | `Android/swiftkit-core` | The Java the generated classes call (arenas, errors), compiled from the pinned swift-java's source |
 | `Android/design` | Stadig's components in Compose: `Ink`, the numerals, the ruler, the card |
 | `Android/lift/shared` | What Stadig Lift's phone and Wear apps share: `LiftAppModel` over the bridge's Swift handle, the ViewModels, the contract's types, the strings |
