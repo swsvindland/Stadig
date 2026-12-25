@@ -224,6 +224,16 @@ object PlanText {
             },
         )
 
+    /** On its button, by the phase it starts with: "Start cut", and "Start plan" for one with none. */
+    fun start(
+        offer: MacroOffer,
+        strings: Strings,
+    ): String {
+        val phase = offer.phases.firstOrNull() ?: return strings.get(R.string.plan_start)
+        // A phase's name begins a line everywhere else.
+        return strings.get(R.string.plan_start_phase, phase.label.lowercase())
+    }
+
     /** Under a phase's name: "8 wk · −0.5%/wk", or "2 wk" for one that holds weight. */
     fun chip(
         phase: MacroPhaseChip,

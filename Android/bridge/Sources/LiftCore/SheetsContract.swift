@@ -26,10 +26,10 @@ struct LifeModeRequest: Codable, Equatable {
     var draft: LifeModeDraftView?
     /// The date in the draft that was just moved, "start" or "end", for the other to give way.
     var moved: String?
-    /// An exercise tapped in the injury's list, by its id: allowed if it was set aside, and set aside if it was allowed. Only the draft
-    /// changes, and Save keeps it. A tap goes by itself, with show, and in its turn: two that are merged, or one that's sent again, aren't
-    /// the taps that were made.
-    var toggle: String?
+    /// A tap in the injury's list: the exercise, and what the tap asked for, which is what its row didn't say. It's what should be true and
+    /// not a turn of what is, so one that's sent again, or late, asks for the same whatever the store has by then. Only the draft changes,
+    /// and Save keeps it. A tap goes by itself, with show.
+    var change: InjuryChangeView?
     /// What's typed in the list's search, "" for nothing yet. The list is open while there is one: without it the answer has no
     /// `LifeModeScreen.exercises`.
     var query: String?
@@ -68,9 +68,16 @@ struct InjuryDraftView: Codable, Equatable {
     /// An `InjurySeverity` raw value.
     var severity: String
     var note: String
-    /// The exercises allowed and set aside by hand, by their ids: Swift's to change (`LifeModeRequest.toggle`).
-    var allowed: [String]
-    var removed: [String]
+    /// What was tapped in the list of exercises since the sheet opened: Swift's to change (`LifeModeRequest.change`). A save makes these
+    /// changes to the lists the store has by then, and leaves the rest of them alone.
+    var changes: [InjuryChangeView]
+}
+
+/// An exercise set aside or allowed by hand, in a draft or by a tap.
+struct InjuryChangeView: Codable, Equatable {
+    var exerciseID: String
+    /// Set aside; else allowed.
+    var out: Bool
 }
 
 struct InjuredPartView: Codable, Equatable {
@@ -196,7 +203,7 @@ struct CheckInRequest: Codable, Equatable {
     var changed: String?
     /// holdStart and holdStop: which test. The hold runs from, or to, the call's now.
     var test: String?
-    /// value: the metres or floors as typed, read whole by `TypedNumber`; nothing typed clears them.
+    /// value: the metres or floors as typed, read whole by `TypedNumber.thousands`; nothing typed clears them.
     var text: String?
     /// value: the benchmark they were typed for, which isn't the draft's when another was picked before they got here. They're left alone
     /// then: 80 floors aren't 80 metres.
@@ -242,6 +249,9 @@ struct MobilityEntryView: Codable, Equatable {
 /// The check-in's sheet.
 struct CheckInScreen: Codable, Equatable {
     var draft: CheckInDraftView
+    /// The day of the last check-in with the tape, while that still counts for this week's. One with only a weight in it counts too, as on
+    /// iOS. Nil: it's still to do.
+    var measured: String?
     /// Each of the draft's tests as the page shows it, in the same order.
     var tests: [MobilityTestView]
     /// Each with how it's done, as its detail.
@@ -254,6 +264,8 @@ struct CheckInScreen: Codable, Equatable {
     var refusedNews: Int
     var minutes: Bounds
     var seconds: Bounds
+    /// No hold is running, and no pain is without a result. While one is, `canSave` is off whatever is still being typed.
+    var testsSettled: Bool
     var canSave: Bool
     /// The status after a save: the sheet closes.
     var done: AppStatus?
@@ -275,7 +287,8 @@ extension Bounds {
 }
 
 extension LifeModeDraftView {
-    init(_ period: LifeModePeriod, openEnded: Bool) {
+    /// The draft of `period`, whose injury has been given `changes` that aren't saved.
+    init(_ period: LifeModePeriod, openEnded: Bool, changes: [InjuryChangeView]) {
         self.init(
             id: period.id.uuidString, kind: LifeModeChoice(period.kind).rawValue, start: period.start.iso, end: period.end?.iso, openEnded: openEnded,
             crunch: nil, injury: nil, illness: nil)
@@ -287,7 +300,7 @@ extension LifeModeDraftView {
         case .injury(let injury):
             self.injury = InjuryDraftView(
                 parts: injury.parts.map { InjuredPartView(joint: $0.joint.rawValue, side: $0.side.rawValue) }, severity: injury.severity.rawValue,
-                note: injury.note, allowed: injury.allowed, removed: injury.removed)
+                note: injury.note, changes: changes)
         case .illness(let illness):
             self.illness = illness.rawValue
         }
@@ -299,7 +312,7 @@ extension LifeModeDraftView {
         let start = try LiftApp.day(start, "life mode")
         var last: Day?
         if let end { last = try LiftApp.day(end, "life mode") }
-        let kind = try editedKind()
+        let kind = try editedKind(over: stored)
         guard var period = stored else { return LifeModePeriod(id: id, kind: kind, start: start, end: last, createdBy: .liftTrack, updatedAt: now) }
         period.kind = kind
         period.start = start
@@ -307,7 +320,13 @@ extension LifeModeDraftView {
         return period
     }
 
-    private func editedKind() throws(LiftCoreError) -> LifeModeKind {
+    /// A tap in the injury's list.
+    mutating func tap(_ change: InjuryChangeView) throws(LiftCoreError) {
+        guard kind == LifeModeChoice.injury.rawValue, let injury else { throw .invalidRequest("Only an injury has exercises") }
+        self.injury?.changes = change.made.after(injury.made).map(InjuryChangeView.init)
+    }
+
+    private func editedKind(over stored: LifeModePeriod?) throws(LiftCoreError) -> LifeModeKind {
         let choice: LifeModeChoice = try LiftApp.named(kind, "life mode")
         switch choice {
         case .vacation: return .vacation
@@ -319,24 +338,38 @@ extension LifeModeDraftView {
                     food: try LiftApp.named(crunch.food, "food"), exemptFromDiscipline: crunch.exempt))
         case .injury:
             guard let injury else { throw .invalidRequest("An injury says where and how bad it is") }
-            var parts: [InjuredPart] = []
-            for part in injury.parts {
-                parts.append(InjuredPart(try LiftApp.named(part.joint, "joint"), side: try LiftApp.named(part.side, "side")))
-            }
-            return .injury(
-                Injury(
-                    parts: parts, severity: try LiftApp.named(injury.severity, "severity"), note: injury.note, allowed: injury.allowed,
-                    removed: injury.removed))
+            return .injury(try injury.unchanged(over: stored).applying(injury.made))
         case .illness: return .illness(try LiftApp.named(illness, "illness"))
         }
     }
 }
 
+extension InjuryDraftView {
+    /// The injury the draft says, with the exercises that are allowed and set aside in the one that's `stored`, if it is, and none of the
+    /// draft's own changes to them.
+    fileprivate func unchanged(over stored: LifeModePeriod?) throws(LiftCoreError) -> Injury {
+        var hurt: [InjuredPart] = []
+        for part in parts { hurt.append(InjuredPart(try LiftApp.named(part.joint, "joint"), side: try LiftApp.named(part.side, "side"))) }
+        var injury = Injury(parts: hurt, severity: try LiftApp.named(severity, "severity"), note: note)
+        if case .injury(let kept) = stored?.kind { (injury.allowed, injury.removed) = (kept.allowed, kept.removed) }
+        return injury
+    }
+
+    fileprivate var made: [Injury.Change] { changes.map(\.made) }
+}
+
+extension InjuryChangeView {
+    fileprivate init(_ change: Injury.Change) { self.init(exerciseID: change.exerciseID, out: change.out) }
+
+    fileprivate var made: Injury.Change { Injury.Change(exerciseID: exerciseID, out: out) }
+}
+
 extension LifeModeScreen {
-    /// The sheet for `period`, whose "Until it's better" is `openEnded`, over the one that's `stored` when there is one. Its injury's
-    /// exercises are found while there's a `query` for them.
+    /// The sheet for `period`, whose "Until it's better" is `openEnded`, over the one that's `stored` when there is one. `changes` are
+    /// those its injury has that aren't saved. The injury's exercises are found while there's a `query` for them.
     init(
-        _ period: LifeModePeriod, openEnded: Bool, stored: LifeModePeriod?, today: Day, catalog: ExerciseCatalog, query: String?, done: AppStatus?
+        _ period: LifeModePeriod, openEnded: Bool, changes: [InjuryChangeView], stored: LifeModePeriod?, today: Day, catalog: ExerciseCatalog,
+        query: String?, done: AppStatus?
     ) {
         // What Save would store, which is what decides whether it can, and whether it has an end at all.
         let edited = period.edited(openEnded: openEnded)
@@ -347,7 +380,7 @@ extension LifeModeScreen {
             exercises = query.map { injury.exercises(in: catalog, matching: $0).map(InjuryExerciseView.init) }
         }
         self.init(
-            draft: LifeModeDraftView(period, openEnded: edited.end == nil), isNew: stored == nil, title: period.kind.label,
+            draft: LifeModeDraftView(period, openEnded: edited.end == nil, changes: changes), isNew: stored == nil, title: period.kind.label,
             allowsOpenEnd: period.kind.allowsOpenEnd, until: period.editorEnd.iso, canSave: edited.normalized().isValid,
             canEnd: LiftApp.ending(period, stored: stored, today: today) != nil, setAside: setAside, exercises: exercises,
             minutes: LifeModeChoice.crunchMinutes,
@@ -460,11 +493,12 @@ extension MobilityEntryView {
 }
 
 extension CheckInScreen {
-    init(_ draft: CheckInDraft, refusals: LiftApp.Refusals, done: AppStatus?) {
+    init(_ draft: CheckInDraft, measured: Day?, refusals: LiftApp.Refusals, done: AppStatus?) {
         self.init(
-            draft: CheckInDraftView(draft), tests: draft.tests.map(MobilityTestView.init),
+            draft: CheckInDraftView(draft), measured: measured?.iso, tests: draft.tests.map(MobilityTestView.init),
             benchmarks: ChoiceOption.all(\EnduranceBenchmark.label, detail: \.instructions), benchmarkMeasure: draft.benchmark.measure.rawValue,
             benchmarkRefused: refusals.numbers.contains(.benchmark), refusedNews: refusals.news,
-            minutes: Bounds(CheckInDraft.minutesRange), seconds: Bounds(CheckInDraft.secondsRange), canSave: draft.canSave, done: done)
+            minutes: Bounds(CheckInDraft.minutesRange), seconds: Bounds(CheckInDraft.secondsRange),
+            testsSettled: draft.tests.allSatisfy(\.isSettled), canSave: draft.canSave, done: done)
     }
 }

@@ -21,13 +21,18 @@ extension LiftApp {
         let action: LifeModeAction = try Self.named(request.action, "life mode action")
         try restoreLive(moment)
         let state = try current(moment)
-        guard let draft = request.draft else {
-            guard action == .show, request.toggle == nil else { throw .invalidRequest("There's no life mode to \(action.rawValue)") }
+        guard var draft = request.draft else {
+            guard action == .show, request.change == nil else { throw .invalidRequest("There's no life mode to \(action.rawValue)") }
             let (period, stored) = try openedLifeMode(request, state, moment)
-            return lifeModeScreen(period, openEnded: period.end == nil, stored: stored, query: request.query, done: false, moment)
+            return lifeModeScreen(period, openEnded: period.end == nil, changes: [], stored: stored, query: request.query, done: false, moment)
         }
         let id = try Self.id(draft.id, "life mode")
         let stored = state.lifeModes.first { $0.id == id }
+        if let change = request.change {
+            guard action == .show, request.moved == nil else { throw .invalidRequest("A tap in the injury's list goes by itself") }
+            guard catalog[change.exerciseID] != nil else { throw .invalidRequest("No exercise '\(change.exerciseID)'") }
+            try draft.tap(change)
+        }
         var period = try draft.period(over: stored, id: id, now: moment.now)
         if let moved = request.moved {
             let end: LifeModeEnd = try Self.named(moved, "date")
@@ -37,12 +42,6 @@ extension LiftApp {
                 guard let day = period.end else { throw .invalidRequest("An end that was moved is a day") }
                 period.moveEnd(to: day)
             }
-        }
-        if let toggle = request.toggle {
-            guard action == .show, request.moved == nil else { throw .invalidRequest("A tap in the injury's list goes by itself") }
-            guard let exercise = catalog[toggle] else { throw .invalidRequest("No exercise '\(toggle)'") }
-            guard let tapped = period.togglingOverride(for: exercise) else { throw .invalidRequest("Only an injury has exercises") }
-            period = tapped
         }
         // A Save or an End that was sent before the delete was answered: it would put a live period over the tombstone.
         var late = false
@@ -55,7 +54,8 @@ extension LiftApp {
             case .end: try end(lifeMode: period, stored: stored, moment)
             case .delete: try delete(lifeMode: stored, moment)
             }
-        return lifeModeScreen(period, openEnded: draft.openEnded, stored: stored, query: request.query, done: done, moment)
+        return lifeModeScreen(
+            period, openEnded: draft.openEnded, changes: draft.injury?.changes ?? [], stored: stored, query: request.query, done: done, moment)
     }
 
     private enum LifeModeAction: String { case show, save, end, delete }
@@ -75,12 +75,13 @@ extension LiftApp {
         return (choice.newPeriod(today: moment.today, app: .liftTrack), nil)
     }
 
-    private func lifeModeScreen(_ period: LifeModePeriod, openEnded: Bool, stored: LifeModePeriod?, query: String?, done: Bool, _ moment: Moment)
-        -> String
-    {
+    private func lifeModeScreen(
+        _ period: LifeModePeriod, openEnded: Bool, changes: [InjuryChangeView], stored: LifeModePeriod?, query: String?, done: Bool, _ moment: Moment
+    ) -> String {
         BridgeJSON.string(
             LifeModeScreen(
-                period, openEnded: openEnded, stored: stored, today: moment.today, catalog: catalog, query: query, done: done ? status(moment) : nil))
+                period, openEnded: openEnded, changes: changes, stored: stored, today: moment.today, catalog: catalog, query: query,
+                done: done ? status(moment) : nil))
     }
 
     /// Saves a period with its dates in order, unless it's one that can't apply, as iOS's `save(lifeMode:)`. Whether it was saved.
@@ -175,14 +176,16 @@ extension LiftApp {
         let request: CheckInRequest = try Self.decode(requestJSON)
         try restoreLive(moment)
         let state = try current(moment)
+        let measured = BodyFacts.measuredThisWeek(state.measurements, today: moment.today)
         guard let view = request.draft else {
             guard !request.save, request.changed == nil else { throw .invalidRequest("There's no check-in to change or save") }
             checkInRefusals = nil
-            return BridgeJSON.string(CheckInScreen(CheckInDraft(benchmark: state.settings.benchmark), refusals: Refusals(), done: nil))
+            return BridgeJSON.string(
+                CheckInScreen(CheckInDraft(benchmark: state.settings.benchmark), measured: measured, refusals: Refusals(), done: nil))
         }
         var draft = try view.draft()
         // Another check-in's are none of this one's.
-        var refusals = checkInRefusals.flatMap { $0.benchmarkID == draft.benchmarkID ? $0.refusals : nil } ?? Refusals()
+        var refusals = checkInRefusals.flatMap { $0.id == draft.benchmarkID ? $0.refusals : nil } ?? Refusals()
         // Picking another benchmark, or switching "Record it" off, took the number, and what was refused of it goes too.
         if view.benchmark != view.enteredFor || (view.benchmarkValue != nil && draft.benchmarkValue == nil) {
             refusals.changed(.benchmark, refused: false, now: moment.now)
@@ -190,17 +193,17 @@ extension LiftApp {
         try change(&draft, &refusals, request, moment)
         let saves = request.save && !refusals.hold(now: moment.now) && draft.canSave
         // Kept ahead of the save, which can fail: the person has been told, so the next Save isn't held again.
-        checkInRefusals = CheckInRefusals(benchmarkID: draft.benchmarkID, refusals: refusals)
+        checkInRefusals = DraftRefusals(id: draft.benchmarkID, refusals: refusals)
         if saves { try save(checkIn: draft, state, moment) }
-        return BridgeJSON.string(CheckInScreen(draft, refusals: refusals, done: saves ? status(moment) : nil))
+        return BridgeJSON.string(CheckInScreen(draft, measured: measured, refusals: refusals, done: saves ? status(moment) : nil))
     }
 
     private enum CheckInChange: String { case value, holdStart, holdStop }
 
-    /// What was refused of a check-in's typed number, by the id its benchmark is saved under: made when the check-in opened, so another
-    /// one has another.
-    struct CheckInRefusals {
-        var benchmarkID: UUID
+    /// What was refused of the numbers typed in a sheet, by the id the draft is saved under (a check-in's is its benchmark's): made when the
+    /// sheet opened, so another one has another.
+    struct DraftRefusals {
+        var id: UUID
         var refusals: Refusals
     }
 
@@ -219,7 +222,7 @@ extension LiftApp {
             guard benchmark.measure != .timeSeconds else { throw .invalidRequest("A time isn't typed: '\(benchmark.rawValue)'") }
             // Another was picked before the number got here.
             guard benchmark == draft.benchmark else { return }
-            let typed = TypedNumber.decimal(text)
+            let typed = TypedNumber.thousands(text)
             let refused = typed == nil && !text.isEmpty
             if !refused { draft.benchmarkValue = typed }
             refusals.changed(.benchmark, refused: refused, now: moment.now)

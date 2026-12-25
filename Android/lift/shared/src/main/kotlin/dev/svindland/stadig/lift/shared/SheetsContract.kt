@@ -27,11 +27,11 @@ data class LifeModeRequest(
     /** The date in [draft] that was just moved, "start" or "end", for the other to give way. */
     val moved: String?,
     /**
-     * An exercise tapped in the injury's list, by its id: allowed if it was set aside, and set aside if it was allowed. Only the
-     * draft changes, and Save keeps it. A tap goes by itself, with "show", and in its turn: two that are merged, or one that's
-     * sent again, aren't the taps that were made.
+     * A tap in the injury's list: the exercise, and what the tap asked for, which is what its row didn't say. It's what should be
+     * true and not a turn of what is, so one that's sent again, or late, asks for the same whatever the store has by then. Only the
+     * draft changes, and Save keeps it. A tap goes by itself, with "show".
      */
-    val toggle: String?,
+    val change: InjuryChangeView?,
     /**
      * What's typed in the list's search, "" for nothing yet. The list is open while there is one: without it the answer has no
      * [LifeModeScreen.exercises].
@@ -75,9 +75,19 @@ data class InjuryDraftView(
     /** One of [LifeModeScreen.severities]' ids. */
     val severity: String,
     val note: String,
-    /** The exercises allowed and set aside by hand, by their ids: Swift's to change ([LifeModeRequest.toggle]), and sent back as they are. */
-    val allowed: List<String>,
-    val removed: List<String>,
+    /**
+     * What was tapped in the list of exercises since the sheet opened: Swift's to change ([LifeModeRequest.change]). A save makes these
+     * changes to the lists the store has by then, and leaves the rest of them alone.
+     */
+    val changes: List<InjuryChangeView>,
+)
+
+/** An exercise set aside or allowed by hand, in a draft. */
+@Serializable
+data class InjuryChangeView(
+    val exerciseID: String,
+    /** Set aside; else allowed. */
+    val out: Boolean,
 )
 
 @Serializable
@@ -264,6 +274,11 @@ data class MobilityEntryView(
 @Serializable
 data class CheckInScreen(
     val draft: CheckInDraftView,
+    /**
+     * The day of the last check-in with the tape, while that still counts for this week's. One with only a weight in it
+     * counts too, as on iOS. Null: it's still to do.
+     */
+    val measured: String?,
     /** Each of the draft's tests as the page shows it, in the same order. */
     val tests: List<MobilityTestView>,
     /** Each with how it's done, as its detail. */
@@ -276,6 +291,8 @@ data class CheckInScreen(
     val refusedNews: Int,
     val minutes: Bounds,
     val seconds: Bounds,
+    /** No hold is running, and no pain is without a result. While one is, [canSave] is off whatever is still being typed. */
+    val testsSettled: Boolean,
     val canSave: Boolean,
     /** The status after a save: the sheet closes. */
     val done: AppStatus?,

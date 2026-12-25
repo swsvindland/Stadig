@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
+import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
@@ -427,6 +428,107 @@ class LiftAppModelTest {
             assertEquals(2, gone.size)
         }
 
+    /** What Try again can do nothing for is said once the rest is over, and Try again leaves it alone. */
+    @Test
+    fun whatIsForTheSessionIsSaidAfterTheRest() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            model.say("effort", unsaved(sent, "effort"))
+            model.say("set", AppProblem(BridgeProblem.Storage, write = true, inTheSession = true) { sent += "set" })
+            assertEquals(false, model.problem.value?.inTheSession)
+            model.tryAgain()
+            assertEquals(listOf("effort"), sent)
+            model.settle("effort")
+            assertEquals(true, model.problem.value?.inTheSession)
+            model.dismiss()
+            assertNull(model.problem.value)
+        }
+
+    /** An injury that has ended, a slot that has gone: Swift says no each time. Try again is for the rest, and then there's only Dismiss. */
+    @Test
+    fun whatSwiftRefusesIsLeftToBeDismissed() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            val gone = mutableListOf<String>()
+            model.say("effort", unsaved(sent, "effort"))
+            val refused =
+                AppProblem(BridgeProblem.InvalidInput, write = true, letGo = { gone += "swap" }) {
+                    sent +=
+                        "swap"
+                }
+            model.say("swap", refused)
+            assertEquals(true, model.problem.value?.canTryAgain)
+            model.tryAgain()
+            assertEquals(listOf("effort"), sent)
+            model.settle("effort")
+            assertSame(refused, model.problem.value)
+            assertFalse(refused.canTryAgain)
+            model.dismiss()
+            assertNull(model.problem.value)
+            assertEquals(listOf("swap"), gone)
+        }
+
+    /** What's to be done in the session has the session's words, whatever it was that failed: letting go of it isn't letting go of a read. */
+    @Test
+    fun whatsLeftForTheSessionIsSaidByItself() =
+        runTest {
+            val model = readyModel()
+            val read = AppProblem(BridgeProblem.NewerData, write = false) {}
+            val inTheSession = AppProblem(BridgeProblem.NewerData, write = true, inTheSession = true) {}
+            model.say("set", inTheSession)
+            model.say("today", read)
+            assertSame(inTheSession, model.problem.value)
+            model.dismiss()
+            assertSame(read, model.problem.value)
+        }
+
+    /** "Update the app" is one message, for what was read and what was to be saved. */
+    @Test
+    fun aNewerAppsDataIsSaidOnce() =
+        runTest {
+            val model = readyModel()
+            model.say("effort", AppProblem(BridgeProblem.NewerData, write = true) {})
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.NewerData)
+            model.refresh()
+            advanceUntilIdle()
+            assertEquals(false, model.problem.value?.canTryAgain)
+            model.dismiss()
+            assertNull(model.problem.value)
+        }
+
+    /** A sheet says one of them, and it's that one the person lets go of there. */
+    @Test
+    fun aSheetsDismissTakesOnlyItsOwn() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            val gone = mutableListOf<String>()
+            val refused = AppProblem(BridgeProblem.InvalidInput, write = true, letGo = { gone += "swap" }) {}
+            model.say("swap", refused)
+            model.say("effort", unsaved(sent, "effort"))
+            model.dismiss(refused)
+            assertEquals(listOf("swap"), gone)
+            model.tryAgain()
+            assertEquals(listOf("effort"), sent)
+            model.settle("effort")
+            assertNull(model.problem.value)
+        }
+
+    /** What's still to do in the session has words of its own, which nobody has seen yet. */
+    @Test
+    fun dismissingWhatWasntSavedLeavesWhatIsForTheSession() =
+        runTest {
+            val model = readyModel()
+            model.say("set", AppProblem(BridgeProblem.Storage, write = true, inTheSession = true) {})
+            model.say("effort", unsaved(mutableListOf(), "effort"))
+            model.dismiss()
+            assertEquals(true, model.problem.value?.inTheSession)
+            model.dismiss()
+            assertNull(model.problem.value)
+        }
+
     /** They are two messages: the person has only seen the first, and the read is still to be made. */
     @Test
     fun dismissingWhatWasntSavedLeavesTheFailedRead() =
@@ -436,6 +538,30 @@ class LiftAppModelTest {
             fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
             model.refresh()
             advanceUntilIdle()
+            model.dismiss()
+            assertEquals(false, model.problem.value?.write)
+            model.dismiss()
+            assertNull(model.problem.value)
+        }
+
+    /**
+     * An Undo that couldn't be made any more, say. What can be saved yet is said first, with its Try again, and dismissing that doesn't take
+     * the other with it: it hasn't been seen.
+     */
+    @Test
+    fun whatCantBeTriedAgainIsSaidAfterWhatCan() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            model.say("effort", unsaved(sent, "effort"))
+            model.say("undo", AppProblem(BridgeProblem.InvalidInput, write = true) {})
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.refresh()
+            advanceUntilIdle()
+            assertEquals(true, model.problem.value?.canTryAgain)
+            model.dismiss()
+            assertEquals(false, model.problem.value?.canTryAgain)
+            assertEquals(true, model.problem.value?.write)
             model.dismiss()
             assertEquals(false, model.problem.value?.write)
             model.dismiss()
@@ -513,10 +639,13 @@ class LiftAppModelTest {
         fake.lifeModeAnswers += BridgeResult.Ok(golden<LifeModeScreen>("life-mode-screen.json").copy(done = done))
         fake.activityAnswers += BridgeResult.Ok(golden<ActivityScreen>("activity-screen.json").copy(done = done))
         fake.checkInAnswers += BridgeResult.Ok(golden<CheckInScreen>("check-in-screen.json").copy(done = done))
+        val tape = golden<MeasurementScreen>("measurement-screen.json")
+        fake.measurementAnswers += BridgeResult.Ok(tape.copy(done = done))
         return listOf(
             { model.lifeMode(NEW_VACATION) },
             { model.activity(LOG_ACTIVITY) },
             { model.checkIn(OPEN_CHECK_IN) },
+            { model.measurement(NEW_MEASUREMENT) },
         )
     }
 
@@ -537,6 +666,7 @@ class LiftAppModelTest {
             assertEquals(listOf(NEW_VACATION), fake.lifeModeCalls)
             assertEquals(listOf(LOG_ACTIVITY), fake.activityCalls)
             assertEquals(listOf(OPEN_CHECK_IN), fake.checkInCalls)
+            assertEquals(listOf(NEW_MEASUREMENT), fake.measurementCalls)
         }
 
     @Test
@@ -561,9 +691,11 @@ class LiftAppModelTest {
             fake.lifeModeAnswers += failed
             fake.activityAnswers += failed
             fake.checkInAnswers += failed
+            fake.measurementAnswers += failed
             assertEquals(failed, model.lifeMode(NEW_VACATION))
             assertEquals(failed, model.activity(LOG_ACTIVITY))
             assertEquals(failed, model.checkIn(OPEN_CHECK_IN))
+            assertEquals(failed, model.measurement(NEW_MEASUREMENT))
             advanceUntilIdle()
             assertTrue(before is AppState.Ready)
             assertEquals(before, model.state.value)
@@ -753,6 +885,114 @@ class LiftAppModelTest {
             assertEquals(state, model.state.value)
         }
 
+    /** As Plan's: for the moment and the zone of the call, the range as it was picked, and a failure is the page's to say. */
+    @Test
+    fun progressAndItsPagesAskForNowAndMoveNothing() =
+        runTest {
+            answerTheDay()
+            zone.value = "Pacific/Kiritimati"
+            val model = model()
+            advanceUntilIdle()
+            val state = model.state.value
+            val progress = BridgeResult.Ok(golden<ProgressScreen>("progress-screen.json"))
+            val shape = BridgeResult.Ok(golden<ShapeScreen>("shape-screen.json"))
+            val score = BridgeResult.Ok(golden<ScoreScreen>("score-screen-agility.json"))
+            fake.progressAnswers += progress
+            fake.shapeAnswers += shape
+            fake.scoreAnswers += score
+            assertEquals(progress, model.progress("year"))
+            now = NOW + 1_000
+            assertEquals(shape, model.shape("month"))
+            now = NOW + 2_000
+            assertEquals(score, model.score("agility"))
+            assertEquals(List(3) { StatusCall(NOW + it * 1_000, "Pacific/Kiritimati") }, fake.moments)
+            assertEquals(listOf("year"), fake.progressCalls)
+            assertEquals(listOf("month"), fake.shapeCalls)
+            assertEquals(listOf("agility"), fake.scoreCalls)
+
+            val failed = BridgeResult.Failed(BridgeProblem.Storage)
+            fake.progressAnswers += failed
+            assertEquals(failed, model.progress("year"))
+            assertEquals(1, fake.statusCalls.size)
+            assertEquals(state, model.state.value)
+        }
+
+    /** As Progress's. */
+    @Test
+    fun bodyAsksForNowAndMovesNothing() =
+        runTest {
+            answerTheDay()
+            zone.value = "Pacific/Kiritimati"
+            val model = model()
+            advanceUntilIdle()
+            val state = model.state.value
+            val body = BridgeResult.Ok(golden<BodyScreen>("body-screen.json"))
+            val failed = BridgeResult.Failed(BridgeProblem.Storage)
+            fake.bodyAnswers += listOf(body, failed)
+            assertEquals(body, model.body())
+            assertEquals(failed, model.body())
+            assertEquals(List(2) { StatusCall(NOW, "Pacific/Kiritimati") }, fake.moments)
+            assertEquals(1, fake.statusCalls.size)
+            assertEquals(state, model.state.value)
+        }
+
+    /** Reading moves nothing. One added sets the state with its status, so what counts photos asks again, and one that failed doesn't. */
+    @Test
+    fun aPhotoAddedMovesTheState() =
+        runTest {
+            answerTheDay()
+            val model = model()
+            advanceUntilIdle()
+            val state = model.state.value
+            val picture = byteArrayOf(1, -1, 0)
+            val photos = BridgeResult.Ok(golden<PhotosScreen>("photos-screen.json"))
+            val size = BridgeResult.Ok(golden<PhotoSize>("photo-size.json"))
+            val failed = BridgeResult.Failed(BridgeProblem.Storage)
+            fake.photosAnswers += photos
+            fake.photoSizeAnswers += size
+            fake.photoAnswers += BridgeResult.Ok(picture)
+            assertEquals(photos, model.photos())
+            assertEquals(size, model.photoSize(3024, 4032))
+            assertEquals(BridgeResult.Ok(picture), model.photo("photo-1"))
+            assertEquals(listOf("photo-1"), fake.photoCalls)
+
+            fake.addPhotoAnswers += failed
+            assertEquals(failed, model.addPhoto(PHOTO, picture))
+            assertEquals(state, model.state.value)
+            val added = AppStatus(onboarded = true, today = "2026-12-12", revision = 9, summary = null)
+            fake.addPhotoAnswers += BridgeResult.Ok(added)
+            assertEquals(BridgeResult.Ok(added), model.addPhoto(PHOTO, picture))
+            assertEquals(AppState.Ready(added), model.state.value)
+            assertEquals(List(2) { PHOTO to picture }, fake.addPhotoCalls)
+        }
+
+    /** As Progress's. */
+    @Test
+    fun historyAndASessionInItAskForNowAndMoveNothing() =
+        runTest {
+            answerTheDay()
+            zone.value = "Pacific/Kiritimati"
+            val model = model()
+            advanceUntilIdle()
+            val state = model.state.value
+            val history = BridgeResult.Ok(golden<HistoryScreen>("history-screen.json"))
+            val detail = BridgeResult.Ok(golden<SessionDetailScreen>("session-detail.json"))
+            fake.historyAnswers += history
+            fake.detailAnswers += detail
+            assertEquals(history, model.history(60))
+            now = NOW + 1_000
+            assertEquals(detail, model.sessionDetail("session-1"))
+            assertEquals(List(2) { StatusCall(NOW + it * 1_000, "Pacific/Kiritimati") }, fake.moments)
+            assertEquals(listOf(60), fake.historyCalls)
+            assertEquals(listOf("session-1"), fake.detailCalls)
+
+            val failed = BridgeResult.Failed(BridgeProblem.Storage)
+            fake.detailAnswers += failed
+            assertEquals(failed, model.sessionDetail("session-1"))
+            assertEquals(1, fake.statusCalls.size)
+            assertEquals(state, model.state.value)
+        }
+
     /** The phase question's answer is a write with nothing done yet, so the screens hear of every answer (P218). */
     @Test
     fun everyNextBlockAnswerSaysWhereTheAppStands() =
@@ -822,6 +1062,13 @@ class LiftAppModelTest {
             fake.planTapAnswers += failed
             fake.exerciseAnswers += failed
             fake.liveBarAnswers += failed
+            fake.bodyAnswers += failed
+            fake.measurementAnswers += failed
+            fake.photosAnswers += failed
+            fake.addPhotoAnswers += failed
+            fake.historyAnswers += failed
+            fake.detailAnswers += failed
+            fake.recordAnswers += failed
             fake.sessionAnswers += failed
             fake.finishAnswers += failed
             fake.summaryAnswers += failed
@@ -842,6 +1089,13 @@ class LiftAppModelTest {
                 model.planAnswer(START_ASSESSMENT)
                 model.exercise("barbell-bench-press")
                 model.liveBar()
+                model.body()
+                model.measurement(NEW_MEASUREMENT)
+                model.photos()
+                model.addPhoto(PHOTO, ByteArray(3))
+                model.history(60)
+                model.sessionDetail("session-1")
+                model.recordAnswer(RecordRequest("delete", "session", "session-1"))
                 model.session(SessionRequest.of(SessionActions.SHOW))
                 model.finish(FinishRequest("session-1", 3, 3, emptyList()))
                 model.summary("session-1")
@@ -853,7 +1107,7 @@ class LiftAppModelTest {
 
             zone.value = "Etc/GMT"
             advanceUntilIdle()
-            assertEquals(List(19) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
+            assertEquals(List(26) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
             assertEquals(listOf("Etc/GMT"), fake.statusCalls.map { it.zoneId })
         }
 
@@ -907,6 +1161,13 @@ class LiftAppModelTest {
             fake.planTapAnswers += failed
             fake.exerciseAnswers += failed
             fake.liveBarAnswers += failed
+            fake.bodyAnswers += failed
+            fake.measurementAnswers += failed
+            fake.photosAnswers += failed
+            fake.addPhotoAnswers += failed
+            fake.historyAnswers += failed
+            fake.detailAnswers += failed
+            fake.recordAnswers += failed
             fake.sessionAnswers += failed
             fake.finishAnswers += failed
             fake.summaryAnswers += failed
@@ -928,6 +1189,13 @@ class LiftAppModelTest {
                     { model.planAnswer(START_ASSESSMENT) },
                     { model.exercise("barbell-bench-press") },
                     { model.liveBar() },
+                    { model.body() },
+                    { model.measurement(NEW_MEASUREMENT) },
+                    { model.photos() },
+                    { model.addPhoto(PHOTO, ByteArray(3)) },
+                    { model.history(60) },
+                    { model.sessionDetail("session-1") },
+                    { model.recordAnswer(RecordRequest("delete", "session", "session-1")) },
                     { model.session(SessionRequest.of(SessionActions.SHOW)) },
                     { model.finish(FinishRequest("session-1", 3, 3, emptyList())) },
                     { model.summary("session-1") },
@@ -1304,12 +1572,17 @@ class LiftAppModelTest {
                 choice = "vacation",
                 draft = null,
                 moved = null,
-                toggle = null,
+                change = null,
                 query = null,
             )
 
         val LOG_ACTIVITY =
             ActivityRequest(save = false, declaredID = null, startMillis = null, week = null, draft = null)
+
+        val PHOTO = PhotoRequest(id = "photo-1", pose = "front")
+
+        val NEW_MEASUREMENT =
+            MeasurementRequest(save = false, id = null, changed = null, text = null, draft = null)
 
         val SWAP_A_LIFT = ProgramSwapRequest(mesocycleID = "block-1", dayID = "day-1", slotID = "slot-1")
 

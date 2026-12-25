@@ -16,6 +16,8 @@
 
     <!-- A control's name with what iOS gives as its hint, which a screen reader says after it. -->
     <string name="name_and_hint">%1$s. %2$s</string>
+    <!-- The same where the name is a sentence, with its own full stop. -->
+    <string name="sentence_and_hint">%1$s %2$s</string>
 
     <!-- InkStepper: what a screen reader says for its three controls, in iOS's words (Stepperish in SetLogger.swift). The
          buttons take the stepper's label in lower case: "Less weight". -->
@@ -34,4 +36,12 @@
     <string name="sources_byline">%1$s · %2$s</string>
     <string name="sources_link">link</string>
     <string name="sources_no_app">No app here can open the link. It goes to %1$s</string>
+
+    <!-- Your shape, in iOS's words (ScoreShape and ShapeLegend in Components/Stadig.swift, the same file in both apps): the figure to a
+         screen reader, "Strength 62, Endurance 48, Vitality not measured yet", and the legend under it, which names a month. -->
+    <string name="figure_name">Your shape</string>
+    <string name="figure_score">%1$s %2$d</string>
+    <string name="figure_not_measured">%1$s not measured yet</string>
+    <string name="figure_now">Now</string>
+    <string name="figure_legend">The solid shape is now, the dashed one as it was when %1$s began</string>
 </resources>

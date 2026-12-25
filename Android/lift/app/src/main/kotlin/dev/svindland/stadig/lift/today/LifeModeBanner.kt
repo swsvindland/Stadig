@@ -1,9 +1,10 @@
 package dev.svindland.stadig.lift.today
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,13 +20,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.Mark
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.shared.LifeModeBannerView
 import dev.svindland.stadig.lift.shared.TodayText
+import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
+
+/** A life mode's mark: what iOS has a symbol for. [kind] is "vacation", "crunch", "injury" or "illness". */
+@DrawableRes
+private fun markRes(kind: String): Int =
+    when (kind) {
+        "vacation" -> DesignR.drawable.ic_airplane
+        "crunch" -> DesignR.drawable.ic_briefcase
+        "injury" -> DesignR.drawable.ic_bandage
+        else -> DesignR.drawable.ic_thermometer
+    }
 
 /** A life mode in force: what it is and until when, and what it does to the plan. A tap opens its editor ([onOpen]). */
 @Composable
@@ -35,7 +49,7 @@ internal fun LifeModeBanner(
 ) {
     val strings = strings()
     val locale = textLocale()
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
             .testTag("today.lifeMode")
@@ -43,32 +57,39 @@ internal fun LifeModeBanner(
             .clip(RoundedCornerShape(22.dp))
             .clickable(role = Role.Button, onClick = onOpen)
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        BasicText(
-            TodayText.bannerTitle(banner, strings, locale),
-            style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink.text.resolve()),
-        )
-        BasicText(
-            TodayText.bannerDetail(banner, strings, locale),
-            style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()),
-        )
+        Mark(markRes(banner.kind), LocalAccent.current.resolve(), 24.sp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BasicText(
+                TodayText.bannerTitle(banner, strings, locale),
+                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink.text.resolve()),
+            )
+            BasicText(
+                TodayText.bannerDetail(banner, strings, locale),
+                style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()),
+            )
+        }
     }
 }
 
 /** The first week back after a vacation or an illness. */
 @Composable
 internal fun ReentryBanner() {
-    Box(
+    val ink = Ink.text.resolve()
+    Row(
         Modifier
             .fillMaxWidth()
             .testTag("today.reentry")
             .inkCard()
             .padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        Mark(DesignR.drawable.ic_turn_forward, ink, 20.sp)
         BasicText(
             stringResource(SharedR.string.today_reentry),
-            style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text.resolve()),
+            modifier = Modifier.weight(1f),
+            style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = ink),
         )
     }
 }

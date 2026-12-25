@@ -827,6 +827,67 @@ class MacroLogViewModelTest {
             }
         }
 
+    /** A row hears that it's going a frame later, and a quick second swipe can be made by then. */
+    @Test
+    fun aFoodThatsGoingIsntDeletedAgain() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += day(TODAY)
+            show(viewModel)
+            fake.receipts += STORAGE
+            val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+            repeat(2) { viewModel.delete(food) }
+            assertEquals(1, fake.writes.size)
+            hold.complete(Unit)
+            fake.receipts += STORAGE
+            viewModel.delete(food)
+            assertEquals(2, fake.writes.size, "it's back, and can be")
+        }
+
+    /** A day with a card for each of [cards], which is its foods' names: a card's id is its first food's, as Swift has it. */
+    private fun dayOf(vararg cards: String): MacroLogDay {
+        val item = LogFixtures.TODAY.items.first { it.meal != null }
+        val now = LogFixtures.TODAY.items.first { it.kind == MacroDayItems.NOW }
+        val meals =
+            cards.map { foods ->
+                item.copy(
+                    id = foods.take(1),
+                    meal = item.meal!!.copy(foods = foods.map { food.copy(id = it.toString()) }),
+                )
+            }
+        return LogFixtures.TODAY.copy(items = meals + now)
+    }
+
+    /** The page's cards by their foods, and what it knows each by. */
+    private fun MacroLogState.cards() =
+        screen!!.items.filter { it.meal != null }.associate { item ->
+            item.meal!!.foods.joinToString("") { it.id } to key(item)
+        }
+
+    /** What's under a finger is the same card for as long as any of it is left. */
+    @Test
+    fun aCardIsTheSameOneWhateverItsFirstFoodIs() {
+        val before = MacroLogState(null, dayOf("abc", "xy"), null, null, opens = false)
+        assertEquals(mapOf("abc" to "a", "xy" to "x"), before.cards())
+        val without = before.with(dayOf("bc", "xy"))
+        assertEquals(mapOf("bc" to "a", "xy" to "x"), without.cards())
+        assertEquals(mapOf("c" to "a", "xy" to "x"), without.with(dayOf("c", "xy")).cards(), "and on from there")
+        assertEquals(mapOf("abc" to "a", "xy" to "x"), without.with(dayOf("abc", "xy")).cards(), "undone")
+        assertEquals(mapOf("zbc" to "a"), without.with(dayOf("zbc")).cards(), "eaten before it")
+
+        // No two pieces of a page can have the same key.
+        assertEquals(mapOf("bcxy" to "a"), without.with(dayOf("bcxy")).cards(), "two that are one now")
+        assertEquals(mapOf("b" to "a", "c" to "c"), without.with(dayOf("b", "c")).cards(), "one that's two")
+        assertEquals(
+            mapOf("a" to "a'", "bc" to "a"),
+            without.with(dayOf("a", "bc")).cards(),
+            "and with its old id back",
+        )
+        assertEquals(mapOf("pq" to "p"), without.with(dayOf("pq")).cards(), "another day")
+        val now = LogFixtures.TODAY.items.first { it.kind == MacroDayItems.NOW }
+        assertEquals(now.id, without.key(now))
+    }
+
     @Test
     fun eachTapIsAnActionOfItsOwn() =
         runTest {

@@ -68,13 +68,27 @@ struct DamagedValuesTests {
         ProgramLayout.calendar(block: block, trainingDays: [.monday], trained: [], vacations: [], today: Fixture.start)
     }
 
-    /// The trip's end is any day a calendar goes to, and a block runs on through it: its own end says how long it is.
+    /// The trip's end is any day a calendar goes to, and a block runs on through it. That's its deload, one week however long,
+    /// and the calendar has the first ten years of it.
     @Test func aBlockAFarOffTripStretchesKeepsItsWeeks() {
         let trip = DayRange(Fixture.start.adding(weeks: 4), Day(year: 2099, month: 12, day: 31))
         let stretched = BlockScheduler.reflow(block(loading: 4), vacations: [trip])
-        #expect(stretched.weeksTotal > 3_000)
-        #expect(PlanFacts.weekBars(stretched, today: Fixture.start, vacations: []).count == stretched.weeksTotal)
-        #expect(calendar(stretched).count == stretched.weeksTotal)
+        #expect(stretched.end >= trip.end && stretched.weeksTotal == 5)
+        #expect(PlanFacts.weekBars(stretched, today: Fixture.start, vacations: []).map(\.deload) == [false, false, false, false, true])
+        #expect(calendar(stretched).count == TrainingBlock.mostWeeks)
+    }
+
+    /// The deload's day or the end's makes a block any length by itself, whatever its weeks say.
+    @Test(arguments: [4, 100_000], [(false, true), (true, false), (true, true)])
+    func aBlockWithADayThousandsOfYearsOffIsStillDrawn(loading: Int, far: (deload: Bool, end: Bool)) {
+        let day = Day(year: 9999, month: 12, day: 31)
+        var block = block(loading: loading)
+        if far.deload { block.deloadStart = day }
+        if far.end { block.endOverride = day }
+        let bars = PlanFacts.weekBars(block, today: Fixture.start, vacations: [])
+        #expect(bars.count == min(loading, TrainingBlock.mostWeeks) + 1 && bars.first?.current == true && bars.last?.deload == true)
+        let rows = calendar(block)
+        #expect(rows.count == TrainingBlock.mostWeeks && rows[0].days[0].isToday && rows[0].week == .loading(0))
     }
 
     /// Past what `init` allows: loading weeks, deload weeks.
@@ -84,7 +98,8 @@ struct DamagedValuesTests {
         let most = TrainingBlock.mostWeeks
         #expect((1...most + 1).contains(ProgramLayout.setsByWeek(slot, block: block).count))
         #expect((1...most + 1).contains(ProgramLayout.weeks(of: block).count))
-        #expect((1...most).contains(PlanFacts.weekBars(block, today: Fixture.start, vacations: []).count))
+        // One with no days of its own has no bars. Its calendar has the row it would begin in.
+        #expect((block.end < block.start ? 0...0 : 1...most + 1).contains(PlanFacts.weekBars(block, today: Fixture.start, vacations: []).count))
         #expect((1...most).contains(calendar(block).count))
     }
 

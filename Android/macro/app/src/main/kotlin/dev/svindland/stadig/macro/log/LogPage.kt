@@ -186,7 +186,7 @@ private fun DayList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (over != null) item("over") { over(Modifier) }
-        items(items, key = { it.id }, contentType = { it.kind }) { item ->
+        items(items, key = state::key, contentType = { it.kind }) { item ->
             Piece(item, state::isGoing, model, format, onAdd)
         }
     }

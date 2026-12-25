@@ -60,3 +60,24 @@ extension ScoreHistory {
         return (history, ScoreDayRecord(day: day, scores: scores, updatedAt: now))
     }
 }
+
+extension ScoreDayRecord {
+    /// This, just made of its day's scores, as it's saved over what `days` has of the day, or nil when that stands.
+    ///
+    /// The reading made last is the later one, whatever the clock says, so it's stamped past the day's copy (`RecordRules.changeStamp`): the
+    /// clock can have been set back an hour or a day, and time zones alone can put a phone two days behind (26 hours, from the first zone to
+    /// begin a day to the last). With a day more than two past it already kept, the clock itself is wrong, or was when that one was kept, and
+    /// the reading goes by its time as it does on the Apple apps, whose store ignores a save older than its copy. So a clock set back to last
+    /// month leaves that day's scores as they were, unless it's later in the day than they were read; and the days a clock that ran ahead
+    /// kept come right as they're reached, at the latest with a reading later in the day than the wrong one.
+    public func saved(over days: [ScoreDayRecord]) -> ScoreDayRecord? {
+        let copy = days.first { $0.day == day }?.updatedAt
+        let farthest = day.adding(days: 2)
+        if let copy, days.contains(where: { $0.day > farthest }) {
+            return updatedAt.wholeMilliseconds < copy.wholeMilliseconds ? nil : self
+        }
+        var record = self
+        record.updatedAt = RecordRules.changeStamp(now: updatedAt, after: copy)
+        return record
+    }
+}

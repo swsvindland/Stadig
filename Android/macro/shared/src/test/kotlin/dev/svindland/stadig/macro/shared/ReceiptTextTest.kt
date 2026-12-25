@@ -30,8 +30,10 @@ class ReceiptTextTest {
         doing: MacroDoing,
         name: String?,
         refusal: MacroRefusal? = null,
+        planShows: Boolean = true,
     ) = ReceiptText.failed(
         MacroProblem("this", BridgeProblem.Storage, MacroTap(doing, name), refusal, again = null),
+        planShows,
         strings,
     )
 
@@ -147,15 +149,25 @@ class ReceiptTextTest {
     /** Nothing was saved, so it isn't that the start couldn't be finished. */
     @Test
     fun aPlanThatWasRefusedSaysWhy() {
-        fun line(result: String) = failed(MacroDoing.START, null, PlanFixtures.STARTED.copy(result = result))
+        fun line(
+            result: String,
+            planShows: Boolean,
+        ) = failed(MacroDoing.START, null, PlanFixtures.STARTED.copy(result = result), planShows)
         assertEquals(
             "This plan has changed since you opened it. Here it is as it stands today.",
-            line(MacroPlanResults.CHANGED),
+            line(MacroPlanResults.CHANGED, planShows = true),
         )
         assertEquals(
-            "Couldn't start this plan. A newer version of Stadig Macro has changed it.",
-            line(MacroPlanResults.NOT_SAVED),
+            "This plan has changed since you opened it.",
+            line(MacroPlanResults.CHANGED, planShows = false),
+            "It isn't here",
         )
+        for (planShows in listOf(true, false)) {
+            assertEquals(
+                "Couldn't start this plan. A newer version of Stadig Macro has changed it.",
+                line(MacroPlanResults.NOT_SAVED, planShows),
+            )
+        }
     }
 
     /** A button on a card, and an answer to the week. Neither opens a plan to be shown "as it stands today". */
@@ -192,7 +204,7 @@ class ReceiptTextTest {
     @Test
     fun aReadThatFailedIsntSaidByATap() {
         val read = MacroProblem("the status", BridgeProblem.Storage, tap = null) {}
-        assertNull(ReceiptText.failed(read, strings))
+        assertNull(ReceiptText.failed(read, planShows = true, strings))
     }
 
     /** The model keeps the last receipt that has something to say, so it goes by this and not by the words. Refusals never get there. */

@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.DropdownMenu
@@ -38,6 +40,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -48,12 +52,17 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -64,9 +73,13 @@ import dev.svindland.stadig.design.LocalIncreasedContrast
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.exercise.GuideDrawing
 import dev.svindland.stadig.lift.shared.DockKind
+import dev.svindland.stadig.lift.shared.ExerciseText
 import dev.svindland.stadig.lift.shared.FocusView
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.LiveView
@@ -83,7 +96,7 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
  * The page's scrolling content: the exercise in front of you, the next one and the whole session. Or another one opened from the
- * whole session with [onLook] (`LiveView.look`), with Do this now in place of what's next.
+ * whole session with [onLook] (`LiveView.look`), with Do this now in place of what's next. [onExercise] opens an exercise's own page.
  */
 @Composable
 internal fun SessionBody(
@@ -91,11 +104,12 @@ internal fun SessionBody(
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
     onLook: (OtherRow) -> Unit,
+    onExercise: (String) -> Unit,
 ) {
     val resting = live.dock.kind == DockKind.Rest
-    live.focus?.let { FocusedExercise(it, resting, live.look, send) }
+    live.focus?.let { FocusedExercise(it, resting, live.look, send, onExercise) }
     live.next?.let { NextLine(it) }
-    WholeSession(live, send, onSwap, onLook)
+    WholeSession(live, send, onSwap, onLook, onExercise)
     Spacer(Modifier.height(12.dp))
 }
 
@@ -106,55 +120,15 @@ private fun FocusedExercise(
     resting: Boolean,
     look: LookView?,
     send: (SessionRequest) -> Unit,
+    onExercise: (String) -> Unit,
 ) {
-    val strings = strings()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // While resting the dock is tall: the name is smaller (the advice waits for the set, which Swift sends as none).
-        Column(
-            Modifier.padding(horizontal = 4.dp).padding(top = if (resting) 2.dp else 8.dp),
-            verticalArrangement = Arrangement.spacedBy(if (resting) 3.dp else 4.dp),
-        ) {
-            Eyebrow(
-                LiveText.eyebrow(focus, strings),
-                modifier = Modifier.testTag("session.eyebrow"),
-                // The accent is for the exercise in front of you.
-                color = if (look == null) LocalAccent.current.resolve() else Ink.text3.resolve(),
-            )
-            BasicText(
-                focus.name,
-                modifier = Modifier.testTag("session.exerciseName").semantics { heading() },
-                style =
-                    TextStyle(
-                        fontSize = if (resting) 28.sp else 32.sp,
-                        lineHeight = if (resting) 32.sp else 36.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.8).sp,
-                        color = Ink.text.resolve(),
-                    ),
-            )
-            focus.insteadOf?.let {
-                BasicText(
-                    stringResource(R.string.session_instead_of, it),
-                    modifier = Modifier.testTag("session.insteadOf"),
-                    style = TextStyle(fontSize = 12.sp, color = Ink.text2.resolve()),
-                )
-            }
-            focus.supersetWarmup?.let {
-                BasicText(
-                    it,
-                    modifier = Modifier.testTag("session.supersetWarmup"),
-                    style =
-                        TextStyle(
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Ink.text.resolve(),
-                        ),
-                )
-            }
-            focus.advice?.let {
-                BasicText(it, style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()))
-            }
+        // The drill's drawing, which Swift gives none of while resting: the dock is tall.
+        val drawing = focus.howTo
+        val still: (@Composable () -> Unit)? =
+            drawing?.let { { HowToStill(focus.name, it) { onExercise(focus.exerciseID) } } }
+        BesideStill(still, Modifier.padding(horizontal = 4.dp).padding(top = if (resting) 2.dp else 8.dp)) {
+            WhatItIs(focus, resting, inFront = look == null, it)
         }
         look?.doNow?.let {
             DoNowRow(
@@ -174,6 +148,106 @@ private fun FocusedExercise(
             SetList(focus, send)
         }
     }
+}
+
+/** Which exercise it is, and what to know of it today: its block, its name, what it's instead of and the advice. */
+@Composable
+private fun WhatItIs(
+    focus: FocusView,
+    resting: Boolean,
+    inFront: Boolean,
+    modifier: Modifier,
+) {
+    val strings = strings()
+    // While resting the dock is tall: the name is smaller (the advice waits for the set, which Swift sends as none).
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (resting) 3.dp else 4.dp)) {
+        Eyebrow(
+            LiveText.eyebrow(focus, strings),
+            modifier = Modifier.testTag("session.eyebrow"),
+            // The accent is for the exercise in front of you.
+            color = if (inFront) LocalAccent.current.resolve() else Ink.text3.resolve(),
+        )
+        BasicText(
+            focus.name,
+            modifier = Modifier.testTag("session.exerciseName").semantics { heading() },
+            style =
+                TextStyle(
+                    fontSize = if (resting) 28.sp else 32.sp,
+                    lineHeight = if (resting) 32.sp else 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.8).sp,
+                    color = Ink.text.resolve(),
+                ),
+        )
+        focus.insteadOf?.let {
+            BasicText(
+                stringResource(R.string.session_instead_of, it),
+                modifier = Modifier.testTag("session.insteadOf"),
+                style = TextStyle(fontSize = 12.sp, color = Ink.text2.resolve()),
+            )
+        }
+        focus.supersetWarmup?.let {
+            BasicText(
+                it,
+                modifier = Modifier.testTag("session.supersetWarmup"),
+                style =
+                    TextStyle(
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink.text.resolve(),
+                    ),
+            )
+        }
+        focus.advice?.let {
+            BasicText(it, style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()))
+        }
+    }
+}
+
+/** The exercise's name and advice with its [still] beside them, or under them where the text is large. */
+@Composable
+private fun BesideStill(
+    still: (@Composable () -> Unit)?,
+    modifier: Modifier,
+    words: @Composable (Modifier) -> Unit,
+) {
+    if (still == null) {
+        words(modifier)
+    } else if (largeText()) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            words(Modifier)
+            still()
+        }
+    } else {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            words(Modifier.weight(1f))
+            still()
+        }
+    }
+}
+
+private val STILL = 72.dp
+private val STILL_CORNER = RoundedCornerShape(18.dp)
+
+/** One of the drawings that show how the drill [name] is done. A tap opens its page, with every step. */
+@Composable
+private fun HowToStill(
+    name: String,
+    drawing: String,
+    onOpen: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(STILL)
+            .testTag("session.howTo")
+            .clip(STILL_CORNER)
+            .background(Ink.surface.resolve())
+            .clickable(role = Role.Button, onClick = onOpen)
+            .spokenAs(ExerciseText.howTo(name, strings()))
+            .padding(6.dp),
+        contentAlignment = Alignment.Center,
+    ) { GuideDrawing(drawing) }
 }
 
 /** A cardio piece's plan, and once it's logged what was done, to put right: it has no set list. */
@@ -251,7 +325,7 @@ private fun WarmupLine(warmups: WarmupsView) {
             modifier = Modifier.weight(1f).padding(vertical = 6.dp),
             style = TextStyle(fontSize = 15.sp, fontFeatureSettings = "tnum", color = Ink.text2.resolve()),
         )
-        if (warmups.done) Tick(stringResource(R.string.session_done))
+        if (warmups.done) Done()
     }
 }
 
@@ -305,11 +379,20 @@ private fun SetNumber(
     }
 }
 
-/** A check mark, drawn, in the good colour. [description] is what a screen reader says for it. */
+/** A check mark in the good colour: this one's done. */
 @Composable
-private fun Tick(description: String) {
-    val color = Ink.good.resolve()
-    Canvas(Modifier.size(16.dp).semantics { contentDescription = description }) {
+private fun Done() {
+    val done = stringResource(R.string.session_done)
+    Tick(Ink.good.resolve(), Modifier.semantics { contentDescription = done })
+}
+
+/** A check mark, drawn. */
+@Composable
+internal fun Tick(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier.size(16.dp)) {
         val stroke = 2.2f.dp.toPx()
         val s = size.width
         drawLine(color, Offset(s * 0.1f, s * 0.55f), Offset(s * 0.38f, s * 0.82f), stroke, StrokeCap.Round)
@@ -317,7 +400,10 @@ private fun Tick(description: String) {
     }
 }
 
-/** One set: its number, its value, and what it is now (a rating, Skipped, Now or a chip). A logged set of strength opens for a correction. */
+/**
+ * One set: its number, its value, and what it is now (a rating, Skipped, Now or a chip), beside the value or under it ([ValueLine]). A
+ * logged set of strength opens for a correction.
+ */
 @Composable
 private fun SetRow(
     row: SetRowView,
@@ -354,51 +440,28 @@ private fun SetRow(
         } else {
             base.testTag("session.setRow")
         }
+    val current = row.state == RowState.Now || row.state == RowState.UpNext
     Column(
         modifier.padding(vertical = 8.dp).semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SetNumber(number, state)
-            when (row.state) {
-                RowState.Logged -> {
-                    Value(LiveText.setLineRuns(row.line, strings, locale), quiet = true, Modifier.weight(1f))
-                    row.ratingLabel?.let { RatingMark(row.rating, it) }
-                }
-
-                RowState.Skipped -> {
-                    BasicText(
-                        stringResource(SharedR.string.live_other_skipped),
-                        modifier = Modifier.weight(1f),
-                        style = TextStyle(fontSize = 15.sp, color = Ink.text3.resolve()),
-                    )
-                }
-
-                RowState.Now, RowState.UpNext, RowState.Open -> {
-                    val current = row.state != RowState.Open
-                    Value(LiveText.setLineRuns(row.line, strings, locale), quiet = !current, Modifier.weight(1f))
-                    when {
-                        current -> {
-                            Chip(
-                                stringResource(
-                                    if (row.state ==
-                                        RowState.UpNext
-                                    ) {
-                                        R.string.session_up_next
-                                    } else {
-                                        R.string.session_now
-                                    },
-                                ),
-                                accent = true,
-                            )
-                        }
-
-                        row.chip != null -> {
-                            Chip(LiveText.chip(row.chip!!, strings), accent = false)
-                        }
-                    }
-                }
+        if (row.state == RowState.Skipped) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SetNumber(number, state)
+                BasicText(
+                    stringResource(SharedR.string.live_other_skipped),
+                    modifier = Modifier.weight(1f),
+                    style = TextStyle(fontSize = 15.sp, color = Ink.text3.resolve()),
+                )
             }
+        } else {
+            ValueLine(
+                LiveText.setLineRuns(row.line, strings, locale),
+                quiet = !current,
+                gap = 12.dp,
+                lead = { SetNumber(number, state) },
+                under = 42.dp,
+            ) { SetMark(row) }
         }
         // What the last rating changed: under the set it changed, during the rest as after it.
         row.note?.let {
@@ -416,49 +479,182 @@ private fun SetRow(
     }
 }
 
+/** What a set is now: the rating it was given, that it's the one up, or what there is to know of one to come. Nothing for one skipped. */
+@Composable
+private fun SetMark(row: SetRowView) {
+    when (row.state) {
+        RowState.Logged -> row.ratingLabel?.let { RatingMark(row.rating, it) }
+        RowState.Skipped -> Unit
+        RowState.Now -> Chip(stringResource(R.string.session_now), accent = true)
+        RowState.UpNext -> Chip(stringResource(R.string.session_up_next), accent = true)
+        RowState.Open -> row.chip?.let { Chip(LiveText.chip(it, strings()), accent = false) }
+    }
+}
+
 /**
- * A set's value as iOS's `SetValue` sets it: the figures 20 sp bold, the unit and the parts 13 sp semibold in the grey, one line
- * that shrinks (to 0.7, as iOS's) rather than wrapping. The words and where they split are [LiveText.setLineRuns]'s.
+ * A set's value with what's said of it, its [mark], at the end of the line, as iOS has them. The mark goes under the value where the text
+ * is large, and where the value beside it would have to be smaller than iOS makes it: a rep-out beside "As many as you can" on a narrow
+ * phone. [lead] is what comes before both, and [under] how far in the mark starts when it's under.
  */
 @Composable
-private fun Value(
+internal fun ValueLine(
     runs: List<LiveText.Run>,
     quiet: Boolean,
-    modifier: Modifier,
+    gap: Dp,
+    modifier: Modifier = Modifier,
+    lead: @Composable () -> Unit = {},
+    under: Dp = 0.dp,
+    mark: @Composable () -> Unit,
 ) {
-    val figure = (if (quiet) Ink.text2 else Ink.text).resolve()
-    val small = Ink.text2.resolve()
-    // The small words are in em of the figure's size, so shrinking the line shrinks both together.
-    val words =
-        buildAnnotatedString {
-            for (run in runs) {
-                if (run.figure) {
-                    append(run.text)
+    val large = largeText()
+    val words = valueWords(runs, quiet)
+    val measurer = rememberTextMeasurer()
+    val figures: @Composable () -> Unit = { Value(runs, quiet) }
+    Layout(contents = listOf(lead, figures, mark), modifier = modifier) { (leads, values, marks), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val before = leads.firstOrNull()?.measure(loose)
+        val start = if (before == null) 0 else before.width + gap.roundToPx()
+        val room = (constraints.maxWidth - start).coerceAtLeast(0)
+        val beside = marks.firstOrNull()?.let { room - gap.roundToPx() - it.maxIntrinsicWidth(Constraints.Infinity) }
+        val stacked = beside != null && (large || measurer.width(words, MIN_SCALE) > beside)
+        val value = values.first().measure(loose.copy(maxWidth = if (stacked || beside == null) room else beside))
+        val inset = under.roundToPx()
+        val said =
+            marks.firstOrNull()?.measure(
+                if (stacked) loose.copy(maxWidth = (constraints.maxWidth - inset).coerceAtLeast(0)) else loose,
+            )
+        // One line is in the middle of a row that is taller, as a best set's is.
+        val besides = if (stacked) 0 else maxOf(said?.height ?: 0, constraints.minHeight)
+        val line = maxOf(before?.height ?: 0, value.height, besides)
+        val below = line + UNDER_GAP.roundToPx()
+        val height = if (stacked) below + (said?.height ?: 0) else line
+        layout(constraints.maxWidth, height.coerceAtLeast(constraints.minHeight)) {
+            before?.placeRelative(0, (line - before.height) / 2)
+            value.placeRelative(start, (line - value.height) / 2)
+            said?.let {
+                if (stacked) {
+                    it.placeRelative(inset, below)
                 } else {
-                    withStyle(
-                        SpanStyle(fontSize = SMALL_EM.em, fontWeight = FontWeight.SemiBold, color = small),
-                    ) { append(run.text) }
+                    it.placeRelative(constraints.maxWidth - it.width, (line - it.height) / 2)
                 }
             }
         }
-    BasicText(
-        words,
-        modifier = modifier,
-        maxLines = 1,
-        style =
-            TextStyle(
-                fontSize = FIGURE_SP.sp,
-                fontWeight = FontWeight.Bold,
-                fontFeatureSettings = "tnum",
-                color = figure,
-            ),
-        autoSize = TextAutoSize.StepBased(minFontSize = (FIGURE_SP * MIN_SCALE).sp, maxFontSize = FIGURE_SP.sp),
-    )
+    }
 }
+
+/**
+ * A set's value as iOS's `SetValue` sets it: the figures 20 sp bold, the unit and the parts 13 sp semibold in the grey, on one line
+ * that shrinks to 0.7, as iOS's. What still doesn't fit there, a drop set most of all, iOS cuts short; here it goes on to another line
+ * at the next burst or drop, and where the text is large it does so before it shrinks. The words and where they split are
+ * [LiveText.setLineRuns]'s.
+ */
+@Composable
+internal fun Value(
+    runs: List<LiveText.Run>,
+    quiet: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val words = valueWords(runs, quiet)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val least = if (largeText()) 1f else MIN_SCALE
+    BoxWithConstraints(modifier) {
+        val room = constraints.maxWidth
+        val fits = remember(words, density, least, room) { measurer.width(words, least) <= room }
+        if (fits) {
+            BasicText(
+                words.whole,
+                maxLines = 1,
+                style = words.style,
+                autoSize = TextAutoSize.StepBased(minFontSize = (FIGURE_SP * MIN_SCALE).sp, maxFontSize = FIGURE_SP.sp),
+            )
+        } else {
+            BasicText(words.parts, style = remember(words, density, room) { measurer.sizedFor(words, room) })
+        }
+    }
+}
+
+/** A value's text: [whole] is for one line, and [parts] breaks only before a burst or a drop. */
+private data class ValueWords(
+    val whole: AnnotatedString,
+    val parts: AnnotatedString,
+    val style: TextStyle,
+) {
+    /** The small words are in em of the figure's size, so this shrinks both together. */
+    fun at(scale: Float) = style.copy(fontSize = (FIGURE_SP * scale).sp)
+}
+
+@Composable
+private fun valueWords(
+    runs: List<LiveText.Run>,
+    quiet: Boolean,
+): ValueWords {
+    val figure = (if (quiet) Ink.text2 else Ink.text).resolve()
+    val small = Ink.text2.resolve()
+    return remember(runs, figure, small) {
+        fun words(text: (String) -> String) =
+            buildAnnotatedString {
+                for (run in runs) {
+                    if (run.figure) {
+                        append(text(run.text))
+                    } else {
+                        withStyle(
+                            SpanStyle(fontSize = SMALL_EM.em, fontWeight = FontWeight.SemiBold, color = small),
+                        ) { append(text(run.text)) }
+                    }
+                }
+            }
+        ValueWords(
+            whole = words { it },
+            parts = words { it.replace(WITHIN_A_PART, "\u00A0") },
+            style =
+                TextStyle(
+                    fontSize = FIGURE_SP.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum",
+                    color = figure,
+                ),
+        )
+    }
+}
+
+/** How wide the whole value is on one line at [scale]. */
+private fun TextMeasurer.width(
+    words: ValueWords,
+    scale: Float,
+): Int = measure(words.whole, words.at(scale), softWrap = false, maxLines = 1).size.width
+
+/**
+ * The size at which no part of the value is broken in [room] pixels, the full one if that will do. A smaller text isn't narrower by
+ * exactly as much, so what the widths give is where to begin, and it's laid out to see.
+ */
+private fun TextMeasurer.sizedFor(
+    words: ValueWords,
+    room: Int,
+): TextStyle {
+    fun holds(style: TextStyle): Boolean {
+        val laidOut = measure(words.parts, style, constraints = Constraints(maxWidth = room))
+        return (1 until laidOut.lineCount).all { words.parts[laidOut.getLineStart(it) - 1] == ' ' }
+    }
+    if (holds(words.style)) return words.style
+    var scale = (room / measure(words.parts, words.style).multiParagraph.minIntrinsicWidth).coerceIn(SMALLEST_SCALE, 1f)
+    while (scale > SMALLEST_SCALE && !holds(words.at(scale))) scale -= SCALE_STEP
+    return words.at(scale)
+}
+
+/** A space in a value that isn't the one before a burst ("+ 4") or a drop ("→ 40 × 7"), the only places where a line may end. */
+private val WITHIN_A_PART = Regex(" (?![+→])")
 
 private const val FIGURE_SP = 20f
 private const val SMALL_EM = 13f / FIGURE_SP
 private const val MIN_SCALE = 0.7f
+
+/** Where looking for a size ends, for a row with next to no room: nothing a phone leaves a value comes near it. */
+private const val SMALLEST_SCALE = 0.2f
+private const val SCALE_STEP = 0.01f
+
+/** Between a value and the mark under it. */
+private val UNDER_GAP = 2.dp
 
 /** A rating's dot and its label, which says it in words too: the dot is never the only mark. */
 @Composable
@@ -473,7 +669,10 @@ private fun RatingMark(
             "red" -> Ink.bad
             else -> Ink.text3
         }.resolve()
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
         BasicText(label, style = TextStyle(fontSize = 12.sp, color = Ink.text2.resolve()))
     }
@@ -484,10 +683,11 @@ private fun RatingMark(
 private fun Chip(
     text: String,
     accent: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val fill = if (accent) LocalAccent.current.resolve().copy(alpha = 0.16f) else Ink.raised.resolve()
     Box(
-        Modifier
+        modifier
             .defaultMinSize(minHeight = 26.dp)
             .clip(CircleShape)
             .background(fill)
@@ -550,6 +750,7 @@ private fun WholeSession(
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
     onLook: (OtherRow) -> Unit,
+    onExercise: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         WholeSessionTitle()
@@ -572,7 +773,7 @@ private fun WholeSession(
         Column(Modifier.fillMaxWidth().inkCard().padding(horizontal = 14.dp)) {
             live.others.forEachIndexed { index, row ->
                 if (index > 0) Hairline()
-                OtherExerciseRow(row, send, onSwap, onOpen = { onLook(row) })
+                OtherExerciseRow(row, send, onSwap, onOpen = { onLook(row) }, onExercise = onExercise)
             }
         }
     }
@@ -620,6 +821,7 @@ private fun OtherExerciseRow(
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
     onOpen: () -> Unit,
+    onExercise: (String) -> Unit,
 ) {
     // A row that is over, finished or skipped, steps back unless it is the one that shows, as iOS's `setBack`: the engine's
     // two facts, which iOS's `isDone` is the either of.
@@ -649,8 +851,7 @@ private fun OtherExerciseRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         OpensExercise(row, onOpen, Modifier.weight(1f))
-        // A row without a menu keeps its room, so the marks and the chevrons line up.
-        if (row.options.offersAnything()) RowMenu(row, send, onSwap) else Spacer(Modifier.width(ROW_MENU))
+        RowMenu(row, send, onSwap, onExercise)
     }
 }
 
@@ -704,7 +905,7 @@ private fun OpensExercise(
                     ),
             )
         } else if (row.done && !row.skipped) {
-            Tick(stringResource(R.string.session_done))
+            Done()
         }
         // Its room stays on the one that shows, so the column lines up.
         Image(
@@ -725,6 +926,7 @@ private fun RowMenu(
     row: OtherRow,
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
+    onExercise: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     val description = stringResource(R.string.session_item_options, row.name)
@@ -744,10 +946,13 @@ private fun RowMenu(
                 modifier = Modifier.size(24.dp),
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, Modifier.tellsOfEnter()) {
             ItemMenuItems(row.options, row.itemID, skipWords = R.string.session_skip, send = send, onSwap = onSwap) {
-                open =
-                    false
+                open = false
+            }
+            AboutItem {
+                open = false
+                onExercise(row.exerciseID)
             }
         }
     }

@@ -76,6 +76,22 @@ extension LiftCoreSuites {
             #expect(!sheet.canSave && !sheet.benchmarkRefused && sheet.refusedNews == 0 && sheet.done == nil)
         }
 
+        /// A week ago still counts, a day more doesn't, and it's said while the sheet is filled in too.
+        @Test func theCheckInSaysWhenTheTapeWasUsed() throws {
+            let app = try BodyScreenTests.setUp()
+            #expect(try Self.checkIn(app).measured == nil)
+            try app.save([MeasurementRecord(BodyMeasurements(day: Today.december(8), waistCm: 85), updatedAt: Self.date(Self.now))])
+            #expect(try Self.checkIn(app).measured == nil)
+            // Kept after it, and the older of the two.
+            try app.save([
+                MeasurementRecord(BodyMeasurements(day: Today.december(9), waistCm: 85), updatedAt: Self.date(Self.now)),
+                MeasurementRecord(BodyMeasurements(day: Today.december(2), waistCm: 86), updatedAt: Self.date(Self.now)),
+            ])
+            let opened = try Self.checkIn(app)
+            #expect(opened.measured == "2026-12-09")
+            #expect(try Self.checkIn(app, Self.request(draft: opened.draft)).measured == "2026-12-09")
+        }
+
         /// Every answer has an id for each test, the same ones each time, and a request that leaves one out is refused: a fresh id would be
         /// a second row at the second save.
         @Test func everyTestsIDIsCarried() throws {
@@ -108,6 +124,18 @@ extension LiftCoreSuites {
             // Cleared, there's nothing to save again.
             let cleared = try Self.typed(app, "", screen.draft)
             #expect(cleared.draft.benchmarkValue == nil && !cleared.draft.recordTime && !cleared.canSave && !cleared.benchmarkRefused)
+        }
+
+        /// As the app writes them, and as a phone with a comma on its keypad has them typed: nobody gives a distance to the millimetre.
+        @Test(arguments: [("5,400", 5400), ("5.400", 5400), ("5400.125", 5400.125), ("5,4", 5.4)])
+        func theThousandsCanBeKeptApart(_ text: String, _ value: Double) throws {
+            let app = try Today.setUp()
+            for benchmark in [EnduranceBenchmark.bike12min, .stairs10min] {
+                let typed = try Self.typed(app, text, try Self.on(benchmark, app))
+                #expect(typed.draft.benchmarkValue == value && !typed.benchmarkRefused, "\(benchmark)")
+                #expect(try Self.saved(app, typed.draft).done != nil)
+                #expect(try Self.benchmarks(app).filter { $0.benchmark == benchmark }.map(\.value) == [value])
+            }
         }
 
         @Test func aRefusedValueKeepsTheDraft() throws {
@@ -193,6 +221,22 @@ extension LiftCoreSuites {
             screen = try Self.checkIn(app, Self.request("holdStop", test: squat.rawValue, draft: screen.draft), at: Self.now + 141_900)
             #expect(try Self.saved(app, screen.draft, at: Self.now + 150_000).done != nil)
             #expect(try Self.results(app).first { $0.test == squat }?.value == 41 && Self.results(app).count == 2)
+        }
+
+        /// What a number still in its field can't put right: with a hold running, or pain and nothing to keep it with, no number makes Save work.
+        @Test func aHoldOrPainIsToBeSettledWhateverIsTyped() throws {
+            let app = try Today.setUp()
+            let opened = try Self.typed(app, "5400", try Self.on(.bike12min, app))
+            #expect(opened.testsSettled && opened.canSave)
+            let empty = try Self.typed(app, "", opened.draft)
+            #expect(empty.testsSettled && !empty.canSave, "nothing to save, but nothing in a number's way")
+            let running = try Self.checkIn(app, Self.request("holdStart", test: MobilityTest.deepSquatHold.rawValue, draft: opened.draft))
+            #expect(!running.testsSettled && !running.canSave)
+            let stopped = try Self.checkIn(
+                app, Self.request("holdStop", test: MobilityTest.deepSquatHold.rawValue, draft: running.draft), at: Self.now + 30_000)
+            #expect(stopped.testsSettled && stopped.canSave)
+            let hurt = try Self.checkIn(app, Self.request(draft: try Self.entry(.toeTouch, stopped.draft) { $0.painful = true }))
+            #expect(!hurt.testsSettled && !hurt.canSave)
         }
 
         @Test func aTimeIsMinutesAndSeconds() throws {

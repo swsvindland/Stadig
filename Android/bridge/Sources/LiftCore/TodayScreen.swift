@@ -181,8 +181,10 @@ struct ScoreView: Codable, Equatable {
     var label: String
     /// 0 to 100; nil with nothing to go on.
     var score: Int?
-    /// `Trajectory`'s raw value: "onPace", "notEnoughData" and the rest.
+    /// `Trajectory`'s raw value: "onPace", "notEnoughData" and the rest. Said only while there's no `change`.
     var trend: String
+    /// How far it has moved this month; nil with nothing to measure from yet.
+    var change: ScoreChangeView?
 }
 
 /// The session in progress as the hero says it.
@@ -266,8 +268,8 @@ struct TodayRequest: Codable, Equatable {
 extension TodayScreen {
     /// Today for `state` at `moment`: the week from the sessions and the training days, the rows from the analysis, and, with a
     /// block, the plan the snapshot makes for it, fitted to `minutes` when one is picked. With a session in progress (`live`) it
-    /// is that, not a plan, as iOS's hero shows it. `lift` is what LiftEngine reads the scores from: nil before onboarding.
-    init(_ state: LiftApp.ReadState, lift: LiftState?, moment: LiftApp.Moment, minutes: Int?, live: LiveSession?) {
+    /// is that, not a plan, as iOS's hero shows it.
+    init(_ state: LiftApp.ReadState, moment: LiftApp.Moment, minutes: Int?, live: LiveSession?) {
         let analysis = state.analysis
         let next = analysis?.next
         // A session in progress is what Today shows, planned for or not: iOS plans nothing while one runs.
@@ -280,7 +282,7 @@ extension TodayScreen {
                 .map(WeekDayView.init),
             banners: analysis?.life.active.map(LifeModeBannerView.init) ?? [], reentry: analysis?.life.reentry ?? false, session: nil,
             note: nil, hasBlock: plan != nil || (live != nil && next != nil), live: live.map(TodayLive.init), shortOnTime: [],
-            minutes: minutes, scores: ScoreView.today(lift: lift, analysis: analysis, moment: moment),
+            minutes: minutes, scores: state.standings.map(ScoreView.today) ?? [],
             assessment: analysis?.assessment.map { AssessmentView($0, note: TodayRows.assessmentNote(plan: plan)) },
             actions: TodayRows.actions(analysis?.actions ?? []).map(ActionView.init),
             replan: Replan.offered(state.replanFound, sessionRunning: live != nil).flatMap(TodayReplanView.init),
@@ -390,16 +392,13 @@ extension WeekQuestionsView {
 }
 
 extension ScoreView {
-    /// Today's four, from what this app would publish of itself (P131): no history of the scores and nothing of Stadig Macro's
-    /// until the apps share a container on Android.
-    static func today(lift: LiftState?, analysis: LiftAnalysis?, moment: LiftApp.Moment) -> [ScoreView] {
-        guard let lift, let analysis else { return [] }
-        var summary = Analyst.summary(lift, analysis)
-        // It's made now, and the board leaves out one a month old by its own stamp, which would be the machine's clock.
-        summary.updated = moment.now
-        let lines = StatsBoard.lines(lift: summary, macro: nil, today: moment.today, timeZone: moment.zone)
-        return TodayRows.scores.compactMap { stat in
-            lines.first { $0.stat == stat }.map { ScoreView(stat: stat.rawValue, label: stat.label, score: $0.score, trend: $0.trend.rawValue) }
+    /// Today's four, of the same standings as Progress shows, with the month's changes.
+    static func today(_ standings: ScoreStandings) -> [ScoreView] {
+        TodayRows.scores.compactMap { stat in
+            standings.lines.first { $0.stat == stat }.map {
+                ScoreView(
+                    stat: stat.rawValue, label: stat.label, score: $0.score, trend: $0.trend.rawValue, change: $0.change.map(ScoreChangeView.init))
+            }
         }
     }
 }

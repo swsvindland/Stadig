@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -27,6 +29,7 @@ import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
@@ -36,19 +39,23 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.design.R as DesignR
 
-/** The least a finger is given. */
-private val TOUCH_TARGET = 48.dp
-
-/** "Why?" as a word to press, for a line that has something else on it. What it opens is the card's, which holds [open]. */
+/**
+ * "Why?" as a word to press, for a card that has something else over it, or [before] it on the line. A finger is given more than the word,
+ * and the space between the two is part of that. What it opens is the card's, which holds [open].
+ */
 @Composable
 internal fun WhyButton(
     open: Boolean,
     testTag: String,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    before: Dp = 0.dp,
 ) = Box(
-    modifier.disclosure(open, testTag, onToggle).heightIn(min = TOUCH_TARGET),
-    contentAlignment = Alignment.CenterStart,
+    modifier
+        .disclosure(open, testTag, onToggle)
+        .sizeIn(minWidth = TOUCH_TARGET, minHeight = TOUCH_TARGET)
+        .padding(start = before),
+    contentAlignment = if (before > 0.dp) Alignment.CenterEnd else Alignment.CenterStart,
 ) { Why() }
 
 /** "Why?" across a card, over the [reasons] it opens in place and how sure they are. */
@@ -113,17 +120,6 @@ internal fun Reasons(
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Bullets(reasons)
     if (confidence != null) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(
-                painterResource(R.drawable.ic_info),
-                contentDescription = null,
-                modifier = Modifier.size(with(LocalDensity.current) { 18.sp.toDp() }),
-                tint = Ink.text2.resolve(),
-            )
-            BasicText(
-                confidence,
-                style = bodyStyle().copy(fontSize = 13.sp, lineHeight = 18.sp, color = Ink.text2.resolve()),
-            )
-        }
+        Note(R.drawable.ic_info, confidence)
     }
 }

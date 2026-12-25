@@ -361,6 +361,33 @@ extension MacroCoreSuites {
             #expect(try InForce(app, at: Self.nextMonday + 60_000) == InForce(whole, at: Self.nextMonday + 60_000))
         }
 
+        /// Monday's check-in has been written again between the tap and the finish, with an answer on it, or deleted. The one made for the
+        /// started plan goes in past either, or the old targets would be back, and what was answered stays.
+        @Test(arguments: ["the reading", "tryAgain"], [false, true])
+        func mondaysCheckInWrittenSinceTheTapGivesWay(finishing: String, deleted: Bool) throws {
+            let (whole, _, _) = try starting(on: 6, own: true, failing: false)
+            let (app, again, _) = try starting(on: 6, own: true, failing: true)
+            app.mend()
+            let late = try MacroApp.Moment(nowMillis: Self.sundayEvening, zoneID: MacroAppTests.newYork)
+            var since = try #require(try PlanStored(app).checkIns.last)
+            if deleted {
+                try app.delete(CheckIn.self, ids: [since.id], late)
+            } else {
+                since.answers = WeekAnswers(hunger: .aLot)
+                since.updatedAt = late.now
+                try app.put([since], late)
+            }
+            if finishing == "tryAgain" { #expect(try again(Self.nextMonday).result == "saved") }
+            let finished = try InForce(app, at: Self.nextMonday)
+            let stored = try #require(try PlanStored(app).checkIns.last)
+            #expect(stored.id == since.id && stored.answers == since.answers && stored.updatedAt > late.now)
+            #expect(app.unfinished.isEmpty)
+
+            var expected = try InForce(whole, at: Self.nextMonday)
+            expected.checkIns[expected.checkIns.count - 1].answers = since.answers
+            #expect(finished.targets == expected.targets && finished.checkIns == expected.checkIns)
+        }
+
         /// The week's check-in and the decision of a cut Stadig Macro runs, both due while the first targets are still to save. The decision
         /// is worked out as if the check-in were made, so it waits with it, and comes out as after a whole start.
         @Test func aManagedPlansChangeWaitsWithTheCheckIn() throws {

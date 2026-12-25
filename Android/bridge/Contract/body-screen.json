@@ -1,0 +1,178 @@
+{
+  "checkIns" : [
+    {
+      "day" : "2026-12-13",
+      "id" : "6C1D2E3F-4051-4263-9475-8697A8B9CA03",
+      "shoulders" : 113,
+      "waist" : 95.5,
+      "weight" : 82.5
+    },
+    {
+      "day" : "2026-11-12",
+      "id" : "6C1D2E3F-4051-4263-9475-8697A8B9CA02",
+      "shoulders" : 112.5,
+      "waist" : 97
+    },
+    {
+      "day" : "2026-10-01",
+      "id" : "6C1D2E3F-4051-4263-9475-8697A8B9CA01",
+      "shoulders" : 112,
+      "waist" : 98,
+      "weight" : 84
+    }
+  ],
+  "lastCheckIn" : {
+    "day" : "2026-12-13",
+    "kind" : "thisWeek"
+  },
+  "lengthUnit" : "cm",
+  "photos" : 0,
+  "physique" : {
+    "apps" : [
+      "liftTrack"
+    ],
+    "change" : {
+      "period" : "since",
+      "points" : 6,
+      "since" : "2026-09-01",
+      "withYear" : false
+    },
+    "fraction" : 0.2586805555555556,
+    "label" : "Physique",
+    "score" : 26,
+    "stat" : "physique",
+    "trend" : "notEnoughData"
+  },
+  "proportions" : {
+    "autoPrioritiseOff" : false,
+    "bodyFat" : {
+      "percent" : 22.5,
+      "source" : "entered"
+    },
+    "ffmi" : {
+      "band" : "lots of room to build",
+      "estimated" : false,
+      "value" : 19.733796296296294
+    },
+    "gaps" : [
+      {
+        "action" : "Add chest volume this block.",
+        "finding" : "Chest to waist is 1.05; the target is 1.30 or more.",
+        "title" : "Chest"
+      },
+      {
+        "action" : "Add side-delt and lat volume this block.",
+        "finding" : "Shoulders to waist is 1.18; the target is 1.50 or more.",
+        "title" : "Shoulders"
+      },
+      {
+        "action" : "Add direct biceps and triceps work; it costs little recovery.",
+        "finding" : "Upper arms measure smaller than the neck.",
+        "title" : "Arms"
+      }
+    ],
+    "lagging" : [
+      {
+        "action" : "Arm work goes one side at a time, left first; the right matches its reps.",
+        "finding" : "Your left upper arm has measured smaller than the right at two check-ins in a row (9% less)."
+      }
+    ],
+    "measured" : true,
+    "ratios" : [
+      {
+        "caption" : "target",
+        "label" : "Shoulders to waist",
+        "target" : "1.50 or more",
+        "value" : 1.1832460732984293
+      },
+      {
+        "caption" : "target",
+        "label" : "Chest to waist",
+        "target" : "1.30 or more",
+        "value" : 1.0471204188481675
+      },
+      {
+        "caption" : "target",
+        "label" : "Arm to neck",
+        "target" : "1.00 or more",
+        "value" : 0.8625
+      }
+    ],
+    "sides" : [
+      {
+        "laggingLeft" : true,
+        "laggingRight" : false,
+        "left" : 31.5,
+        "limb" : "Upper arm",
+        "right" : 34.5
+      }
+    ],
+    "targets" : "V-taper",
+    "toWorkOn" : 3,
+    "waist" : 95.5,
+    "waistChange" : -2.5
+  },
+  "tape" : [
+    {
+      "field" : "chest",
+      "good" : false,
+      "value" : 100
+    },
+    {
+      "change" : -2.5,
+      "field" : "waist",
+      "good" : true,
+      "value" : 95.5
+    },
+    {
+      "field" : "hips",
+      "good" : false,
+      "value" : 96
+    },
+    {
+      "change" : 0.5,
+      "field" : "arm",
+      "good" : false,
+      "value" : 34.5
+    },
+    {
+      "field" : "thigh",
+      "good" : false,
+      "value" : 58
+    }
+  ],
+  "waist" : {
+    "change" : -2.5,
+    "endsToday" : false,
+    "high" : 98,
+    "low" : 95,
+    "marks" : [
+      95,
+      96,
+      97,
+      98
+    ],
+    "perWeek" : 0.25,
+    "points" : [
+      {
+        "day" : "2026-10-01",
+        "value" : 98
+      },
+      {
+        "day" : "2026-11-12",
+        "value" : 97
+      },
+      {
+        "day" : "2026-12-13",
+        "value" : 95.5
+      }
+    ],
+    "weeks" : 10
+  },
+  "waistToHeight" : {
+    "fraction" : 0.6527777777777777,
+    "healthy" : false,
+    "ratio" : 0.5305555555555556
+  },
+  "weightUnit" : "kg"
+}

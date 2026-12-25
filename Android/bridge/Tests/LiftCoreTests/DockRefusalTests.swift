@@ -138,6 +138,14 @@ extension LiftCoreSuites {
             }
         }
 
+        /// A mark in a load is a decimal's, however many digits come after it: a small plate is 1.250 kg.
+        @Test func aLoadsMarkIsADecimals() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let dock = try Self.front(.rated, in: folder)
+            #expect(try Self.shown(.rated, Self.type(.rated, dock, "1.250")) == 1.25)
+        }
+
         @Test(arguments: Kind.allCases) func theTapBehindARefusedNumberLogsNothing(_ kind: Kind) throws {
             let folder = try TodayScreenTests.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }

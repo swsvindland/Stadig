@@ -94,4 +94,42 @@ struct LifeModeEditingTests {
         #expect(!others.isEmpty)
         for exercise in severe.setAside(from: Fixture.catalog) { #expect(exercise.kind == .strength, "\(exercise.id)") }
     }
+
+    // MARK: Changes to its exercises that aren't saved yet
+
+    let squat = "barbell-back-squat"
+
+    private func change(_ id: String, out: Bool) -> Injury.Change { Injury.Change(exerciseID: id, out: out) }
+
+    @Test func changesGoOverTheListsThereAre() {
+        var stored = knee
+        (stored.allowed, stored.removed) = (["leg-press", "a"], ["db-curl", "b"])
+        #expect(stored.applying([]) == stored)
+        let changed = stored.applying([change(squat, out: false), change("db-curl", out: false), change("leg-press", out: true)])
+        #expect(changed.allowed == ["a", squat, "db-curl"] && changed.removed == ["b", "leg-press"])
+        #expect(changed.applying([change(squat, out: false)]).allowed.count == 3, "one that's so already is there once")
+        #expect(changed.parts == stored.parts && changed.severity == stored.severity)
+    }
+
+    /// The last that was asked for is the one there is, and the same asked for twice is asked for once.
+    @Test func anExerciseHasOneChange() {
+        let (allow, bench) = (change(squat, out: false), change("barbell-bench-press", out: true))
+        #expect(allow.after([]) == [allow] && allow.after([allow]) == [allow])
+        #expect(bench.after([allow]) == [allow, bench])
+        let aside = change(squat, out: true)
+        #expect(aside.after([allow, bench]) == [bench, aside])
+        #expect(knee.applying([bench, aside]).removed == [bench.exerciseID, squat], "set aside by hand now, as on iOS")
+    }
+
+    /// Taps end up as the same two lists that iOS's editor makes of them at once.
+    @Test func tapsEndAsTheEditorsDo() throws {
+        let taps = try [squat, "leg-press", "barbell-bench-press", squat, "leg-press", squat].map { try #require(Fixture.catalog[$0]) }
+        var (editor, changes) = (knee, [Injury.Change]())
+        for exercise in taps {
+            editor.toggleOverride(for: exercise)
+            // What its row doesn't say.
+            changes = change(exercise.id, out: !knee.applying(changes).excludes(exercise)).after(changes)
+            #expect(knee.applying(changes) == editor)
+        }
+    }
 }

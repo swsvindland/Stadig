@@ -12,7 +12,7 @@ public enum PlanPlace: Hashable, Sendable {
 }
 
 /// The change to the plan offered at the top of Plan.
-public enum PlanChange: Hashable, Sendable {
+public enum OfferedPlanChange: Hashable, Sendable {
     /// What the week's check-in found (`MacroAnalysis.planCheck`).
     case check(PhasePlan)
     /// What comes next, the plan being over (`PlanOffers.nextPlan`).
@@ -31,9 +31,9 @@ extension MacroAnalysis {
 
     /// What there is to decide about the plan's phases: the change the week's check-in found, or once
     /// the plan is over, what comes next. Never both.
-    public func planChange(nextPlan: PhasePlan?) -> PlanChange? {
+    public func planChange(nextPlan: PhasePlan?) -> OfferedPlanChange? {
         if let planCheck { return .check(planCheck) }
-        return nextPlan.map(PlanChange.next)
+        return nextPlan.map(OfferedPlanChange.next)
     }
 
     /// Whether starting `plan`, one on offer, puts the plan's targets in place of the person's own

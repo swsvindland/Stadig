@@ -28,6 +28,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkColor
@@ -185,16 +186,18 @@ private fun TrendAndWhy(targets: MacroTargetsCard) {
     Column {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.hairline.resolve()))
         if (!targets.hasPlan) return@Column Trend(targets.trend, Modifier.padding(top = 14.dp))
-        val why: @Composable (Modifier) -> Unit = {
-            WhyButton(open, testTag = "plan.why", onToggle = { open = !open }, modifier = it)
+        val why: @Composable (Modifier, Dp) -> Unit = { modifier, before ->
+            WhyButton(open, testTag = "plan.why", onToggle = { open = !open }, modifier, before)
         }
         if (LocalDensity.current.fontScale >= STACKED_FONT_SCALE) {
             Trend(targets.trend, Modifier.padding(top = 14.dp))
-            why(Modifier)
+            why(Modifier, 0.dp)
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Trend(targets.trend, Modifier.weight(1f).alignByBaseline())
-                why(Modifier.alignByBaseline())
+            Row {
+                // The button's own height is the space over the reasons, unless the trend's second line reaches down as far.
+                val over = if (open) 14.dp else 0.dp
+                Trend(targets.trend, Modifier.weight(1f).alignByBaseline().padding(bottom = over))
+                why(Modifier.alignByBaseline(), 12.dp)
             }
         }
         if (open) Reasons(targets.reasons, targets.confidence)

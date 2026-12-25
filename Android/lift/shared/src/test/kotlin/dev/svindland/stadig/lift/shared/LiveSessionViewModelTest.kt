@@ -1,6 +1,8 @@
 package dev.svindland.stadig.lift.shared
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import dev.svindland.stadig.lift.shared.LiveFixtures.START
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -8,6 +10,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -45,20 +49,42 @@ class LiveSessionViewModelTest {
     @AfterTest
     fun resetMain() = Dispatchers.resetMain()
 
+    /** What the phone has slept: its clock went on, and nothing that waits did. */
+    private var slept = 0L
+
+    /** How far the phone's time has been set, which is none of its steady clock's doing. */
+    private var set = 0L
+
+    private var inFront = true
+    private val cameToFront = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    private fun comeBack() {
+        inFront = true
+        cameToFront.tryEmit(Unit)
+    }
+
+    private fun TestScope.now() = START + testScheduler.currentTime + slept + set
+
     private fun TestScope.model() =
-        LiftAppModel(fake, {
-            START + testScheduler.currentTime
-        }, MutableStateFlow("Europe/Oslo"), {}, CoroutineScope(dispatcher), alarm, { true })
+        LiftAppModel(
+            fake,
+            { now() },
+            MutableStateFlow("Europe/Oslo"),
+            {},
+            CoroutineScope(dispatcher),
+            alarm,
+            { inFront },
+            cameToFront,
+        )
 
     private fun TestScope.viewModel(model: LiftAppModel = model()) =
-        LiveSessionViewModel(model, SavedStateHandle(), {
-            START +
-                testScheduler.currentTime
-        })
+        LiveSessionViewModel(model, SavedStateHandle(), { now() }, { testScheduler.currentTime + slept })
 
     private fun readyStatus() = BridgeResult.Ok(LiveFixtures.status())
 
     private fun shows() = fake.sessionCalls.count { it.action == SessionActions.SHOW }
+
+    private fun cancels() = fake.sessionCalls.count { it.action == SessionActions.EDIT_CANCEL }
 
     @Test
     fun requestsGoOneAtATimeInOrder() =
@@ -136,6 +162,359 @@ class LiveSessionViewModelTest {
                     ?.dock
                     ?.kind,
             )
+        }
+
+    /** A hold in front, begun at [START]: running until [ends], or [held]. */
+    private fun holdScreen(
+        ends: Long? = null,
+        held: Int? = null,
+        revision: Long = 1,
+    ): BridgeResult<LiveSessionScreen> {
+        val test =
+            LiveFixtures.ratedTest().copy(
+                timed = true,
+                holdStartedMillis = START,
+                holdEndsAtMillis = ends,
+                heldSeconds = held,
+            )
+        val logger = LiveFixtures.testLogger("hold", "item", test)
+        return LiveFixtures.ok(
+            LiveFixtures.screen(
+                LiveFixtures.live(LiveFixtures.dock(DockKind.Logger, logger = logger)),
+                LiveFixtures.status(revision),
+            ),
+        )
+    }
+
+    private fun stops() = fake.sessionCalls.filter { it.action == SessionActions.TEST_STOP }
+
+    /** The page with its clock is under an exercise's, and somebody is still holding on. */
+    @Test
+    fun aHoldThatRunsOutUnseenIsStoppedAndTold() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            // Asked again meanwhile, it's the same hold.
+            advanceTimeBy(30_000)
+            viewModel.send(SessionRequest.of(SessionActions.SHOW))
+            runCurrent()
+            advanceTimeBy(30_049)
+            runCurrent()
+            assertEquals(0, stops().size)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(listOf("item" to "hold"), stops().map { it.itemID to it.setID })
+            assertEquals(listOf<SessionNews>(SessionNews.HoldRanOut(60)), model.sessionNews.value)
+            model.heard(model.sessionNews.value.single(), itsPageShows = false)
+            assertEquals(emptyList(), model.sessionNews.value)
+            assertNull(model.problem.value)
+        }
+
+    /** The root tells of it there too, so there's one that does wherever they are. */
+    @Test
+    fun aHoldOnThePageThatShowsIsStoppedAndToldTheSame() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            val model = model()
+            val viewModel = viewModel(model)
+            val shown = launch { viewModel.state.collect {} }
+            advanceTimeBy(120_000)
+            runCurrent()
+            assertEquals(1, stops().size)
+            assertEquals(listOf<SessionNews>(SessionNews.HoldRanOut(60)), model.sessionNews.value)
+            shown.cancel()
+        }
+
+    /** The phone locks after thirty seconds, and nobody would hear of it: they're told as they come back. */
+    @Test
+    fun aHoldThatRunsOutWithTheAppAwayIsToldOfOnComingBack() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            val model = model()
+            viewModel(model)
+            inFront = false
+            advanceTimeBy(120_000)
+            runCurrent()
+            assertEquals(0, stops().size)
+            comeBack()
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(1, stops().size)
+            assertEquals(listOf<SessionNews>(SessionNews.HoldRanOut(60)), model.sessionNews.value)
+            advanceTimeBy(120_000)
+            runCurrent()
+            assertEquals(1, stops().size, "Once")
+        }
+
+    /** A wait stands still while the phone sleeps, and its clock doesn't. */
+    @Test
+    fun aHoldThatRanOutAsThePhoneSleptIsStoppedOnceItsAwake() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            viewModel()
+            advanceTimeBy(10_000)
+            slept = 300_000
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(1, stops().size)
+        }
+
+    @Test
+    fun aRestThatRanOutAsThePhoneSleptIsAskedAboutOnceItsAwake() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = START + 90_000))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            viewModel()
+            advanceTimeBy(10_000)
+            assertEquals(1, shows())
+            slept = 300_000
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(2, shows())
+        }
+
+    /** The phone's clock put right by an hour doesn't leave them holding on for one. */
+    @Test
+    fun aClockSetBackDoesntHoldItUp() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            viewModel()
+            advanceTimeBy(10_000)
+            set = -3_600_000
+            advanceTimeBy(50_049)
+            runCurrent()
+            assertEquals(0, stops().size)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(1, stops().size)
+        }
+
+    /** Nor does one set forward cut it short. */
+    @Test
+    fun aClockSetForwardDoesntEndAHoldEarly() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            viewModel()
+            advanceTimeBy(10_000)
+            set = 3_600_000
+            advanceTimeBy(50_049)
+            runCurrent()
+            assertEquals(0, stops().size)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(1, stops().size)
+        }
+
+    /** Swift counts whole seconds, so a stop a millisecond short of the minute has 59 of them. */
+    @Test
+    fun aHoldIsStoppedOnceItsTimeIsFull() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            viewModel()
+            advanceTimeBy(60_049)
+            runCurrent()
+            assertEquals(0, stops().size)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(1, stops().size)
+        }
+
+    /** They let go just before the minute was up, and Swift was slow to say so: they know that they stopped. */
+    @Test
+    fun aStopByHandStillOutAtTheEndIsNoNews() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 59, revision = 2)
+            val model = model()
+            val viewModel = viewModel(model)
+            advanceTimeBy(59_900)
+            val held = CompletableDeferred<Unit>().also { fake.sessionHold = it }
+            viewModel.send(SessionRequest.of(SessionActions.TEST_STOP, itemID = "item", setID = "hold"))
+            advanceTimeBy(5_000)
+            held.complete(Unit)
+            advanceTimeBy(5_000)
+            assertEquals(1, stops().size)
+            assertEquals(emptyList(), model.sessionNews.value)
+        }
+
+    /** By hand or not, it isn't over until Swift says so. */
+    @Test
+    fun aHoldThatRunsOnAfterAStopByHandIsWaitedForAgain() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += List(2) { holdScreen(ends = START + 60_000) }
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            val viewModel = viewModel()
+            advanceTimeBy(10_000)
+            viewModel.send(SessionRequest.of(SessionActions.TEST_STOP, itemID = "item", setID = "hold"))
+            runCurrent()
+            assertEquals(1, stops().size)
+            advanceTimeBy(60_000)
+            assertEquals(2, stops().size)
+        }
+
+    /** Left with a rest on, the app can be in a pocket for hours, and nothing here wakes the phone for it. */
+    @Test
+    fun nothingTicksWithTheAppAway() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = START + 90_000))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            viewModel()
+            advanceTimeBy(10_000)
+            inFront = false
+            advanceTimeBy(1_000)
+            val before = testScheduler.currentTime
+            advanceUntilIdle()
+            assertEquals(before, testScheduler.currentTime)
+            assertEquals(1, shows())
+            slept = 300_000
+            comeBack()
+            runCurrent()
+            assertEquals(2, shows())
+        }
+
+    /** Try again only reads. The hold is still running then, so it's stopped then. */
+    @Test
+    fun aStopThatFailedIsAskedForAgain() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            val model = model()
+            val viewModel = viewModel(model)
+            advanceTimeBy(60_050)
+            runCurrent()
+            assertEquals(1, stops().size)
+            assertEquals(emptyList(), model.sessionNews.value)
+            advanceTimeBy(60_000)
+            assertEquals(1, stops().size, "Not again and again")
+            viewModel.retry()
+            runCurrent()
+            assertEquals(2, stops().size)
+            assertEquals(listOf<SessionNews>(SessionNews.HoldRanOut(60)), model.sessionNews.value)
+        }
+
+    /** Dismissed at the root, it's over: the page they come back to doesn't say it again. */
+    @Test
+    fun whatWasDismissedIsntSaidOnThePageEither() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            viewModel.finish(energy = 3, soreness = 2, joints = emptyList())
+            runCurrent()
+            model.heard(model.sessionNews.value.single(), itsPageShows = false)
+            assertNotNull(viewModel.state.value.problem)
+            model.dismiss()
+            assertNull(viewModel.state.value.problem)
+        }
+
+    /** What's said on the page since is another failure, and nobody has let go of that. */
+    @Test
+    fun aNewerFailureOnThePageStays() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            viewModel.finish(energy = 3, soreness = 2, joints = emptyList())
+            runCurrent()
+            model.heard(model.sessionNews.value.single(), itsPageShows = false)
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            viewModel.send(SessionRequest.of(SessionActions.LOAD, step = 1))
+            runCurrent()
+            model.dismiss()
+            assertNotNull(viewModel.state.value.problem)
+        }
+
+    /** Stopped by hand before that, or a minute that never got to Swift: there's nothing to tell. */
+    @Test
+    fun aHoldThatWasStoppedIsntStoppedAgain() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 20, revision = 2)
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            advanceTimeBy(20_000)
+            viewModel.send(SessionRequest.of(SessionActions.TEST_STOP, itemID = "item", setID = "hold"))
+            advanceTimeBy(100_000)
+            runCurrent()
+            assertEquals(1, stops().size)
+            assertEquals(emptyList(), model.sessionNews.value)
+        }
+
+    /** Said by the root while another page was over it, and by the page itself from when that shows again. */
+    @Test
+    fun whatThePageSaysItselfIsNoLongerSaidHere() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            viewModel.finish(energy = 3, soreness = 2, joints = emptyList())
+            runCurrent()
+            model.heard(model.sessionNews.value.single(), itsPageShows = false)
+            assertNotNull(model.problem.value)
+            // Another session's page isn't it.
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            val other = viewModel(model)
+            runCurrent()
+            model.sessionShows(other)
+            assertNotNull(model.problem.value)
+            model.sessionShows(viewModel)
+            assertNull(model.problem.value)
+        }
+
+    /** The page asked again since, for the rest's end say, and got through: it has nothing to say, and the set still isn't in. */
+    @Test
+    fun whatThePageDoesntSayGoesOnBeingSaidHere() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            viewModel.send(SessionRequest.of(SessionActions.LOG, setID = "set"))
+            runCurrent()
+            model.heard(model.sessionNews.value.single(), itsPageShows = false)
+            viewModel.send(SessionRequest.of(SessionActions.SHOW))
+            runCurrent()
+            assertNull(viewModel.state.value.problem)
+            model.sessionShows(viewModel)
+            assertNotNull(model.problem.value)
         }
 
     @Test
@@ -226,6 +605,198 @@ class LiveSessionViewModelTest {
             )
         }
 
+    private fun TestScope.correcting(
+        vararg then: BridgeResult<LiveSessionScreen>,
+        model: LiftAppModel = model(),
+    ): LiveSessionViewModel {
+        fake.statusAnswers += readyStatus()
+        fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.correctionScreen("set"))
+        fake.sessionAnswers += then
+        return viewModel(model).also { runCurrent() }
+    }
+
+    private val cancel = SessionRequest.of(SessionActions.EDIT_CANCEL, itemID = "item", setID = "set")
+    private val open = SessionRequest.of(SessionActions.EDIT_OPEN, itemID = "item", setID = "set")
+
+    private fun LiveSessionViewModel.correction() =
+        state.value.screen
+            ?.edit
+            ?.setID
+
+    /** Its sheet has gone down by the time Swift is told, so it's over whatever comes of that. */
+    @Test
+    fun aCorrectionWhoseCancelFailedIsOver() =
+        runTest {
+            val viewModel = correcting(BridgeResult.Failed(BridgeProblem.Storage))
+            assertEquals("set", viewModel.correction())
+            viewModel.send(cancel)
+            runCurrent()
+            assertNull(viewModel.correction())
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+        }
+
+    /** Swift still has it open with the numbers that were cancelled, and would open it again with those. */
+    @Test
+    fun aCancelThatFailedGoesAheadOfTheNextRequest() =
+        runTest {
+            val viewModel =
+                correcting(
+                    BridgeResult.Failed(BridgeProblem.Storage),
+                    LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2)),
+                    LiveFixtures.ok(LiveFixtures.correctionScreen("set")),
+                )
+            viewModel.send(cancel)
+            viewModel.send(open)
+            runCurrent()
+            assertEquals(
+                listOf(
+                    SessionActions.SHOW,
+                    SessionActions.EDIT_CANCEL,
+                    SessionActions.EDIT_CANCEL,
+                    SessionActions.EDIT_OPEN,
+                ),
+                fake.sessionCalls.map { it.action },
+            )
+            assertEquals("set", viewModel.correction())
+            assertNull(viewModel.state.value.problem)
+            // It has it now, and isn't told again.
+            viewModel.send(SessionRequest.of(SessionActions.REPS, step = 1))
+            runCurrent()
+            assertEquals(SessionActions.REPS, fake.sessionCalls.last().action)
+            assertEquals(2, cancels())
+        }
+
+    /**
+     * Something else that goes through brings a screen with the correction still in it. That isn't shown, and doesn't say the Cancel is in:
+     * the problem stays, with its Try again, until it is.
+     */
+    @Test
+    fun aCorrectionWhoseCancelFailsAgainStaysOver() =
+        runTest {
+            val viewModel =
+                correcting(
+                    BridgeResult.Failed(BridgeProblem.Storage),
+                    BridgeResult.Failed(BridgeProblem.Storage),
+                    LiveFixtures.ok(LiveFixtures.correctionScreen("set", revision = 2)),
+                    BridgeResult.Failed(BridgeProblem.Storage),
+                    LiveFixtures.ok(LiveFixtures.correctionScreen("set", revision = 2)),
+                    LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 3)),
+                )
+            viewModel.send(cancel)
+            viewModel.send(SessionRequest.of(SessionActions.REPS, step = 1))
+            runCurrent()
+            assertEquals(2, cancels())
+            assertEquals(
+                2L,
+                viewModel.state.value.screen
+                    ?.status
+                    ?.revision,
+            )
+            assertNull(viewModel.correction())
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+            viewModel.retry()
+            runCurrent()
+            assertEquals(3, cancels())
+            assertNull(viewModel.correction())
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+            viewModel.retry()
+            runCurrent()
+            assertEquals(4, cancels())
+            assertNull(viewModel.state.value.problem)
+        }
+
+    /** The page goes back to Today and is opened again, while Swift's session is the one it was: the correction isn't over it again. */
+    @Test
+    fun aCancelThatFailedOutlivesItsPage() =
+        runTest {
+            val model = model()
+            val left = correcting(BridgeResult.Failed(BridgeProblem.Storage), model = model)
+            left.send(cancel)
+            runCurrent()
+            left.viewModelScope.cancel()
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.correctionScreen("set"))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            val viewModel = viewModel(model)
+            runCurrent()
+            assertNotNull(viewModel.state.value.screen)
+            assertNull(viewModel.correction())
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+            viewModel.retry()
+            runCurrent()
+            assertEquals(3, cancels())
+            assertNull(viewModel.state.value.problem)
+        }
+
+    /** With the session over there's no correction left to cancel, so the next one's page isn't held up by it. */
+    @Test
+    fun aCancelThatFailedGoesWithItsSession() =
+        runTest {
+            val overs =
+                mapOf<String, suspend (LiftAppModel) -> Unit>(
+                    "finished" to {
+                        fake.finishAnswers +=
+                            BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 2), "session-1"))
+                        it.finish(FinishRequest("session-1", 3, 2, emptyList()))
+                    },
+                    "discarded" to {
+                        fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession())
+                        it.session(SessionRequest.of(SessionActions.DISCARD))
+                    },
+                )
+            for ((name, over) in overs) {
+                val model = model()
+                correcting(BridgeResult.Failed(BridgeProblem.Storage), model = model).send(cancel)
+                runCurrent()
+                assertEquals("set", model.untoldCancel?.setID, name)
+                over(model)
+                assertNull(model.untoldCancel, name)
+                runCurrent()
+            }
+        }
+
+    /** The field lets go of a half typed number once the sheet is down, which is after Cancel was sent. */
+    @Test
+    fun aNumberLeftInACancelledCorrectionIsntSent() =
+        runTest {
+            val viewModel = correcting(BridgeResult.Failed(BridgeProblem.Storage))
+            viewModel.send(cancel)
+            viewModel.send(
+                SessionRequest.of(
+                    SessionActions.TYPE_LOAD,
+                    itemID = "item",
+                    setID = "set",
+                    text = "9",
+                    draft = SessionActions.DRAFT_EDIT,
+                ),
+            )
+            runCurrent()
+            assertEquals(SessionActions.EDIT_CANCEL, fake.sessionCalls.last().action)
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+        }
+
+    /** The same set would open with the numbers that were cancelled, or not at all: it waits, with the failure said, for the next tap. */
+    @Test
+    fun nothingIsOpenedWhileACancelKeepsFailing() =
+        runTest {
+            val viewModel =
+                correcting(
+                    BridgeResult.Failed(BridgeProblem.Storage),
+                    BridgeResult.Failed(BridgeProblem.Storage),
+                    LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2)),
+                    LiveFixtures.ok(LiveFixtures.correctionScreen("set", revision = 3)),
+                )
+            viewModel.send(cancel)
+            viewModel.send(open)
+            runCurrent()
+            assertEquals(SessionActions.EDIT_CANCEL, fake.sessionCalls.last().action)
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+            viewModel.send(open)
+            runCurrent()
+            assertEquals("set", viewModel.correction())
+            assertNull(viewModel.state.value.problem)
+        }
+
     @Test
     fun aFailedFinishKeepsThePageAndLetsItBeTriedAgain() =
         runTest {
@@ -243,6 +814,753 @@ class LiveSessionViewModelTest {
             viewModel.finish(3, 3, emptyList())
             runCurrent()
             assertEquals(Ended.Gone, viewModel.state.value.ended)
+        }
+
+    /** The ViewModel in a store of its own, which is cleared as its page is left. */
+    private fun TestScope.paged(model: LiftAppModel): Pair<ViewModelStore, LiveSessionViewModel> {
+        val page = ViewModelStore()
+        val viewModel = viewModel(model)
+        page.put("session", viewModel)
+        return page to viewModel
+    }
+
+    /** Back is quicker than Swift: the session is over all the same, and the app has to know. */
+    @Test
+    fun aFinishOutlivesItsPage() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            val model = model()
+            val (page, viewModel) = paged(model)
+            runCurrent()
+            val gate = CompletableDeferred<Unit>().also { fake.finishHold = it }
+            fake.finishAnswers += BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 2), "session-1"))
+            viewModel.finish(3, 3, emptyList())
+            runCurrent()
+            page.clear()
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(2L, model.mark?.revision)
+            assertEquals(listOf(SessionNews.Over(Ended.Summary("session-1"))), model.sessionNews.value)
+        }
+
+    /** A set just logged is still on its way as the session is finished: it goes first, and neither is lost with the page. */
+    @Test
+    fun whatWasTappedBeforeAFinishGoesFirstWithThePageGone() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            val model = model()
+            val (page, viewModel) = paged(model)
+            runCurrent()
+            val gate = CompletableDeferred<Unit>().also { fake.sessionHold = it }
+            fake.finishAnswers += BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 3), "session-1"))
+            fake.log.clear()
+            viewModel.send(SessionRequest.of(SessionActions.LOG))
+            viewModel.finish(3, 3, emptyList())
+            runCurrent()
+            page.clear()
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                listOf("session:log", "finish"),
+                fake.log.filter { it == "finish" || it.startsWith("session") },
+            )
+            assertEquals(3L, model.mark?.revision)
+        }
+
+    @Test
+    fun aDiscardOutlivesItsPage() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession(revision = 2))
+            val model = model()
+            val (page, viewModel) = paged(model)
+            runCurrent()
+            val gate = CompletableDeferred<Unit>().also { fake.sessionHold = it }
+            viewModel.send(SessionRequest.of(SessionActions.DISCARD))
+            runCurrent()
+            page.clear()
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(2L, model.mark?.revision)
+            assertEquals(listOf(SessionNews.Over(Ended.Gone)), model.sessionNews.value)
+        }
+
+    /** A finish that failed once its page had gone, and what the root was told of it. */
+    private fun TestScope.failedWithoutItsPage(model: LiftAppModel): SessionNews {
+        fake.statusAnswers += readyStatus()
+        fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+        fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+        val (page, viewModel) = paged(model)
+        runCurrent()
+        viewModel.finish(3, 2, listOf("knee"))
+        page.clear()
+        runCurrent()
+        return model.sessionNews.value.single()
+    }
+
+    /** Nobody else is there to say it, and its Try again sends the same finish, once. */
+    @Test
+    fun aFinishThatFailedWithItsPageGoneIsSaidAndSentAgain() =
+        runTest {
+            val model = model()
+            model.heard(failedWithoutItsPage(model), itsPageShows = false)
+            assertEquals(emptyList(), model.sessionNews.value)
+            assertEquals(true, model.problem.value?.write)
+
+            val gate = CompletableDeferred<Unit>().also { fake.finishHold = it }
+            fake.finishAnswers += BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 2), "session-1"))
+            model.tryAgain()
+            model.tryAgain()
+            runCurrent()
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(List(2) { FinishRequest("session-1", 3, 2, listOf("knee")) }, fake.finishCalls)
+            val over = model.sessionNews.value.single()
+            assertEquals(SessionNews.Over(Ended.Summary("session-1")), over)
+            model.heard(over, itsPageShows = false)
+            assertNull(model.problem.value)
+        }
+
+    /** The page says so itself. */
+    @Test
+    fun aFinishThatFailedOnItsPageIsntSaidTwice() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            viewModel.finish(3, 2, emptyList())
+            runCurrent()
+            model.heard(model.sessionNews.value.single(), itsPageShows = true)
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+            assertNull(model.problem.value)
+            assertEquals(emptyList(), model.sessionNews.value)
+        }
+
+    /** Dismissed while it's out again, and it fails: the person has heard that once. */
+    @Test
+    fun aFinishThatWasLetGoIsntSaidAgain() =
+        runTest {
+            val model = model()
+            model.heard(failedWithoutItsPage(model), itsPageShows = false)
+            val gate = CompletableDeferred<Unit>().also { fake.finishHold = it }
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.tryAgain()
+            runCurrent()
+            model.dismiss()
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(2, fake.finishCalls.size)
+            assertEquals(emptyList(), model.sessionNews.value)
+            assertNull(model.problem.value)
+        }
+
+    /** With sets logged since, its Try again would discard those too. */
+    @Test
+    fun anEndThatFailedIsLetGoAsTheSessionIsOpenedAgain() =
+        runTest {
+            val model = model()
+            model.heard(failedWithoutItsPage(model), itsPageShows = false)
+            model.sessionOpened()
+            assertNull(model.problem.value)
+        }
+
+    /** Opened again before the finish was answered, the page finds no session. The summary is still there to be opened. */
+    @Test
+    fun aSummaryIsHeardThoughTheNextPageFoundNoSession() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession(revision = 2))
+            val model = model()
+            val (page, viewModel) = paged(model)
+            runCurrent()
+            val gate = CompletableDeferred<Unit>().also { fake.finishHold = it }
+            fake.finishAnswers += BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 2), "session-1"))
+            viewModel.finish(3, 3, emptyList())
+            runCurrent()
+            page.clear()
+            val next = viewModel(model)
+            runCurrent()
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(Ended.Gone, next.state.value.ended)
+            assertEquals(listOf(Ended.Summary("session-1"), Ended.Gone).map(SessionNews::Over), model.sessionNews.value)
+        }
+
+    /** Discarded, and another started before the page had faded: it's the same page, and the new session has an end of its own. */
+    @Test
+    fun anotherSessionOnTheSamePageHasAnEndOfItsOwn() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession())
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            fake.finishAnswers += BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 3), "session-2"))
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            assertEquals(Ended.Gone, viewModel.state.value.ended)
+            model.heard(model.sessionNews.value.single(), itsPageShows = false)
+            viewModel.send(SessionRequest.of(SessionActions.SHOW))
+            runCurrent()
+            assertNull(viewModel.state.value.ended)
+            viewModel.finish(3, 3, emptyList())
+            runCurrent()
+            assertEquals(listOf(SessionNews.Over(Ended.Summary("session-2"))), model.sessionNews.value)
+        }
+
+    /** A set tapped as the page was left, that couldn't be saved. */
+    private fun TestScope.setFailedWithoutItsPage(model: LiftAppModel) {
+        fake.statusAnswers += readyStatus()
+        fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+        fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+        val (page, viewModel) = paged(model)
+        runCurrent()
+        viewModel.send(SET)
+        page.clear()
+        runCurrent()
+        model.heard(model.sessionNews.value.single(), itsPageShows = false)
+    }
+
+    /** It's the person's training. It names its set, so sent again it can't be logged twice. */
+    @Test
+    fun aSetThatFailedWithItsPageGoneIsSaidAndSentAgain() =
+        runTest {
+            val model = model()
+            setFailedWithoutItsPage(model)
+            assertEquals(true, model.problem.value?.write)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = true))
+            model.tryAgain()
+            runCurrent()
+            assertEquals(List(2) { SET }, fake.sessionCalls.filter { it.action == SessionActions.LOG })
+            assertNull(model.problem.value)
+        }
+
+    /** Whoever finishes with the message up has read it. The session is over then, and there's nothing left to send the set to. */
+    @Test
+    fun aFinishTappedOnceTheSetsFailureIsSaidGoes() =
+        runTest {
+            val model = model()
+            setFailedWithoutItsPage(model)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.finishAnswers += finished()
+            val next = viewModel(model)
+            runCurrent()
+            next.finish(3, 3, emptyList())
+            runCurrent()
+            assertEquals(1, fake.finishCalls.size)
+            model.heard(model.sessionNews.value.single(), itsPageShows = true)
+            assertNull(model.problem.value)
+        }
+
+    /** The same on the page the set was tapped on, which says so itself. */
+    @Test
+    fun aFinishTappedOnceThePageSaysSoGoes() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.finishAnswers += finished()
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.send(SET)
+            runCurrent()
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+            viewModel.finish(3, 3, emptyList())
+            runCurrent()
+            assertEquals(Ended.Summary("session-1"), viewModel.state.value.ended)
+        }
+
+    /** The other way to end it is to throw it away, sets and all. */
+    @Test
+    fun aDiscardGoesWhateverFailed() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession())
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.send(SET)
+            viewModel.send(SessionRequest.of(SessionActions.DISCARD))
+            runCurrent()
+            assertEquals(Ended.Gone, viewModel.state.value.ended)
+        }
+
+    /** Said over the page that was opened since. Tried again after another set, the Discard would take that one too. */
+    @Test
+    fun anEndThatFailedIsLetGoAsAnotherSetIsLogged() =
+        runTest {
+            val model = model()
+            val failed = failedWithoutItsPage(model)
+            fake.sessionAnswers += List(2) { LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 1L + it)) }
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 3, saved = false))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 4, saved = true))
+            val next = viewModel(model)
+            runCurrent()
+            model.heard(failed, itsPageShows = false)
+            next.send(SessionRequest.of(SessionActions.LOAD, step = 1))
+            next.send(SET)
+            runCurrent()
+            assertNotNull(model.problem.value, "Nothing is logged yet")
+            next.send(SET)
+            runCurrent()
+            assertNull(model.problem.value)
+        }
+
+    /** Nor is it said for the first time then: it failed with nobody there to be told. */
+    @Test
+    fun anEndNobodyHasHeardOfIsLetGoToo() =
+        runTest {
+            val model = model()
+            failedWithoutItsPage(model)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = true))
+            val next = viewModel(model)
+            next.send(SET)
+            runCurrent()
+            assertEquals(emptyList(), model.sessionNews.value)
+        }
+
+    private fun finished() = BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 9), "session-1"))
+
+    private fun loggedAndFinished() = fake.log.filter { it == "finish" || it == "session:log" }
+
+    /** A set and then the finish, tapped before the set was answered, which failed. Both are said, by the root or, with [onItsPage], there. */
+    private fun TestScope.setFailedWithAFinishBehindIt(
+        model: LiftAppModel,
+        onItsPage: Boolean = false,
+    ): LiveSessionViewModel {
+        fake.yieldInSession = true
+        fake.statusAnswers += readyStatus()
+        fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+        fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+        val (page, viewModel) = paged(model)
+        advanceUntilIdle()
+        viewModel.send(SET)
+        viewModel.finish(3, 3, emptyList())
+        if (!onItsPage) page.clear()
+        advanceUntilIdle()
+        model.sessionNews.value.forEach { model.heard(it, itsPageShows = onItsPage) }
+        return viewModel
+    }
+
+    /** The session would be recorded without the set, and nobody told. It's still there to go back to. */
+    @Test
+    fun aFinishBehindASetThatFailedIsntSent() =
+        runTest {
+            val model = model()
+            setFailedWithAFinishBehindIt(model)
+            assertEquals(listOf("session:log"), loggedAndFinished())
+            assertEquals(true, model.problem.value?.write)
+            // Dismiss lets go of both.
+            model.dismiss()
+            assertNull(model.problem.value)
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("session:log"), loggedAndFinished())
+            assertTrue(model.sessionNews.value.none { it is SessionNews.Over })
+        }
+
+    /** The page says it once, and its Finish can be tapped again: the person knows by then. */
+    @Test
+    fun aFinishHeldBackOnItsPageIsSaidThere() =
+        runTest {
+            val model = model()
+            val viewModel = setFailedWithAFinishBehindIt(model, onItsPage = true)
+            assertEquals(listOf("session:log"), loggedAndFinished())
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+            assertEquals(false, viewModel.state.value.finishing)
+            assertNull(model.problem.value)
+            fake.finishAnswers += finished()
+            viewModel.finish(3, 3, emptyList())
+            advanceUntilIdle()
+            assertEquals(listOf("session:log", "finish"), loggedAndFinished())
+        }
+
+    /** The set first and then the finish, though both were sent once the page had gone. */
+    @Test
+    fun whatFailedWithItsPageGoneIsSentAgainInOrder() =
+        runTest {
+            val model = model()
+            setFailedWithAFinishBehindIt(model)
+            fake.log.clear()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = true))
+            fake.finishAnswers += finished()
+            val held = CompletableDeferred<Unit>().also { fake.sessionHold = it }
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("session:log"), loggedAndFinished())
+            held.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf("session:log", "finish"), loggedAndFinished())
+            assertEquals(listOf(SessionNews.Over(Ended.Summary("session-1"))), model.sessionNews.value)
+        }
+
+    /** Both are said again, and the next time the set can be in. */
+    @Test
+    fun tryAgainStopsAtTheSetThatFailsAgain() =
+        runTest {
+            val model = model()
+            setFailedWithAFinishBehindIt(model)
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.log.clear()
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("session:log"), loggedAndFinished())
+            model.sessionNews.value.forEach { model.heard(it, itsPageShows = false) }
+            assertEquals(true, model.problem.value?.write)
+
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = true))
+            fake.finishAnswers += finished()
+            fake.log.clear()
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("session:log", "finish"), loggedAndFinished())
+        }
+
+    /** A finish meant as it was tapped, on the page opened after the set's. That failed too, and then the set could still be saved. */
+    @Test
+    fun tryAgainStopsAtTheSetOfThePageBefore() =
+        runTest {
+            fake.yieldInSession = true
+            val model = model()
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            val (before, first) = paged(model)
+            advanceUntilIdle()
+            first.send(SET)
+            before.clear()
+            advanceUntilIdle()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.sessionNews.value.forEach { model.heard(it, itsPageShows = false) }
+            val (page, next) = paged(model)
+            advanceUntilIdle()
+            next.finish(3, 3, emptyList())
+            page.clear()
+            advanceUntilIdle()
+            model.sessionNews.value.forEach { model.heard(it, itsPageShows = false) }
+            assertEquals(listOf("session:log", "finish"), loggedAndFinished())
+
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.log.clear()
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("session:log"), loggedAndFinished())
+        }
+
+    /** Let go of while the set is out again: the finish still waits, so it's never sent. */
+    @Test
+    fun aFinishLetGoOfBeforeItsTurnIsntSent() =
+        runTest {
+            val model = model()
+            setFailedWithAFinishBehindIt(model)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = true))
+            fake.log.clear()
+            val held = CompletableDeferred<Unit>().also { fake.sessionHold = it }
+            model.tryAgain()
+            advanceUntilIdle()
+            model.dismiss()
+            held.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf("session:log"), loggedAndFinished())
+            assertEquals(emptyList(), model.sessionNews.value)
+        }
+
+    /** Swift answers it all the same: the set isn't in front any more, a number was refused, or Missed asks how many. */
+    @Test
+    fun aSetSentAgainThatStillIsntInIsStillSaid() =
+        runTest {
+            val model = model()
+            setFailedWithAFinishBehindIt(model)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = false))
+            fake.log.clear()
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("session:log"), loggedAndFinished(), "Nor does the finish go without it")
+            model.sessionNews.value.forEach { model.heard(it, itsPageShows = true) }
+            assertEquals(true, model.problem.value?.inTheSession, "The page has no words for it")
+            // There's nothing more to try from here, and in the session there is.
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("session:log"), loggedAndFinished())
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            fake.finishAnswers += finished()
+            val next = viewModel(model)
+            advanceUntilIdle()
+            next.finish(3, 3, emptyList())
+            advanceUntilIdle()
+            assertEquals(listOf("session:log", "finish"), loggedAndFinished())
+        }
+
+    /** The first time, the page shows why: that's no failure. */
+    @Test
+    fun aSetThatAsksHowManyIsntSaidToHaveFailed() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(saved = false))
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            viewModel.send(SET)
+            runCurrent()
+            assertEquals(emptyList(), model.sessionNews.value)
+            assertNull(viewModel.state.value.problem)
+        }
+
+    /** Missed asks how many, and the finish was tapped before it could: the session would be recorded without the set. */
+    @Test
+    fun aFinishBehindASetThatIsntInYetIsntSent() =
+        runTest {
+            fake.yieldInSession = true
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(saved = false))
+            fake.finishAnswers += finished()
+            val model = model()
+            val viewModel = viewModel(model)
+            advanceUntilIdle()
+            viewModel.send(SET)
+            viewModel.finish(3, 3, emptyList())
+            advanceUntilIdle()
+            assertEquals(listOf("session:log"), loggedAndFinished())
+            assertEquals(false, viewModel.state.value.finishing)
+            model.sessionNews.value.forEach { model.heard(it, itsPageShows = true) }
+            assertEquals(true, model.problem.value?.inTheSession)
+            // Now they know, and go without it.
+            viewModel.finish(3, 3, emptyList())
+            advanceUntilIdle()
+            assertEquals(listOf("session:log", "finish"), loggedAndFinished())
+        }
+
+    /** They saw what it asked, and closed it. */
+    @Test
+    fun aFinishTappedOnceThePageAsksHowManyGoes() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(saved = false))
+            fake.finishAnswers += finished()
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.send(SET)
+            runCurrent()
+            viewModel.finish(3, 3, emptyList())
+            runCurrent()
+            assertEquals(listOf("session:log", "finish"), loggedAndFinished())
+        }
+
+    /** The next answer takes the page's message away, and the set still isn't in. */
+    @Test
+    fun aFinishOnceTheMessageHasGoneIsntSent() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            fake.finishAnswers += finished()
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            viewModel.send(SET)
+            runCurrent()
+            viewModel.send(SessionRequest.of(SessionActions.LOAD, step = 1))
+            runCurrent()
+            assertNull(viewModel.state.value.problem)
+            viewModel.finish(3, 3, emptyList())
+            runCurrent()
+            assertEquals(listOf("session:log"), loggedAndFinished())
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+            viewModel.finish(3, 3, emptyList())
+            runCurrent()
+            assertEquals(listOf("session:log", "finish"), loggedAndFinished())
+        }
+
+    /** The second in would pass the first by, and that would never be said again. */
+    @Test
+    fun tryAgainStopsAtTheFirstOfTwoSets() =
+        runTest {
+            fake.yieldInSession = true
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += List(3) { BridgeResult.Failed(BridgeProblem.Storage) }
+            val model = model()
+            val (page, viewModel) = paged(model)
+            advanceUntilIdle()
+            viewModel.send(SET)
+            viewModel.send(NEXT_SET)
+            page.clear()
+            advanceUntilIdle()
+            model.sessionNews.value.forEach { model.heard(it, itsPageShows = false) }
+            fake.sessionCalls.clear()
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf(SET), fake.sessionCalls)
+            model.sessionNews.value.forEach { model.heard(it, itsPageShows = false) }
+
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = true))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 3, saved = true))
+            fake.sessionCalls.clear()
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf(SET, NEXT_SET), fake.sessionCalls)
+            assertNull(model.problem.value)
+        }
+
+    /** Then the set is over with, and only the finish is still to be made. */
+    @Test
+    fun theSetGetsInAndTheFinishFails() =
+        runTest {
+            val model = model()
+            setFailedWithAFinishBehindIt(model)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = true))
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.log.clear()
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("session:log", "finish"), loggedAndFinished())
+            model.sessionNews.value.forEach { model.heard(it, itsPageShows = false) }
+            assertEquals(true, model.problem.value?.write)
+            assertEquals(false, model.problem.value?.inTheSession)
+
+            fake.finishAnswers += finished()
+            fake.log.clear()
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("finish"), loggedAndFinished())
+            model.sessionNews.value.forEach { model.heard(it, itsPageShows = false) }
+            assertNull(model.problem.value)
+        }
+
+    /** As the root's does, and not only a read that takes the message away. */
+    @Test
+    fun thePagesTryAgainSendsTheSet() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = true))
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.send(SET)
+            runCurrent()
+            viewModel.retry()
+            viewModel.retry()
+            runCurrent()
+            assertEquals(List(2) { SET }, fake.sessionCalls.filter { it.action == SessionActions.LOG })
+            assertEquals(1, shows())
+            assertNull(viewModel.state.value.problem)
+        }
+
+    /** The words go with what the button does: "That wasn't saved." sends, and "Couldn't reach your session." reads. */
+    @Test
+    fun thePageTellsWhatWasntSavedFromWhatWasntRead() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += List(3) { BridgeResult.Failed(BridgeProblem.Storage) }
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.send(SessionRequest.of(SessionActions.LOAD, step = 1))
+            runCurrent()
+            assertEquals(false, viewModel.state.value.unsaved)
+            viewModel.send(SET)
+            runCurrent()
+            assertEquals(true, viewModel.state.value.unsaved)
+            viewModel.send(SessionRequest.of(SessionActions.LOAD, step = 1))
+            runCurrent()
+            assertEquals(true, viewModel.state.value.unsaved, "The set still isn't in")
+            viewModel.send(SessionRequest.of(SessionActions.SHOW))
+            runCurrent()
+            assertEquals(false, viewModel.state.value.unsaved)
+            assertNull(viewModel.state.value.problem)
+        }
+
+    /** The page shows what it asks by then, and "Check the session." is for whoever isn't there. */
+    @Test
+    fun aSetSentAgainFromItsPageThatAsksHowManyIsntToldOf() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(saved = false))
+            val model = model()
+            val viewModel = viewModel(model)
+            val shown = launch { viewModel.state.collect {} }
+            runCurrent()
+            viewModel.send(SET)
+            runCurrent()
+            model.heard(model.sessionNews.value.single(), itsPageShows = true)
+            viewModel.retry()
+            runCurrent()
+            assertEquals(2, fake.sessionCalls.count { it.action == SessionActions.LOG })
+            assertEquals(emptyList(), model.sessionNews.value)
+            assertNull(viewModel.state.value.problem)
+            shown.cancel()
+        }
+
+    /** What they went on from isn't thrown away with the set they went on to. */
+    @Test
+    fun thePagesTryAgainLeavesADiscardTheyWentOnFrom() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += List(2) { BridgeResult.Failed(BridgeProblem.Storage) }
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = true))
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.send(SessionRequest.of(SessionActions.DISCARD))
+            runCurrent()
+            viewModel.send(SET)
+            runCurrent()
+            fake.sessionCalls.clear()
+            viewModel.retry()
+            runCurrent()
+            assertEquals(listOf(SET), fake.sessionCalls)
+        }
+
+    /** The set first and then the finish, as at the root. */
+    @Test
+    fun thePagesTryAgainSendsTheFinishBehindItsSet() =
+        runTest {
+            val model = model()
+            val viewModel = setFailedWithAFinishBehindIt(model, onItsPage = true)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = true))
+            fake.finishAnswers += finished()
+            fake.log.clear()
+            viewModel.retry()
+            advanceUntilIdle()
+            assertEquals(listOf("session:log", "finish"), loggedAndFinished())
+            assertEquals(Ended.Summary("session-1"), viewModel.state.value.ended)
+        }
+
+    /** What only reads is for the page, and nobody sees that any more. */
+    @Test
+    fun aPageThatsGoneAsksForNothing() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            val (page, viewModel) = paged(model())
+            runCurrent()
+            val gate = CompletableDeferred<Unit>().also { fake.sessionHold = it }
+            viewModel.send(SessionRequest.of(SessionActions.LOG))
+            viewModel.look("item-2")
+            viewModel.retry()
+            runCurrent()
+            page.clear()
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf(SessionActions.SHOW, SessionActions.LOG), fake.sessionCalls.map { it.action })
         }
 
     @Test
@@ -374,3 +1692,6 @@ class LiveSessionViewModelTest {
             )
         }
 }
+
+private val SET = SessionRequest.of(SessionActions.LOG, itemID = "item-1", setID = "set-1", rating = "green")
+private val NEXT_SET = SessionRequest.of(SessionActions.LOG, itemID = "item-1", setID = "set-2", rating = "green")

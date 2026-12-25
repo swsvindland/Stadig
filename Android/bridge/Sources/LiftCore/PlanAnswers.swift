@@ -10,7 +10,7 @@ import SystemRecords
 // (`Mesocycle.swapping`, `LiftSettings.settingAside`, `LifeModePeriod.togglingOverride`), as iOS's app model calls it.
 //
 // Each answer says what should be true, not what to flip, so the same one twice changes nothing the second time. The page that was tapped
-// can be behind: a block, a day or an injury that has gone, or is over, writes nothing.
+// can be behind: a swap in a block, day or slot that has gone is refused, and so is a say about an injury that has gone or is over.
 
 extension LiftApp {
     private enum PlanAction: String { case swap, prioritise, startAssessment, setAside, allowBack, ruleOut, allow }
@@ -63,7 +63,11 @@ extension LiftApp {
         // A block only takes on what the library knows how to plan.
         guard catalog[exercise.id] != nil else { throw .invalidRequest("No exercise '\(exercise.id)'") }
         let stored = state.mesocycles.first { $0.id == blockID }
-        guard var block = stored?.swapping(slot: slotID, day: dayID, to: exercise.id, catalog: catalog) else { return }
+        // The block has been rebuilt since, as when a swap that failed is tried again later: answered as done, it would leave the person
+        // with a lift they think they swapped out.
+        guard let stored, stored.days.contains(where: { $0.id == dayID && $0.blocks.contains { $0.slots.contains { $0.id == slotID } } })
+        else { throw .invalidRequest("No slot '\(slotID)' in the block any more") }
+        guard var block = stored.swapping(slot: slotID, day: dayID, to: exercise.id, catalog: catalog) else { return }
         block.updatedAt = moment.now
         try save([block])
     }
@@ -74,20 +78,21 @@ extension LiftApp {
         try save([settings.saved(over: state.settings, today: moment.today, now: moment.now)])
     }
 
-    /// An exercise allowed despite an injury, or ruled out for it, on the injury itself, so every app and device sees it. Only an injury
-    /// in force has a say to change.
+    /// An exercise allowed despite an injury, or ruled out for it, on the injury itself, so every app and device sees it. Only an injury in
+    /// force has a say to change: about one that has gone or is over nothing would be saved, so it's refused, for the person to be told.
     private func overrule(_ request: PlanAnswer, out: Bool, _ state: ReadState, _ moment: Moment) throws(LiftCoreError) {
         let periodID = try Self.id(request.periodID, "life mode")
         let exercise = try exercise(request)
         guard let period = LiftReading.activeInjuries(state.lifeModes, today: moment.today).first(where: { $0.id == periodID }),
-            case .injury(let injury) = period.kind, injury.excludes(exercise) != out, let changed = period.togglingOverride(for: exercise)
-        else { return }
+            case .injury(let injury) = period.kind
+        else { throw .invalidRequest("No injury '\(periodID)' in force any more") }
+        guard injury.excludes(exercise) != out, let changed = period.togglingOverride(for: exercise) else { return }
         _ = try save(lifeMode: changed, moment)
     }
 
     // MARK: The session's bar
 
-    /// The session in progress for the bar over the tabs, as `BridgeJSON` of a `LiveBarScreen`. Asking saves nothing, as `planJSON` says.
+    /// The session in progress for the bar over the tabs, as `BridgeJSON` of a `LiveBarScreen`. Asking is as `planJSON` says.
     public func liveBarJSON(nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         try restoreLive(moment)

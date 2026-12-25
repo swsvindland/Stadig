@@ -166,12 +166,14 @@ final class TodayComposer {
     /// What the field says with nothing typed.
     static let placeholder = "Add food, or say what you ate"
 
-    /// The field's words on the Log tab: where Return logs, when that isn't today. "Add food to
-    /// Tuesday" within a week either side, and the date further off, where a weekday is ambiguous.
+    /// The field's words on the Log tab: where Return logs, when that isn't today ("Add food to
+    /// Tuesday", `NearDay`).
     static func placeholder(for day: Day, today: Day) -> String {
-        guard day != today else { return placeholder }
-        let near = abs(day.days(until: today)) < 7
-        return "Add food to \(Format.day(day, style: near ? .dateTime.weekday(.wide) : .dateTime.month(.abbreviated).day()))"
+        switch NearDay(day, today: today) {
+        case .today: placeholder
+        case .weekday: "Add food to \(Format.day(day, style: .dateTime.weekday(.wide)))"
+        case .date: "Add food to \(Format.day(day, style: .dateTime.month(.abbreviated).day()))"
+        }
     }
 
     /// An amount as typed in one of a food's units (`ComposerReading.portion`).

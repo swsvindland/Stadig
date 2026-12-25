@@ -1,6 +1,8 @@
 {
   "day" : "2026-10-19",
   "disciplineRate" : 0.9,
+  "everySet" : true,
+  "exercises" : 3,
   "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
   "lessons" : [
     {

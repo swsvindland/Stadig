@@ -57,4 +57,19 @@ class MacroOnboardingTextTest {
         // Every whole percent, none lost to a share that isn't exact.
         assertEquals((0..100).map { "$it%" }, (0..100).map { MacroOnboardingText.percent(it, Locale.UK) })
     }
+
+    /** Swift writes an amount with a point, and a phone in Norwegian shows and types a comma. */
+    @Test
+    fun aCommaIsShownInNorwegian() {
+        val norwegian = Locale.forLanguageTag("nb-NO")
+        assertEquals("," to ".", MacroNumbers.mark(norwegian) to MacroNumbers.mark(Locale.US))
+        val typed = listOf("0.5", "0.", "1½", "½", "15.52", "1200", "")
+        assertEquals(
+            listOf("0,5", "0,", "1½", "½", "15,52", "1200", ""),
+            typed.map { MacroNumbers.marked(it, norwegian) },
+        )
+        assertEquals(typed, typed.map { MacroNumbers.marked(it, Locale.US) })
+        assertEquals("1,200", MacroNumbers.marked("1200", Locale.US, grouped = true))
+        assertEquals("1.200,5", MacroNumbers.marked("1200.5", Locale.GERMANY, grouped = true))
+    }
 }

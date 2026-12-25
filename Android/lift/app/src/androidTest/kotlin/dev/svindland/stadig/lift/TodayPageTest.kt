@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -26,6 +25,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -78,6 +79,7 @@ import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 
 /**
  * The real Swift bridge, except that Today is [screen]: what the real one only answers on some days of the week, or after weeks of
@@ -138,14 +140,20 @@ private val FULL_DAY =
         reentry = true,
         scores =
             listOf(
-                ScoreView("strength", "Strength", score = 57, trend = "ahead"),
-                ScoreView("endurance", "Endurance", score = null, trend = "notEnoughData"),
-                ScoreView("agility", "Agility", score = 40, trend = "regressing"),
-                ScoreView("discipline", "Discipline", score = 91, trend = "stalled"),
+                ScoreView("strength", "Strength", score = 57, trend = "ahead", change = null),
+                ScoreView("endurance", "Endurance", score = null, trend = "notEnoughData", change = null),
+                ScoreView("agility", "Agility", score = 40, trend = "regressing", change = null),
+                ScoreView("discipline", "Discipline", score = 91, trend = "stalled", change = null),
             ),
         actions =
             listOf(
-                action("deloadEarly", "Fatigue is up", "Take the lighter week now", "Three sessions ran hard."),
+                // The engine's own, which end as sentences do (Analysis.swift).
+                action(
+                    "deloadEarly",
+                    "Fatigue is up",
+                    "Take this week as the deload: lighter and shorter, then a fresh block.",
+                    "Three sessions ran hard.",
+                ),
                 action("checkIn", "Check-in tests are due", "Ten minutes of tests", "They set your mobility."),
                 action("stall", "Bench press has stalled", "Eat a little more", "Two weeks at one weight."),
             ),
@@ -215,12 +223,10 @@ class TodayPageTest {
                 }
             CompositionLocalProvider(LocalConfiguration provides configuration) {
                 StadigTheme(accent = Ink.lift) {
-                    TodayPage(
+                    Page(
                         remember { TodayViewModel(built, SavedStateHandle()) },
                         remember { TodaySheetsViewModel(built, SavedStateHandle()) },
                         onOpenSession = { opened.set(true) },
-                        onOpenAssessment = {},
-                        arguments = LaunchArguments.NONE.copy(uiTesting = true),
                     )
                 }
             }
@@ -277,20 +283,33 @@ class TodayPageTest {
         return built
     }
 
+    /** Today's page by itself, with the sauna question asked. */
+    @Composable
+    private fun Page(
+        today: TodayViewModel,
+        sheets: TodaySheetsViewModel,
+        onOpenSession: () -> Unit = {},
+        launchSheet: TodaySheet? = null,
+        onLaunched: () -> Unit = {},
+    ) = TodayPage(
+        today,
+        sheets,
+        onOpenSession = onOpenSession,
+        onOpenAssessment = {},
+        onOpenProgress = {},
+        arguments = LaunchArguments.NONE.copy(uiTesting = true),
+        launchSheet = launchSheet,
+        onLaunched = onLaunched,
+        asksRecovery = true,
+        onRecoveryAsked = {},
+    )
+
     /** Today's page alone, for what it opens. */
     private fun hostPage(vararg flags: String): TodaySheetsViewModel {
         val built = seeded(*flags)
         val today = TodayViewModel(built, SavedStateHandle())
         val sheets = TodaySheetsViewModel(built, SavedStateHandle())
-        show {
-            TodayPage(
-                today,
-                sheets,
-                onOpenSession = {},
-                onOpenAssessment = {},
-                arguments = LaunchArguments.NONE.copy(uiTesting = true),
-            )
-        }
+        show { Page(today, sheets) }
         return sheets
     }
 
@@ -323,7 +342,7 @@ class TodayPageTest {
         val scores = built.today().scores.map { "today.score" + it.stat.replaceFirstChar(Char::uppercase) }
         assertEquals("The card's scores", 4, scores.size)
         val inTheCard = hasAnyAncestor(hasTestTag("today.scores"))
-        for (score in scores) rule.onNode(hasTestTag(score) and inTheCard).assertExists()
+        for (score in scores) rule.onNode(hasTestTag(score) and inTheCard, useUnmergedTree = true).assertExists()
         val assessment = rule.rowWords("today.assessment")
         assertEquals(listOf("Assessment", assessment.words.last()), assessment.words)
         val week = assessment.words.last()
@@ -376,6 +395,34 @@ class TodayPageTest {
         waitFor("today.week", shown = false)
     }
 
+    /**
+     * Only a tap can be the second half of a double tap: a swipe made as soon as the class has gone is the page's. The week is the last
+     * there is, so the page goes back up.
+     */
+    @Test
+    fun aSwipeRightAfterWentScrolls() {
+        hostSeeded("-forgotClass")
+        waitFor("week.class.0.went")
+        rule.onNodeWithTag("week.class.0.went").performScrollTo()
+        rule.letADoubleTapPass()
+
+        fun scroll() =
+            rule.onNodeWithTag("today.screen").fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("week.class.0.went").performClick()
+        rule.waitUntil("The class goes", timeoutMillis = 15_000) {
+            rule.mainClock.advanceTimeByFrame()
+            !exists("week.class.0.went")
+        }
+        val before = scroll().value()
+        assertTrue("There's more of the page above", before > 200)
+        rule.onNodeWithTag("today.screen").performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.8f) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue("It's at ${scroll().value()}, and was at $before", scroll().value() < before - 100)
+        rule.onNodeWithTag("today.week").assertExists()
+    }
+
     @Test
     fun doneTakesTheWeekAway() {
         hostSeeded()
@@ -391,6 +438,37 @@ class TodayPageTest {
         tap("today.recoveryPromptSauna")
         waitFor("today.recoveryPrompt", shown = false)
         waitFor("today.recoveryQuestion", shown = false)
+    }
+
+    /** Back on the way down only takes the motion over: the answer was given. */
+    @Test
+    fun backAsTheSaunaQuestionGoesDownKeepsTheAnswer() {
+        hostSeeded("-askRecovery")
+        waitFor("today.recoveryPrompt")
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("today.recoveryPromptSauna").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        assertTrue("It's still on its way down", exists("today.recoveryPrompt"))
+        Espresso.pressBack()
+        rule.mainClock.autoAdvance = true
+        waitFor("today.recoveryPrompt", shown = false)
+        waitFor("today.recoveryQuestion", shown = false)
+    }
+
+    /** One sheet at a time: a launch that opens one, or Log tapped before the question is there, comes first. */
+    @Test
+    fun theSaunaQuestionWaitsForAnotherSheet() {
+        val built = seeded("-askRecovery")
+        val sheets = TodaySheetsViewModel(built, SavedStateHandle())
+        rule.runOnUiThread { sheets.open(TodaySheet.CheckIn) }
+        val today = TodayViewModel(built, SavedStateHandle())
+        show { Page(today, sheets) }
+        rule.waitForIdle()
+        assertTrue("There's a question to ask", exists("today.recoveryQuestion"))
+        assertFalse("Asked over another sheet", exists("today.recoveryPrompt"))
+        rule.runOnUiThread { sheets.close() }
+        waitFor("today.recoveryPrompt")
     }
 
     /** Put away, it's a row for the rest of the visit, a rotation included. The next visit asks again (P138). */
@@ -453,7 +531,7 @@ class TodayPageTest {
                         choice = "crunch",
                         draft = null,
                         moved = null,
-                        toggle = null,
+                        change = null,
                         query = null,
                     )
                 val screen = (built.lifeMode(show) as BridgeResult.Ok).value
@@ -507,21 +585,26 @@ class TodayPageTest {
         assertTrue("It opened $open", open is TodaySheet.LogActivity && open.week != null && open.declaredID == null)
     }
 
-    /** Its page comes with Progress (P127): until then it isn't a control that does nothing. */
+    /** It's one button, and says each score with how far it has moved. */
     @Test
-    fun theScoresCardIsNotATap() {
-        hostSeeded()
-        assertFalse(rule.rowWords("today.scores").pressed)
-        rule.onAllNodes(hasAnyAncestor(hasTestTag("today.scores")) and hasClickAction()).assertCountEquals(0)
+    fun theScoresCardOpensProgress() {
+        val built = hostSeeded()
+        val card = rule.rowWords("today.scores")
+        assertEquals(Role.Button to true, card.role to card.pressed)
+        val said = card.words.single()
+        assertTrue(said, said.startsWith("Your scores. Strength: ") && said.endsWith(". All progress"))
+        for (score in built.today().scores) {
+            val change = checkNotNull(score.change) { "${score.label} has moved" }
+            val points = if (change.points == 0) "steady" else "${abs(change.points)}"
+            assertTrue("$said, and $score", Regex("${score.label}: ${score.score}, [^.]*$points").containsMatchIn(said))
+        }
+        tap("today.scores")
+        waitFor("progress.strength")
     }
 
     @Test
     fun atTwiceTheFontNothingIsCut() {
-        hostSeeded("-forgotClass", "-askRecovery", fontScale = 2f)
-        waitFor("today.recoveryPrompt")
-        rule.assertTextsUncut("today.recoveryPrompt")
-        Espresso.pressBack()
-        waitFor("today.recoveryPrompt", shown = false)
+        hostSeeded("-forgotClass", fontScale = 2f)
         for (tag in listOf("today.header", "today.hero", "today.scores", "today.next", "today.week")) {
             rule.assertTextsUncut(tag)
         }
@@ -553,7 +636,7 @@ class TodayPageTest {
         val sheets = TodaySheetsViewModel(built, SavedStateHandle())
         show {
             Box(Modifier.requiredWidth(width.value)) {
-                TodayPage(today, sheets, {}, {}, LaunchArguments.NONE.copy(uiTesting = true))
+                Page(today, sheets)
             }
         }
         val session = checkNotNull(built.today().session)
@@ -603,9 +686,7 @@ class TodayPageTest {
         runBlocking { built.skipOnboarding() }
         val today = TodayViewModel(built, SavedStateHandle())
         val sheets = TodaySheetsViewModel(built, SavedStateHandle())
-        show(fontScale = fontScale) {
-            TodayPage(today, sheets, {}, {}, LaunchArguments.NONE.copy(uiTesting = true))
-        }
+        show(fontScale = fontScale) { Page(today, sheets) }
         return sheets to bridge.tapped
     }
 
@@ -615,7 +696,10 @@ class TodayPageTest {
         val (sheets, tapped) = hostFixed(FULL_DAY)
         assertEquals(
             RowWords(
-                listOf("Fatigue is up. Do this next · Take the lighter week now. Three sessions ran hard."),
+                listOf(
+                    "Fatigue is up. Do this next · Take this week as the deload: lighter and shorter, then a fresh " +
+                        "block. Three sessions ran hard.",
+                ),
             ),
             rule.rowWords("today.actionDeloadEarly"),
         )
@@ -649,7 +733,7 @@ class TodayPageTest {
         assertEquals(TodaySheet.LogActivity(declaredID = "evening", week = null), sheets.sheet.value)
     }
 
-    /** The score by its name, and in a word where it's heading; nothing to go on is said too. */
+    /** With nothing to measure from: the score by its name, and in a word where it's heading. Nothing to go on is said too. */
     @Test
     fun theScoresSayWhereTheyreHeading() {
         hostFixed(FULL_DAY)
@@ -657,9 +741,8 @@ class TodayPageTest {
         assertEquals("Agility slipping 40", rule.drawn("today.scoreAgility"))
         assertEquals("Discipline steady 91", rule.drawn("today.scoreDiscipline"))
         assertEquals("Endurance –", rule.drawn("today.scoreEndurance"))
-        val none = rule.rowWords("today.scoreEndurance")
-        assertEquals(listOf("Endurance") to "Not measured yet", none.words to none.state)
-        assertEquals("57", rule.rowWords("today.scoreStrength").state)
+        val said = "Your scores. Strength: 57. Endurance: Not measured yet. Agility: 40. Discipline: 91. All progress"
+        assertEquals(said, rule.rowWords("today.scores").words.single())
     }
 
     @Test
@@ -684,12 +767,9 @@ class TodayPageTest {
         val sheets = TodaySheetsViewModel(built, SavedStateHandle())
         val launch = mutableStateOf<TodaySheet?>(TodaySheet.CheckIn)
         show {
-            TodayPage(
+            Page(
                 viewModel { TodayViewModel(built, SavedStateHandle()) },
                 sheets,
-                onOpenSession = {},
-                onOpenAssessment = {},
-                arguments = LaunchArguments.NONE.copy(uiTesting = true),
                 launchSheet = launch.value,
                 onLaunched = { launch.value = null },
             )

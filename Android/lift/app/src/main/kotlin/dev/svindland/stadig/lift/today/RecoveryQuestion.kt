@@ -11,9 +11,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -23,12 +21,15 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.InkSmallButton
+import dev.svindland.stadig.design.SheetContent
+import dev.svindland.stadig.design.handleTakesNoFocus
+import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.shared.RecoveryQuestionView
-import kotlinx.coroutines.launch
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
@@ -73,49 +74,55 @@ internal fun RecoveryPrompt(
     onAnswer: (List<String>) -> Unit,
     onPutAway: () -> Unit,
 ) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
+    val closing = rememberSheetClosing()
+    CoversThePage()
 
-    fun answer(rooms: List<String>) {
-        scope.launch { state.hide() }.invokeOnCompletion { if (it == null) onAnswer(rooms) }
-    }
-    ModalBottomSheet(onDismissRequest = onPutAway, sheetState = state, containerColor = Ink.surface.resolve()) {
-        Column(
-            Modifier
-                .testTag("today.recoveryPrompt")
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            BasicText(
-                stringResource(SharedR.string.today_recovery),
-                modifier = Modifier.semantics { heading() },
-                style =
-                    TextStyle(
-                        fontSize = 20.sp,
-                        lineHeight = 25.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Ink.text.resolve(),
-                    ),
-            )
-            BasicText(
-                stringResource(SharedR.string.today_recovery_detail),
-                style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()),
-            )
-            for (room in question.rooms) {
+    fun answer(rooms: List<String>) = closing.close { onAnswer(rooms) }
+    ModalBottomSheet(
+        onDismissRequest = { closing.dismissed(onPutAway) },
+        modifier = Modifier.handleTakesNoFocus(),
+        sheetState = closing.state,
+        sheetGesturesEnabled = closing.takesGestures,
+        containerColor = Ink.surface.resolve(),
+    ) {
+        SheetContent {
+            Column(
+                Modifier
+                    .testTag("today.recoveryPrompt")
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                BasicText(
+                    stringResource(SharedR.string.today_recovery),
+                    modifier = Modifier.semantics { heading() },
+                    style =
+                        TextStyle(
+                            fontSize = 20.sp,
+                            lineHeight = 25.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Ink.text.resolve(),
+                        ),
+                )
+                BasicText(
+                    stringResource(SharedR.string.today_recovery_detail),
+                    style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()),
+                )
+                for (room in question.rooms) {
+                    InkSecondaryButton(
+                        room.label,
+                        testTag = "today.recoveryPrompt${room.id.asSuffix()}",
+                        onClick = { answer(listOf(room.id)) },
+                    )
+                }
                 InkSecondaryButton(
-                    room.label,
-                    testTag = "today.recoveryPrompt${room.id.asSuffix()}",
-                    onClick = { answer(listOf(room.id)) },
+                    stringResource(SharedR.string.today_recovery_neither),
+                    testTag = "today.recoveryPromptNeither",
+                    onClick = { answer(emptyList()) },
                 )
             }
-            InkSecondaryButton(
-                stringResource(SharedR.string.today_recovery_neither),
-                testTag = "today.recoveryPromptNeither",
-                onClick = { answer(emptyList()) },
-            )
         }
     }
 }

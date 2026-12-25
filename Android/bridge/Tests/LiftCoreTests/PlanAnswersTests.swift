@@ -55,16 +55,33 @@ extension LiftCoreSuites {
             let app = try Plan.seeded()
             let (day, slot, option) = try Self.firstSwap(app)
             let before = app.revision
-            func swap(block: String? = nil, day of: String? = nil, slot at: String? = nil) throws -> Int {
+            func swap() throws -> Int {
                 try Self.answer(app, "swap") {
-                    ($0.mesocycleID, $0.dayID) = (block ?? day.mesocycleID, of ?? day.dayID)
-                    ($0.slotID, $0.exerciseID) = (at ?? slot.slotID, option.exerciseID)
+                    ($0.mesocycleID, $0.dayID, $0.slotID, $0.exerciseID) = (day.mesocycleID, day.dayID, slot.slotID, option.exerciseID)
                 }.revision
             }
             #expect(try swap() == before + 1)
             #expect(try swap() == before + 1)
-            // A page open on what has gone.
-            #expect(try [swap(block: Self.nobody), swap(day: Self.nobody), swap(slot: Self.nobody)] == [before + 1, before + 1, before + 1])
+        }
+
+        /// A swap that failed and is tried again once its block has been rebuilt: there's nothing to put it in, and the person is told.
+        @Test func aSwapInWhatHasGoneIsNotSaved() throws {
+            let app = try Plan.seeded()
+            let (day, slot, option) = try Self.firstSwap(app)
+            let before = app.revision
+            let gone = [
+                (Self.nobody, day.dayID, slot.slotID), (day.mesocycleID, Self.nobody, slot.slotID), (day.mesocycleID, day.dayID, Self.nobody),
+            ]
+            for (block, of, at) in gone {
+                let error = #expect(throws: LiftCoreError.self) {
+                    try Self.answer(app, "swap") { ($0.mesocycleID, $0.dayID, $0.slotID, $0.exerciseID) = (block, of, at, option.exerciseID) }
+                }
+                guard case .invalidRequest = error else {
+                    Issue.record("Expected .invalidRequest, got \(String(describing: error))")
+                    continue
+                }
+            }
+            #expect(app.revision == before)
         }
 
         // MARK: An exercise
@@ -112,17 +129,29 @@ extension LiftCoreSuites {
             #expect(try !Self.injury(app, period.period.id).excludes(exercise))
         }
 
-        @Test func aPeriodThatIsOverCantBeOverridden() throws {
+        /// The page is behind: its injury ended or was deleted elsewhere, or is no injury. There's nothing left for the tap to change, so it's
+        /// refused and the person is told, as with a swap in what has gone. So is one that would change nothing: what it says isn't so.
+        @Test func anInjuryThatIsOverHasNoSay() throws {
             let app = try Plan.seeded()
             let over = Today.lifeMode(.injury(Self.knee), 1, 10)
             let vacation = Today.lifeMode(.vacation, 14, 20)
             try app.save([over, vacation])
-            let exercise = try #require(app.catalog.of(kind: .strength).first { Self.knee.excludes($0) })
-            let before = app.revision
-            for id in [over.period.id.uuidString, vacation.period.id.uuidString, Self.nobody] {
-                #expect(try Self.answer(app, "allow") { ($0.periodID, $0.exerciseID) = (id, exercise.id) }.revision == before)
+            let ruledOut = try #require(app.catalog.of(kind: .strength).first { Self.knee.excludes($0) })
+            let allowed = try #require(app.catalog.of(kind: .strength).first { !Self.knee.excludes($0) })
+            var calls: [(String, () throws -> Void)] = []
+            for (which, id) in [("over", over.period.id.uuidString), ("a vacation", vacation.period.id.uuidString), ("gone", Self.nobody)] {
+                for action in ["allow", "ruleOut"] {
+                    for exercise in [ruledOut, allowed] {
+                        calls.append(
+                            (
+                                "\(action) \(exercise.id), \(which)",
+                                { _ = try Self.answer(app, action) { ($0.periodID, $0.exerciseID) = (id, exercise.id) } }
+                            ))
+                    }
+                }
             }
-            #expect(try Self.injury(app, over.period.id).excludes(exercise))
+            try Self.expectInvalid(app, calls)
+            #expect(try Self.injury(app, over.period.id) == Self.knee)
         }
 
         // MARK: Prioritise automatically

@@ -71,12 +71,53 @@ struct PlanFactsTests {
         for (bar, height) in zip(bars, [0.6625, 0.775, 0.8875, 1.0, 0.46]) { #expect(abs(bar.height - height) < 0.0001, "week \(bar.number)") }
     }
 
-    /// A vacation pushes the deload back, and the last loading week goes on until it: two bars of the same week.
-    @Test func aDeloadPushedBackRepeatsTheLastWeek() {
+    /// A vacation pushes the deload back, and the last loading week goes on until it: one bar, for all fourteen days.
+    @Test func aDeloadPushedBackLengthensTheLastWeek() {
         var pushed = current
         pushed.deloadStart = pushed.plannedDeloadStart.adding(weeks: 1)
-        #expect(bars(pushed).map(\.number) == [1, 2, 3, 4, 4, 6])
-        #expect(bars(pushed).map(\.deload) == [false, false, false, false, false, true])
+        #expect(bars(pushed).map(\.number) == [1, 2, 3, 4, 5])
+        #expect(bars(pushed).map(\.deload) == [false, false, false, false, true])
+        // Its fourteenth day, then the deload's first.
+        let deload = Day(year: 2027, month: 1, day: 11)
+        for (day, now) in [(deload.adding(days: -1), 4), (deload, 5)] {
+            #expect(PlanFacts.weekBars(pushed, today: day, vacations: []).filter(\.current).map(\.number) == [now], "\(day)")
+            #expect(PlanFacts.week(of: pushed, today: day) == now, "\(day)")
+        }
+    }
+
+    /// Five weeks of loading from a Friday, the fifth running on to Sunday, December 13, then the deload.
+    private var fromAFriday: TrainingBlock {
+        BlockScheduler.aligned(TrainingBlock(kind: .standard, start: Day(year: 2026, month: 11, day: 6), loadingWeeks: 5))
+    }
+
+    @Test func aBlockFromAFridayHasEachWeekOnce() {
+        for (day, now) in [(1, 4), (3, 4), (4, 5), (10, 5), (11, 5), (13, 5), (14, 6), (17, 6), (20, 6)] {
+            let day = Day(year: 2026, month: 12, day: day)
+            let bars = PlanFacts.weekBars(fromAFriday, today: day, vacations: [])
+            #expect(bars.map(\.number) == [1, 2, 3, 4, 5, 6] && bars.map(\.deload) == [false, false, false, false, false, true], "\(day)")
+            // The one drawn as now is the one the count over the bars says.
+            #expect(bars.filter(\.current).map(\.number) == [now] && bars.filter(\.done).count == now - 1, "\(day)")
+            #expect(PlanFacts.week(of: fromAFriday, today: day) == now && fromAFriday.weeksTotal == 6, "\(day)")
+        }
+        let states = PlanFacts.weekBars(fromAFriday, today: Day(year: 2026, month: 12, day: 1), vacations: []).map(\.state)
+        #expect(states == [.done, .done, .done, .now, .heaviest, nil])
+    }
+
+    /// Two days away in the days the fifth week gained are the fifth week's.
+    @Test func aTripInTheDaysAWeekGainedIsThatWeeks() {
+        let trip = DayRange(Day(year: 2026, month: 12, day: 11), Day(year: 2026, month: 12, day: 12))
+        let bars = PlanFacts.weekBars(fromAFriday, today: Day(year: 2026, month: 12, day: 1), vacations: [trip])
+        #expect(bars.map(\.away) == [false, false, false, false, true, false] && bars[4].state == .away)
+    }
+
+    /// Wednesday of the third week: the two weeks never reached aren't drawn, and the deload is the fourth.
+    @Test func anEarlyDeloadLeavesOutTheWeeksNotReached() {
+        var early = fromAFriday
+        early.deloadStart = Day(year: 2026, month: 11, day: 25)
+        early.endOverride = Day(year: 2026, month: 12, day: 6)
+        let bars = PlanFacts.weekBars(early, today: Day(year: 2026, month: 11, day: 25), vacations: [])
+        #expect(bars.map(\.number) == [1, 2, 3, 4] && bars.map(\.deload) == [false, false, false, true])
+        #expect(bars.map(\.current) == [false, false, false, true] && bars.map(\.state) == [.done, .done, .done, .now])
     }
 
     @Test func aWeekSaysOneThing() {

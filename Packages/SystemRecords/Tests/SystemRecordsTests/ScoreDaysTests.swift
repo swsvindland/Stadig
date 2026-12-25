@@ -51,6 +51,29 @@ struct ScoreDaysTests {
         #expect(evening.record?.id == morning.id)
     }
 
+    /// A reading made after its day's copy, by a clock that says it was before: it's the later one all the same. Two days behind the latest
+    /// one kept is as far as time zones go: from the first to reach a day to the last is 26 hours. Further back the clock is wrong, or was,
+    /// and it goes by the times alone.
+    @Test(arguments: [(0, true), (1, true), (2, true), (3, false), (30, false)])
+    func aReadingMadeWithTheClockSetBackIsTheLaterOneForTwoDays(daysBack: Int, saved: Bool) {
+        let kept = (0...30).map { ScoreDayRecord(day: monday.adding(days: -$0), scores: [.strength: 60], updatedAt: now) }
+        let reading = ScoreDayRecord(day: monday.adding(days: -daysBack), scores: [.strength: 66], updatedAt: now.addingTimeInterval(-3600))
+        var stamped = reading
+        stamped.updatedAt = Date(wholeMilliseconds: now.wholeMilliseconds + 1)
+        #expect(reading.saved(over: kept) == (saved ? stamped : nil))
+        #expect(reading.saved(over: kept.reversed()) == (saved ? stamped : nil), "in whatever order they come")
+        // With nothing kept of the day, there's nothing for it to be later than.
+        #expect(reading.saved(over: kept.filter { $0.day != reading.day }) == reading)
+        #expect(reading.saved(over: []) == reading)
+    }
+
+    /// One that's later than the copy is saved as it is, however far back its day: that's how a day comes right after a clock that ran ahead.
+    @Test(arguments: [0, 2, 3, 30]) func aLaterReadingIsSavedAsItIs(daysBack: Int) {
+        let kept = (0...30).map { ScoreDayRecord(day: monday.adding(days: -$0), scores: [.strength: 60], updatedAt: now) }
+        let reading = ScoreDayRecord(day: monday.adding(days: -daysBack), scores: [.strength: 66], updatedAt: now.addingTimeInterval(1))
+        #expect(reading.saved(over: kept) == reading)
+    }
+
     /// The bytes iOS stores: the day, an id from it and each stat's score, sorted, in whole milliseconds.
     @Test func theStoredShapeIsPinned() throws {
         let json =

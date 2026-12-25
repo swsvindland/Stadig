@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Someone on a bicycle: an activity's mark, drawn in black for the screen to tint (P49: no icon library). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M13.4,6.8 L8.8,10.4 M13.4,7 L14.6,10.6 L17.4,10.8 M8.8,10.4 L12.8,12.8 L11.6,17.2"
+        android:strokeWidth="2"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M1.6,17.2 a3.7,3.7 0 1 0 7.4,0 a3.7,3.7 0 1 0 -7.4,0 Z M15,17.2 a3.7,3.7 0 1 0 7.4,0 a3.7,3.7 0 1 0 -7.4,0 Z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M14.1,3.9 a2.1,2.1 0 1 0 4.2,0 a2.1,2.1 0 1 0 -4.2,0 Z" />
+</vector>

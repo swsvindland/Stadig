@@ -155,7 +155,7 @@ class PhoneLanguageTest {
                 pluralStringResource(SharedR.plurals.activity_rounds, 0, 0),
                 strings().plural(SharedR.plurals.activity_rounds, 1, 1),
                 stringResource(SharedR.string.live_header_pick_weight, 12),
-                DayText.day("2026-12-14", textLocale()),
+                DayText.day("2026-12-14", dayPatterns(), textLocale()),
             )
         }
 
@@ -179,7 +179,7 @@ class PhoneLanguageTest {
         phoneIn("fr-FR")
         launch()
         showCountsAndADate()
-        assertInBothWindows(*english("Mon 14 Dec"))
+        assertInBothWindows(*english("Mon, 14 Dec"))
     }
 
     @Test
@@ -187,7 +187,7 @@ class PhoneLanguageTest {
         phoneIn("nb-NO")
         launch()
         showCountsAndADate()
-        assertInBothWindows(*english("Mon 14 Dec"))
+        assertInBothWindows(*english("Mon, 14 Dec"))
     }
 
     /** iOS's `en_NO` too has the region's marks. Android has English for some regions only, and for the rest the phone's own are kept. */
@@ -213,8 +213,8 @@ class PhoneLanguageTest {
     fun aSecondLanguageIsntTakenForTheFirst() {
         phoneIn("nb-NO,ar-EG-u-nu-latn")
         launch()
-        show { listOf(formatNumber(82.5, 1, numberLocale()), DayText.day("2026-12-14", textLocale())) }
-        assertInBothWindows("82,5", "Mon 14 Dec")
+        show { listOf(formatNumber(82.5, 1, numberLocale()), DayText.day("2026-12-14", dayPatterns(), textLocale())) }
+        assertInBothWindows("82,5", "Mon, 14 Dec")
         assertEquals("NO", configuration().locales[0].country)
     }
 
@@ -288,6 +288,7 @@ class PhoneLanguageTest {
         phoneIn("ar-EG")
         launch("-skipOnboarding", "-startSession", "-sessionAt", "set")
         waitFor("logger.ratingRed")
+        rule.letADoubleTapPass()
         rule.onNodeWithTag("logger.ratingRed").performClick()
         waitFor("logger.missedSheet")
         val said = saidInEveryWindow()

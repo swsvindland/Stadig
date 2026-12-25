@@ -17,6 +17,12 @@ public enum SessionDetailFacts {
         }
     }
 
+    /// Whether a summary offers every set: with lifting, a sauna or a mobility test to list. A session of cardio alone has nothing its
+    /// summary doesn't say.
+    public static func offersEverySet(_ record: SessionRecord) -> Bool {
+        !record.exercises.isEmpty || !(record.heat ?? []).isEmpty || !record.tests.isEmpty
+    }
+
     /// The word for an energy of 1 to 5, counted from 0. A number off the scale takes its nearest end.
     public static func energyIndex(_ energy: Int) -> Int { min(max(energy, 1), 5) - 1 }
 

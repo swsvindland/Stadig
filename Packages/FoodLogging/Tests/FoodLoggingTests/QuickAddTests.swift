@@ -23,6 +23,18 @@ struct QuickAddTests {
         #expect(typed("200", protein: "30").kcal == 200, "typed, they stand")
     }
 
+    /// For a caller that reads the fields itself.
+    @Test func numbersReadAlreadyComeToTheSame() {
+        #expect(QuickAdd.nutrients(kcal: 0, protein: 10, carbs: 20, fat: 5) == typed(protein: "10", carbs: "20", fat: "5"))
+        #expect(QuickAdd.nutrients(kcal: 200, protein: 30, carbs: 0, fat: 0) == typed("200", protein: "30"))
+    }
+
+    /// Carbs or fat give it calories, so only what has neither those nor protein is nothing.
+    @Test func somethingHasCaloriesOrProtein() {
+        #expect(QuickAdd.canAdd(typed("90")) && QuickAdd.canAdd(typed(protein: "0.5")) && QuickAdd.canAdd(typed(fat: "1")))
+        #expect(!QuickAdd.canAdd(typed()) && !QuickAdd.canAdd(typed("0", protein: "0")))
+    }
+
     @Test func whatCantBeReadIsNothing() {
         #expect(typed() == .zero)
         #expect(typed("lots", protein: "-5") == .zero)

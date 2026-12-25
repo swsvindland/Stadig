@@ -121,12 +121,12 @@ struct TodayAndShapeTests {
         let (stat, points) = try #require(app.shared.read(.scores(.liftTrack))?.stats.first)
         let today = try #require(points.last)
         let earlier = model.today.adding(days: -9)
-        // Away from whichever end is nearer: any of the stats can come first, and a new person's Agility is 0.
-        let change: Double = today.score > 50 ? 3 : -3
-        app.store.save(ScoreDayRecord(day: earlier, scores: [stat: today.score - change], updatedAt: Date()))
+        // Whichever score comes first can be 0, and one under that is read as 0.
+        let sign: Double = today.score > 50 ? -1 : 1
+        app.store.save(ScoreDayRecord(day: earlier, scores: [stat: today.score + sign * 3], updatedAt: Date()))
         model.reloadIfChanged()
-        #expect(app.shared.read(.scores(.liftTrack))?.points(stat) == [ScorePoint(day: earlier, score: today.score - change), today])
-        #expect(model.stats.first { $0.stat == stat }?.change?.whole == Int(change))
+        #expect(app.shared.read(.scores(.liftTrack))?.points(stat) == [ScorePoint(day: earlier, score: today.score + sign * 3), today])
+        #expect(model.stats.first { $0.stat == stat }?.change?.whole == -Int(sign) * 3)
     }
 
     @Test("Progress's Year measures each score from a year ago; its Month, as everywhere, from a month ago")

@@ -1,8 +1,11 @@
 package dev.svindland.stadig.lift
 
 import android.content.Intent
+import android.view.KeyEvent
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
@@ -15,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -33,6 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -43,7 +48,10 @@ import java.util.Locale
  * number shows, and the finish that makes the assessment block.
  */
 class OnboardingFinishTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val keyboard = KeyboardRule()
+
+    @get:Rule(order = 1)
     val rule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -114,12 +122,65 @@ class OnboardingFinishTest {
         }
     }
 
+    /** Save is where the step's Continue is: the second tap of a double tap went on to the next step. */
+    @Test
+    fun aSecondTapOnSaveStaysOnTheStep() {
+        host("outside")
+        waitFor("outside.add")
+        tap("outside.add")
+        waitFor("recurring.save")
+        waitUntilEnabled("recurring.save")
+        rule.doubleTap("recurring.save", under = "onboarding.next")
+        waitFor("outside.activity")
+        rule.waitForIdle()
+        tag("outside.add").assertExists()
+        assertTrue(rule.onAllNodesWithTag("recurring.save").fetchSemanticsNodes().isEmpty())
+        assertEquals("Added once", 1, rule.onAllNodesWithTag("outside.activity").fetchSemanticsNodes().size)
+    }
+
+    /** + gives the focus up as it's disabled, and it went to the sheet's handle, where the next Enter closed the sheet with all of it. */
+    @Test
+    fun plusOnceTooOftenLeavesTheSheetAsItWas() {
+        host("outside")
+        waitFor("outside.add")
+        tap("outside.add")
+        waitFor("recurring.save")
+        rule.letADoubleTapPass()
+        val phone = InstrumentationRegistry.getInstrumentation()
+        phone.setInTouchMode(false)
+        rule.waitForIdle()
+
+        fun press(key: Int) {
+            phone.sendKeyDownUpSync(key)
+            rule.waitForIdle()
+        }
+
+        fun canGoOn() =
+            rule.onAllNodes(hasTestTag("recurring.effort.up") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        tag("recurring.effort.up").performSemanticsAction(SemanticsActions.RequestFocus)
+        var pressed = 0
+        while (canGoOn() && pressed++ < 10) press(KeyEvent.KEYCODE_ENTER)
+        assertFalse("It's at its end", canGoOn())
+        repeat(2) { press(KeyEvent.KEYCODE_ENTER) }
+        rule.onNodeWithText("Effort 10 of 10").assertExists()
+        press(KeyEvent.KEYCODE_TAB)
+        tag("recurring.cancel").assertIsFocused()
+        press(KeyEvent.KEYCODE_ESCAPE)
+        rule.waitUntil("Escape closes it, as Back does", 10_000) {
+            rule.onAllNodesWithTag("recurring.save").fetchSemanticsNodes().isEmpty()
+        }
+        assertTrue("Nothing is added", rule.onAllNodesWithTag("outside.activity").fetchSemanticsNodes().isEmpty())
+    }
+
     @Test
     fun theSheetEditsMinutesAndEffortWithinTheirRange() {
         host("outside")
         waitFor("outside.add")
         tap("outside.add")
         waitFor("recurring.minutes.up")
+        val (row, card) =
+            listOf("recurring.activity", "recurring.save").map { tag(it).fetchSemanticsNode().boundsInRoot }
+        assertEquals("The whole of its card is the row's to tap", card.left to card.right, row.left to row.right)
         tag("recurring.minutes.up").performClick()
         tag("recurring.effort.down").performClick()
         tag("recurring.save").performClick()

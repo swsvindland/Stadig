@@ -15,6 +15,8 @@ wearCompose = "1.7.2"
 junit = "4.13.2"
 # The activity's Compose host (setContent, edge to edge, predictive back), the newest stable (Google Maven metadata).
 activity = "1.13.0"
+# The one Material 3 brings, for `:design` to compile against (its build.gradle.kts says why). It goes with the BOM.
+activityOfMaterial = "1.8.2"
 # Kotlin's coroutines, the newest 1.10 (Maven Central metadata); the 1.11 line is left until something needs it.
 coroutines = "1.10.2"
 # Kotlin's JSON, for the screen state Swift sends across the bridge: 1.13.0, the newest stable (Maven Central metadata,
@@ -42,6 +44,8 @@ androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-wear-compose-material3 = { module = "androidx.wear.compose:compose-material3", version.ref = "wearCompose" }
 androidx-wear-compose-foundation = { module = "androidx.wear.compose:compose-foundation", version.ref = "wearCompose" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+androidx-activity-material = { module = "androidx.activity:activity", version.ref = "activityOfMaterial" }
+androidx-activity-compose-material = { module = "androidx.activity:activity-compose", version.ref = "activityOfMaterial" }
 androidx-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-savedstate = { module = "androidx.lifecycle:lifecycle-viewmodel-savedstate", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }

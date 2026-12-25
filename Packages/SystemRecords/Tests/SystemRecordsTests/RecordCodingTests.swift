@@ -17,4 +17,13 @@ struct RecordCodingTests {
             try RecordCoding.decode(Lift.self, payload: payload, schemaVersion: 3, decoder: SystemJSON.decoder())
         }
     }
+
+    /// The error quotes what it couldn't read, which is what the log is for, except of a kind that is private.
+    @Test func aPrivateRecordIsLoggedByItsIDAlone() {
+        let id = UUID()
+        let error = DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Not a weight: 82.5"))
+        let words = RecordCoding.words(Weight.self, id, error)
+        #expect(words.hasPrefix("weight \(id): ") && words.contains("82.5"))
+        #expect(RecordCoding.words(SecretWeight.self, id, error) == "secretWeight \(id)")
+    }
 }

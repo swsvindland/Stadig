@@ -347,6 +347,8 @@ extension LiftCoreSuites {
             #expect(state.benchmarks.map(\.value) == [52] && state.benchmarks.map(\.day) == [Day(year: 2026, month: 11, day: 30)])
             #expect(state.measurements.map(\.day) == [Day(year: 2026, month: 11, day: 26), Today.december(14)])
             #expect(state.gymIsSaved && state.settings.gymID == state.gym.id)
+            // The scores since the first day, today's the last.
+            #expect(state.scoreDays.map(\.day).sorted() == (0...20).map { Day(year: 2026, month: 11, day: 26).adding(days: $0) })
 
             // Again leaves the store alone, and so does asking for it over someone's own.
             #expect(try Self.debug(app, at: Self.now + 1_000) { $0.seedSampleData = true } == status)

@@ -9,7 +9,7 @@ import SystemCore
 
 extension LiftApp {
     /// An exercise's page, as `BridgeJSON` of an `ExerciseScreen`. Any id has one: a session or a block can name an exercise this version
-    /// doesn't know, and `ExerciseCatalog.resolve` stands in for it. Asking saves nothing.
+    /// doesn't know, and `ExerciseCatalog.resolve` stands in for it. Asking is as `planJSON` says.
     public func exerciseJSON(exerciseID: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         try restoreLive(moment)
@@ -65,11 +65,10 @@ extension EstimateView {
         guard page.drawsLine, let first = page.points.first, let last = page.points.last else { return [] }
         // A day has one point, so a line is at least a day long; its range has room above and below.
         let (days, range) = (Double(first.day.days(until: last.day)), page.domain.upperBound - page.domain.lowerBound)
-        var line: [EstimatePointView] = []
-        for point in page.points {
-            guard let y = try LiveSessionBuilder.finite((point.value - page.domain.lowerBound) / range) else { continue }
-            line.append(EstimatePointView(x: Double(first.day.days(until: point.day)) / days, y: y))
+        let line = page.points.map {
+            EstimatePointView(x: Double(first.day.days(until: $0.day)) / days, y: ($0.value - page.domain.lowerBound) / range)
         }
+        _ = try LiveSessionBuilder.finite(line.map(\.y))
         return line
     }
 }
@@ -89,8 +88,11 @@ extension BestSetsView {
         guard !record.isEmpty else { return nil }
         var sets: [BestSetView] = []
         for best in record.bestSets {
-            let line = try SetLineView(SetLineFacts.logged(best.set, exercise: exercise, unit: unit), plus: false, unit: unit)
-            sets.append(BestSetView(line: line, day: Day(best.set.date, timeZone: zone).iso))
+            let set = best.set
+            // As a set's row draws it, not as the lists say one in a line.
+            let facts = SetLineFacts.value(
+                loadKg: set.loadKg, reps: set.reps, seconds: set.seconds, parts: set.parts, style: set.style, exercise: exercise, unit: unit)
+            sets.append(BestSetView(line: try SetLineView(facts, plus: false, unit: unit), day: Day(set.date, timeZone: zone).iso))
         }
         self.init(sessions: record.sessions, last: record.lastDone?.iso, sets: sets)
     }

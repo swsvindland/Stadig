@@ -2,7 +2,6 @@ package dev.svindland.stadig.macro.onboarding
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -30,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.SheetContent
+import dev.svindland.stadig.design.handleTakesNoFocus
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.R
 
@@ -56,10 +57,11 @@ internal fun BirthYearSheet(
         )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        modifier = Modifier.handleTakesNoFocus(),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Ink.ground.resolve(),
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        SheetContent {
             BasicText(
                 stringResource(R.string.onboarding_born),
                 modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 8.dp).semantics { heading() },

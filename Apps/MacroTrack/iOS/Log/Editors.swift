@@ -60,7 +60,7 @@ struct QuickAddView: View {
                 }
                 .primaryAction().controlSize(.large)
                 .accessibilityIdentifier("quickAdd.add")
-                .disabled(nutrients.kcal <= 0 && nutrients.protein <= 0)
+                .disabled(!QuickAdd.canAdd(nutrients))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)

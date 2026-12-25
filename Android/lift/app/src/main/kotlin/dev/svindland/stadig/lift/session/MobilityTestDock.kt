@@ -1,6 +1,5 @@
 package dev.svindland.stadig.lift.session
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,38 +11,35 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.Covers
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
-import dev.svindland.stadig.design.InkSwitch
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.LocalCovers
+import dev.svindland.stadig.design.MenuRow
+import dev.svindland.stadig.design.SwitchRow
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
@@ -51,7 +47,7 @@ import dev.svindland.stadig.lift.shared.LoggerView
 import dev.svindland.stadig.lift.shared.MobilityTestView
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
-import dev.svindland.stadig.design.R as DesignR
+import dev.svindland.stadig.lift.today.stacksForLargeText
 
 private const val TAG = "mobilityTest"
 private const val RATING_SP = 17
@@ -82,43 +78,51 @@ internal fun MobilityTestDock(
             painful = painful,
         ),
     )
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Eyebrow(
-            logger.testBest?.let { stringResource(R.string.test_eyebrow_best, it) }
-                ?: stringResource(R.string.test_eyebrow),
-            modifier = Modifier.testTag("$TAG.heading"),
-        )
-        when {
-            test.timed -> {
-                HoldControls(
-                    test,
-                    TAG,
-                    onStart = { tap(SessionActions.TEST_START) },
-                    onStop = { tap(SessionActions.TEST_STOP) },
-                )
-            }
+    val covers = remember { Covers() }
+    CompositionLocalProvider(LocalCovers provides covers) {
+        Column(
+            // The second tap of a double tap on Stop would land on "It hurt", which comes up where Stop was.
+            Modifier.ignoringSecondTap(listOf(logger.setID, test.holdStep, covers.gone)),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Eyebrow(
+                logger.testBest?.let { stringResource(R.string.test_eyebrow_best, it) }
+                    ?: stringResource(R.string.test_eyebrow),
+                modifier = Modifier.testTag("$TAG.heading"),
+            )
+            when {
+                test.timed -> {
+                    HoldControls(
+                        test,
+                        TAG,
+                        onStart = { tap(SessionActions.TEST_START) },
+                        onStop = { tap(SessionActions.TEST_STOP) },
+                        stopsItself = false,
+                    )
+                }
 
-            // One row at large text, where the buttons would push the page off the screen.
-            largeText() -> {
-                RatingMenu(stringResource(R.string.test_result), test, "$TAG.ratings") {
-                    tap(SessionActions.TEST_RATE, place = it)
+                // One row at large text, where the buttons would push the page off the screen.
+                largeText() -> {
+                    RatingMenu(stringResource(R.string.test_result), test, "$TAG.ratings", stacks = false) {
+                        tap(SessionActions.TEST_RATE, place = it)
+                    }
+                }
+
+                else -> {
+                    RatingButtons(test) { tap(SessionActions.TEST_RATE, place = it) }
                 }
             }
-
-            else -> {
-                RatingButtons(test) { tap(SessionActions.TEST_RATE, place = it) }
+            HurtRow(test, "$TAG.hurt") { tap(SessionActions.TEST_HURT, painful = it) }
+            PainNeedsResult(test, "$TAG.needsResult")
+            // A hold's one button is its clock's until there's something to save.
+            if (!test.timed || test.heldSeconds != null) {
+                InkButton(
+                    stringResource(R.string.test_save),
+                    enabled = test.hasResult,
+                    testTag = "$TAG.save",
+                    onClick = { tap(SessionActions.TEST_SAVE) },
+                )
             }
-        }
-        HurtRow(test, "$TAG.hurt") { tap(SessionActions.TEST_HURT, painful = it) }
-        PainNeedsResult(test, "$TAG.needsResult")
-        // A hold's one button is its clock's until there's something to save.
-        if (!test.timed || test.heldSeconds != null) {
-            InkButton(
-                stringResource(R.string.test_save),
-                enabled = test.hasResult,
-                testTag = "$TAG.save",
-                onClick = { tap(SessionActions.TEST_SAVE) },
-            )
         }
     }
 }
@@ -183,85 +187,27 @@ internal fun RatingMenu(
     label: String,
     test: MobilityTestView,
     tag: String,
+    stacks: Boolean = stacksForLargeText(),
     onRate: (Int?) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    val none = stringResource(R.string.test_no_result)
-    val accent = LocalAccent.current.resolve()
-    Box(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .testTag(tag)
-                .clickable(role = Role.DropdownList) { open = true },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BasicText(label, style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()))
-            BasicText(
-                test.rating?.let { test.ratings.getOrNull(it) } ?: none,
-                modifier = Modifier.weight(1f),
-                style = TextStyle(fontSize = 17.sp, color = accent, textAlign = TextAlign.End),
-            )
-            Image(
-                painterResource(DesignR.drawable.ic_chevron_down),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(accent),
-                modifier = Modifier.size(with(LocalDensity.current) { 14.sp.toDp() }),
-            )
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
-            for (place in listOf(null) + test.ratings.indices) {
-                DropdownMenuItem(
-                    text = {
-                        BasicText(
-                            place?.let { test.ratings[it] } ?: none,
-                            style =
-                                TextStyle(
-                                    fontSize = 17.sp,
-                                    fontWeight = if (place == test.rating) FontWeight.Bold else FontWeight.Normal,
-                                    color = Ink.text.resolve(),
-                                ),
-                        )
-                    },
-                    onClick = {
-                        onRate(place)
-                        open = false
-                    },
-                    modifier =
-                        Modifier
-                            .testTag(if (place == null) "$tag.none" else "$tag.$place")
-                            .semantics { selected = place == test.rating },
-                )
-            }
-        }
-    }
-}
+) = MenuRow(
+    label,
+    options =
+        listOf<Pair<Int?, String>>(null to stringResource(R.string.test_no_result)) +
+            test.ratings.withIndex().map { it.index to it.value },
+    selected = test.rating,
+    tag = tag,
+    optionTag = { if (it == null) "$tag.none" else "$tag.$it" },
+    stacks = stacks,
+    onPick = onRate,
+)
 
-/** "It hurt": the row is the control, and the switch only shows its state. */
+/** "It hurt". */
 @Composable
 internal fun HurtRow(
     test: MobilityTestView,
     tag: String,
     onChange: (Boolean) -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .testTag(tag)
-            .toggleable(value = test.painful, role = Role.Switch, onValueChange = onChange),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        BasicText(
-            stringResource(R.string.test_it_hurt),
-            style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()),
-        )
-        InkSwitch(checked = test.painful)
-    }
-}
+) = SwitchRow(stringResource(R.string.test_it_hurt), test.painful, tag, onChange)
 
 /** It hurt and there's nothing yet to keep the pain with: what to give, in the test's own terms. */
 @Composable

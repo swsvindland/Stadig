@@ -17,6 +17,9 @@ public enum StrengthStandards {
         }
     }
 
+    /// Which of the anchors a score has come to, from 0 for beginner; nil before the first.
+    public static func reached(_ score: Double) -> Int? { anchors.lastIndex { $0 <= score } }
+
     /// Reference bodyweight the ratios are written for.
     static func referenceBodyweight(_ sex: BiologicalSex) -> Double {
         switch sex {
@@ -162,7 +165,8 @@ public struct StrengthProfile: Hashable, Codable, Sendable {
         }
         self.bodyweightKg = bodyweightKg
         self.sex = sex
-        overall = categories.isEmpty ? nil : categories.map(\.score).reduce(0, +) / Double(categories.count)
+        // In the categories' order and not as they came, which is a dictionary's: a sum of doubles turns on it in the last bit.
+        overall = self.categories.map(\.score).mean
     }
 
     public subscript(_ category: StrengthCategory) -> CategoryScore? { categories.first { $0.category == category } }
@@ -343,7 +347,8 @@ public enum StrengthEstimator {
         let reading = trust.reading
         let cutoff = today.adding(days: -windowDays)
         let earliest = cutoff.beforeAnywhere
-        for (id, sets) in history {
+        // In the ids' order: of two lifts that score the same, it's always the same one that counts.
+        for (id, sets) in history.sorted(by: { $0.key < $1.key }) {
             guard let exercise = exercises[id], let mapping = exercise.strength else { continue }
             let recent = sets.filter { $0.date >= earliest && Day($0.date) >= cutoff }
             for point in sessionBests(recent, basis: exercise.loadBasis, reading: reading) {

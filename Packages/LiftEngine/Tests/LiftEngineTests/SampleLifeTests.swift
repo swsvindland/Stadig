@@ -76,24 +76,23 @@ struct SampleLifeTests {
     }
 
     /// The assessment is the one a person who set up twenty days ago has now, whichever weekday it is today: in its third week, and
-    /// ending on the Sunday nearest four weeks on, so five weeks long when it began late in a week.
+    /// ending on the Sunday nearest four weeks on. It's four weeks long, the last with the days it gained when it began late in a week.
     @Test func itsAssessmentIsTheOneBegunTwentyDaysAgo() {
-        let expected: [(began: Weekday, weeks: Int, end: Day, reason: String?)] = [
-            (.tuesday, 4, Day(year: 2026, month: 12, day: 20), "December 20, a day early"),
-            (.wednesday, 4, Day(year: 2026, month: 12, day: 20), "December 20, two days early"),
-            (.thursday, 4, Day(year: 2026, month: 12, day: 20), "December 20, three days early"),
-            (.friday, 5, Day(year: 2026, month: 12, day: 27), "December 27, three days late"),
-            (.saturday, 5, Day(year: 2026, month: 12, day: 27), "December 27, two days late"),
-            (.sunday, 5, Day(year: 2026, month: 12, day: 27), "December 27, a day late"),
-            (.monday, 4, Day(year: 2026, month: 12, day: 27), nil),
+        let expected: [(began: Weekday, end: Day, reason: String?)] = [
+            (.tuesday, Day(year: 2026, month: 12, day: 20), "December 20, a day early"),
+            (.wednesday, Day(year: 2026, month: 12, day: 20), "December 20, two days early"),
+            (.thursday, Day(year: 2026, month: 12, day: 20), "December 20, three days early"),
+            (.friday, Day(year: 2026, month: 12, day: 27), "December 27, three days late"),
+            (.saturday, Day(year: 2026, month: 12, day: 27), "December 27, two days late"),
+            (.sunday, Day(year: 2026, month: 12, day: 27), "December 27, a day late"),
+            (.monday, Day(year: 2026, month: 12, day: 27), nil),
         ]
         let monday = Day(year: 2026, month: 12, day: 14)
         for (offset, pinned) in expected.enumerated() {
             let today = monday.adding(days: offset)
             let block = Self.life(today: today).block.block
             #expect(block.start == today.adding(days: -20) && block.start.weekday == pinned.began, "\(today.weekday)")
-            #expect(PlanFacts.week(of: block, today: today) == 3, "\(today.weekday)")
-            #expect(block.weeksTotal == pinned.weeks, "\(today.weekday)")
+            #expect(PlanFacts.week(of: block, today: today) == 3 && block.weeksTotal == 4, "\(today.weekday)")
             #expect(block.end == pinned.end && block.end.weekday == .sunday, "\(today.weekday)")
             #expect(
                 block.deloadReason == pinned.reason.map { "This block ends on Sunday, \($0), so the next starts on a Monday." },

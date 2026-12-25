@@ -70,9 +70,9 @@ struct OnboardingRecords {
         settings = LiftSettings(selfReportedPhase: phase, updatedAt: now)
         settings.focus = Set(limited)
         self.rooms = rooms
-        bodyweightKg = Self.plausible(answers.bodyweightKg)
-        waistCm = Self.plausible(answers.waistCm)
-        shouldersCm = Self.plausible(answers.shouldersCm)
+        bodyweightKg = BodyMeasurements.plausibleWeight(answers.bodyweightKg)
+        waistCm = BodyMeasurements.plausibleSize(answers.waistCm)
+        shouldersCm = BodyMeasurements.plausibleSize(answers.shouldersCm)
     }
 
     /// Applies the text just typed in one field. Whether it was refused: empty text clears the field and is fine; text
@@ -96,7 +96,7 @@ struct OnboardingRecords {
             return true
         case "height", "waist", "shoulders":
             let value = text.isEmpty ? nil : TypedNumber.decimal(text).map(profile.units.length.toCentimetres)
-            let kept = typed.field == "height" ? SharedProfile.plausibleHeight(value) : Self.plausible(value)
+            let kept = typed.field == "height" ? SharedProfile.plausibleHeight(value) : BodyMeasurements.plausibleSize(value)
             switch typed.field {
             case "height": profile.heightCm = kept
             case "waist": waistCm = kept
@@ -105,17 +105,11 @@ struct OnboardingRecords {
             return !text.isEmpty && kept == nil
         case "bodyweight":
             let value = text.isEmpty ? nil : TypedNumber.decimal(text).map(profile.units.weight.toKilograms)
-            bodyweightKg = Self.plausible(value)
+            bodyweightKg = BodyMeasurements.plausibleWeight(value)
             return !text.isEmpty && bodyweightKg == nil
         default:
             throw .invalidRequest("Unknown field '\(typed.field)'")
         }
-    }
-
-    /// A measurement worth keeping: a number above nothing, and not past what a tape or a scale could say.
-    static func plausible(_ value: Double?) -> Double? {
-        guard let value, value.isFinite, value > 0, value <= 1000 else { return nil }
-        return value
     }
 
     // MARK: Looking names up

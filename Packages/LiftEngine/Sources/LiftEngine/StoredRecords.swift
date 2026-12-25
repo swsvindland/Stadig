@@ -62,6 +62,7 @@ extension MeasurementRecord: StoredRecord {
 extension ProgressPhoto: StoredRecord {
     public static var kind: String { "photo" }
     public static var schemaVersion: Int { 1 }
+    public static var isPrivate: Bool { true }
 }
 
 extension MobilityRecord: StoredRecord {

@@ -31,7 +31,8 @@ struct ExerciseScreen: Codable, Equatable {
     var standingFirst: Bool
     /// False: "Not done yet." stands in for the estimate and the best sets.
     var done: Bool
-    /// Nil without one: it hasn't been done, or it's timed or counted.
+    /// Nil without one: it hasn't been done, or nothing it was done with weighs anything, as with a hold or a stretch. A loaded carry is
+    /// timed and has one.
     var estimate: EstimateView?
     var best: BestSetsView?
     /// What could replace it in the person's gym, at most eight. Empty: nothing else there trains the same thing.

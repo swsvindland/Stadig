@@ -128,7 +128,7 @@ extension LiftCoreSuites {
                 #expect(typed.answers.bodyweightKg == nil, "\(text)")
             }
             // A leading mark with digits after it is still a number.
-            #expect(try typing("bodyweight", ".5", locale: "en-US").answers.bodyweightKg == 0.5)
+            #expect(TypedNumber.decimal(".5") == 0.5)
         }
 
         @Test func aYearIsDigitsOnly() throws {
@@ -215,6 +215,8 @@ extension LiftCoreSuites {
             #expect(refused.shown.bodyweight == nil)
             #expect(try typing("bodyweight", "-5", locale: "en-GB").typedInvalid)
             #expect(try typing("bodyweight", "0", locale: "en-GB").typedInvalid)
+            // A waist in metres would be left out where the check-in is next read.
+            #expect(try typing("waist", "0.9", locale: "en-GB").typedInvalid)
             let cleared = try typing("bodyweight", "  ", locale: "en-GB")
             #expect(!cleared.typedInvalid)
             #expect(cleared.answers.bodyweightKg == nil)

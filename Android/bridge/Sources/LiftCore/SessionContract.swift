@@ -62,6 +62,9 @@ struct LiveSessionScreen: Codable, Equatable {
     var ended: String?
     /// The correction that is open, with its numbers as they stand.
     var edit: EditView?
+    /// Whether what the request logs or corrects is in; nil for one that does neither. One that isn't has been answered all the same: its
+    /// set isn't in front, a refused number holds it, or Missed asks how many.
+    var saved: Bool?
 }
 
 /// A logged set being corrected (`SessionDraft.correcting`), or a finished cardio piece (`CardioDraft.correcting`): the exercise it was
@@ -545,6 +548,10 @@ struct SummaryScreen: Codable, Equatable {
     var underPlan: Int?
     var sets: Int
     var plannedSets: Int?
+    /// How many exercises `sets` were across.
+    var exercises: Int
+    /// Whether there's a row to every set (`SessionDetailFacts.offersEverySet`), which opens the session's detail.
+    var everySet: Bool
     var lifted: LiftedView?
     /// A whole percent against the last time.
     var liftedChange: Int?

@@ -4,8 +4,8 @@ import LiftEngine
 import SystemCore
 
 // What a finished session taught, as Kotlin receives it (`SummaryScreen` in SessionContract.swift): the numbers and the facts
-// of iOS's summary, from `SessionTally` and `SummaryFacts`, with the lessons `SessionEnding.lessons` worked out as it ended. The
-// words and the formatting are Kotlin's; nothing here is calculated beyond choosing which fact goes where.
+// of iOS's summary, from `SessionTally` and `SummaryFacts`, with the lessons `SessionEnding.lessons` works out as it's first
+// asked for. The words and the formatting are Kotlin's; nothing here is calculated beyond choosing which fact goes where.
 
 extension SummaryScreen {
     /// The summary of `record`, set against `baseline` (this handle's, when it ended the session) and the sessions before it.
@@ -36,7 +36,8 @@ extension SummaryScreen {
         let next = analysis.next
         self.init(
             id: record.id.uuidString, title: record.title, day: record.day.iso, minutes: tally.minutes, underPlan: tally.underPlan,
-            sets: tally.sets, plannedSets: tally.plannedSets, lifted: liftedView,
+            sets: tally.sets, plannedSets: tally.plannedSets, exercises: record.exercises.count,
+            everySet: SessionDetailFacts.offersEverySet(record), lifted: liftedView,
             liftedChange: SummaryFacts.liftedChangePercent(tally.liftedChange),
             // What there is to say when nothing was lifted.
             disciplineRate: lifted == nil ? analysis.discipline.rate : nil, moved: moved,

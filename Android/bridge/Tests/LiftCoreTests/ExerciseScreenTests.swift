@@ -108,6 +108,21 @@ extension LiftCoreSuites {
             #expect(lift.action == "setAside")
             _ = try Answers.answer(app, "setAside") { $0.exerciseID = "no-such-lift" }
             #expect(try Self.page(app, "no-such-lift").action == "allowBack")
+            _ = try Answers.answer(app, "allowBack") { $0.exerciseID = "no-such-lift" }
+            #expect(try Self.page(app, "no-such-lift").action == "setAside" && app.read?.settings.avoid.isEmpty == true)
+        }
+
+        /// Nothing says which joints it loads, so an injury has it only by hand, and it can be allowed again.
+        @Test func anUnknownExerciseCanBeRuledOutAndAllowed() throws {
+            let knee = Today.lifeMode(.injury(Injury(parts: [InjuredPart(.knee)], severity: .severe)), 10, nil)
+            let app = try Today.setUp { try $0.save([knee]) }
+            func answer(_ action: String) throws -> InjurySayView? {
+                _ = try Answers.answer(app, action) { ($0.exerciseID, $0.periodID) = ("no-such-lift", knee.id.uuidString) }
+                return try Self.page(app, "no-such-lift").standing?.injuries.first
+            }
+            #expect(try answer("allow") == nil, "it isn't ruled out")
+            #expect(try answer("ruleOut")?.out == true)
+            #expect(try answer("allow")?.out != true)
         }
 
         /// A session's mobility test is an exercise too, one the library doesn't list: an injury has its say about it, and can be overruled.
@@ -218,6 +233,17 @@ extension LiftCoreSuites {
             #expect(plank.best?.sets.map(\.line.kind) == ["duration"] && plank.best?.sets.first?.line.seconds == 60)
         }
 
+        /// Drawn as the session's rows draw a set, which say no bursts or drops for timed work.
+        @Test func aBestSetIsDrawnAsASetRowIs() throws {
+            var plank = try Self.session("plank", 14, reps: 12)
+            plank.exercises[0].sets[0].style = .restPause
+            plank.exercises[0].sets[0].parts = [SetPart(loadKg: 0, reps: 4)]
+            let app = try Today.setUp { try $0.save([plank]) }
+            #expect(
+                try Self.page(app, "plank").best?.sets.map(\.line)
+                    == [SetLineView(kind: "reps", seconds: nil, reps: 12, load: nil, parts: [], plus: false)])
+        }
+
         /// Half past midnight in Oslo is still the evening before in London, whatever zone the process is in.
         @Test func theDaysAreTheCallsZone() throws {
             let app = try Today.setUp {
@@ -281,6 +307,24 @@ extension LiftCoreSuites {
             _ = try Answers.answer(app, "ruleOut") { ($0.exerciseID, $0.periodID) = (id, knee.id.uuidString) }
             #expect(try Self.page(app, id).standing?.injuries == [say(out: true)])
             #expect(try Self.page(app, "barbell-bench-press").standing?.injuries.isEmpty != false, "it doesn't load the knee")
+        }
+
+        /// Each says its own, and allowing it despite one leaves the other's say alone.
+        @Test func twoInjuriesEachHaveTheirSay() throws {
+            let knee = Today.lifeMode(.injury(Injury(parts: [InjuredPart(.knee)], severity: .severe)), 10, nil)
+            let back = Today.lifeMode(.injury(Injury(parts: [InjuredPart(.lowerBack)], severity: .severe)), 12, nil)
+            let app = try Today.setUp { try $0.save([knee, back]) }
+            let id = "barbell-back-squat"
+            func says() throws -> [String: Bool] {
+                let injuries = try #require(try Self.page(app, id).standing).injuries
+                return Dictionary(uniqueKeysWithValues: injuries.map { ($0.summary, $0.out) })
+            }
+            #expect(try says() == ["Knee, severe": true, "Lower back, severe": true])
+            _ = try Answers.answer(app, "allow") { ($0.exerciseID, $0.periodID) = (id, knee.id.uuidString) }
+            #expect(try says() == ["Knee, severe": false, "Lower back, severe": true])
+            _ = try Answers.answer(app, "allow") { ($0.exerciseID, $0.periodID) = (id, back.id.uuidString) }
+            _ = try Answers.answer(app, "ruleOut") { ($0.exerciseID, $0.periodID) = (id, knee.id.uuidString) }
+            #expect(try says() == ["Knee, severe": true, "Lower back, severe": false])
         }
     }
 }

@@ -62,6 +62,12 @@ public enum RecordCoding {
         return stamped(try decoder.decode(T.self, from: JSONSerialization.data(withJSONObject: json)))
     }
 
+    /// For a store's log: which record couldn't be read or written, and why. The error quotes what it couldn't read, so there's none of it
+    /// for a kind that is private.
+    public static func words<T: StoredRecord>(_ type: T.Type, _ id: UUID, _ error: any Error) -> String {
+        T.isPrivate ? "\(T.kind) \(id)" : "\(T.kind) \(id): \(String(describing: error))"
+    }
+
     private static func stamped<T: StoredRecord>(_ record: T) -> T {
         let stamp = record.updatedAt.asStamp
         guard stamp != record.updatedAt else { return record }

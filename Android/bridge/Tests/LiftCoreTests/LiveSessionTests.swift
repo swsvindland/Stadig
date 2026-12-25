@@ -584,9 +584,22 @@ extension LiftCoreSuites {
             let folder = try TodayScreenTests.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }
             let (app, _) = try Self.startedWithADrill(in: folder)
-            let rows = try #require(try Self.send(app, Self.request("show"), at: Self.at(1)).live).others
-            #expect(rows.map(\.exerciseID) == app.live?.items.map(\.exerciseID) && rows.last?.exerciseID == "wall-slides")
-            #expect(rows.map(\.name) == rows.map { app.catalog.resolve($0.exerciseID).name })
+            func rows() throws -> [OtherRow] {
+                let rows = try #require(try Self.send(app, Self.request("show"), at: Self.at(1)).live).others
+                #expect(rows.map(\.exerciseID) == app.live?.items.map(\.exerciseID))
+                #expect(rows.map(\.name) == rows.map { app.catalog.resolve($0.exerciseID).name })
+                return rows
+            }
+            #expect(try rows().last?.exerciseID == "wall-slides")
+            // Two that take turns are a row each.
+            app.live?.items[0].plan.supersetGroup = 7
+            app.live?.items[1].plan.supersetGroup = 7
+            #expect(try rows().count == app.live?.items.count)
+            // One swapped names what it's done as, not what was planned.
+            let item = try #require(app.live?.items[1])
+            let options = try #require(try LiftCoreSuites.LiveSessionToolsTests.swapOptions(app, item: item.id.uuidString).options.first)
+            _ = try Self.send(app, Self.request("swap", item: item.id.uuidString, exercise: options.exerciseID), at: Self.at(1))
+            #expect(try rows()[1].exerciseID == options.exerciseID && options.exerciseID != item.exerciseID)
         }
 
         // MARK: Mobility
@@ -911,6 +924,46 @@ extension LiftCoreSuites {
             let screen = try Self.send(reopened, Self.request("show"), at: Self.at(10 + 7 * 3600))
             #expect(screen.ended == id && screen.status.summary == id && screen.live == nil)
             #expect(try Self.send(reopened, Self.request("show"), at: Self.at(10 + 7 * 3600)).ended == nil)
+        }
+
+        /// It's kept, and then the store can't be read again. Its file has gone by then, so what the next call says is all that's left to say
+        /// that there's a summary.
+        @Test func aSummaryIsOfferedThoughTheReadAfterItsSessionWasKeptFailed() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Self.started(in: folder)
+            let id = try #require(start.live?.id)
+            var clock = 0
+            _ = try Self.logEverything(app, from: start, clock: &clock)
+            let late = Self.at(clock + 7 * 3600)
+            // What it says when nothing fails, over a copy.
+            let copy = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: copy) }
+            for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) {
+                try FileManager.default.copyItem(at: folder.appendingPathComponent(name), to: copy.appendingPathComponent(name))
+            }
+            let untroubled = try Self.openApp(copy)
+            #expect(try Self.send(untroubled, Self.request("show"), at: late).ended == id)
+            let whole = try SummaryScreenTests.summary(untroubled, id, at: late + 3000)
+            #expect(whole.plannedSets != nil && whole.lessons.count > 3)
+
+            let reopened = try Self.openApp(folder)
+            var reads = 0
+            reopened.beforeRead = {
+                reads += 1
+                return reads == 2 ? .storage("disk I/O error") : nil
+            }
+            #expect(throws: LiftCoreError.storage("disk I/O error")) { try Self.send(reopened, Self.request("show"), at: late) }
+            #expect(try Self.records(reopened).map(\.id.uuidString) == [id])
+            #expect(!FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+
+            // As the call that failed would have answered, and once.
+            let screen = try Self.send(reopened, Self.request("show"), at: late + 1000)
+            #expect(screen.ended == id && screen.status.summary == id && screen.live == nil)
+            #expect(try Self.send(reopened, Self.request("show"), at: late + 2000).ended == nil)
+            #expect(try Self.records(reopened).count == 1)
+            #expect(try SummaryScreenTests.summary(reopened, id, at: late + 3000) == whole)
+            #expect(try LiftAppTests.status(reopened.statusJSON(nowMillis: late + 4000, zoneID: Self.oslo)).summary == nil)
         }
 
         @Test func aSessionLeftNothingInIsClosedWithoutASummary() throws {

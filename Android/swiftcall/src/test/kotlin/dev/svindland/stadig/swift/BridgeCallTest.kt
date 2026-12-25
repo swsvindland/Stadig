@@ -8,6 +8,8 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * What a bridge call gives back on the JVM, without Swift: its value, or a problem a screen can say in words. The core
@@ -108,10 +110,47 @@ class BridgeCallTest {
         assertFailsWith<SerializationException> { bridgeJson<Probe>("""{"a":1,"b":2}""") }
     }
 
+    /** What comes across is somebody's health, and a failure is logged. */
+    @Test
+    fun aWrongAnswerIsLoggedWithoutItsValues() {
+        val wrong =
+            listOf(
+                """{"a":"hunger 71.3"}""",
+                """{"a":71.3}""",
+                """{"b":"hunger 71.3"}""",
+                """{"a":1,"b":"hunger 71.3"}""",
+                """{"a":1,"kind":"hunger 71.3"}""",
+                """{"a":1,"named":{"hunger 71.3":"no number"}}""",
+                """{"a":1 "hunger 71.3"}""",
+                """{"a":1,"named":{"hunger 71.3""",
+                """{"a":1,"parts":{"hunger 71.3":{}}}""",
+            )
+        for (json in wrong) {
+            val said = loggable(assertFailsWith<Exception>(json) { bridgeJson<Answer>(json) }).stackTraceToString()
+            assertFalse("hunger" in said || "71.3" in said, "$json: $said")
+        }
+        // Where it's thrown on unlogged, what's beside the fault isn't in it either.
+        val thrown =
+            assertFailsWith<SerializationException> { bridgeJson<Answer>("""{"b":2,"note":"hunger 71.3","a":1}""") }
+        assertFalse("hunger" in thrown.message.orEmpty(), thrown.message)
+        val problem = assertFailsWith<Exception> { bridgeJson<Answer>("""{"a":1,"named":{"b":"no number"}}""") }
+        assertTrue("$.named" in loggable(problem).message.orEmpty(), "Where it was: ${loggable(problem).message}")
+    }
+
     @Serializable
     private data class Probe(
         val a: Int,
     )
+
+    @Serializable
+    private data class Answer(
+        val a: Int,
+        val kind: Kind? = null,
+        val named: Map<String, Int> = emptyMap(),
+        val parts: Map<String, Probe> = emptyMap(),
+    )
+
+    private enum class Kind { One, Two }
 
     private companion object {
         const val TAG = "BridgeCallTest"

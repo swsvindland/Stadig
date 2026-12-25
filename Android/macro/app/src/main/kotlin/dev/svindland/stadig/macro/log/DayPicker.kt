@@ -13,8 +13,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,10 +64,17 @@ internal fun DayChooser(
         onBar = onClose,
         onDismiss = onClose,
     ) { close ->
-        // Kept with what's picked in it: open past midnight, [day] is another one, and nothing has been picked.
-        val first = rememberSaveable { day.toCalendar() }
+        // Kept with what's picked in it: a pick is a day that isn't this one.
+        var first by rememberSaveable { mutableLongStateOf(day.toCalendar()) }
         val state =
             rememberSaveable(saver = calendarSaver(locale)) { DatePickerState(locale, first, first) }
+        // Open past midnight, [day] is another one. Until something is picked the calendar is of that, or the one before couldn't be.
+        LaunchedEffect(day) {
+            if (state.selectedDateMillis == first) {
+                first = day.toCalendar()
+                state.selectedDateMillis = first
+            }
+        }
         LaunchedEffect(state) {
             val picked = snapshotFlow { state.selectedDateMillis }.first { it != null && it != first }
             close { onPick(checkNotNull(picked).toDay()) }

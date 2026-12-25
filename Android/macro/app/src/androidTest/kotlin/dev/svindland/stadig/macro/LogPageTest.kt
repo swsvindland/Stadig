@@ -421,6 +421,46 @@ class LogPageTest {
         rule.onAllNodes(hasText("Couldn't load this day.")).assertCountEquals(0)
     }
 
+    /** A food logged elsewhere, or the analysis of the last one, moves the rows with a finger on them. */
+    @Test
+    fun aScrollGoesOnThroughANewDay() {
+        val log = openAlone(day = MONDAY_ISO)
+        val food = day(MONDAY_ISO).foods().first()
+        val list = rule.onNodeWithTag("log.list")
+
+        fun scrolled() =
+            list
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.VerticalScrollAxisRange]
+                .value()
+        list.performTouchInput {
+            down(bottomCenter - Offset(0f, 20f))
+            repeat(4) { moveBy(Offset(0f, -viewConfiguration.touchSlop), 20) }
+        }
+        val before = scrolled()
+        assertTrue("$before", before > 0f)
+        rule.runOnUiThread { log.again(food) }
+        waitUntil { bridge.logs.get() == 1 }
+        waitForTheDays(log)
+        rule.waitForIdle()
+        list.performTouchInput {
+            repeat(10) { moveBy(Offset(0f, -20f), 20) }
+            up()
+        }
+        rule.waitForIdle()
+        assertTrue("From $before to ${scrolled()}", scrolled() > before + 100f)
+
+        // And one begun as the rows have just moved.
+        val _ = scrollTo(food)
+        rule.runOnUiThread { log.again(food) }
+        waitUntil { bridge.logs.get() == 2 }
+        waitForTheDays(log)
+        val top = scrolled()
+        list.performTouchInput { swipeUp() }
+        rule.waitForIdle()
+        assertTrue("From $top to ${scrolled()}", scrolled() > top)
+    }
+
     // MARK: What a row does
 
     @Test
@@ -448,7 +488,7 @@ class LogPageTest {
         val (first, second) = day(MONDAY_ISO).foods().distinctBy { it.fullName }
         scrollTo(first).performTouchInput { swipeLeft() }
         waitForWords("Deleted ${first.fullName}")
-        rule.letADoubleTapPass()
+        // Straight away: the page only holds back taps as its rows move up.
         scrollTo(second).performTouchInput { swipeLeft() }
         waitForWords("Deleted ${second.fullName}")
         rule.onAllNodes(hasText("Deleted ${first.fullName}")).assertCountEquals(0)
@@ -586,6 +626,30 @@ class LogPageTest {
         assertEquals("Each asked for once", 2, bridge.deletes.get())
     }
 
+    /** The card is under another id once its first food has gone, and is the same card to the finger on its second. */
+    @Test
+    fun aSwipeGoesOnAsTheFoodOverItGoes() {
+        val log = openAlone(day = MONDAY_ISO)
+        val meal = day(MONDAY_ISO).items.firstNotNullOf { item -> item.meal?.takeIf { it.foods.size > 1 } }
+        val (first, second) = meal.foods
+        val row = scrollTo(second)
+        val place = placeOf(second)
+        row.performTouchInput {
+            down(Offset(width * 0.15f, centerY))
+            moveBy(Offset(viewConfiguration.touchSlop, 0f), 0)
+            repeat(10) { moveBy(Offset(width * 0.05f, 0f), 10) }
+        }
+        rule.runOnUiThread { log.delete(first) }
+        waitUntil { rule.onAllNodes(first.row()).fetchSemanticsNodes().isEmpty() }
+        waitForTheDays(log)
+        rule.waitForIdle()
+        assertTrue("${placeOf(second)} from $place", placeOf(second) > place + 100)
+        rule.onNodeWithTag("log.list").performTouchInput { up() }
+        waitUntil { bridge.logs.get() == 1 }
+        waitUntil { placeOf(second) == place }
+        assertEquals(1, bridge.deletes.get())
+    }
+
     /** Another food is logged as the row slides back, and the day it makes is no reason to delete this one after all. */
     @Test
     fun aFailedDeleteIsntSentAgainByANewDay() {
@@ -643,6 +707,15 @@ class LogPageTest {
         rule.onNodeWithTag("log.datePicker").assertIsDisplayed()
         waitForDay("Thu, Dec 17")
         assertNull(log.state.value.day)
+        // The day it opened on is one to pick like any other.
+        rule.letADoubleTapPass()
+        rule
+            .onNode(
+                hasText("December 16, 2026", substring = true) or
+                    hasContentDescription("December 16, 2026", substring = true),
+            ).performClick()
+        waitForDay("Wed, Dec 16")
+        assertEquals("2026-12-16", log.state.value.day)
     }
 
     /** A row has no buttons for a reader, or for a switch: what a swipe does is in its actions, and a meal's is in its menu. */

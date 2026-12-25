@@ -1,0 +1,16 @@
+{
+  "discipline" : {
+    "band" : "In the zone",
+    "below" : false,
+    "completed" : 18,
+    "exemptDays" : 0,
+    "fraction" : 1,
+    "note" : "Steady. There's no extra credit past 90%; rest when the plan says rest.",
+    "percent" : 100,
+    "planned" : 18,
+    "zoneFrom" : 80,
+    "zoneTo" : 90
+  },
+  "label" : "Discipline",
+  "stat" : "discipline"
+}

@@ -32,10 +32,13 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.LocalIncreasedContrast
+import dev.svindland.stadig.design.SwipeAction
+import dev.svindland.stadig.design.SwipedRow
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.shared.LogText
 import dev.svindland.stadig.macro.shared.MacroFoodRow
+import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.macro.shared.R as SharedR
 
 /** A food for later is set back, less so for a person who has asked for more contrast. */
@@ -61,7 +64,7 @@ internal fun FoodRow(
         towardsStart =
             SwipeAction(
                 stringResource(SharedR.string.log_delete),
-                R.drawable.ic_delete,
+                DesignR.drawable.ic_delete,
                 Ink.bad,
                 "log.entry.delete",
                 onDelete,

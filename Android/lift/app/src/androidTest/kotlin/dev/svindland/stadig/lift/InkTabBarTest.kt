@@ -32,7 +32,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -40,7 +39,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -53,6 +51,7 @@ import dev.svindland.stadig.design.InkColor
 import dev.svindland.stadig.design.InkTab
 import dev.svindland.stadig.design.InkTabBar
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.TabPage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,6 +87,7 @@ class InkTabBarTest {
         fontScale: Float? = null,
         width: Int? = null,
         dark: Boolean = false,
+        page: @Composable () -> Unit = { Page() },
         under: @Composable () -> Unit = {},
     ) {
         val launched = ActivityScenario.launch(ComponentActivity::class.java).also { scenario = it }
@@ -111,7 +111,7 @@ class InkTabBarTest {
                 ) {
                     StadigTheme(accent = Ink.lift) {
                         Column(if (width == null) Modifier else Modifier.requiredWidth(width.dp)) {
-                            InkTabBar(TABS, selected, { taps += it }, atRoot, Modifier.weight(1f)) { Page() }
+                            InkTabBar(TABS, selected, { taps += it }, atRoot, Modifier.weight(1f), page)
                             under()
                         }
                     }
@@ -226,17 +226,13 @@ class InkTabBarTest {
         return (0 until width).any { x -> (0 until height).any { y -> this[x, y].toArgb() == colour } }
     }
 
-    private fun layout(label: String): TextLayoutResult {
-        val results = mutableListOf<TextLayoutResult>()
-        val text = rule.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode()
-        rule.runOnUiThread { text.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results) }
-        return results.single()
-    }
-
-    private fun weight(label: String) = layout(label).layoutInput.style.fontWeight
+    private fun weight(label: String) =
+        rule
+            .layoutOf(label)
+            .layoutInput.style.fontWeight
 
     /** How tall a label's line is as it's drawn. Its style says the size that was asked for, whatever became of it. */
-    private fun height(label: String): Float = layout(label).run { getLineBottom(0) - getLineTop(0) }
+    private fun height(label: String): Float = rule.layoutOf(label).run { getLineBottom(0) - getLineTop(0) }
 
     /** The bar's own height is all there is under the page, and the system's bar is under the tabs. */
     @Test
@@ -250,6 +246,13 @@ class InkTabBarTest {
         assertFalse(shows("tab.today"))
         val foot = node("foot").boundsInWindow.bottom
         assertEquals("With no bar the page keeps clear by itself", windowHeight() - BAR, foot, 1f)
+    }
+
+    /** An app goes from one call to the other, and on its way a page can be in a [TabPage] already. */
+    @Test
+    fun aTabPageHereTakesTheBarsRoomOnce() {
+        host(page = { TabPage { Page() } })
+        assertEquals(node("tab.today").boundsInWindow.top, node("foot").boundsInWindow.bottom, 1f)
     }
 
     @Test
@@ -291,7 +294,7 @@ class InkTabBarTest {
         host(fontScale = 2f, width = 320)
         for (tab in TABS) {
             rule.assertUncut(tab.testTag)
-            assertEquals(tab.label, 1, layout(tab.label).lineCount)
+            assertEquals(tab.label, 1, rule.layoutOf(tab.label).lineCount)
             val label = rule.onNodeWithText(tab.label, useUnmergedTree = true).fetchSemanticsNode()
             assertInside(tab.label, unclipped(label), node(tab.testTag).boundsInRoot)
         }

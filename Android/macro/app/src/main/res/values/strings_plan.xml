@@ -3,6 +3,9 @@
 <resources>
     <string name="plan_title">Plan</string>
     <string name="plan_problem">Couldn\'t load Plan.</string>
+    <!-- The button beside the title, for a screen reader, and what's in its menu. -->
+    <string name="plan_menu">Plan options</string>
+    <string name="plan_replan">Replan…</string>
 
     <!-- The first week's label under its ruler; the others are their numbers. Drawn in capitals. -->
     <string name="plan_week_one">Week 1</string>
@@ -30,6 +33,9 @@
     <!-- Under maintenance's bar, between its two ends. -->
     <string name="plan_likely_range">Likely range</string>
 
+    <!-- Over a plan's button, when the person's own targets are on. -->
+    <string name="plan_offer_gives_way">Starting it uses the plan\'s targets in place of your own.</string>
+    <string name="plan_offer_choose">Choose a different phase</string>
     <!-- Under an early look at a plan. -->
     <string name="plan_offer_early_note">This firms up as the assessment finishes. Keep eating as usual until then.</string>
 </resources>

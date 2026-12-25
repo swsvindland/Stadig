@@ -39,6 +39,8 @@ public struct ComposerSubmission: Sendable {
                 guard ComposerReading.searchable(part) else {
                     if let own = known.foods(for: part).first {
                         entries.append(known.entry(part, food: own.food))
+                    } else if known.isNowhere(part) {
+                        unmatched.append(part.text)
                     } else {
                         unfinished.append(part.text)
                     }

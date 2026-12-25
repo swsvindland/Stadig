@@ -9,7 +9,7 @@
         "line" : {
           "kind" : "load",
           "load" : {
-            "amount" : 82.5,
+            "amount" : 110,
             "kind" : "external",
             "unit" : "kg"
           },
@@ -23,17 +23,38 @@
       {
         "day" : "2026-12-09",
         "line" : {
-          "kind" : "reps",
+          "kind" : "load",
+          "load" : {
+            "amount" : 105,
+            "kind" : "external",
+            "unit" : "kg"
+          },
           "parts" : [
 
           ],
           "plus" : false,
-          "reps" : 12
+          "reps" : 1
+        }
+      },
+      {
+        "day" : "2026-12-02",
+        "line" : {
+          "kind" : "load",
+          "load" : {
+            "amount" : 100,
+            "kind" : "external",
+            "unit" : "kg"
+          },
+          "parts" : [
+
+          ],
+          "plus" : false,
+          "reps" : 1
         }
       }
     ]
   },
-  "cue" : "Shoulder blades back and down.",
+  "cue" : "Pin shoulder blades back; touch low chest; drive feet into the floor.",
   "done" : true,
   "equipment" : "Barbell",
   "estimate" : {
@@ -43,7 +64,7 @@
     "line" : [
       {
         "x" : 0,
-        "y" : 0.125
+        "y" : 0.11538461538461539
       },
       {
         "x" : 0.5,
@@ -51,7 +72,7 @@
       },
       {
         "x" : 1,
-        "y" : 0.875
+        "y" : 0.8846153846153846
       }
     ],
     "ratio" : 1.375,
@@ -61,11 +82,11 @@
       "2026-12-16"
     ],
     "score" : {
-      "fraction" : 0.5275,
-      "level" : "Novice",
-      "nextLevel" : "Intermediate",
-      "points" : 8,
-      "score" : 53
+      "fraction" : 0.6625,
+      "level" : "Intermediate",
+      "nextLevel" : "Advanced",
+      "points" : 14,
+      "score" : 66
     },
     "sentence" : "Up 10 kg in 2 weeks",
     "tone" : "good",
@@ -74,11 +95,11 @@
   "exerciseID" : "barbell-bench-press",
   "facts" : {
     "aliases" : [
-      "Bench",
-      "Flat Bench"
+      "Bench Press",
+      "Flat Bench Press",
+      "BB Bench"
     ],
     "failure" : "Fail with setup",
-    "heavyRestSeconds" : 180,
     "helps" : [
 
     ],
@@ -95,8 +116,8 @@
       },
       {
         "joint" : "Wrist",
-        "stress" : "low",
-        "stressLabel" : "low"
+        "stress" : "moderate",
+        "stressLabel" : "moderate"
       }
     ],
     "local" : "High",
@@ -105,7 +126,7 @@
     "repsForStrength" : "3–6",
     "restSeconds" : 120,
     "stimulus" : "Very high",
-    "wholeBody" : "Moderate"
+    "wholeBody" : "High"
   },
   "muscles" : [
     {
@@ -115,6 +136,10 @@
     {
       "label" : "Triceps",
       "primary" : false
+    },
+    {
+      "label" : "Front delts",
+      "primary" : false
     }
   ],
   "name" : "Barbell Bench Press",
@@ -122,8 +147,7 @@
   "standing" : {
     "aside" : false,
     "days" : [
-      "Upper A",
-      "Upper B"
+      "Upper A"
     ],
     "injuries" : [
 
@@ -135,10 +159,45 @@
   ],
   "substitutes" : [
     {
+      "exerciseID" : "barbell-bench-press-paused",
+      "kindLine" : "Barbell · Flat press",
+      "name" : "Paused Bench Press"
+    },
+    {
       "exerciseID" : "db-bench-press",
-      "kindLine" : "Dumbbells · Horizontal push",
+      "kindLine" : "Dumbbells · Flat press",
       "name" : "Dumbbell Bench Press"
+    },
+    {
+      "exerciseID" : "barbell-decline-bench-press",
+      "kindLine" : "Barbell · Flat press",
+      "name" : "Decline Barbell Bench Press"
+    },
+    {
+      "exerciseID" : "db-decline-bench-press",
+      "kindLine" : "Dumbbells · Flat press",
+      "name" : "Decline Dumbbell Press"
+    },
+    {
+      "exerciseID" : "db-floor-press",
+      "kindLine" : "Dumbbells · Flat press",
+      "name" : "Dumbbell Floor Press"
+    },
+    {
+      "exerciseID" : "db-squeeze-press",
+      "kindLine" : "Dumbbells · Flat press",
+      "name" : "Dumbbell Squeeze Press"
+    },
+    {
+      "exerciseID" : "close-grip-bench-press",
+      "kindLine" : "Barbell · Flat press",
+      "name" : "Close-Grip Bench Press"
+    },
+    {
+      "exerciseID" : "smith-bench-press",
+      "kindLine" : "Smith machine · Flat press",
+      "name" : "Smith Machine Bench Press"
     }
   ],
-  "what" : "Horizontal push"
+  "what" : "Flat press"
 }

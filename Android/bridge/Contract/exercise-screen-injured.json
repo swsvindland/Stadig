@@ -18,13 +18,14 @@
       }
     ]
   },
-  "cue" : "A straight line head to heel.",
+  "cue" : "Elbows under shoulders, squeeze glutes, ribs down; a straight line head to heel.",
   "done" : true,
   "equipment" : "Bodyweight",
   "exerciseID" : "plank",
   "facts" : {
     "aliases" : [
-      "Front Plank"
+      "Front Plank",
+      "Forearm Plank"
     ],
     "failure" : "Safe to fail",
     "heavyRestSeconds" : 75,
@@ -34,6 +35,11 @@
     "joints" : [
       {
         "joint" : "Lower back",
+        "stress" : "low",
+        "stressLabel" : "low"
+      },
+      {
+        "joint" : "Shoulder",
         "stress" : "low",
         "stressLabel" : "low"
       }

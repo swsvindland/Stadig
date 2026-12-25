@@ -17,6 +17,9 @@ struct MacroLogRequest: Codable, Equatable {
 /// A day of the Log tab: the strip of days over it, its line, and its cards in order.
 struct MacroLogDay: Codable, Equatable {
     var day: String
+    /// How the composer names it, as in "Add food to Tuesday": a `NearDay` raw value, "today", "weekday" or, for one said by its date,
+    /// "date".
+    var named: String
     var today: String
     /// Whether the day is over, which gives it a foot of its own: what was left open, and that day's trackers.
     var past: Bool
@@ -240,14 +243,18 @@ struct MacroReceipt: Codable, Equatable {
 
 /// What an action did. Kotlin's names for them are `MacroReceipts`, and `macro-receipt-kinds.json` holds the two to one list.
 enum MacroReceiptKind: String, CaseIterable {
-    case logged, loggedAgain, loggedMeal, loggedMeals, moved, copied, deleted, mealSaved, mealUpdated, mealDeleted, weighedIn, saved, undone
+    case logged, loggedAgain, loggedMeal, loggedMeals, moved, copied, deleted, mealSaved, mealUpdated, mealDeleted, weighedIn
+    /// An amount or a time, which its row says: it has no line of its own and no Undo.
+    case saved
+    case undone
     /// There was nothing to do: it's in, gone or taken back already.
     case nothing
-    /// The store took none of it, and trying again wouldn't change that.
+    /// The store took none of it, or there was no amount to save, and trying again wouldn't change that.
     case notSaved
     /// The store took none of what an Undo would have brought back. The Undo can still be taken, once the store would have it.
     case notUndone
-    /// It can't be done any more: the food it was for has been deleted meanwhile, or something newer than an Undo's action done.
+    /// It can't be done any more: the food it was for has been deleted meanwhile, or changed by anything but the amount's own sheet since
+    /// that opened, or something newer than an Undo's action done.
     case tooLate
 
     /// Whether what was refused may be done when it's tried again. Nil for what isn't a refusal.
@@ -263,7 +270,7 @@ enum MacroReceiptKind: String, CaseIterable {
 
     /// Those no call answers with yet, and that Kotlin has no words for: it would do them and say nothing. `once` holds the calls to
     /// this and Kotlin's ReceiptTextTest the words, over `macro-receipt-kinds-unsent.json`. A call that brings one takes it out of here.
-    static let unsent: Set<MacroReceiptKind> = [.moved, .copied, .mealSaved, .mealUpdated, .mealDeleted, .weighedIn, .saved]
+    static let unsent: Set<MacroReceiptKind> = [.moved, .copied, .mealSaved, .mealUpdated, .mealDeleted, .weighedIn]
 }
 
 /// A weight as it's shown, with a point for its mark.

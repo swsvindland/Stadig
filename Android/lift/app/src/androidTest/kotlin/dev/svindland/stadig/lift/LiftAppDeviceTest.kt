@@ -13,6 +13,7 @@ import dev.svindland.stadig.lift.shared.CheckInRequest
 import dev.svindland.stadig.lift.shared.DockKind
 import dev.svindland.stadig.lift.shared.FinishRequest
 import dev.svindland.stadig.lift.shared.InjuredPartView
+import dev.svindland.stadig.lift.shared.InjuryChangeView
 import dev.svindland.stadig.lift.shared.InjuryDraftView
 import dev.svindland.stadig.lift.shared.LifeModeDraftView
 import dev.svindland.stadig.lift.shared.LifeModeRequest
@@ -20,8 +21,10 @@ import dev.svindland.stadig.lift.shared.LiveSessionScreen
 import dev.svindland.stadig.lift.shared.OnboardingAnswers
 import dev.svindland.stadig.lift.shared.OnboardingRequest
 import dev.svindland.stadig.lift.shared.OnboardingScreen
+import dev.svindland.stadig.lift.shared.PhotoRequest
 import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
+import dev.svindland.stadig.lift.shared.RecordRequest
 import dev.svindland.stadig.lift.shared.RefusedNumber
 import dev.svindland.stadig.lift.shared.RowState
 import dev.svindland.stadig.lift.shared.SessionActions
@@ -423,10 +426,10 @@ class LiftAppDeviceTest {
                 suspend fun lifeMode(
                     action: String,
                     draft: LifeModeDraftView?,
-                    toggle: String? = null,
+                    change: InjuryChangeView? = null,
                     query: String? = null,
                 ) = bridge
-                    .lifeMode(LifeModeRequest(action, null, "injury", draft, moved = null, toggle, query), NOW, OSLO)
+                    .lifeMode(LifeModeRequest(action, null, "injury", draft, moved = null, change, query), NOW, OSLO)
                     .ok()
                 val injury = lifeMode("show", null)
                 assertFalse(injury.canSave)
@@ -435,16 +438,16 @@ class LiftAppDeviceTest {
                         parts = listOf(InjuredPartView("knee", "left")),
                         severity = "mild",
                         note = "Gikk på – 膝",
-                        allowed = emptyList(),
-                        removed = emptyList(),
+                        changes = emptyList(),
                     )
                 val hurt = lifeMode("show", injury.draft.copy(injury = knee))
                 assertTrue(hurt.canSave && (hurt.setAside ?: 0) > 0)
                 // A tap in its list changes the draft alone, whatever case the search is in.
                 val listed = checkNotNull(lifeMode("show", hurt.draft, query = "SQUAT").exercises)
                 val squat = listed.first { it.out }.exerciseID
-                val allowed = lifeMode("show", hurt.draft, toggle = squat, query = "SQUAT").draft
-                assertEquals(knee.copy(allowed = listOf(squat)), allowed.injury)
+                val tap = InjuryChangeView(squat, out = false)
+                val allowed = lifeMode("show", hurt.draft, change = tap, query = "SQUAT").draft
+                assertEquals(knee.copy(changes = listOf(tap)), allowed.injury)
                 assertSaved("The injury", lifeMode("save", allowed).done)
                 val banner = today().banners.single()
                 assertEquals(hurt.draft.id, banner.id)
@@ -455,11 +458,13 @@ class LiftAppDeviceTest {
                         choice = null,
                         draft = null,
                         moved = null,
-                        toggle = null,
-                        query = null,
+                        change = null,
+                        query = "SQUAT",
                     )
                 val again = bridge.lifeMode(stored, NOW, OSLO).ok()
-                assertEquals(allowed.injury, again.draft.injury)
+                // What was tapped is the injury's own by now, and no change to it.
+                assertEquals(knee, again.draft.injury)
+                assertEquals(false, again.exercises?.single { it.exerciseID == squat }?.out)
                 // The exercise's own page says what the injury does.
                 val page = bridge.exercise(squat, NOW, OSLO).ok()
                 assertEquals(listOf(banner.id to false), page.standing?.injuries?.map { it.periodID to it.out })
@@ -510,6 +515,31 @@ class LiftAppDeviceTest {
             } finally {
                 close(bridge)
             }
+        }
+
+    /** The only bytes that cross the bridge: half a megabyte there and back, every value a byte has among them, and again from the file. */
+    @Test
+    fun aPhotoCrossesByteForByte() =
+        runBlocking {
+            val jpeg = ByteArray(PHOTO_BYTES) { (it * 31 + it / 256).toByte() }
+            val photo = PhotoRequest(id = UUID.randomUUID().toString().uppercase(), pose = "side")
+            val first = RealLiftAppBridge(file.path, inMemory = false)
+            val added = first.addPhoto(photo, jpeg, NOW, OSLO).ok()
+            assertArrayEquals(jpeg, first.photo(photo.id).ok())
+            // Its answer lost, it's sent again, and kept once.
+            assertEquals(added, first.addPhoto(photo, ByteArray(3), NOW + MINUTE, OSLO).ok())
+            close(first)
+
+            val second = RealLiftAppBridge(file.path, inMemory = false)
+            val screen = second.photos(NOW + MINUTE, OSLO).ok()
+            val kept = screen.photos.single()
+            assertEquals(Triple(photo.id, TODAY, "side"), Triple(kept.id, kept.day, kept.pose))
+            assertArrayEquals(jpeg, second.photo(photo.id).ok())
+            assertTrue(second.recordAnswer(RecordRequest("delete", "photo", photo.id), NOW + MINUTE, OSLO).ok().done)
+            assertEquals(0, second.photo(photo.id).ok().size)
+            val none = second.addPhoto(photo.copy(id = UUID.randomUUID().toString()), ByteArray(0), NOW, OSLO)
+            assertEquals(BridgeProblem.InvalidInput, (none as BridgeResult.Failed).problem)
+            close(second)
         }
 
     @Test
@@ -581,6 +611,7 @@ class LiftAppDeviceTest {
         const val MINUTE = 60_000L
         const val MAX_SETS = 20L
         const val HOUR = 3_600_000L
+        const val PHOTO_BYTES = 500_000
         const val TODAY = "2026-12-12"
     }
 }
