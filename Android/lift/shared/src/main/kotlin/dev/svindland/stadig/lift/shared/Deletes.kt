@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
+import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CoroutineScope

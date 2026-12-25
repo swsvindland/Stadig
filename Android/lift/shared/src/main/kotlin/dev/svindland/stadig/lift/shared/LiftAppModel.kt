@@ -1,7 +1,10 @@
 package dev.svindland.stadig.lift.shared
 
+import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.OwnProblems
+import dev.svindland.stadig.swift.ProblemPlace
 import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -72,7 +75,7 @@ class LiftAppModel(
     internal val inFront: () -> Boolean,
     /** Tells of each time the app comes on screen, for what waits for that ([waitUntil]). */
     private val cameToFront: Flow<Unit> = MutableSharedFlow(),
-) {
+) : ProblemPlace {
     private val current = MutableStateFlow<AppState>(AppState.Opening)
     val state: StateFlow<AppState> = current.asStateFlow()
 
@@ -167,7 +170,7 @@ class LiftAppModel(
      * what it was the person did, or what was read. A newer problem about the same takes the older one's place. The model says its own
      * failed reads and Plan's taps ([tap]); a sheet's and Today's are their ViewModel's to say, through [OwnProblems].
      */
-    fun say(
+    override fun say(
         about: Any,
         problem: AppProblem,
     ) {
@@ -181,9 +184,9 @@ class LiftAppModel(
      * What was said about [about] is over: it has got through since, or nobody wants it any more. With [only], it's over if that's what
      * is said, and not if a newer one has taken its place.
      */
-    fun settle(
+    override fun settle(
         about: Any,
-        only: AppProblem? = null,
+        only: AppProblem?,
     ) {
         if (only != null && unresolved[about] !== only) return
         if (unresolved.remove(about) != null) saySo()

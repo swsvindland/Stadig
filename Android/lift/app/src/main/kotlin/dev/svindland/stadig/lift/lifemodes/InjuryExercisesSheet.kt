@@ -47,13 +47,13 @@ import dev.svindland.stadig.lift.plan.RowName
 import dev.svindland.stadig.lift.shared.InjuryExerciseView
 import dev.svindland.stadig.lift.shared.LifeModeScreen
 import dev.svindland.stadig.lift.shared.LifeModeText
-import dev.svindland.stadig.lift.shared.SheetState
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.sheets.ProblemOnSheet
 import dev.svindland.stadig.lift.sheets.SEARCH_DELAY_MILLIS
 import dev.svindland.stadig.lift.sheets.SearchField
 import dev.svindland.stadig.lift.sheets.isEnding
 import dev.svindland.stadig.lift.today.stacksForLargeText
+import dev.svindland.stadig.swift.SheetState
 import kotlinx.coroutines.delay
 import dev.svindland.stadig.lift.shared.R as SharedR
 

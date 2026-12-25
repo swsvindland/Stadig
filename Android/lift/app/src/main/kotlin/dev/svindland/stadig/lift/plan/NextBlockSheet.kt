@@ -53,10 +53,10 @@ import dev.svindland.stadig.lift.shared.NextBlockPlanView
 import dev.svindland.stadig.lift.shared.NextBlockScreen
 import dev.svindland.stadig.lift.shared.NextBlockViewModel
 import dev.svindland.stadig.lift.shared.PlanText
-import dev.svindland.stadig.lift.shared.SheetState
 import dev.svindland.stadig.lift.sheets.ProblemOnSheet
 import dev.svindland.stadig.lift.sheets.isEnding
 import dev.svindland.stadig.lift.today.asSuffix
+import dev.svindland.stadig.swift.SheetState
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 private const val TAG = "nextBlock"

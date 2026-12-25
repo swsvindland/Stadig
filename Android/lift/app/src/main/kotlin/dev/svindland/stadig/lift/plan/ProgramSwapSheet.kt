@@ -14,10 +14,10 @@ import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.lift.shared.PlanDayViewModel
 import dev.svindland.stadig.lift.shared.ProgramSwapScreen
-import dev.svindland.stadig.lift.shared.SheetState
 import dev.svindland.stadig.lift.sheets.ProblemOnSheet
 import dev.svindland.stadig.lift.sheets.SwapOptions
 import dev.svindland.stadig.lift.sheets.isEnding
+import dev.svindland.stadig.swift.SheetState
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 private const val TAG = "programSwap"

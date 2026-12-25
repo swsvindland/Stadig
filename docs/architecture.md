@@ -94,12 +94,15 @@ Stadig Lift and Stadig Macro are coming to Android as Compose screens over the s
 
 | Module | What it holds |
 |---|---|
-| `Android/bridge` | `LiftCore`, a Swift package over LiftEngine, ExerciseLibrary, SystemCore and SystemRecords: the coarse calls Stadig Lift's Kotlin makes (`LiftApp`: the store in `lift.sqlite`, onboarding, Today, Plan with the block it's planning, Progress, an exercise's page and the live session with its file), with Java generated for them by swift-java. Not one of the eleven packages: no Apple app uses it. |
-| `Android/swift` | Builds the bridge for each Android ABI and packs it with the Swift runtime, Foundation and ICU |
+| `Android/bridge` | A Swift package with a library for each app: `LiftCore`, over LiftEngine, ExerciseLibrary, SystemCore and SystemRecords, is the coarse calls Stadig Lift's Kotlin makes (`LiftApp`: the store in `lift.sqlite`, onboarding, Today, Plan with the block it's planning, Progress, an exercise's page and the live session with its file), and `MacroCore`, over NutritionEngine, FoodLogging, FoodDatabase, SystemCore and SystemRecords, is Stadig Macro's. swift-java generates the Java for them. Not one of the eleven packages: no Apple app uses it. |
+| `Android/swift`, `Android/macro/swift` | Build an app's half of the bridge (`LiftCore`, `MacroCore`) for each Android ABI and pack it with the Swift runtime, Foundation and ICU |
+| `Android/swiftcall` | How both apps call Swift: the one Swift thread, a call's result, what failed and is still to be said (`AppProblem`), and the draft of a sheet that Swift answers for (`SheetEditor`) |
 | `Android/swiftkit-core` | The Java the generated classes call (arenas, errors), compiled from the pinned swift-java's source |
 | `Android/design` | Stadig's components in Compose: `Ink`, the numerals, the ruler, the card |
 | `Android/lift/shared` | What Stadig Lift's phone and Wear apps share: `LiftAppModel` over the bridge's Swift handle, the ViewModels, the contract's types, the strings |
 | `Android/lift/app`, `Android/lift/wear` | Stadig Lift on a phone (onboarding, and Today, Plan and Progress as tabs with the session over them, on Navigation 3) and on a watch (the sample screen, for now) |
+| `Android/macro/shared` | The same for Stadig Macro: `MacroAppModel`, the ViewModels, the contract's types, the strings |
+| `Android/macro/app` | Stadig Macro on a phone |
 | `Android/build-logic` | Gradle's convention plugins and the check that only allowed groups ship |
 
 ## How the apps talk to each other

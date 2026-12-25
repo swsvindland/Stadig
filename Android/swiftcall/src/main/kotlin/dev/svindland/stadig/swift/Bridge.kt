@@ -2,7 +2,11 @@ package dev.svindland.stadig.swift
 
 import android.util.Log
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.MissingFieldException
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonDecodingException
 
 /**
  * What a call into Swift gave: its value, or a problem a screen can say in words. Nothing a bridge does throws into a
@@ -36,12 +40,14 @@ enum class BridgeProblem {
 /**
  * How every bridge reads the screen state Swift sends (BridgeJSON.swift): strictly, so a key one side has and the
  * other doesn't fails to decode rather than being dropped. Swift leaves a nil out, and Kotlin writes a null the same
- * way, so a missing key is a null.
+ * way, so a missing key is a null. What it refuses is somebody's health, so its errors leave the JSON out.
  */
+@OptIn(ExperimentalSerializationApi::class)
 val BridgeJson: Json =
     Json {
         ignoreUnknownKeys = false
         explicitNulls = false
+        exceptionsWithDebugInfo = false
     }
 
 /**
@@ -62,12 +68,25 @@ fun <T> bridgeCall(
     } catch (failure: Exception) {
         val problem = SwiftProcess.core?.problem(failure)
         // Swift's error says its own case and words, so the log has them with the exception.
-        Log.w(tag, if (problem != null) "Swift said no, shown as $problem" else "A call into Swift failed", failure)
+        val words = if (problem != null) "Swift said no, shown as $problem" else "A call into Swift failed"
+        Log.w(tag, words, loggable(failure))
         BridgeResult.Failed(problem ?: BridgeProblem.Unexpected)
     } catch (failure: LinkageError) {
         Log.w(tag, "Swift's library didn't load", failure)
         BridgeResult.Failed(BridgeProblem.Unexpected)
     }
+
+/**
+ * What the log gets for [failure]. The JSON library's words quote the value it stopped at, whatever [BridgeJson] asks of it, so what's
+ * left is where that was. A key that's missing has no value to quote.
+ */
+@OptIn(ExperimentalSerializationApi::class)
+internal fun loggable(failure: Exception): Exception {
+    if (failure !is SerializationException || failure is MissingFieldException) return failure
+    val at = (failure as? JsonDecodingException)?.path
+    val words = "JSON that isn't what its type says" + if (at != null) ", at $at" else ""
+    return SerializationException(words).apply { stackTrace = failure.stackTrace }
+}
 
 /**
  * [call] on [SwiftThread], through [bridgeCall]: the hop every bridge makes, so a caller on any dispatcher (a
