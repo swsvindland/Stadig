@@ -186,6 +186,15 @@ class MacroAppModel(
         if (refused.isNotEmpty()) end(*refused.toTypedArray(), putRight = false)
     }
 
+    /**
+     * Lets go of what failed and [isOver], since the person has done something else instead of it. A refusal stays: there's no trying
+     * it again.
+     */
+    internal fun letGo(isOver: (MacroProblem) -> Boolean) {
+        val over = unresolved.filterValues { it.again != null && isOver(it) }.keys
+        if (over.isNotEmpty()) end(*over.toTypedArray(), putRight = false)
+    }
+
     /** What [problem] is held by, for as long as it is. */
     private fun keyOf(problem: MacroProblem): Any? = unresolved.entries.find { it.value === problem }?.key
 

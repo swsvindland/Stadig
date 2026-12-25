@@ -456,6 +456,29 @@ class StartPlanTest {
         assertEquals("The same start", 1, bridge.sent.distinct().size)
     }
 
+    /** What failed isn't what's chosen any more, so there's nothing on screen that would start it. */
+    @Test
+    fun anotherLengthLetsGoOfTheOneThatFailed() {
+        open()
+        choosePhase()
+        tap("phaseChooser.miniCut")
+        waitFor("phaseChooser.miniCut.start")
+        rule.letADoubleTapPass()
+        tap("phaseChooser.miniCut.weeks.6")
+        bridge.failsOne.set(true)
+        rule.onNodeWithTag("phaseChooser.miniCut.start").performClick()
+        waitFor("phaseChooser.tryAgain")
+        rule.letADoubleTapPass()
+        tap("phaseChooser.miniCut.weeks.2")
+        rule.waitUntil { !exists("phaseChooser.problem") && !exists("phaseChooser.tryAgain") }
+
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("phaseChooser.miniCut.start").performClick()
+        waitFor("plan.currentPhase")
+        waitUntilGone("phaseChooser.sheet", "root.problem")
+        assertEquals(listOf<String?>("weeks.6", "weeks.2"), bridge.sent.map { it.choice })
+    }
+
     // MARK: Replan
 
     @Test
@@ -612,7 +635,7 @@ class StartPlanTest {
                 held = emptySet(),
                 taps(
                     start = {
-                        started += it
+                        started += it.id
                         now = offer.copy(id = "another")
                     },
                 ),
@@ -643,7 +666,7 @@ class StartPlanTest {
                 held = emptySet(),
                 taps(
                     retry = { problem = null },
-                    start = started::add,
+                    start = { started += it.id },
                 ),
             )
         }
@@ -669,7 +692,7 @@ class StartPlanTest {
                 MacroPlanState(page.copy(canReplan = true, recommendation = null, next = next), null),
                 sent = null,
                 held = emptySet(),
-                taps(start = started::add),
+                taps(start = { started += it.id }),
             )
         }
         start().assertTextEquals("Start cut")

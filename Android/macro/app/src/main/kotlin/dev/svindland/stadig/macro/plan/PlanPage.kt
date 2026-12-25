@@ -53,7 +53,7 @@ import dev.svindland.stadig.macro.shared.heldOn
 /** What the buttons on Plan do. */
 class PlanTaps(
     val retry: () -> Unit,
-    val start: (offer: String) -> Unit,
+    val start: (MacroOffer) -> Unit,
     val choose: (offer: String) -> Unit,
     val replan: () -> Unit,
     /** Keep my plan and Keep cutting. */
@@ -84,7 +84,7 @@ fun PlanPage(
         changed.heldOn(revision),
         PlanTaps(
             retry = model::retry,
-            start = { starting.start(it, onRefused = model::readAgain) },
+            start = { starting.start(it.id, it.checkIn, onRefused = model::readAgain) },
             choose = sheets::chooseOver,
             replan = sheets::replan,
             change = { changing.change(it, revision, onRefused = model::readAgain) },
@@ -194,7 +194,7 @@ private fun Cards(
         OfferCard(
             offer,
             sent = sent == offer.id,
-            onStart = { taps.start(offer.id) },
+            onStart = { taps.start(offer) },
             onChoose = { taps.choose(offer.id) },
         )
     }
@@ -232,7 +232,7 @@ private fun PlanCheck(
     PlanCheckCard(
         offer,
         sent = sent == offer.id || keepPlan in held,
-        onUse = { taps.start(offer.id) },
+        onUse = { taps.start(offer) },
         onKeep = { taps.change(keepPlan) },
     )
 }

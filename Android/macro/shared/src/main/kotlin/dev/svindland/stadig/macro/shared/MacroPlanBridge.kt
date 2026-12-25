@@ -160,8 +160,9 @@ suspend fun MacroAppModel.phaseChooser(over: String): BridgeResult<MacroChooserS
     ask { nowMillis, zoneId -> phaseChooser(MacroChooserRequest(over), nowMillis, zoneId) }
 
 /**
- * What a start that failed or was refused is about ([MacroProblem.about]), for the sheets that say their own. There's one of it, for every start: Swift
- * lets go of what one had left to save once another plan is in. It goes by itself once a later change has finished the start.
+ * What a start that failed or was refused is about ([MacroProblem.about]), for the sheets that say their own. There's one of it, for
+ * every start: Swift lets go of what one had left to save once another plan is in. It goes by itself once a later change has finished
+ * the start.
  *
  * A second start that fails at its first write takes the first one's place here too, though Swift still holds what the first had
  * left: trying again is for the second, and once that's in, the first's rest is let go.
@@ -183,37 +184,57 @@ data class MacroAnsweringWeek(
     val question: String,
 )
 
+/** What a start is of: the offer with the id [offer], and what was chosen over it, if anything was. */
+data class MacroStartOf(
+    val offer: String,
+    val choice: String?,
+)
+
 /**
  * The action each start goes under, by what was tapped: the offer, and what was chosen over it, if anything was. A start can stop half
  * way, and only the same action goes on with it, so every tap on the same sends the same one until Swift has answered. After that
  * another tap is another start. They're the model's, which lasts for as long as Swift remembers them.
  */
 internal class MacroStarts {
-    private val actions = mutableMapOf<Pair<String, String?>, String>()
+    private val actions = mutableMapOf<MacroStartOf, String>()
+
+    /** The week's check-ins that found what's being started, by its action. Most offers are of no check-in. */
+    private val checks = mutableMapOf<String, String>()
 
     fun request(
         offer: String,
         choice: String?,
+        check: String? = null,
     ): MacroPlanStart {
-        val action = actions.getOrPut(offer to choice) { UUID.randomUUID().toString() }
+        val action = actions.getOrPut(MacroStartOf(offer, choice)) { UUID.randomUUID().toString() }
+        if (check != null) checks[action] = check
         return MacroPlanStart(action, offer, choice)
     }
 
     fun answered(request: MacroPlanStart) {
-        val tapped = request.offer to request.choice
+        val tapped = MacroStartOf(request.offer, request.choice)
         if (actions[tapped] == request.action) actions -= tapped
+        checks -= request.action
     }
+
+    /** What the start under [action] is of, for as long as it has no answer. */
+    fun of(action: String): MacroStartOf? = actions.entries.find { it.value == action }?.key
+
+    /** The check-in that found what the start under [action] is of, for as long as it has no answer. */
+    fun checkOf(action: String): String? = checks[action]
 }
 
 /**
  * Starts what's on [offer], or what was chosen over it: a phase, or a mini-cut's length ([MacroPlanStart.choice]). The answer is for
  * whoever asked, to close a sheet by. A failure and a refusal ([MacroPlanResults.CHANGED], [MacroPlanResults.NOT_SAVED]) are about
- * [MacroStartingPlan], for the root to say, or an open sheet ([MacroAppModel.sheetProblem]).
+ * [MacroStartingPlan], for the root to say, or an open sheet ([MacroAppModel.sheetProblem]). [check] is the week's check-in that found
+ * the offer, if one did: keeping the plan is what's instead of it.
  */
 suspend fun MacroAppModel.startPlan(
     offer: String,
     choice: String?,
-): BridgeResult<MacroPlanResult> = startPlan(starts.request(offer, choice))
+    check: String? = null,
+): BridgeResult<MacroPlanResult> = startPlan(starts.request(offer, choice, check))
 
 /**
  * Sends this very start.
@@ -231,7 +252,13 @@ internal suspend fun MacroAppModel.startPlan(request: MacroPlanStart): BridgeRes
         receipt = { null },
         call = { nowMillis, zoneId ->
             // Trying again comes by here too.
-            startPlan(request, nowMillis, zoneId).also { if (it is BridgeResult.Ok) starts.answered(request) }
+            startPlan(request, nowMillis, zoneId).also { answer ->
+                val check = starts.checkOf(request.action)
+                if (answer is BridgeResult.Ok) starts.answered(request)
+                if (check != null && answer.isIn) {
+                    letGo { it.about == MacroChangingPlan(MacroPlanChanges.KEEP_PLAN, check) }
+                }
+            }
         },
         refusal = { it.refusal() },
         action = request.action,
@@ -244,10 +271,17 @@ internal suspend fun MacroAppModel.startPlan(request: MacroPlanStart): BridgeRes
  * Does what a card's button asks for. Whatever there is to say of it the model says, a refusal too: the page has only to read itself
  * again by the status, and to open Replan when [MacroPlanChanges.CHANGE_GOAL] is [MacroPlanResults.SAVED]. It takes one tap at a time,
  * since a second Change goal finds no such goal left.
+ *
+ * Keeping the plan and using what the check-in found are one instead of the other. So once either is in, the other's failure is let go
+ * of, whose Try again would do what the person has decided against.
  */
 suspend fun MacroAppModel.changePlan(request: MacroPlanChange): BridgeResult<MacroPlanResult> =
     changing(request.action, MacroChangingPlan(request.kind, request.of), MacroDoing.CHANGE) { nowMillis, zoneId ->
-        changePlan(request, nowMillis, zoneId)
+        changePlan(request, nowMillis, zoneId).also { answer ->
+            if (request.kind == MacroPlanChanges.KEEP_PLAN && answer.isIn) {
+                letGo { it.action?.let(starts::checkOf) == request.of }
+            }
+        }
     }
 
 /** Sets one answer to the week's questions, or takes it back. The model says what there is to say of it, as of [changePlan]. */
@@ -276,6 +310,13 @@ private suspend fun MacroAppModel.changing(
         putsRight = { it.result == MacroPlanResults.SAVED },
         halfWay = true,
     )
+
+/** Whether what was asked for is in force, by this or by the same before it. */
+internal val BridgeResult<MacroPlanResult>.isIn: Boolean
+    get() {
+        val result = (this as? BridgeResult.Ok)?.value?.result
+        return result == MacroPlanResults.SAVED || result == MacroPlanResults.NOTHING
+    }
 
 private fun MacroPlanResult.refusal(): MacroPlanResult? =
     takeIf { result == MacroPlanResults.CHANGED || result == MacroPlanResults.NOT_SAVED }

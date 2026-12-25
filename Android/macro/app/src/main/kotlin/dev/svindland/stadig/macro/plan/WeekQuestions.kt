@@ -108,7 +108,8 @@ private fun MeasureScope.over(
  * it's the same for all of its questions.
  *
  * The second half of a double tap would take back what the first gave, so each chip that has turned lets it go by. Another answer is
- * another chip, which takes its tap at once.
+ * another chip, and takes its tap at once, unless it has just turned itself: one, another and the first again, that fast, leaves the
+ * other.
  */
 @Composable
 private fun Answers(

@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
@@ -34,7 +35,7 @@ internal fun ReplanSheet(
         onDismiss = model::closeReplan,
         done = state.isDone,
         // What's under a finger as the plan comes, is another day's, or goes down for what's said over it.
-        step = listOf(offer?.id, state.problem, sheet.unread),
+        step = listOf(offer?.id, state.problem, sheet.unread, sheet.hasChanged),
         foot = {
             InkButton(
                 stringResource(R.string.replan_use),
@@ -42,10 +43,14 @@ internal fun ReplanSheet(
                 testTag = "replan.use",
                 onClick = model::useReplan,
             )
-            ChooseAnother("replan.choose", enabled = state.canReplan) { if (offer != null) model.chooseOver(offer.id) }
+            ChooseAnother("replan.choose", enabled = state.canReplan, weight = FontWeight.SemiBold) {
+                if (offer != null) model.chooseOver(offer.id)
+            }
         },
     ) {
-        if (state.chooser == null) PlanSheetProblem(state, sheet.unread, sheet.isReading, "replan", model)
+        if (state.chooser == null) {
+            PlanSheetProblem(state, sheet.unread, sheet.isReading, sheet.hasChanged, "replan", model)
+        }
         if (offer != null || sheet.unread == null) {
             PlanCard(spacing = 12.dp) {
                 CardEyebrow(stringResource(R.string.replan_title), color = LocalAccent.current)

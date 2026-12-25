@@ -221,7 +221,7 @@ class PlanChangesTest {
 
     @Test
     fun theCheckOffersToUseItOrKeepThePlan() {
-        val started = mutableListOf<String>()
+        val started = mutableListOf<MacroOffer>()
         val changed = mutableListOf<MacroChangingPlan>()
         show(sent("-seedPlan").copy(check = check(givesWay = true)), taps(start = started::add, change = changed::add))
         assertTrue("Plan check" in headings())
@@ -235,7 +235,7 @@ class PlanChangesTest {
         )
         assertEquals("Keep my plan. Asked again at next week's check-in", spoken("plan.keepPlan"))
         rule.onNodeWithTag("plan.useUpdated").performScrollTo().performClick()
-        assertEquals(listOf("the check"), started)
+        assertEquals(listOf("the check" to "week of the check"), started.map { it.id to it.checkIn })
         rule.letADoubleTapPass()
         rule.onNodeWithTag("plan.keepPlan").performScrollTo().performClick()
         assertEquals(listOf(MacroChangingPlan(MacroPlanChanges.KEEP_PLAN, "week of the check")), changed)
@@ -321,6 +321,7 @@ class PlanChangesTest {
         assertEquals(listOf("replan"), pressed)
     }
 
+    /** They want some 415 dp, so a phone has one over the other. Words at 0.6 of their size are what fits them on a line on one. */
     @Test
     fun theTwoButtonsShareALineWhereTheyFit() {
         val page = sent("-seedPlan").copy(check = check())

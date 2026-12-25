@@ -22,11 +22,15 @@ import dev.svindland.stadig.macro.dayPatterns
 import dev.svindland.stadig.macro.shared.ChooserText
 import dev.svindland.stadig.macro.shared.MacroCutLength
 
-/** How long a mini-cut runs: until the person's trip when there's one it can end at, or for some weeks, with when the [chosen] one ends. */
+/**
+ * How long a mini-cut runs: until the person's trip when there's one it can end at, or for some weeks, with when the [chosen] one ends.
+ * Another can't be picked while that one is starting.
+ */
 @Composable
 internal fun MiniCutLength(
     lengths: List<MacroCutLength>,
     chosen: MacroCutLength?,
+    enabled: Boolean,
     onChoose: (id: String) -> Unit,
 ) {
     SheetHeading(
@@ -42,6 +46,7 @@ internal fun MiniCutLength(
             tag = "phaseChooser.miniCut.${length.id}",
             modifier = modifier,
             role = Role.RadioButton,
+            enabled = enabled,
         ) { onChoose(length.id) }
     }
     CardEyebrow(stringResource(R.string.mini_cut_how_long), Modifier.padding(horizontal = 4.dp))

@@ -73,7 +73,10 @@ internal fun OfferCard(
     }
 }
 
-/** What a plan is, with the goals it's for when it says them, its phases, its long view and why. [name] is what the test tags begin with. */
+/**
+ * What a plan is, with the goals it's for when it says them, its phases, its long view and why. [name] is what the test tags
+ * begin with.
+ */
 @Composable
 internal fun OfferWords(
     offer: MacroOffer,
@@ -105,6 +108,7 @@ internal fun GivesWay() = Note(R.drawable.ic_sliders, stringResource(R.string.pl
 internal fun ChooseAnother(
     testTag: String,
     enabled: Boolean = true,
+    weight: FontWeight = FontWeight.Normal,
     onClick: () -> Unit,
 ) = Box(
     Modifier
@@ -117,7 +121,12 @@ internal fun ChooseAnother(
 ) {
     BasicText(
         stringResource(R.string.plan_offer_choose),
-        style = bodyStyle().copy(color = Ink.words(LocalAccent.current).resolve(), textAlign = TextAlign.Center),
+        style =
+            bodyStyle().copy(
+                fontWeight = weight,
+                color = Ink.words(LocalAccent.current).resolve(),
+                textAlign = TextAlign.Center,
+            ),
     )
 }
 

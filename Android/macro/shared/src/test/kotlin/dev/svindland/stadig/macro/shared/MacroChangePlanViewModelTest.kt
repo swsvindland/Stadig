@@ -18,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 /** The buttons on Plan's cards over a fake bridge: one tap each, held until the page has what it did. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -55,6 +56,13 @@ class MacroChangePlanViewModelTest {
         button: MacroChangingPlan,
         revision: Long = FIRST,
     ) = cards.change(button, revision) { reads += 1 }
+
+    /** "Use the updated plan" on the card of the check-in with the id [check], which isn't saved. */
+    private fun useThatFails(check: String?) {
+        fake.statusAnswers += BridgeResult.Ok(status(FIRST))
+        fake.startAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+        MacroStartPlanViewModel(model).start("the offer over $check", check) {}
+    }
 
     /** The buttons that take no tap on a page read at [revision]. */
     private fun held(revision: Long = FIRST) = cards.sent.value.heldOn(revision)
@@ -119,6 +127,93 @@ class MacroChangePlanViewModelTest {
             assertEquals(2, sent.size)
             assertNull(model.problem.value)
             assertEquals(0, reads)
+        }
+
+    /** The two are one instead of the other: with the plan kept, trying to use the updated one again would undo that. */
+    @Test
+    fun keepingThePlanLetsGoOfUsingTheUpdatedOne() =
+        runTest {
+            for (kept in listOf(MacroPlanResults.SAVED, MacroPlanResults.NOTHING)) {
+                useThatFails(check = keepPlan.of)
+                assertEquals(MacroStartingPlan, assertNotNull(model.problem.value).about)
+                fake.changeAnswers += came(kept)
+                tap(keepPlan, FIRST + 9)
+                assertNull(model.problem.value, kept)
+            }
+        }
+
+    /** Another week's, or one that no check-in found, has nothing to do with it, and neither has keeping what couldn't be kept. */
+    @Test
+    fun keepingThePlanLeavesWhatElseFailed() =
+        runTest {
+            for (check in listOf("last week's", null)) {
+                useThatFails(check)
+                val said = assertNotNull(model.problem.value)
+                fake.changeAnswers += came(MacroPlanResults.SAVED)
+                tap(keepPlan, FIRST + 9)
+                assertSame(said, model.problem.value)
+                model.dismiss(said)
+            }
+            useThatFails(check = keepPlan.of)
+            val said = assertNotNull(model.problem.value)
+            fake.changeAnswers += came(MacroPlanResults.CHANGED)
+            tap(keepPlan, FIRST + 9)
+            model.dismiss(assertNotNull(model.problem.value))
+            assertSame(said, model.problem.value, "It's said again once the refusal has been read")
+
+            fake.changeAnswers += came(MacroPlanResults.SAVED)
+            tap(MacroChangingPlan(MacroPlanChanges.GOT_IT, keepPlan.of), FIRST + 9)
+            assertSame(said, model.problem.value, "Another button's, on the same check-in")
+        }
+
+    /** The same by the bar, which sends what failed without the button. */
+    @Test
+    fun keepingItByTryAgainDoesToo() =
+        runTest {
+            useThatFails(check = keepPlan.of)
+            fake.statusAnswers += BridgeResult.Ok(status(FIRST))
+            fake.changeAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            tap(keepPlan)
+            val said = assertNotNull(model.problem.value)
+            assertEquals(keepPlan, said.about)
+            fake.changeAnswers += came(MacroPlanResults.SAVED)
+            model.tryAgain(said)
+            assertNull(model.problem.value)
+        }
+
+    @Test
+    fun usingTheUpdatedPlanLetsGoOfKeepingTheOldOne() =
+        runTest {
+            val last = keepPlan.copy(of = "last week's")
+            for (button in listOf(last, keepCutting, keepPlan)) {
+                fake.statusAnswers += BridgeResult.Ok(status(FIRST))
+                fake.changeAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+                tap(button)
+            }
+            for (used in listOf(MacroPlanResults.CHANGED, MacroPlanResults.NOT_SAVED)) {
+                fake.startAnswers += came(used)
+                MacroStartPlanViewModel(model).start("the check", check = keepPlan.of) {}
+                model.dismiss(assertNotNull(model.problem.value))
+                assertEquals(keepPlan, assertNotNull(model.problem.value).about, used)
+            }
+            fake.startAnswers += came(MacroPlanResults.SAVED)
+            MacroStartPlanViewModel(model).start("the check", check = keepPlan.of) {}
+            val left = assertNotNull(model.problem.value)
+            assertEquals(keepCutting, left.about, "Another card's")
+            model.dismiss(left)
+            assertEquals(last, assertNotNull(model.problem.value).about, "Another week's")
+        }
+
+    /** There's nothing to try again in it, so it does no harm, and it hasn't been read yet. */
+    @Test
+    fun usingTheUpdatedPlanLeavesARefusal() =
+        runTest {
+            fake.changeAnswers += came(MacroPlanResults.CHANGED)
+            tap(keepPlan)
+            val said = assertNotNull(model.problem.value)
+            fake.startAnswers += came(MacroPlanResults.SAVED)
+            MacroStartPlanViewModel(model).start("the check", check = keepPlan.of) {}
+            assertSame(said, model.problem.value)
         }
 
     @Test

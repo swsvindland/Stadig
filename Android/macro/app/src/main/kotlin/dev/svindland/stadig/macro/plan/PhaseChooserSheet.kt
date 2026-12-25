@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -61,7 +62,7 @@ internal fun PhaseChooserSheet(
         onDismiss = model::closePhases,
         done = state.isDone,
         // What's under a finger as the phases come, are another day's, or go down for what's said over them.
-        step = listOf(screen?.over, state.problem, sheet.unread),
+        step = listOf(screen?.over, state.problem, sheet.unread, sheet.hasChanged),
         page = if (sheet.asksLength) "miniCut" else "phases",
         onBack = if (sheet.asksLength) model::backToPhases else null,
         foot = {
@@ -75,9 +76,9 @@ internal fun PhaseChooserSheet(
             }
         },
     ) {
-        PlanSheetProblem(state, sheet.unread, sheet.isReading, "phaseChooser", model)
+        PlanSheetProblem(state, sheet.unread, sheet.isReading, sheet.hasChanged, "phaseChooser", model)
         if (sheet.asksLength) {
-            MiniCutLength(screen?.lengths.orEmpty(), length, onChoose = model::chooseLength)
+            MiniCutLength(screen?.lengths.orEmpty(), length, state.canChooseLength, onChoose = model::chooseLength)
         } else {
             SheetHeading(
                 stringResource(R.string.plan_title),
@@ -109,7 +110,7 @@ private fun Phases(
     }
 }
 
-/** A phase, what it is, and whether it's the one that's recommended. */
+/** A phase, what it is, and whether it's the one that's recommended. It's dimmed as a button is while it takes no tap. */
 @Composable
 private fun Phase(
     kind: MacroPhaseKind,
@@ -118,6 +119,7 @@ private fun Phase(
 ) = Row(
     Modifier
         .fillMaxWidth()
+        .alpha(if (enabled) 1f else 0.4f)
         .testTag("phaseChooser.${kind.id}")
         .clickable(enabled = enabled, role = Role.Button, onClick = onChoose)
         .heightIn(min = TOUCH_TARGET)

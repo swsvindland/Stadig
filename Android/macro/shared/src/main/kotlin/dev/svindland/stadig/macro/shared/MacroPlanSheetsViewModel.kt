@@ -23,9 +23,11 @@ data class MacroPlanSheetsState(
     val chooser: MacroChooserSheet? = null,
     /** What a start failed by, or was refused with. The sheet that's on top says it. */
     val problem: MacroProblem? = null,
+    /** What [problem]'s start was of. Null when that isn't known, as for a refusal, which there's no trying again of. */
+    internal val tried: MacroStartOf? = null,
     /** A start has been tapped, and hasn't its answer yet. */
     val isStarting: Boolean = false,
-    /** A plan has started: every sheet goes down by itself. */
+    /** A plan has started, or there's none to make: every sheet goes down by itself. */
     val isDone: Boolean = false,
 ) {
     /** Whether there's something to start, and nothing that has to be answered first. */
@@ -33,7 +35,26 @@ data class MacroPlanSheetsState(
 
     val canChoose get() = isIdle && chooser?.screen != null && !chooser.isReading
 
+    /** Another length can't be picked while the one that was tapped is starting. */
+    val canChooseLength get() = isIdle
+
     private val isIdle get() = !isStarting && !isDone
+
+    /**
+     * Whether the start that failed is of what the sheet on top shows. Trying again anywhere else would start something else than what's
+     * under the finger, and close the sheets as if it had been that.
+     */
+    val canTryAgain: Boolean
+        get() {
+            val start = tried?.takeIf { problem?.again != null } ?: return false
+            if (chooser == null) return start.choice == null && start.offer == replan?.offer?.id
+            val screen = chooser.screen
+            return when {
+                start.choice == null || start.offer != screen?.over -> false
+                chooser.asksLength -> start.choice == chooser.length?.id
+                else -> screen.kinds.any { it.id == start.choice }
+            }
+        }
 }
 
 /** Replan as Swift last sent it, and what the newest read failed by. */
@@ -42,6 +63,8 @@ data class MacroReplanSheet(
     val offer: MacroOffer? = null,
     val isReading: Boolean = true,
     val unread: BridgeProblem? = null,
+    /** It isn't the plan it was any more, which the sheet says until that's dismissed. */
+    val hasChanged: Boolean = false,
 )
 
 /** "Choose a different phase" as Swift last sent it, and the mini-cut's length behind it. */
@@ -53,6 +76,8 @@ data class MacroChooserSheet(
     val asksLength: Boolean = false,
     /** The id of the length that's chosen. There's none by it once it can't be had any more: the trip has come too near. */
     val lengthID: String? = null,
+    /** The length that was chosen can't be had any more, which the sheet says until that's dismissed or another is chosen. */
+    val hasChanged: Boolean = false,
 ) {
     val length: MacroCutLength? get() = screen?.lengths?.find { it.id == lengthID }
 }
@@ -64,6 +89,9 @@ data class MacroChooserSheet(
  * Replan is worked out as it opens, and then it's the same one until the day changes: a rotation, or the app being ended by the system
  * alone, gets it again by the id it had. Nothing is saved until something is started, and only an answer that a plan is in closes the
  * sheets. A failure or a refusal is said by the one on top, and by the root once they've gone; a start under way goes on without them.
+ *
+ * A failure is let go of once the person has moved on from what failed: nothing of that start is in, or its plan is, and then the rest goes
+ * in by itself before the next change. One that comes after that is said, without a Try again ([MacroPlanSheetsState.canTryAgain]).
  */
 class MacroPlanSheetsViewModel(
     private val model: MacroAppModel,
@@ -103,6 +131,11 @@ class MacroPlanSheetsViewModel(
     /** Opens the phases to choose from over the offer with this id: a card's, or Replan's own. */
     fun chooseOver(offer: String) {
         if (mutableState.value.chooser != null) return
+        // Replan's own, whose plan can be in all the same. A page's is the root's to say again once the sheet has gone.
+        if (mutableState.value.replan != null && mutableState.value.canTryAgain) {
+            letGo()
+            readReplan()
+        }
         showPhases(offer, asksLength = false, lengthID = null)
     }
 
@@ -124,14 +157,22 @@ class MacroPlanSheetsViewModel(
     }
 
     /** On to a mini-cut's length, with the one chosen that Swift has chosen to begin with. */
-    fun askLength() =
-        updateChooser { sheet ->
-            sheet.copy(asksLength = true, lengthID = sheet.screen?.standardLength)
-        }
+    fun askLength() {
+        moveOn()
+        updateChooser { sheet -> sheet.copy(asksLength = true, lengthID = sheet.screen?.standardLength) }
+    }
 
-    fun backToPhases() = updateChooser { it.copy(asksLength = false, lengthID = null) }
+    fun backToPhases() {
+        moveOn()
+        updateChooser { it.copy(asksLength = false, lengthID = null, hasChanged = false) }
+    }
 
-    fun chooseLength(id: String) = updateChooser { it.copy(lengthID = id) }
+    fun chooseLength(id: String) {
+        val state = mutableState.value
+        if (!state.canChooseLength || state.chooser?.lengthID == id) return
+        moveOn()
+        updateChooser { it.copy(lengthID = id, hasChanged = false) }
+    }
 
     /** Starts the mini-cut for as long as is chosen. */
     fun startLength() {
@@ -143,6 +184,8 @@ class MacroPlanSheetsViewModel(
 
     /** Closes the phases. Replan is still there if they were over it, and hears of a start that's under way. */
     fun closePhases() {
+        // Back on Replan. With no sheet left it's the last thing they tapped, and the root's to say.
+        if (mutableState.value.replan != null) moveOn()
         for (key in listOf(OVER, ASKS_LENGTH, LENGTH)) saved.remove<Any>(key)
         readingPhases?.cancel()
         mutableState.update { it.copy(chooser = null) }
@@ -151,7 +194,7 @@ class MacroPlanSheetsViewModel(
 
     /** Closes Replan, and the phases if they're over it. */
     fun closeReplan() {
-        for (key in listOf(REPLAN, HELD)) saved.remove<Any>(key)
+        for (key in listOf(REPLAN, HELD, SHOWN)) saved.remove<Any>(key)
         readingReplan?.cancel()
         mutableState.update { it.copy(replan = null) }
         closePhases()
@@ -161,20 +204,29 @@ class MacroPlanSheetsViewModel(
     fun retry() = readAgain()
 
     /** Does again what [problem] says failed: the very same start. */
-    fun tryAgain(problem: MacroProblem) =
+    fun tryAgain(problem: MacroProblem) {
+        val state = mutableState.value
+        if (state.problem !== problem || !state.canTryAgain) return
         oneAtATime {
             model.tryAgain(problem)
             problem.putRight()
         }
+    }
 
     fun dismiss(problem: MacroProblem) = model.dismiss(problem)
+
+    /** The person has read that the plan, or the length, isn't there any more. */
+    fun dismissChange() {
+        updateReplan { it.copy(hasChanged = false) }
+        updateChooser { it.copy(hasChanged = false) }
+    }
 
     private fun start(
         offer: String,
         choice: String?,
     ) = oneAtATime {
-        val answer = (model.startPlan(offer, choice) as? BridgeResult.Ok)?.value?.result
-        answer == MacroPlanResults.SAVED || answer == MacroPlanResults.NOTHING
+        if (mutableState.value.tried != MacroStartOf(offer, choice)) letGo()
+        model.startPlan(offer, choice).isIn
     }
 
     /** One start at a time, and the sheets go down once [isIn] says that a plan is in. What else comes of it the model has ([say]). */
@@ -192,6 +244,15 @@ class MacroPlanSheetsViewModel(
                 }
                 mutableState.update { it.copy(isStarting = false, isDone = done) }
             }
+    }
+
+    /** What failed is let go of, when it's of what the person leaves now. */
+    private fun moveOn() {
+        if (mutableState.value.canTryAgain) letGo()
+    }
+
+    private fun letGo() {
+        mutableState.value.problem?.let(model::dismiss)
     }
 
     private fun showReplan() {
@@ -220,8 +281,14 @@ class MacroPlanSheetsViewModel(
         saying =
             viewModelScope.launch {
                 model.sheetProblem(MacroStartingPlan).collect { problem ->
-                    mutableState.update { it.copy(problem = problem) }
-                    if ((problem?.refusal as? MacroPlanResult)?.result == MacroPlanResults.CHANGED) readAgain()
+                    val tried = problem?.action?.let(model.starts::of)
+                    mutableState.update { it.copy(problem = problem, tried = tried) }
+                    when {
+                        problem?.refusal.isChanged -> readAgain(isSaid = true)
+
+                        // Its plan can be in all the same, and Replan's is behind the phases, or shows already.
+                        tried?.choice != null && mutableState.value.replan != null -> readReplan()
+                    }
                 }
             }
     }
@@ -234,22 +301,23 @@ class MacroPlanSheetsViewModel(
         mutableState.value = MacroPlanSheetsState()
     }
 
-    private fun readAgain() {
+    /** Reads what's open again. What has changed by then is said here, but for what the refusal over it [says already][isSaid]. */
+    private fun readAgain(isSaid: Boolean = false) {
         val state = mutableState.value
         if (state.isDone) return
-        if (state.replan != null) readReplan()
-        if (state.chooser != null) readPhases()
+        if (state.replan != null) readReplan(isSaid)
+        if (state.chooser != null) readPhases(isSaid)
     }
 
-    private fun readReplan() {
+    private fun readReplan(isSaid: Boolean = false) {
         updateReplan { it.copy(isReading = true) }
         readingReplan?.cancel()
         readingReplan =
             viewModelScope.launch {
                 when (val answer = model.replan(held = saved[HELD])) {
                     is BridgeResult.Ok -> {
-                        saved[HELD] = answer.value.offer?.id
-                        updateReplan { MacroReplanSheet(answer.value.offer, isReading = false) }
+                        val offer = answer.value.offer
+                        if (offer == null) goDown() else showReplan(offer, isSaid)
                     }
 
                     is BridgeResult.Failed -> {
@@ -259,7 +327,29 @@ class MacroPlanSheetsViewModel(
             }
     }
 
-    private fun readPhases() {
+    private fun showReplan(
+        offer: MacroOffer,
+        isSaid: Boolean,
+    ) {
+        // By what it says, since another day's has another id. It's remembered as a number, for when the app was ended with it up.
+        val words = offer.copy(id = "").hashCode()
+        val before = saved.get<Int>(SHOWN)
+        saved[HELD] = offer.id
+        saved[SHOWN] = words
+        updateReplan {
+            val changed = !isSaid && before != null && before != words
+            MacroReplanSheet(offer, isReading = false, hasChanged = changed || (it.hasChanged && !isSaid))
+        }
+    }
+
+    /** There's nothing to plan: the sheets go down as they do when a plan has started. */
+    private fun goDown() {
+        readingPhases?.cancel()
+        forget()
+        mutableState.update { it.copy(isDone = true) }
+    }
+
+    private fun readPhases(isSaid: Boolean = false) {
         val over = saved.get<String>(OVER) ?: return
         updateChooser { it.copy(isReading = true) }
         readingPhases?.cancel()
@@ -271,11 +361,15 @@ class MacroPlanSheetsViewModel(
                         updateChooser { sheet ->
                             // Asked how long before the lengths were here, it has none chosen yet.
                             val first = answer.value.standardLength.takeIf { sheet.asksLength }
+                            // Found as it was left, it has the length that was chosen and no lengths yet.
+                            val had = sheet.length != null || (sheet.screen == null && sheet.lengthID != null)
+                            val gone = had && answer.value.lengths.none { it.id == sheet.lengthID }
                             sheet.copy(
                                 screen = answer.value,
                                 isReading = false,
                                 unread = null,
                                 lengthID = sheet.lengthID ?: first,
+                                hasChanged = !isSaid && (gone || sheet.hasChanged),
                             )
                         }
                     }
@@ -303,11 +397,14 @@ class MacroPlanSheetsViewModel(
     private companion object {
         const val REPLAN = "planSheets.replan"
         const val HELD = "planSheets.held"
+        const val SHOWN = "planSheets.shown"
         const val OVER = "planSheets.over"
         const val ASKS_LENGTH = "planSheets.asksLength"
         const val LENGTH = "planSheets.length"
-        val KEYS = listOf(REPLAN, HELD, OVER, ASKS_LENGTH, LENGTH)
+        val KEYS = listOf(REPLAN, HELD, SHOWN, OVER, ASKS_LENGTH, LENGTH)
     }
 }
+
+private val MacroRefusal?.isChanged get() = (this as? MacroPlanResult)?.result == MacroPlanResults.CHANGED
 
 private val MacroChooserScreen.standardLength get() = lengths.find { it.chosen }?.id

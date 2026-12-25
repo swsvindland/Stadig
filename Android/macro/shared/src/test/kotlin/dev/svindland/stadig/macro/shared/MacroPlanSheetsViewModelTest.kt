@@ -229,7 +229,11 @@ class MacroPlanSheetsViewModelTest {
             val sheets = choosing()
             fake.startAnswers += List(3) { failed() }
             sheets.choose(kind("maintenance"))
+            val hold = CompletableDeferred<Unit>().also { fake.startHold = it }
             sheets.choose(kind("cut"))
+            assertNull(sheets.now.problem, "That was the other phase's")
+            hold.complete(Unit)
+            assertNotNull(sheets.now.problem)
             sheets.choose(kind("maintenance"))
             assertEquals(listOf("maintenance", "cut", "maintenance"), sent.map { it.choice })
             assertNotEquals(sent[0].action, sent[1].action)
@@ -347,7 +351,202 @@ class MacroPlanSheetsViewModelTest {
             assertNull(sheets.now.problem)
         }
 
+    // MARK: What failed, once the person has moved on
+
+    /** Six weeks failed and two are picked: the failure isn't of what's on screen any more. */
+    @Test
+    fun anotherLengthLetsGoOfTheOneThatFailed() =
+        runTest {
+            val sheets = choosing()
+            fake.startAnswers += failed()
+            sheets.choose(kind("miniCut"))
+            sheets.chooseLength("weeks.6")
+            sheets.startLength()
+            val problem = assertNotNull(sheets.now.problem)
+            assertTrue(sheets.now.canTryAgain)
+            sheets.chooseLength("weeks.6")
+            assertSame(problem, sheets.now.problem, "It's the one that's chosen already")
+
+            sheets.chooseLength("weeks.2")
+            assertNull(sheets.now.problem)
+            sheets.tryAgain(problem)
+            assertEquals(1, sent.size)
+            fake.startAnswers += answer(MacroPlanResults.SAVED)
+            sheets.startLength()
+            assertEquals(listOf<String?>("weeks.6", "weeks.2"), sent.map { it.choice })
+            assertTrue(sheets.now.isDone)
+        }
+
+    @Test
+    fun anotherPageLetsGoOfWhatFailedOnTheOneBefore() =
+        runTest {
+            val sheets = choosing()
+            fake.startAnswers += List(2) { failed() }
+            sheets.choose(kind("maintenance"))
+            val phase = assertNotNull(sheets.now.problem)
+            assertTrue(sheets.now.canTryAgain)
+            sheets.choose(kind("miniCut"))
+            assertNull(sheets.now.problem)
+            sheets.tryAgain(phase)
+            assertEquals(1, sent.size)
+
+            sheets.startLength()
+            val length = assertNotNull(sheets.now.problem)
+            sheets.backToPhases()
+            assertNull(sheets.now.problem)
+            sheets.tryAgain(length)
+            assertEquals(2, sent.size)
+            assertNull(model.problem.value, "Nor is it the root's to say")
+        }
+
+    /** Replan says "Your cut carries on" by then, and that's not what failed. It's worked out again, since the phase can be in after all. */
+    @Test
+    fun closingThePhasesOverReplanLetsGoOfThePhaseThatFailed() =
+        runTest {
+            val sheets = planningAgain()
+            fake.chooserAnswers += BridgeResult.Ok(PlanFixtures.CHOOSER.copy(over = replan.id))
+            sheets.chooseOver(replan.id)
+            fake.startAnswers += failed()
+            fake.replanAnswers += BridgeResult.Ok(PlanFixtures.REPLAN)
+            sheets.choose(kind("recomp"))
+            val problem = assertNotNull(sheets.now.problem)
+            assertTrue(sheets.now.canTryAgain)
+            assertEquals(2, fake.replanCalls.size, "It's read before it shows")
+
+            sheets.closePhases()
+            assertNull(sheets.now.problem)
+            assertNotNull(sheets.now.replan)
+            sheets.tryAgain(problem)
+            assertEquals(1, sent.size)
+        }
+
+    /** The same the other way: Replan's own plan failed, and the phases are opened over it. */
+    @Test
+    fun openingThePhasesLetsGoOfReplansOwn() =
+        runTest {
+            val sheets = planningAgain()
+            fake.startAnswers += failed()
+            sheets.useReplan()
+            assertTrue(sheets.now.canTryAgain)
+            assertEquals(1, fake.replanCalls.size, "What's on screen stays as it was")
+            fake.replanAnswers += BridgeResult.Ok(PlanFixtures.REPLAN)
+            fake.chooserAnswers += BridgeResult.Ok(PlanFixtures.CHOOSER.copy(over = replan.id))
+            sheets.chooseOver(replan.id)
+            assertNull(sheets.now.problem)
+            assertEquals(2, fake.replanCalls.size)
+        }
+
+    /** The phases were closed with the start under way, so Replan says what came of it, and can't do it again. */
+    @Test
+    fun whatFailsAfterTheyMovedOnIsSaidWithoutATryAgain() =
+        runTest {
+            val sheets = planningAgain()
+            fake.chooserAnswers += BridgeResult.Ok(PlanFixtures.CHOOSER.copy(over = replan.id))
+            sheets.chooseOver(replan.id)
+            val hold = CompletableDeferred<Unit>().also { fake.startHold = it }
+            fake.startAnswers += failed()
+            fake.replanAnswers += BridgeResult.Ok(PlanFixtures.REPLAN)
+            sheets.choose(kind("recomp"))
+            sheets.closePhases()
+            hold.complete(Unit)
+            val problem = assertNotNull(sheets.now.problem)
+            assertNotNull(problem.again)
+            assertFalse(sheets.now.canTryAgain)
+            sheets.tryAgain(problem)
+            assertEquals(1, sent.size)
+            assertEquals(2, fake.replanCalls.size)
+
+            // With every sheet gone it's the last thing they tapped, and can be tried again there.
+            sheets.closeReplan()
+            assertSame(problem, model.problem.value)
+            fake.startAnswers += answer(MacroPlanResults.SAVED)
+            model.tryAgain(problem)
+            assertEquals(sent[0], sent[1])
+        }
+
+    /** A card's Start failed on the page, and the phases are opened over it: those aren't what failed. */
+    @Test
+    fun aCardsFailureHasNoTryAgainInTheSheetOverIt() =
+        runTest {
+            fake.startAnswers += failed()
+            model.startPlan(card, choice = null)
+            val problem = assertNotNull(model.problem.value)
+            val sheets = choosing()
+            assertSame(problem, sheets.now.problem)
+            assertFalse(sheets.now.canTryAgain)
+            sheets.closePhases()
+            assertSame(problem, model.problem.value)
+        }
+
+    /** Found again as it was, the sheet has the length that failed on screen. */
+    @Test
+    fun aSheetMadeAgainCanStillTryWhatFailed() =
+        runTest {
+            val saved = SavedStateHandle()
+            val store = ViewModelStore()
+            val before = choosing(saved = saved).also { store.put("sheets", it) }
+            before.choose(kind("miniCut"))
+            before.chooseLength("weeks.6")
+            fake.startAnswers += listOf(failed(), answer(MacroPlanResults.SAVED))
+            before.startLength()
+            store.clear()
+
+            fake.chooserAnswers += BridgeResult.Ok(PlanFixtures.CHOOSER.copy(over = card))
+            val after = sheets(saved)
+            assertTrue(after.now.canTryAgain)
+            after.tryAgain(assertNotNull(after.now.problem))
+            assertEquals(sent[0], sent[1])
+            assertTrue(after.now.isDone)
+        }
+
     // MARK: How long
+
+    @Test
+    fun noOtherLengthIsPickedWhileOneStarts() =
+        runTest {
+            val sheets = choosing()
+            sheets.choose(kind("miniCut"))
+            val hold = CompletableDeferred<Unit>().also { fake.startHold = it }
+            fake.startAnswers += failed()
+            sheets.startLength()
+            assertFalse(sheets.now.canChooseLength)
+            sheets.chooseLength("weeks.6")
+            assertEquals("weeks.4", sheets.now.chooser?.lengthID)
+            hold.complete(Unit)
+            assertTrue(sheets.now.canChooseLength)
+            assertTrue(sheets.now.canTryAgain, "It's what's chosen still")
+        }
+
+    /** The trip has come too near past midnight, and the length until it was the one that was chosen. */
+    @Test
+    fun aLengthThatHasGoneIsSaidOnce() =
+        runTest {
+            fake.statusAnswers += BridgeResult.Ok(status())
+            model.refresh()
+            val sheets = choosing(PlanFixtures.CHOOSER_TRIP)
+            sheets.choose(kind("miniCut"))
+            assertEquals("trip", sheets.now.chooser?.lengthID)
+
+            fun midnight(day: Int) {
+                fake.chooserAnswers += BridgeResult.Ok(PlanFixtures.CHOOSER.copy(over = card))
+                fake.statusAnswers += BridgeResult.Ok(status(today = "2026-12-$day"))
+            }
+            midnight(17)
+            model.refresh()
+            assertEquals(true, sheets.now.chooser?.hasChanged)
+            sheets.dismissChange()
+            midnight(18)
+            model.refresh()
+            assertEquals(false, sheets.now.chooser?.hasChanged, "They've read it")
+
+            // One that's there still says nothing.
+            sheets.chooseLength("weeks.3")
+            midnight(19)
+            model.refresh()
+            assertEquals(4, fake.chooserCalls.size)
+            assertEquals(false, sheets.now.chooser?.hasChanged)
+            assertEquals("weeks.3", sheets.now.chooser?.lengthID)
+        }
 
     @Test
     fun aMiniCutAsksHowLong() =
@@ -454,6 +653,7 @@ class MacroPlanSheetsViewModelTest {
                 sheets.chooseOver(replan.id)
                 val hold = CompletableDeferred<Unit>().also { fake.startHold = it }
                 fake.startAnswers += result
+                if (result is BridgeResult.Failed) fake.replanAnswers += BridgeResult.Ok(PlanFixtures.REPLAN)
                 sheets.choose(kind("recomp"))
                 sheets.closePhases()
                 assertFalse(sheets.now.canReplan)
@@ -517,6 +717,73 @@ class MacroPlanSheetsViewModelTest {
             sheets.retry()
             assertEquals(MacroReplanSheet(replan, isReading = false, BridgeProblem.Storage), sheets.now.replan)
             assertEquals(emptyList(), sent)
+        }
+
+    /** By what it says: another day's has another id, and is the same plan for that. */
+    @Test
+    fun anotherPlanPastMidnightIsSaid() =
+        runTest {
+            fake.statusAnswers += BridgeResult.Ok(status())
+            model.refresh()
+            val saved = SavedStateHandle()
+            val sheets = planningAgain(saved)
+
+            fun midnight(
+                day: Int,
+                offer: MacroOffer,
+            ) {
+                fake.replanAnswers += BridgeResult.Ok(MacroReplanScreen(offer))
+                fake.statusAnswers += BridgeResult.Ok(status(today = "2026-12-$day"))
+            }
+            midnight(17, replan.copy(id = "17th"))
+            model.refresh()
+            assertEquals(MacroReplanSheet(replan.copy(id = "17th"), isReading = false), sheets.now.replan)
+
+            val another = replan.copy(id = "18th", headline = "Maintain for four weeks.")
+            midnight(18, another)
+            model.refresh()
+            assertEquals(MacroReplanSheet(another, isReading = false, hasChanged = true), sheets.now.replan)
+            sheets.dismissChange()
+            assertEquals(MacroReplanSheet(another, isReading = false), sheets.now.replan)
+
+            // The app was ended with it up, and it's opened again another day.
+            fake.replanAnswers += BridgeResult.Ok(MacroReplanScreen(replan))
+            assertEquals(true, sheets(saved).now.replan?.hasChanged)
+        }
+
+    /** A refusal says it already, over the plan as it is today. */
+    @Test
+    fun whatARefusalSaysIsntSaidTwice() =
+        runTest {
+            val sheets = planningAgain()
+            fake.startAnswers += answer(MacroPlanResults.CHANGED)
+            fake.replanAnswers += BridgeResult.Ok(MacroReplanScreen(replan.copy(id = "today's", headline = "Another.")))
+            sheets.useReplan()
+            val problem = assertNotNull(sheets.now.problem)
+            assertEquals(
+                "Another.",
+                sheets.now.replan
+                    ?.offer
+                    ?.headline,
+            )
+            sheets.dismiss(problem)
+            assertNull(sheets.now.problem)
+            assertEquals(false, sheets.now.replan?.hasChanged)
+        }
+
+    /** There's nothing to plan from, so it goes down again, and isn't there for the next one to find. */
+    @Test
+    fun replanWithNothingToPlanCloses() =
+        runTest {
+            val saved = SavedStateHandle()
+            val sheets = sheets(saved)
+            fake.replanAnswers += BridgeResult.Ok(MacroReplanScreen(offer = null))
+            sheets.replan()
+            assertTrue(sheets.now.isDone)
+            assertFalse(sheets.now.canReplan)
+            assertEquals(emptySet(), saved.keys())
+            sheets.closeReplan()
+            assertEquals(MacroPlanSheetsState(), sheets.now)
         }
 
     // MARK: Made again

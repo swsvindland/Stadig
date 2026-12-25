@@ -479,7 +479,7 @@ class PlanPageTest {
             page,
             taps =
                 taps(
-                    start = asked::add,
+                    start = { asked += it.id },
                     choose = asked::add,
                     replan = { asked += "replan" },
                     openCheckIns = { asked += "check-ins" },

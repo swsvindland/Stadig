@@ -260,6 +260,22 @@ class CheckInsPageTest {
         waitFor("plan.screen")
     }
 
+    /** What was tapped is there still, though the page has read nothing of it yet. */
+    @Test
+    fun aRecreateKeepsAnAnswerOnItsWay() {
+        open()
+        val hold = CompletableDeferred<Unit>().also { bridge.hold = it }
+        tap("hunger.aLot")
+        screen.emulateSavedInstanceStateRestore()
+        waitFor("checkIns.history")
+        chip("hunger.aLot").assertIsSelected()
+        hold.complete(Unit)
+        waitForAnswer("hunger", "aLot")
+        rule.waitForIdle()
+        chip("hunger.aLot").assertIsSelected()
+        assertEquals(listOf("aLot"), bridge.sent.map { it.choice })
+    }
+
     // MARK: The questions
 
     @Test
@@ -324,6 +340,8 @@ class CheckInsPageTest {
             advanceEventTime(80)
             click(to - origin)
         }
+        // Both are sent before the store is asked, so that a failure says whether a tap was lost or its answer.
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { bridge.sent.map { it.choice } == listOf("fresh", "fine") }
         waitForAnswer("tiredness", "fine")
         assertEquals(listOf("fresh", "fine"), bridge.sent.map { it.choice })
         chip("tiredness.fine").assertIsSelected()
@@ -409,26 +427,49 @@ class CheckInsPageTest {
 
     // MARK: The list
 
+    /** A week with the person's own numbers. */
+    private fun own(day: String) =
+        MacroCheckInRow(
+            id = "old",
+            day = day,
+            own = true,
+            kcal = 2100,
+            reason = "Set by you.",
+            said = "Hunger: A lot · Keep going: Yes",
+            questions = null,
+        )
+
     @Test
     fun aWeekSaysWhoseItIsAndHowItFelt() {
         val page = sent()
-        val old =
-            MacroCheckInRow(
-                id = "old",
-                day = "2026-12-07",
-                own = true,
-                kcal = 2100,
-                reason = "Set by you.",
-                said = "Hunger: A lot · Keep going: Yes",
-                questions = null,
-            )
-        val rows = page.rows.take(1) + List(7) { old.copy(id = "$it") }
+        val rows = page.rows.take(1) + List(7) { own("2026-12-07").copy(id = "$it") }
         show { Page(page.copy(rows = rows, more = true)) }
         assertEquals(
             "Mon, Dec 7, Yours, 2,100 kcal, Set by you., Hunger: A lot · Keep going: Yes",
             heard("checkIns.week.1"),
         )
         rule.onNodeWithText("The last 8").performScrollTo()
+    }
+
+    /** The day and whose numbers they are just fit a line at the largest text on the narrowest phone, in the phone's own font. */
+    @Test
+    fun whoseItIsGoesUnderADayThatFillsTheLine() {
+        val page = sent().copy(rows = listOf(own("2026-12-23")))
+        var fontScale by mutableStateOf(1f)
+        show {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                Box(Modifier.width(280.dp).fillMaxHeight()) { Page(page) }
+            }
+        }
+
+        fun text(words: String) = rule.onNodeWithText(words, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(text("Yours").left > text("Wed, Dec 23").right)
+        assertTrue("On its line", text("Yours").center.y in text("Wed, Dec 23").top..text("Wed, Dec 23").bottom)
+
+        fontScale = 2f
+        rule.waitForIdle()
+        assertTrue("Under it", text("Yours").top >= text("Wed, Dec 23").bottom)
+        assertTrue(text("Yours").width > text("Yours").height)
     }
 
     /** A page that has none is maintenance alone, with no card that has nothing in it. */
@@ -452,8 +493,8 @@ class CheckInsPageTest {
 
     @Test
     fun atTwiceTheFontNothingIsCut() {
-        val page = sent()
+        val page = sent().let { it.copy(rows = it.rows + own("2026-12-23")) }
         show(fontScale = 2f, width = 320) { Page(page) }
-        rule.assertNothingIsCut(atLeast = 15)
+        rule.assertNothingIsCut(atLeast = 17)
     }
 }

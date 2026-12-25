@@ -26,16 +26,17 @@ class MacroStartPlanViewModel(
     /**
      * Starts the [offer] with this id, as its card has it. The status moves when it's saved, and the page reads itself by that. What
      * else there is to say the model says, with Try again on a failure. A refusal may leave the status as it was, so [onRefused] is to
-     * have the page read again.
+     * have the page read again. [check] is the check-in that found it, if one did ([MacroOffer.checkIn]).
      */
     fun start(
         offer: String,
+        check: String? = null,
         onRefused: () -> Unit,
     ) {
         if (mutableSent.value == offer) return
         mutableSent.value = offer
         viewModelScope.launch {
-            val answer = model.startPlan(offer, choice = null)
+            val answer = model.startPlan(offer, choice = null, check)
             val result = (answer as? BridgeResult.Ok)?.value?.result
             // A newer version of the app has the store's plan, and this one is on offer as it was.
             if (result == null || result == MacroPlanResults.NOT_SAVED) mutableSent.compareAndSet(offer, null)
