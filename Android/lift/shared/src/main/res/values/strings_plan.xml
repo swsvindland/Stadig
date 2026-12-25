@@ -9,6 +9,7 @@
     <string name="plan_options">Plan options</string>
     <string name="plan_life">Life</string>
     <string name="plan_options_next_block">Next block</string>
+    <string name="plan_focus">Focus: %1$s</string>
     <string name="plan_prioritise">Prioritise automatically</string>
     <string name="plan_next_block">Plan the next block</string>
     <string name="plan_replan_waiting">Replan the next block</string>

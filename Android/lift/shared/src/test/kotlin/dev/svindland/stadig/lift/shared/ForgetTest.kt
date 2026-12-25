@@ -144,6 +144,29 @@ class ForgetTest {
             assertEquals(TapState.Saved, last.state.value)
         }
 
+    /** Settings' own taps go as Plan's do: this one had failed, and was being tried again. */
+    @Test
+    fun aSettingOutDuringARestoreIsAnswered() =
+        runTest {
+            open()
+            model.dismiss()
+            fake.settingAnswers += STORAGE
+            model.set(SETTING)
+            advanceUntilIdle()
+            val hold = CompletableDeferred<Unit>()
+            fake.sheetHold = hold
+            fake.settingAnswers += STORAGE
+            model.tryAgain()
+            advanceUntilIdle()
+            fake.restoreAnswers += restored()
+            model.restoreBackup("/cache/restore/picked")
+            assertNull(model.problem.value)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf(SETTING, SETTING), fake.settingCalls)
+            assertNotNull(model.problem.value)
+        }
+
     /** Its answer comes after the restore, so its failure is news, also of one that had failed before and was tried again. Erasing is the same. */
     @Test
     fun whatFailsAfterARestoreIsSaid() {
@@ -265,5 +288,6 @@ class ForgetTest {
 
     private companion object {
         val TAP = NO_ANSWER.copy(action = "prioritise", exerciseID = "leg-press", on = true)
+        val SETTING = SettingRequest("supersets", on = true, choice = null)
     }
 }

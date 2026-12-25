@@ -104,7 +104,8 @@ class LiftAppModel(
      */
     val problem: StateFlow<AppProblem?> = said.asStateFlow()
 
-    private val planTaps = PlanTaps(scope, this)
+    private val planTaps = Taps(scope, this, PlanAnswer::about, ::planAnswer)
+    private val settingTaps = Taps(scope, this, SettingRequest::about, ::setting)
     private val deletes = Deletes(scope, this)
 
     /**
@@ -461,7 +462,10 @@ class LiftAppModel(
      * A tap on Plan or an exercise's page that saves at once. It's the model's from here, and the page can go: what fails is said by
      * [problem], and can be tried again there, until one about the same works or the person dismisses it. A double tap goes once.
      */
-    fun tap(answer: PlanAnswer): PlanTap = planTaps.send(answer)
+    fun tap(answer: PlanAnswer): Tap<PlanAnswer> = planTaps.send(answer)
+
+    /** A setting as it should be from now on, as [tap]. */
+    fun set(request: SettingRequest): Tap<SettingRequest> = settingTaps.send(request)
 
     /** What [tap] asks, as [todayAnswer]. One that fails can be asked again. */
     suspend fun planAnswer(answer: PlanAnswer): BridgeResult<AppStatus> {
@@ -517,7 +521,7 @@ class LiftAppModel(
         return bridge.settings(clock(), zoneId)
     }
 
-    /** One setting as it should be, as [planAnswer]. */
+    /** What [set] asks, as [planAnswer]. */
     suspend fun setting(request: SettingRequest): BridgeResult<AppStatus> {
         val zoneId = knownZone()
         val result = bridge.setting(request, clock(), zoneId)
@@ -598,10 +602,13 @@ class LiftAppModel(
     private fun forgetWhatWasDone() {
         val gone = unresolved.filterKeys { it !is SessionAct }
         gone.keys.forEach(unresolved::remove)
-        gone.filterKeys { it !is PlanAnswer && it !is RecordRequest }.values.forEach { it.letGo() }
+        gone.filterKeys { !it.isATap }.values.forEach { it.letGo() }
         deletes.forget()
         saySo()
     }
+
+    /** Whether what failed was about a tap, which is answered whatever it runs after. */
+    private val Any.isATap get() = this is PlanAnswer || this is SettingRequest || this is RecordRequest
 
     /** The newest [limit] of History, 1 to 5000, as [plan]. A list that grows asks for the whole of it each time, to where it has come. */
     suspend fun history(limit: Int): BridgeResult<HistoryScreen> {

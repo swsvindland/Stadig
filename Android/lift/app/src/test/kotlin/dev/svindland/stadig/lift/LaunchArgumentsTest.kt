@@ -1,5 +1,8 @@
 package dev.svindland.stadig.lift
 
+import dev.svindland.stadig.lift.settings.FocusKey
+import dev.svindland.stadig.lift.settings.SettingsKey
+import dev.svindland.stadig.lift.settings.SourcesKey
 import dev.svindland.stadig.lift.shared.DebugSession
 import dev.svindland.stadig.lift.shared.ProgressRange
 import dev.svindland.stadig.lift.shared.TodaySheet
@@ -87,6 +90,31 @@ class LaunchArgumentsTest {
         assertNull(progress("-progressRange", "-yourShape").progressRange)
         assertTrue(progress("-yourShape").yourShape)
         assertFalse(progress().yourShape)
+    }
+
+    /** Settings is over Today, whichever tab was asked for, and a page of it over that. The last is the one that shows. */
+    @Test
+    fun settingsArgumentsReadIOSNames() {
+        fun pages(vararg args: String) = LaunchArguments.parse(args.toList(), debug = true).firstPages()
+        assertEquals(listOf(TodayKey, SettingsKey), pages("-openSettings"))
+        assertEquals(
+            listOf(TodayKey, SettingsKey, FocusKey(fromPlan = false)),
+            pages("-openSettings", "-settingsPage", "focus"),
+        )
+        assertEquals(
+            listOf(TodayKey, PlanKey, SettingsKey, SourcesKey),
+            pages("-tab", "plan", "-openSettings", "-settingsPage", "sources"),
+        )
+        assertEquals(
+            "Without Settings there's nothing for it to be over",
+            listOf(TodayKey),
+            pages("-settingsPage", "focus"),
+        )
+        assertEquals(
+            "There's no such page",
+            listOf(TodayKey, SettingsKey),
+            pages("-openSettings", "-settingsPage", "walls"),
+        )
     }
 
     /** iOS's names for the tabs, and the tab that reaches what this app has no tab for yet. An exercise's page opens on Plan. */
@@ -225,7 +253,8 @@ class LaunchArgumentsTest {
                 listOf("-seedSampleData", "-forgotClass", "-askRecovery") +
                 listOf("-sheet", "checkIn", "-todayPage", "assessment", "-lifeMode", "injury") +
                 listOf("-tab", "plan", "-planPage", "swap", "-exercise", "barbell-bench-press", "-strengthBlock") +
-                listOf("-sessionSheet", "about", "-outOfStep", "-progressRange", "year", "-yourShape")
+                listOf("-sessionSheet", "about", "-outOfStep", "-progressRange", "year", "-yourShape") +
+                listOf("-openSettings", "-settingsPage", "focus")
         val parsed = LaunchArguments.parse(args, debug = false)
         assertEquals(LaunchArguments.NONE, parsed)
         assertNull(parsed.debugSession)
@@ -248,7 +277,7 @@ class LaunchArgumentsTest {
     fun anUnknownArgumentIsLeftOut() {
         val parsed =
             LaunchArguments.parse(
-                listOf("-uiTesting", "-inMemoryStore", "-openSettings", "gym", "-onboardingStep", "body"),
+                listOf("-uiTesting", "-inMemoryStore", "-openTheGym", "now", "-onboardingStep", "body"),
                 debug = true,
             )
         assertTrue(parsed.inMemoryStore)

@@ -20,6 +20,9 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.exercise.closes
+import dev.svindland.stadig.lift.settings.FocusKey
+import dev.svindland.stadig.lift.settings.SettingsKey
+import dev.svindland.stadig.lift.settings.SourcesKey
 import kotlinx.serialization.Serializable
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
@@ -209,11 +212,11 @@ internal fun rememberMainStacks(initial: List<NavKey>): MainStacks {
     return remember(over, shown, *tabs.values.toTypedArray()) { MainStacks(tabs, over, shown) }
 }
 
-/** The tab a page is on when the app opens with it, and none for one that's over them. An exercise's opens from Plan. */
+/** The tab a page is on when the app opens with it, and none for one that's over them. An exercise's opens from Plan, Settings from Today. */
 internal val NavKey.tab: MainTab?
     get() =
         MainTab.entries.firstOrNull { it.root == this } ?: when (this) {
-            is AssessmentKey -> MainTab.TODAY
+            is AssessmentKey, is SettingsKey, is FocusKey, is SourcesKey -> MainTab.TODAY
             is PlanWhyKey, is PlanDaysKey, is PlanDayKey, is ExerciseKey -> MainTab.PLAN
             is ShapeKey, is ScoreKey, is RatingsKey -> MainTab.PROGRESS
             else -> null

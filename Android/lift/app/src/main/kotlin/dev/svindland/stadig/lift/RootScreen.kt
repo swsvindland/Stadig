@@ -39,6 +39,9 @@ import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.onboarding.OnboardingFlow
+import dev.svindland.stadig.lift.settings.FocusKey
+import dev.svindland.stadig.lift.settings.SettingsKey
+import dev.svindland.stadig.lift.settings.SourcesKey
 import dev.svindland.stadig.lift.shared.AppState
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
@@ -152,9 +155,9 @@ internal fun AppProblem.wordsRes(): Int =
 
 /**
  * The pages a launch starts on, for [MainScreen] to put on its stacks: Today, with `-todayPage` the assessment's over it, with `-tab plan`
- * Plan (and `-planPage`'s page over it, or `-exercise`'s) or with `-tab progress` Progress (and Your shape), and with `-startSession` the
- * session's page over them all. A debug launch that goes on to `-sessionAt summary` has finished its session, so there is no page to open:
- * the summary comes from the status (F16).
+ * Plan (and `-planPage`'s page over it, or `-exercise`'s) or with `-tab progress` Progress (and Your shape), with `-openSettings` Settings
+ * (and `-settingsPage`'s) over Today, and with `-startSession` the session's page over them all. A debug launch that goes on to
+ * `-sessionAt summary` has finished its session, so there is no page to open: the summary comes from the status (F16).
  */
 internal fun LaunchArguments.firstPages(): List<NavKey> =
     buildList {
@@ -170,6 +173,12 @@ internal fun LaunchArguments.firstPages(): List<NavKey> =
         if (opensProgress) {
             add(ProgressKey)
             if (yourShape) add(ShapeKey)
+        }
+        // Last of the tabs' pages: the last is the one that shows.
+        if (openSettings) {
+            add(SettingsKey)
+            if (settingsPage == "focus") add(FocusKey(fromPlan = false))
+            if (settingsPage == "sources") add(SourcesKey)
         }
         if (startSession && sessionAt != "summary") add(SessionKey)
     }

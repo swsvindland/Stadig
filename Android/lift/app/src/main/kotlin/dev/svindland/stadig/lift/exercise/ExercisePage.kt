@@ -113,7 +113,7 @@ internal fun ExercisePage(
                 if (state.problem != null) Unread(model::retry)
                 if (screen != null) {
                     val ruleOut = { period: String, out: Boolean -> if (onTop()) model.ruleOut(period, out) }
-                    Page(screen, onTop, ruleOut, onExercise)
+                    Page(screen, ruleOut, onExercise)
                 }
             }
         }
@@ -172,7 +172,6 @@ private fun Unread(onRetry: () -> Unit) {
 @Composable
 private fun ColumnScope.Page(
     screen: ExerciseScreen,
-    onTop: () -> Boolean,
     ruleOut: (periodID: String, out: Boolean) -> Unit,
     onExercise: (String) -> Unit,
 ) {
@@ -180,7 +179,6 @@ private fun ColumnScope.Page(
     Header(screen, across)
     if (screen.steps.isNotEmpty()) {
         ExerciseSteps(screen.steps, across)
-        DrawingCredit(onTop, across.padding(horizontal = 4.dp))
     }
     // Set aside, or an injury's say, matters before anything else; where it is in the block is a quiet line further down.
     val standing: @Composable () -> Unit = { screen.standing?.let { StandingCard(it, ruleOut, across) } }
