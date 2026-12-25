@@ -111,16 +111,14 @@ struct LifeModeEditingTests {
         #expect(changed.parts == stored.parts && changed.severity == stored.severity)
     }
 
-    @Test func aTapTurnsWhatTheListShows() throws {
-        let (lift, spared) = (try #require(Fixture.catalog[squat]), try #require(Fixture.catalog["barbell-bench-press"]))
-        let once = knee.tapping(lift, after: [])
-        #expect(once == [change(squat, out: false)], "the filter had it out")
-        #expect(knee.tapping(spared, after: once) == [change(squat, out: false), change(spared.id, out: true)])
-        // Tapped again it's set aside by hand, as it is on iOS, and there's one change for it.
-        #expect(knee.tapping(lift, after: knee.tapping(spared, after: once)) == [change(spared.id, out: true), change(squat, out: true)])
-        var allowed = knee
-        allowed.allowed = [squat]
-        #expect(allowed.tapping(lift, after: []) == [change(squat, out: true)], "over what's stored")
+    /// The last that was asked for is the one there is, and the same asked for twice is asked for once.
+    @Test func anExerciseHasOneChange() {
+        let (allow, bench) = (change(squat, out: false), change("barbell-bench-press", out: true))
+        #expect(allow.after([]) == [allow] && allow.after([allow]) == [allow])
+        #expect(bench.after([allow]) == [allow, bench])
+        let aside = change(squat, out: true)
+        #expect(aside.after([allow, bench]) == [bench, aside])
+        #expect(knee.applying([bench, aside]).removed == [bench.exerciseID, squat], "set aside by hand now, as on iOS")
     }
 
     /// Taps end up as the same two lists that iOS's editor makes of them at once.
@@ -129,7 +127,8 @@ struct LifeModeEditingTests {
         var (editor, changes) = (knee, [Injury.Change]())
         for exercise in taps {
             editor.toggleOverride(for: exercise)
-            changes = knee.tapping(exercise, after: changes)
+            // What its row doesn't say.
+            changes = change(exercise.id, out: !knee.applying(changes).excludes(exercise)).after(changes)
             #expect(knee.applying(changes) == editor)
         }
     }

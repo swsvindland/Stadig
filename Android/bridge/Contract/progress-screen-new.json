@@ -1,0 +1,106 @@
+{
+  "activities" : 0,
+  "block" : {
+    "split" : "Upper \/ lower",
+    "week" : 1,
+    "weeks" : 4
+  },
+  "others" : [
+    {
+      "apps" : [
+        "liftTrack"
+      ],
+      "fraction" : 0,
+      "label" : "Endurance",
+      "score" : 0,
+      "stat" : "endurance",
+      "trend" : "notEnoughData"
+    },
+    {
+      "apps" : [
+        "liftTrack"
+      ],
+      "label" : "Agility",
+      "stat" : "agility",
+      "trend" : "notEnoughData"
+    },
+    {
+      "apps" : [
+        "liftTrack"
+      ],
+      "label" : "Discipline",
+      "stat" : "discipline",
+      "trend" : "notEnoughData"
+    }
+  ],
+  "range" : "month",
+  "ratings" : {
+    "checks" : 0,
+    "label" : "Still learning your ratings"
+  },
+  "sessions" : 3,
+  "strength" : {
+    "level" : "Intermediate",
+    "lifts" : [
+      {
+        "category" : "horizontalPress",
+        "estimate" : {
+          "amount" : 110,
+          "kind" : "external",
+          "unit" : "kg"
+        },
+        "exerciseID" : "barbell-bench-press",
+        "fraction" : 0.6625,
+        "label" : "Bench press",
+        "level" : "Intermediate",
+        "score" : 66,
+        "weakest" : false
+      },
+      {
+        "category" : "squat",
+        "label" : "Squat",
+        "weakest" : false
+      },
+      {
+        "category" : "floorPull",
+        "label" : "Deadlift",
+        "weakest" : false
+      },
+      {
+        "category" : "inclinePress",
+        "label" : "Incline press",
+        "weakest" : false
+      },
+      {
+        "category" : "verticalPress",
+        "label" : "Overhead press",
+        "weakest" : false
+      },
+      {
+        "category" : "verticalPull",
+        "label" : "Pull-up",
+        "weakest" : false
+      },
+      {
+        "category" : "horizontalPull",
+        "label" : "Row",
+        "weakest" : false
+      }
+    ],
+    "line" : {
+      "apps" : [
+        "liftTrack"
+      ],
+      "fraction" : 0.6625,
+      "label" : "Strength",
+      "score" : 66,
+      "stat" : "strength",
+      "trend" : "notEnoughData"
+    },
+    "next" : {
+      "level" : "Advanced",
+      "points" : 14,
+      "weakest" : "Overhead press"
+    }
+  }
+}

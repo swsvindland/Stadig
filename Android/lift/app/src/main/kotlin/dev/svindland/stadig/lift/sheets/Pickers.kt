@@ -1,6 +1,5 @@
 package dev.svindland.stadig.lift.sheets
 
-import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
@@ -8,6 +7,8 @@ import dev.svindland.stadig.design.PickerWords
 import dev.svindland.stadig.design.clockHas24Hours
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.bestPattern
+import dev.svindland.stadig.lift.dayPatterns
 import dev.svindland.stadig.lift.shared.DayText
 import java.time.ZoneId
 import dev.svindland.stadig.design.DayRow as SharedDayRow
@@ -30,7 +31,7 @@ internal fun DayRow(
     onPick: (String) -> Unit,
 ) {
     val locale = textLocale()
-    SharedDayRow(label, day, DayText.date(day, locale), tag, pickerWords(), locale, first, last, onPick)
+    SharedDayRow(label, day, DayText.date(day, dayPatterns(), locale), tag, pickerWords(), locale, first, last, onPick)
 }
 
 /** A moment to pick, up to [latest], said as the phone writes a time in [zone]. */
@@ -45,8 +46,7 @@ internal fun MomentRow(
 ) {
     val locale = textLocale()
     val hours24 = clockHas24Hours()
-    val pattern =
-        remember(locale, hours24) { DateFormat.getBestDateTimePattern(locale, if (hours24) "yMMMdHm" else "yMMMdhm") }
+    val pattern = remember(locale, hours24) { bestPattern(locale, if (hours24) "yMMMdHm" else "yMMMdhm") }
     val written = DayText.moment(millis, zone, pattern, locale)
     SharedMomentRow(label, millis, written, zone, tag, pickerWords(), locale, latest, onPick)
 }

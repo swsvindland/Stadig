@@ -2,8 +2,10 @@ package dev.svindland.stadig.lift.shared
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.SheetEditor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +27,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -54,10 +57,10 @@ class TodaySheetsViewModelTest {
 
     private fun lifeModeAnswer(request: LifeModeRequest): LifeModeScreen {
         val golden = golden<LifeModeScreen>("life-mode-screen.json")
-        var draft = request.draft ?: golden.draft
+        var draft = request.draft ?: golden.draft.copy(kind = request.choice ?: golden.draft.kind)
         // Dates in this form compare as they fall.
         if (request.moved == "start" && (draft.end ?: draft.start) < draft.start) draft = draft.copy(end = draft.start)
-        request.toggle?.let { id -> draft = draft.changing { it.tapped(id) } }
+        request.change?.let { tap -> draft = draft.changing { it.with(tap) } }
         return golden.copy(
             draft = draft,
             isNew = request.choice != null,
@@ -72,9 +75,8 @@ class TodaySheetsViewModelTest {
     /** Set aside unless it was tapped: two that load what hurts, and the curl, which was set aside by hand. */
     private fun InjuryDraftView.isOut(id: String) = changes.lastOrNull { it.exerciseID == id }?.out ?: (id != "db-curl")
 
-    /** A tap turns what the draft has by then, so one that's sent twice is undone. */
-    private fun InjuryDraftView.tapped(id: String) =
-        copy(changes = changes.filter { it.exerciseID != id } + InjuryChangeView(id, out = !isOut(id)))
+    private fun InjuryDraftView.with(tap: InjuryChangeView) =
+        copy(changes = changes.filter { it.exerciseID != tap.exerciseID } + tap)
 
     /** What loads the joint that hurts, and what's set aside by hand for as long as it is, by name. */
     private fun InjuryDraftView.listed(query: String): List<InjuryExerciseView> =
@@ -193,6 +195,13 @@ class TodaySheetsViewModelTest {
     private val TodaySheetsViewModel.changes: List<InjuryChangeView>
         get() = checkNotNull(period.injury).changes
 
+    /** A tap on a row of the open list, as the screen makes it: it asks for what the row doesn't say. */
+    private fun TodaySheetsViewModel.tap(id: String) = ruleOut(id, out = !checkNotNull(rows).getValue(id))
+
+    /** The taps Swift was sent, in order. */
+    private val taps: List<Pair<String, Boolean>>
+        get() = fake.lifeModeCalls.mapNotNull { it.change }.map { it.exerciseID to it.out }
+
     private fun CheckInDraftView.entry(test: String) = tests.single { it.test == test }
 
     private fun note(text: String): (LifeModeDraftView) -> LifeModeDraftView =
@@ -213,7 +222,7 @@ class TodaySheetsViewModelTest {
                     choice = "vacation",
                     draft = null,
                     moved = null,
-                    toggle = null,
+                    change = null,
                     query = null,
                 )
             assertEquals(listOf(asked), fake.lifeModeCalls)
@@ -260,7 +269,7 @@ class TodaySheetsViewModelTest {
             assertNull(state.screen)
             assertFalse(checkNotNull(state.problem).write)
             assertEquals(listOf(state.problem), said)
-            state.problem.again()
+            checkNotNull(state.problem).again()
             assertNotNull(sheets.lifeMode.value?.screen)
             assertNull(sheets.lifeMode.value?.problem)
             assertEquals(2, fake.lifeModeCalls.size)
@@ -465,9 +474,9 @@ class TodaySheetsViewModelTest {
             sheets.closeInjuryList()
             assertNull(sheets.injuryList.value)
             // A tap as it slides away.
-            sheets.toggleInjury("leg-press")
+            sheets.ruleOut("leg-press", true)
             assertEquals(listOf(null, "", "press"), fake.lifeModeCalls.map { it.query })
-            assertTrue(fake.lifeModeCalls.all { it.action == "show" && it.toggle == null })
+            assertTrue(fake.lifeModeCalls.all { it.action == "show" && it.change == null })
             assertTrue(fake.lifeModeCalls.drop(1).all { it.draft == sheets.period && it.periodID == null })
 
             sheets.editLifeMode(note("Better"))
@@ -504,7 +513,7 @@ class TodaySheetsViewModelTest {
             val asked = fake.lifeModeCalls.size
             sheets.openInjuryList()
             sheets.searchInjuryList("press")
-            sheets.toggleInjury("leg-press")
+            sheets.ruleOut("leg-press", true)
             assertNull(sheets.injuryList.value)
             assertEquals(asked, fake.lifeModeCalls.size)
         }
@@ -517,13 +526,13 @@ class TodaySheetsViewModelTest {
             sheets.openInjuryList()
             sheets.searchInjuryList("e")
             val before = fake.lifeModeCalls.size
-            sheets.toggleInjury("leg-press")
+            sheets.tap("leg-press")
             sheets.editLifeMode(note("Better"))
             sheets.moveStart("2026-12-12")
             today = "2026-12-17"
             model.refresh()
             fake.lifeModeAnswers += failed
-            sheets.toggleInjury("barbell-back-squat")
+            sheets.tap("barbell-back-squat")
             checkNotNull(sheets.lifeMode.value?.problem).again()
             fake.lifeModeAnswers += failed
             sheets.saveLifeMode()
@@ -542,10 +551,10 @@ class TodaySheetsViewModelTest {
         runTest {
             val sheets = opened(BANNER)
             sheets.openInjuryList()
-            sheets.toggleInjury("leg-press")
+            sheets.tap("leg-press")
             assertEquals(true, sheets.rows?.get("leg-press"))
             assertEquals(InjuryChangeView("leg-press", out = true), sheets.changes.last())
-            sheets.toggleInjury("barbell-back-squat")
+            sheets.tap("barbell-back-squat")
             sheets.editLifeMode(note("Better"))
             today = "2026-12-17"
             model.refresh()
@@ -553,8 +562,8 @@ class TodaySheetsViewModelTest {
             fake.lifeModeAnswers += failed
             sheets.saveLifeMode()
             checkNotNull(sheets.lifeMode.value?.problem).again()
-            assertEquals(listOf("leg-press", "barbell-back-squat"), fake.lifeModeCalls.mapNotNull { it.toggle })
-            assertTrue(fake.lifeModeCalls.filter { it.toggle != null }.all { it.action == "show" && it.moved == null })
+            assertEquals(listOf("leg-press" to true, "barbell-back-squat" to false), taps)
+            assertTrue(fake.lifeModeCalls.filter { it.change != null }.all { it.action == "show" && it.moved == null })
             val saved = (kept.single() as Pair<*, *>).second as LifeModeDraftView
             assertEquals(
                 mapOf("db-curl" to true, "leg-press" to true, "barbell-back-squat" to false),
@@ -562,23 +571,40 @@ class TodaySheetsViewModelTest {
             )
         }
 
-    /** The second of a double tap would turn it back. Another row's tap is another, and waits its turn. */
+    /** The second of a double tap asks for the same. Another row's tap is another, and waits its turn. */
     @Test
     fun aRowTappedTwiceIsTurnedOnce() =
         runTest {
             val sheets = opened(BANNER)
             sheets.openInjuryList()
             val tapping = hold()
-            sheets.toggleInjury("leg-press")
-            sheets.toggleInjury("leg-press")
-            sheets.toggleInjury("barbell-back-squat")
-            sheets.toggleInjury("barbell-back-squat")
+            sheets.tap("leg-press")
+            sheets.tap("leg-press")
+            sheets.tap("barbell-back-squat")
+            sheets.tap("barbell-back-squat")
             tapping.complete(Unit)
-            assertEquals(listOf("leg-press", "barbell-back-squat"), fake.lifeModeCalls.mapNotNull { it.toggle })
+            assertEquals(listOf("leg-press" to true, "barbell-back-squat" to false), taps)
             assertEquals(mapOf("barbell-back-squat" to false, "db-curl" to true, "leg-press" to true), sheets.rows)
             // Answered, it can be turned back.
-            sheets.toggleInjury("leg-press")
+            sheets.tap("leg-press")
             assertEquals(false, sheets.rows?.get("leg-press"))
+        }
+
+    /** A tap asks for what it says and turns nothing: what's so already stays so, and the last of two that differ is what's wanted. */
+    @Test
+    fun aTapAsksForWhatItSays() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.openInjuryList()
+            sheets.ruleOut("leg-press", true)
+            sheets.ruleOut("leg-press", true)
+            assertEquals(true, sheets.rows?.get("leg-press"))
+            val tapping = hold()
+            sheets.ruleOut("leg-press", false)
+            sheets.ruleOut("leg-press", true)
+            tapping.complete(Unit)
+            assertEquals(true, sheets.rows?.get("leg-press"))
+            assertEquals(listOf(true, true, false, true).map { "leg-press" to it }, taps)
         }
 
     /** The row still shows what it did, so the person taps it again: that's the same tap, and not one more. */
@@ -587,13 +613,13 @@ class TodaySheetsViewModelTest {
         runTest {
             for (again in listOf<TodaySheetsViewModel.() -> Unit>(
                 { checkNotNull(lifeMode.value?.problem).again() },
-                { toggleInjury("leg-press") },
+                { tap("leg-press") },
                 { searchInjuryList("press") },
             )) {
                 val sheets = opened(BANNER)
                 sheets.openInjuryList()
                 fake.lifeModeAnswers += failed
-                sheets.toggleInjury("leg-press")
+                sheets.tap("leg-press")
                 assertEquals(false, sheets.rows?.get("leg-press"))
                 assertFalse(checkNotNull(sheets.lifeMode.value?.problem).write)
                 sheets.again()
@@ -601,6 +627,34 @@ class TodaySheetsViewModelTest {
                 assertEquals(true, sheets.rows?.get("leg-press"))
                 assertEquals(1, sheets.changes.count { it.exerciseID == "leg-press" })
                 sheets.close()
+            }
+        }
+
+    /**
+     * A tap that failed, with a Save behind it that failed on it too, and the sheet closed. The exercise's own page answers the same in
+     * between (LiftCore's `aTapThatComesLateIsWhatWasTapped`), and then the root's Try again sends the two: as they were tapped, whatever
+     * the store says by then.
+     */
+    @Test
+    fun aTapThatGoesWithTheRootsTryAgainIsWhatWasTapped() =
+        runTest {
+            for ((id, out) in listOf("leg-press" to true, "barbell-back-squat" to false)) {
+                kept.clear()
+                val sheets = opened(BANNER)
+                sheets.openInjuryList()
+                fake.lifeModeAnswers += failed
+                sheets.tap(id)
+                sheets.closeInjuryList()
+                fake.lifeModeAnswers += failed
+                sheets.saveLifeMode()
+                sheets.close()
+                assertEquals(emptyList(), kept)
+                val asked = taps.size
+                model.tryAgain()
+                assertEquals(listOf(id to out), taps.drop(asked))
+                val saved = (kept.single() as Pair<*, *>).second as LifeModeDraftView
+                assertEquals(InjuryChangeView(id, out), saved.injury?.changes?.last())
+                assertNull(model.problem.value)
             }
         }
 
@@ -634,7 +688,7 @@ class TodaySheetsViewModelTest {
             val sheets = opened(BANNER)
             sheets.openInjuryList()
             val tapping = hold()
-            sheets.toggleInjury("leg-press")
+            sheets.tap("leg-press")
             sheets.searchInjuryList("press")
             tapping.complete(Unit)
             assertEquals(mapOf("leg-press" to true), sheets.rows)
@@ -661,9 +715,9 @@ class TodaySheetsViewModelTest {
             fun places() = sheets.injuryList.value?.places
             sheets.openInjuryList()
             val before = places()
-            sheets.toggleInjury("leg-press")
+            sheets.tap("leg-press")
             assertEquals(before, places())
-            sheets.toggleInjury("db-curl")
+            sheets.tap("db-curl")
             assertEquals(listOf("barbell-back-squat", "leg-press"), places())
             assertEquals(InjuryChangeView("db-curl", out = false), sheets.changes.last())
         }
@@ -675,7 +729,7 @@ class TodaySheetsViewModelTest {
             val sheets = opened(BANNER)
             sheets.openInjuryList()
             val tapping = hold()
-            sheets.toggleInjury("leg-press")
+            sheets.tap("leg-press")
             sheets.closeInjuryList()
             tapping.complete(Unit)
             assertNull(sheets.injuryList.value)
@@ -683,7 +737,7 @@ class TodaySheetsViewModelTest {
 
             sheets.openInjuryList()
             val searching = hold()
-            sheets.toggleInjury("db-curl")
+            sheets.tap("db-curl")
             sheets.closeInjuryList()
             sheets.openInjuryList()
             val asking = hold()
@@ -701,16 +755,16 @@ class TodaySheetsViewModelTest {
             sheets.openInjuryList()
             sheets.searchInjuryList("press")
             fake.lifeModeAnswers += failed
-            sheets.toggleInjury("leg-press")
-            assertEquals(1, fake.lifeModeCalls.mapNotNull { it.toggle }.size)
+            sheets.tap("leg-press")
+            assertEquals(1, taps.size)
             sheets.close()
             assertNull(sheets.injuryList.value)
             assertEquals(setOf("sheetDay"), handle.keys())
-            sheets.toggleInjury("leg-press")
+            sheets.ruleOut("leg-press", true)
             sheets.open(TodaySheet.LifeMode(periodID = "period-2", choice = null))
             assertNull(sheets.injuryList.value)
             assertNull(fake.lifeModeCalls.last().query)
-            assertEquals(1, fake.lifeModeCalls.mapNotNull { it.toggle }.size)
+            assertEquals(1, taps.size)
             assertNull(sheets().injuryList.value)
         }
 
@@ -798,6 +852,25 @@ class TodaySheetsViewModelTest {
 
     // Failures.
 
+    /** What Swift has no meaning for it refuses however often it's sent: there's only to let go of it, and go on with the sheet. */
+    @Test
+    fun aSaveThatCantWorkIsLetGo() =
+        runTest {
+            val sheets = opened(BANNER)
+            fake.lifeModeAnswers += BridgeResult.Failed(BridgeProblem.InvalidInput)
+            sheets.saveLifeMode()
+            assertEquals(
+                false,
+                sheets.lifeMode.value
+                    ?.problem
+                    ?.canTryAgain,
+            )
+            sheets.dismissProblem()
+            assertNull(sheets.lifeMode.value?.problem)
+            assertNull(model.problem.value)
+            assertNotNull(sheets.lifeMode.value?.screen)
+        }
+
     @Test
     fun aFailedSaveSaysItWasntSavedAndSendsTheSameAgain() =
         runTest {
@@ -828,6 +901,61 @@ class TodaySheetsViewModelTest {
             assertNull(said.last())
         }
 
+    /**
+     * A banner tapped, and off to Plan before the answer: it's said there that nothing was read, and put away. The sheet is still open,
+     * so back on Today it says so itself, or the banner would do nothing from then on.
+     */
+    @Test
+    fun anOpeningDismissedAtTheRootIsStillSaidByItsSheet() =
+        runTest {
+            fake.lifeModeAnswers += failed
+            val sheets = opened(BANNER)
+            model.dismiss()
+            assertNull(model.problem.value)
+            val state = checkNotNull(sheets.lifeMode.value)
+            assertNull(state.screen)
+            checkNotNull(state.problem).again()
+            assertNotNull(sheets.lifeMode.value?.screen)
+            assertNull(sheets.lifeMode.value?.problem)
+        }
+
+    /** The injury was deleted on another phone as its banner was tapped here. The sheet has only that to say, until it's closed. */
+    @Test
+    fun anOpeningThatCantWorkIsSaidUntilItsClosed() =
+        runTest {
+            fake.lifeModeAnswers += BridgeResult.Failed(BridgeProblem.InvalidInput)
+            val sheets = opened(BANNER)
+            val problem = checkNotNull(sheets.lifeMode.value?.problem)
+            assertFalse(problem.canTryAgain)
+            model.dismiss()
+            assertSame(problem, sheets.lifeMode.value?.problem)
+            sheets.close()
+            assertNull(sheets.lifeMode.value)
+            assertNull(model.problem.value)
+            sheets.open(BANNER)
+            assertNotNull(sheets.lifeMode.value?.screen)
+        }
+
+    /** The change that Swift refused is let go, and the save behind it can go without it: it's all there is of a sheet that has closed. */
+    @Test
+    fun aSaveBehindAChangeSwiftRefusedCanGoAgain() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.editLifeMode(note("Better"))
+            val changing = hold()
+            fake.lifeModeAnswers += BridgeResult.Failed(BridgeProblem.InvalidInput)
+            sheets.moveStart("no day")
+            sheets.saveLifeMode()
+            sheets.close()
+            changing.complete(Unit)
+            val problem = checkNotNull(model.problem.value)
+            assertTrue(problem.write)
+            assertTrue(problem.canTryAgain)
+            model.tryAgain()
+            assertEquals("Better", ((kept.single() as Pair<*, *>).second as LifeModeDraftView).injury?.note)
+            assertNull(model.problem.value)
+        }
+
     /** What failed is still in the sheet, and goes ahead of whatever the person does next. */
     @Test
     fun aFailedChangeIsKeptAndGoesAgain() =
@@ -855,12 +983,13 @@ class TodaySheetsViewModelTest {
             sheets.setSeconds(99)
             val problem = checkNotNull(sheets.checkIn.value?.problem)
             assertEquals(before, sheets.taken.seconds)
-            // There's nothing left to send again, so Try again asks for the sheet as it stands, and the words go when it comes.
-            problem.again()
+            // There's nothing left to send again, and it's the person's to put away.
+            assertFalse(problem.canTryAgain)
+            val asked = fake.checkInCalls.size
+            sheets.dismissProblem()
             assertNull(sheets.checkIn.value?.problem)
             assertNull(model.problem.value)
-            val asked = fake.checkInCalls.last()
-            assertEquals(OPEN_CHECK_IN.copy(draft = sheets.taken), asked)
+            assertEquals(asked, fake.checkInCalls.size)
             assertEquals(3 to before, sheets.taken.entry("toeTouch").rating to sheets.taken.seconds)
             sheets.saveCheckIn()
             val draft = kept.single() as CheckInDraftView
@@ -1139,32 +1268,135 @@ class TodaySheetsViewModelTest {
             assertNull(model.problem.value)
         }
 
-    /**
-     * Plan opens the same sheets as Today, with a view model of its own. What Today's couldn't save is still said when Plan's saves,
-     * fails or goes, and the other way around: it's the one that was asked who can try again.
-     */
+    /** Plan opens the same life mode's sheet as Today, with a view model of its own. */
+    private fun plans() = TodaySheetsViewModel(model, SavedStateHandle())
+
+    /** Whichever sheet it was saved from, the older try would make it twice, or put what it had over what was saved since. */
     @Test
-    fun plansSheetLeavesWhatTodaysCouldntSave() =
+    fun whatTodayCouldntSaveIsOverOncePlanSavesIt() =
+        runTest {
+            for (sheet in listOf(NEW_VACATION, BANNER)) {
+                kept.clear()
+                val sheets = opened(sheet)
+                sheets.editLifeMode(note("Today's"))
+                sheets.failsOnceClosed { saveLifeMode() }
+                val plans = plans()
+                plans.open(sheet)
+                plans.editLifeMode(note("Plan's"))
+                // A period is itself, whatever it's said to be by then.
+                if (sheet == BANNER) plans.editLifeMode { it.copy(kind = "illness") }
+                assertNotNull(model.problem.value)
+                plans.saveLifeMode()
+                assertNull(model.problem.value)
+                model.tryAgain()
+                assertEquals("Plan's", ((kept.single() as Pair<*, *>).second as LifeModeDraftView).injury?.note)
+                sheets.close()
+            }
+        }
+
+    /** What was saved, as its kind and its note, in order. */
+    private val lifeModesKept: List<Pair<String, String?>>
+        get() = kept.map { (it as Pair<*, *>).second as LifeModeDraftView }.map { it.kind to it.injury?.note }
+
+    /** Another kind is another life mode: the vacation isn't let go because the person got hurt. */
+    @Test
+    fun aNewVacationStaysToBeTriedAgainWhenANewInjuryIsSaved() =
+        runTest {
+            opened(NEW_VACATION).failsOnceClosed { saveLifeMode() }
+            val todays = checkNotNull(model.problem.value)
+            val plans = plans()
+            plans.open(NEW_INJURY)
+            plans.saveLifeMode()
+            assertEquals(todays, model.problem.value)
+            model.tryAgain()
+            assertEquals(listOf("injury", "vacation"), lifeModesKept.map { it.first })
+            assertNull(model.problem.value)
+        }
+
+    /** Each kind has one that's still to be saved, the newest: Try again makes both, and one Dismiss lets go of both. */
+    @Test
+    fun aNewVacationAndANewInjuryThatBothFailedStandBesideEachOther() =
+        runTest {
+            fun TodaySheetsViewModel.fails(
+                sheet: TodaySheet,
+                note: String,
+            ) {
+                open(sheet)
+                editLifeMode(note(note))
+                failsOnceClosed { saveLifeMode() }
+            }
+            val sheets = sheets()
+            val plans = plans()
+            for (dismissed in listOf(false, true)) {
+                kept.clear()
+                sheets.fails(NEW_VACATION, "The first")
+                plans.fails(NEW_INJURY, "Hurt")
+                val injurys = checkNotNull(model.problem.value)
+                sheets.fails(NEW_VACATION, "The next")
+                assertNotEquals(injurys, model.problem.value)
+                if (dismissed) model.dismiss()
+                model.tryAgain()
+                val both = listOf("injury" to "Hurt", "vacation" to "The next")
+                assertEquals(if (dismissed) emptyList() else both, lifeModesKept)
+                assertNull(model.problem.value)
+            }
+        }
+
+    /** What Save was asked for goes by what it was by then. */
+    @Test
+    fun aNewLifeModesSaveIsOfTheKindThatWasSaved() =
         runTest {
             val sheets = opened(NEW_VACATION)
+            sheets.editLifeMode { it.copy(kind = "injury") }
+            sheets.failsOnceClosed { saveLifeMode() }
+            val todays = checkNotNull(model.problem.value)
+            val plans = plans()
+            for ((sheet, left) in listOf(NEW_VACATION to todays, NEW_INJURY to null)) {
+                plans.open(sheet)
+                plans.saveLifeMode()
+                plans.close()
+                assertEquals(left, model.problem.value)
+            }
+        }
+
+    @Test
+    fun anotherPeriodsSaveIsStillToBeTriedAgain() =
+        runTest {
+            val sheets = opened(BANNER)
             sheets.editLifeMode(note("Today's"))
             sheets.failsOnceClosed { saveLifeMode() }
             val todays = checkNotNull(model.problem.value)
-
-            val plans = TodaySheetsViewModel(model, SavedStateHandle())
-            val screens = ViewModelStore().apply { put("plan", plans) }
-            plans.open(NEW_VACATION)
-            plans.saveLifeMode()
-            assertEquals(todays, model.problem.value)
-            plans.open(NEW_VACATION)
-            plans.failsOnceClosed { saveLifeMode() }
-            assertNotEquals(todays, model.problem.value)
-            screens.clear()
-            assertEquals(todays, model.problem.value)
+            for (another in listOf(TodaySheet.LifeMode(periodID = "period-2", choice = null), NEW_VACATION)) {
+                val plans = plans()
+                plans.open(another)
+                plans.saveLifeMode()
+                assertEquals(todays, model.problem.value)
+            }
             kept.clear()
             model.tryAgain()
             assertEquals("Today's", ((kept.single() as Pair<*, *>).second as LifeModeDraftView).injury?.note)
             assertNull(model.problem.value)
+        }
+
+    /** The newest try is the one that's said, and Today's view model doesn't take it along as it goes. */
+    @Test
+    fun aViewModelThatGoesLeavesWhatAnotherSays() =
+        runTest {
+            val sheets = sheets()
+            val screens = ViewModelStore().apply { put("today", sheets) }
+            sheets.open(BANNER)
+            sheets.failsOnceClosed { saveLifeMode() }
+            val todays = checkNotNull(model.problem.value)
+            val plans = plans()
+            plans.open(BANNER)
+            plans.editLifeMode(note("Plan's"))
+            plans.failsOnceClosed { saveLifeMode() }
+            val newest = checkNotNull(model.problem.value)
+            assertNotEquals(todays, newest)
+            screens.clear()
+            assertEquals(newest, model.problem.value)
+            model.tryAgain()
+            assertEquals("Plan's", ((kept.single() as Pair<*, *>).second as LifeModeDraftView).injury?.note)
         }
 
     /** The number was refused, and the sheet that would have said so was swiped away: the results aren't lost without a word. */
@@ -1181,7 +1413,8 @@ class TodaySheetsViewModelTest {
             sheets.close()
             saving.complete(Unit)
             val problem = checkNotNull(said.single())
-            assertTrue(problem.write)
+            // Without the number it can be saved: it was Swift's to say, and nobody was there.
+            assertTrue(problem.write && problem.canTryAgain)
             assertEquals(emptyList(), kept)
             problem.again()
             assertEquals(3, (kept.single() as CheckInDraftView).entry("toeTouch").rating)
@@ -1376,7 +1609,7 @@ class TodaySheetsViewModelTest {
         runTest {
             val before = opened(BANNER)
             before.openInjuryList()
-            before.toggleInjury("leg-press")
+            before.tap("leg-press")
             before.searchInjuryList("press")
             assertTrue(handle.keys().none { key -> handle.get<String>(key).orEmpty().contains("Leg Press") })
             val asked = fake.lifeModeCalls.size
@@ -1386,28 +1619,60 @@ class TodaySheetsViewModelTest {
             assertEquals(mapOf("leg-press" to true), after.rows)
             assertEquals(before.changes, after.changes)
             val asking = fake.lifeModeCalls.drop(asked).single()
-            assertEquals(Triple("press", null, before.period), Triple(asking.query, asking.toggle, asking.draft))
+            assertEquals(Triple("press", null, before.period), Triple(asking.query, asking.change, asking.draft))
             after.closeInjuryList()
             assertNull(sheets().injuryList.value)
         }
 
-    /** It was out, or had failed, as the process went. The one before it is in the draft: sent again, it would be turned back. */
+    /** It was out, or had failed, as the process went: it's sent again as it was, once. The one before it is in the draft by then. */
     @Test
     fun aTapSwiftHasntAnsweredOutlivesTheProcess() =
         runTest {
-            val before = opened(BANNER)
-            before.openInjuryList()
-            before.toggleInjury("leg-press")
-            fake.lifeModeAnswers += failed
-            before.toggleInjury("barbell-back-squat")
-            val asked = fake.lifeModeCalls.size
+            for (failsFirst in listOf(true, false)) {
+                val before = opened(BANNER)
+                before.openInjuryList()
+                before.tap("leg-press")
+                val out = if (failsFirst) null else hold()
+                if (failsFirst) fake.lifeModeAnswers += failed
+                before.tap("barbell-back-squat")
+                val asked = taps.size
 
-            val after = sheets()
-            assertEquals(listOf("barbell-back-squat"), fake.lifeModeCalls.drop(asked).mapNotNull { it.toggle })
-            assertEquals(mapOf("barbell-back-squat" to false, "db-curl" to true, "leg-press" to true), after.rows)
-            val answered = fake.lifeModeCalls.size
-            assertEquals(after.changes, sheets().changes)
-            assertEquals(emptyList(), fake.lifeModeCalls.drop(answered).mapNotNull { it.toggle })
+                val after = sheets()
+                assertEquals(listOf("barbell-back-squat" to false), taps.drop(asked))
+                assertEquals(mapOf("barbell-back-squat" to false, "db-curl" to true, "leg-press" to true), after.rows)
+                assertEquals(after.changes, sheets().changes)
+                assertEquals(asked + 1, taps.size)
+                out?.complete(Unit)
+                after.close()
+            }
+        }
+
+    /**
+     * The tap and a Save behind it were both out as the app went away. The Save landed, and the process died before it was told: the
+     * sheet comes back with the tap still to go, over a store that has it.
+     */
+    @Test
+    fun aTapThatWasSavedAsTheProcessWentIsStillWhatWasTapped() =
+        runTest {
+            for ((id, out) in listOf("leg-press" to true, "barbell-back-squat" to false)) {
+                kept.clear()
+                val before = opened(BANNER)
+                before.openInjuryList()
+                val going = hold()
+                before.tap(id)
+                before.saveLifeMode()
+                // What the process had when it went, and what became of the two after that.
+                val asWeLeft = handle.keys().associateWith { handle.get<String>(it) }
+                going.complete(Unit)
+                assertEquals(1, kept.size)
+                asWeLeft.forEach { (key, value) -> handle[key] = value }
+
+                val after = sheets()
+                assertEquals(id to out, taps.last())
+                assertEquals(out, after.rows?.get(id))
+                assertEquals(InjuryChangeView(id, out), after.changes.last())
+                after.close()
+            }
         }
 
     /** The sheet opens afresh, and so has no list and no tap of the one that was lost. */
@@ -1417,13 +1682,13 @@ class TodaySheetsViewModelTest {
             val before = opened(BANNER)
             before.openInjuryList()
             fake.lifeModeAnswers += failed
-            before.toggleInjury("leg-press")
+            before.tap("leg-press")
             handle["sheetScreen"] = """{"draft":{"another":"shape"}}"""
             val asked = fake.lifeModeCalls.size
             val after = sheets()
             assertNull(after.injuryList.value)
             assertNull(sheets().injuryList.value)
-            assertEquals(listOf(null to null), fake.lifeModeCalls.drop(asked).map { it.query to it.toggle })
+            assertEquals(listOf(null to null), fake.lifeModeCalls.drop(asked).map { it.query to it.change })
         }
 
     /** The one sheet's is no other's. */
@@ -1524,6 +1789,7 @@ class TodaySheetsViewModelTest {
         /** A benchmark that's a time, where [golden]'s stairs and bike are floors and metres. */
         const val TIMED = "row2k"
         val NEW_VACATION = TodaySheet.LifeMode(periodID = null, choice = "vacation")
+        val NEW_INJURY = TodaySheet.LifeMode(periodID = null, choice = "injury")
         val BANNER = TodaySheet.LifeMode(periodID = "period-1", choice = null)
         val BJJ = TodaySheet.LogActivity(declaredID = "bjj-1", week = null)
 

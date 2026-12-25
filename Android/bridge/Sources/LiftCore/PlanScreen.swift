@@ -5,8 +5,8 @@ import LiftEngine
 import SystemCore
 
 extension LiftApp {
-    /// Plan, as `BridgeJSON` of a `PlanScreen`. Asking saves nothing, but the handle's first call, which this can be, puts things in
-    /// order once, as `todayJSON` says.
+    /// Plan, as `BridgeJSON` of a `PlanScreen`. Asking changes nothing a person made. What it can save is what any call can, as `todayJSON`
+    /// says: the day's scores, and what the handle's first call puts in order.
     public func planJSON(nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         try restoreLive(moment)
@@ -14,7 +14,7 @@ extension LiftApp {
     }
 
     /// A day of a block in full, as `BridgeJSON` of a `PlanDayScreen`, whose day is nil when the block or the day has gone. Asking
-    /// saves nothing, as above.
+    /// is as `planJSON` says.
     public func planDayJSON(mesocycleID: String, dayID: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let (blockID, dayID) = (try Self.id(mesocycleID, "block"), try Self.id(dayID, "day"))
@@ -24,7 +24,7 @@ extension LiftApp {
 
     /// What a lift in a block can be swapped for until the block ends (a `ProgramSwapRequest`), as `BridgeJSON` of a `ProgramSwapScreen`.
     /// It goes by the person's usual gym, which the block outlasts any other in; a running session's own list (`swapJSON`) goes by
-    /// today's. Asking saves nothing, as above.
+    /// today's. Asking is as `planJSON` says.
     public func programSwapJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: ProgramSwapRequest = try Self.decode(requestJSON)

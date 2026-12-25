@@ -212,7 +212,10 @@ class SessionSheetsTest {
     }
 
     /** The reps of the open correction, as its stepper shows them. */
-    private fun correctionReps(): Int = rule.drawn("editSet.reps.entry").trim().toInt()
+    private fun correctionReps(): Int = shownReps().toInt()
+
+    /** Nothing while they're being typed. */
+    private fun shownReps(): String = rule.drawn("editSet.reps.entry").trim()
 
     /** The last logged row's words: the set just logged, which the correction was opened for. */
     private fun lastLoggedRow(): String = words("session.loggedSet", count("session.loggedSet") - 1)
@@ -293,7 +296,7 @@ class SessionSheetsTest {
             rule.onNodeWithTag("editSet.reps.entry").performTextReplacement("$typed")
             rule.waitForTheKeyboard(checkNotNull(scenario), "editSet.save")
             click("editSet.reps.plus")
-            rule.waitUntil("$typed and one more, in touch mode: $touch", 10_000) { correctionReps() == typed + 1 }
+            rule.waitUntil("$typed and one more, in touch mode: $touch", 10_000) { shownReps() == "${typed + 1}" }
             rule.waitUntil("The keyboard goes, in touch mode: $touch", 10_000) {
                 keyboardHeight(checkNotNull(scenario)) ==
                     0
@@ -303,8 +306,8 @@ class SessionSheetsTest {
     }
 
     /**
-     * The button that's pressed with a key has the focus, and keeps it. Android would give it to the sheet's handle, and the next Enter
-     * there is Cancel: a step a second would lose the correction.
+     * The button that's pressed with a key has the focus, and keeps it. Let go of, it would go to the top of the sheet, and the next Enter
+     * would step nothing.
      */
     @Test
     fun aKeyboardPressesTheSameButtonAgain() {
@@ -334,6 +337,27 @@ class SessionSheetsTest {
         enter()
         waitGone("editSet.save")
         rule.waitUntil("It's saved", 10_000) { lastLoggedRow().contains("× ${reps + 2}") }
+    }
+
+    /** The field goes with the focus it had. The sheet's handle got it, where the next Enter was Cancel. */
+    @Test
+    fun anEnterAfterANumberEndedWithOneKeepsTheCorrection() {
+        launch("-sessionAt", "rest", "-sessionSheet", "edit")
+        waitFor("editSet.save")
+        instrumentation.setInTouchMode(false)
+        rule.onNodeWithTag("editSet.reps.entry").performSemanticsAction(SemanticsActions.RequestFocus)
+
+        fun press(key: Int) {
+            Thread.sleep(1_000)
+            instrumentation.sendKeyDownUpSync(key)
+            // The page is only drawn again while the test waits.
+            rule.waitForIdle()
+        }
+        for (key in listOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_ENTER)) press(key)
+        assertEquals("It's taken", "7", shownReps())
+        press(KeyEvent.KEYCODE_ENTER)
+        assertTrue("It stays", exists("editSet.save"))
+        assertEquals("7", shownReps())
     }
 
     @Test

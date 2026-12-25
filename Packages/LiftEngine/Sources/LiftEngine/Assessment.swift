@@ -5,7 +5,8 @@ import SystemCore
 /// Where the assessment stands, with the weekly "what we've learned" notes that make it feel like
 /// progress rather than waiting.
 public struct AssessmentStatus: Hashable, Sendable {
-    /// 1-based.
+    /// 1-based, counted with `totalWeeks` as Plan counts the block's weeks (`TrainingBlock.weeks`): a trip
+    /// that reshapes the assessment gives it a deload.
     public var week: Int
     public var totalWeeks: Int
     public var workingWeightsFound: Int
@@ -34,6 +35,7 @@ public enum Assessment {
         catalog: ExerciseCatalog, today: Day
     ) -> AssessmentStatus {
         let block = mesocycle.block
+        // The loading week, for when it's complete; what's shown is the block's own count, as Plan's is.
         let week = max(1, min(block.loadingWeeks, block.start.days(until: today) / 7 + 1))
         let mine = sessions.filter { $0.mesocycleID == mesocycle.id }
         let exercises = mesocycle.exerciseIDs
@@ -65,7 +67,7 @@ public enum Assessment {
         let canFinishEarly = !complete && week >= 2 && trust.provenAccurate && found.count == exercises.count
         if canFinishEarly { learned.append("Your ratings have proven reliable, so you can finish the lifting assessment early.") }
         return AssessmentStatus(
-            week: week, totalWeeks: block.loadingWeeks, workingWeightsFound: found.count, exercisesTotal: exercises.count,
+            week: block.weekNumber(on: today), totalWeeks: block.weeksTotal, workingWeightsFound: found.count, exercisesTotal: exercises.count,
             scoredLifts: scored.count, learned: learned, complete: complete, canFinishEarly: canFinishEarly)
     }
 

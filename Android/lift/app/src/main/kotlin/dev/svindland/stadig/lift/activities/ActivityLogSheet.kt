@@ -61,6 +61,7 @@ internal fun ActivityLogSheet(sheets: TodaySheetsViewModel) {
         state,
         TAG,
         onClose = sheets::close,
+        onDismissProblem = sheets::dismissProblem,
         foot = { SheetSave(TAG, enabled = !state.isEnding, onSave = sheets::saveActivity) },
     ) { screen ->
         SheetHeading(

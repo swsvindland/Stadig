@@ -8,6 +8,9 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+/** The drawings of a drill's steps, in iOS's asset catalog: git has one copy of them. */
+val guideDrawings: File = rootDir.resolve("../Apps/LiftTrack/iOS/Resources/Assets.xcassets/Guides")
+
 // Stadig Lift on a phone. The Wear app shares the application id, so both listings are one app on Play.
 android {
     namespace = "dev.svindland.stadig.lift"
@@ -60,6 +63,11 @@ android {
     }
 
     sourceSets {
+        // The drawings where iOS keeps them, and the drill Swift's ContractTests write, whose steps name theirs (GuideDrawingTest).
+        getByName("test") {
+            resources.directories.add(guideDrawings.path)
+            resources.directories.add(rootDir.resolve("bridge/Contract").path)
+        }
         for (name in listOf("driveCheckA", "driveCheckB")) {
             getByName(name) {
                 kotlin.directories.add("src/drivecheck/kotlin")
@@ -81,6 +89,37 @@ run {
                 "(ANDROID_ABIS in Scripts/android-versions.env): not built ${packed - built}, " +
                 "not packed ${built - packed}. Make the abiFilters in Android/lift/app/build.gradle.kts match.",
         )
+    }
+}
+
+/** Puts the drawings in the app's assets, each by its name in `guides`, out of the catalog's folder for each. */
+abstract class GuideAssets : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val drawings: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val found = drawings.asFileTree.matching { include("**/*.svg") }.files
+        // Moved or renamed there, they'd be missing here without a word: a step without its drawing still has its sentence.
+        if (found.isEmpty()) throw GradleException("There are no drawings in ${drawings.get().asFile}")
+        val guides = assets.get().asFile.resolve("guides")
+        guides.deleteRecursively()
+        for (from in found) from.copyTo(guides.resolve(from.name))
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val guides =
+            tasks.register<GuideAssets>("copy${variant.name.replaceFirstChar { it.uppercase() }}Guides") {
+                description = "Copies the exercise drawings into the app's assets (${variant.name})."
+                drawings = guideDrawings
+            }
+        variant.sources.assets?.addGeneratedSourceDirectory(guides, GuideAssets::assets)
     }
 }
 

@@ -2,18 +2,18 @@ package dev.svindland.stadig.lift
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.svindland.stadig.lift.shared.AppProblem
 import dev.svindland.stadig.lift.shared.CheckInDraftView
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.MobilityEntryView
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
-import dev.svindland.stadig.lift.shared.SheetState
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodaySheet
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.shared.WeekQuestionsView
+import dev.svindland.stadig.swift.AppProblem
+import dev.svindland.stadig.swift.SheetState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

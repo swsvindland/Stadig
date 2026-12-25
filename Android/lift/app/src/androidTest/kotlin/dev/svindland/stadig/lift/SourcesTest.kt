@@ -1,9 +1,6 @@
 package dev.svindland.stadig.lift
 
-import android.app.Activity
-import android.app.Instrumentation
 import android.content.ActivityNotFoundException
-import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -60,22 +57,6 @@ class SourcesTest {
     @After
     fun letGo() {
         browser?.let(instrumentation::removeMonitor)
-    }
-
-    /** Stands where a browser would: notes each page asked for, and opens none, or answers with [refusal] while there is one. */
-    private class Browser : Instrumentation.ActivityMonitor() {
-        @Volatile
-        var refusal: RuntimeException? = null
-
-        @Volatile
-        var asked: List<Intent> = emptyList()
-
-        override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
-            if (intent.action != Intent.ACTION_VIEW) return null
-            refusal?.let { throw it }
-            asked = asked + intent
-            return Instrumentation.ActivityResult(Activity.RESULT_OK, null)
-        }
     }
 
     private fun browser(refusal: RuntimeException? = null): Browser =

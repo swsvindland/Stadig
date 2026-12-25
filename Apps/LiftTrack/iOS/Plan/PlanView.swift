@@ -405,9 +405,11 @@ struct WeekStrip: View {
     /// In a card of its own, or inside the block's.
     var carded = true
 
+    var bars: [PlanFacts.WeekBar] { PlanFacts.weekBars(block, today: today, vacations: vacations) }
+
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            ForEach(Array(PlanFacts.weekBars(block, today: today, vacations: vacations).enumerated()), id: \.offset) { _, bar in
+            ForEach(bars, id: \.number) { bar in
                 VStack(alignment: .leading, spacing: 6) {
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
@@ -441,10 +443,10 @@ struct WeekStrip: View {
         .background(carded ? Color.cardBackground : .clear, in: .rect(cornerRadius: 22, style: .continuous))
     }
 
-    private func label(_ bar: PlanFacts.WeekBar) -> String { bar.deload ? "Deload" : "Week \(bar.number)" }
+    func label(_ bar: PlanFacts.WeekBar) -> String { bar.deload ? "Deload" : "Week \(bar.number)" }
 
     /// A space where there's nothing to say, so every week's words are as tall.
-    private func state(_ bar: PlanFacts.WeekBar) -> String {
+    func state(_ bar: PlanFacts.WeekBar) -> String {
         switch bar.state {
         case .away: "Away"
         case .now: "Now"

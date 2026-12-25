@@ -28,8 +28,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -39,6 +37,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SheetHeading
+import dev.svindland.stadig.design.fieldName
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
@@ -118,7 +117,7 @@ private fun SearchField(
             Modifier
                 .fillMaxWidth()
                 .testTag("swap.search")
-                .semantics { contentDescription = prompt },
+                .fieldName(prompt),
         singleLine = true,
         textStyle = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

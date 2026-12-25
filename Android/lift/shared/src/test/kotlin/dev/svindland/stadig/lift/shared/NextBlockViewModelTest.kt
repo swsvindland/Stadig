@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift.shared
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +86,9 @@ class NextBlockViewModelTest {
                 ?.screen
                 ?.plan
                 ?.previewID
+
+    /** The page closes the opening that's down. */
+    private fun NextBlockViewModel.close() = close(of = checkNotNull(state.value).opening)
 
     private fun request(
         action: String,
@@ -176,6 +180,43 @@ class NextBlockViewModelTest {
             assertEquals("plan-3", sheet.shown)
             assertEquals(true, sheet.state.value?.another)
             assertEquals(emptyList(), started)
+        }
+
+    /** The sheet that's done takes a moment to go down, and tells the ViewModel then. One opened since isn't it. */
+    @Test
+    fun aSheetOnItsWayDownClosesOnlyItself() =
+        runTest {
+            val sheet = viewModel()
+            sheet.open(replan = false)
+            sheet.start()
+            val first = checkNotNull(sheet.state.value)
+            assertTrue(first.done)
+            sheet.open(replan = false)
+            val second = checkNotNull(sheet.state.value)
+            sheet.close(first.opening)
+            assertEquals("plan-2", sheet.shown)
+            sheet.close(second.opening)
+            assertNull(sheet.state.value)
+        }
+
+    /** A newer app's data: there's nothing to try again, and the plan stays to be read. */
+    @Test
+    fun aStartThatCantWorkIsLetGo() =
+        runTest {
+            val sheet = viewModel()
+            sheet.open(replan = false)
+            fake.nextBlockAnswers += BridgeResult.Failed(BridgeProblem.NewerData)
+            sheet.start()
+            assertEquals(
+                false,
+                sheet.state.value
+                    ?.problem
+                    ?.canTryAgain,
+            )
+            sheet.dismissProblem()
+            assertNull(sheet.state.value?.problem)
+            assertNull(world.model.problem.value)
+            assertEquals("plan-1", sheet.shown)
         }
 
     /** The screens were made again, and Swift still has the plan. */

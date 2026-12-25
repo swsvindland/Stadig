@@ -17,11 +17,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** A sheet's heading: the eyebrow in the accent over the title, and an optional line of detail. */
+/** A sheet's heading, as iOS's `PageHeading` has it: the eyebrow over the title, and an optional line of detail. */
 @Composable
 fun SheetHeading(
     eyebrow: String?,
@@ -30,19 +29,8 @@ fun SheetHeading(
     detail: String? = null,
 ) {
     Column(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (eyebrow != null) Eyebrow(eyebrow, color = LocalAccent.current.resolve())
-        BasicText(
-            title,
-            modifier = Modifier.semantics { heading() },
-            style =
-                TextStyle(
-                    fontSize = 30.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp,
-                    color = Ink.text.resolve(),
-                ),
-        )
+        if (eyebrow != null) Eyebrow(eyebrow)
+        BasicText(title, modifier = Modifier.semantics { heading() }, style = titleStyle())
         if (detail != null) {
             BasicText(detail, style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()))
         }

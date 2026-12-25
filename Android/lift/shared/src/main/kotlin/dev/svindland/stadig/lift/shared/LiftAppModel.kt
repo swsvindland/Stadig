@@ -1,12 +1,16 @@
 package dev.svindland.stadig.lift.shared
 
+import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.OwnProblems
+import dev.svindland.stadig.swift.ProblemPlace
 import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +19,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import java.util.Locale
 
 /** What the app knows of the person's setup: still reading it, read, or unable to. */
@@ -67,8 +72,10 @@ class LiftAppModel(
     private val scope: CoroutineScope,
     private val restAlarm: RestAlarm,
     /** Whether the app is on screen now: a rest that runs out while it is was seen to end, so its alarm has nothing to say. */
-    private val inFront: () -> Boolean,
-) {
+    internal val inFront: () -> Boolean,
+    /** Tells of each time the app comes on screen, for what waits for that ([waitUntil]). */
+    private val cameToFront: Flow<Unit> = MutableSharedFlow(),
+) : ProblemPlace {
     private val current = MutableStateFlow<AppState>(AppState.Opening)
     val state: StateFlow<AppState> = current.asStateFlow()
 
@@ -96,10 +103,34 @@ class LiftAppModel(
 
     private val planTaps = PlanTaps(scope, this)
 
-    private val newestEnd = MutableStateFlow<SessionEnd?>(null)
+    private val unheard = MutableStateFlow<List<SessionNews>>(emptyList())
 
-    /** What came of ending the session, the newest, until the root says it [heard] it. */
-    val sessionEnd: StateFlow<SessionEnd?> = newestEnd.asStateFlow()
+    /**
+     * What came of ending the session and of its sets, oldest first, each until the root says it [heard] it. All of them, since the page
+     * opened again finds no session just after its summary was told of.
+     */
+    val sessionNews: StateFlow<List<SessionNews>> = unheard.asStateFlow()
+
+    /** What of [sessionNews] wasn't saved and is said here, by what it was. */
+    private val saidOfTheSession = mutableMapOf<SessionWork, SessionNews.NotSaved>()
+
+    /**
+     * One request of the session's at a time, in the order asked, whichever page's ViewModel asks: what's tried again can be from two, and a
+     * finish waits to hear of the set before it.
+     */
+    internal val sessionTurn = Mutex()
+
+    private var made = 0L
+
+    /** Whatever was done in the session up to this is over: it, or something done after it, has been logged, or the session has ended. */
+    private var settledTo = 0L
+
+    /**
+     * The last set that wasn't saved, for as long as it could still be: until it or something after it has been, the session is over or the
+     * person lets go of it. A finish made before they could know of it isn't sent.
+     */
+    internal var unsavedSet: SessionNews.NotSaved? = null
+        get() = field?.takeUnless { isSettled(it.made) }
 
     /** The last session screen an answer carried: what the alarm is set again from when a finish or a discard fails. */
     private var lastScreen: LiveSessionScreen? = null
@@ -144,7 +175,7 @@ class LiftAppModel(
      * what it was the person did, or what was read. A newer problem about the same takes the older one's place. The model says its own
      * failed reads and Plan's taps ([tap]); a sheet's and Today's are their ViewModel's to say, through [OwnProblems].
      */
-    fun say(
+    override fun say(
         about: Any,
         problem: AppProblem,
     ) {
@@ -154,54 +185,135 @@ class LiftAppModel(
         saySo()
     }
 
-    /** What was said about [about] is over: it has got through since, or nobody wants it any more. */
-    fun settle(about: Any) {
-        if (unresolved.remove(about) != null) saySo()
+    /**
+     * What was said about [about] is over: it has got through since, or nobody wants it any more. With [only], it's over if that's what
+     * is said, and not if a newer one has taken its place.
+     */
+    override fun settle(
+        about: Any,
+        only: AppProblem?,
+    ) {
+        if (only != null && unresolved[about] !== only) return
+        if (forget(about)) saySo()
     }
 
-    /** Makes all that failed again, in the order it did, and what wasn't saved before what wasn't read. */
-    fun tryAgain() {
-        val (unsaved, unread) = unresolved.values.partition { it.write }
-        (unsaved + unread).forEach { it.again() }
+    private fun forget(about: Any): Boolean {
+        if (about is SessionWork) saidOfTheSession -= about
+        return unresolved.remove(about) != null
     }
 
     /**
-     * The person has let go of what [problem] says, which is all that wasn't saved, or else what wasn't read: none of it is sent
-     * later. With both, the read is said next.
+     * Makes all that failed again, in the order it did, and what wasn't saved before what wasn't read. The session's end is the last of
+     * what wasn't saved: what else there is of the session goes in it. What can't work a second time is left, to be said by itself.
+     */
+    fun tryAgain() {
+        val (unsaved, unread) = unresolved.entries.partition { it.value.write }
+        val all = (unsaved.sortedBy { it.key == SessionWork.End } + unread).map { it.value }
+        all.filter { it.canTryAgain }.forEach { it.again() }
+    }
+
+    /**
+     * The person has let go of what [problem] says, which is all that wasn't saved, or what of it is left to do in the session, or what
+     * wasn't read: none of that is sent later. What has other words is said next.
      */
     fun dismiss() {
         val shown = said.value ?: return
-        val gone = unresolved.filterValues { it.write == shown.write }
-        gone.keys.forEach(unresolved::remove)
+        val gone = unresolved.filterValues { it.isSaidWith(shown) }
+        gone.keys.forEach(::forget)
         gone.values.forEach { it.letGo() }
         saySo()
     }
 
+    /** Whether what's said now stands for [news] too. */
+    internal fun isSaying(news: SessionNews.NotSaved): Boolean {
+        val shown = said.value ?: return false
+        return news.problem.isSaidWith(shown) && unresolved.values.any { it === news.problem }
+    }
+
+    /** The person has let go of [problem] on the sheet that said it too, and of nothing else. */
+    fun dismiss(problem: AppProblem) {
+        unresolved.entries.firstOrNull { it.value === problem }?.let { forget(it.key) }
+        problem.letGo()
+        saySo()
+    }
+
+    /** One message says both. */
+    private fun AppProblem.isSaidWith(other: AppProblem) = message == other.message
+
+    /** What there are words for: the session's own, and else a newer app's data says the same whatever was asked of it. */
+    private val AppProblem.message: Any
+        get() = if (inTheSession || problem != BridgeProblem.NewerData) write to inTheSession else problem
+
+    /** Returns once the app is on screen. */
+    internal suspend fun comesToFront() {
+        while (!inFront()) cameToFront.first()
+    }
+
+    /** The place among all that's done in a session of what's done now. */
+    internal fun nextMade(): Long = ++made
+
+    internal fun isSettled(made: Long): Boolean = made <= settledTo
+
     /** For the session's ViewModel, which goes on until it has an answer: see [outlastingThePage]. */
-    internal fun tell(end: SessionEnd) {
-        newestEnd.value = end
+    internal fun tell(news: SessionNews) {
+        if (news is SessionNews.Over) settledTo = made
+        unheard.value += news
     }
 
     /**
-     * The root has heard [end]. The session's page says for itself that it couldn't be ended, while [itsPageShows]. Without it that's
-     * said here, until the session is over, the person lets go of it, or they go back to the session ([sessionOpened]).
+     * The root has heard [news]. What wasn't saved is said by the page it was done on, while [itsPageShows]: that page and no other, since
+     * one opened after it knows nothing of it. Without it that's said here, until it's saved, the session is over or the person lets go
+     * of it, as they do of ending a session by going on with it ([sessionOpened], [sessionWentOn]).
      */
     fun heard(
-        end: SessionEnd,
+        news: SessionNews,
         itsPageShows: Boolean,
     ) {
-        newestEnd.compareAndSet(end, null)
-        when (end) {
-            is SessionEnd.Over -> settle(SESSION_END)
-            is SessionEnd.Failed -> if (!itsPageShows) say(SESSION_END, end.problem)
+        unheard.value = unheard.value.filterNot { it === news }
+        when (news) {
+            is SessionNews.Over -> {
+                unresolved.keys.filterIsInstance<SessionWork>().forEach(::settle)
+            }
+
+            is SessionNews.NotSaved -> {
+                if (itsPageShows && news.on != null) return
+                saidOfTheSession[news.work] = news
+                say(news.work, news.problem)
+            }
+
+            is SessionNews.HoldRanOut -> {
+                // Said as it was heard. There's nothing to put right.
+            }
         }
     }
 
     /**
-     * The person is on the session's page again, and has let go of ending it: with sets logged since, a Try again that was still there
-     * would discard those too.
+     * The session's page shows again, and says itself that something of its own didn't go through ([on] is its ViewModel). So what was said
+     * here of that while another page was over it is over. Where the page has asked again since and got through, it says nothing, and this
+     * stays.
      */
-    fun sessionOpened() = settle(SESSION_END)
+    fun sessionShows(on: LiveSessionViewModel) {
+        if (on.state.value.problem == null) return
+        letGoOf(saidOfTheSession.values.filter { it.on === on })
+    }
+
+    /** The person goes back to the session, and has let go of ending it. An end that's still out can fail after this, and is said then. */
+    fun sessionOpened() = settle(SessionWork.End)
+
+    /**
+     * What has the place [made] was logged, so nothing done before it is said any longer, heard or not: Try again would discard this too,
+     * and a set that wasn't in has been, or has been passed by. An end that waited for a set tried again was made after it, and stays.
+     */
+    internal fun sessionWentOn(made: Long) {
+        settledTo = maxOf(settledTo, made)
+        unheard.value = unheard.value.filterNot { it is SessionNews.NotSaved && isSettled(it.made) }
+        letGoOf(saidOfTheSession.values.filter { isSettled(it.made) })
+    }
+
+    /** None of [all] is said here any longer, unless something newer of the same is. */
+    private fun letGoOf(all: List<SessionNews.NotSaved>) {
+        for (news in all) settle(news.work, only = news.problem)
+    }
 
     /** Runs [work] whether or not the page it's for is still there: what the person did has to get to Swift, though they've left. */
     internal fun outlastingThePage(work: suspend () -> Unit) {
@@ -209,8 +321,12 @@ class LiftAppModel(
     }
 
     private fun saySo() {
-        said.value = unresolved.values.lastOrNull { it.write } ?: unresolved.values.lastOrNull()
+        val (unsaved, unread) = unresolved.values.partition { it.write }
+        said.value = unsaved.toSay() ?: unread.toSay()
     }
+
+    /** The newest, but first what the button under it can do something for. */
+    private fun List<AppProblem>.toSay() = lastOrNull { it.canTryAgain } ?: lastOrNull()
 
     /** [status] is the newest there is, from a read or with what a call saved: a read that failed before it is over either way. */
     private fun ready(status: AppStatus) {
@@ -418,6 +534,24 @@ class LiftAppModel(
     suspend fun liveBar(): BridgeResult<LiveBarScreen> {
         val zoneId = knownZone()
         return bridge.liveBar(clock(), zoneId)
+    }
+
+    /** Progress, with its changes over [range], "month" or "year", as [plan]. */
+    suspend fun progress(range: String): BridgeResult<ProgressScreen> {
+        val zoneId = knownZone()
+        return bridge.progress(range, clock(), zoneId)
+    }
+
+    /** Your shape, with its changes over [range] as [progress]'s, as [plan]. */
+    suspend fun shape(range: String): BridgeResult<ShapeScreen> {
+        val zoneId = knownZone()
+        return bridge.shape(range, clock(), zoneId)
+    }
+
+    /** The page of the score [stat], "endurance", "agility" or "discipline", as [plan]. */
+    suspend fun score(stat: String): BridgeResult<ScoreScreen> {
+        val zoneId = knownZone()
+        return bridge.score(stat, clock(), zoneId)
     }
 
     /**

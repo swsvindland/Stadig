@@ -248,6 +248,6 @@ class RowsReadOnceTest {
     fun theSwapSearchSaysItsPromptOnce() {
         launch("-skipOnboarding", "-startSession", "-sessionSheet", "swap")
         waitFor("swap.search")
-        assertEquals(listOf("Search exercises"), rule.rowWords("swap.search").words)
+        assertEquals(RowWords(emptyList(), role = null, state = "Search exercises"), rule.rowWords("swap.search"))
     }
 }

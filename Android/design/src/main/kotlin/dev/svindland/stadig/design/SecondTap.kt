@@ -1,6 +1,5 @@
 package dev.svindland.stadig.design
 
-import android.graphics.Rect
 import android.os.SystemClock
 import android.view.ViewConfiguration
 import androidx.annotation.VisibleForTesting
@@ -13,8 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusEventModifierNode
-import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -31,7 +28,6 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
-import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.currentValueOf
@@ -78,30 +74,6 @@ private data class SecondTapElement(
         name = "ignoringSecondTap"
         properties["step"] = step
         properties["fromTheFirst"] = fromTheFirst
-    }
-}
-
-/**
- * What [ignoringSecondTap] does with Enter, and nothing with touches, for the whole of a sheet: on the sheet's own modifier, which has its
- * handle in it. (Material slides the sheet to its place inside of that modifier, so a touch, which goes by the place, isn't told right
- * there. The hold on taps goes on what's in the sheet.)
- *
- * A second Enter is held back here also when the focus is somewhere else than where the first found it, and no other key came between. A
- * button can go as it's pressed, or can't be pressed again yet, and Android gives the focus to the first thing in the window. In a sheet
- * that's the handle, where Enter closes the sheet.
- */
-fun Modifier.ignoringSecondEnter(step: Any): Modifier = this then SecondEnterElement(step)
-
-private data class SecondEnterElement(
-    val step: Any,
-) : ModifierNodeElement<SheetEnterNode>() {
-    override fun create() = SheetEnterNode(step)
-
-    override fun update(node: SheetEnterNode) = node.show(step)
-
-    override fun InspectorInfo.inspectableProperties() {
-        name = "ignoringSecondEnter"
-        properties["step"] = step
     }
 }
 
@@ -153,11 +125,10 @@ private const val LONG_AGO = Long.MIN_VALUE / 2
 private class SecondTapNode(
     private var step: Any,
     private val fromTheFirst: Boolean,
-) : DelegatingNode(),
+) : Modifier.Node(),
     PointerInputModifierNode,
+    KeyInputModifierNode,
     CompositionLocalConsumerModifierNode {
-    private val enter = delegate(SecondEnterNode())
-
     /** When the step arrived, by the clock that stamps touches. */
     private var arrived = if (fromTheFirst) Long.MAX_VALUE else LONG_AGO
     private var frame: Job? = null
@@ -167,6 +138,18 @@ private class SecondTapNode(
 
     /** Those of them that began too early, or on the step before. Their release is taken, and so they're no taps. */
     private val early = mutableSetOf<PointerId>()
+
+    /** When Enter was last pressed or let go of, whether something here was pressed by it, and whether the step has arrived since. */
+    private var enterAt = LONG_AGO
+    private var enterPressed = false
+    private var arrivedSinceEnter = false
+
+    /** Whether the one that's down is held back, and whether it came soon after another, so that it is if the step arrives. */
+    private var heldEnter = false
+    private var secondEnter = false
+
+    /** One that came soon after a press, until it's known whether the step arrives before it's let go of. */
+    private var keptEnter: KeyEvent? = null
 
     override fun onAttach() {
         if (fromTheFirst) arrive()
@@ -181,7 +164,7 @@ private class SecondTapNode(
 
     private fun arrive() {
         early += still
-        enter.arrive()
+        arrivedSinceEnter = true
         // Read here and now. A timer's end, or the next frame, would wait behind the same busy main thread as the touches do.
         arrived = SystemClock.uptimeMillis()
         // A Compose test stamps its touches by a clock of its own, which starts at nothing and which only its frames tell. On a
@@ -237,36 +220,6 @@ private class SecondTapNode(
         early.clear()
     }
 
-    private fun doubleTapTime() = currentValueOf(LocalViewConfiguration).doubleTapTimeoutMillis
-}
-
-/** Enter's part of a hold, which tells it of a step's arrival. */
-private open class SecondEnterNode :
-    Modifier.Node(),
-    KeyInputModifierNode,
-    CompositionLocalConsumerModifierNode {
-    /** When Enter was last pressed or let go of, whether something here was pressed by it, and whether the step has arrived since. */
-    private var enterAt = LONG_AGO
-    private var enterPressed = false
-    private var arrivedSinceEnter = false
-
-    /** Whether the one that's down is held back, and whether it came soon after another, so that it is if the step arrives. */
-    private var heldEnter = false
-    private var secondEnter = false
-
-    /** One that came soon after a press, until it's known whether the step arrives before it's let go of. */
-    private var keptEnter: KeyEvent? = null
-
-    fun arrive() {
-        arrivedSinceEnter = true
-    }
-
-    /** Whether what a second Enter would press has changed since the first. */
-    protected open fun hasChanged() = arrivedSinceEnter
-
-    /** A key comes down and isn't held back: an Enter, or any other. */
-    protected open fun begins(enter: Boolean) = Unit
-
     /**
      * A button is pressed by a key as it's let go of, and looks pressed from when it came down. With that release alone held back it would go
      * on looking so until the focus left it. So where the last Enter pressed something, a second is kept as it comes down, and sent on once
@@ -281,14 +234,11 @@ private open class SecondEnterNode :
         val comesDown = event.type == KeyEventType.KeyDown
         if (enter && comesDown && event.nativeKeyEvent.repeatCount == 0) return enterComesDown(event)
         if (!enter) {
-            if (comesDown) {
-                sendKept(before = event.nativeKeyEvent.eventTime)
-                begins(enter = false)
-            }
+            if (comesDown) sendKept(before = event.nativeKeyEvent.eventTime)
             return false
         }
         sendKept()
-        val held = heldEnter || (secondEnter && hasChanged())
+        val held = heldEnter || (secondEnter && arrivedSinceEnter)
         if (!comesDown) {
             heldEnter = false
             secondEnter = false
@@ -310,12 +260,11 @@ private open class SecondEnterNode :
         // a hold of its own.
         val second = at - enterAt in 0 until doubleTapTime() || at - enterOverAPage in 1 until doubleTapTime()
         secondEnter = second
-        heldEnter = second && hasChanged()
+        heldEnter = second && arrivedSinceEnter
         keptEnter = event.takeIf { second && !heldEnter && enterPressed && it.nativeKeyEvent !== sentOn }
         if (heldEnter || keptEnter != null) return true
         enterAt = at
         arrivedSinceEnter = false
-        begins(enter = true)
         return false
     }
 
@@ -324,7 +273,7 @@ private open class SecondEnterNode :
         val down = keptEnter?.nativeKeyEvent ?: return
         keptEnter = null
         if (before != null && before - down.eventTime > ViewConfiguration.getKeyRepeatTimeout()) return
-        heldEnter = hasChanged()
+        heldEnter = arrivedSinceEnter
         if (heldEnter) return
         sentOn = down
         requireView().dispatchKeyEvent(down)
@@ -332,43 +281,6 @@ private open class SecondEnterNode :
     }
 
     private fun doubleTapTime() = currentValueOf(LocalViewConfiguration).doubleTapTimeoutMillis
-}
-
-private class SheetEnterNode(
-    private var step: Any,
-) : SecondEnterNode(),
-    FocusEventModifierNode {
-    /** Where the focus was as Enter came down. Null once another key has: that one can be what took it elsewhere. */
-    private var focusWas: Rect? = null
-
-    /** Whether something in the sheet has lost it since, for good or for a moment. */
-    private var focusWent = false
-
-    fun show(next: Any) {
-        if (next == step) return
-        step = next
-        arrive()
-    }
-
-    override fun onFocusEvent(focusState: FocusState) {
-        if (!focusState.hasFocus) focusWent = true
-    }
-
-    override fun begins(enter: Boolean) {
-        focusWas = if (enter) focused() else null
-        focusWent = false
-    }
-
-    /**
-     * Compose doesn't tell what has the focus, only where that is. The place alone won't do: what keeps the focus can be moved, a field by the
-     * keyboard as it comes up, or a button by the rows its own press puts over it.
-     */
-    override fun hasChanged(): Boolean {
-        val was = focusWas
-        return super.hasChanged() || (focusWent && was != null && !Rect.intersects(was, focused()))
-    }
-
-    private fun focused() = Rect().also { requireView().getFocusedRect(it) }
 }
 
 /** The Enter that one hold sends on, for as long as that takes. The others it goes through hold it back or let it by, and don't keep it. */

@@ -1,0 +1,189 @@
+{
+  "activities" : 6,
+  "block" : {
+    "split" : "Upper \/ lower",
+    "week" : 3,
+    "weeks" : 4
+  },
+  "others" : [
+    {
+      "apps" : [
+        "liftTrack"
+      ],
+      "change" : {
+        "period" : "since",
+        "points" : 2,
+        "since" : "2026-11-01",
+        "withYear" : false
+      },
+      "fraction" : 1,
+      "label" : "Endurance",
+      "score" : 100,
+      "stat" : "endurance",
+      "trend" : "notEnoughData"
+    },
+    {
+      "apps" : [
+        "liftTrack"
+      ],
+      "change" : {
+        "period" : "since",
+        "points" : 0,
+        "since" : "2026-11-01",
+        "withYear" : false
+      },
+      "fraction" : 0.65,
+      "label" : "Agility",
+      "score" : 65,
+      "stat" : "agility",
+      "trend" : "notEnoughData"
+    },
+    {
+      "apps" : [
+        "liftTrack"
+      ],
+      "change" : {
+        "period" : "since",
+        "points" : 5,
+        "since" : "2026-11-01",
+        "withYear" : false
+      },
+      "fraction" : 1,
+      "label" : "Discipline",
+      "score" : 100,
+      "stat" : "discipline",
+      "trend" : "notEnoughData"
+    }
+  ],
+  "range" : "year",
+  "ratings" : {
+    "checks" : 17,
+    "label" : "Your ratings are mostly on the mark",
+    "tendency" : "Your ratings match what you can do."
+  },
+  "sessions" : 12,
+  "strength" : {
+    "level" : "Novice",
+    "lifts" : [
+      {
+        "category" : "squat",
+        "estimate" : {
+          "amount" : 136.9973557703194,
+          "kind" : "external",
+          "unit" : "kg"
+        },
+        "exerciseID" : "barbell-back-squat",
+        "fraction" : 0.6538030081396616,
+        "label" : "Squat",
+        "level" : "Intermediate",
+        "score" : 65,
+        "weakest" : false
+      },
+      {
+        "category" : "floorPull",
+        "estimate" : {
+          "amount" : 163.0920902027612,
+          "kind" : "external",
+          "unit" : "kg"
+        },
+        "exerciseID" : "conventional-deadlift",
+        "fraction" : 0.6383149438740928,
+        "label" : "Deadlift",
+        "level" : "Intermediate",
+        "score" : 64,
+        "weakest" : false
+      },
+      {
+        "category" : "verticalPull",
+        "estimate" : {
+          "amount" : 108.69345251200302,
+          "kind" : "external",
+          "unit" : "kg"
+        },
+        "exerciseID" : "pull-up",
+        "fraction" : 0.5882479983688436,
+        "label" : "Pull-up",
+        "level" : "Novice",
+        "score" : 59,
+        "weakest" : false
+      },
+      {
+        "category" : "horizontalPull",
+        "estimate" : {
+          "amount" : 79.22263302624128,
+          "kind" : "external",
+          "unit" : "kg"
+        },
+        "exerciseID" : "barbell-row",
+        "fraction" : 0.581510411351609,
+        "label" : "Row",
+        "level" : "Novice",
+        "score" : 58,
+        "weakest" : false
+      },
+      {
+        "category" : "inclinePress",
+        "estimate" : {
+          "amount" : 79.22263302624128,
+          "kind" : "external",
+          "unit" : "kg"
+        },
+        "exerciseID" : "barbell-incline-bench-press",
+        "fraction" : 0.5600818399230374,
+        "label" : "Incline press",
+        "level" : "Novice",
+        "score" : 56,
+        "weakest" : false
+      },
+      {
+        "category" : "horizontalPress",
+        "estimate" : {
+          "amount" : 91.89825431043988,
+          "kind" : "external",
+          "unit" : "kg"
+        },
+        "exerciseID" : "barbell-bench-press",
+        "fraction" : 0.5314130903057215,
+        "label" : "Bench press",
+        "level" : "Novice",
+        "score" : 53,
+        "weakest" : false
+      },
+      {
+        "category" : "verticalPress",
+        "estimate" : {
+          "amount" : 55.288057124510736,
+          "kind" : "external",
+          "unit" : "kg"
+        },
+        "exerciseID" : "barbell-overhead-press",
+        "fraction" : 0.4907428374541554,
+        "label" : "Overhead press",
+        "level" : "Novice",
+        "score" : 49,
+        "weakest" : true
+      }
+    ],
+    "line" : {
+      "apps" : [
+        "liftTrack"
+      ],
+      "change" : {
+        "period" : "since",
+        "points" : 5,
+        "since" : "2026-11-01",
+        "withYear" : false
+      },
+      "fraction" : 0.5777305899167317,
+      "label" : "Strength",
+      "score" : 58,
+      "stat" : "strength",
+      "trend" : "notEnoughData"
+    },
+    "next" : {
+      "level" : "Intermediate",
+      "points" : 3,
+      "reason" : "Overhead press is the weakest lift relative to the rest."
+    }
+  }
+}

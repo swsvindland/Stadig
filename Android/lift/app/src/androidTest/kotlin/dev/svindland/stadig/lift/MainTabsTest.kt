@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift
 import android.os.SystemClock
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsSelected
@@ -14,18 +15,22 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.shared.FinishRequest
 import dev.svindland.stadig.lift.shared.FinishResult
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.LiveBarScreen
 import dev.svindland.stadig.lift.shared.LiveSessionScreen
 import dev.svindland.stadig.lift.shared.PlanScreen
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
@@ -33,6 +38,7 @@ import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.TodayScreen
+import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +54,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** The real Swift bridge, counting what the tabs ask it for, and keeping a session's start or its end waiting while a test says so. */
@@ -56,6 +63,15 @@ private class Watched(
 ) : LiftAppBridge by real {
     val todays = AtomicInteger()
     val plans = AtomicInteger()
+
+    /** How many times the bar has been answered. */
+    val bars = AtomicInteger()
+
+    /** Whether the bar can't be read. */
+    val barFails = AtomicBoolean()
+
+    /** What Today and the session have been asked and haven't answered. */
+    val out = AtomicInteger()
 
     @Volatile
     var startHeld: CompletableDeferred<Unit>? = null
@@ -69,7 +85,15 @@ private class Watched(
         zoneId: String,
     ): BridgeResult<TodayScreen> {
         todays.incrementAndGet()
-        return real.today(minutes, nowMillis, zoneId)
+        return waitedFor { real.today(minutes, nowMillis, zoneId) }
+    }
+
+    override suspend fun liveBar(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LiveBarScreen> {
+        val answer = if (barFails.get()) BridgeResult.Failed(BridgeProblem.Storage) else real.liveBar(nowMillis, zoneId)
+        return answer.also { bars.incrementAndGet() }
     }
 
     override suspend fun plan(
@@ -87,7 +111,12 @@ private class Watched(
     ): BridgeResult<LiveSessionScreen> {
         if (request.action == SessionActions.START) startHeld?.await()
         if (request.action == SessionActions.DISCARD) endHeld?.await()
-        return real.session(request, nowMillis, zoneId)
+        return waitedFor { real.session(request, nowMillis, zoneId) }
+    }
+
+    private suspend fun <Answer> waitedFor(ask: suspend () -> Answer): Answer {
+        out.incrementAndGet()
+        return ask().also { out.decrementAndGet() }
     }
 
     override suspend fun finishSession(
@@ -109,7 +138,7 @@ private class Kept : ViewModel() {
     }
 }
 
-/** The two tabs and the stacks behind them, and the running session's bar over them, over the real Swift app model in memory. */
+/** The tabs and the stacks behind them, and the running session's bar over them, over the real Swift app model in memory. */
 class MainTabsTest {
     @get:Rule
     val rule = createComposeRule()
@@ -143,6 +172,8 @@ class MainTabsTest {
         sessionAt: String? = null,
         fontScale: Float = 1f,
         flags: List<String> = emptyList(),
+        initial: List<NavKey> = listOf(TodayKey),
+        first: String = "tab.plan",
     ) {
         runBlocking {
             model.skipOnboarding()
@@ -156,11 +187,17 @@ class MainTabsTest {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
                 StadigTheme(accent = Ink.lift) {
-                    MainScreen(model, arguments, clock = clock)
+                    MainScreen(
+                        model,
+                        arguments,
+                        initial = initial,
+                        sessionSheet = arguments.sessionSheet,
+                        clock = clock,
+                    )
                 }
             }
         }
-        waitFor("tab.plan")
+        waitFor(first)
         rule.letADoubleTapPass()
     }
 
@@ -482,6 +519,37 @@ class MainTabsTest {
         assertFalse("Today has no session to resume", exists("today.resumeSession"))
     }
 
+    /** Lets the page draw itself, a frame at a time and never while Swift is answering, until [there]. */
+    private fun frames(
+        until: String,
+        there: () -> Boolean,
+    ) = rule.waitUntil(until, 15_000) {
+        there().also { if (!it && bridge.out.get() == 0) rule.mainClock.advanceTimeByFrame() }
+    }
+
+    /** The page is still fading as the next session opens, and is the same one. It's that session's now, and goes as it ends. */
+    @Test
+    fun aSessionStartedAsTheLastOneFadesEndsAsAnyDoes() {
+        host(sessionAt = "rest")
+        openTheEnd("session.discard")
+        waitFor("session.confirmDiscard")
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("session.confirmDiscard").performClick()
+        frames("Another can be started") { exists("today.startSession") }
+        assertTrue("The last one's page is still there", exists("session.screen"))
+        rule.onNodeWithTag("today.startSession").performSemanticsAction(SemanticsActions.OnClick)
+        frames("It has opened") { !exists("tab.plan") }
+        rule.mainClock.autoAdvance = true
+        tap("session.options")
+        waitFor("session.finishNow")
+        tap("session.finishNow")
+        waitFor("feedback.save")
+        tap("feedback.save")
+        waitFor("today.startSession")
+        waitForNo("session.screen")
+    }
+
     @Test
     fun aRestCountsDownInTheBar() {
         host(sessionAt = "rest")
@@ -495,6 +563,110 @@ class MainTabsTest {
         }
         val first = left()
         rule.waitUntil("It counts", 10_000) { left() < first }
+    }
+
+    /** From Plan, over the session: Back is the set again, and Plan is as it was. */
+    @Test
+    fun anExerciseOpensOverTheSession() {
+        host(sessionAt = "rest")
+        tap("tab.plan")
+        waitFor("session.accessory")
+        tap("session.accessory")
+        openAbout()
+        assertFalse("The bars are away", exists("tab.plan"))
+        tap("library.close")
+        waitFor("rest.length")
+        waitForNo("library.detail")
+        tap("session.minimize")
+        waitFor("plan.screen")
+    }
+
+    /** `-todayPage assessment -tab plan`: each page is on its own tab's stack, and the app opens on the last tab they name. */
+    @Test
+    fun aLaunchPutsEachPageOnItsOwnTab() {
+        val flags = listOf("-todayPage", "assessment", "-tab", "plan")
+        host(flags = flags, initial = LaunchArguments.parse(flags, debug = true).firstPages())
+        waitFor("plan.screen")
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
+        Espresso.pressBack()
+        waitFor("today.assessmentPage")
+        tap("today.assessmentBack")
+        waitFor("today.screen")
+        tap("tab.plan")
+        waitFor("plan.screen")
+    }
+
+    /** `-sessionSheet about` opens the page of the exercise in front over the session, once: closing it leaves the session. */
+    @Test
+    fun aLaunchOpensAboutOnce() {
+        host(sessionAt = "rest", flags = listOf("-sessionSheet", "about"))
+        tap("session.accessory")
+        waitFor("library.name")
+        tap("library.close")
+        waitFor("session.screen")
+        waitForNo("library.detail")
+        tap("session.minimize")
+        waitFor("today.screen")
+        tap("session.accessory")
+        waitFor("session.screen")
+        rule.waitForIdle()
+        assertFalse("Nor when the session is resumed", exists("library.detail"))
+    }
+
+    /**
+     * The app was closed with an exercise's page over the session's, and the session is over: Swift closes one left for hours. Nothing was
+     * done in it, so there's no summary to say so.
+     */
+    @Test
+    fun aSessionThatsOverTakesItsExercisesAlongWithoutASummary() {
+        host(initial = PUT_BACK, first = "today.screen")
+        waitForNo("library.detail")
+        assertFalse(exists("session.screen"))
+        assertTrue("The bars are back", exists("tab.plan"))
+    }
+
+    /** The same with a summary, which stands over the tab. */
+    @Test
+    fun aSessionThatsOverTakesItsExercisesAlongUnderItsSummary() {
+        host(sessionAt = "summary", initial = PUT_BACK, first = "summary.done")
+        waitForNo("library.detail")
+        tap("summary.done")
+        waitFor("today.screen")
+        waitForNo("summary.done")
+        assertFalse(exists("session.screen") || exists("library.detail"))
+    }
+
+    /** Nor does that wait for the bar to say that no session runs. */
+    @Test
+    fun aSummaryTakesTheSessionsPagesAlongThoughTheBarCantBeRead() {
+        bridge.barFails.set(true)
+        host(sessionAt = "summary", initial = PUT_BACK, first = "summary.done")
+        waitForNo("library.detail")
+        tap("summary.done")
+        waitFor("today.screen")
+        waitForNo("summary.done")
+        assertFalse(exists("session.screen") || exists("library.detail"))
+    }
+
+    /** One that still runs is there under the exercise's page, as it was left. */
+    @Test
+    fun aSessionThatStillRunsIsThereUnderItsExercise() {
+        host(sessionAt = "rest", initial = PUT_BACK, first = "library.name")
+        rule.waitUntil("It's been asked about", 10_000) { bridge.bars.get() > 0 }
+        rule.waitForIdle()
+        assertTrue(exists("library.detail"))
+        tap("library.close")
+        waitFor("rest.length")
+    }
+
+    /** The page of the exercise in front of you, over the session. */
+    private fun openAbout() {
+        waitFor("session.options")
+        tap("session.options")
+        waitFor("session.aboutExercise")
+        tap("session.aboutExercise")
+        waitFor("library.name")
+        waitForNo("session.screen")
     }
 
     /** Leaving Today drops a session that hasn't opened yet: a page that opens by itself minutes later is worse than Resume. */
@@ -518,6 +690,9 @@ class MainTabsTest {
     }
 
     private companion object {
+        /** What a phone has kept of the stacks: the session with an exercise's page over it. */
+        val PUT_BACK = listOf(TodayKey, SessionKey, ExerciseKey("barbell-bench-press"))
+
         /** 12:00 on Wednesday 16 December 2026 in Oslo. */
         val NOON = Instant.parse("2026-12-16T11:00:00Z").toEpochMilli()
     }

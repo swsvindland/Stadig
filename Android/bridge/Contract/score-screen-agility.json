@@ -1,0 +1,54 @@
+{
+  "agility" : {
+    "limiter" : "Ankles",
+    "seePhysio" : [
+      "Deep squat hold"
+    ],
+    "tests" : [
+      {
+        "fraction" : 1,
+        "label" : "90\/90 hip switch",
+        "limiter" : false,
+        "score" : 100,
+        "words" : "Clean"
+      },
+      {
+        "fraction" : 1,
+        "label" : "Deep squat hold",
+        "limiter" : false,
+        "score" : 100,
+        "words" : "60 s"
+      },
+      {
+        "fraction" : 0,
+        "label" : "Knee to wall",
+        "limiter" : true,
+        "score" : 0,
+        "words" : "Can't"
+      },
+      {
+        "fraction" : 1,
+        "label" : "Toe touch",
+        "limiter" : false,
+        "score" : 100,
+        "words" : "Toes"
+      },
+      {
+        "fraction" : 1,
+        "label" : "Overhead reach",
+        "limiter" : false,
+        "score" : 100,
+        "words" : "Clean"
+      },
+      {
+        "fraction" : 1,
+        "label" : "Open book",
+        "limiter" : false,
+        "score" : 100,
+        "words" : "Clean"
+      }
+    ],
+    "withinDays" : 14
+  },
+  "stat" : "agility"
+}

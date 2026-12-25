@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -168,8 +169,15 @@ class ExerciseViewModelTest {
     @Test
     fun anInjurysAnswerLeavesItsUnsavedSheet() =
         runTest {
-            val unsaved = AppProblem(BridgeProblem.Storage, write = true, again = {})
-            world.model.say(TodaySheet.LifeMode(periodID = KNEE, choice = null), unsaved)
+            val sheet = golden<LifeModeScreen>("life-mode-screen.json").copy(done = null)
+            val sheets = TodaySheetsViewModel(world.model, SavedStateHandle())
+            fake.lifeModeAnswers += BridgeResult.Ok(sheet)
+            sheets.open(TodaySheet.LifeMode(periodID = KNEE, choice = null))
+            fake.lifeModeAnswers += STORAGE
+            sheets.saveLifeMode()
+            sheets.close()
+            val unsaved = checkNotNull(world.model.problem.value)
+            assertTrue(unsaved.write)
             viewModel().ruleOut(KNEE, false)
             assertEquals(setOf(WRIST), out)
             assertEquals(unsaved, world.model.problem.value)

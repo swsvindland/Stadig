@@ -27,11 +27,11 @@ data class LifeModeRequest(
     /** The date in [draft] that was just moved, "start" or "end", for the other to give way. */
     val moved: String?,
     /**
-     * An exercise tapped in the injury's list, by its id: allowed if it was set aside, and set aside if it was allowed. Only the
-     * draft changes, and Save keeps it. A tap goes by itself, with "show", and in its turn: two that are merged, or one that's
-     * sent again, aren't the taps that were made.
+     * A tap in the injury's list: the exercise, and what the tap asked for, which is what its row didn't say. It's what should be
+     * true and not a turn of what is, so one that's sent again, or late, asks for the same whatever the store has by then. Only the
+     * draft changes, and Save keeps it. A tap goes by itself, with "show".
      */
-    val toggle: String?,
+    val change: InjuryChangeView?,
     /**
      * What's typed in the list's search, "" for nothing yet. The list is open while there is one: without it the answer has no
      * [LifeModeScreen.exercises].
@@ -76,7 +76,7 @@ data class InjuryDraftView(
     val severity: String,
     val note: String,
     /**
-     * What was tapped in the list of exercises since the sheet opened: Swift's to change ([LifeModeRequest.toggle]). A save makes these
+     * What was tapped in the list of exercises since the sheet opened: Swift's to change ([LifeModeRequest.change]). A save makes these
      * changes to the lists the store has by then, and leaves the rest of them alone.
      */
     val changes: List<InjuryChangeView>,

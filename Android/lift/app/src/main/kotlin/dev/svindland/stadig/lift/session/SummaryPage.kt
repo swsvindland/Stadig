@@ -270,7 +270,7 @@ private fun Stat(
  * to half its size before it wraps.
  */
 @Composable
-private fun Measure(
+internal fun Measure(
     value: String,
     unit: String?,
     base: Int,

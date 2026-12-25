@@ -129,6 +129,11 @@
   },
   "scores" : [
     {
+      "change" : {
+        "period" : "thisMonth",
+        "points" : 2,
+        "withYear" : false
+      },
       "label" : "Strength",
       "score" : 41,
       "stat" : "strength",

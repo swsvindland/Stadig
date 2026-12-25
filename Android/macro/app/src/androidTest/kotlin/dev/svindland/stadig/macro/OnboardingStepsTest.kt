@@ -1,6 +1,10 @@
 package dev.svindland.stadig.macro
 
+import android.view.KeyEvent
 import android.view.View
+import android.view.Window
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -44,6 +48,8 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.espresso.Espresso
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.svindland.stadig.design.forgetEnters
 import dev.svindland.stadig.macro.onboarding.OnboardingFlow
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroOnboardingViewModel
@@ -236,6 +242,29 @@ class OnboardingStepsTest {
         assertFalse("The years opened by themselves", exists("onboarding.birthYears"))
     }
 
+    /** With a keyboard they open with the focus where Enter does nothing: at the sheet's handle, it closed them. Escape does what Back does. */
+    @Test
+    fun anEnterDoesntCloseTheYearsAndEscapeDoes() {
+        val phone = InstrumentationRegistry.getInstrumentation()
+        forgetEnters()
+        host("about")
+        waitFor("onboarding.birthYear")
+        tap("onboarding.birthYear")
+        waitFor("onboarding.birthYears")
+        try {
+            phone.setInTouchMode(false)
+            rule.waitForIdle()
+            phone.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+            rule.waitForIdle()
+            assertTrue("They stay", exists("onboarding.birthYears"))
+            phone.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+            phone.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
+            rule.waitUntil("Escape closes them", 10_000) { !exists("onboarding.birthYears") }
+        } finally {
+            phone.setInTouchMode(true)
+        }
+    }
+
     /** With no keyboard on the screen there's none to send away, and someone typing on a real one keeps their place. */
     @Test
     fun theYearsLeaveTheFocusWithNoKeyboardUp() {
@@ -248,23 +277,23 @@ class OnboardingStepsTest {
     }
 
     /**
-     * About you, and what sets how tall the keyboard over it is (0 once it has gone). The page hears of no other: a field's
-     * focus brings up none of the emulator's own, whose height would come in between.
+     * About you, and what sets how tall the keyboard over it is (0 once it has gone). The page hears of no other: its window is one
+     * that keyboards leave alone, so a field's focus brings up none of the emulator's own, whose height would come in between.
      */
-    @OptIn(ExperimentalComposeUiApi::class)
     private fun aboutYouWithAKeyboard(): (Int) -> Unit {
         lateinit var page: View
+        lateinit var window: Window
         var tall = 0
         val built = built()
         rule.setContent {
             page = LocalView.current
-            InterceptPlatformTextInput({ _, _ -> awaitCancellation() }) {
-                MacroTheme { OnboardingFlow(remember { MacroOnboardingViewModel(built, "about") { "nb-NO" } }) }
-            }
+            window = checkNotNull(LocalActivity.current).window
+            MacroTheme { OnboardingFlow(remember { MacroOnboardingViewModel(built, "about") { "nb-NO" } }) }
         }
         waitFor("onboarding.birthYear")
         val frame = page.parent as View
         rule.runOnUiThread {
+            window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
             ViewCompat.setOnApplyWindowInsetsListener(frame) { _, insets ->
                 WindowInsetsCompat
                     .Builder(insets)

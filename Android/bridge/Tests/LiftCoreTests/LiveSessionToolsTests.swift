@@ -1129,7 +1129,10 @@ extension LiftCoreSuites {
                     Session.request("cardioBack", set: set, item: item), Session.request("cardioLog", set: set, item: item),
                 ]
                 for request in requests {
-                    #expect(try Session.send(app, request, at: Session.at(920)) == screen, "\(request.action)")
+                    var answer = try Session.send(app, request, at: Session.at(920))
+                    #expect(answer.saved != true, "\(request.action)")
+                    answer.saved = nil
+                    #expect(answer == screen, "\(request.action)")
                     #expect(try Data(contentsOf: Session.liveFile(folder)) == file, "\(request.action)")
                 }
             }

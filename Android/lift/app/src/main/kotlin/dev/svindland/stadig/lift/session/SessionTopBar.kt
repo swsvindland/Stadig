@@ -44,7 +44,9 @@ import dev.svindland.stadig.design.ThinRuler
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.rulerFraction
 import dev.svindland.stadig.design.rulerPercentValue
+import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.shared.FocusView
 import dev.svindland.stadig.lift.shared.ItemOptionsView
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.LiveView
@@ -57,7 +59,8 @@ private const val MILLIS_A_SECOND = 1000L
 
 /**
  * Minimize, the session's name with its clock and place, and its menu, over a slim ruler for each exercise. [onSwap] opens the
- * swap for an exercise's item, [onFinishNow] the feedback sheet and [onDiscard] Discard's question.
+ * swap for an exercise's item, [onFinishNow] the feedback sheet, [onDiscard] Discard's question and [onExercise] the page of an
+ * exercise.
  */
 @Composable
 fun SessionTopBar(
@@ -67,6 +70,7 @@ fun SessionTopBar(
     onSwap: (String) -> Unit,
     onFinishNow: () -> Unit,
     onDiscard: () -> Unit,
+    onExercise: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -95,7 +99,7 @@ fun SessionTopBar(
                 )
                 ClockLine(live)
             }
-            ItemsMenuButton(live.options, live.focus?.itemID, send, onSwap, onFinishNow, onDiscard)
+            ItemsMenuButton(live.options, live.focus, send, onSwap, onFinishNow, onDiscard, onExercise)
         }
         SessionStrip(live)
     }
@@ -180,18 +184,19 @@ private fun SessionStrip(live: LiveView) {
 }
 
 /**
- * The session's menu, as iOS's: the items of the exercise that shows, by what Swift's [options] offer (swap it, add a set, do a
- * superset separately or as straight sets, skip it), then Finish now and Discard session, which are there whatever the exercise
- * is: the menu has them even once every set is done, when [options] and [itemId] are null.
+ * The session's menu, as iOS's: about the exercise that shows, its items by what Swift's [options] offer (swap it, add a set, do a
+ * superset separately or as straight sets, skip it), then Finish now and Discard session. Those two are all it has once every set
+ * is done: the last exercise still shows, and [options] is null.
  */
 @Composable
 private fun ItemsMenuButton(
     options: ItemOptionsView?,
-    itemId: String?,
+    focus: FocusView?,
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
     onFinishNow: () -> Unit,
     onDiscard: () -> Unit,
+    onExercise: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -201,17 +206,20 @@ private fun ItemsMenuButton(
             tag = "session.options",
             onClick = { open = true },
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (options != null && itemId != null && options.offersAnything()) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, Modifier.tellsOfEnter()) {
+            if (options != null && focus != null) {
+                AboutItem {
+                    open = false
+                    onExercise(focus.exerciseID)
+                }
                 ItemMenuItems(
                     options,
-                    itemId,
+                    focus.itemID,
                     skipWords = R.string.session_skip_exercise,
                     send = send,
                     onSwap = onSwap,
                 ) {
-                    open =
-                        false
+                    open = false
                 }
                 HorizontalDivider(color = Ink.hairline.resolve())
             }
@@ -227,11 +235,13 @@ private fun ItemsMenuButton(
     }
 }
 
-/** Whether the exercise's own items show anything: weight steps and About are not on this page (or at all, on Android). */
-internal fun ItemOptionsView.offersAnything(): Boolean = doNow || swap || addSet || split || straighten || skip
+/** About this exercise, which opens its page: the first item of the page's menu, and the last of a row's. */
+@Composable
+internal fun AboutItem(onClick: () -> Unit) =
+    MenuItem(R.string.session_about, "session.aboutExercise", onClick = onClick)
 
 /**
- * The items an exercise's menu offers by [options]: Do this now (a row's: the page has its own button for the one it shows), Swap exercise
+ * The items an exercise's menu offers by [options], without iOS's weight steps: Do this now (a row's: the page has its own button for the one it shows), Swap exercise
  * (which opens the swap for [itemId] through [onSwap]), Add a set, Do separately, Straight sets instead and Skip. Each other
  * sends its action for [itemId]; all of them close the menu with [dismiss].
  */

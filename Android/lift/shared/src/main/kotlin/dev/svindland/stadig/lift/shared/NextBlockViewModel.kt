@@ -3,8 +3,11 @@ package dev.svindland.stadig.lift.shared
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.OwnProblems
+import dev.svindland.stadig.swift.SheetState
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,14 +73,20 @@ class NextBlockViewModel(
      */
     fun open(replan: Boolean) {
         if (handle.get<Boolean>(REPLAN_KEY) == replan) return
-        close()
+        close(of = opening)
         begin(replan)
     }
 
-    /** Closes the sheet without starting its plan, unless that was asked for already. */
-    fun close() {
+    /** Closes the sheet without starting its plan, unless that was asked for already. [of] is the opening that's down ([SheetState.opening]). */
+    fun close(of: Int) {
+        if (of != opening) return
         forget()
         sheet.value = null
+    }
+
+    /** The person has seen what couldn't be done, and there's nothing to try again. */
+    fun dismissProblem() {
+        sheet.value?.problem?.let(model::dismiss)
     }
 
     /** The question's answer, by the id of one of its [NextBlockScreen.phases]. It's saved, and the plan comes back. */
@@ -97,7 +106,7 @@ class NextBlockViewModel(
 
     private fun begin(replan: Boolean) {
         opened(replan)
-        sheet.value = SheetState(screen = null, problem = null, saving = false)
+        sheet.value = SheetState(screen = null, problem = null, saving = false, opening = opening)
         read()
     }
 
@@ -196,7 +205,8 @@ class NextBlockViewModel(
             problems.settle(PHASE)
         }
         if (screen.done) forget() else handle[PREVIEW_KEY] = screen.plan?.previewID
-        sheet.value = SheetState(screen, problem = null, saving = false, done = screen.done, another = another)
+        sheet.value =
+            SheetState(screen, problem = null, saving = false, done = screen.done, another = another, opening = opening)
     }
 
     /** From the sheet it was sent from while that's open, and else by itself. */
