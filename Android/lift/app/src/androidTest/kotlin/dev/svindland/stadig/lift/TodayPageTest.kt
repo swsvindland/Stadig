@@ -741,7 +741,7 @@ class TodayPageTest {
         assertEquals("Agility slipping 40", rule.drawn("today.scoreAgility"))
         assertEquals("Discipline steady 91", rule.drawn("today.scoreDiscipline"))
         assertEquals("Endurance –", rule.drawn("today.scoreEndurance"))
-        val said = "Your scores. Strength: 57. Endurance: Not measured yet. Agility: 40. Discipline: 91"
+        val said = "Your scores. Strength: 57. Endurance: Not measured yet. Agility: 40. Discipline: 91. All progress"
         assertEquals(said, rule.rowWords("today.scores").words.single())
     }
 

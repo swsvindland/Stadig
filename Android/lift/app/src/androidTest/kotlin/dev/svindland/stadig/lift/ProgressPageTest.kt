@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
@@ -304,9 +305,10 @@ class ProgressPageTest {
         assertTheRangeIsWhole()
     }
 
+    /** The largest text that still has the range beside the title. "Month" is wider than its half there, and shrinks to fit it. */
     @Test
     fun theRangeFitsInLargerText() {
-        host(fontScale = 1.3f, width = 320.dp)
+        host(fontScale = STACKED_FONT_SCALE - 0.05f, width = 320.dp)
         assertTheRangeIsWhole()
     }
 
