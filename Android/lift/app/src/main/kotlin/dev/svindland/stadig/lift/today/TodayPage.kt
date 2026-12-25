@@ -98,7 +98,7 @@ private const val PERCENT = 100f
  *
  * [sheets] has the sheets over it; [launchSheet] is one a debug launch opens, and [onLaunched] says it has. [onOpenSession] opens the
  * session's page: when Start has begun one, and on Resume. [onOpenAssessment] opens the assessment's, [onOpenProgress] Progress, which has
- * the scores in full, and [onReplan] the sheet that rebuilds the plan.
+ * the scores in full, [onReplan] the sheet that rebuilds the plan, and [onSettings] Settings.
  *
  * Start asks for notifications the first time ([arguments] says when not to). While [asksRecovery], the gym's sauna question pops up
  * too; [onRecoveryAsked] is it being answered or put away.
@@ -115,6 +115,7 @@ fun TodayPage(
     onOpenAssessment: () -> Unit,
     onOpenProgress: () -> Unit,
     onReplan: () -> Unit,
+    onSettings: () -> Unit,
     arguments: LaunchArguments,
     asksRecovery: Boolean,
     onRecoveryAsked: () -> Unit,
@@ -174,6 +175,7 @@ fun TodayPage(
                     onOpenAssessment = onOpenAssessment,
                     onOpenProgress = onOpenProgress,
                     onReplan = onReplan,
+                    onSettings = onSettings,
                 )
             }
         }
@@ -204,6 +206,7 @@ private fun TodayColumn(
     onOpenAssessment: () -> Unit,
     onOpenProgress: () -> Unit,
     onReplan: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     // An answer takes its row away, and what's under it comes up under the finger: a double tap on Didn't would put the week away. So
     // does a sheet that's saved, at once on a phone whose animations are off.
@@ -211,7 +214,7 @@ private fun TodayColumn(
         Modifier.ignoringSecondTap(screen.places() to sheet, fromTheFirst = false),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TodayHeader(screen.today, onOpen)
+        TodayHeader(screen.today, onOpen, onSettings)
         WeekStrip(screen.week)
         for (banner in screen.banners) {
             LifeModeBanner(banner) { onOpen(TodaySheet.LifeMode(periodID = banner.id, choice = null)) }

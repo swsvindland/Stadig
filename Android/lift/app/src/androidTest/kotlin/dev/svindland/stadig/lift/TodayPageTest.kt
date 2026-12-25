@@ -299,6 +299,7 @@ class TodayPageTest {
         onOpenAssessment = {},
         onOpenProgress = {},
         onReplan = {},
+        onSettings = {},
         arguments = LaunchArguments.NONE.copy(uiTesting = true),
         launchSheet = launchSheet,
         onLaunched = onLaunched,

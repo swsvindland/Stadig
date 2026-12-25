@@ -65,6 +65,10 @@ data class LaunchArguments(
     val progressRange: ProgressRange? = null,
     /** `-yourShape`: with `-tab progress`, open Your shape over it. */
     val yourShape: Boolean = false,
+    /** `-openSettings`: open Settings, over Today. */
+    val openSettings: Boolean = false,
+    /** `-settingsPage <page>`: with `-openSettings`, open that page over it (`focus`, `sources`). */
+    val settingsPage: String? = null,
 ) {
     /** What to have Swift move the app to before the first screen; null when nothing here asks for it. */
     val debugSession: DebugSession?
@@ -173,6 +177,8 @@ data class LaunchArguments(
                 progressRange =
                     valueAfter("-progressRange", args)?.let { name -> ProgressRange.entries.find { it.token == name } },
                 yourShape = "-yourShape" in args,
+                openSettings = "-openSettings" in args,
+                settingsPage = valueAfter("-settingsPage", args),
             )
         }
 

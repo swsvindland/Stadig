@@ -330,7 +330,13 @@ class PlanPageTest {
                 canStartAssessment = true,
                 prompt = null,
                 replan = null,
-                options = PlanOptionsView(planNextBlock = false, replan = null, autoPrioritise = false),
+                options =
+                    PlanOptionsView(
+                        planNextBlock = false,
+                        replan = null,
+                        autoPrioritise = false,
+                        focus = emptyList(),
+                    ),
                 priorities = null,
                 week = null,
                 life = listOf(PlanLifeRow("1", "injury", "2026-12-16", end = null)),

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings (SettingsView.swift) -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_problem">Your settings couldn\'t be read.</string>
+    <string name="settings_sources_problem">The sources couldn\'t be read.</string>
+    <string name="settings_numbers">Where the numbers come from</string>
+    <string name="settings_sources">Sources</string>
+    <string name="settings_sources_detail">The studies and guidelines behind your program, your scores and the advice here</string>
+    <string name="settings_training">Training</string>
+    <string name="settings_conditioning">Conditioning after lifting</string>
+    <string name="settings_mobility">Mobility after training</string>
+    <string name="settings_benchmark">Benchmark</string>
+    <string name="settings_phase">Right now I\'m</string>
+    <string name="settings_phase_not_set">Not set</string>
+    <string name="settings_supersets">Supersets on short days</string>
+    <string name="settings_set_styles">Rest-pause and drop sets</string>
+    <string name="settings_supersets_detail">Short sessions pair two lifts to save time; off, they\'re done one after the other.</string>
+    <string name="settings_set_styles_detail">In the hard weeks, an accessory on a machine, cable or dumbbells can end in a rest-pause or drop set: the same work in less time.</string>
+    <string name="settings_physique">Physique</string>
+    <string name="settings_physique_detail">%1$s Focus areas come first, and nothing asks for fat loss once you\'re lean.</string>
+    <string name="settings_focus">Focus</string>
+    <string name="settings_focus_detail">Up to two areas to bring up. They get extra sets from your next block on, and the rest of the program makes room for them.</string>
+    <string name="settings_focus_areas">Areas</string>
+    <string name="settings_focus_picked">%1$d of %2$d</string>
+    <string name="settings_focus_none">None</string>
+    <string name="settings_focus_full">Two areas are picked</string>
+    <string name="settings_proportions">Proportion targets</string>
+    <string name="settings_family">Stadig Lift is one of the Stadig apps, with Stadig Macro for nutrition. Both are free and open source.</string>
+    <string name="settings_credits">Credits</string>
+    <string name="settings_no_goals">No goals</string>
+    <string name="settings_profile_line">%1$s · %2$s · %3$d min</string>
+    <string name="settings_outside_none">None yet.</string>
+    <string name="settings_gym_line">%1$s · %2$s · plates in %3$s</string>
+    <plurals name="settings_days"><item quantity="one">%1$d day</item><item quantity="other">%1$d days</item></plurals>
+    <plurals name="settings_equipment"><item quantity="one">%1$d kind of equipment</item><item quantity="other">%1$d kinds of equipment</item></plurals>
+</resources>

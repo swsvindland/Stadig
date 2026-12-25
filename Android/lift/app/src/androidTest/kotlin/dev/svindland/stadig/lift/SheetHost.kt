@@ -47,6 +47,7 @@ import dev.svindland.stadig.lift.shared.ProgramSwapRequest
 import dev.svindland.stadig.lift.shared.ProgramSwapScreen
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.lift.shared.SettingRequest
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodaySheet
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
@@ -156,6 +157,12 @@ internal class SheetsBridge(
         zoneId: String,
     ): BridgeResult<ActivityScreen> = answer(request) { real.activity(request, nowMillis, zoneId) }
 
+    override suspend fun setting(
+        request: SettingRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> = answer(request) { real.setting(request, nowMillis, zoneId) }
+
     override suspend fun checkIn(
         request: CheckInRequest,
         nowMillis: Long,
@@ -225,6 +232,7 @@ internal class SheetHost(
                     onOpenAssessment = {},
                     onOpenProgress = {},
                     onReplan = {},
+                    onSettings = {},
                     arguments = LaunchArguments.NONE.copy(uiTesting = true),
                     asksRecovery = true,
                     onRecoveryAsked = {},

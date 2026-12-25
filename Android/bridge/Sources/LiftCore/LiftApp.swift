@@ -94,7 +94,8 @@ public final class LiftApp {
     private var stale = false
     /// Whether what was saved had a day's scores in it, or the store has a day this handle hasn't read. Only then are they read again with the
     /// rest: there's a record for every day the app was opened, and five years of them took 22 ms to read on an emulator, optimized, after
-    /// every write. Whatever puts records in the store some other way than `write` and `delete` (a backup restored) sets both.
+    /// every write. Whatever puts records in the store some other way than `write` and `delete` (a backup restored) clears `read`
+    /// instead (`forgetRecords`), and everything is read again.
     private var scoreDaysAreStale = false
 
     /// When each record this handle has was made, by kind and id: as `read` has it, or as this handle has saved it since. What `save`
@@ -472,6 +473,24 @@ public final class LiftApp {
         state.standings = ScoreStandings(
             lines: StatsBoard.lines(lift: summary, macro: nil, histories: [history], today: moment.today, timeZone: moment.zone),
             today: moment.today)
+    }
+
+    /// Lets go of all this handle has of the records, for a restore or an erase, which puts others in their place: what was deleted,
+    /// planned or typed before can't be put back, started or saved over them. It's one write. The session in progress stays.
+    func forgetRecords() {
+        // With none, the next call reads everything, the days' scores too, whatever was stale, and has other `copies` and analysis of it.
+        read = nil
+        unsavedScores = [:]
+        unsavedScoresLogged = false
+        setup = nil
+        preview = nil
+        photoList = nil
+        lastDeleted = LastDeleted()
+        checkInRefusals = nil
+        measurementRefusals = nil
+        endings = [:]
+        untaught = [:]
+        revision += 1
     }
 
     // MARK: The scores, day by day

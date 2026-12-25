@@ -15,9 +15,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
@@ -81,7 +78,6 @@ class ExercisePageTest {
             { true },
         )
     private val host = ExerciseHost(model)
-    private var browser: Browser? = null
 
     /** The real bridge, which keeps the answers it's given and can't read an exercise while it's told so. */
     private class Answers(
@@ -118,7 +114,6 @@ class ExercisePageTest {
 
     @After
     fun letGo() {
-        browser?.let(instrumentation::removeMonitor)
         model.close()
         scope.cancel()
     }
@@ -172,7 +167,7 @@ class ExercisePageTest {
     private fun onTop(): NavKey = rule.runOnIdle { host.stack.last() }
 
     @Test
-    fun aDrillShowsItsStepsAndTheCredit() {
+    fun aDrillShowsItsSteps() {
         open("wall-slides")
         val drill = screen("wall-slides")
         assertEquals(2, drill.steps.size)
@@ -180,10 +175,6 @@ class ExercisePageTest {
             assertEquals("Step ${index + 1} of 2. ${step.text}", words("library.step", index))
             // The drawing says nothing more to a reader, and the number and the sentence are drawn beside it.
             assertEquals("${index + 1} ${step.text}", rule.drawn("library.step", index))
-        }
-        val credit = words("settings.drawingCredit")
-        for (name in listOf("Workout Guide", "Bryl Lim", "Everkinetic", "CC BY-SA 4.0", "Stadig's changes to them")) {
-            assertTrue("$name is in: $credit", credit.contains(name))
         }
         assertFalse("A stretch has no estimate", exists("library.estimate"))
         assertFalse("It isn't told how to do it twice", exists("library.cue"))
@@ -194,45 +185,6 @@ class ExercisePageTest {
     fun aDrawingThatCantBeReadIsLeftOut() {
         assertNull(runBlocking { GuideDrawings.path("broken", instrumentation.context.assets) })
         assertNull(runBlocking { GuideDrawings.path("missing", instrumentation.context.assets) })
-    }
-
-    /** What the licence asks for is behind the links, so each is one to a finger and to a reader. */
-    @Test
-    fun theCreditsLinksOpen() {
-        val browser = Browser().also(instrumentation::addMonitor)
-        this.browser = browser
-        open("cat-cow")
-        rule.onNodeWithTag("settings.drawingCredit").performScrollTo()
-        val text = creditText()
-        val links = text.getLinkAnnotations(0, text.length)
-        assertEquals(LINKS, links.map { (it.item as LinkAnnotation.Url).url })
-        assertEquals(
-            listOf("Workout Guide", "Bryl Lim", "Everkinetic", "CC BY-SA 4.0", "Stadig's changes to them"),
-            links.map { text.substring(it.start, it.end) },
-        )
-        rule.runOnUiThread {
-            for (link in links) follow(link.item as LinkAnnotation.Url)
-        }
-        // Tapped at once, only the first opens: the others could be the second half of a double tap.
-        rule.waitForIdle()
-        assertEquals(LINKS.take(1), browser.asked.map { it.dataString })
-        // A phone with no browser is told where it is.
-        Thread.sleep(700)
-        browser.refusal = SecurityException("Not exported")
-        rule.runOnUiThread { follow(links[3].item as LinkAnnotation.Url) }
-        waitFor("sources.noApp")
-        assertTrue(words("sources.noApp").contains(LINKS[3]))
-    }
-
-    private fun follow(link: LinkAnnotation.Url) {
-        checkNotNull(link.linkInteractionListener).onClick(link)
-    }
-
-    private fun creditText(): AnnotatedString {
-        val laidOut = mutableListOf<TextLayoutResult>()
-        val credit = rule.onNodeWithTag("settings.drawingCredit").fetchSemanticsNode().config
-        assertTrue(checkNotNull(credit[SemanticsActions.GetTextLayoutResult].action)(laidOut))
-        return laidOut.single().layoutInput.text
     }
 
     /** The five drills that have them, as Swift names them, out of the app's own files. */
@@ -294,10 +246,7 @@ class ExercisePageTest {
         val best = checkNotNull(lift.best)
         assertEquals(best.sets.size, rule.onAllNodesWithTag("library.bestSet").fetchSemanticsNodes().size)
         assertTrue(words("library.bestSet").contains("kg"))
-        assertFalse(
-            "A lift has no steps drawn, so nobody to thank",
-            exists("library.steps") || exists("settings.drawingCredit"),
-        )
+        assertFalse("A lift has no steps drawn", exists("library.steps"))
         assertFalse(exists("library.notDone"))
     }
 
@@ -421,25 +370,6 @@ class ExercisePageTest {
         runBlocking { model.exercise(SQUAT) }
         rule.waitForIdle()
         assertEquals(emptyList<String>(), given())
-    }
-
-    /** Nor does a link in its credit put the browser over the session. */
-    @Test
-    fun aPageOnItsWayOutOpensNoBrowser() {
-        val browser = Browser().also(instrumentation::addMonitor)
-        this.browser = browser
-        seed("-startSession")
-        rule.setContent { host.Pages(TodayKey, SessionKey, ExerciseKey("cat-cow")) }
-        waitFor("settings.drawingCredit")
-        rule.letADoubleTapPass()
-        rule.mainClock.autoAdvance = false
-        rule.onNodeWithTag("library.close").performClick()
-        rule.mainClock.advanceTimeBy(FADING)
-        val link = creditText().let { it.getLinkAnnotations(0, it.length).first().item as LinkAnnotation.Url }
-        rule.runOnUiThread { follow(link) }
-        rule.mainClock.autoAdvance = true
-        rule.waitUntil("the page goes", 15_000) { !exists("library.detail") }
-        assertEquals(emptyList<String>(), browser.asked.map { it.dataString })
     }
 
     /** Where the middle of [tag] is in the host, which fills the window. */
@@ -672,22 +602,12 @@ class ExercisePageTest {
                 "library.name",
                 "library.muscles",
                 "library.steps",
-                "settings.drawingCredit",
                 "library.standing",
                 "library.estimate",
                 "library.notDone",
                 "library.bestSets",
                 "library.substitutes",
                 "library.facts",
-            )
-
-        val LINKS =
-            listOf(
-                "https://github.com/bryllim/workout-guide",
-                "https://bryllim.com",
-                "https://github.com/everkinetic/data",
-                "https://creativecommons.org/licenses/by-sa/4.0/",
-                "https://github.com/swsvindland/Stadig/blob/main/Scripts/exercise-drawings/ATTRIBUTION.md",
             )
     }
 }

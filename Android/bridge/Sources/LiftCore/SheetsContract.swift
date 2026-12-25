@@ -282,10 +282,6 @@ extension ChoiceOption {
     }
 }
 
-extension Bounds {
-    fileprivate init(_ range: ClosedRange<Int>, step: Int = 1) { self.init(lower: range.lowerBound, upper: range.upperBound, step: step) }
-}
-
 extension LifeModeDraftView {
     /// The draft of `period`, whose injury has been given `changes` that aren't saved.
     init(_ period: LifeModePeriod, openEnded: Bool, changes: [InjuryChangeView]) {

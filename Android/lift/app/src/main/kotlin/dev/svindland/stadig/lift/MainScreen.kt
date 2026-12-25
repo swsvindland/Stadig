@@ -45,6 +45,9 @@ import dev.svindland.stadig.lift.session.Announcement
 import dev.svindland.stadig.lift.session.Said
 import dev.svindland.stadig.lift.session.SessionPage
 import dev.svindland.stadig.lift.session.SummaryPage
+import dev.svindland.stadig.lift.settings.FocusKey
+import dev.svindland.stadig.lift.settings.SettingsKey
+import dev.svindland.stadig.lift.settings.settingsEntries
 import dev.svindland.stadig.lift.shared.AppState
 import dev.svindland.stadig.lift.shared.Ended
 import dev.svindland.stadig.lift.shared.LiftAppModel
@@ -226,6 +229,7 @@ fun MainScreen(
                             onOpenAssessment = { stacks.open(AssessmentKey, from = TodayKey) },
                             onOpenProgress = { if (stacks.top == TodayKey) stacks.select(MainTab.PROGRESS) },
                             onReplan = { planNextBlock(replan = true, today.read) },
+                            onSettings = { stacks.open(SettingsKey, from = TodayKey) },
                             arguments = arguments,
                             launchSheet = arguments.todaySheet.takeUnless { sheetLaunched },
                             onLaunched = { sheetLaunched = true },
@@ -254,6 +258,8 @@ fun MainScreen(
                             onEveryDay = { stacks.open(PlanDaysKey, from = PlanKey) },
                             onDay = { block, day -> stacks.open(PlanDayKey(block, day), from = PlanKey) },
                             onNextBlock = { planNextBlock(it, plan.read) },
+                            onFocus = { stacks.open(FocusKey(fromPlan = true), from = PlanKey) },
+                            onSettings = { stacks.open(SettingsKey, from = PlanKey) },
                             launchDay = arguments.planPage in listOf("day", "swap") && !dayLaunched,
                             onLaunched = { dayLaunched = true },
                             launchSheet = arguments.planSheet.takeUnless { sheetLaunched },
@@ -307,6 +313,7 @@ fun MainScreen(
                     ScorePage(viewModel { ScoreViewModel(model, key.stat) }, onBack = { stacks.close(key) })
                 }
                 entry<RatingsKey> { RatingsPage(progress, onBack = { stacks.close(RatingsKey) }) }
+                settingsEntries(model, stacks)
                 entry<ExerciseKey> { ExerciseEntry(model, stacks, it) }
                 entry<SessionKey> {
                     val session =

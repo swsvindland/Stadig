@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - Measure twice in one day and Body goes by the later one. It went by the first, so a waist taken again in the evening could look as if it had grown.
 - Plan shows each week of a block once, and moves to Deload on the day the deload starts. A block begun on a Friday, Saturday or Sunday showed its last week before the deload twice and counted a week too many, and one begun midweek stayed on that week for the deload's first days.
 - Today's assessment counts its weeks as Plan does when a trip changes them.
+- An exercise's own weight step has to be at least 0.01. A smaller one was kept, and listed in your gym as a step of 0.
 - A body fat of 0% counts as not measured. It was taken for somebody already as lean as they should get, which changed the advice in both apps.
 - Your shape counts the scores you have. It said "Five scores so far" to somebody with two.
 - If you've just set up Stadig Macro, Your shape no longer says it's waiting for it.

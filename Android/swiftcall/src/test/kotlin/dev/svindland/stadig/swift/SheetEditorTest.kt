@@ -27,6 +27,8 @@ class SheetEditorTest {
         val done: Boolean = false,
         /** What Swift says of the draft. */
         val says: String = "",
+        /** What's stored, as a page's copy has it. */
+        val stored: String = "",
     )
 
     private data class Tap(
@@ -68,6 +70,9 @@ class SheetEditorTest {
     private var taps = emptyList<Tap>()
     private var finished = false
 
+    /** What the sheet does with what it's shown. */
+    private var whenShown = {}
+
     private fun TestScope.editor(about: (String) -> Any = { "it" }) =
         SheetEditor(
             backgroundScope,
@@ -82,12 +87,14 @@ class SheetEditorTest {
                 done = { it.done },
                 show = { Request("show", it) },
                 about = about,
+                pending = { it.draft != it.stored },
             ),
             opening = Request("open", ""),
             answered = Screen(""),
             show = { state, waiting: List<Tap> ->
                 shown = state
                 taps = waiting
+                whenShown()
             },
             tapped = { it.on },
             finished = { finished = true },
@@ -111,6 +118,13 @@ class SheetEditorTest {
         runCurrent()
     }
 
+    /** The person dismisses the one thing that's said. It's off the screen, whatever it comes to. */
+    private fun letsGo() {
+        val (about, problem) = place.said.entries.single()
+        place.said -= about
+        problem.letGo()
+    }
+
     private fun SheetEditor<Request, String, Screen, Tap>.type(text: String) =
         change({ text }, replaces = "typing") { Request("type", it) }
 
@@ -119,6 +133,32 @@ class SheetEditorTest {
 
     private fun SheetEditor<Request, String, Screen, Tap>.save() =
         finish { draft, again -> Request("save", draft, again) }
+
+    /** What Swift has stored of the page's. */
+    private var stored = ""
+
+    /** Swift takes the change to the page, and saves nothing yet. */
+    private fun TestScope.takesThePages() = answers(BridgeResult.Ok(Screen(asked.last().draft, stored = stored)))
+
+    /** Swift saves the page as it was sent. */
+    private fun TestScope.savesThePage() {
+        stored = asked.last().draft
+        answers(BridgeResult.Ok(Screen(stored, done = true, stored = stored)))
+    }
+
+    /** As the app is left with the page still open. */
+    private fun TestScope.keeps(editor: SheetEditor<Request, String, Screen, Tap>) {
+        editor.keep { Request("save", it) }
+        runCurrent()
+    }
+
+    private fun TestScope.leaves(editor: SheetEditor<Request, String, Screen, Tap>) {
+        keeps(editor)
+        editor.close()
+    }
+
+    /** What's waiting for an answer, or was answered last. */
+    private val last get() = asked.last().let { it.what to it.draft }
 
     @Test
     fun onlyTheNewestOfARunOfTypingWaits() =
@@ -411,5 +451,340 @@ class SheetEditorTest {
                 .letGo()
             triesAgain()
             assertEquals(1, asked.size)
+        }
+
+    /** Its failure is still said while it's on its way again, and dismissing that is letting go of it. */
+    @Test
+    fun aSaveLetGoOfAsItsTriedAgainIsOver() =
+        runTest {
+            val editor = editor()
+            editor.type("a")
+            editor.save()
+            runCurrent()
+            editor.close()
+            fails()
+            triesAgain()
+            letsGo()
+            takes()
+            assertEquals(listOf("type", "type"), asked.map { it.what })
+            assertTrue(place.said.isEmpty())
+        }
+
+    /** Saved again with the first failure still said, and dismissed after that: the second save was never let go of. */
+    @Test
+    fun aSecondSaveGoesThoughTheFirstOneIsLetGoOf() =
+        runTest {
+            val editor = editor()
+            editor.type("a")
+            editor.save()
+            runCurrent()
+            takes()
+            fails()
+            editor.type("ab")
+            editor.save()
+            runCurrent()
+            editor.close()
+            letsGo()
+            takes()
+            assertEquals("save" to "ab", last)
+            // Out already or not, what becomes of it is said.
+            fails()
+            assertEquals(1, place.said.size)
+            triesAgain()
+            assertEquals("save" to "ab", last)
+        }
+
+    /** A page that takes itself down for what an answer shows has nothing left to say it couldn't save. */
+    @Test
+    fun aSheetThatClosesOverAnAnswerDidntFail() =
+        runTest {
+            val editor = editor()
+            editor.save()
+            runCurrent()
+            whenShown = { if (shown?.screen?.says == "gone") editor.close() }
+            answers(BridgeResult.Ok(Screen("", says = "gone")))
+            assertTrue(place.said.isEmpty())
+        }
+
+    // A page, saved as it's left.
+
+    @Test
+    fun aPageGoesOnAfterItsSave() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            keeps(editor)
+            takesThePages()
+            assertEquals("save" to "a", last)
+            // Back in the app before the save is answered.
+            editor.add("b")
+            savesThePage()
+            assertEquals("ab", shown?.screen?.draft)
+            assertEquals("add" to "ab", last, "It's made to the page as it was saved")
+            takesThePages()
+            assertFalse(finished)
+            leaves(editor)
+            assertEquals("save" to "ab", last)
+            savesThePage()
+            assertEquals("ab", stored)
+            assertTrue(waiting.isEmpty() && place.said.isEmpty())
+        }
+
+    @Test
+    fun aPageWithNothingToSaveSavesNothing() =
+        runTest {
+            val editor = editor()
+            keeps(editor)
+            assertEquals(emptyList(), asked)
+            editor.add("a")
+            runCurrent()
+            takesThePages()
+            keeps(editor)
+            savesThePage()
+            leaves(editor)
+            assertEquals(listOf("add", "save"), asked.map { it.what })
+            assertFalse(editor.reopen(), "There's nothing of it left to go on from")
+        }
+
+    /** The one that's out says nothing of what was changed since, and one asked for twice is one. */
+    @Test
+    fun whatsChangedWhileAPageIsSavedIsSavedToo() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            takesThePages()
+            keeps(editor)
+            keeps(editor)
+            editor.add("b")
+            leaves(editor)
+            savesThePage()
+            takesThePages()
+            assertEquals("save" to "ab", last)
+            savesThePage()
+            assertEquals(listOf("add", "save", "add", "save"), asked.map { it.what })
+            assertEquals("ab", stored)
+        }
+
+    /** A new one would start from what's stored, and its save would leave what failed behind. */
+    @Test
+    fun aPageOpenedAgainGoesOnFromTheSaveThatFailed() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            takesThePages()
+            leaves(editor)
+            fails()
+            assertEquals(1, place.said.size)
+            assertTrue(editor.reopen())
+            runCurrent()
+            assertEquals("a", shown?.screen?.draft)
+            editor.add("b")
+            runCurrent()
+            takesThePages()
+            leaves(editor)
+            assertEquals("save" to "ab", last)
+            savesThePage()
+            assertEquals("ab", stored)
+            assertTrue(place.said.isEmpty())
+            assertFalse(editor.reopen())
+        }
+
+    /** The change never reached Swift, so only the editor has it. */
+    @Test
+    fun aPageOpenedAgainHasTheChangeThatFailed() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            leaves(editor)
+            fails()
+            shown = null
+            assertTrue(editor.reopen())
+            runCurrent()
+            assertEquals("a", shown?.screen?.draft)
+            assertEquals("add" to "a", last, "It goes again")
+            takesThePages()
+            leaves(editor)
+            savesThePage()
+            assertEquals("a", stored)
+            assertTrue(place.said.isEmpty())
+        }
+
+    @Test
+    fun aPageOpenedAgainWhileItsSavedStaysOpen() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            takesThePages()
+            leaves(editor)
+            assertTrue(editor.reopen())
+            savesThePage()
+            assertEquals(false, shown?.saving)
+            editor.add("b")
+            runCurrent()
+            takesThePages()
+            assertEquals("ab", shown?.screen?.draft)
+            leaves(editor)
+            savesThePage()
+            assertEquals("ab", stored)
+        }
+
+    /** The page is there with its change, so trying again saves all that's on it by then. */
+    @Test
+    fun aPagesSaveIsTriedAgainAsThePageIs() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            takesThePages()
+            leaves(editor)
+            fails()
+            editor.reopen()
+            editor.add("b")
+            runCurrent()
+            takesThePages()
+            triesAgain()
+            assertEquals("save" to "ab", last)
+            savesThePage()
+            assertTrue(place.said.isEmpty())
+            assertFalse(finished)
+        }
+
+    /** Tried again from elsewhere, with the page gone, and then opened before the answer. */
+    @Test
+    fun aPageOpenedWhileItsTriedAgainHasItsChangeOnce() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            leaves(editor)
+            fails()
+            triesAgain()
+            assertTrue(editor.reopen())
+            assertEquals("a", shown?.screen?.draft)
+            takesThePages()
+            savesThePage()
+            assertEquals("a", stored)
+            assertEquals(null, shown?.problem)
+        }
+
+    /** Two saves with a change between them, and the first fails: it's one failure, of all of it. */
+    @Test
+    fun aPageKeptTwiceFailsOnce() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            takesThePages()
+            keeps(editor)
+            editor.add("b")
+            leaves(editor)
+            fails()
+            assertEquals(1, place.said.size)
+            triesAgain()
+            assertEquals("add" to "ab", last)
+            takesThePages()
+            assertEquals("save" to "ab", last)
+            savesThePage()
+            assertEquals("ab", stored)
+            assertTrue(waiting.isEmpty() && place.said.isEmpty())
+        }
+
+    /** Nothing is unsaved any more, so nothing is said to be. */
+    @Test
+    fun aChangeTakenBackEndsTheSaveThatFailed() =
+        runTest {
+            val editor = editor()
+            editor.type("a")
+            runCurrent()
+            takesThePages()
+            keeps(editor)
+            fails()
+            editor.type("")
+            runCurrent()
+            takesThePages()
+            leaves(editor)
+            assertEquals(listOf("type", "save", "type"), asked.map { it.what })
+            assertTrue(place.said.isEmpty())
+        }
+
+    /** What was changed since goes with the page, as a sheet's does: the save that failed didn't have it. */
+    @Test
+    fun aPageClosedWithoutASaveHasWhatTheFailedOneHad() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            keeps(editor)
+            fails()
+            editor.add("b")
+            runCurrent()
+            takesThePages()
+            takesThePages()
+            assertEquals("ab", shown?.screen?.draft)
+            editor.close()
+            assertTrue(editor.reopen())
+            assertEquals("a", shown?.screen?.draft)
+        }
+
+    /** Left twice, and the first save failed in between: dismissing that says nothing of the second. */
+    @Test
+    fun aPagesNewerSaveGoesThoughTheOlderOneIsLetGoOf() {
+        for (changeIsOut in listOf(true, false)) {
+            asked.clear()
+            place.said.clear()
+            stored = ""
+            runTest {
+                val editor = editor()
+                editor.add("a")
+                runCurrent()
+                takesThePages()
+                leaves(editor)
+                fails()
+                editor.reopen()
+                editor.add("b")
+                runCurrent()
+                if (!changeIsOut) takesThePages()
+                leaves(editor)
+                letsGo()
+                if (changeIsOut) takesThePages()
+                assertEquals("save" to "ab", last)
+                fails()
+                assertEquals(1, place.said.size, "It's said of the newer one too")
+                triesAgain()
+                savesThePage()
+                assertEquals("ab", stored)
+                assertTrue(place.said.isEmpty())
+            }
+        }
+    }
+
+    /** Swift was asked for the page as it stands, a new day say, and that's no change of the person's to save. */
+    @Test
+    fun aPageThatOnlyAskedSavesNothing() =
+        runTest {
+            val editor = editor()
+            editor.ask()
+            runCurrent()
+            leaves(editor)
+            fails()
+            assertEquals(listOf("show"), asked.map { it.what })
+            assertTrue(place.said.isEmpty())
+        }
+
+    /** Dismissed with the page gone, it's let go. */
+    @Test
+    fun aPagesSaveLetGoOfIsOver() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            takesThePages()
+            leaves(editor)
+            fails()
+            letsGo()
+            assertFalse(editor.reopen())
         }
 }

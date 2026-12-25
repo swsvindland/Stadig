@@ -178,6 +178,32 @@ class ContractTest {
     }
 
     @Test
+    fun settingsDecodeAndEncodeBack() {
+        assertRoundTrips<SettingsScreen>("settings-screen.json")
+        assertRoundTrips<SettingsScreen>("settings-screen-empty.json")
+        assertRoundTrips<SettingRequest>("setting-request.json")
+        assertRoundTrips<ProfileEditRequest>("profile-edit-request.json")
+        assertRoundTrips<ProfileEditScreen>("profile-edit-screen.json")
+    }
+
+    @Test
+    fun theGymsPageDecodesAndEncodesBack() {
+        assertRoundTrips<GymEditRequest>("gym-edit-request.json")
+        assertRoundTrips<GymEditScreen>("gym-edit-screen.json")
+        assertRoundTrips<WeightStepRequest>("weight-step-request.json")
+        assertRoundTrips<WeightStepScreen>("weight-step-screen.json")
+    }
+
+    @Test
+    fun backupsDecodeAndEncodeBack() {
+        assertRoundTrips<BackupMade>("backup-made.json")
+        assertRoundTrips<RestoreAnswer>("restore-answer.json")
+        assertRoundTrips<RestoreAnswer>("restore-refused.json")
+        assertRoundTrips<RestoreAnswer>("restore-unread.json")
+        assertRoundTrips<CSVMade>("csv-made.json")
+    }
+
+    @Test
     fun photosDecodeAndEncodeBack() {
         assertRoundTrips<PhotosScreen>("photos-screen.json")
         assertRoundTrips<PhotoRequest>("photo-request.json")
@@ -668,6 +694,20 @@ class ContractTest {
                 "body-screen-empty.json" to typeOf<BodyScreen>(),
                 "measurement-request.json" to typeOf<MeasurementRequest>(),
                 "measurement-screen.json" to typeOf<MeasurementScreen>(),
+                "settings-screen.json" to typeOf<SettingsScreen>(),
+                "settings-screen-empty.json" to typeOf<SettingsScreen>(),
+                "setting-request.json" to typeOf<SettingRequest>(),
+                "profile-edit-request.json" to typeOf<ProfileEditRequest>(),
+                "profile-edit-screen.json" to typeOf<ProfileEditScreen>(),
+                "gym-edit-request.json" to typeOf<GymEditRequest>(),
+                "gym-edit-screen.json" to typeOf<GymEditScreen>(),
+                "weight-step-request.json" to typeOf<WeightStepRequest>(),
+                "weight-step-screen.json" to typeOf<WeightStepScreen>(),
+                "backup-made.json" to typeOf<BackupMade>(),
+                "restore-answer.json" to typeOf<RestoreAnswer>(),
+                "restore-refused.json" to typeOf<RestoreAnswer>(),
+                "restore-unread.json" to typeOf<RestoreAnswer>(),
+                "csv-made.json" to typeOf<CSVMade>(),
                 "photos-screen.json" to typeOf<PhotosScreen>(),
                 "photo-request.json" to typeOf<PhotoRequest>(),
                 "photo-size.json" to typeOf<PhotoSize>(),

@@ -902,6 +902,15 @@ extension LiftApp {
             // The store has nothing to say this one is over, so its file has to go, as for a discard: one that stayed would be opened again.
             try writeLive(nil)
         }
+        letGoOfLive()
+        revision += 1
+        finished[id] = Finished(summary: ending.keeps ? id : nil)
+        if ending.keeps { try keep(ending, moment) }
+        return ending.keeps ? id : nil
+    }
+
+    /// The session in progress is over, and what was typed in it.
+    private func letGoOfLive() {
         live = nil
         draft = SessionDraft()
         edit = nil
@@ -909,10 +918,16 @@ extension LiftApp {
         test = nil
         dockState = DockState()
         mobility.note(nil)
-        revision += 1
-        finished[id] = Finished(summary: ending.keeps ? id : nil)
-        if ending.keeps { try keep(ending, moment) }
-        return ending.keeps ? id : nil
+    }
+
+    /// Lets go of the session in progress, its file and what's known of those before it, for an erase (after `forgetRecords`).
+    func forgetSession() {
+        letGoOfLive()
+        lastLogged = nil
+        look = SessionLook()
+        finished = [:]
+        pendingSummary = nil
+        removeStaleFile()
     }
 
     /// The person's heart-rate zones, by their age: nothing here knows a resting rate.
