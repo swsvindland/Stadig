@@ -102,6 +102,31 @@ struct ComposerReadingTests {
         #expect(!ComposerReading.searchable(read("120 cal soda").parts[0]))
     }
 
+    // MARK: Words no food has
+
+    /// A line pasted without its spaces. It isn't searched for, which would hold everything up, and it needn't be: nothing's found for it.
+    static let endless = String(repeating: "\u{9BAD}\u{9C7C}\u{7096}\u{8C46}", count: 25)
+
+    @Test func aWordLongerThanAnyFoodsIsntSearchedFor() throws {
+        let endless = Self.endless
+        let read = read("eggs, \(endless)")
+        #expect(!ComposerReading.searchable(read.parts[1]) && read.unanswered == ["eggs"])
+        #expect(read.matches.map(\.kind) == [.unmatched(endless)], "known at once not to be there")
+        #expect(self.read("\(endless), eggs").earlier.map(\.unmatched) == [endless])
+        #expect(FoodCatalog.standard().search(endless).isEmpty, "and it isn't: a search finds nothing for it")
+        // Their own food by that name is still theirs.
+        let own = [PersonalFood(food: Foods.plain(endless), score: 1)]
+        #expect(self.read(endless, personal: own).matches.map(\.kind) == [.food])
+    }
+
+    /// With other words it's searched for, as any word no food has is.
+    @Test func withOtherWordsItIs() {
+        let typed = "banana \(Self.endless)"
+        #expect(read(typed).matches.isEmpty && read(typed).unanswered == [typed])
+        #expect(read(typed, answers: [typed: []]).matches.map(\.kind) == [.unmatched(typed)])
+        #expect(read("\(Self.endless) t").unanswered.isEmpty && read("\(Self.endless) t").matches.isEmpty, "a letter still being typed")
+    }
+
     // MARK: Searching
 
     @Test func theirOwnFoodsLeadTheCatalogs() throws {

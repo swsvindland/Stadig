@@ -55,10 +55,27 @@ extension PhasePlan {
     }
 }
 
+/// A phase on "Choose a different phase".
+public struct PhaseChoice: Identifiable, Hashable, Sendable {
+    public let kind: PhaseKind
+    /// The recommendation it's chosen over starts with one.
+    public let isRecommended: Bool
+
+    public var id: PhaseKind { kind }
+
+    /// Whether it's started by choosing how long it runs (`MiniCutChoice`), where the others start at once.
+    public var asksLength: Bool { kind == .miniCut }
+
+    /// Every phase but a diet break, which comes inside a cut and isn't one to start on.
+    public static func all(over recommended: PhasePlan) -> [PhaseChoice] {
+        PhaseKind.allCases.filter { $0 != .dietBreak }.map { PhaseChoice(kind: $0, isRecommended: recommended.phases.first?.kind == $0) }
+    }
+}
+
 /// A mini-cut's length on "Choose a different phase": until the person's trip, or two to six
 /// weeks, each from today.
 public struct MiniCutChoice: Identifiable, Hashable, Sendable {
-    /// `trip`, or `weeks.4`: the end of its chip's identifier (`phaseChooser.miniCut.<id>`).
+    /// `trip` (`tripID`), or `weeks.4`: the end of its chip's identifier (`phaseChooser.miniCut.<id>`).
     public let id: String
     public let weeks: Int
     /// "Until your trip · 3 weeks", or "4 weeks".
@@ -69,12 +86,15 @@ public struct MiniCutChoice: Identifiable, Hashable, Sendable {
     /// A mini-cut's weeks when no trip sets them: the middle of its two to six.
     public static let standardWeeks = 4
 
+    /// The id of the length that runs until the trip, which is only one to choose from two to six weeks before it.
+    public static let tripID = "trip"
+
     /// Until the trip first, when one starts two to six weeks out (`MiniCuts.trip`, which ends it the
     /// day before), then two to six weeks, `n` of them running today through the Sunday nearest today + 7n − 1.
     public static func all(today: Day, trip: DayRange?) -> [MiniCutChoice] {
         let untilTrip = trip.map { range in
             let weeks = MiniCuts.phase(range).weeks
-            return MiniCutChoice(id: "trip", weeks: weeks, label: "Until your trip · \(weeks) weeks", range: range, isTrip: true)
+            return MiniCutChoice(id: tripID, weeks: weeks, label: "Until your trip · \(weeks) weeks", range: range, isTrip: true)
         }
         let lengths = MiniCuts.weeks.map { weeks in
             MiniCutChoice(

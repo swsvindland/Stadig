@@ -116,12 +116,13 @@ public struct AmountDraft: Sendable {
     /// estimate saved here is confirmed, as Looks right confirms one on the Mac's menu bar: its amount
     /// saved is the person saying what it was, and a phone has no Looks right now Today isn't the
     /// thread. The entry's `day` is left as it was, whatever `date` is: `EntryEdits.edited`, which
-    /// every edit is saved through, moves it. Nil while there's no amount, or no entry.
-    public func edited(at date: Date, now: Date) -> FoodEntry? {
+    /// every edit is saved through, moves it. `locale` is for the label of a multiple of what was logged.
+    /// Nil while there's no amount, or no entry.
+    public func edited(at date: Date, now: Date, locale: Locale = .current) -> FoodEntry? {
         guard var entry, let count = amount.count else { return nil }
         // Before the rescale, so the new amount's label has no ≈.
         if entry.isEstimate { entry = entry.confirmed(at: now) }
-        if amountChanged { entry = FoodEntries.rescaled(entry, food: food, unit: amount.unit, count: count) }
+        if amountChanged { entry = FoodEntries.rescaled(entry, food: food, unit: amount.unit, count: count, locale: locale) }
         entry.date = date
         return entry
     }

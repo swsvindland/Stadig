@@ -17,7 +17,8 @@ let package = Package(
     targets: [
         .target(name: "SystemRecords", dependencies: ["SystemCore"]),
         // SQLite's public-domain amalgamation, unedited (Scripts/android.sh android_sqlite_update fetches it, pinned by
-        // SHA3-256), for Android and Linux only: Apple builds use the system's SQLite and never compile this.
+        // SHA3-256, and android_sqlite_check compares these files with their SHA-256 in CI), for Android and Linux only: the
+        // Apple apps use the system's SQLite and never compile this.
         .target(
             name: "CSQLite",
             cSettings: [
@@ -28,6 +29,9 @@ let package = Package(
                 .define("SQLITE_DEFAULT_WAL_SYNCHRONOUS", to: "1"),
                 .define("SQLITE_OMIT_DEPRECATED"),
                 // Warnings in SQLite's own source, which is never edited here; these two names are all clang finds in it.
+                // They matter on the Mac too: `swift test` in this package compiles every target, this one included.
+                // A package fetched by version couldn't use this one because of them (SwiftPM refuses unsafe flags
+                // there). Everything here uses it by path, which may have them.
                 .unsafeFlags(["-Wno-shorten-64-to-32", "-Wno-ambiguous-macro"]),
             ]),
         // RecordDatabase: the records in a SQLite file, for Swift on Android.

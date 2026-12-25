@@ -1287,6 +1287,22 @@ struct FatigueTests {
             phase: NutritionPhase(kind: .cut, source: .selfReported).effects, assessment: nil, outside: .zero)
         #expect(cut < none)
     }
+
+    /// No control sets an effort under 1, but a damaged backup can hold one, and its load was no number: nor was any day's after it.
+    @Test func anEffortUnderNoneTiresNobody() {
+        var log = ActivityLog(type: .running, start: Date(timeIntervalSince1970: 0), minutes: 60, intensity: 1)
+        let loads = (0...10).map { effort in
+            log.intensity = effort
+            return log.fatigue.systemic
+        }
+        #expect(loads == loads.sorted() && loads[0] == 0 && loads[1] > 0)
+        log.intensity = 0
+        let none = log.fatigue
+        for effort in [-1, -9_007_199_254_740_991, .min] {
+            log.intensity = effort
+            #expect(log.fatigue == none, "\(effort)")
+        }
+    }
 }
 
 @Suite("Agility, physique, endurance")

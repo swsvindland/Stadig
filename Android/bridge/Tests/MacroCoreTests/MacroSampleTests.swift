@@ -30,7 +30,8 @@ extension MacroCoreSuites {
         static func seed(_ change: (inout MacroDebugSeed) -> Void = { _ in }) -> MacroDebugSeed {
             var seed = MacroDebugSeed(
                 sample: true, plan: false, today: false, ownTargets: false, imperial: false, processed: false, emptyYesterday: false,
-                noMeals: false, upcoming: false)
+                noMeals: false, upcoming: false, checkIn: false, managedCut: false, cutDecision: false, finishLine: false,
+                goalsChanged: false, trip: false)
             change(&seed)
             return seed
         }

@@ -1,4 +1,5 @@
 import Foundation
+import SystemCore
 
 /// The JSON coding every System payload, shared file and backup uses.
 ///
@@ -30,8 +31,14 @@ public enum SystemJSON {
 }
 
 extension Date {
-    /// Whole milliseconds since 1970: the precision every newest-wins comparison uses.
-    public var wholeMilliseconds: Int64 { Int64((timeIntervalSince1970 * 1000).rounded()) }
+    /// Whole milliseconds since 1970: the precision every newest-wins comparison uses. A date there's no room for in them
+    /// (`storedMilliseconds`) is held to the furthest that reads back as what was written: turning one into them stopped the app.
+    /// For a stamp, which that would let win for ever, take `asStamp` first.
+    public var wholeMilliseconds: Int64 { storedMilliseconds ?? (timeIntervalSince1970 > 0 ? Self.furthest : .min) }
+
+    /// The last date before 2^63 milliseconds, the dates there being two seconds apart. (The first, 2^63 of them before 1970,
+    /// is `Int64.min` itself.)
+    private static let furthest: Int64 = 9_223_372_036_854_773_760
 
     /// The date `wholeMilliseconds` after 1970.
     public init(wholeMilliseconds: Int64) {

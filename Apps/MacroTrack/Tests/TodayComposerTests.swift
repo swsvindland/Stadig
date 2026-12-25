@@ -157,6 +157,20 @@ struct TodayComposerTests {
         #expect(far.hasPrefix("Add food to ") && far.contains("3"), "\(far)")
     }
 
+    /// The line over the keyboard as it's read aloud, where its arrow would be read as one.
+    @Test func theLineWhileTypingIsSaidInWords() {
+        let targets = DailyTargets(mode: .phase, kcal: 900, protein: 100, carbs: 120, fat: 40, note: "")
+        let counted = Nutrients(kcal: 300, protein: 20, carbs: 30, fat: 10)
+        let toast = Nutrients(kcal: 90, protein: 4, carbs: 12, fat: 1)
+        func spoken(_ targets: DailyTargets?, _ adding: Nutrients?) -> String {
+            TypingHeader.spoken(TypingSummary(targets: targets, counted: counted, adding: adding))
+        }
+        #expect(spoken(targets, nil) == "600 kcal left. 80 g protein · 90 g carbs · 30 g fat left")
+        #expect(spoken(targets, toast) == "600 kcal left, 510 after it. Then 76 g protein · 78 g carbs · 29 g fat left")
+        #expect(spoken(nil, toast) == "300 kcal logged, 390 with it")
+        #expect(spoken(nil, nil) == "300 kcal logged")
+    }
+
     /// Without Apple's model; with it, they're worked out in place (`EstimateInPlaceTests`).
     @Test func wordsNothingMatchesGoOnToTheLoggerWithoutTheModel() async throws {
         let model = TestEnvironment().model()

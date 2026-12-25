@@ -58,13 +58,10 @@ struct ExerciseStepsAlert: ViewModifier {
             }
     }
 
-    /// A typed step in the gym's unit: a number over nothing and at most 100 (more is a slip). A
+    /// A typed step in the gym's unit, if it's one a machine could have (`GymIncrements.plausibleStep`). A
     /// decimal comma reads as a point.
     static func typedStep(_ text: String) -> Double? {
-        guard let value = Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")), value > 0,
-            value <= 100
-        else { return nil }
-        return value
+        Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")).flatMap(GymIncrements.plausibleStep)
     }
 
     /// Saved on the person's gym, not crunch mode's stand-in: the machine is the gym's.

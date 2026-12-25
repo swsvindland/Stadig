@@ -1,0 +1,139 @@
+{
+  "analysis" : 3,
+  "canReplan" : true,
+  "decision" : {
+    "detail" : "5 weeks of slow gain, then back to cutting. Your calories can't go lower without going under your resting burn.",
+    "keepCutting" : true,
+    "plan" : "00000000-0000-0000-0000-000000000002",
+    "title" : "After this week"
+  },
+  "goals" : "Planned for Leaner and Stronger; your goals are now Leaner.",
+  "maintenance" : {
+    "bar" : {
+      "formula" : 0.5,
+      "high" : 0.9,
+      "low" : 0.1,
+      "value" : 0.5
+    },
+    "basis" : "formula",
+    "days" : 0,
+    "high" : 3250,
+    "kcal" : 2650,
+    "label" : "Early estimate, still learning",
+    "low" : 2050,
+    "sureness" : "wide"
+  },
+  "nextCheckIn" : {
+    "day" : "2026-12-27",
+    "keepsYours" : false,
+    "when" : "week"
+  },
+  "phase" : {
+    "filled" : [
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "label" : "Cut",
+    "labels" : [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "next" : {
+      "day" : "2026-12-21",
+      "label" : "Lean bulk"
+    },
+    "percent" : -0.05,
+    "progress" : "6 cm to your finish line",
+    "sparse" : false,
+    "week" : 5,
+    "weeks" : 5
+  },
+  "place" : {
+    "end" : "2026-12-20",
+    "kind" : "phase",
+    "start" : "2026-11-16"
+  },
+  "revision" : 5,
+  "targets" : {
+    "allMacros" : true,
+    "carbs" : 155,
+    "confidence" : "Early read: maintenance is still firming up, so the weekly check-ins will move the calories as it does.",
+    "fat" : 55,
+    "hasPlan" : true,
+    "kcal" : 1760,
+    "nextWeek" : {
+      "carbs" : 235,
+      "day" : "2026-12-21",
+      "fat" : 60,
+      "kcal" : 2020,
+      "protein" : 135
+    },
+    "protein" : 160,
+    "reasons" : [
+      "Each cut runs for three training blocks at most, and changes land at the end of every 5 weeks, so a block is never cut short. The forecast is redrawn each time.",
+      "A slow gain between cuts lets hunger and training recover before the next one.",
+      "Maintenance is about 2650 kcal (2050–3250). Targets adjust each week as the estimate sharpens."
+    ],
+    "trend" : {
+      "change" : {
+        "text" : "-0.45",
+        "unit" : "kg"
+      },
+      "kind" : "change",
+      "verdict" : "onPace",
+      "words" : "On pace."
+    }
+  },
+  "year" : {
+    "arc" : "Cuts with a slow gain between them.",
+    "parts" : [
+      {
+        "label" : "Cut",
+        "near" : true,
+        "now" : true,
+        "start" : "2026-11-16",
+        "weeks" : 5,
+        "weight" : 5
+      },
+      {
+        "label" : "Lean bulk",
+        "near" : true,
+        "now" : false,
+        "start" : "2026-12-21",
+        "weeks" : 5,
+        "weight" : 5
+      },
+      {
+        "label" : "Cut",
+        "near" : true,
+        "now" : false,
+        "start" : "2027-01-25",
+        "weeks" : 15,
+        "weight" : 15
+      },
+      {
+        "label" : "Lean bulk",
+        "near" : false,
+        "now" : false,
+        "start" : "2027-05-10",
+        "weeks" : 5,
+        "weight" : 5
+      },
+      {
+        "label" : "Cut",
+        "near" : false,
+        "now" : false,
+        "start" : "2027-06-14",
+        "weeks" : 15,
+        "weight" : 15
+      }
+    ],
+    "until" : "2027-09-26"
+  }
+}

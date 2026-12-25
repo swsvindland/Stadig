@@ -49,15 +49,34 @@ public enum PlanEdits {
         return checkIn
     }
 
+    /// The same once the change it found has been used: the week's check has been answered, and the next
+    /// check-in looks again. Left on, the change comes straight back, since using it can make its rule hold
+    /// more strongly: weight rising too fast lowers the plan's rate, which the same three weeks are then
+    /// further over (`PhasePlanner.check`). Nil when there's none on it: it's been used, or the plan's first
+    /// targets have taken the check-in's place.
+    ///
+    /// Save it before the changed plan, not after. Stopped between the two, the plan is as it was, and the
+    /// next check-in finds the change again. The other way round, the lower pace would be in with the change
+    /// still offered, to lower it once more.
+    ///
+    /// Stadig Macro on Android saves it as part of using the change. The iPhone's app doesn't, so there the
+    /// change does come back.
+    public static func usedPlanCheck(_ checkIns: [CheckIn], today: Day, now: Date) -> CheckIn? { keptPlan(checkIns, today: today, now: now) }
+
     /// How the week felt, on the week's check-in, where the plan's rules read it: on Sunday, the
-    /// week that's ending, on next week's check-in, which the plan's rules read from Monday. All three
-    /// answered (`WeekAnswers.complete`) puts its day away on Today, which is the caller's to save.
+    /// week that's ending, on next week's check-in, which the plan's rules read from Monday. Whoever saves
+    /// it asks `putAway` whether Today is done with it.
     public static func answered(_ answers: WeekAnswers, _ checkIns: [CheckIn], today: Day, now: Date) -> CheckIn? {
         guard var checkIn = CheckIns.newest(checkIns, today: today) else { return nil }
         checkIn.answers = answers
         checkIn.updatedAt = stamp(now, after: checkIn.updatedAt)
         return checkIn
     }
+
+    /// The day to put away on Today (`MacroSettings.checkInPutAway`) once `checkIn` is saved with the
+    /// answers on it: its own when all three are given (`WeekAnswers.complete`), since there's nothing left
+    /// to see to. Nil while one is still open, which leaves it where it is.
+    public static func putAway(answered checkIn: CheckIn) -> Day? { checkIn.answers?.complete == true ? checkIn.day : nil }
 
     /// The finish line's offer taken: Bigger and stronger in place of Leaner. Its stamp is left as it
     /// was, for whoever saves it.

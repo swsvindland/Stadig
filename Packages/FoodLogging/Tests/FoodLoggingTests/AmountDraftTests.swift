@@ -132,6 +132,15 @@ struct AmountDraftTests {
         #expect(edited.date == later && edited.day == entry.day && edited.id == entry.id, "its day follows when it's saved")
     }
 
+    /// The one label with a number in it that isn't the unit's own to write.
+    @Test func timesWhatWasLoggedIsWrittenInTheLocaleAsked() throws {
+        let plate = QuickAdd.entry(name: "Pasta", nutrients: Nutrients(kcal: 800, protein: 30, carbs: 90, fat: 30), date: noon)
+        var draft = AmountDraft(editing: plate, food: nil)
+        draft.amount.choose(1.5)
+        #expect(draft.edited(at: noon, now: noon, locale: Locale(identifier: "nb_NO"))?.amountLabel == "1,5 × 1 serving")
+        #expect(draft.edited(at: noon, now: noon, locale: Locale(identifier: "en_US_POSIX"))?.amountLabel == "1.5 × 1 serving")
+    }
+
     /// Saving an estimate's amount is saying what it was.
     @Test func anEstimateSavedIsConfirmed() throws {
         let grams = try Foods.unit("g", of: Foods.banana)

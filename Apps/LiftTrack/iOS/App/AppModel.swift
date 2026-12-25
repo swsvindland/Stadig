@@ -527,22 +527,7 @@ final class AppModel {
     @discardableResult
     func save(profileEdits edited: SharedProfile, from original: SharedProfile) -> SharedProfile? {
         guard edited != original else { return nil }
-        var latest = profile ?? original
-        func take<T: Equatable>(_ field: WritableKeyPath<SharedProfile, T>) {
-            if edited[keyPath: field] != original[keyPath: field] { latest[keyPath: field] = edited[keyPath: field] }
-        }
-        take(\.goals)
-        take(\.schedule.daysPerWeek)
-        take(\.schedule.minutesPerSession)
-        take(\.schedule.preferredDays)
-        take(\.experience)
-        take(\.recurring)
-        take(\.sex)
-        take(\.birthYear)
-        take(\.heightCm)
-        take(\.units.weight)
-        take(\.units.length)
-        save(profile: latest)
+        save(profile: (profile ?? original).applying(edited, from: original))
         return profile
     }
 
@@ -1506,19 +1491,17 @@ final class AppModel {
     /// CSV files in a fresh folder, ready to share.
     func exportCSV() throws -> [URL] {
         guard let state else { return [] }
-        let folder = URL.temporaryDirectory.appending(path: "Stadig Lift Export \(Day.today.iso)")
+        let folder = URL.temporaryDirectory.appending(path: Export.folderName(on: .today))
         try? FileManager.default.removeItem(at: folder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return try Export.tables(state).map { table in
-            var csv = CSVTable(header: table.header)
-            for row in table.rows { csv.append(row) }
-            let url = folder.appending(path: "\(table.name).csv")
-            try csv.data.write(to: url)
+        return try Export.files(state).map { file in
+            let url = folder.appending(path: file.name)
+            try file.data.write(to: url)
             return url
         }
     }
 
-    private var backupURL: URL { URL.temporaryDirectory.appending(path: "Stadig Lift \(today.iso).liftbackup") }
+    private var backupURL: URL { URL.temporaryDirectory.appending(path: Export.backupName(on: today)) }
 
     /// Every record and shared file in one `.liftbackup` file, encoded and written off the main
     /// actor: with years of records and photos the JSON takes seconds.

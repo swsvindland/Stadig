@@ -571,13 +571,13 @@ struct ManagedPlanAppTests {
         // As the finish line sheet saves what's typed.
         model.setFinishLine(cm: FinishWaist.centimetres(32.75, in: .inch))
         #expect(model.settings.finishWaistCm == 32.75 * 2.54)
-        #expect(model.finishWaist == FinishWaist(value: 32.75, unit: .inch, isDefault: false))
-        #expect(environment.model().finishWaist == FinishWaist(value: 32.75, unit: .inch, isDefault: false))
+        #expect(model.leanerFinishWaist == FinishWaist(value: 32.75, unit: .inch, isDefault: false))
+        #expect(environment.model().leanerFinishWaist == FinishWaist(value: 32.75, unit: .inch, isDefault: false))
 
         model.setFinishLine(cm: nil)
         // 0.46 of 180 cm is 83 cm to the half centimetre: 32.68 inches, shown to the quarter.
         #expect(model.settings.finishWaistCm == nil)
-        #expect(model.finishWaist == FinishWaist(value: 32.75, unit: .inch, isDefault: true))
+        #expect(model.leanerFinishWaist == FinishWaist(value: 32.75, unit: .inch, isDefault: true))
     }
 
     // MARK: Today

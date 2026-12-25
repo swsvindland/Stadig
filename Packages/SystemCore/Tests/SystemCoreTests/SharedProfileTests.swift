@@ -53,6 +53,19 @@ struct SharedProfileTests {
         #expect(own.sharing(over: edited, writtenBy: .macroTrack, now: now) != nil, "another app's copy still gets repaired")
     }
 
+    /// A copy whose stamp is no date isn't newer than any other, so Stadig Lift's days still go over it, and it never holds off
+    /// an edit that says when it was made.
+    @Test(arguments: [1e297, -1e297]) func aCopyWithADamagedStampIsRepaired(seconds: Double) {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        var own = profile(days: [.monday])
+        own.updatedAt = now.addingTimeInterval(-3600)
+        var damaged = profile(days: [.tuesday])
+        damaged.updatedAt = Date(timeIntervalSince1970: seconds)
+        let repaired = own.sharing(over: damaged, writtenBy: .liftTrack, now: now)
+        #expect(repaired?.schedule == own.schedule && repaired?.updatedAt == now)
+        #expect(damaged.sharing(over: own, writtenBy: .liftTrack, now: now) == nil)
+    }
+
     @Test func cardOrderHasEveryGoalOnce() {
         #expect(OutcomeGoal.cardOrder == [.stronger, .fitter, .leaner, .biggerAndStronger, .healthier, .moreMobile])
         #expect(Set(OutcomeGoal.cardOrder) == Set(OutcomeGoal.allCases))

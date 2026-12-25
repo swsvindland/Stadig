@@ -25,6 +25,7 @@ import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
@@ -124,7 +125,7 @@ internal fun CorrectCardioSheet(
             )
         },
     ) {
-        val enterTheField = entersTheOpenField()
+        val leaveField = rememberLeavingAField()
         SheetHeading(eyebrow = stringResource(R.string.edit_cardio_eyebrow), title = edit.name)
         if (problem != null) {
             BasicText(
@@ -135,14 +136,17 @@ internal fun CorrectCardioSheet(
             InkSecondaryButton(
                 stringResource(SharedR.string.try_again),
                 testTag = "$SCREEN.retry",
-                onClick = onRetry,
+                onClick = {
+                    leaveField()
+                    onRetry()
+                },
             )
         }
         CardioFields(
             numbers,
             CardioEntry(screen = SCREEN, refused = refused) { action, field, step, text ->
                 // A step first sends what is open in a field.
-                if (action !in TYPED_ACTIONS) enterTheField()
+                if (action !in TYPED_ACTIONS) leaveField()
                 send(
                     SessionRequest.of(
                         action,
@@ -175,7 +179,7 @@ internal fun CorrectCardioSheet(
                 chosen = true,
                 screen = SCREEN,
                 onRate = {
-                    enterTheField()
+                    leaveField()
                     tap(SessionActions.EDIT_RATING, rating = it.raw)
                 },
             )

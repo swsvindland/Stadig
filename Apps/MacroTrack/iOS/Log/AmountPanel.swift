@@ -483,6 +483,5 @@ struct AmountRuler: View {
 
     func pick(_ x: Double) { set(snapped(min(1, max(0, x)) * most)) }
 
-    /// To the unit's step, never below one step.
-    func snapped(_ amount: Double) -> Double { max(step, (amount / step).rounded() * step) }
+    func snapped(_ amount: Double) -> Double { FoodUnits.snapped(amount, to: step) }
 }

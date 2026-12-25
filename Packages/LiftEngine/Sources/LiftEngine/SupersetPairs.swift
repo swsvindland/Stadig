@@ -104,7 +104,7 @@ extension Builder {
     }
 
     private func overruns(_ day: PlannedDay, minutes: Int) -> Bool {
-        (0..<max(1, input.loadingWeeks)).contains { sessionMinutes(day, week: $0) > minutes }
+        (0..<max(1, TrainingBlock.counted(input.loadingWeeks))).contains { sessionMinutes(day, week: $0) > minutes }
     }
 
     /// The generator's own choice for a main lift's movement among the ones that need no bar, in its

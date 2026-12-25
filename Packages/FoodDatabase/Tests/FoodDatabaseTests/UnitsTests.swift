@@ -146,6 +146,14 @@ struct UnitsTests {
         #expect(FoodUnits.label(count: 3, unit: PortionUnit(id: "portion:0", label: "patty", kind: .portion, amount: 50)) == "3 patties")
         #expect(FoodUnits.label(count: 2, unit: PortionUnit(id: "portion:0", label: "peach", kind: .portion, amount: 50)) == "2 peaches")
         #expect(FoodUnits.label(count: 2, unit: PortionUnit(id: "floz", label: "fl oz", kind: .volume, amount: 29.5735)) == "2 fl oz")
+        // And their unit alone, for a screen that writes the count itself.
+        #expect([0.5, 1, 1.5].map { FoodUnits.unitLabel(count: $0, unit: cup) } == ["cup", "cup", "cups"])
+    }
+
+    /// The amount's ruler stops at its unit's steps, and never short of the first.
+    @Test func aPlaceOnTheRulerIsTheStepNearestIt() {
+        #expect([0, 4, 14, 15, 128, 3_000].map { FoodUnits.snapped($0, to: 10) } == [10, 10, 10, 20, 130, 3_000])
+        #expect([0, 0.6, 0.8].map { FoodUnits.snapped($0, to: 0.5) } == [0.5, 0.5, 1])
     }
 
     // USDA's portions name what they count and then describe it ("1 slice cooked", "1 thigh with

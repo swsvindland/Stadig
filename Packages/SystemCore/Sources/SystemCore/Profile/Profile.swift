@@ -282,7 +282,7 @@ extension SharedProfile {
     public func sharing(over file: SharedProfile?, writtenBy: @autoclosure () -> AppID?, now: Date) -> SharedProfile? {
         guard var file else { return self }
         guard file.schedule != schedule || file.recurring != recurring else { return nil }
-        if file.updatedAt > updatedAt, writtenBy() == .liftTrack { return nil }
+        if file.updatedAt.asStamp > updatedAt.asStamp, writtenBy() == .liftTrack { return nil }
         file.schedule = schedule
         file.recurring = recurring
         file.updatedAt = now

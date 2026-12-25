@@ -55,10 +55,48 @@ struct LifeModeSharingTests {
         #expect(LifeModePeriod.merge([[later, b], [a]]).map(\.id) == [a.id, b.id, later.id])
     }
 
-    @Test func aCorruptTimestampDoesntTrapTheMerge() {
+    /// Every pair of dates that can be written, live and deleted, in both orders: the newer to the millisecond wins, then a
+    /// delete, then the first source, and what wins leaves as it came.
+    @Test func realStampsAreComparedToTheMillisecond() {
         let id = UUID()
-        let corrupt = vacation(id, updatedAt: Date(timeIntervalSince1970: 1e300))
-        #expect(LifeModePeriod.merge([[vacation(id, updatedAt: t0)], [corrupt]]) == [corrupt])
+        let copies = StampTests.real.flatMap { date in
+            let live = vacation(id, updatedAt: date)
+            var deleted = live
+            deleted.deletedAt = date
+            return [live, deleted]
+        }
+        for first in copies {
+            for second in copies {
+                let old = (first.updatedAt.timeIntervalSince1970 * 1000).rounded()
+                let new = (second.updatedAt.timeIntervalSince1970 * 1000).rounded()
+                let wins = new > old || (new == old && second.isDeleted && !first.isDeleted)
+                #expect(LifeModePeriod.merge([[first], [second]]) == [wins ? second : first], "\(second.updatedAt) over \(first.updatedAt)")
+            }
+        }
+    }
+
+    /// A trip in the shared file whose stamp is no date, and this app's own copy of it. What the person changes has to beat the
+    /// file's, and go on beating it however often the file is read.
+    @Test(arguments: [1e297, -1e297]) func aDamagedStampLosesToEveryRealOne(seconds: Double) {
+        let id = UUID()
+        let damaged = vacation(id, updatedAt: Date(timeIntervalSince1970: seconds))
+        var oldest = damaged
+        oldest.updatedAt = Date(timeIntervalSince1970: 0)
+        let real = vacation(id, updatedAt: t0, by: .macroTrack)
+        #expect(LifeModePeriod.merge([[damaged], [real]]) == [real] && LifeModePeriod.merge([[real], [damaged]]) == [real])
+
+        // Damaged wherever it is: still there, and stamped as something that can be written.
+        #expect(LifeModePeriod.merge([[damaged]]) == [oldest] && LifeModePeriod.merge([[damaged], [damaged]]) == [oldest])
+        #expect(LifeModePeriod.merge([[damaged], []]).live == [oldest])
+
+        var edited = oldest
+        edited.end = start.adding(days: 9)
+        edited.updatedAt = t0
+        for change in [edited, oldest.deleted(at: t0), damaged.deleted(at: t0)] {
+            let once = LifeModePeriod.merge([[damaged], [change]])
+            #expect(once == [change])
+            #expect(LifeModePeriod.merge([[damaged], once]) == [change] && LifeModePeriod.merge([once, [damaged]]) == [change])
+        }
     }
 
     @Test func enginesIgnoreDeletedPeriods() {

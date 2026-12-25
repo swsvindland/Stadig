@@ -94,4 +94,13 @@ struct ListingTests {
         // Equal values keep the search's order.
         #expect(sorted(.fiber, .reverse) == ["Rolled oats", "Greek yogurt", "Crème fraîche", "Protein bar"])
     }
+
+    @Test("a brand is said beside a name only when it says something else")
+    func brands() {
+        #expect(Self.yogurt.brandToShow == "Fage" && Self.oats.brandToShow == nil)
+        var cola = Self.bar
+        cola.name = "Acme"
+        cola.brand = "ACME"
+        #expect(cola.brandToShow == nil)
+    }
 }

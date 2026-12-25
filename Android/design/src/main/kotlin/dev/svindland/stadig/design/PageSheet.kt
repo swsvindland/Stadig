@@ -1,6 +1,7 @@
 package dev.svindland.stadig.design
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -163,9 +163,9 @@ private val LocalInASheet = staticCompositionLocalOf { false }
  * of them becomes something else, which is a new [step] of the sheet's. The second tap of a double tap does nothing to what came up.
  *
  * One sheet can have more pages than one, and [page] says which is up. One with another before it has [onBack], which goes there, and the
- * bar's word and Back do that. Only the first has none, and there they close the sheet, as a swipe down does from any of them. What a page
- * keeps with `rememberSaveable`, its scroll place too, is its own, and is there again when the page over it has gone. A page that was gone
- * back from is forgotten: opened again, it's new.
+ * bar's word, Back and Escape do that. Only the first has none, and there they close the sheet, as a swipe down does from any of them. What
+ * a page keeps with `rememberSaveable`, its scroll place too, is its own, and is there again when the page over it has gone. A page that was
+ * gone back from is forgotten: opened again, it's new.
  *
  * A sheet over a sheet goes in the [body] of the one under it, which stays as it was, and takes no second tap as the other goes.
  */
@@ -195,14 +195,14 @@ fun SheetFrame(
     LaunchedEffect(done) { if (done) closing.closeDone(onDismiss) }
     ModalBottomSheet(
         onDismissRequest = { closing.dismissed(onDismiss) },
-        // Enter for all of the sheet, its handle too, and taps for what's in it: a touch isn't told right out here.
-        modifier = Modifier.ignoringSecondEnter(there).tellsOfEnter(),
+        modifier = Modifier.handleTakesNoFocus(),
         sheetState = closing.state,
         sheetGesturesEnabled = closing.takesGestures,
         containerColor = Ink.ground.resolve(),
     ) {
         // Asked before the sheet's own, which closes it. On its way down it's the sheet's again.
         BackHandler(enabled = onBack != null && closing.takesGestures) { onBack?.invoke() }
+        val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
         Column(
             Modifier
                 .testTag(tag)
@@ -210,9 +210,10 @@ fun SheetFrame(
                 .widthIn(max = SHEET_MAX_WIDTH)
                 .align(Alignment.CenterHorizontally)
                 .ignoringSecondTap(there, fromTheFirst = false)
-                .imePadding()
+                .sheetKeys(back)
                 .navigationBarsPadding(),
         ) {
+            LostFocusPlace()
             kept.SaveableStateProvider(page) {
                 CompositionLocalProvider(LocalCovers provides covers, LocalInASheet provides true) {
                     BarWord(barLabel, barTag) {

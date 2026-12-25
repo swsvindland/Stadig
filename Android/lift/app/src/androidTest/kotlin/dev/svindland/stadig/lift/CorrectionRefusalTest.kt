@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -20,10 +21,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.lift.session.CorrectCardioSheet
 import dev.svindland.stadig.lift.session.EditSetSheet
+import dev.svindland.stadig.lift.shared.CardioField
+import dev.svindland.stadig.lift.shared.CardioFieldView
 import dev.svindland.stadig.lift.shared.EditNumber
 import dev.svindland.stadig.lift.shared.EditView
 import dev.svindland.stadig.lift.shared.LoadKind
@@ -90,14 +95,26 @@ class CorrectionRefusalTest {
 
     private lateinit var modes: InputModeManager
 
-    private fun host() {
+    /** How much had been sent as Try again was pressed. */
+    private var retriedAfter: Int? = null
+
+    private fun host(
+        problem: Int? = null,
+        cardio: List<CardioFieldView>? = null,
+    ) {
+        val retry = { retriedAfter = sent.size }
+        val send: (SessionRequest) -> Unit = { sent += it }
         rule.setContent {
             modes = LocalInputModeManager.current
             StadigTheme(accent = Ink.lift) {
-                EditSetSheet(edit, problem = null, onRetry = {}, send = { sent += it })
+                if (cardio == null) {
+                    EditSetSheet(edit, problem, retry, send)
+                } else {
+                    CorrectCardioSheet(edit, cardio, problem, retry, send)
+                }
             }
         }
-        rule.waitUntil(timeoutMillis = 10_000) { exists("editSet.save") }
+        rule.waitUntil(timeoutMillis = 10_000) { exists("editSet.save") || exists("editCardio.save") }
     }
 
     /** Swift's answer: what is refused, and how many times there has been something to say of it. */
@@ -195,9 +212,46 @@ class CorrectionRefusalTest {
         assertFalse("The second one is said", first == said())
     }
 
+    /** A tap doesn't take the focus from the field, and what's in it would only be sent after. */
+    private fun assertTryAgainSendsTheNumberFirst(
+        entry: String,
+        retry: String,
+        action: String,
+    ) {
+        rule.onNodeWithTag(entry).performScrollTo().performClick()
+        rule.onNodeWithTag(entry).performTextReplacement("9")
+        rule.onNodeWithTag(retry).performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(action), sent.map { it.action })
+        assertEquals(1, retriedAfter)
+    }
+
+    @Test
+    fun tryAgainSendsANumberStillInItsFieldFirst() {
+        host(problem = R.string.session_problem)
+        assertTryAgainSendsTheNumberFirst("editSet.reps.entry", "editSet.retry", SessionActions.TYPE_REPS)
+    }
+
+    @Test
+    fun soDoesACardioPieces() {
+        val floors =
+            CardioFieldView(
+                field = CardioField.Amount,
+                label = "Floors",
+                number = "120",
+                blank = false,
+                symbol = "floors",
+                labelSaysUnit = true,
+                typedText = "120",
+                accepts = "Between 10 and 500 floors.",
+            )
+        host(problem = R.string.session_problem, cardio = listOf(floors))
+        assertTryAgainSendsTheNumberFirst("editCardio.amount.entry", "editCardio.retry", SessionActions.CARDIO_TYPE)
+    }
+
     /**
-     * Save lets go of the focus, which Android gives to the sheet's handle, and Enter there is Cancel. The refused number is the only sign
-     * that nothing was saved, so the second of two quick ones would take the correction away unsaid.
+     * Save has the focus as it's pressed, and keeps it. The sheet's handle had it once, where Enter was Cancel, and the refused number is
+     * the only sign that nothing was saved: the second of two quick ones took the correction away unsaid.
      */
     @Test
     fun aSecondEnterOnSaveKeepsTheCorrection() {
@@ -213,8 +267,12 @@ class CorrectionRefusalTest {
         rule.onNodeWithTag("editSet.sheet").performKeyInput { pressKey(Key.Enter) }
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-        assertEquals(listOf(SessionActions.EDIT_SAVE), actions())
-        assertTrue(exists("editSet.sheet"))
+        assertEquals(
+            "Swift takes the second as it does a double tap's",
+            List(2) { SessionActions.EDIT_SAVE },
+            actions(),
+        )
+        rule.onNodeWithTag("editSet.save").assertIsFocused()
     }
 
     /** The reason that's said is the last one's, so its stepper is the one to scroll to, wherever the other is. */

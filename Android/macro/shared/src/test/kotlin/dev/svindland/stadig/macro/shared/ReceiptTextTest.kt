@@ -29,9 +29,11 @@ class ReceiptTextTest {
     private fun failed(
         doing: MacroDoing,
         name: String?,
-        refusal: MacroReceipt? = null,
+        refusal: MacroRefusal? = null,
+        planShows: Boolean = true,
     ) = ReceiptText.failed(
         MacroProblem("this", BridgeProblem.Storage, MacroTap(doing, name), refusal, again = null),
+        planShows,
         strings,
     )
 
@@ -131,6 +133,9 @@ class ReceiptTextTest {
         assertEquals("Couldn't delete Greek yogurt", failed(MacroDoing.DELETE, "Greek yogurt"))
         assertEquals("Couldn't delete that", failed(MacroDoing.DELETE, null))
         assertEquals("Couldn't undo that", failed(MacroDoing.UNDO, null))
+        assertEquals("Couldn't finish starting the plan", failed(MacroDoing.START, null))
+        assertEquals("Couldn't finish saving your choice", failed(MacroDoing.CHANGE, null))
+        assertEquals("Couldn't finish saving your answer", failed(MacroDoing.ANSWER, null))
     }
 
     /** Swift can't say what it was of food that has gone, so it's what was tapped again. */
@@ -139,6 +144,53 @@ class ReceiptTextTest {
         val late = receipt(MacroReceipts.TOO_LATE, foods = 0)
         assertEquals("Couldn't save Greek yogurt", failed(MacroDoing.SAVE, "Greek yogurt", late))
         assertEquals("Couldn't undo that", failed(MacroDoing.UNDO, null, late))
+    }
+
+    /** Nothing was saved, so it isn't that the start couldn't be finished. */
+    @Test
+    fun aPlanThatWasRefusedSaysWhy() {
+        fun line(
+            result: String,
+            planShows: Boolean,
+        ) = failed(MacroDoing.START, null, PlanFixtures.STARTED.copy(result = result), planShows)
+        assertEquals(
+            "This plan has changed since you opened it. Here it is as it stands today.",
+            line(MacroPlanResults.CHANGED, planShows = true),
+        )
+        assertEquals(
+            "This plan has changed since you opened it.",
+            line(MacroPlanResults.CHANGED, planShows = false),
+            "It isn't here",
+        )
+        for (planShows in listOf(true, false)) {
+            assertEquals(
+                "Couldn't start this plan. A newer version of Stadig Macro has changed it.",
+                line(MacroPlanResults.NOT_SAVED, planShows),
+            )
+        }
+    }
+
+    /** A button on a card, and an answer to the week. Neither opens a plan to be shown "as it stands today". */
+    @Test
+    fun aCardOrAnAnswerThatWasRefusedSaysWhy() {
+        fun line(
+            doing: MacroDoing,
+            result: String,
+        ) = failed(doing, null, PlanFixtures.STARTED.copy(result = result))
+        assertEquals(
+            "That has changed since you opened it, so your choice wasn't saved.",
+            line(MacroDoing.CHANGE, MacroPlanResults.CHANGED),
+        )
+        assertEquals(
+            "That check-in can't be answered now, so your answer wasn't saved.",
+            line(MacroDoing.ANSWER, MacroPlanResults.CHANGED),
+        )
+        for (doing in listOf(MacroDoing.CHANGE, MacroDoing.ANSWER)) {
+            assertEquals(
+                "Couldn't save that. A newer version of Stadig Macro has changed it.",
+                line(doing, MacroPlanResults.NOT_SAVED),
+            )
+        }
     }
 
     /** What was to come back has gone from the page, so its name would say little: the Undo is what failed. */
@@ -152,7 +204,7 @@ class ReceiptTextTest {
     @Test
     fun aReadThatFailedIsntSaidByATap() {
         val read = MacroProblem("the status", BridgeProblem.Storage, tap = null) {}
-        assertNull(ReceiptText.failed(read, strings))
+        assertNull(ReceiptText.failed(read, planShows = true, strings))
     }
 
     /** The model keeps the last receipt that has something to say, so it goes by this and not by the words. Refusals never get there. */

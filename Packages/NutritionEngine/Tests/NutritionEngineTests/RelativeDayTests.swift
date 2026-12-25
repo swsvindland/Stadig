@@ -11,4 +11,13 @@ struct RelativeDayTests {
         #expect(said(0) == .today && said(-1) == .yesterday)
         #expect([-365, -7, -2, 1, 2].allSatisfy { said($0) == .date })
     }
+
+    @Test("Food is added to a weekday within six days either side, and to a date from there on, where the weekday is this one's too")
+    func whereFoodIsAdded() {
+        let today = Day(year: 2027, month: 1, day: 1)
+        func said(_ days: Int) -> NearDay { NearDay(today.adding(days: days), today: today) }
+        #expect(said(0) == .today)
+        #expect([-6, -2, -1, 1, 2, 6].allSatisfy { said($0) == .weekday })
+        #expect([-365, -8, -7, 7, 8].allSatisfy { said($0) == .date })
+    }
 }

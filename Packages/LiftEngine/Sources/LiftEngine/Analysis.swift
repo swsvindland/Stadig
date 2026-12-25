@@ -438,7 +438,8 @@ public enum Analyst {
             // Sessions before the window (or the program) opened belong to days that aren't counted.
             let counted = max(week, first)
             let done = sessions.filter { $0.planned && $0.day >= counted && $0.day <= week.adding(days: 6) && $0.day <= today }.count
-            for (i, day) in trainingDays.prefix(schedule.daysPerWeek).enumerated() {
+            // Under none only in a damaged backup, and `prefix` stops the app on it.
+            for (i, day) in trainingDays.prefix(max(0, schedule.daysPerWeek)).enumerated() {
                 // Today's session isn't missed yet.
                 if day == today, done <= i { continue }
                 items.append(AdherenceItem(day: day, kind: .session, label: "Planned session", done: done > i))

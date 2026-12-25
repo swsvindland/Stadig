@@ -24,6 +24,17 @@ public struct CheckInSaves: Hashable, Sendable {
         return CheckInSaves(saves: [checkIn], deletes: sameDay.map(\.id).filter { $0 != checkIn.id })
     }
 
+    /// A check-in made again from its day's (`PlanStart.nextCheckIn`), for whoever saves it later: over the
+    /// copy there is by then, with that one's answers and tape. One taken back since stays taken back.
+    public static func madeAgain(_ checkIn: CheckIn, stored: [CheckIn]) -> CheckInSaves {
+        var checkIn = checkIn
+        if let copy = stored.filter({ $0.day == checkIn.day }).max(by: { $0.updatedAt < $1.updatedAt }) {
+            checkIn.answers = copy.answers
+            checkIn.waist = copy.waist
+        }
+        return forItsDay(checkIn, stored: stored)
+    }
+
     /// The person's own targets, or going back to the plan's: a check-in for today, in place of any
     /// made today (`forItsDay`), and next week's when it's made. Either way the person has seen to the
     /// week's check-in: on a Monday this one takes its place, on a Sunday next week's follows, and

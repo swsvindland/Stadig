@@ -1,0 +1,19 @@
+{
+  "entry" : "00000000-0000-0000-0000-000000000001",
+  "food" : "usda:168878",
+  "key" : {
+    "kind" : "fraction",
+    "number" : 1.5,
+    "value" : "½"
+  },
+  "state" : {
+    "base" : 1,
+    "copy" : "00000000-0000-0000-0000-000000000001-1797260400000",
+    "openedCount" : 1,
+    "openedUnit" : "cup",
+    "selected" : false,
+    "text" : "1½",
+    "typed" : true,
+    "unit" : "cup"
+  }
+}

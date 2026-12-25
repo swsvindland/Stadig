@@ -286,6 +286,7 @@
       ]
     }
   ],
+  "named" : "today",
   "opening" : "now-1797256800.0",
   "past" : false,
   "revision" : 4,

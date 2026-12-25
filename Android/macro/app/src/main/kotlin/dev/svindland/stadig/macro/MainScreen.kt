@@ -6,6 +6,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -28,9 +29,12 @@ import dev.svindland.stadig.design.InkTabBar
 import dev.svindland.stadig.design.TabPage
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.macro.log.LogPage
+import dev.svindland.stadig.macro.plan.PlanPage
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
+import dev.svindland.stadig.macro.shared.MacroPlanViewModel
+import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
 import dev.svindland.stadig.macro.today.TodayPage
 import kotlinx.coroutines.flow.filterIsInstance
@@ -49,6 +53,8 @@ private val AT_ONCE =
  *
  * The stores are the activity's, by the text of each entry's key: the same key on two tabs would have one between them, which goes when
  * either tab's page does. A page that can be opened from two tabs needs a `contentKey` with the tab in it.
+ *
+ * [onPlanShows] is told whether it's the Plan tab's own page that's shown.
  */
 @Composable
 fun MainScreen(
@@ -56,11 +62,15 @@ fun MainScreen(
     arguments: LaunchArguments,
     clock: () -> Long,
     lastTab: LastTab,
+    onPlanShows: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // The activity's own, and not its page's entry's: it hears of the tab being left, and of the app being away, with no page there.
     val log = viewModel { MacroLogViewModel(model, createSavedStateHandle()) }
+    val starting = viewModel { MacroStartPlanViewModel(model, createSavedStateHandle()) }
     val tabs = rememberMainTabs(asked = MacroTab.named(arguments.tab), log, lastTab)
+    val planShows = tabs.shown == MacroTab.PLAN && tabs.atRoot
+    SideEffect { onPlanShows(planShows) }
     TellOfTimeAway(log, clock)
     OpenOnTheDayAsked(model, log, arguments)
 
@@ -70,6 +80,9 @@ fun MainScreen(
                 TabPage { TodayPage(viewModel { MacroTodayViewModel(model) }, onOpenDay = tabs::showInLog) }
             }
             entry<LogKey>(metadata = AT_ONCE) { TabPage { LogPage(log) } }
+            entry<PlanKey>(metadata = AT_ONCE) {
+                TabPage { PlanPage(viewModel { MacroPlanViewModel(model) }, starting) }
+            }
         }
     val entries =
         MacroTab.entries.associateWith { tab ->

@@ -116,7 +116,7 @@ public enum SetStyles {
         // The block's own kind is known ahead: an assessment or a minimum-dose block is never styled.
         let med = block.kind == .minimumEffective
         var styles: [UUID: [Int: SetStyle]] = [:]
-        for week in 0..<block.loadingWeeks {
+        for week in 0..<block.countedLoadingWeeks {
             let candidates = SessionPlanner.styleCandidates(
                 slots, week: week, med: med, life: LifeModeEffects(), history: history, repOuts: [])
             let circumstances = Circumstances(

@@ -40,8 +40,8 @@ enum HandLog {
     }
 
     /// A handle over a store with a person in it who has set up, and this food and these meals. It hasn't read the store yet.
-    static func app(_ entries: [FoodEntry] = [], meals: [SavedMeal] = [], path: String? = nil) throws -> MacroApp {
-        let app = try MacroApp(path: path ?? "", catalogPath: "", inMemory: path == nil)
+    static func app(_ entries: [FoodEntry] = [], meals: [SavedMeal] = [], path: String? = nil, catalog: String = "") throws -> MacroApp {
+        let app = try MacroApp(path: path ?? "", catalogPath: catalog, inMemory: path == nil)
         try MacroAppTests.finish(app, MacroAppTests.answers, at(9, daysAgo: 30))
         try app.database.save(entries)
         try app.database.save(meals)
@@ -243,6 +243,15 @@ extension MacroCoreSuites {
             // And no hour it is, nor chips, on another day than today. It isn't over, so it has nothing under it either.
             let tomorrow = try HandLog.day(app, "2026-12-15")
             #expect(tomorrow.items.map(\.kind) == ["hours"] && !tomorrow.past)
+        }
+
+        /// "Add food to Tuesday" within six days either side, and "Add food to Dec 7" from there on. Monday is today's too.
+        @Test func aDayIsNamedForAddingFoodToIt() throws {
+            let app = try HandLog.app()
+            func named(_ day: String?) throws -> String { try HandLog.day(app, day).named }
+            #expect(try named(nil) == "today" && named(HandLog.today) == "today")
+            #expect(try named(HandLog.yesterday) == "weekday" && named("2026-12-08") == "weekday" && named("2026-12-15") == "weekday")
+            #expect(try named("2026-12-07") == "date" && named("2026-12-21") == "date")
         }
 
         @Test func theOpeningItemIsTheHourItIs() throws {
