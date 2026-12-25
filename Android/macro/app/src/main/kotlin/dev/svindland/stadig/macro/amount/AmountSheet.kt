@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -109,13 +111,32 @@ internal fun AmountSheet(model: MacroAmountViewModel) {
     }
     val isLogged = sheet.entry != null
     val said: Any? = state.problem ?: "changed".takeIf { state.screen?.hasChanged == true }
-    val beside = keysStandBeside()
+    var answered by remember { mutableIntStateOf(0) }
+    val place = placeOfTheKeys()
     val keypad: @Composable (Modifier) -> Unit = { AmountKeypad(fractions = amount?.fractions ?: true, press, it) }
-    // What was over it moves as what's said goes, so the second tap on Dismiss is held back here. The keys and Save stay where they are.
+    val save: @Composable (Modifier) -> Unit = { AmountSave(sheet, state, model::save, it) }
+    // What's under it moves up as what's said goes, so a second tap is held back here. The keys and Save stay where they are, unless they're
+    // among it: there the next digit would be another.
     val body: @Composable (Modifier) -> Unit = { modifier ->
         SheetColumn(modifier.ignoringSecondTap(said ?: Unit, fromTheFirst = false)) {
-            AmountProblem(state, model::tryAgain, model::dismiss)
-            AmountBody(sheet, state, model, keys)
+            AmountProblem(
+                state,
+                onTryAgain = {
+                    answered += 1
+                    model.tryAgain(it)
+                },
+                onDismiss = {
+                    answered += 1
+                    model.dismiss(it)
+                },
+            )
+            AmountBody(sheet, state, model, keys) {
+                if (place == KeysPlace.AMONG) {
+                    // Its rows share what room there is, and what scrolls has no end of it.
+                    keypad(Modifier.height(IntrinsicSize.Min))
+                    save(Modifier)
+                }
+            }
         }
     }
     SheetFrame(
@@ -126,21 +147,22 @@ internal fun AmountSheet(model: MacroAmountViewModel) {
         onDismiss = model::close,
         done = state.done,
         // What's under a finger as the sheet opens, as something comes to be said over it, and as the choices become another unit's. That it's
-        // said no longer is none: the first key ends it, and the next can be as quick as the second tap of two.
-        step = listOf(amount == null, amount?.unit, timesSaid(said)),
+        // said no longer is none: the first key ends it, and the next can be as quick as the second tap of two. A tap on what answers it is
+        // one, as the sheet can get shorter by it, and its bar comes down to where the finger is.
+        step = listOf(amount == null, amount?.unit, timesSaid(said), answered),
         onKey = { typed(it, press) },
         foot = {
-            if (!beside) {
+            if (place == KeysPlace.FOOT) {
                 keypad(Modifier)
-                AmountSave(sheet, state, model::save, Modifier.padding(top = 12.dp))
+                save(Modifier.padding(top = 12.dp))
             }
         },
     ) {
-        if (beside) {
+        if (place == KeysPlace.BESIDE) {
             Row(Modifier.padding(end = 16.dp)) {
                 Column(Modifier.weight(1f)) {
                     body(Modifier.weight(1f, fill = false))
-                    AmountSave(sheet, state, model::save, Modifier.padding(horizontal = 16.dp))
+                    save(Modifier.padding(horizontal = 16.dp))
                 }
                 keypad(Modifier.width(KEYS_BESIDE))
             }
@@ -166,14 +188,30 @@ private class LastSaid {
     var times = 0
 }
 
-/**
- * Whether the keys stand beside what they set. On a phone on its side they'd leave no room over them, and Save would be out of the window.
- * With too little across for both they stay under it.
- */
+/** Where the keys are, and Save with them. */
+private enum class KeysPlace {
+    /** At the sheet's foot, where they stay as what's over them scrolls. */
+    FOOT,
+
+    /** Beside what they set: in a short window they'd leave it no room over them, and Save would be out of the window. */
+    BESIDE,
+
+    /** Right under the amount, scrolling with the rest: with too little across as well, as in a phone's split screen. */
+    AMONG,
+}
+
 @Composable
-private fun keysStandBeside(): Boolean {
-    val across = LocalWindowInfo.current.containerSize.width
-    return isWindowShort() && with(LocalDensity.current) { across.toDp() } >= WIDE_ENOUGH
+private fun placeOfTheKeys(): KeysPlace {
+    val across =
+        with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.width
+                .toDp()
+        }
+    return when {
+        !isWindowShort() -> KeysPlace.FOOT
+        across >= WIDE_ENOUGH -> KeysPlace.BESIDE
+        else -> KeysPlace.AMONG
+    }
 }
 
 /** A window as short as a phone's on its side: what stands still at a sheet's foot leaves little or nothing of what's over it. */
@@ -236,13 +274,14 @@ private fun AmountProblem(
     }
 }
 
-/** What's over the keys: the food, its amount in each way there is to set it, and what that comes to. */
+/** What's over the keys: the food, its amount in each way there is to set it, and what that comes to. [keypad] is where the keys go among it. */
 @Composable
 private fun ColumnScope.AmountBody(
     sheet: MacroAmountSheet,
     state: MacroSheetState<MacroAmountShown>,
     model: MacroAmountViewModel,
     keys: Int,
+    keypad: @Composable () -> Unit,
 ) {
     val strings = strings()
     val numbers = numberLocale()
@@ -251,6 +290,7 @@ private fun ColumnScope.AmountBody(
     FoodHeader(sheet, amount)
     if (amount == null) return
     Quantity(amount, keys, model::press, onSave = { if (state.canSave) model.save() })
+    keypad()
     amount.ruler?.let { AmountRuler(it, AmountText.ruler(it, strings, numbers), model::slide) }
     Column(verticalArrangement = Arrangement.spacedBy(CHIP_GAP)) {
         Choices(

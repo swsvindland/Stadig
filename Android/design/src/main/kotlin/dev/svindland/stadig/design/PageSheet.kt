@@ -9,13 +9,16 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -27,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,7 +40,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -196,19 +199,22 @@ fun Modifier.standsAtTheFoot(closing: SheetClosing): Modifier =
         layout(sheet.width, sheet.height) { sheet.place(0, 0) }
     }
 
+/** As tall as Material has it: the handle in the middle, and a fingertip's height to take it by. */
+private val HANDLE_ROW = 48.dp
+
+/** The handle, and what a finger that's after it takes beside it. */
+private val HANDLE_WIDTH = 48.dp
+
 /** The widest a sheet's column gets, centred in a wide window, as iOS reads its sheets at 620 points. */
 private val SHEET_MAX_WIDTH = 620.dp
 
 /** How tall the part of a sheet over its foot is, which the keyboard and the foot leave it; 0 in anything else. */
 internal val LocalSheetRoom = compositionLocalOf { 0 }
 
-/** Whether this is in a sheet. */
-private val LocalInASheet = staticCompositionLocalOf { false }
-
 /**
- * A bottom sheet, as iOS's `inkSheet`: the bar with its one word at the start ([barLabel]), the [body], and a [foot] with the one action,
- * pinned under it and over the keyboard. The body lays itself out in what's left between the two: a list of its own, say, that grows from
- * the foot. One that's a column to scroll is a [PageSheet].
+ * A bottom sheet, as iOS's `inkSheet`: the bar with its one word at the start ([barLabel]), in the handle's own row, the [body], and a
+ * [foot] with the one action, pinned under it and over the keyboard. The body lays itself out in what's left between the two: a list of
+ * its own, say, that grows from the foot. One that's a column to scroll is a [PageSheet].
  *
  * It opens full height (its content is a page, not a few rows) and goes down with its own motion ([SheetClosing]): `close` hides it, and
  * then calls what it was asked to. [onDismiss] is the sheet being swiped away or backed out of. It's also what is called once what the
@@ -225,7 +231,8 @@ private val LocalInASheet = staticCompositionLocalOf { false }
  * A keyboard's keys that nothing in the sheet has taken go to [onKey], which says whether it takes them: for one that's typed on
  * without a field.
  *
- * A sheet over a sheet goes in the [body] of the one under it, which stays as it was, and takes no second tap as the other goes.
+ * What's under it takes no second tap as it goes, where that holds them back by its [Covers]: a page, or a sheet with this one in its [body],
+ * which stays as it was.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -248,7 +255,7 @@ fun SheetFrame(
     val covers = remember { Covers() }
     var room by remember { mutableIntStateOf(0) }
     val kept = keptOfEachPage(page, isFirst = onBack == null)
-    if (LocalInASheet.current) CoversThePage()
+    CoversThePage()
     // An answered Undo is one more thing that has gone from under a finger.
     val there = listOf(page, step, covers.gone, LocalUndoPlaces.current?.answers)
     LaunchedEffect(done) { if (done) closing.closeDone(onDismiss) }
@@ -258,6 +265,15 @@ fun SheetFrame(
         sheetState = closing.state,
         sheetGesturesEnabled = closing.takesDrags,
         containerColor = Ink.ground.resolve(),
+        dragHandle = {
+            // Material closes the sheet by a tap on it, and a sheet that gets shorter brings it down under the finger.
+            Box(
+                Modifier.ignoringSecondTap(there, fromTheFirst = false).size(HANDLE_WIDTH, HANDLE_ROW),
+                Alignment.Center,
+            ) {
+                BottomSheetDefaults.DragHandle()
+            }
+        },
     ) {
         // Asked before the sheet's own, which closes it. On its way down it's the sheet's again.
         BackHandler(enabled = onBack != null && closing.takesGestures) { onBack?.invoke() }
@@ -273,9 +289,11 @@ fun SheetFrame(
                 .onKeyEvent(onKey)
                 .navigationBarsPadding(),
         ) {
-            LostFocusPlace()
-            kept.SaveableStateProvider(page) {
-                CompositionLocalProvider(LocalCovers provides covers, LocalInASheet provides true) {
+            // What's outside of the column hears nothing of the column's own hold on second taps.
+            Column(Modifier.inTheHandlesRow().ignoringSecondTap(there, fromTheFirst = false)) {
+                LostFocusPlace()
+                // Each page has a word of its own, which doesn't take the focus of the one before.
+                key(page) {
                     BarWord(barLabel, barTag) {
                         when {
                             onBack == null -> close(onBar)
@@ -284,6 +302,10 @@ fun SheetFrame(
                             closing.takesGestures -> onBack()
                         }
                     }
+                }
+            }
+            kept.SaveableStateProvider(page) {
+                CompositionLocalProvider(LocalCovers provides covers) {
                     Box(Modifier.weight(1f, fill = false).onSizeChanged { room = it.height }) {
                         CompositionLocalProvider(LocalSheetRoom provides room) { body(close) }
                     }
@@ -293,6 +315,18 @@ fun SheetFrame(
         }
     }
 }
+
+/**
+ * Up beside the handle, which Material has over what a sheet holds, in a row of its own. A word that's taller than the row goes on under it,
+ * and one that's long goes on in another line before it's under the handle.
+ */
+private fun Modifier.inTheHandlesRow(): Modifier =
+    layout { measurable, room ->
+        val beside = (room.maxWidth - HANDLE_WIDTH.roundToPx()) / 2
+        val word = measurable.measure(room.copy(minWidth = 0, maxWidth = beside.coerceAtLeast(0)))
+        val up = HANDLE_ROW.roundToPx()
+        layout(word.width, (word.height - up).coerceAtLeast(0)) { word.place(0, -up) }
+    }
 
 @Composable
 private fun BarWord(

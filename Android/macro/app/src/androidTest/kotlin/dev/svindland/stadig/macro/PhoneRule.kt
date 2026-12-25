@@ -27,9 +27,13 @@ annotation class PhoneIn(
 @Target(AnnotationTarget.FUNCTION)
 annotation class OnItsSide
 
+/** What an app has of a small upright phone with another beside it, 360 dp across and 390 down, for the test this is on. */
+@Target(AnnotationTarget.FUNCTION)
+annotation class InASplitScreen
+
 /**
- * Sets the phone as a test's [TwiceTheText], [PhoneIn] and [OnItsSide] say, and puts it back after. It goes before the Compose rule, whose activity
- * would be made again by the change. The language is set as the app's own, so nothing else on the device changes.
+ * Sets the phone as a test's [TwiceTheText], [PhoneIn], [OnItsSide] and [InASplitScreen] say, and puts it back after. It goes before the
+ * Compose rule, whose activity would be made again by the change. The language is set as the app's own, so nothing else on the device changes.
  *
  * If a run is killed meanwhile: `adb shell settings put system font_scale 1.0`, and `adb shell wm size reset`.
  */
@@ -38,7 +42,7 @@ class PhoneRule : TestWatcher() {
     private val context = instrumentation.targetContext
     private var usualSize: Float? = null
     private var isInALanguage = false
-    private var isOnItsSide = false
+    private var usualHeight: Int? = null
 
     override fun starting(description: Description) {
         if (description.getAnnotation(TwiceTheText::class.java) != null) {
@@ -51,20 +55,31 @@ class PhoneRule : TestWatcher() {
             waitFor("The app hears of ${it.tag}") { locales[0].toLanguageTag() == it.tag }
         }
         if (description.getAnnotation(OnItsSide::class.java) != null) {
-            isOnItsSide = true
-            val density = context.resources.displayMetrics.density
-            shell("wm size ${(800 * density).roundToInt()}x${(360 * density).roundToInt()}")
+            resize(800, 360)
             waitFor("The phone is on its side") { orientation == Configuration.ORIENTATION_LANDSCAPE }
+        }
+        if (description.getAnnotation(InASplitScreen::class.java) != null) {
+            resize(360, 390)
+            waitFor("The app has a part of the phone") { screenHeightDp <= 390 }
         }
     }
 
     override fun finished(description: Description) {
         usualSize?.let(::size)
         if (isInALanguage) speak(LocaleList.getEmptyLocaleList())
-        if (isOnItsSide) {
+        usualHeight?.let {
             shell("wm size reset")
-            waitFor("The phone is upright") { orientation == Configuration.ORIENTATION_PORTRAIT }
+            waitFor("The phone is as it was") { screenHeightDp == it }
         }
+    }
+
+    private fun resize(
+        width: Int,
+        height: Int,
+    ) {
+        usualHeight = context.resources.configuration.screenHeightDp
+        val density = context.resources.displayMetrics.density
+        shell("wm size ${(width * density).roundToInt()}x${(height * density).roundToInt()}")
     }
 
     private fun size(scale: Float) {

@@ -512,7 +512,11 @@ class AmountSheetTest {
                 }
             val at = under.second.intersect(was).center - under.second.topLeft
             rule.onNodeWithTag(under.first).performTouchInput { click(at) }
+            // Where what's left doesn't fill the room, the sheet gets shorter and this comes down there.
+            press("entryEditor.cancel")
         }
+        rule.waitForIdle()
+        assertTrue("The sheet stays", exists("amount.panel"))
         assertEquals("9 g", spoken("amount.quantity"))
     }
 
@@ -643,6 +647,28 @@ class AmountSheetTest {
         assertEquals("150 g", food(food.id).caption)
     }
 
+    /** The keys are right under the amount there, and the two are in sight together. Under all of it they left it nothing. */
+    @Test
+    @InASplitScreen
+    fun inASplitScreenItsAllReachable() {
+        open()
+        val food = inGrams()
+        tap(food)
+
+        fun reach(
+            tag: String,
+            atLeast: Dp = 40.dp,
+        ) = rule.onNodeWithTag(tag).performScrollTo().also { assertWhole(tag, atLeast) }
+        for (key in listOf("1", "5", "0")) reach("amount.key.$key").performClick()
+        waitForAmount("150 g")
+        rule.waitForIdle()
+        for (tag in listOf("amount.quantity", "amount.key.1", "amount.key.9")) assertWhole(tag, atLeast = 40.dp)
+        for (tag in listOf("entryEditor.delete", "entryEditor.eaten")) reach(tag, atLeast = 30.dp)
+        reach("entryEditor.save").performClick()
+        waitUntilGone("amount.panel")
+        assertEquals("150 g", food(food.id).caption)
+    }
+
     /** All of it is in sight, and it's as tall as it should be. */
     private fun assertWhole(
         tag: String,
@@ -713,6 +739,28 @@ class AmountSheetTest {
         open("-log", "quickAdd", shows = "quickAdd.kcal")
         rule.assertNothingIsCut(atLeast = 10, sheet = "quickAdd.sheet")
         rule.onNodeWithTag("quickAdd.add").assertIsDisplayed()
+    }
+
+    /** The keyboard has more than half of it. Add scrolls with the fields there: at the foot it left them nothing, and was cut itself. */
+    @Test
+    @OnItsSide
+    fun quickAddOnItsSideItsAllReachable() {
+        open("-tab", "log", "-daysAgo", "2", "-log", "quickAdd", shows = "quickAdd.kcal")
+        // Its sheet stands on the keyboard.
+        waitUntil { bounds("quickAdd.sheet").bottom < with(rule.density) { 250.dp.toPx() } }
+        waitUntil { runCatching { assertWhole("quickAdd.kcal", atLeast = 20.dp) }.isSuccess }
+        rule.onNodeWithTag("quickAdd.kcal").performTextInput("300")
+        rule.onNodeWithTag("quickAdd.next").performScrollTo()
+        assertWhole("quickAdd.next", atLeast = 48.dp)
+        press("quickAdd.next")
+        rule.onNodeWithTag("quickAdd.protein").assertIsFocused()
+        waitUntil { runCatching { assertWhole("quickAdd.protein", atLeast = 20.dp) }.isSuccess }
+        waitUntil { runCatching { rule.onNodeWithTag("quickAdd.add").assertIsEnabled() }.isSuccess }
+        rule.onNodeWithTag("quickAdd.add").performScrollTo()
+        assertWhole("quickAdd.add", atLeast = 48.dp)
+        press("quickAdd.add")
+        waitUntilGone("quickAdd.sheet")
+        assertTrue(foods().any { it.kcal == 300 })
     }
 
     private companion object {

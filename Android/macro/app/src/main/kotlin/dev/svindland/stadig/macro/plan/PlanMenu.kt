@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.RoundButton
@@ -31,6 +32,7 @@ internal fun PlanMenu(
             tag = "plan.menu",
             onClick = { open = true },
         )
+        if (open) CoversThePage()
         ScrollsByItself {
             DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
                 MenuItem(R.string.plan_replan, "plan.replan") {

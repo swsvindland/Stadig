@@ -364,6 +364,7 @@ class SessionPageTest {
             rule.waitUntil("$name: the sheet is gone from over the page", 10_000) { !exists("$sheet.sheet") }
             val said = context.getString(R.string.session_problem)
             assertEquals("$name: said once", 1, rule.onAllNodesWithText(said).fetchSemanticsNodes().size)
+            rule.letADoubleTapPass()
             rule.onNodeWithTag("session.retry").performClick()
             rule.waitUntil("$name: it's put right", 10_000) { !exists("session.retry") }
             assertFalse("$name: the sheet stays away", exists("$sheet.sheet"))
@@ -372,6 +373,7 @@ class SessionPageTest {
             assertEquals("$name: the change was cancelled", before, rule.drawn("$sheet.$number.entry"))
             rule.onNodeWithTag("$sheet.cancel").performClick()
             rule.waitUntil(timeoutMillis = 10_000) { !exists("$sheet.sheet") }
+            rule.letADoubleTapPass()
         }
     }
 

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
@@ -62,8 +64,10 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
+import dev.svindland.stadig.design.Covers
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkTextField
+import dev.svindland.stadig.design.LocalCovers
 import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.RootPage
@@ -72,6 +76,7 @@ import dev.svindland.stadig.design.SheetFrame
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.UndoMessage
 import dev.svindland.stadig.design.UndoPlace
+import dev.svindland.stadig.design.ignoringSecondTap
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -243,6 +248,36 @@ class SheetFrameTest {
         assertEquals(emptyList<String>(), told)
         tapTheBar()
         assertFalse(isThere("sheet"))
+        assertEquals(listOf("bar"), told)
+    }
+
+    /** The word stands over the column that holds back second taps in the rest of the sheet. */
+    @Test
+    fun aDoubleTapOnTheBarsWordGoesBackOnce() {
+        host { Pages() }
+        tap("row 2")
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        repeat(2) {
+            rule.onNodeWithTag("sheet.bar").performClick()
+            repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertUp(FIRST, "Done")
+        assertEquals(emptyList<String>(), told)
+    }
+
+    /** One row for the two: with a row each, what's in the sheet began 96 dp down it. */
+    @Test
+    fun theBarsWordIsBesideTheHandle() {
+        host { ShortSheet() }
+        val handle = handle()
+        val word = bounds("sheet.bar")
+        assertEquals("On one line", handle.center.y, word.center.y, 1f)
+        assertTrue("Beside it", word.right <= handle.left)
+        assertEquals("What's in the sheet is right under them", bounds("body").top, word.bottom, 1f)
+        tapTheBar()
         assertEquals(listOf("bar"), told)
     }
 
@@ -435,6 +470,13 @@ class SheetFrameTest {
 
     private fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
+    /** What Material has for it: a reader closes the sheet by it. */
+    private fun handle() =
+        rule
+            .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
+            .fetchSemanticsNode()
+            .boundsInRoot
+
     private fun px(dp: Int) = with(rule.density) { dp.dp.toPx() }
 
     /** The list ends at the field, which ends at [foot], and the bar's word is over them. */
@@ -535,6 +577,90 @@ class SheetFrameTest {
         }
     }
 
+    /** A page that holds back second taps by what has gone from over it. It isn't told of the sheet by anything but the sheet. */
+    @Test
+    fun aDoubleTapOnTheBarsWordPressesNothingOnThePageBehind() {
+        host {
+            val covers = remember { Covers() }
+            Box(Modifier.ignoringSecondTap(covers.gone, fromTheFirst = false)) {
+                Box(Modifier.testTag("under").fillMaxSize().clickable { told += "under" })
+                CompositionLocalProvider(LocalCovers provides covers) { ShortSheet(onBar = pages::clear) }
+            }
+        }
+        motion.scaleFactor = 0f
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("sheet.bar").performClick()
+        rule.mainClock.advanceTimeBy(80)
+        assertFalse(isThere("sheet"))
+        rule.onNodeWithTag("under").performClick()
+        rule.mainClock.advanceTimeBy(80)
+        assertEquals("The second of the two", listOf("bar"), told)
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("under").performClick()
+        rule.mainClock.advanceTimeBy(80)
+        assertEquals("One in good time", listOf("bar", "under"), told)
+    }
+
+    /** What it says is over what's in it, with a button as tall as the sheet gets shorter by. */
+    @Composable
+    private fun SheetThatSays() {
+        if (pages.isEmpty()) return
+        val close = {
+            told += "closed"
+            pages.clear()
+        }
+        SheetFrame("sheet", "Cancel", "sheet.bar", onBar = close, onDismiss = close, step = step) {
+            Column {
+                if (step == 0) {
+                    Box(
+                        Modifier.testTag("dismiss").fillMaxWidth().height(SAID.dp).clickable {
+                            told += "dismissed"
+                            step = 1
+                        },
+                    )
+                }
+                Box(Modifier.fillMaxWidth().height(200.dp))
+            }
+        }
+    }
+
+    /** The word and the handle, which closes the sheet as well, come down to where the finger is. */
+    @Test
+    fun aDoubleTapOnWhatsSaidPressesNothingInTheRowThatComesDown() {
+        host { SheetThatSays() }
+        motion.scaleFactor = 0f
+        val window = rule.onNode(isRoot() and hasAnyDescendant(hasTestTag("sheet")))
+        val places =
+            mapOf<String, () -> Offset>(
+                "The word" to { bounds("sheet.bar").center },
+                "The handle" to { handle().center },
+            )
+        for ((name, place) in places) {
+            rule.runOnIdle {
+                told.clear()
+                step = 0
+                if (pages.isEmpty()) pages += FIRST
+            }
+            rule.letADoubleTapPass()
+            val at = place() + Offset(0f, px(SAID))
+            assertTrue("$name: $at", bounds("dismiss").contains(at))
+            rule.mainClock.autoAdvance = false
+            window.performTouchInput { click(at) }
+            rule.mainClock.advanceTimeBy(80)
+            assertFalse(isThere("dismiss"))
+            assertEquals("$name has come down", at.y, place().y, 1f)
+            window.performTouchInput { click(at) }
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            assertEquals("$name, the second of the two", listOf("dismissed"), told)
+            rule.letADoubleTapPass()
+            window.performTouchInput { click(at) }
+            rule.waitForIdle()
+            assertEquals("$name, one in good time", listOf("dismissed", "closed"), told)
+        }
+    }
+
     private lateinit var modes: InputModeManager
 
     private fun useTheKeys() = rule.runOnUiThread { modes.requestInputMode(InputMode.Keyboard) }
@@ -603,13 +729,16 @@ class SheetFrameTest {
 
     /** As a correction is, or a question. Its foot is a button that's another at each [step]. */
     @Composable
-    private fun ShortSheet() {
+    private fun ShortSheet(onBar: () -> Unit = {}) {
         if (pages.isEmpty()) return
         val press = {
             told += "$step"
             step += 1
         }
-        SheetFrame("sheet", "Cancel", "sheet.bar", onBar = {}, onDismiss = ::dismiss, step = step, foot = {
+        SheetFrame("sheet", "Cancel", "sheet.bar", onBar = {
+            told += "bar"
+            onBar()
+        }, onDismiss = ::dismiss, step = step, foot = {
             Box(
                 Modifier
                     .testTag("foot")
@@ -617,7 +746,7 @@ class SheetFrameTest {
                     .height(48.dp)
                     .clickable(onClick = press),
             )
-        }) { Box(Modifier.fillMaxWidth().height(200.dp)) }
+        }) { Box(Modifier.testTag("body").fillMaxWidth().height(200.dp)) }
     }
 
     /** What's over it is the page behind, which a tap closes the sheet by. */
@@ -691,6 +820,9 @@ class SheetFrameTest {
     }
 
     private companion object {
+        /** How tall what a sheet says is, in dp. */
+        const val SAID = 100
+
         const val FIRST = "first"
     }
 }
