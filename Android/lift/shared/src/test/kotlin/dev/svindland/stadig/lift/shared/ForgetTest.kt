@@ -1,7 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.swift.AppProblem
-import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -13,6 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 /** What the model lets go of when a backup is restored or everything's erased: what it held about the records there were. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -89,16 +89,23 @@ class ForgetTest {
             assertEquals(world.revision, revision)
         }
 
+    /** A set that isn't in, which the root says as the session's page isn't up. */
+    private fun loseASet(): AppProblem {
+        model.unsaved.sessionIs("a session")
+        val set = checkNotNull(model.unsaved.does(SessionRequest.of(SessionActions.LOG, itemID = "i", setID = "s")))
+        model.unsaved.answered(set, STORAGE)
+        return checkNotNull(set.problem)
+    }
+
     /** The session goes on, and a set of it that wasn't saved still isn't. */
     @Test
     fun aRestoreLeavesWhatTheSessionHasToSay() =
         runTest {
             open()
-            val lost = AppProblem(BridgeProblem.Storage, write = true, inTheSession = true) {}
-            model.heard(SessionNews.NotSaved(SessionWork.Logged("s"), on = null, lost, made = 1), itsPageShows = false)
+            val lost = loseASet()
             fake.restoreAnswers += restored()
             model.restoreBackup("/cache/restore/picked")
-            assertEquals(lost, model.problem.value)
+            assertSame(lost, model.problem.value)
         }
 
     /** What was tapped before it is over: what's out isn't said if it fails, and what waits for that isn't sent. */
@@ -131,8 +138,7 @@ class ForgetTest {
     fun anEraseIsTheEndOfTheSessionToo() =
         runTest {
             open()
-            val lost = AppProblem(BridgeProblem.Storage, write = true, inTheSession = true) {}
-            model.heard(SessionNews.NotSaved(SessionWork.Logged("s"), on = null, lost, made = 1), itsPageShows = false)
+            loseASet()
             fake.log.clear()
             fake.eraseAnswers += BridgeResult.Ok(world.status().copy(onboarded = false, revision = 9))
             model.debugErase()

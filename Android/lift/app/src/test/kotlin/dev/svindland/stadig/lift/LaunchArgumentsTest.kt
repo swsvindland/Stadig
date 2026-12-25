@@ -118,18 +118,33 @@ class LaunchArgumentsTest {
         }
     }
 
-    /** `-sheet` and `-lifeMode` open one of Today's sheets; the others iOS has a name for wait for theirs. */
+    /** `-sheet` opens one of Today's sheets; the others iOS has a name for wait for theirs. */
     @Test
     fun theSheetToOpenOverToday() {
         fun sheet(vararg args: String) = LaunchArguments.parse(args.toList(), debug = true).todaySheet
         assertEquals(TodaySheet.CheckIn, sheet("-sheet", "checkIn"))
         assertEquals(TodaySheet.LogActivity(declaredID = null, week = null), sheet("-sheet", "logActivity"))
         assertNull(sheet("-sheet", "measurements"))
-        for (kind in listOf("vacation", "crunch", "injury", "illness")) {
-            assertEquals(TodaySheet.LifeMode(periodID = null, choice = kind), sheet("-lifeMode", kind))
-        }
-        assertNull(sheet("-lifeMode", "holiday"))
+        assertNull(sheet("-lifeMode", "vacation"))
         assertNull(sheet("-startSession"))
+    }
+
+    /** As on iOS, over the tab whose menu starts one. */
+    @Test
+    fun aLifeModeOpensOverPlan() {
+        fun parsed(vararg args: String) = LaunchArguments.parse(args.toList(), debug = true)
+        for (kind in listOf("vacation", "crunch", "injury", "illness")) {
+            val launch = parsed("-lifeMode", kind)
+            assertEquals(TodaySheet.LifeMode(periodID = null, choice = kind), launch.planSheet)
+            assertTrue(kind, launch.opensPlan)
+        }
+        val overProgress = parsed("-tab", "progress", "-lifeMode", "injury")
+        assertTrue(overProgress.opensPlan)
+        assertFalse(overProgress.opensProgress)
+        assertNull(parsed("-lifeMode", "holiday").planSheet)
+        assertFalse(parsed("-lifeMode", "holiday").opensPlan)
+        assertNull(parsed("-sheet", "checkIn").planSheet)
+        assertFalse(parsed("-sheet", "checkIn").opensPlan)
     }
 
     /** Any one of them moves the app before the first screen; a launch with none of them asks Swift for nothing. */
@@ -215,6 +230,7 @@ class LaunchArgumentsTest {
         assertEquals(LaunchArguments.NONE, parsed)
         assertNull(parsed.debugSession)
         assertNull(parsed.todaySheet)
+        assertNull(parsed.planSheet)
         assertFalse(parsed.opensPlan)
         assertNull(LaunchArguments.parse(listOf("-sheet", "replan"), debug = false).nextBlockReplans)
     }

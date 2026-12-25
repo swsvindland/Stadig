@@ -27,6 +27,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.session.CorrectCardioSheet
 import dev.svindland.stadig.lift.session.EditSetSheet
+import dev.svindland.stadig.lift.session.SessionProblem
 import dev.svindland.stadig.lift.shared.CardioField
 import dev.svindland.stadig.lift.shared.CardioFieldView
 import dev.svindland.stadig.lift.shared.EditNumber
@@ -47,6 +48,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** How a correction's sheet shows what Swift refused: under its own stepper, said once for each time it's news, and never out of sight. */
 @OptIn(ExperimentalTestApi::class)
@@ -99,18 +101,21 @@ class CorrectionRefusalTest {
     private var retriedAfter: Int? = null
 
     private fun host(
-        problem: Int? = null,
+        failed: Boolean = false,
         cardio: List<CardioFieldView>? = null,
     ) {
-        val retry = { retriedAfter = sent.size }
+        val problem =
+            SessionProblem(R.string.session_problem, SharedR.string.try_again, tag = "retry") {
+                retriedAfter = sent.size
+            }.takeIf { failed }
         val send: (SessionRequest) -> Unit = { sent += it }
         rule.setContent {
             modes = LocalInputModeManager.current
             StadigTheme(accent = Ink.lift) {
                 if (cardio == null) {
-                    EditSetSheet(edit, problem, retry, send)
+                    EditSetSheet(edit, problem, send)
                 } else {
-                    CorrectCardioSheet(edit, cardio, problem, retry, send)
+                    CorrectCardioSheet(edit, cardio, problem, send)
                 }
             }
         }
@@ -228,7 +233,7 @@ class CorrectionRefusalTest {
 
     @Test
     fun tryAgainSendsANumberStillInItsFieldFirst() {
-        host(problem = R.string.session_problem)
+        host(failed = true)
         assertTryAgainSendsTheNumberFirst("editSet.reps.entry", "editSet.retry", SessionActions.TYPE_REPS)
     }
 
@@ -245,7 +250,7 @@ class CorrectionRefusalTest {
                 typedText = "120",
                 accepts = "Between 10 and 500 floors.",
             )
-        host(problem = R.string.session_problem, cardio = listOf(floors))
+        host(failed = true, cardio = listOf(floors))
         assertTryAgainSendsTheNumberFirst("editCardio.amount.entry", "editCardio.retry", SessionActions.CARDIO_TYPE)
     }
 

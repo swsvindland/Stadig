@@ -124,6 +124,7 @@ extension LiftApp {
         -> LiveSessionScreen
     {
         let state = try current(moment)
+        var ended = ended
         var work = Working(
             live: live, draft: draft, mobility: mobility, edit: edit, heat: heat, test: test, dockState: dockState, lastLogged: lastLogged,
             look: Self.look(request.look, opening: action == .look, held: look, in: live))
@@ -147,12 +148,18 @@ extension LiftApp {
             work.test = nil
             work.changed = true
         case .discard:
-            work.discarded = work.live?.id
+            let id = try Self.id(request.sessionID, "session")
+            // Sent again late, it can find another session running, which isn't the one they threw away. That one is over, as a finish has it.
+            guard work.live?.id == id else {
+                ended = try summary(ofEnded: id, moment) ?? ended
+                break
+            }
+            work.discarded = id
             work.live = nil
             work.edit = nil
             work.heat = nil
             work.test = nil
-            work.changed = work.discarded != nil
+            work.changed = true
         case .restLess, .restMore, .restSkip:
             guard var live = work.live, live.activeRest(now: moment.now) != nil else { break }
             switch action {
@@ -871,13 +878,16 @@ extension LiftApp {
 
     // MARK: Finishing
 
+    /// The summary of a session that isn't running, nil when it kept nothing.
+    private func summary(ofEnded id: UUID, _ moment: Moment) throws(LiftCoreError) -> UUID? {
+        if let done = finished[id] { return done.summary }
+        return try current(moment).sessions.contains { $0.id == id } ? id : nil
+    }
+
     /// Finishes the live session `id`: the record when it keeps, then the file. Finishing a session this handle finished, or one
     /// the store already has, saves nothing more. Returns the summary's id, nil when nothing was in it.
     func finish(_ id: UUID, feedback: SessionFeedback, _ moment: Moment) throws(LiftCoreError) -> UUID? {
-        guard let session = live, session.id == id else {
-            if let done = finished[id] { return done.summary }
-            return try current(moment).sessions.contains { $0.id == id } ? id : nil
-        }
+        guard let session = live, session.id == id else { return try summary(ofEnded: id, moment) }
         let state = try current(moment)
         let ending = SessionEnding.finish(
             session, feedback: feedback, now: moment.now, timeZone: moment.zone, zones: Self.zones(state, moment),

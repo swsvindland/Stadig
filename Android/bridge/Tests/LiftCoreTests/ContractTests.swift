@@ -851,9 +851,9 @@ extension [LoadView] {
 extension SessionRequest {
     /// Typing a load with a decimal comma, with every optional present: `session-request.json`.
     static let contractTyped = SessionRequest(
-        action: "typeLoad", itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", setID: "32A4EB31-5FD7-41BE-A614-048F496AE840", minutes: 30,
-        rating: "orange", reps: 5, step: 1, text: "82,5", draft: "edit", part: 1, exerciseID: "barbell-row",
-        field: "amount", place: 2, painful: true, look: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5")
+        action: "typeLoad", itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", setID: "32A4EB31-5FD7-41BE-A614-048F496AE840",
+        sessionID: "A09E7345-4F85-4730-A1D8-07CC4DE03565", minutes: 30, rating: "orange", reps: 5, step: 1, text: "82,5",
+        draft: "edit", part: 1, exerciseID: "barbell-row", field: "amount", place: 2, painful: true, look: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5")
 }
 
 extension FinishRequest {

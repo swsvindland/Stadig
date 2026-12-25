@@ -86,7 +86,7 @@ fun AssessmentPage(
 }
 
 @Composable
-private fun AssessmentCard(assessment: AssessmentView) {
+internal fun AssessmentCard(assessment: AssessmentView) {
     val strings = strings()
     Column(
         Modifier.fillMaxWidth().inkCard().padding(16.dp),
@@ -129,6 +129,19 @@ private fun AssessmentCard(assessment: AssessmentView) {
         }
         Eyebrow(stringResource(SharedR.string.today_assessment_learned), Modifier.padding(top = 4.dp))
         for (line in assessment.learned) Learned(line)
+        TodayText.assessmentPlan(assessment, strings)?.let {
+            BasicText(
+                it,
+                modifier = Modifier.testTag("today.assessmentPlan"),
+                style =
+                    TextStyle(
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink.text.resolve(),
+                    ),
+            )
+        }
     }
 }
 

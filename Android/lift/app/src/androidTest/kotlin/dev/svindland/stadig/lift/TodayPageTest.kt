@@ -56,6 +56,7 @@ import dev.svindland.stadig.lift.shared.TodaySheet
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.shared.WeekDayView
+import dev.svindland.stadig.lift.today.AssessmentCard
 import dev.svindland.stadig.lift.today.TodayPage
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.DeviceZone
@@ -297,6 +298,7 @@ class TodayPageTest {
         onOpenSession = onOpenSession,
         onOpenAssessment = {},
         onOpenProgress = {},
+        onReplan = {},
         arguments = LaunchArguments.NONE.copy(uiTesting = true),
         launchSheet = launchSheet,
         onLaunched = onLaunched,
@@ -820,6 +822,54 @@ class TodayPageTest {
         rule.onNodeWithTag("today.startSession").assertExists()
         // No block-less card with a block.
         rule.onAllNodesWithTag("today.noBlock").assertCountEquals(0)
+    }
+
+    /** Between the next steps and the sauna question, and it opens the sheet that rebuilds the plan. */
+    @Test
+    fun outOfStepOpensReplan() {
+        val built = hostSeeded("-outOfStep", "-askRecovery")
+        val replan = checkNotNull(built.today().replan)
+        val row = rule.rowWords("today.replan")
+        assertEquals(listOf("Your plan is out of step", replan.reason), row.words)
+        assertEquals(Role.Button to true, row.role to row.pressed)
+        // It's asked over the page once, and stays there as a row.
+        waitFor("today.recoveryPrompt")
+        Espresso.pressBack()
+        waitFor("today.recoveryPrompt", shown = false)
+
+        fun top(tag: String) =
+            rule
+                .onNodeWithTag(tag)
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        assertTrue("The question is under it", top("today.replan") < top("today.recoveryQuestion"))
+        tap("today.replan")
+        waitFor("nextBlock.start")
+        assertEquals("Use this plan", rule.drawn("nextBlock.start"))
+        tap("nextBlock.start")
+        waitFor("nextBlock.sheet", shown = false)
+        waitFor("today.replan", shown = false)
+    }
+
+    @Test
+    fun noBlockPointsToPlan() {
+        host(onboard = false)
+        assertEquals("No block yet Plan your next block from the Plan tab.", rule.drawn("today.noBlock"))
+    }
+
+    /** Plan has the way on once there's enough to plan from. */
+    @Test
+    fun theAssessmentSaysWhenPlanIsReady() {
+        val assessment = checkNotNull(seeded().today().assessment)
+        val shown = mutableStateOf(assessment.copy(complete = false, canFinishEarly = false))
+        rule.setContent { StadigTheme(accent = Ink.lift) { AssessmentCard(shown.value) } }
+        assertFalse(exists("today.assessmentPlan"))
+        shown.value = assessment.copy(complete = false, canFinishEarly = true)
+        rule.waitForIdle()
+        assertEquals("You can finish early from the Plan tab.", rule.drawn("today.assessmentPlan"))
+        shown.value = assessment.copy(complete = true, canFinishEarly = true)
+        rule.waitForIdle()
+        assertEquals("Your first real block is ready to plan on the Plan tab.", rule.drawn("today.assessmentPlan"))
     }
 
     @Test

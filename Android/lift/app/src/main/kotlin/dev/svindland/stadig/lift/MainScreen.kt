@@ -34,6 +34,7 @@ import dev.svindland.stadig.lift.exercise.ExerciseEntry
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.plan.BlockDaysPage
 import dev.svindland.stadig.lift.plan.BlockWhyPage
+import dev.svindland.stadig.lift.plan.NextBlockSheet
 import dev.svindland.stadig.lift.plan.PlanDayPage
 import dev.svindland.stadig.lift.plan.PlanPage
 import dev.svindland.stadig.lift.progress.ProgressPage
@@ -49,6 +50,7 @@ import dev.svindland.stadig.lift.shared.Ended
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiveBarViewModel
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
+import dev.svindland.stadig.lift.shared.NextBlockViewModel
 import dev.svindland.stadig.lift.shared.PlanDayViewModel
 import dev.svindland.stadig.lift.shared.PlanViewModel
 import dev.svindland.stadig.lift.shared.ProgressRange
@@ -62,6 +64,7 @@ import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.today.AssessmentPage
 import dev.svindland.stadig.lift.today.TodayPage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 
 /** Today's place on the back stack. */
@@ -115,7 +118,7 @@ fun MainScreen(
     val opened = rememberSaveable { arrayListOf<String>() }
     // The debug launch's `-sessionSheet` and `-sessionLook` open once, on the first session page, not again when the session is resumed.
     var launched by rememberSaveable { mutableStateOf(false) }
-    // The same for `-sheet` and `-lifeMode`, over Today.
+    // The same for `-sheet` and `-lifeMode`.
     var sheetLaunched by rememberSaveable { mutableStateOf(false) }
     // The sauna question pops up once a visit to Today (P138). Another page over it ends the visit; a rotation doesn't.
     var recoveryAsked by rememberSaveable { mutableStateOf(false) }
@@ -142,8 +145,26 @@ fun MainScreen(
         viewModel {
             ProgressViewModel(model, createSavedStateHandle(), arguments.progressRange ?: ProgressRange.MONTH)
         }
-    // `-planPage day` opens once too, when Plan knows which day is next.
+    // `-planPage day` opens once too, when Plan knows which day is next, and `-planPage swap` its first lift's swap after it.
     var dayLaunched by rememberSaveable { mutableStateOf(false) }
+    var swapLaunched by rememberSaveable { mutableStateOf(false) }
+    // The next block's sheet is over whichever tab asks for it.
+    val nextBlock = viewModel { NextBlockViewModel(model, createSavedStateHandle()) }
+    LaunchedEffect(nextBlock) {
+        val replans = arguments.nextBlockReplans
+        if (replans != null && !sheetLaunched) {
+            sheetLaunched = true
+            nextBlock.open(replans)
+        }
+    }
+
+    // A page that's still to be read again offers what it did before the plan was started, and a tap there would plan another.
+    fun planNextBlock(
+        replan: Boolean,
+        page: StateFlow<Boolean?>,
+    ) {
+        if (page.value != null) nextBlock.open(replan)
+    }
     val bar = viewModel { LiveBarViewModel(model, clock) }
     // Swift closes a session left for hours as the app opens again. Its page hears so by itself, unless an exercise's was put back over it;
     // and one with nothing in it has no summary to say so.
@@ -151,12 +172,11 @@ fun MainScreen(
         if (stacks.sessionIsCovered && bar.noneRuns() && stacks.sessionIsCovered) stacks.closeSession()
     }
 
-    fun openSession() {
-        model.sessionOpened()
-        stacks.openOver(SessionKey)
-    }
-    // The session's page there is, by its ViewModel: Resume makes another, which knows nothing of what failed on the one before.
-    var sessionPage by remember { mutableStateOf<LiveSessionViewModel?>(null) }
+    fun openSession() = stacks.openOver(SessionKey)
+
+    // What of the session wasn't saved is the page's to say while it shows, and the root's while it doesn't.
+    val sessionShows = stacks.top == SessionKey
+    LaunchedEffect(sessionShows) { model.sessionShows(sessionShows) }
     val haptics = LocalHapticFeedback.current
     val strings = strings()
     // What a screen reader is told of a hold that ran out, whichever page is up. Left there, it would stand at the top of every page after.
@@ -183,13 +203,8 @@ fun MainScreen(
                         val all = strings.plural(R.plurals.hold_all_that_counts, news.seconds, news.seconds)
                         ranOut = ranOut.say(all)
                     }
-
-                    is SessionNews.NotSaved -> {
-                        // The model says it, unless its page does.
-                    }
                 }
-                val by = (news as? SessionNews.NotSaved)?.on
-                model.heard(news, itsPageShows = stacks.top == SessionKey && by === sessionPage)
+                model.heard(news)
             }
         }
     }
@@ -210,6 +225,7 @@ fun MainScreen(
                             onOpenSession = { if (stacks.top == TodayKey) openSession() },
                             onOpenAssessment = { stacks.open(AssessmentKey, from = TodayKey) },
                             onOpenProgress = { if (stacks.top == TodayKey) stacks.select(MainTab.PROGRESS) },
+                            onReplan = { planNextBlock(replan = true, today.read) },
                             arguments = arguments,
                             launchSheet = arguments.todaySheet.takeUnless { sheetLaunched },
                             onLaunched = { sheetLaunched = true },
@@ -233,11 +249,15 @@ fun MainScreen(
                     TabPage {
                         PlanPage(
                             plan,
+                            viewModel { TodaySheetsViewModel(model, createSavedStateHandle()) },
                             onWhy = { stacks.open(PlanWhyKey, from = PlanKey) },
                             onEveryDay = { stacks.open(PlanDaysKey, from = PlanKey) },
                             onDay = { block, day -> stacks.open(PlanDayKey(block, day), from = PlanKey) },
+                            onNextBlock = { planNextBlock(it, plan.read) },
                             launchDay = arguments.planPage in listOf("day", "swap") && !dayLaunched,
                             onLaunched = { dayLaunched = true },
+                            launchSheet = arguments.planSheet.takeUnless { sheetLaunched },
+                            onSheetLaunched = { sheetLaunched = true },
                             onRetry = {
                                 plan.retry()
                                 bar.refresh()
@@ -258,6 +278,8 @@ fun MainScreen(
                         viewModel { PlanDayViewModel(model, key.mesocycleID, key.dayID, createSavedStateHandle()) },
                         onBack = { stacks.close(key) },
                         onExercise = { stacks.open(ExerciseKey(it), from = key) },
+                        launchSwap = arguments.planPage == "swap" && !swapLaunched,
+                        onLaunched = { swapLaunched = true },
                     )
                 }
                 entry<ProgressKey>(metadata = AT_ONCE) {
@@ -296,12 +318,6 @@ fun MainScreen(
                                 SystemClock::elapsedRealtime,
                             )
                         }
-                    DisposableEffect(session) {
-                        sessionPage = session
-                        onDispose { if (sessionPage === session) sessionPage = null }
-                    }
-                    val onTop = stacks.top == SessionKey
-                    LaunchedEffect(session, onTop) { if (onTop) model.sessionShows(session) }
                     SessionPage(
                         session,
                         // The page goes on fading as an exercise's opens over it, and the session isn't to go from under that.
@@ -338,7 +354,10 @@ fun MainScreen(
         modifier = modifier.ignoringSecondTap(stacks.top to covers.gone, fromTheFirst = false),
         row = { SessionBar(bar, onResume = ::openSession, clock) },
     ) {
-        CompositionLocalProvider(LocalCovers provides covers) { NavDisplay(entries, onBack = stacks::back) }
+        CompositionLocalProvider(LocalCovers provides covers) {
+            NavDisplay(entries, onBack = stacks::back)
+            NextBlockSheet(nextBlock)
+        }
     }
     Said(ranOut, tag = "session.holdRanOut")
 }

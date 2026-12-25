@@ -1,0 +1,319 @@
+package dev.svindland.stadig.lift.shared
+
+import dev.svindland.stadig.swift.AppProblem
+import dev.svindland.stadig.swift.BridgeProblem
+import dev.svindland.stadig.swift.BridgeResult
+
+/** Something the person did in the session that they'd miss: a set and the like, or the end of it. */
+internal sealed class SessionAct {
+    /** What there is to say of it, once it isn't in. Null while it waits for its answer, or for them on the session's page. */
+    var problem: AppProblem? = null
+
+    /** Swift has had its say of it: it's in, it failed, or it asks for something first. Until then nobody can know how it went. */
+    var isAnswered = false
+
+    /** Whether sending it again is what's left to do, and can come to anything. */
+    val canBeSent: Boolean
+        get() = problem?.canTryAgain == true
+
+    /** A set, a cardio piece, a sauna or a test, or the correction of one ([SessionActions.LOGGING]). */
+    class Logging(
+        val request: SessionRequest,
+    ) : SessionAct() {
+        private val corrects = request.action == SessionActions.EDIT_SAVE
+
+        /** The correction's sheet has gone while its Save was out. Swift hasn't the correction any more, so it can't be sent again. */
+        var isClosed = false
+
+        /** Whether [other] is for the same set too. A correction is of a set that's in, so it isn't the logging of it. */
+        fun isFor(other: SessionRequest): Boolean =
+            other.itemID == request.itemID &&
+                other.setID == request.setID &&
+                corrects == (other.action == SessionActions.EDIT_SAVE || other.action == SessionActions.EDIT_CANCEL)
+
+        /** Whether [screen] still has the set in front of them, which is where Swift asks something of it or says what it won't have. */
+        fun isInFront(screen: LiveSessionScreen): Boolean {
+            val set =
+                if (corrects) {
+                    screen.edit?.setID
+                } else {
+                    screen.live
+                        ?.dock
+                        ?.logger
+                        ?.setID
+                }
+            return !isClosed && set == request.setID
+        }
+    }
+
+    sealed class End : SessionAct()
+
+    class Discard(
+        val request: SessionRequest,
+    ) : End()
+
+    /**
+     * [behind] is what still waited for its answer as this was tapped, or as it was sent again with it: without it, they'd finish a
+     * session that lacks it unknowingly.
+     */
+    class Finish(
+        val request: FinishRequest,
+        var behind: List<SessionAct>,
+    ) : End()
+}
+
+/**
+ * What the person did in the session that isn't in, in the order they did it: one list, whichever of the session's pages it was done on,
+ * for as long as that session is open.
+ *
+ * A set stays until it's in. Only its own Cancel or the same set again takes its place, never another set. The session's end is the last,
+ * and there's one at most. It goes as soon as they do anything more in the session: sent again after that, a Discard would throw it away.
+ *
+ * It's said once. The session's page says so while it shows ([showing]), and the root whenever it doesn't, also when the page was left
+ * and opened again. What only the session can put right is the root's to say either way, since the page has no words for it. Try again is
+ * the same from both ([tryAgain]). What it can't put in stays, to be said by itself and dismissed.
+ */
+internal class SessionUnsaved(
+    private val model: LiftAppModel,
+) {
+    private val acts = mutableListOf<SessionAct>()
+
+    /** The session they're of, once Swift has said. */
+    private var session: String? = null
+
+    /** What sends them again and shows what comes of it: the newest page there has been, though it can have gone since. */
+    private var page: LiveSessionViewModel? = null
+    private var showing = false
+
+    /** Try again was tapped, and is still sending. */
+    private var trying = false
+
+    /** What of it the root has been given to say. */
+    private val saidAtTheRoot = mutableMapOf<SessionAct, AppProblem>()
+
+    /** What the session's page has to say: why the last of what can be sent again wasn't saved, and only then of what can't. */
+    val onThePage: BridgeProblem?
+        get() {
+            val said = acts.mapNotNull { it.problem }.filterNot { it.inTheSession }
+            return (said.lastOrNull { it.canTryAgain } ?: said.lastOrNull())?.problem
+        }
+
+    /** Nobody can know yet how this one goes: it's out for the first time, or Try again is, which sends it. */
+    private val SessionAct.isOut: Boolean
+        get() = !isAnswered || (trying && canBeSent)
+
+    fun opened(by: LiveSessionViewModel) {
+        page = by
+        publish()
+    }
+
+    fun shows(showing: Boolean) {
+        this.showing = showing
+        publish()
+    }
+
+    /** The page of [by] has gone for good. */
+    fun closed(by: LiveSessionViewModel) {
+        if (page === by) letGoOfThePage()
+    }
+
+    /** With another session than the one they're of, or with none, there's nothing left to save them to. */
+    fun sessionIs(id: String?) {
+        if (id == null || (session != null && id != session)) acts.clear()
+        session = id
+        publish()
+    }
+
+    /** The person does [request]. It's kept, and answered, if they'd miss it; the rest of what they do is only going on. */
+    fun does(request: SessionRequest): SessionAct? {
+        val act =
+            when (request.action) {
+                in SessionActions.LOGGING -> SessionAct.Logging(request)
+                SessionActions.DISCARD -> SessionAct.Discard(request)
+                else -> null
+            }
+        acts.removeAll { it.isOverWith(request) }
+        if (request.action == SessionActions.EDIT_CANCEL) {
+            acts.filterIsInstance<SessionAct.Logging>().filter { it.isFor(request) }.forEach { it.isClosed = true }
+        }
+        act?.let(acts::add)
+        publish()
+        return act
+    }
+
+    /** Whether they've let go of this one by doing [request]. */
+    private fun SessionAct.isOverWith(request: SessionRequest): Boolean =
+        when (this) {
+            is SessionAct.End -> {
+                true
+            }
+
+            is SessionAct.Logging -> {
+                // A Save that's still out stays: whoever swipes the sheet away meanwhile takes it to be in, and is told if it isn't.
+                val takesItsPlace =
+                    request.action in SessionActions.LOGGING ||
+                        (request.action == SessionActions.EDIT_CANCEL && !isOut)
+                takesItsPlace && isFor(request)
+            }
+        }
+
+    fun finishes(request: FinishRequest): SessionAct.Finish {
+        acts.removeAll { it is SessionAct.End }
+        return SessionAct.Finish(request, behind = acts.filter { it.isOut }).also {
+            acts += it
+            publish()
+        }
+    }
+
+    /**
+     * Whether [finish] goes behind a set they've tapped again since, which has its answer still to come. That tap let go of the finish as
+     * all they do does, but nobody has heard of it yet: it's still what they asked for, and is said if it can't go. Another end they've
+     * asked for since is the one that counts.
+     */
+    fun waitsOnceMore(finish: SessionAct.Finish): Boolean {
+        if (finish.problem != null || waitedFor(finish)?.isAnswered != false) return false
+        if (acts.any { it is SessionAct.End && it !== finish }) return false
+        if (finish !in acts) acts += finish
+        return true
+    }
+
+    /**
+     * Whether [finish] has to wait: something from before it isn't in, and they couldn't know when they tapped it. The two are said
+     * together then. Tapped again after that, it goes without.
+     */
+    fun holdsBack(finish: SessionAct.Finish): Boolean {
+        val lost = waitedFor(finish) ?: return false
+        if (lost.isAnswered) {
+            // Swift only asked something of it. That was for the page to show, and it's news to whoever has gone on to finish.
+            val why = lost.problem ?: lost.isLeftInTheSession(BridgeProblem.Unexpected)
+            if (finish in acts) finish.failed(why.problem, why.inTheSession)
+        }
+        publish()
+        return true
+    }
+
+    /** The last of what [finish] waits for that isn't in. A set that was tapped again meanwhile is still that set. */
+    private fun waitedFor(finish: SessionAct.Finish): SessionAct? =
+        acts.lastOrNull { act -> finish.behind.any { it === act || it.isTheSetOf(act) } }
+
+    private fun SessionAct.isTheSetOf(other: SessionAct): Boolean =
+        this is SessionAct.Logging && other is SessionAct.Logging && isFor(other.request)
+
+    /** What came of [act], the first time or again. */
+    fun answered(
+        act: SessionAct,
+        answer: BridgeResult<LiveSessionScreen>,
+    ) {
+        val before = act.problem
+        val screen = (answer as? BridgeResult.Ok)?.value
+        act.isAnswered = true
+        when {
+            answer is BridgeResult.Failed -> {
+                if (act in acts) act.failed(answer.problem, inTheSession = act is SessionAct.Logging && act.isClosed)
+            }
+
+            act !is SessionAct.Logging -> {
+                acts -= act
+            }
+
+            // Tapped twice, both are over: the second gets an answer that has nothing more to say.
+            screen?.saved == true -> {
+                acts.removeAll { it is SessionAct.Logging && it.isFor(act.request) }
+            }
+
+            // They've been told that it wasn't saved, or have swiped its sheet away and take it to be in, and it isn't. Swift has asked
+            // something of it, which they'd see on the page if it's in front of them there, or the set isn't in front any more.
+            (before != null || act.isClosed) && !(showing && screen != null && act.isInFront(screen)) -> {
+                act.isLeftInTheSession(before?.problem ?: BridgeProblem.Unexpected)
+            }
+
+            // The page shows what it asks.
+            screen?.saved == false -> {
+                act.problem = null
+            }
+
+            else -> {
+                acts -= act
+            }
+        }
+        publish()
+    }
+
+    /** [finish] failed. One that worked has ended the session ([sessionIs]). */
+    fun failed(
+        finish: SessionAct.Finish,
+        problem: BridgeProblem,
+    ) {
+        finish.isAnswered = true
+        if (finish in acts) finish.failed(problem)
+        publish()
+    }
+
+    /** Sends all of it again, in the order it was done, until something fails: what comes after that is meant to come after it. */
+    fun tryAgain() {
+        if (trying) return
+        trying = true
+        // What they knew of when they tapped a finish, they don't once it's sent again.
+        for (finish in acts.filterIsInstance<SessionAct.Finish>()) {
+            finish.behind +=
+                acts.filter { it !== finish && it.isOut }
+        }
+        model.inTurn {
+            val sent = mutableSetOf<SessionAct>()
+            while (true) {
+                // Looked for anew each time: they can go on, or let go of the rest, while one is out.
+                val next = acts.firstOrNull { it.canBeSent && it !in sent } ?: break
+                sent += next
+                if (page?.sendAgain(next) != true) break
+            }
+            trying = false
+            // A correction swiped away before its turn came can't be sent any more: opened anew, Swift has other numbers in it.
+            for (act in acts) {
+                val why = act.problem?.problem ?: continue
+                if (act is SessionAct.Logging && act.isClosed && act.canBeSent) act.isLeftInTheSession(why)
+            }
+            publish()
+        }
+    }
+
+    /** The person dismissed on the page what can't be sent again. */
+    fun letGoOfTheHopeless() {
+        acts.removeAll { act -> act.problem?.let { !it.inTheSession && !it.canTryAgain } ?: false }
+        publish()
+    }
+
+    private fun SessionAct.failed(
+        why: BridgeProblem,
+        inTheSession: Boolean = false,
+    ) = AppProblem(why, write = true, { letGo(this) }, inTheSession, ::tryAgain).also { problem = it }
+
+    private fun SessionAct.isLeftInTheSession(why: BridgeProblem) = failed(why, inTheSession = true)
+
+    /** The person dismissed it at the root. */
+    private fun letGo(act: SessionAct) {
+        acts -= act
+        publish()
+    }
+
+    private fun publish() {
+        val said =
+            acts
+                .mapNotNull { act ->
+                    act.problem?.takeIf { it.inTheSession || !showing }?.let { act to it }
+                }.toMap()
+        (saidAtTheRoot.keys - said.keys).forEach {
+            saidAtTheRoot -= it
+            model.settle(it)
+        }
+        for ((act, problem) in said) {
+            if (saidAtTheRoot.put(act, problem) !== problem) model.say(act, problem)
+        }
+        page?.sayWhatFailed()
+        letGoOfThePage()
+    }
+
+    /** A page that has gone is kept only for what it has to send again. */
+    private fun letGoOfThePage() {
+        if (acts.isEmpty() && page?.left == true) page = null
+    }
+}

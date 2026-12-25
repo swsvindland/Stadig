@@ -256,6 +256,28 @@ class PlanPageTest {
         assertEquals(RowWords(row.words, role = null, state = "Done", pressed = false), row)
     }
 
+    /** From the menu, as iOS's, and then by its row (F10): what's ahead has nothing to end, and Delete calls it off. */
+    @Test
+    fun aVacationAheadCanBeReopenedAndDeleted() {
+        host()
+        assertFalse(exists("plan.lifeMode"))
+        tap("plan.options")
+        waitFor("plan.addVacation")
+        tap("plan.addVacation", scrolls = false)
+        waitFor("lifeMode.save")
+        tap("lifeMode.save", scrolls = false)
+        rule.waitUntil("The sheet goes", 15_000) { !exists("lifeMode.sheet") }
+        waitFor("plan.lifeMode")
+        val row = rule.rowWords("plan.lifeMode")
+        assertEquals("Vacation", row.words.first())
+        assertEquals("It opens", Role.Button to true, row.role to row.pressed)
+        tap("plan.lifeMode")
+        waitFor("lifeMode.delete")
+        tap("lifeMode.delete")
+        rule.waitUntil("The sheet goes", 15_000) { !exists("lifeMode.sheet") }
+        rule.waitUntil("Its row goes", 15_000) { !exists("plan.lifeMode") }
+    }
+
     /** The menu closes on a tap, and its switch says what Swift has saved, on this visit and the next. */
     @Test
     fun prioritiseStaysAsItWasPut() {

@@ -46,11 +46,14 @@ data class LaunchArguments(
     val forgotClass: Boolean = false,
     /** `-askRecovery`: the gym is one from before setup asked about a sauna, so Today does. */
     val askRecovery: Boolean = false,
-    /** `-sheet <sheet>`: open that sheet over Today (`checkIn`, `logActivity`); see [todaySheet]. */
+    /**
+     * `-sheet <sheet>`: open that sheet over Today (`checkIn`, `logActivity`, see [todaySheet]), or over any tab (`nextBlock`, `replan`,
+     * see [nextBlockReplans]).
+     */
     val sheet: String? = null,
     /** `-todayPage <page>`: open that page over Today (`assessment`), which Today reads. */
     val todayPage: String? = null,
-    /** `-lifeMode <kind>`: open a new life mode of that kind (`vacation`, `crunch`, `injury`, `illness`); see [todaySheet]. */
+    /** `-lifeMode <kind>`: open a new life mode of that kind (`vacation`, `crunch`, `injury`, `illness`) over Plan; see [planSheet]. */
     val lifeMode: String? = null,
     /** `-tab <tab>`: open on that tab, by iOS's names; see [opensPlan] and [opensProgress]. */
     val tab: String? = null,
@@ -86,22 +89,25 @@ data class LaunchArguments(
     val skipsOnboarding: Boolean
         get() = skipOnboarding && !seedSampleData
 
-    /** The sheet `-sheet` or `-lifeMode` opens over Today; null for a name it has none for. */
+    /** The sheet `-sheet` opens over Today; null for a name it has none for. */
     val todaySheet: TodaySheet?
         get() =
             when {
                 sheet == "checkIn" -> TodaySheet.CheckIn
                 sheet == "logActivity" -> TodaySheet.LogActivity(declaredID = null, week = null)
-                lifeMode in LIFE_MODES -> TodaySheet.LifeMode(periodID = null, choice = lifeMode)
                 else -> null
             }
 
+    /** The sheet `-lifeMode` opens over Plan, as iOS does; null for a kind there isn't. */
+    val planSheet: TodaySheet?
+        get() = if (lifeMode in LIFE_MODES) TodaySheet.LifeMode(periodID = null, choice = lifeMode) else null
+
     /**
-     * Whether to open on Plan. It reaches the program and the library, which have no tab here, and an exercise's page opens on it. The
-     * rest open on Progress or on Today: what they name isn't on Android yet.
+     * Whether to open on Plan. It reaches the program and the library, which have no tab here, and an exercise's page and a new life mode
+     * open on it. The rest open on Progress ([opensProgress]) or on Today, where what they name isn't on Android yet.
      */
     val opensPlan: Boolean
-        get() = exercise != null || tab in PLAN_TABS
+        get() = exercise != null || planSheet != null || tab in PLAN_TABS
 
     /** Whether to open on Progress, which reaches the history too. */
     val opensProgress: Boolean

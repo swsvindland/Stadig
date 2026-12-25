@@ -79,6 +79,10 @@ private class FailsNextSession(
     /** While set, the next request of this kind fails, once. */
     val failOnce = AtomicReference<String?>(null)
 
+    /** What the ones that fail fail with. */
+    @Volatile
+    var problem = BridgeProblem.Storage
+
     /** What an answer is made into: how a page looks where the plan would have to be a certain one, or every set logged. */
     @Volatile
     var made: (LiveView) -> LiveView = { it }
@@ -89,7 +93,7 @@ private class FailsNextSession(
         zoneId: String,
     ): BridgeResult<LiveSessionScreen> =
         if (failing.get() || failOnce.compareAndSet(request.action, null)) {
-            BridgeResult.Failed(BridgeProblem.Storage)
+            BridgeResult.Failed(problem)
         } else {
             val answer = real.session(request, nowMillis, zoneId)
             if (answer is BridgeResult.Ok) {
@@ -323,6 +327,34 @@ class SessionPageTest {
         rule.onNodeWithTag("editSet.save").performClick()
         rule.waitUntil(timeoutMillis = 10_000) { !exists("editSet.save") }
         assertFalse("The problem went", exists("editSet.problem"))
+    }
+
+    /** What Swift has no meaning for it refuses however often it's sent, so the sheet offers to put the words away, and stays. */
+    @Test
+    fun aSaveThatCantWorkIsPutAway() {
+        hostMain(sessionAt = "rest")
+        waitFor("session.loggedSet")
+        rule.onAllNodesWithTag("session.loggedSet")[0].performScrollTo().performClick()
+        waitFor("editSet.save")
+        checkNotNull(bridge).problem = BridgeProblem.InvalidInput
+        checkNotNull(bridge).failOnce.set(SessionActions.EDIT_SAVE)
+        rule.onNodeWithTag("editSet.save").performClick()
+        waitFor("editSet.dismiss")
+        assertFalse("Try again would do nothing", exists("editSet.retry"))
+        rule.onNodeWithTag("editSet.dismiss").performClick()
+        rule.waitUntil("The words go", 10_000) { !exists("editSet.problem") }
+        rule.onNodeWithTag("editSet.save").assertIsDisplayed()
+        rule.onNodeWithTag("editSet.cancel").performClick()
+        rule.waitUntil("The page has nothing to say", 10_000) { !exists("editSet.sheet") }
+        assertFalse(exists("session.dismiss"))
+        // The page says what's its own the same way.
+        checkNotNull(bridge).failOnce.set(SessionActions.EDIT_OPEN)
+        rule.onAllNodesWithTag("session.loggedSet")[0].performScrollTo().performClick()
+        waitFor("session.dismiss")
+        assertFalse(exists("session.retry"))
+        rule.onNodeWithTag("session.dismiss").performClick()
+        rule.waitUntil("The page's words go", 10_000) { !exists("session.dismiss") }
+        assertTrue(exists("session.exerciseName"))
     }
 
     private fun isTyping(tag: String): Boolean =
@@ -736,6 +768,7 @@ class SessionPageTest {
                     state = shown.value,
                     send = {},
                     onRetry = {},
+                    onDismissProblem = {},
                     onMinimize = {},
                     onExercise = {},
                     finish = { _, _, _ -> },
