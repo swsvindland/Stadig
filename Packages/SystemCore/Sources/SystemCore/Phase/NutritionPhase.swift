@@ -80,7 +80,7 @@ public struct NutritionPhase: Hashable, Codable, Sendable {
     /// The last day as planned, when its start and length are known: Stadig Macro's phases have both.
     public var end: Day? {
         guard let start, let plannedWeeks else { return nil }
-        return start.adding(days: max(1, plannedWeeks) * 7 - 1)
+        return start.adding(weeks: max(1, plannedWeeks)).adding(days: -1)
     }
 
     /// How the phase changes training expectations.

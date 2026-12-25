@@ -63,20 +63,20 @@ struct OnboardingRecords {
             experience: try Self.named(answers.experience, "experience"), recurring: recurring,
             sex: try Self.named(answers.sex, "sex"),
             birthYear: answers.birthYear.flatMap { SharedProfile.plausibleBirthYears(on: today).contains($0) ? $0 : nil },
-            heightCm: Self.plausible(answers.heightCm), units: UnitPreference(weight: weight, length: length), createdBy: .liftTrack,
+            heightCm: answers.heightCm, units: UnitPreference(weight: weight, length: length), createdBy: .liftTrack,
             createdAt: now, updatedAt: now)
         let limited = OnboardingGuide.limitedFocus(picked)
         focus = limited
         settings = LiftSettings(selfReportedPhase: phase, updatedAt: now)
         settings.focus = Set(limited)
         self.rooms = rooms
-        bodyweightKg = Self.plausible(answers.bodyweightKg)
-        waistCm = Self.plausible(answers.waistCm)
-        shouldersCm = Self.plausible(answers.shouldersCm)
+        bodyweightKg = BodyMeasurements.plausibleWeight(answers.bodyweightKg)
+        waistCm = BodyMeasurements.plausibleSize(answers.waistCm)
+        shouldersCm = BodyMeasurements.plausibleSize(answers.shouldersCm)
     }
 
     /// Applies the text just typed in one field. Whether it was refused: empty text clears the field and is fine; text
-    /// that isn't wholly a number (any script's decimal digits and at most one '.', ',' or '٫' as the decimal mark, which may trail), or a birth year outside `plausibleBirthYears`, leaves the field
+    /// that isn't wholly a number (any script's decimal digits and at most one '.', ',' or '٫' as the decimal mark, which may trail), or a birth year or a height nobody could have, leaves the field
     /// empty and is refused, so what the screen shows never disagrees with what is kept.
     mutating func apply(_ typed: TypedText, today: Day) throws(LiftCoreError) -> Bool {
         let text = typed.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -96,7 +96,7 @@ struct OnboardingRecords {
             return true
         case "height", "waist", "shoulders":
             let value = text.isEmpty ? nil : TypedNumber.decimal(text).map(profile.units.length.toCentimetres)
-            let kept = Self.plausible(value)
+            let kept = typed.field == "height" ? SharedProfile.plausibleHeight(value) : BodyMeasurements.plausibleSize(value)
             switch typed.field {
             case "height": profile.heightCm = kept
             case "waist": waistCm = kept
@@ -105,17 +105,11 @@ struct OnboardingRecords {
             return !text.isEmpty && kept == nil
         case "bodyweight":
             let value = text.isEmpty ? nil : TypedNumber.decimal(text).map(profile.units.weight.toKilograms)
-            bodyweightKg = Self.plausible(value)
+            bodyweightKg = BodyMeasurements.plausibleWeight(value)
             return !text.isEmpty && bodyweightKg == nil
         default:
             throw .invalidRequest("Unknown field '\(typed.field)'")
         }
-    }
-
-    /// A measurement worth keeping: a number above nothing, and not past what a tape or a scale could say.
-    static func plausible(_ value: Double?) -> Double? {
-        guard let value, value.isFinite, value > 0, value <= 1000 else { return nil }
-        return value
     }
 
     // MARK: Looking names up
@@ -210,6 +204,7 @@ extension OnboardingScreen {
     init(step: OnboardingStep, guide: OnboardingGuide, records: OnboardingRecords, typedInvalid: Bool, today: Day) {
         let profile = records.profile
         let birthYears = SharedProfile.plausibleBirthYears(on: today)
+        let heights = SharedProfile.plausibleHeights(in: profile.units.length)
         self.init(
             step: step.rawValue, position: guide.position(of: step), count: guide.count,
             canContinue: OnboardingGuide.canContinue(step, goals: profile.goals), isLast: guide.step(after: step) == nil,
@@ -233,7 +228,8 @@ extension OnboardingScreen {
                 lower: RecurringActivity.editorMinutes.lowerBound, upper: RecurringActivity.editorMinutes.upperBound,
                 step: RecurringActivity.editorMinuteStep),
             intensity: Bounds(lower: RecurringActivity.editorIntensity.lowerBound, upper: RecurringActivity.editorIntensity.upperBound, step: 1),
-            birthYears: Bounds(lower: birthYears.lowerBound, upper: birthYears.upperBound, step: 1), typedInvalid: typedInvalid,
+            birthYears: Bounds(lower: birthYears.lowerBound, upper: birthYears.upperBound, step: 1),
+            heights: Bounds(lower: heights.lowerBound, upper: heights.upperBound, step: 1), typedInvalid: typedInvalid,
             shown: ShownMeasures(records), assessmentWeeks: profile.experience.assessmentWeeks)
     }
 }

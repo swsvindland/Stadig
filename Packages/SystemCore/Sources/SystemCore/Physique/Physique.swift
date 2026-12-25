@@ -88,6 +88,17 @@ public struct BodyMeasurements: Hashable, Codable, Sendable, Identifiable {
         self.note = note
     }
 
+    /// `kg`, where it's a weight somebody could be; nil otherwise, as though they hadn't been weighed. The heaviest there has been
+    /// was 635 kg.
+    public static func plausibleWeight(_ kg: Double?) -> Double? { kg.flatMap { (1...1_000).contains($0) ? $0 : nil } }
+
+    /// `cm`, where a tape could say it of somebody; nil otherwise, as though it hadn't been measured.
+    public static func plausibleSize(_ cm: Double?) -> Double? { cm.flatMap { (1...1_000).contains($0) ? $0 : nil } }
+
+    /// `percent`, where somebody could have it; nil otherwise, as though it hadn't been measured. Nobody has none at all, and a 0 read as
+    /// one would have them down as too lean to lose any (`Proportions.atLeanFloor`).
+    public static func plausibleBodyFat(_ percent: Double?) -> Double? { percent.flatMap { (1...100).contains($0) ? $0 : nil } }
+
     public var shoulderToWaist: Double? {
         guard let s = shouldersCm, let w = waistCm, w > 0 else { return nil }
         return s / w
@@ -129,6 +140,34 @@ public struct BodyMeasurements: Hashable, Codable, Sendable, Identifiable {
         let keys = Self.sides(limb)
         let sided = [self[keyPath: keys.left], self[keyPath: keys.right]].compactMap { $0 }.max()
         return sided ?? self[keyPath: Self.unsided(limb)]
+    }
+
+    /// As it was written, but for a size, a weight or a body fat no body has, which is as though it was never measured. They're
+    /// divided by each other, and what a damaged backup holds made numbers past any that can be said or written to a file.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func size(_ key: CodingKeys) throws -> Double? { Self.plausibleSize(try c.decodeIfPresent(Double.self, forKey: key)) }
+        id = try c.decode(UUID.self, forKey: .id)
+        day = try c.decode(Day.self, forKey: .day)
+        weightKg = Self.plausibleWeight(try c.decodeIfPresent(Double.self, forKey: .weightKg))
+        bodyFatPercent = Self.plausibleBodyFat(try c.decodeIfPresent(Double.self, forKey: .bodyFatPercent))
+        neckCm = try size(.neckCm)
+        shouldersCm = try size(.shouldersCm)
+        chestCm = try size(.chestCm)
+        waistCm = try size(.waistCm)
+        naturalWaistCm = try size(.naturalWaistCm)
+        hipsCm = try size(.hipsCm)
+        glutesCm = try size(.glutesCm)
+        armLeftCm = try size(.armLeftCm)
+        armRightCm = try size(.armRightCm)
+        thighLeftCm = try size(.thighLeftCm)
+        thighRightCm = try size(.thighRightCm)
+        calfLeftCm = try size(.calfLeftCm)
+        calfRightCm = try size(.calfRightCm)
+        armCm = try size(.armCm)
+        thighCm = try size(.thighCm)
+        calfCm = try size(.calfCm)
+        note = try c.decode(String.self, forKey: .note)
     }
 
     static var fields: [WritableKeyPath<BodyMeasurements, Double?>] {

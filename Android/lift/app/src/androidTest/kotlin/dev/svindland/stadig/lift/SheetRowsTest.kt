@@ -85,6 +85,7 @@ class SheetRowsTest {
             var note by remember { mutableStateOf("") }
             StadigTheme(accent = Ink.lift) { NoteField(note, "Anything to remember", "note") { note = it } }
         }
+        assertEquals(listOf("Anything to remember"), rule.rowWords("note").words)
         assertEquals(listOf("Anything to remember") to "", rule.fieldGiven())
         rule.onNodeWithTag("note").performTextInput("Left knee")
         assertEquals(listOf("Anything to remember") to "Left knee", rule.fieldGiven())

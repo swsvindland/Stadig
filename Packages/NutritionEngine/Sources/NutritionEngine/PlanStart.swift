@@ -24,7 +24,7 @@ public struct PlanStart: Sendable {
 
     /// `fromPlanCheck` is the week's plan check's Use the updated plan, whose change waits for a
     /// Monday. `current` is the plan in force, `storedPlans`, `checkIns` and `settings` what the store
-    /// has now, and `latestWeighIn` the last the person didn't exclude.
+    /// has now, and `latestWeighIn` the last that counts.
     public static func make(
         _ plan: PhasePlan, fromPlanCheck: Bool, analysis: MacroAnalysis, latestWeighIn: WeighIn?, storedPlans: [PhasePlan],
         current: PhasePlan?, checkIns: [CheckIn], settings: MacroSettings, today: Day, now: Date

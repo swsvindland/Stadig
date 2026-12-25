@@ -30,7 +30,9 @@ public struct WallClock: Sendable {
         let offset = Self.known.contains(date) ? offset(at: date) : Double(timeZone.secondsFromGMT(for: date))
         // From 2001, as dates are kept, so nothing is rounded on the way; it began at midnight too.
         let local = date.timeIntervalSinceReferenceDate + offset
-        let minutes = ((local - (local / 86_400).rounded(.down) * 86_400) / 60).rounded(.down)
+        // A remainder is exact however far off a damaged date is; the days taken off weren't, and left a number past any time of day.
+        let since = local.truncatingRemainder(dividingBy: 86_400)
+        let minutes = ((since < 0 ? since + 86_400 : since) / 60).rounded(.down)
         return (minutes / 60).rounded(.down) + minutes.truncatingRemainder(dividingBy: 60) / 60
     }
 

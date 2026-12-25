@@ -146,7 +146,10 @@ public struct Day: Hashable, Comparable, Sendable, Strideable, CustomStringConve
     public var mondayOnOrAfter: Day { weekday == .monday ? self : endOfWeek.adding(days: 1) }
 
     public func adding(days: Int) -> Day { Day(ordinal: ordinal + days) }
-    public func adding(weeks: Int) -> Day { adding(days: weeks * 7) }
+    /// Held to a million weeks either way, 19,000 years: a damaged backup can hold any number of them, and the days of more than
+    /// 300 million are past what a whole number holds on a 32-bit phone, which stops the app.
+    public func adding(weeks: Int) -> Day { adding(days: clamp(weeks, -Self.mostWeeks, Self.mostWeeks) * 7) }
+    private static let mostWeeks = 1_000_000
 
     /// The same day of the month so many months on (or back), or that month's last day where it's
     /// shorter: a month before 31 March is the last day of February.

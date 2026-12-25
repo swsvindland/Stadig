@@ -290,7 +290,7 @@ struct DayStateSection: View {
     var body: some View {
         let state = model.state(of: day)
         let hasEntries = !model.allEntries(on: day).isEmpty
-        if hasEntries || state != nil || day < model.today {
+        if DayStateEdit.asks(about: day, today: model.today, hasEntries: hasEntries, state: state) {
             Section {
                 // One over the other at the accessibility sizes, where side by side breaks the words.
                 (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {

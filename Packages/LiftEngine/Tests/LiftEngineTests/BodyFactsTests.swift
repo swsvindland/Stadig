@@ -158,10 +158,17 @@ struct BodyFactsTests {
         // The highest has to be over twice the lowest.
         for lowest in 1...150 {
             for highest in lowest...(2 * lowest) {
-                let marks = BodyFacts.marks(from: Double(lowest), to: Double(highest))
-                #expect((marks.first ?? 0) > 0, "\(lowest) to \(highest): \(marks)")
+                let first = try #require(try marks(Double(lowest), Double(highest)).first)
+                #expect(first > 0, "\(lowest) to \(highest)")
             }
         }
+    }
+
+    @Test(arguments: [Double.nan, .infinity, -.infinity]) func aWaistThatIsNoNumberIsNotAPoint(waist: Double) throws {
+        #expect(BodyFacts.waistTrend(waists([(20, 86), (0, waist)]), unit: .cm) == nil)
+        #expect(BodyFacts.waistTrend(waists([(20, waist), (0, 86)]), unit: .inch) == nil)
+        let trend = try #require(BodyFacts.waistTrend(waists([(20, 86), (10, waist), (0, 85)]), unit: .cm))
+        #expect(trend.points.map(\.value) == [86, 85] && trend.marks == [85, 85.5, 86])
     }
 
     // MARK: Proportions

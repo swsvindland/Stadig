@@ -22,7 +22,7 @@ public struct PlannedPhase: Hashable, Codable, Sendable, Identifiable {
         self.endedEarly = endedEarly
     }
 
-    public var end: Day { endedEarly ?? start.adding(days: weeks * 7 - 1) }
+    public var end: Day { endedEarly ?? start.adding(weeks: weeks).adding(days: -1) }
     public var range: DayRange { DayRange(start, end) }
 
     /// The id a managed plan gives the phase starting on `start`: from the day, so two devices
@@ -40,6 +40,20 @@ public struct PlannedPhase: Hashable, Codable, Sendable, Identifiable {
             ratePerWeek == 0
             ? "at maintenance" : "\(ratePerWeek < 0 ? "losing" : "gaining") \(pct.formatted(.number.precision(.fractionLength(0...2))))% a week"
         return "\(kind.label), \(weeks) weeks, \(rate)"
+    }
+}
+
+extension PlannedPhase {
+    /// As it was written, within a thousand weeks and all of a body a week: its weeks are counted out one by one, and more is from a
+    /// damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        kind = try c.decode(PhaseKind.self, forKey: .kind)
+        ratePerWeek = clamp(try c.decode(Double.self, forKey: .ratePerWeek), -1, 1)
+        weeks = clamp(try c.decode(Int.self, forKey: .weeks), 1, 1_000)
+        start = try c.decode(Day.self, forKey: .start)
+        endedEarly = try c.decodeIfPresent(Day.self, forKey: .endedEarly)
     }
 }
 

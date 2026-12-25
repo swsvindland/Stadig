@@ -22,6 +22,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - Measure twice in one day and Body goes by the later one. It went by the first, so a waist taken again in the evening could look as if it had grown.
 - Plan shows each week of a block once, and moves to Deload on the day the deload starts. A block begun on a Friday, Saturday or Sunday showed its last week before the deload twice and counted a week too many, and one begun midweek stayed on that week for the deload's first days.
 - Today's assessment counts its weeks as Plan does when a trip changes them.
+- A body fat of 0% counts as not measured. It was taken for somebody already as lean as they should get, which changed the advice in both apps.
+- A backup with a number far too big to be real no longer stops the app from opening once it's restored. A number like that is brought back to what could be, or left out.
 
 ### Stadig Macro
 
@@ -39,6 +41,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 #### Fixed
 
 - Food that Apple Health wouldn't take the first time is tried again, and no longer keeps the foods saved with it out. Settings says when something wasn't taken.
+- A backup with a number far too big to be real no longer stops the app from opening once it's restored. A number like that is brought back to what could be, or left out.
 
 ## Stadig Lift 1.2 and Stadig Macro 1.2 (2026-12-17)
 

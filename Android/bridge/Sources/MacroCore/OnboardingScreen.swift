@@ -40,6 +40,12 @@ struct OnboardingRecords {
         weightText = answers.weightText
     }
 
+    /// Whether anything is typed for the height: an empty one is fine, and an average one is used.
+    var heightTyped: Bool { !heightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Whether what's typed isn't a height a person could be, which the profile never holds (`SharedProfile.plausibleHeight`).
+    var heightRefused: Bool { heightTyped && profile.heightCm == nil }
+
     /// Whether anything is typed for the weight: an empty one is fine, and setup ends there.
     var weightTyped: Bool { !weightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -76,7 +82,8 @@ struct OnboardingRecords {
     }
 
     func canContinue(_ step: MacroOnboardingStep) -> Bool {
-        MacroOnboarding.canContinue(step, goals: profile.goals, weightTyped: weightTyped, weightKg: weightKg)
+        MacroOnboarding.canContinue(
+            step, goals: profile.goals, heightTyped: heightTyped, heightCm: profile.heightCm, weightTyped: weightTyped, weightKg: weightKg)
     }
 
     /// The step after, or nil when setup finishes there.
@@ -117,6 +124,7 @@ extension MacroOnboardingScreen {
     init(step: MacroOnboardingStep, records: OnboardingRecords, today: Day) {
         let profile = records.profile
         let birthYears = SharedProfile.plausibleBirthYears(on: today)
+        let heights = SharedProfile.plausibleHeights(in: profile.units.length)
         let start = step == .start ? MacroOnboarding.startingPoint(profile: profile, weightKg: records.weightKg, today: today) : nil
         self.init(
             step: step.rawValue, position: OnboardingRecords.counted.firstIndex(of: step).map { $0 + 1 } ?? 0,
@@ -126,6 +134,7 @@ extension MacroOnboardingScreen {
             experiences: TrainingExperience.allCases.map { MacroChoice(id: $0.rawValue, label: $0.label) },
             birthYear: MacroOnboarding.birthYear(of: profile, today: today), firstYear: birthYears.lowerBound, lastYear: birthYears.upperBound,
             weightSymbol: profile.units.weight.symbol, lengthSymbol: profile.units.length.symbol,
+            heightRefused: records.heightRefused, shortestHeight: heights.lowerBound, tallestHeight: heights.upperBound,
             weightRefused: records.weightTyped && records.weightKg == nil, canContinue: records.canContinue(step),
             finishes: records.canContinue(step) && records.next(after: step) == nil, start: start.map(MacroStart.init))
     }
@@ -135,7 +144,7 @@ extension MacroStart {
     init(_ point: StartingPoint) {
         let shares = point.shares
         self.init(
-            kcal: Int(point.kcal.rounded()), protein: MacroShare(grams: point.protein, share: shares.protein),
+            kcal: Int(whole: point.kcal), protein: MacroShare(grams: point.protein, share: shares.protein),
             carbs: MacroShare(grams: point.carbs, share: shares.carbs), fat: MacroShare(grams: point.fat, share: shares.fat),
             assessmentDays: point.assessmentDays)
     }
@@ -144,6 +153,6 @@ extension MacroStart {
 extension MacroShare {
     /// A half rounds to the even percent, as iOS's percent format does.
     init(grams: Double, share: Double) {
-        self.init(grams: Int(grams.rounded()), percent: Int((share * 100).rounded(.toNearestOrEven)), share: share)
+        self.init(grams: Int(whole: grams), percent: Int(whole: (share * 100).rounded(.toNearestOrEven)), share: share)
     }
 }

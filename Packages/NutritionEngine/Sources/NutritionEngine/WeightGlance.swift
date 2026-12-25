@@ -15,6 +15,13 @@ public enum WeightGlance: Hashable, Sendable {
             self = .weighIn(last: WeighInForm.latest(weighIns))
         }
     }
+
+    /// Whether Today has the tile, going by the targets' mode (nil before there are any): always, except away (vacation or illness)
+    /// with nothing weighed today, when the weigh-in isn't asked for.
+    public func isShown(mode: DailyTargets.Mode?) -> Bool {
+        if case .weighed = self { return true }
+        return mode != .vacation && mode != .illness
+    }
 }
 
 extension PhasePace.Verdict {

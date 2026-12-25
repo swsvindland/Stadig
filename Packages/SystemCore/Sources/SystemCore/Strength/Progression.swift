@@ -14,6 +14,15 @@ public struct RepRange: Hashable, Codable, Sendable {
     public var label: String { lower == upper ? "\(lower)" : "\(lower)–\(upper)" }
 }
 
+extension RepRange {
+    /// As it was written, within a thousand reps: a set's time is worked out from them, and more is from a damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        lower = clamp(try c.decode(Int.self, forKey: .lower), 0, 1_000)
+        upper = clamp(try c.decode(Int.self, forKey: .upper), 0, 1_000)
+    }
+}
+
 /// One set to do.
 public struct SetPrescription: Hashable, Codable, Sendable {
     public var kind: SetKind {

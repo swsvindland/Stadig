@@ -37,6 +37,17 @@ public struct CrunchDials: Hashable, Codable, Sendable {
     }
 }
 
+extension CrunchDials {
+    /// As it was written, with a day's minutes at most: more is from a damaged backup, and Android reads them as a 32-bit number.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        minutesAvailable = clamp(try c.decode(Int.self, forKey: .minutesAvailable), 0, 24 * 60)
+        equipment = try c.decode(EquipmentAccess.self, forKey: .equipment)
+        food = try c.decode(FoodControl.self, forKey: .food)
+        exemptFromDiscipline = try c.decode(Bool.self, forKey: .exemptFromDiscipline)
+    }
+}
+
 public enum BodySide: String, CaseIterable, Codable, Sendable {
     case left, right, both
 
@@ -309,6 +320,20 @@ public struct LifeModePeriod: Hashable, Codable, Sendable, Identifiable {
     }
 
     private static func milliseconds(_ date: Date) -> Double { (date.timeIntervalSince1970 * 1000).rounded() }
+}
+
+extension LifeModePeriod {
+    /// As it was written, but for a stamp that can't be one, which is the oldest there is from here on: `SharedProfile`'s has why.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        kind = try c.decode(LifeModeKind.self, forKey: .kind)
+        start = try c.decode(Day.self, forKey: .start)
+        end = try c.decodeIfPresent(Day.self, forKey: .end)
+        createdBy = try c.decode(AppID.self, forKey: .createdBy)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt).asStamp
+        deletedAt = try c.decodeIfPresent(Date.self, forKey: .deletedAt)
+    }
 }
 
 extension Array where Element == LifeModePeriod {

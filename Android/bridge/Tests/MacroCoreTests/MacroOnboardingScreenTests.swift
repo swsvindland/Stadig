@@ -112,13 +112,39 @@ extension MacroCoreSuites {
             #expect(try screen("start", answers: answers { ($0.heightText, $0.weightText) = (" 180 ", " 82, ") }).start?.kcal == 2_670)
         }
 
-        /// A height that isn't one is as if nobody typed it, and so is a key leaned on: iOS reads no number past a million either.
+        /// Setup ends on calories worked out from the height, so Continue holds until it's put right. None at all is fine.
+        @Test func aHeightNobodyCouldBeIsRefused() throws {
+            for text in ["1.8", "0", "18", "300.1", "tall", "180 cm"] {
+                let refused = try screen("about", move: 1, answers: answers { $0.heightText = text })
+                #expect(refused.step == "about" && refused.heightRefused && !refused.canContinue, "\(text)")
+                #expect(refused.answers.heightText == text, "left as it was typed")
+            }
+            for text in ["", "  ", "180", "50", "300", "171,5"] {
+                let fine = try screen("about", move: 1, answers: answers { $0.heightText = text })
+                #expect(fine.step == "weight" && !fine.heightRefused, "\(text)")
+            }
+            // What the field says it takes, in the unit chosen: 180 is left as typed when the units change, and is no height in inches.
+            let cm = try screen("about", answers: answers())
+            #expect(!cm.heightRefused && cm.shortestHeight == 50 && cm.tallestHeight == 300)
+            let inches = try screen("about", answers: answers { $0.weightUnit = "lb" })
+            #expect(inches.heightRefused && inches.shortestHeight == 20 && inches.tallestHeight == 118)
+        }
+
+        /// A height that isn't one is as if nobody typed it, one in metres and a key leaned on among them.
         @Test func aHeightThatIsntOneIsLeftOut() throws {
             let without = try #require(try screen("start", answers: answers { $0.heightText = "" }).start)
-            for text in ["0", "tall", "-180", "180180180180"] {
+            for text in ["0", "tall", "-180", "1.8", "18", "49.9", "300.1", "180180180180"] {
                 #expect(try screen("start", answers: answers { $0.heightText = text }).start == without, "\(text)")
             }
             #expect(without.kcal != 2_670)
+            for text in ["50", "300"] { #expect(try screen("start", answers: answers { $0.heightText = text }).start != without, "\(text)") }
+        }
+
+        /// A half of a gram rounds up and a half of a percent to the even one, as iOS says them; past 32 bits is the most there is.
+        @Test(arguments: [(149.5, 0.225, 150, 22), (150.4, 0.235, 150, 24), (1e300, 1e300, 2_147_483_647, 2_147_483_647)])
+        func aSharesNumbersAreWhole(grams: Double, share: Double, said: Int, percent: Int) {
+            let macro = MacroShare(grams: grams, share: share)
+            #expect(macro.grams == said && macro.percent == percent && macro.share == share)
         }
 
         @Test func trainingDaysStayInAWeek() throws {

@@ -65,6 +65,15 @@ public struct MacroTargets: Hashable, Codable, Sendable {
     }
 }
 
+extension MacroTargets {
+    /// As they were written, no lower than none and within a million: more is from a damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func amount(_ key: CodingKeys) throws -> Double { clamp(try c.decode(Double.self, forKey: key), 0, 1_000_000) }
+        self.init(kcal: try amount(.kcal), protein: try amount(.protein), carbs: try amount(.carbs), fat: try amount(.fat))
+    }
+}
+
 /// The person's own targets: numbers from a coach, a dietitian or their own plan, set in the
 /// targets sheet (onboarding's "Set my own targets", Plan's Adjust) in place of the plan's.
 ///

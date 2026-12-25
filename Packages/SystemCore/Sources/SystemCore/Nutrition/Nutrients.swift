@@ -63,3 +63,26 @@ public struct Nutrients: Hashable, Codable, Sendable {
 
     public static func sum(_ list: [Nutrients]) -> Nutrients { list.reduce(.zero, +) }
 }
+
+extension Nutrients {
+    /// As they were written, within a million of each. A tonne of food has fewer calories than ten million, and nothing anybody logs
+    /// comes near; what a damaged backup holds past that, or added up to it, is no whole number, which every screen says it as.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kcal = Self.held(try c.decode(Double.self, forKey: .kcal))
+        protein = Self.held(try c.decode(Double.self, forKey: .protein))
+        carbs = Self.held(try c.decode(Double.self, forKey: .carbs))
+        fat = Self.held(try c.decode(Double.self, forKey: .fat))
+        fiber = try c.decodeIfPresent(Double.self, forKey: .fiber).map(Self.held)
+        sugar = try c.decodeIfPresent(Double.self, forKey: .sugar).map(Self.held)
+        saturatedFat = try c.decodeIfPresent(Double.self, forKey: .saturatedFat).map(Self.held)
+        sodium = try c.decodeIfPresent(Double.self, forKey: .sodium).map(Self.held)
+    }
+
+    /// An amount of a nutrient, in its own unit, within a million either way.
+    public static func held(_ amount: Double) -> Double { clamp(amount, -1_000_000, 1_000_000) }
+
+    /// An amount of food, water or supplement, within a million grams, millilitres or units. Under a thousandth is none: a label's
+    /// numbers are divided by it, and came to one past any.
+    public static func heldAmount(_ amount: Double) -> Double { abs(amount) < 0.001 ? 0 : held(amount) }
+}

@@ -75,6 +75,10 @@ struct MacroOnboardingScreen: Codable, Equatable {
     /// "kg" or "lb", "cm" or "in".
     var weightSymbol: String
     var lengthSymbol: String
+    /// Whether what's typed isn't a height a person could be, and the shortest and the tallest that are, in the length unit.
+    var heightRefused: Bool
+    var shortestHeight: Int
+    var tallestHeight: Int
     /// Whether what's typed isn't a weight a person could be.
     var weightRefused: Bool
     var canContinue: Bool
