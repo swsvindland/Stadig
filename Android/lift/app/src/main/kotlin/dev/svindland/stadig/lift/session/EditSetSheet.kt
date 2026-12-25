@@ -22,6 +22,7 @@ import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
@@ -38,9 +39,9 @@ import dev.svindland.stadig.lift.shared.labelRes
  * names the set, and the answer redraws it, which is why an open correction survives a recreate. Save and Cancel end it, but
  * for a Save over a number that was refused, which Swift holds ([CorrectionSave]).
  *
- * A number typed into a field is sent when the field loses focus, which a tap on Save or a rating doesn't do in touch mode: so
- * each of those lets go of the focus first, and what was typed is sent before it (the dock does the same). Cancel doesn't: a
- * typed edit is dropped with the correction, as Swift drops it once the correction is closed (ruling P112).
+ * A number typed into a field is sent when the field loses focus, which a tap on Save, Try again or a rating doesn't do in touch
+ * mode: so each of those lets go of the field first, and what was typed is sent before it. Cancel doesn't: a typed edit is dropped
+ * with the correction, as Swift drops it once the correction is closed (ruling P112).
  */
 @Composable
 internal fun EditSetSheet(
@@ -85,10 +86,10 @@ internal fun EditSetSheet(
             )
         },
     ) {
-        val enterTheField = entersTheOpenField()
+        val leaveField = rememberLeavingAField()
         // Every request but a typed one first sends what is open in a field.
         val sendCommitted: (SessionRequest) -> Unit = { request ->
-            if (request.action !in TYPED_ACTIONS) enterTheField()
+            if (request.action !in TYPED_ACTIONS) leaveField()
             send(request)
         }
         SheetHeading(eyebrow = stringResource(R.string.edit_eyebrow), title = edit.name)
@@ -131,16 +132,27 @@ internal fun EditSetSheet(
     }
 }
 
-/** What failed with a correction open, said in its sheet: the page's words are behind it. [screen] is what its identifiers begin with. */
+/**
+ * What failed with a correction open, said in its sheet: the page's words are behind it. [screen] is what its identifiers begin with.
+ * What's still in a field goes ahead of its button, as it does of Save.
+ */
 @Composable
 internal fun CorrectionProblem(
     problem: SessionProblem,
     screen: String,
 ) {
+    val leaveField = rememberLeavingAField()
     BasicText(
         stringResource(problem.words),
         modifier = Modifier.testTag("$screen.problem").semantics { liveRegion = LiveRegionMode.Polite },
         style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
     )
-    InkSecondaryButton(stringResource(problem.button), testTag = "$screen.${problem.tag}", onClick = problem.onButton)
+    InkSecondaryButton(
+        stringResource(problem.button),
+        testTag = "$screen.${problem.tag}",
+        onClick = {
+            leaveField()
+            problem.onButton()
+        },
+    )
 }

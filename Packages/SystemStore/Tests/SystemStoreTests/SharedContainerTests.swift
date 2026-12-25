@@ -108,6 +108,25 @@ struct SharedContainerTests {
         #expect(envelope.writtenAt == t0)
     }
 
+    /// A damaged file can say any version under the first. It's read as the first, and not by counting up from what it says.
+    @Test(.timeLimit(.minutes(1)), arguments: [0, -1, -9_007_199_254_740_991, .min]) func anEnvelopeUnderTheFirstSchemaIsTheFirst(schema: Int) throws
+    {
+        let shared = temporarySharedContainer()
+        try writeRaw(
+            ["schemaVersion": schema, "writtenBy": "macroTrack", "writtenAt": t0.wholeMilliseconds, "payload": [["body": "Sleep"]]],
+            to: Self.notes.path, in: shared)
+        #expect(shared.read(Self.notes) == [Note(text: "Sleep", pinned: false)])
+        #expect(shared.envelope(Self.notes)?.schemaVersion == 2)
+        // A file with only ever the one shape has nothing to migrate.
+        let plain = SharedKey<[Note]>(path: "test/plain.json", schemaVersion: 1)
+        try writeRaw(
+            [
+                "schemaVersion": schema, "writtenBy": "macroTrack", "writtenAt": t0.wholeMilliseconds,
+                "payload": [["text": "Sleep", "pinned": true] as [String: Any]],
+            ], to: plain.path, in: shared)
+        #expect(shared.read(plain) == [Note(text: "Sleep", pinned: true)])
+    }
+
     @Test func newerSchemaIsNeitherReadNorOverwritten() throws {
         let shared = temporarySharedContainer()
         try writeRaw(
@@ -124,6 +143,49 @@ struct SharedContainerTests {
             try shared.write([Note(text: "Mine", pinned: false)], to: Self.notes, by: .liftTrack)
         }
         #expect(try Data(contentsOf: url) == original)
+    }
+
+    /// Milliseconds a file could say it was written at and a date can be: a part of one apart, the first and the last there
+    /// are, and years either side.
+    private static let realStamps = [
+        -9_223_372_036_854_775_808, -62_135_596_800_000, -1, 0, 1_760_000_000_000, 1_760_000_000_000.25, 1_760_000_000_000.5, 1_760_000_000_001,
+        64_092_211_200_000, 9_223_372_036_854_773_760,
+    ]
+
+    /// Merges a file into a container that has one at the same path. True when what came in is what's there after.
+    private func replaces(_ incoming: (schema: Int, at: Double), over onDisk: (schema: Int, at: Double)) throws -> Bool {
+        let shared = temporarySharedContainer()
+        defer { try? FileManager.default.removeItem(at: shared.directory) }
+        func file(_ stamp: (schema: Int, at: Double), _ note: String) throws -> Data {
+            try JSONSerialization.data(
+                withJSONObject: ["schemaVersion": stamp.schema, "writtenBy": "macroTrack", "writtenAt": stamp.at, "payload": note] as [String: Any])
+        }
+        let coming = try file(incoming, "incoming")
+        #expect(try shared.merge(["test/file.json": file(onDisk, "on disk")]) == 1)
+        let written = try shared.merge(["test/file.json": coming])
+        #expect((written == 1) == (shared.allFiles()["test/file.json"] == coming))
+        return written == 1
+    }
+
+    /// The later of two files wins, to the last part of a millisecond, and the one that comes in when they say the same.
+    @Test func ofTwoRealFilesTheLaterWins() throws {
+        for onDisk in Self.realStamps {
+            for incoming in Self.realStamps {
+                #expect(try replaces((1, incoming), over: (1, onDisk)) == (incoming >= onDisk), "\(incoming) over \(onDisk)")
+                #expect(try !replaces((1, incoming), over: (2, onDisk)), "a newer schema on disk stays")
+                #expect(try replaces((2, incoming), over: (1, onDisk)) == (incoming >= onDisk), "\(incoming) over \(onDisk)")
+            }
+        }
+    }
+
+    @Test(arguments: [1e300, -1e300, 9_223_372_036_854_775_808]) func aFileWithADamagedDateLosesToAnyRealOne(damaged: Double) throws {
+        for real in Self.realStamps where real > 0 {
+            #expect(try replaces((1, real), over: (1, damaged)), "\(real)")
+            #expect(try !replaces((1, damaged), over: (1, real)), "\(real)")
+        }
+        // Between two of them there's no later one: what comes in is taken, as of two files that say the same.
+        #expect(try replaces((1, 1e300), over: (1, damaged)) && replaces((1, damaged), over: (1, 1e300)))
+        #expect(try !replaces((1, damaged), over: (2, damaged)), "a newer schema on disk stays")
     }
 
     @Test func allFilesRestoreRoundTrip() throws {

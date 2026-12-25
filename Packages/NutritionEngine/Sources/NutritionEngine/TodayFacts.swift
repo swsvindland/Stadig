@@ -242,7 +242,7 @@ private func whole(_ value: Double) -> Int { Int(whole: value) }
 private func worthSaying(_ kcal: Double) -> Int? { kcal >= 0.5 ? whole(kcal) : nil }
 
 /// A part of a ruler, 0 to 1; 0 where there's nothing to measure it by.
-private func share(_ value: Double, of whole: Double) -> Double {
+func share(_ value: Double, of whole: Double) -> Double {
     let share = value / whole
     return share.isFinite ? min(1, max(0, share)) : 0
 }

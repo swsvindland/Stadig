@@ -1,0 +1,1255 @@
+{
+  "app" : "liftTrack",
+  "created" : 1798111701318,
+  "format" : "system-backup",
+  "formatVersion" : 1,
+  "records" : [
+    {
+      "deleted" : false,
+      "kind" : "activity",
+      "payload" : {
+        "id" : "00000000-0000-0000-0000-000000000751",
+        "log" : {
+          "averageHeartRate" : 139,
+          "id" : "00000000-0000-0000-0000-000000000751",
+          "intensity" : 8,
+          "martialArts" : {
+            "classType" : "sparring",
+            "roundsBeforeGassed" : 3,
+            "sparringRounds" : 5
+          },
+          "minutes" : 75,
+          "note" : "Siste runde \"rolig\" 🥋",
+          "source" : {
+            "declared" : {
+              "_0" : "00000000-0000-0000-0000-000000000901"
+            }
+          },
+          "start" : 1792519200000,
+          "type" : "bjj"
+        },
+        "updatedAt" : 1792521000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792521000000,
+      "uuid" : "00000000-0000-0000-0000-000000000751"
+    },
+    {
+      "deleted" : false,
+      "kind" : "benchmark",
+      "payload" : {
+        "id" : "00000000-0000-0000-0000-000000000801",
+        "result" : {
+          "averageHeartRate" : 171,
+          "benchmark" : "row2k",
+          "day" : "2026-10-04",
+          "id" : "00000000-0000-0000-0000-000000000801",
+          "value" : 462.5
+        },
+        "updatedAt" : 1791133200000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1791133200000,
+      "uuid" : "00000000-0000-0000-0000-000000000801"
+    },
+    {
+      "deleted" : false,
+      "kind" : "cold-plunge",
+      "payload" : {
+        "id" : "00000000-0000-0000-0000-000000000951",
+        "minutes" : 3.5,
+        "note" : "kaldt! ❄️",
+        "temperatureC" : -0.5
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792602000000,
+      "uuid" : "00000000-0000-0000-0000-000000000951"
+    },
+    {
+      "deleted" : false,
+      "kind" : "gym",
+      "payload" : {
+        "access" : "fullGym",
+        "apparatus" : [
+          "backExtensionBench",
+          "bench",
+          "box",
+          "dipStation",
+          "gluteHamBench",
+          "landmine",
+          "pullUpBar",
+          "rack"
+        ],
+        "barWeight" : 20,
+        "dumbbellMax" : 50,
+        "dumbbellStep" : 2,
+        "equipment" : [
+          "band",
+          "barbell",
+          "bike",
+          "bodyweight",
+          "cable",
+          "dumbbell",
+          "ezBar",
+          "kettlebell",
+          "machine",
+          "plateLoaded",
+          "rower",
+          "smith",
+          "stairClimber",
+          "trapBar",
+          "treadmill"
+        ],
+        "excluded" : [
+          "sled-push"
+        ],
+        "exerciseSteps" : {
+          "cable-row" : 2.5,
+          "leg-press" : 10
+        },
+        "id" : "00000000-0000-0000-0000-000000000501",
+        "included" : [
+
+        ],
+        "machineStep" : 5,
+        "name" : "Bjørns kjeller, \"Hulen\"",
+        "plates" : [
+          25,
+          20,
+          15,
+          10,
+          5,
+          2.5,
+          1.25
+        ],
+        "recoveryAnswered" : false,
+        "unit" : "kg",
+        "updatedAt" : 1789059600000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1789059600000,
+      "uuid" : "00000000-0000-0000-0000-000000000501"
+    },
+    {
+      "deleted" : false,
+      "kind" : "gym",
+      "payload" : {
+        "altitudeM" : 1100,
+        "id" : "00000000-0000-0000-0000-000000000502",
+        "name" : "Hytta",
+        "racks" : [
+          {
+            "heavy" : true
+          }
+        ]
+      },
+      "schemaVersion" : 99,
+      "updatedAt" : 1792688400000,
+      "uuid" : "00000000-0000-0000-0000-000000000502"
+    },
+    {
+      "deleted" : false,
+      "kind" : "life-mode",
+      "payload" : {
+        "id" : "00000000-0000-0000-0000-000000000851",
+        "period" : {
+          "createdBy" : "liftTrack",
+          "end" : "2026-10-04",
+          "id" : "00000000-0000-0000-0000-000000000851",
+          "kind" : {
+            "vacation" : {
+
+            }
+          },
+          "start" : "2026-09-28",
+          "updatedAt" : 1789837200000
+        },
+        "updatedAt" : 1789837200000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1789837200000,
+      "uuid" : "00000000-0000-0000-0000-000000000851"
+    },
+    {
+      "deleted" : false,
+      "kind" : "measurement",
+      "payload" : {
+        "id" : "00000000-0000-0000-0000-000000000651",
+        "measurements" : {
+          "armLeftCm" : 30.5,
+          "armRightCm" : 31,
+          "bodyFatPercent" : 24.5,
+          "chestCm" : 92,
+          "day" : "2026-10-09",
+          "hipsCm" : 99,
+          "id" : "00000000-0000-0000-0000-000000000651",
+          "neckCm" : 33,
+          "note" : "Før frokost",
+          "waistCm" : 74.5,
+          "weightKg" : 68.4
+        },
+        "updatedAt" : 1791565200000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1791565200000,
+      "uuid" : "00000000-0000-0000-0000-000000000651"
+    },
+    {
+      "deleted" : true,
+      "kind" : "measurement",
+      "schemaVersion" : 2,
+      "updatedAt" : 1792774860000,
+      "uuid" : "00000000-0000-0000-0000-000000000652"
+    },
+    {
+      "deleted" : false,
+      "kind" : "mesocycle",
+      "payload" : {
+        "block" : {
+          "deloadWeeks" : 1,
+          "id" : "00000000-0000-0000-0000-000000000202",
+          "kind" : "standard",
+          "loadingWeeks" : 4,
+          "start" : "2026-10-05"
+        },
+        "createdAt" : 1791046800000,
+        "days" : [
+          {
+            "blocks" : [
+              {
+                "kind" : "main",
+                "minutes" : 24,
+                "slots" : [
+                  {
+                    "exerciseID" : "barbell-bench-press",
+                    "id" : "00000000-0000-0000-0000-000000000221",
+                    "repRange" : {
+                      "lower" : 6,
+                      "upper" : 10
+                    },
+                    "restSeconds" : 180,
+                    "role" : "main",
+                    "sets" : [
+                      3,
+                      4,
+                      4,
+                      5
+                    ]
+                  },
+                  {
+                    "exerciseID" : "barbell-row",
+                    "id" : "00000000-0000-0000-0000-000000000222",
+                    "repRange" : {
+                      "lower" : 6,
+                      "upper" : 10
+                    },
+                    "restSeconds" : 150,
+                    "role" : "main",
+                    "sets" : [
+                      3,
+                      3,
+                      4,
+                      4
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind" : "accessory",
+                "minutes" : 22,
+                "slots" : [
+                  {
+                    "exerciseID" : "db-shoulder-press",
+                    "id" : "00000000-0000-0000-0000-000000000223",
+                    "repRange" : {
+                      "lower" : 8,
+                      "upper" : 12
+                    },
+                    "restSeconds" : 120,
+                    "role" : "accessory",
+                    "sets" : [
+                      2,
+                      3,
+                      3,
+                      3
+                    ]
+                  },
+                  {
+                    "exerciseID" : "lat-pulldown",
+                    "id" : "00000000-0000-0000-0000-000000000224",
+                    "repRange" : {
+                      "lower" : 8,
+                      "upper" : 12
+                    },
+                    "restSeconds" : 120,
+                    "role" : "accessory",
+                    "sets" : [
+                      2,
+                      3,
+                      3,
+                      3
+                    ]
+                  },
+                  {
+                    "exerciseID" : "cable-lateral-raise-single",
+                    "id" : "00000000-0000-0000-0000-000000000225",
+                    "repRange" : {
+                      "lower" : 12,
+                      "upper" : 20
+                    },
+                    "restSeconds" : 60,
+                    "role" : "accessory",
+                    "sets" : [
+                      2,
+                      2,
+                      3,
+                      3
+                    ],
+                    "supersetGroup" : 1
+                  },
+                  {
+                    "exerciseID" : "db-hammer-curl",
+                    "id" : "00000000-0000-0000-0000-000000000226",
+                    "repRange" : {
+                      "lower" : 10,
+                      "upper" : 15
+                    },
+                    "restSeconds" : 60,
+                    "role" : "accessory",
+                    "sets" : [
+                      2,
+                      2,
+                      3,
+                      3
+                    ],
+                    "supersetGroup" : 1
+                  }
+                ]
+              },
+              {
+                "kind" : "conditioning",
+                "minutes" : 14,
+                "slots" : [
+                  {
+                    "conditioning" : {
+                      "minutes" : 14,
+                      "style" : "steady",
+                      "zones" : [
+                        2,
+                        3
+                      ]
+                    },
+                    "exerciseID" : "bike-zone-2",
+                    "id" : "00000000-0000-0000-0000-000000000227",
+                    "repRange" : {
+                      "lower" : 1,
+                      "upper" : 1
+                    },
+                    "restSeconds" : 0,
+                    "role" : "conditioning",
+                    "sets" : [
+                      1
+                    ]
+                  }
+                ]
+              }
+            ],
+            "focus" : "upper",
+            "id" : "00000000-0000-0000-0000-000000000211",
+            "name" : "Upper A",
+            "overflow" : [
+              {
+                "kind" : "accessory",
+                "minutes" : 6,
+                "stat" : "physique",
+                "title" : "Triceps"
+              }
+            ]
+          },
+          {
+            "blocks" : [
+              {
+                "kind" : "main",
+                "minutes" : 28,
+                "slots" : [
+                  {
+                    "exerciseID" : "barbell-back-squat",
+                    "id" : "00000000-0000-0000-0000-000000000231",
+                    "repRange" : {
+                      "lower" : 5,
+                      "upper" : 8
+                    },
+                    "restSeconds" : 210,
+                    "role" : "main",
+                    "sets" : [
+                      3,
+                      4,
+                      4,
+                      5
+                    ]
+                  },
+                  {
+                    "exerciseID" : "stiff-leg-deadlift",
+                    "id" : "00000000-0000-0000-0000-000000000232",
+                    "repRange" : {
+                      "lower" : 6,
+                      "upper" : 10
+                    },
+                    "restSeconds" : 180,
+                    "role" : "main",
+                    "sets" : [
+                      3,
+                      3,
+                      4,
+                      4
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind" : "accessory",
+                "minutes" : 20,
+                "slots" : [
+                  {
+                    "exerciseID" : "leg-press",
+                    "id" : "00000000-0000-0000-0000-000000000233",
+                    "repRange" : {
+                      "lower" : 10,
+                      "upper" : 15
+                    },
+                    "restSeconds" : 120,
+                    "role" : "accessory",
+                    "sets" : [
+                      2,
+                      3,
+                      3,
+                      3
+                    ]
+                  },
+                  {
+                    "exerciseID" : "seated-leg-curl",
+                    "id" : "00000000-0000-0000-0000-000000000234",
+                    "repRange" : {
+                      "lower" : 10,
+                      "upper" : 15
+                    },
+                    "restSeconds" : 90,
+                    "role" : "accessory",
+                    "sets" : [
+                      2,
+                      3,
+                      3,
+                      3
+                    ]
+                  },
+                  {
+                    "exerciseID" : "standing-calf-raise",
+                    "id" : "00000000-0000-0000-0000-000000000235",
+                    "repRange" : {
+                      "lower" : 10,
+                      "upper" : 15
+                    },
+                    "restSeconds" : 60,
+                    "role" : "accessory",
+                    "sets" : [
+                      3,
+                      3,
+                      4,
+                      4
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind" : "conditioning",
+                "minutes" : 12,
+                "slots" : [
+                  {
+                    "conditioning" : {
+                      "minutes" : 12,
+                      "style" : "steady",
+                      "zones" : [
+                        2,
+                        3
+                      ]
+                    },
+                    "exerciseID" : "bike-zone-2",
+                    "id" : "00000000-0000-0000-0000-000000000236",
+                    "repRange" : {
+                      "lower" : 1,
+                      "upper" : 1
+                    },
+                    "restSeconds" : 0,
+                    "role" : "conditioning",
+                    "sets" : [
+                      1
+                    ]
+                  }
+                ]
+              }
+            ],
+            "focus" : "lower",
+            "id" : "00000000-0000-0000-0000-000000000212",
+            "name" : "Lower A",
+            "overflow" : [
+
+            ]
+          }
+        ],
+        "id" : "00000000-0000-0000-0000-000000000201",
+        "minutesPerSession" : 60,
+        "phase" : {
+          "kind" : "maintenance",
+          "ratePerWeek" : 0,
+          "source" : "selfReported"
+        },
+        "priorities" : [
+          {
+            "emphasis" : 0.5,
+            "reason" : "Shoulder to waist is 1.31 of 1.40",
+            "source" : "physique",
+            "target" : {
+              "physique" : {
+                "_0" : "shoulders"
+              }
+            }
+          },
+          {
+            "emphasis" : 0.25,
+            "reason" : "Behind your press",
+            "source" : "strength",
+            "target" : {
+              "category" : {
+                "_0" : "squat"
+              }
+            }
+          }
+        ],
+        "rationale" : {
+          "headline" : "Four weeks, then a deload",
+          "reasons" : [
+            "Your squat has the most to gain.",
+            "Tuesday's class counts."
+          ]
+        },
+        "split" : "upperLower",
+        "updatedAt" : 1791046800000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1791046800000,
+      "uuid" : "00000000-0000-0000-0000-000000000201"
+    },
+    {
+      "deleted" : false,
+      "kind" : "mobility",
+      "payload" : {
+        "id" : "00000000-0000-0000-0000-000000000701",
+        "result" : {
+          "day" : "2026-10-04",
+          "id" : "00000000-0000-0000-0000-000000000701",
+          "painful" : false,
+          "test" : "deepSquatHold",
+          "value" : 45
+        },
+        "updatedAt" : 1791133200000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1791133200000,
+      "uuid" : "00000000-0000-0000-0000-000000000701"
+    },
+    {
+      "deleted" : false,
+      "kind" : "photo",
+      "payload" : {
+        "day" : "2026-10-18",
+        "id" : "00000000-0000-0000-0000-000000000601",
+        "jpeg" : "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABIMDRANCxIQDhAUExIVGywdGxgYGzYnKSAsQDlEQz85Pj1HUGZXR0thTT0+WXlaYWltcnNyRVV9hnxvhWZwcm7/2wBDARMUFBsXGzQdHTRuST5Jbm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm7/wAARCAAgABgDASIAAhEBAxEB/8QAGQAAAwEBAQAAAAAAAAAAAAAAAAQFBgID/8QAIhAAAgICAQQDAQAAAAAAAAAAAQMAAhESMSEjcrEFE1Kh/8QAFgEBAQEAAAAAAAAAAAAAAAAAAwQB/8QAGREAAgMBAAAAAAAAAAAAAAAAAAECAxEx/9oADAMBAAIRAxEAPwDO6RunxbmKDBp1GQCes5Wrdla8bEDMtroVprTYE1GAcTLJuPBKoKW6ZvSEZYrRlq86kjMIoQwmvfX5D3K0nrrqypPAIMc+5f6/hk9ybawpokknrJrq99nkfcJ7MrsyxHBJMI64Tvp//9k=",
+        "pose" : "front",
+        "updatedAt" : 1792342800000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792342800000,
+      "uuid" : "00000000-0000-0000-0000-000000000601"
+    },
+    {
+      "deleted" : false,
+      "kind" : "profile",
+      "payload" : {
+        "id" : "00000000-0000-0000-0000-00000000F11E",
+        "profile" : {
+          "birthYear" : 1991,
+          "createdAt" : 1788973200000,
+          "createdBy" : "liftTrack",
+          "equipment" : "fullGym",
+          "experience" : "intermediate",
+          "goals" : [
+            "biggerAndStronger",
+            "leaner"
+          ],
+          "heightCm" : 171.5,
+          "recurring" : [
+            {
+              "activity" : "bjj",
+              "id" : "00000000-0000-0000-0000-000000000901",
+              "intensity" : 7,
+              "minutes" : 75,
+              "timeOfDay" : "evening",
+              "weekdays" : [
+                2,
+                4
+              ]
+            }
+          ],
+          "schedule" : {
+            "daysPerWeek" : 4,
+            "minutesPerSession" : 60,
+            "preferredDays" : [
+
+            ]
+          },
+          "sex" : "female",
+          "units" : {
+            "length" : "cm",
+            "weight" : "kg"
+          },
+          "updatedAt" : 1788973200000
+        },
+        "updatedAt" : 1788973200000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1788973200000,
+      "uuid" : "00000000-0000-0000-0000-00000000F11E"
+    },
+    {
+      "deleted" : false,
+      "kind" : "score-day",
+      "payload" : {
+        "day" : "2026-10-19",
+        "id" : "AF6BCCFA-2D81-55A9-B3D4-2FC8E5A3021E",
+        "scores" : {
+          "agility" : 70.5,
+          "discipline" : 88,
+          "endurance" : 48,
+          "strength" : 61.4
+        },
+        "updatedAt" : 1792432900000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792432900000,
+      "uuid" : "AF6BCCFA-2D81-55A9-B3D4-2FC8E5A3021E"
+    },
+    {
+      "deleted" : false,
+      "kind" : "session",
+      "payload" : {
+        "conditioning" : [
+
+        ],
+        "dayID" : "00000000-0000-0000-0000-000000000212",
+        "deload" : false,
+        "device" : "iPhone",
+        "end" : 1792086900000,
+        "exercises" : [
+          {
+            "exerciseID" : "barbell-back-squat",
+            "id" : "00000000-0000-0000-0000-000000000306",
+            "sets" : [
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792083600000,
+                "exerciseID" : "barbell-back-squat",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 138.5,
+                "id" : "00000000-0000-0000-0000-000000000360",
+                "kind" : "warmup",
+                "loadKg" : 60,
+                "rating" : "green",
+                "reps" : 8,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 8
+              },
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792083810000,
+                "exerciseID" : "barbell-back-squat",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 139.5,
+                "id" : "00000000-0000-0000-0000-000000000361",
+                "kind" : "working",
+                "loadKg" : 70,
+                "rating" : "orange",
+                "reps" : 6,
+                "restBeforeSeconds" : 150,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 6
+              },
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792084020000,
+                "exerciseID" : "barbell-back-squat",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 140.5,
+                "id" : "00000000-0000-0000-0000-000000000362",
+                "kind" : "working",
+                "loadKg" : 70,
+                "rating" : "orange",
+                "reps" : 6,
+                "restBeforeSeconds" : 150,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 6
+              },
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792084230000,
+                "exerciseID" : "barbell-back-squat",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 141.5,
+                "id" : "00000000-0000-0000-0000-000000000363",
+                "kind" : "working",
+                "loadKg" : 72.5,
+                "rating" : "orange",
+                "reps" : 5,
+                "restBeforeSeconds" : 150,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 5
+              }
+            ],
+            "slotID" : "00000000-0000-0000-0000-000000000231"
+          },
+          {
+            "exerciseID" : "stiff-leg-deadlift",
+            "id" : "00000000-0000-0000-0000-000000000307",
+            "sets" : [
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792084700000,
+                "exerciseID" : "stiff-leg-deadlift",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 138.5,
+                "id" : "00000000-0000-0000-0000-000000000370",
+                "kind" : "working",
+                "loadKg" : 60,
+                "rating" : "green",
+                "reps" : 10,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 10
+              },
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792084910000,
+                "exerciseID" : "stiff-leg-deadlift",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 139.5,
+                "id" : "00000000-0000-0000-0000-000000000371",
+                "kind" : "working",
+                "loadKg" : 65,
+                "rating" : "orange",
+                "reps" : 9,
+                "restBeforeSeconds" : 150,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 9
+              },
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792085120000,
+                "exerciseID" : "stiff-leg-deadlift",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 140.5,
+                "id" : "00000000-0000-0000-0000-000000000372",
+                "kind" : "working",
+                "loadKg" : 65,
+                "rating" : "orange",
+                "reps" : 8,
+                "restBeforeSeconds" : 150,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 8
+              }
+            ],
+            "slotID" : "00000000-0000-0000-0000-000000000232"
+          },
+          {
+            "exerciseID" : "leg-press",
+            "id" : "00000000-0000-0000-0000-000000000308",
+            "sets" : [
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792085400000,
+                "exerciseID" : "leg-press",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 138.5,
+                "id" : "00000000-0000-0000-0000-000000000380",
+                "kind" : "working",
+                "loadKg" : 110,
+                "rating" : "green",
+                "reps" : 15,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 15
+              },
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792085610000,
+                "exerciseID" : "leg-press",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 139.5,
+                "id" : "00000000-0000-0000-0000-000000000381",
+                "kind" : "working",
+                "loadKg" : 120,
+                "rating" : "orange",
+                "reps" : 13,
+                "restBeforeSeconds" : 150,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 13
+              }
+            ],
+            "slotID" : "00000000-0000-0000-0000-000000000233"
+          }
+        ],
+        "feedback" : {
+          "energy" : 3,
+          "jointPain" : [
+
+          ],
+          "soreness" : 1
+        },
+        "id" : "00000000-0000-0000-0000-000000000102",
+        "mesocycleID" : "00000000-0000-0000-0000-000000000201",
+        "mobility" : [
+
+        ],
+        "planned" : true,
+        "start" : 1792083600000,
+        "timeZoneID" : "Europe/Oslo",
+        "title" : "Underkropp A",
+        "updatedAt" : 1792086900000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792086900000,
+      "uuid" : "00000000-0000-0000-0000-000000000102"
+    },
+    {
+      "deleted" : false,
+      "kind" : "session",
+      "payload" : {
+        "averageHeartRate" : 121.5,
+        "conditioning" : [
+          {
+            "averageHeartRate" : 133.5,
+            "exerciseID" : "bike-zone-2",
+            "minutes" : 14,
+            "rating" : "orange",
+            "seconds" : 845,
+            "zone" : 2,
+            "zoneMinutes" : {
+              "1" : 1.5,
+              "2" : 10,
+              "3" : 2.5
+            }
+          }
+        ],
+        "dayID" : "00000000-0000-0000-0000-000000000211",
+        "deload" : false,
+        "device" : "Watch",
+        "end" : 1792432860000,
+        "exercises" : [
+          {
+            "exerciseID" : "barbell-bench-press",
+            "id" : "00000000-0000-0000-0000-000000000301",
+            "sets" : [
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792429200000,
+                "exerciseID" : "barbell-bench-press",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 138.5,
+                "id" : "00000000-0000-0000-0000-000000000310",
+                "kind" : "warmup",
+                "loadKg" : 40,
+                "rating" : "green",
+                "reps" : 8,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 8
+              },
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792429410000,
+                "exerciseID" : "barbell-bench-press",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 139.5,
+                "id" : "00000000-0000-0000-0000-000000000311",
+                "kind" : "working",
+                "loadKg" : 50,
+                "rating" : "orange",
+                "reps" : 8,
+                "restBeforeSeconds" : 150,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 8
+              },
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792429620000,
+                "exerciseID" : "barbell-bench-press",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 140.5,
+                "id" : "00000000-0000-0000-0000-000000000312",
+                "kind" : "working",
+                "loadKg" : 52.5,
+                "rating" : "orange",
+                "reps" : 8,
+                "restBeforeSeconds" : 150,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 8
+              },
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792429830000,
+                "exerciseID" : "barbell-bench-press",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 141.5,
+                "id" : "00000000-0000-0000-0000-000000000313",
+                "kind" : "working",
+                "loadKg" : 52.5,
+                "rating" : "orange",
+                "reps" : 7,
+                "restBeforeSeconds" : 150,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 7
+              }
+            ],
+            "slotID" : "00000000-0000-0000-0000-000000000221"
+          },
+          {
+            "exerciseID" : "barbell-row",
+            "id" : "00000000-0000-0000-0000-000000000302",
+            "sets" : [
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792430100000,
+                "exerciseID" : "barbell-row",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 138.5,
+                "id" : "00000000-0000-0000-0000-000000000320",
+                "kind" : "working",
+                "loadKg" : 45,
+                "rating" : "green",
+                "reps" : 10,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 10
+              },
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792430310000,
+                "exerciseID" : "barbell-row",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 139.5,
+                "id" : "00000000-0000-0000-0000-000000000321",
+                "kind" : "working",
+                "loadKg" : 47.5,
+                "rating" : "orange",
+                "reps" : 9,
+                "restBeforeSeconds" : 150,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 9
+              },
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792430520000,
+                "exerciseID" : "barbell-row",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 140.5,
+                "id" : "00000000-0000-0000-0000-000000000322",
+                "kind" : "working",
+                "loadKg" : 47.5,
+                "rating" : "orange",
+                "reps" : 9,
+                "restBeforeSeconds" : 150,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 9
+              }
+            ],
+            "slotID" : "00000000-0000-0000-0000-000000000222"
+          },
+          {
+            "exerciseID" : "db-shoulder-press",
+            "id" : "00000000-0000-0000-0000-000000000303",
+            "sets" : [
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792430800000,
+                "exerciseID" : "db-shoulder-press",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 138.5,
+                "id" : "00000000-0000-0000-0000-000000000330",
+                "kind" : "working",
+                "loadKg" : 14,
+                "rating" : "green",
+                "reps" : 12,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 12
+              },
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792431010000,
+                "exerciseID" : "db-shoulder-press",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 139.5,
+                "id" : "00000000-0000-0000-0000-000000000331",
+                "kind" : "working",
+                "loadKg" : 16,
+                "rating" : "orange",
+                "reps" : 10,
+                "restBeforeSeconds" : 150,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 10
+              },
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792431220000,
+                "exerciseID" : "db-shoulder-press",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 140.5,
+                "id" : "00000000-0000-0000-0000-000000000332",
+                "kind" : "working",
+                "loadKg" : 16,
+                "rating" : "orange",
+                "reps" : 9,
+                "restBeforeSeconds" : 150,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 9
+              }
+            ],
+            "slotID" : "00000000-0000-0000-0000-000000000223"
+          },
+          {
+            "exerciseID" : "machine-pulldown",
+            "id" : "00000000-0000-0000-0000-000000000304",
+            "sets" : [
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792431350000,
+                "exerciseID" : "machine-pulldown",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 138.5,
+                "id" : "00000000-0000-0000-0000-000000000340",
+                "kind" : "working",
+                "loadKg" : 40,
+                "rating" : "green",
+                "reps" : 12,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 12
+              },
+              {
+                "bodyweightKg" : 68.4,
+                "date" : 1792431560000,
+                "exerciseID" : "machine-pulldown",
+                "heartRateDrop60" : 24,
+                "heartRatePeak" : 139.5,
+                "id" : "00000000-0000-0000-0000-000000000341",
+                "kind" : "working",
+                "loadKg" : 45,
+                "rating" : "orange",
+                "reps" : 10,
+                "restBeforeSeconds" : 150,
+                "stoppedAtFormBreakdown" : false,
+                "targetReps" : 10
+              }
+            ],
+            "slotID" : "00000000-0000-0000-0000-000000000224",
+            "substitutedFor" : "lat-pulldown"
+          },
+          {
+            "exerciseID" : "db-hammer-curl",
+            "id" : "00000000-0000-0000-0000-000000000305",
+            "sets" : [
+              {
+                "date" : 1792431900000,
+                "exerciseID" : "db-hammer-curl",
+                "id" : "00000000-0000-0000-0000-000000000351",
+                "kind" : "working",
+                "loadKg" : 14,
+                "parts" : [
+                  {
+                    "loadKg" : 10,
+                    "reps" : 7
+                  },
+                  {
+                    "loadKg" : 7.5,
+                    "reps" : 6
+                  }
+                ],
+                "rating" : "orange",
+                "reps" : 11,
+                "restBeforeSeconds" : 60,
+                "stoppedAtFormBreakdown" : false,
+                "style" : "dropSet",
+                "targetReps" : 12
+              }
+            ],
+            "slotID" : "00000000-0000-0000-0000-000000000226"
+          }
+        ],
+        "feedback" : {
+          "energy" : 4,
+          "jointPain" : [
+            "shoulder"
+          ],
+          "soreness" : 2
+        },
+        "heat" : [
+          {
+            "averageHeartRate" : 104,
+            "date" : 1792433100000,
+            "exerciseID" : "sauna",
+            "minutes" : 12.5,
+            "peakHeartRate" : 128,
+            "rating" : "orange",
+            "temperatureC" : 82
+          }
+        ],
+        "id" : "00000000-0000-0000-0000-000000000101",
+        "mesocycleID" : "00000000-0000-0000-0000-000000000201",
+        "mobility" : [
+          "pigeon-stretch",
+          "doorway-chest-stretch"
+        ],
+        "mobilityTests" : [
+          {
+            "day" : "2026-10-19",
+            "id" : "00000000-0000-0000-0000-000000000702",
+            "painful" : false,
+            "test" : "toeTouch",
+            "value" : 3
+          }
+        ],
+        "planned" : true,
+        "start" : 1792429200000,
+        "timeZoneID" : "Europe/Oslo",
+        "title" : "Overkropp A – Ø 💪 \"tung\"",
+        "updatedAt" : 1792434000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792434000000,
+      "uuid" : "00000000-0000-0000-0000-000000000101"
+    },
+    {
+      "deleted" : true,
+      "kind" : "session",
+      "schemaVersion" : 1,
+      "updatedAt" : 1792774800000,
+      "uuid" : "00000000-0000-0000-0000-000000000103"
+    },
+    {
+      "deleted" : false,
+      "kind" : "settings",
+      "payload" : {
+        "assessmentStart" : "2026-09-07",
+        "autoPrioritise" : true,
+        "avoid" : [
+          "barbell-upright-row",
+          "jefferson-curl"
+        ],
+        "benchmark" : "stairs10min",
+        "gymID" : "00000000-0000-0000-0000-000000000501",
+        "heartRateGuidedRest" : true,
+        "id" : "00000000-0000-0000-0000-000000000001",
+        "includeConditioning" : true,
+        "includeCooldown" : false,
+        "onboardedAt" : 1788973200000,
+        "saveToHealth" : false,
+        "selfReportedPhase" : "maintaining",
+        "updatedAt" : 1788973200000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1788973200000,
+      "uuid" : "00000000-0000-0000-0000-000000000001"
+    },
+    {
+      "deleted" : false,
+      "kind" : "week",
+      "payload" : {
+        "efforts" : [
+          {
+            "effort" : "aboutRight",
+            "sessionID" : "00000000-0000-0000-0000-000000000102"
+          }
+        ],
+        "putAway" : false,
+        "recovered" : "mostly",
+        "skipped" : [
+          {
+            "day" : "2026-10-15",
+            "recurringID" : "00000000-0000-0000-0000-000000000901"
+          }
+        ],
+        "updatedAt" : 1792342800000,
+        "week" : "2026-10-12"
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792342800000,
+      "uuid" : "5E1F0C3A-7B2D-4E61-98DD-2D4F6B8E0A13"
+    }
+  ],
+  "shared" : {
+    "core/life-modes.json" : {
+      "payload" : [
+        {
+          "createdBy" : "liftTrack",
+          "end" : "2026-10-04",
+          "id" : "00000000-0000-0000-0000-000000000851",
+          "kind" : {
+            "vacation" : {
+
+            }
+          },
+          "start" : "2026-09-28",
+          "updatedAt" : 1789837200000
+        }
+      ],
+      "schemaVersion" : 2,
+      "writtenAt" : 1789837200000,
+      "writtenBy" : "liftTrack"
+    },
+    "core/profile.json" : {
+      "payload" : {
+        "birthYear" : 1991,
+        "createdAt" : 1788973200000,
+        "createdBy" : "liftTrack",
+        "equipment" : "fullGym",
+        "experience" : "intermediate",
+        "goals" : [
+          "biggerAndStronger",
+          "leaner"
+        ],
+        "heightCm" : 171.5,
+        "recurring" : [
+          {
+            "activity" : "bjj",
+            "id" : "00000000-0000-0000-0000-000000000901",
+            "intensity" : 7,
+            "minutes" : 75,
+            "timeOfDay" : "evening",
+            "weekdays" : [
+              2,
+              4
+            ]
+          }
+        ],
+        "schedule" : {
+          "daysPerWeek" : 4,
+          "minutesPerSession" : 60,
+          "preferredDays" : [
+
+          ]
+        },
+        "sex" : "female",
+        "units" : {
+          "length" : "cm",
+          "weight" : "kg"
+        },
+        "updatedAt" : 1788973200000
+      },
+      "schemaVersion" : 1,
+      "writtenAt" : 1789837200000,
+      "writtenBy" : "liftTrack"
+    }
+  }
+}

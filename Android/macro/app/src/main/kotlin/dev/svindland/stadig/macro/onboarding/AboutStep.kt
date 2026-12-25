@@ -12,11 +12,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.StepHeading
+import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.shared.MacroChoice
@@ -88,7 +88,7 @@ private fun You(
     viewModel: MacroOnboardingViewModel,
 ) {
     val pickingYear by viewModel.pickingYear.collectAsStateWithLifecycle()
-    val focus = LocalFocusManager.current
+    val leaveField = rememberLeavingAField()
     // Read as up or down, so the page isn't composed again for every frame of the keyboard's way there.
     val ime = WindowInsets.ime
     val density = LocalDensity.current
@@ -123,7 +123,7 @@ private fun You(
             onOpen = {
                 // Sends the height's keyboard away, and keeps it from coming back when the sheet closes. With none up there's
                 // nothing to send, and someone typing on a real keyboard would lose their place.
-                if (keyboardIsUp) focus.clearFocus()
+                if (keyboardIsUp) leaveField()
                 viewModel.pickYear(true)
             },
         )

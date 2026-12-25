@@ -1,0 +1,106 @@
+{
+  "analysis" : 2,
+  "canReplan" : true,
+  "maintenance" : {
+    "bar" : {
+      "formula" : 0.5,
+      "high" : 0.9,
+      "low" : 0.1,
+      "value" : 0.5
+    },
+    "basis" : "formula",
+    "days" : 0,
+    "high" : 3250,
+    "kcal" : 2650,
+    "label" : "Early estimate, still learning",
+    "low" : 2050,
+    "sureness" : "wide"
+  },
+  "next" : {
+    "arc" : "Cuts with a slow gain between them.",
+    "confidence" : "Early read: maintenance is still firming up, so the weekly check-ins will move the calories as it does.",
+    "givesWay" : false,
+    "headline" : "A cut at about 0.5% a week.",
+    "id" : "00000000-0000-0000-0000-000000000001",
+    "kind" : "finished",
+    "phases" : [
+      {
+        "energy" : "deficit",
+        "label" : "Cut",
+        "percent" : -0.5,
+        "weeks" : 15
+      },
+      {
+        "energy" : "surplus",
+        "label" : "Lean bulk",
+        "percent" : 0.25,
+        "weeks" : 5
+      },
+      {
+        "energy" : "deficit",
+        "label" : "Cut",
+        "percent" : -0.5,
+        "weeks" : 15
+      }
+    ],
+    "reasons" : [
+      "Each cut runs for three training blocks at most, and changes land at the end of every 5 weeks, so a block is never cut short. The forecast is redrawn each time.",
+      "A slow gain between cuts lets hunger and training recover before the next one.",
+      "Maintenance is about 2650 kcal (2050–3250). Targets adjust each week as the estimate sharpens."
+    ]
+  },
+  "nextCheckIn" : {
+    "day" : "2026-12-20",
+    "keepsYours" : false,
+    "when" : "week"
+  },
+  "phase" : {
+    "filled" : [
+      1,
+      1,
+      1,
+      1
+    ],
+    "label" : "Maintenance",
+    "labels" : [
+      1,
+      2,
+      3,
+      4
+    ],
+    "sparse" : false,
+    "week" : 4,
+    "weeks" : 4
+  },
+  "place" : {
+    "end" : "2026-12-13",
+    "kind" : "phase",
+    "start" : "2026-11-16"
+  },
+  "revision" : 4,
+  "targets" : {
+    "allMacros" : true,
+    "confidence" : "Based on four weeks of logs.",
+    "hasPlan" : true,
+    "note" : "Eat what you can: fluids first, some protein if it's easy. A soup day is fine.",
+    "protein" : 95,
+    "reasons" : [
+      "Your goal is a leaner look."
+    ],
+    "trend" : {
+      "change" : {
+        "text" : "-0.44",
+        "unit" : "kg"
+      },
+      "kind" : "change",
+      "verdict" : "offCourse",
+      "words" : "Off course."
+    }
+  },
+  "year" : {
+    "arc" : "Lean by spring.",
+    "parts" : [
+
+    ]
+  }
+}

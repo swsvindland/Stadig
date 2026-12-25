@@ -118,6 +118,39 @@ struct SharedContainerTests {
         #expect(app.shared.read(.lifeModes)?.first?.isDeleted == true)
     }
 
+    @Test("A trip whose stamp in the shared file is no date can still be edited and deleted")
+    func damagedStampLosesToEdits() throws {
+        let app = TestApp()
+        let model = app.onboarded()
+        let trip = vacation()
+        try app.shared.write([trip], to: .lifeModes, by: .macroTrack)
+        // Only a damaged or hand-edited file says this: the app can't write it.
+        let url = app.shared.directory.appending(path: SharedKey<[LifeModePeriod]>.lifeModes.path)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        let stamp = "\"updatedAt\":\(trip.updatedAt.wholeMilliseconds)"
+        #expect(text.contains(stamp))
+        let damaged = Data(text.replacingOccurrences(of: stamp, with: "\"updatedAt\":1e300").utf8)
+        try damaged.write(to: url)
+        model.readShared()
+        var edited = try #require(model.lifeModes.first)
+        #expect(edited.id == trip.id)
+
+        edited.end = Day.today.adding(days: 10)
+        #expect(model.save(lifeMode: edited))
+        #expect(app.shared.read(.lifeModes)?.first?.end == Day.today.adding(days: 10), "the file has the edit")
+        // The damaged file comes back, as from another device's backup.
+        try damaged.write(to: url)
+        model.readShared()
+        #expect(model.lifeModes.first?.end == Day.today.adding(days: 10))
+
+        model.delete(lifeMode: trip.id)
+        #expect(model.lifeModes.isEmpty)
+        try damaged.write(to: url)
+        model.readShared()
+        #expect(model.lifeModes.isEmpty && app.model().lifeModes.isEmpty)
+        #expect(app.shared.read(.lifeModes)?.first?.isDeleted == true)
+    }
+
     @Test("The newest edit of a period wins, wherever it was made")
     func newestEditWins() async throws {
         let app = TestApp()

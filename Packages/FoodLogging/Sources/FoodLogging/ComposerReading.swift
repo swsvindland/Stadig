@@ -21,6 +21,12 @@ public struct ComposerReading: Sendable {
         public var entry: FoodEntry
         public var food: Food?
         public var kind: Kind
+
+        /// Words nothing was found for, as typed.
+        public static func unmatched(_ words: String, date: Date) -> Candidate {
+            let entry = FoodEntry(date: date, name: words, amountLabel: "", nutrients: .zero, source: .description)
+            return Candidate(id: "unmatched", entry: entry, food: nil, kind: .unmatched(words))
+        }
     }
 
     /// A part as it would be logged: its best food's entry, or the words nothing matched.
@@ -74,10 +80,14 @@ public struct ComposerReading: Sendable {
     }
 
     /// Whether a part's words are enough to search: the catalogs wait for a last word's second
-    /// letter, so a single one isn't yet a food that wasn't found.
+    /// letter, so a single one isn't yet a food that wasn't found. And one with only words that are
+    /// longer than any food's (`FoodCatalog.couldFind(_:)`) is known not to be there without it.
     public static func searchable(_ part: AddFoodPart) -> Bool {
-        part.kind == .food && (part.words.last?.count ?? 0) >= 2
+        part.kind == .food && (part.words.last?.count ?? 0) >= 2 && !isNoFoods(part)
     }
+
+    /// Whether no word of a part's could be a food's.
+    static func isNoFoods(_ part: AddFoodPart) -> Bool { !part.words.isEmpty && !FoodCatalog.couldFind(part.query) }
 
     /// An amount as typed in one of a food's units. A unit the food can't be counted in falls back
     /// to the usual amount, times the count.
@@ -146,6 +156,12 @@ struct KnownFoods {
         return FoodEntries.entry(for: food, count: amount.count, unit: amount.unit, source: .search, date: date)
     }
 
+    /// Whether a part no food was found for is one that isn't there, rather than one that isn't found yet: only once the
+    /// catalogs have answered, unless there was nothing in it to ask them.
+    func isNowhere(_ part: AddFoodPart) -> Bool {
+        ComposerReading.searchable(part) ? answers[part.query] != nil : ComposerReading.isNoFoods(part)
+    }
+
     func resolve(_ part: AddFoodPart, index: Int) -> ComposerReading.Resolved {
         switch part.kind {
         case .typing: return .init(id: index)
@@ -153,8 +169,7 @@ struct KnownFoods {
         case .food:
             guard !part.words.isEmpty else { return .init(id: index) }
             if let best = foods(for: part).first { return .init(id: index, entry: entry(part, food: best.food)) }
-            // Not found yet, or not at all: only once the catalogs have answered is it nothing.
-            return .init(id: index, unmatched: answers[part.query] == nil || !ComposerReading.searchable(part) ? nil : part.text)
+            return .init(id: index, unmatched: isNowhere(part) ? part.text : nil)
         }
     }
 
@@ -166,10 +181,7 @@ struct KnownFoods {
         case .food:
             guard !part.words.isEmpty else { return [] }
             let found = foods(for: part).prefix(3)
-            if found.isEmpty, answers[part.query] != nil, ComposerReading.searchable(part) {
-                let entry = FoodEntry(date: date, name: part.text, amountLabel: "", nutrients: .zero, source: .description)
-                return [.init(id: "unmatched", entry: entry, food: nil, kind: .unmatched(part.text))]
-            }
+            if found.isEmpty, isNowhere(part) { return [.unmatched(part.text, date: date)] }
             return found.map { .init(id: $0.food.id, entry: entry(part, food: $0.food), food: $0.food, kind: .food) }
         }
     }

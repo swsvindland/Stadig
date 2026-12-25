@@ -7,7 +7,6 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.catalog.CatalogFile
-import dev.svindland.stadig.macro.shared.MacroDebugSeed
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
@@ -54,19 +53,7 @@ class CatalogDeviceTest {
         folder.mkdirs()
         val store = File(folder, "macro.sqlite")
         val bridge = RealMacroAppBridge(store.path, catalogPath = catalog::path, inMemory = false)
-        val seed =
-            MacroDebugSeed(
-                sample = true,
-                plan = true,
-                today = false,
-                ownTargets = false,
-                imperial = false,
-                processed = false,
-                emptyYesterday = false,
-                noMeals = false,
-                upcoming = false,
-                longHistoryYears = null,
-            )
+        val seed = NO_SEED.copy(sample = true, plan = true)
         runBlocking {
             val answer = bridge.debugSeed(seed, NOW, "Europe/Oslo")
             withContext(SwiftThread.dispatcher) { bridge.close() }

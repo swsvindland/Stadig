@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -64,7 +63,7 @@ fun SheetProblem(
     tryAgain: MessageButton?,
     dismiss: MessageButton? = null,
 ) {
-    val focus = LocalFocusManager.current
+    val leaveField = rememberLeavingAField()
     val place = remember { BringIntoViewRequester() }
     LaunchedEffect(about, trying) { if (!trying) place.bringIntoView() }
     Column(Modifier.bringIntoViewRequester(place), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -81,7 +80,7 @@ fun SheetProblem(
                 enabled = !trying,
                 // As Save: what's typed in a field goes ahead of what is tried again.
                 onClick = {
-                    focus.clearFocus()
+                    leaveField()
                     button.onClick()
                 },
             )
@@ -97,13 +96,13 @@ fun SheetSave(
     enabled: Boolean,
     onSave: () -> Unit,
 ) {
-    val focus = LocalFocusManager.current
+    val leaveField = rememberLeavingAField()
     InkButton(
         label,
         enabled = enabled,
         testTag = testTag,
         onClick = {
-            focus.clearFocus()
+            leaveField()
             onSave()
         },
     )

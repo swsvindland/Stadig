@@ -1,14 +1,18 @@
 package dev.svindland.stadig.lift
 
 import android.content.Intent
+import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,6 +29,9 @@ import org.junit.Test
  * the session behind them.
  */
 class SessionSheetsTest {
+    @get:Rule
+    val keyboard = KeyboardRule()
+
     @get:Rule
     val rule = createEmptyComposeRule()
 
@@ -205,7 +212,10 @@ class SessionSheetsTest {
     }
 
     /** The reps of the open correction, as its stepper shows them. */
-    private fun correctionReps(): Int = rule.drawn("editSet.reps.entry").trim().toInt()
+    private fun correctionReps(): Int = shownReps().toInt()
+
+    /** Nothing while they're being typed. */
+    private fun shownReps(): String = rule.drawn("editSet.reps.entry").trim()
 
     /** The last logged row's words: the set just logged, which the correction was opened for. */
     private fun lastLoggedRow(): String = words("session.loggedSet", count("session.loggedSet") - 1)
@@ -273,6 +283,81 @@ class SessionSheetsTest {
         }
         click("editSet.save")
         waitGone("editSet.save")
+    }
+
+    /** As a number that's still in its field, by a finger and by whatever presses with a keyboard there: a mouse, TalkBack. */
+    @Test
+    fun aNumberStillInItsFieldIsTakenBeforeAStep() {
+        launch("-sessionAt", "rest", "-sessionSheet", "edit")
+        waitFor("editSet.save")
+        for ((touch, typed) in listOf(true to 9, false to 5)) {
+            instrumentation.setInTouchMode(touch)
+            click("editSet.reps.entry")
+            rule.onNodeWithTag("editSet.reps.entry").performTextReplacement("$typed")
+            rule.waitForTheKeyboard(checkNotNull(scenario), "editSet.save")
+            click("editSet.reps.plus")
+            rule.waitUntil("$typed and one more, in touch mode: $touch", 10_000) { shownReps() == "${typed + 1}" }
+            rule.waitUntil("The keyboard goes, in touch mode: $touch", 10_000) {
+                keyboardHeight(checkNotNull(scenario)) ==
+                    0
+            }
+            Thread.sleep(700)
+        }
+    }
+
+    /**
+     * The button that's pressed with a key has the focus, and keeps it. Let go of, it would go to the top of the sheet, and the next Enter
+     * would step nothing.
+     */
+    @Test
+    fun aKeyboardPressesTheSameButtonAgain() {
+        fun focus(tag: String) = rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus)
+
+        fun enter() {
+            // Past a double tap's time after the last one.
+            Thread.sleep(1_000)
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        }
+        launch("-sessionAt", "rest", "-sessionSheet", "edit")
+        waitFor("editSet.save")
+        instrumentation.setInTouchMode(false)
+        val reps = correctionReps()
+        focus("editSet.reps.plus")
+        for (press in 1..2) {
+            enter()
+            rule.waitUntil("Press $press counts", 10_000) { exists("editSet.save") && correctionReps() == reps + press }
+            rule.onNodeWithTag("editSet.reps.plus").assertIsFocused()
+        }
+        click("editSet.load.entry")
+        rule.onNodeWithTag("editSet.load.entry").performTextReplacement("82,5,0")
+        focus("editSet.save")
+        enter()
+        waitFor("editSet.load.error")
+        rule.onNodeWithTag("editSet.save").assertIsFocused()
+        enter()
+        waitGone("editSet.save")
+        rule.waitUntil("It's saved", 10_000) { lastLoggedRow().contains("× ${reps + 2}") }
+    }
+
+    /** The field goes with the focus it had. The sheet's handle got it, where the next Enter was Cancel. */
+    @Test
+    fun anEnterAfterANumberEndedWithOneKeepsTheCorrection() {
+        launch("-sessionAt", "rest", "-sessionSheet", "edit")
+        waitFor("editSet.save")
+        instrumentation.setInTouchMode(false)
+        rule.onNodeWithTag("editSet.reps.entry").performSemanticsAction(SemanticsActions.RequestFocus)
+
+        fun press(key: Int) {
+            Thread.sleep(1_000)
+            instrumentation.sendKeyDownUpSync(key)
+            // The page is only drawn again while the test waits.
+            rule.waitForIdle()
+        }
+        for (key in listOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_ENTER)) press(key)
+        assertEquals("It's taken", "7", shownReps())
+        press(KeyEvent.KEYCODE_ENTER)
+        assertTrue("It stays", exists("editSet.save"))
+        assertEquals("7", shownReps())
     }
 
     @Test

@@ -49,11 +49,13 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.LocalIncreasedContrast
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.STEPPER_BUTTON_WIDTH
+import dev.svindland.stadig.design.SheetContent
+import dev.svindland.stadig.design.handleTakesNoFocus
 import dev.svindland.stadig.design.numberLocale
+import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
-import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.Controls
 import dev.svindland.stadig.lift.shared.EditNumber
@@ -103,9 +105,9 @@ internal fun SetLogger(
     // A number typed into a field is sent when the field loses focus, and a tap on a button in touch mode doesn't take the focus
     // from it. So every request but a typed one first has the open field entered: it's sent before the tap's own request,
     // in the queue's order, rather than after it names a set that is no longer in front.
-    val enterTheField = entersTheOpenField()
+    val leaveField = rememberLeavingAField()
     val sendCommitted: (SessionRequest) -> Unit = { request ->
-        if (request.action !in TYPED_ACTIONS) enterTheField()
+        if (request.action !in TYPED_ACTIONS) leaveField()
         send(request)
     }
     // What is open or being typed belongs to its set.
@@ -389,49 +391,51 @@ private fun MissedSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         // Its few rows show whole at once, as the dialog's did: not half the screen to drag up.
+        modifier = Modifier.handleTakesNoFocus(),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Ink.surface.resolve(),
     ) {
-        Column(
-            Modifier
-                .testTag("logger.missedSheet")
-                .tellsOfEnter()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            BasicText(
-                stringResource(R.string.logger_missed_title),
-                modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
-                style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink.text.resolve()),
-            )
-            for (reps in choices) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .testTag("logger.missed.$reps")
-                        .clickable(role = Role.Button) { onPick(reps) },
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    BasicText(
-                        LiveText.missedReps(reps, strings),
-                        style =
-                            TextStyle(
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Ink.text.resolve(),
-                            ),
-                    )
+        SheetContent {
+            Column(
+                Modifier
+                    .testTag("logger.missedSheet")
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                BasicText(
+                    stringResource(R.string.logger_missed_title),
+                    modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
+                    style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink.text.resolve()),
+                )
+                for (reps in choices) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("logger.missed.$reps")
+                            .clickable(role = Role.Button) { onPick(reps) },
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        BasicText(
+                            LiveText.missedReps(reps, strings),
+                            style =
+                                TextStyle(
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Ink.text.resolve(),
+                                ),
+                        )
+                    }
                 }
+                BasicText(
+                    stringResource(R.string.logger_missed_message),
+                    modifier = Modifier.padding(top = 8.dp),
+                    style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = Ink.text2.resolve()),
+                )
             }
-            BasicText(
-                stringResource(R.string.logger_missed_message),
-                modifier = Modifier.padding(top = 8.dp),
-                style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = Ink.text2.resolve()),
-            )
         }
     }
 }

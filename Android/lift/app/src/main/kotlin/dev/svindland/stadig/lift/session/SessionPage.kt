@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.EditView
@@ -81,23 +82,21 @@ fun SessionPage(
     onLaunched: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    KnowsTheOpenField {
-        SessionContent(
-            state = state,
-            send = viewModel::send,
-            onRetry = viewModel::retry,
-            onDismissProblem = viewModel::dismissProblem,
-            onMinimize = onMinimize,
-            finish = viewModel::finish,
-            swapOptions = viewModel::swapOptions,
-            look = viewModel::look,
-            modifier = modifier,
-            onExercise = onExercise,
-            launchSheet = launchSheet,
-            launchLook = launchLook,
-            onLaunched = onLaunched,
-        )
-    }
+    SessionContent(
+        state = state,
+        send = viewModel::send,
+        onRetry = viewModel::retry,
+        onDismissProblem = viewModel::dismissProblem,
+        onMinimize = onMinimize,
+        finish = viewModel::finish,
+        swapOptions = viewModel::swapOptions,
+        look = viewModel::look,
+        modifier = modifier,
+        onExercise = onExercise,
+        launchSheet = launchSheet,
+        launchLook = launchLook,
+        onLaunched = onLaunched,
+    )
 }
 
 /**
@@ -126,10 +125,10 @@ fun SessionContent(
     // The sheet open, kept through a recreate: "feedback", "swap:<item id>" or "discard". The correction is Swift's (`edit`).
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
-    val enterTheField = entersTheOpenField()
+    val leaveField = rememberLeavingAField()
     // A number half typed in the dock is entered first, as leaving its field does: the page goes out of sight under the exercise's.
     val openExercise: (String) -> Unit = { id ->
-        enterTheField()
+        leaveField()
         onExercise(id)
     }
     LaunchedEffect(live != null, launchSheet, launchLook) {
@@ -170,7 +169,7 @@ fun SessionContent(
 
     fun show(itemId: String?) {
         // A number half typed in the dock is entered first, as leaving its field does: the dock may fold away.
-        enterTheField()
+        leaveField()
         asked = Asked(itemId)
         look(itemId)
     }

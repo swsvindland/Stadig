@@ -1,0 +1,122 @@
+{
+  "analysis" : 3,
+  "maintenance" : {
+    "bar" : {
+      "formula" : 0.5,
+      "high" : 0.9,
+      "low" : 0.1,
+      "value" : 0.5
+    },
+    "basis" : "formula",
+    "days" : 0,
+    "high" : 3250,
+    "kcal" : 2650,
+    "label" : "Early estimate, still learning",
+    "low" : 2050,
+    "sureness" : "wide"
+  },
+  "more" : false,
+  "revision" : 5,
+  "rows" : [
+    {
+      "day" : "2026-12-14",
+      "id" : "3B9F6E2C-8A41-4D7E-F491-1E6A9D4F2C87",
+      "kcal" : 2100,
+      "own" : true,
+      "questions" : {
+        "checkIn" : "3B9F6E2C-8A41-4D7E-F491-1E6A9D4F2C87",
+        "questions" : [
+          {
+            "choices" : [
+              {
+                "id" : "notReally",
+                "label" : "Not really"
+              },
+              {
+                "id" : "some",
+                "label" : "Some"
+              },
+              {
+                "id" : "aLot",
+                "label" : "A lot"
+              },
+              {
+                "id" : "allTheTime",
+                "label" : "All the time"
+              }
+            ],
+            "id" : "hunger",
+            "spoken" : "How hungry",
+            "text" : "How hungry were you?"
+          },
+          {
+            "choices" : [
+              {
+                "id" : "fresh",
+                "label" : "Fresh"
+              },
+              {
+                "id" : "fine",
+                "label" : "Fine"
+              },
+              {
+                "id" : "tired",
+                "label" : "Tired"
+              },
+              {
+                "id" : "wipedOut",
+                "label" : "Wiped out"
+              }
+            ],
+            "chosen" : "fine",
+            "id" : "tiredness",
+            "spoken" : "How tired",
+            "text" : "How tired?"
+          },
+          {
+            "choices" : [
+              {
+                "id" : "yes",
+                "label" : "Yes"
+              },
+              {
+                "id" : "notSure",
+                "label" : "Not sure"
+              },
+              {
+                "id" : "no",
+                "label" : "No"
+              }
+            ],
+            "id" : "keepGoing",
+            "spoken" : "Can you keep going",
+            "text" : "Can you keep going?"
+          }
+        ]
+      },
+      "reason" : "Your own targets hold. With maintenance at about 2,600 kcal, the plan would set 2,160."
+    },
+    {
+      "day" : "2026-12-08",
+      "id" : "3B9F6E2C-8A41-4D7E-8E91-1E6A9D4F2C87",
+      "kcal" : 2100,
+      "own" : true,
+      "reason" : "Set by you. Each weekly check-in keeps learning your maintenance and leaves these as they are."
+    },
+    {
+      "day" : "2026-12-07",
+      "id" : "3B9F6E2C-8A41-4D7E-8F91-1E6A9D4F2C87",
+      "kcal" : 2200,
+      "own" : false,
+      "reason" : "",
+      "said" : "Hunger: A lot · Keep going: Yes"
+    },
+    {
+      "day" : "2026-11-30",
+      "id" : "3B9F6E2C-8A41-4D7E-8691-1E6A9D4F2C87",
+      "kcal" : 2200,
+      "own" : false,
+      "reason" : ""
+    }
+  ]
+}

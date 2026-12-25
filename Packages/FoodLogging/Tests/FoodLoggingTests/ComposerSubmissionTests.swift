@@ -31,6 +31,15 @@ struct ComposerSubmissionTests {
         #expect(made.unmatched == ["2 Zorps", "a blip"] && made.keeping.isEmpty)
     }
 
+    @Test func aWordNoFoodHasIsntSearchedForFirst() {
+        let endless = ComposerReadingTests.endless
+        let made = submit("2 \(endless), eggs", answers: ["eggs": found(egg)])
+        #expect(made.entries.map(\.name) == ["Egg"] && made.unmatched == ["2 \(endless)"] && made.keeping.isEmpty)
+        #expect(made.unanswered.isEmpty)
+        let own = submit(endless, personal: [PersonalFood(food: Foods.plain(endless), score: 1)])
+        #expect(own.entries.count == 1 && own.unmatched.isEmpty)
+    }
+
     @Test func aLetterStaysInTheFieldAsAFoodStillBeingTyped() {
         let made = submit("2 eggs, t", answers: ["eggs": found(egg)])
         #expect(made.entries.map(\.name) == ["Egg"] && made.unmatched.isEmpty)

@@ -57,6 +57,56 @@ struct FamilySyncTests {
         #expect(phone.shared.read(.profile)?.goals == [.leaner])
     }
 
+    /// `write`, for a stamp the app can't write: milliseconds no date can be, which only a damaged or hand-edited file says.
+    private func write(_ goals: [OutcomeGoal], damagedAt milliseconds: Double, in shared: SharedContainer) throws {
+        try write(profile(goals: goals, at: t0), to: .profile, by: .liftTrack, at: t0, in: shared)
+        let url = shared.directory.appending(path: SharedKey<SharedProfile>.profile.path)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        let stamp = "\"writtenAt\":\(t0.wholeMilliseconds)"
+        #expect(text.contains(stamp))
+        try Data(text.replacingOccurrences(of: stamp, with: "\"writtenAt\":\(milliseconds)").utf8).write(to: url)
+    }
+
+    @Test(arguments: [1e300, -1e300]) func aFileWithADamagedDateIsReplacedByAnotherDevicesRealOne(milliseconds: Double) throws {
+        let phone = device()
+        let mac = device()
+        try write([.stronger], damagedAt: milliseconds, in: phone.shared)
+        #expect(phone.push() == 1, "it's all the family has")
+        #expect(phone.push() == 0, "and it goes up once")
+        // The Mac's own copy stays, goes up over it, and comes down to the phone.
+        try write(profile(goals: [.leaner], at: t0), to: .profile, by: .macroTrack, at: t0, in: mac.shared)
+        #expect(mac.pull() == 0)
+        #expect(mac.shared.read(.profile)?.goals == [.leaner])
+        #expect(mac.push() == 1)
+        #expect(phone.push() == 0)
+        #expect(phone.pull() == 1)
+        #expect(phone.shared.read(.profile)?.goals == [.leaner])
+    }
+
+    @Test func twoFilesWithDamagedDatesEndTheSameOnBothDevices() throws {
+        for order in [[0, 1], [1, 0]] {
+            let family = memoryStore()
+            let devices = (0..<2).map { _ in FamilySync(shared: temporarySharedContainer(), store: family) }
+            for (device, (goal, stamp)) in zip(devices, [(OutcomeGoal.stronger, 1e300), (.leaner, -1e300)]) {
+                try write([goal], damagedAt: stamp, in: device.shared)
+            }
+            // Each uploaded its own before hearing of the other's, so the database has a row from each.
+            for index in order {
+                let shared = devices[index].shared
+                let record = SharedFileRecord(
+                    path: "core/profile.json", contents: try #require(shared.allFiles()["core/profile.json"]),
+                    updatedAt: Date(timeIntervalSince1970: 0))
+                family.insertRawRow(
+                    kind: SharedFileRecord.kind, uuid: record.id, updatedAt: record.updatedAt, schemaVersion: SharedFileRecord.schemaVersion,
+                    payload: try SystemJSON.encoder().encode(record))
+            }
+            #expect(devices.map { $0.pull() }.reduce(0, +) == 1, "one takes the other's")
+            let files = devices.map { $0.shared.allFiles() }
+            #expect(files[0] == files[1] && files[0].count == 1)
+            #expect(devices.allSatisfy { $0.push() == 0 && $0.pull() == 0 }, "and there it stays")
+        }
+    }
+
     @Test func aFileAtANewerSchemaIsNeverReplaced() throws {
         let phone = device()
         let mac = device()

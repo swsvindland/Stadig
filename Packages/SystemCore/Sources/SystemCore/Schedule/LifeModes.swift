@@ -290,11 +290,14 @@ public struct LifeModePeriod: Hashable, Codable, Sendable, Identifiable {
 
     /// Every app's and device's copies merged: the newest edit of each period wins by `updatedAt`,
     /// a delete included, so tombstones are kept and passed on. On a tie a delete wins, then the
-    /// first source. Compared in whole milliseconds, the precision the shared container stores.
+    /// first source. Compared in whole milliseconds, the precision the shared container stores. A stamp that
+    /// can't be written is the oldest there is (`Date.asStamp`), and leaves here as that: written back as it
+    /// came, the file's copy would beat every edit and delete of the period from then on.
     /// Hand the engines `live`.
     public static func merge(_ sources: [[LifeModePeriod]]) -> [LifeModePeriod] {
         var merged: [UUID: LifeModePeriod] = [:]
-        for period in sources.joined() {
+        for var period in sources.joined() {
+            period.updatedAt = period.updatedAt.asStamp
             if let existing = merged[period.id] {
                 let new = milliseconds(period.updatedAt)
                 let old = milliseconds(existing.updatedAt)
@@ -305,7 +308,6 @@ public struct LifeModePeriod: Hashable, Codable, Sendable, Identifiable {
         return merged.values.sorted { ($0.start, $0.id.uuidString) < ($1.start, $1.id.uuidString) }
     }
 
-    /// Kept a Double: a converted Int64 would trap on a corrupt timestamp read from another device.
     private static func milliseconds(_ date: Date) -> Double { (date.timeIntervalSince1970 * 1000).rounded() }
 }
 

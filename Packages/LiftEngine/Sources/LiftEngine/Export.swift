@@ -1,6 +1,7 @@
 import ExerciseLibrary
 import Foundation
 import SystemCore
+import SystemRecords
 
 /// A table for CSV export: your data, portable.
 public struct ExportTable: Sendable {
@@ -9,7 +10,29 @@ public struct ExportTable: Sendable {
     public var rows: [[String]]
 }
 
+/// One of the export's files, ready to be written.
+public struct ExportFile: Sendable {
+    /// "sets.csv".
+    public var name: String
+    public var data: Data
+}
+
 public enum Export {
+    /// What a backup made on a day is called. People keep these files, so the name is the same whichever phone wrote it.
+    public static func backupName(on day: Day) -> String { "Stadig Lift \(day.iso).liftbackup" }
+
+    /// The folder a day's CSV files go in.
+    public static func folderName(on day: Day) -> String { "Stadig Lift Export \(day.iso)" }
+
+    /// A CSV file for each table, in the tables' order.
+    public static func files(_ state: LiftState) -> [ExportFile] {
+        tables(state).map { table in
+            var csv = CSVTable(header: table.header)
+            for row in table.rows { csv.append(row) }
+            return ExportFile(name: "\(table.name).csv", data: csv.data)
+        }
+    }
+
     static func number(_ value: Double?) -> String {
         value.map { PlainNumber.text($0) } ?? ""
     }

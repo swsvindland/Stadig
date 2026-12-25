@@ -71,7 +71,7 @@ class NumbersInTextTest {
                     deleted.copy(kind = MacroReceipts.LOGGED_MEALS, meals = 12, caffeine = 1063),
                     deleted.copy(kind = MacroReceipts.UNDONE, unsaved = 1102),
                 ).map { ReceiptText.line(it, strings, locale) },
-            "ReceiptText.failed" to listOf(ReceiptText.failed(refused(), strings)),
+            "ReceiptText.failed" to listOf(ReceiptText.failed(refused(), planShows = true, strings)),
             "MacroTodayText.eyebrow" to
                 listOf(MacroTodayPlaces.PHASE, MacroTodayPlaces.ASSESSMENT).map {
                     MacroTodayText.eyebrow("Today", MacroTodayPlace(it, "Cut", 1, 14), strings)
@@ -90,6 +90,51 @@ class NumbersInTextTest {
             "MacroOnboardingText.estimate" to listOf(MacroOnboardingText.estimate(21, strings).second),
             "MacroOnboardingText.percent" to listOf(MacroOnboardingText.percent(22, locale)),
             "MacroNumbers.whole" to listOf(MacroNumbers.whole(2670, locale)),
+            "MacroNumbers.marked" to
+                listOf(MacroNumbers.marked("1200.5", locale), MacroNumbers.marked("1200", locale, grouped = true)),
+        ) + plansWords()
+    }
+
+    /** Plan's, by the same rule: its days and months are in the text's language, and so are their digits. */
+    private fun plansWords(): Map<String, List<Any?>> {
+        val words = textLocale("en", phone)
+        val days = DayPatterns("d MMM", "EEE d MMM")
+        val phase = PlanFixtures.OWN.phase!!
+        val maintenance = PlanFixtures.READY.maintenance!!
+        val part = MacroYearPart("Cut", now = true, weeks = 12, weight = 5.0, start = "2026-12-07", near = true)
+        val chip = MacroPhaseChip("Cut", weeks = 12, percent = -0.5, energy = MacroEnergies.DEFICIT)
+        val own = MacroOwnLine("2026-11-13", MacroOwnSources.PLAN, kcal = 2150, protein = 165)
+        val change = MacroWeight("-0.40", "kg")
+        val trend = MacroTrend(MacroTrends.AIMS, change, aim = change, verdict = null, words = null)
+        return mapOf(
+            "DayText.dayAndMonth" to listOf(DayText.dayAndMonth("2026-12-20", days, words)),
+            "DayText.weekdayAndDay" to listOf(DayText.weekdayAndDay("2026-12-20", days, words)),
+            "PlanText.eyebrow" to
+                listOf(
+                    MacroPlanPlace(MacroPlanPlaces.PHASE, "2026-12-21", "2027-01-17", day = null, of = null),
+                    MacroPlanPlace(MacroPlanPlaces.ASSESSMENT, start = null, end = null, day = 9, of = 21),
+                ).map { PlanText.eyebrow(it, strings, days, words) },
+            "PlanText.week" to listOf(PlanText.week(phase, strings)),
+            "PlanText.rulers" to listOf(PlanText.rulers(phase, strings)),
+            "PlanText.pace" to listOf(PlanText.pace(-0.5, strings, locale)),
+            "PlanText.nextWeek" to
+                PlanText
+                    .nextWeek(MacroNextWeek("2026-12-21", 2300, 180, 230, 60), strings, words, locale)
+                    .let { listOf(it.numbers, it.spoken) },
+            "PlanText.own" to listOf(PlanText.own(own, strings, days, words, locale)),
+            "PlanText.trend" to PlanText.trend(trend, strings, locale).let { listOf(it.change, it.rest) },
+            "PlanText.starts" to listOf(part, part.copy(now = false)).map { PlanText.starts(it, strings, days, words) },
+            "PlanText.day" to listOf(PlanText.day(PlanFixtures.ASSESSMENT.assessment!!, strings)),
+            "PlanText.basis" to
+                listOf(
+                    MacroBases.DATA,
+                    MacroBases.BLENDED,
+                ).map { PlanText.basis(maintenance.copy(basis = it), strings, locale) },
+            "PlanText.chip" to listOf(chip, chip.copy(percent = null)).map { PlanText.chip(it, strings, locale) },
+            "ChooserText.dates" to
+                PlanFixtures.CHOOSER_TRIP.lengths
+                    .take(2)
+                    .map { ChooserText.dates(it, strings, days, words) },
         )
     }
 
@@ -102,10 +147,20 @@ class NumbersInTextTest {
             "LogText.mealTime",
             "LogText.spokenFood",
             "LogText.spokenDay",
+            "ReceiptText.refused",
             "MacroTodayText.caloriesUnit",
             "MacroTodayText.macro",
             "MacroTodayText.gramsUnit",
+            "MacroNumbers.mark",
             "MacroOnboardingText.weightRefused",
+            "DayText.month",
+            "DayText.weekday",
+            "PlanText.nextPhase",
+            "PlanText.offer",
+            "PlanText.start",
+            "PlanText.until",
+            "ChooserText.explanation",
+            "ChooserText.detail",
         )
 
     private fun refused(): MacroProblem {
@@ -150,11 +205,27 @@ class NumbersInTextTest {
     /** A sentence added to these goes in one of the two lists above. */
     @Test
     fun everySentenceIsHere() {
-        val types = setOf(String::class.java, LogMeasure::class.java, Pair::class.java)
+        val types =
+            setOf(
+                String::class.java,
+                LogMeasure::class.java,
+                Pair::class.java,
+                NextWeekWords::class.java,
+                TrendWords::class.java,
+            )
         val functions =
-            listOf(LogText, ReceiptText, MacroTodayText, MacroOnboardingText, MacroNumbers).flatMap { sentences ->
+            listOf(
+                LogText,
+                ReceiptText,
+                MacroTodayText,
+                MacroOnboardingText,
+                MacroNumbers,
+                DayText,
+                PlanText,
+                ChooserText,
+            ).flatMap { sentences ->
                 sentences.javaClass.declaredMethods
-                    .filter { Modifier.isPublic(it.modifiers) && it.returnType in types }
+                    .filter { Modifier.isPublic(it.modifiers) && !it.isSynthetic && it.returnType in types }
                     .map { "${sentences.javaClass.simpleName}.${it.name}" }
             }
         assertEquals((said.keys + withoutNumbers).sorted(), functions.distinct().sorted())

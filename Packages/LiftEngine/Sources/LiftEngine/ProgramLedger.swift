@@ -49,7 +49,7 @@ extension ProgramLayout {
 
     /// The block's weeks, as columns: the loading weeks, then the deload when there is one.
     public static func weeks(of block: TrainingBlock) -> [BlockWeek] {
-        let loading = (0..<max(1, block.loadingWeeks)).map(BlockWeek.loading)
+        let loading = (0..<max(1, block.countedLoadingWeeks)).map(BlockWeek.loading)
         return block.deloadWeeks > 0 || block.deloadStart != nil ? loading + [.deload] : loading
     }
 

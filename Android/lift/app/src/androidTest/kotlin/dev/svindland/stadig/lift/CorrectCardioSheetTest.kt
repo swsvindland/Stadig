@@ -1,16 +1,20 @@
 package dev.svindland.stadig.lift
 
 import android.content.Intent
+import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -27,6 +31,9 @@ import org.junit.Test
  * a recreate with it open, and Save. What a correction writes, and when it writes nothing, are LiftCore's tests'.
  */
 class CorrectCardioSheetTest {
+    @get:Rule
+    val keyboard = KeyboardRule()
+
     @get:Rule
     val rule = createEmptyComposeRule()
 
@@ -137,6 +144,41 @@ class CorrectCardioSheetTest {
         click("editCardio.cancel")
         waitGone("editCardio.save")
         assertEquals(saved, words("session.cardioDone"))
+    }
+
+    /** As in a set's correction: what's pressed with a key keeps the focus, for the next Enter. */
+    @Test
+    fun aKeyboardPressesTheSameButtonAgain() {
+        done()
+        click("session.correctCardio")
+        waitFor("editCardio.save")
+        instrumentation.setInTouchMode(false)
+
+        fun press(
+            tag: String,
+            counts: () -> Boolean,
+        ) {
+            // Past a double tap's time after the last one.
+            Thread.sleep(1_000)
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+            rule.waitUntil("$tag counts", 10_000) { exists("editCardio.save") && counts() }
+            rule.onNodeWithTag(tag).assertIsFocused()
+        }
+
+        fun focus(tag: String) =
+            rule.onNodeWithTag(tag).performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus)
+        focus("editCardio.amount.plus")
+        repeat(2) {
+            val before = rule.drawn("editCardio.amount.entry")
+            press("editCardio.amount.plus") { rule.drawn("editCardio.amount.entry") != before }
+        }
+        focus("editCardio.ratingEasy")
+        repeat(2) {
+            press("editCardio.ratingEasy") { picked("editCardio.ratingEasy") }
+            // Another in between, by something that leaves the focus where it is.
+            rule.onNodeWithTag("editCardio.ratingJustRight").performSemanticsAction(SemanticsActions.OnClick)
+            rule.waitUntil("Just right is picked", 10_000) { picked("editCardio.ratingJustRight") }
+        }
     }
 
     /** The keyboard never put away: Save sends what is typed and then itself, and has to stop at what was refused. */

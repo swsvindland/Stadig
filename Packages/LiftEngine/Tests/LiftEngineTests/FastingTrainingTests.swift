@@ -69,6 +69,14 @@ struct FastingTrainingTests {
         #expect(!analyse(today: day, now: at(day, 10), fast: short, sessions: usual).actions.contains { $0.kind == .fasting })
     }
 
+    @Test("a start in a damaged shared file that's no date is no fast", arguments: [-1e300, 1e300])
+    func aStartThatIsNoDate(milliseconds: Double) throws {
+        let day = try trainingDay()
+        let fast = PublishedFast(start: Date(timeIntervalSince1970: milliseconds / 1000), goalHours: 48)
+        let a = analyse(today: day, now: at(day, 10), fast: fast, sessions: [session(day.adding(days: -2), 18)])
+        #expect(!a.actions.contains { $0.kind == .fasting })
+    }
+
     @Test("a rest day or a deload's lighter session gets nothing")
     func restAndDeload() throws {
         let day = try trainingDay()

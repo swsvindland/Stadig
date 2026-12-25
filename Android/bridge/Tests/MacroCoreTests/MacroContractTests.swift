@@ -11,8 +11,9 @@ extension MacroCoreSuites {
     /// files `macro-*.json` in `Android/bridge/Contract` are what the bridge writes for the fixtures below, and `:macro:shared`'s
     /// MacroContractTest reads the same files on the JVM.
     ///
-    /// They change only one way: change the types in `MacroContract.swift` or `LogContract.swift`, run `UPDATE_CONTRACT=1
-    /// Scripts/build.sh android-bridge-test`, read the diff, and change Kotlin's types to match (the files of the same names).
+    /// They change only one way: change the types in `MacroContract.swift`, `LogContract.swift` or `PlanContract.swift`, run
+    /// `UPDATE_CONTRACT=1 Scripts/build.sh android-bridge-test`, read the diff, and change Kotlin's types to match (the files of
+    /// the same names).
     @Suite("Macro's contract")
     struct MacroContractTests {
         static let contract = URL(fileURLWithPath: #filePath)
@@ -146,10 +147,211 @@ extension MacroCoreSuites {
             #expect(try keys("macro-receipt-deleted.json")["toDay"] == nil, "left out, not null")
         }
 
+        @Test func theComposersRequestsMatchTheContract() throws {
+            try check(MacroComposerRequest.contractTypedOn, against: "macro-composer-request.json")
+            try check(MacroComposerLog.contractEveryField, against: "macro-composer-log.json")
+            let all = try keys("macro-composer-log.json")
+            #expect(all.count == Mirror(reflecting: MacroComposerLog.contractEveryField).children.count, "every field is in the file")
+        }
+
+        @Test func whatsTypedMatchesTheContract() throws {
+            let typed = MacroComposerScreen.contractTyped
+            try check(typed, against: "macro-composer.json")
+            // Every field of each type has a value somewhere in it, so the file names them all.
+            let types: [Any] = [typed, typed.matches[0], typed.earlier[0], typed.tiles[0], typed.header]
+            for child in types.flatMap({ Mirror(reflecting: $0).children }) { #expect(!"\(child.value)".hasPrefix("nil"), "\(child.label ?? "")") }
+            try check(MacroComposerLogged.contractEveryField, against: "macro-composer-logged.json")
+        }
+
+        @Test func anEmptyFieldMatchesTheContract() throws {
+            let screen = try MacroComposerScreen.contractEmpty()
+            #expect(screen.tiles.count == 2 && screen.goesWith == nil && screen.header.after == nil)
+            try check(screen, against: "macro-composer-empty.json")
+        }
+
+        @Test func anAmountsRequestsMatchTheContract() throws {
+            try check(MacroAmountRequest.contractFraction, against: "macro-amount-request.json")
+            try check(MacroAmountSave.contractAdd, against: "macro-amount-save.json")
+            try check(MacroAmountKeyKind.allCases.map(\.rawValue), against: "macro-amount-keys.json")
+        }
+
+        @Test func anAmountMatchesTheContract() throws {
+            let cups = MacroAmountScreen.contractCups
+            try check(cups, against: "macro-amount-screen.json")
+            let times = try MacroAmountScreen.contractTimes()
+            try check(times, against: "macro-amount-screen-times.json")
+            // It's counted in a unit or in times what was logged, so the two files together name every field.
+            let amounts = try [#require(cups.amount), #require(times.amount)]
+            let named = try ["macro-amount-screen.json", "macro-amount-screen-times.json"].flatMap {
+                try #require(keys($0)["amount"] as? [String: Any]).keys
+            }
+            #expect(Set(named) == Set(Mirror(reflecting: amounts[0]).children.compactMap(\.label)))
+            #expect(amounts[1].times != nil && amounts[1].ruler == nil && amounts[1].units.isEmpty)
+        }
+
+        @Test func aQuickAddMatchesTheContract() throws {
+            try check(MacroQuickAdd.contractLunch, against: "macro-quick-add.json")
+            try check(MacroQuickAddSave.contractLunch, against: "macro-quick-add-save.json")
+            try check(MacroQuickAddScreen.contractYesterday(), against: "macro-quick-add-screen.json")
+        }
+
+        /// Plan at the five times there are: in the assessment, ready to start, in a cut's decision week on its Sunday, in a slow gain
+        /// under the person's own targets with a change to it found, and ill the day after the plan is over.
+        @Test func planMatchesTheContract() throws {
+            let assessment = try MacroPlanScreen.contractAssessment()
+            #expect(assessment.place.kind == "assessment" && assessment.recommendation?.kind == "early")
+            try check(assessment, against: "macro-plan-assessment.json")
+
+            let ready = try MacroPlanScreen.contractReady()
+            #expect(ready.place.kind == "plan" && ready.recommendation?.kind == "recommended" && ready.maintenance?.basis == "data")
+            try check(ready, against: "macro-plan-ready.json")
+
+            let running = try MacroPlanScreen.contractRunning()
+            #expect(running.goals != nil && running.decision != nil && running.phase?.next != nil && running.phase?.progress != nil)
+            #expect(running.targets?.nextWeek?.carbs != nil && running.targets?.trend.verdict != nil && running.year?.until != nil)
+            try check(running, against: "macro-plan-running.json")
+            #expect(try keys("macro-plan-running.json")["check"] == nil, "left out, not null")
+
+            let own = try MacroPlanScreen.contractOwn()
+            #expect(own.check != nil && own.targets?.own?.since != nil && own.targets?.own?.protein != nil && own.targets?.trend.aim != nil)
+            try check(own, against: "macro-plan-own.json")
+
+            let finished = try MacroPlanScreen.contractFinished()
+            #expect(finished.next != nil && finished.targets?.note != nil)
+            try check(finished, against: "macro-plan-finished.json")
+        }
+
+        @Test func replanAndTheListOfPhasesMatchTheContract() throws {
+            try check(MacroReplanRequest.contractHeld, against: "macro-replan-request.json")
+            let replan = try MacroReplanScreen.contractReplan()
+            #expect(replan.offer?.goals != nil)
+            try check(replan, against: "macro-replan.json")
+            try check(MacroChooserRequest.contractOver, against: "macro-chooser-request.json")
+            try check(try MacroChooserScreen.contract(trip: false), against: "macro-chooser.json")
+            let trip = try MacroChooserScreen.contract(trip: true)
+            #expect(trip.lengths.first?.trip == true)
+            try check(trip, against: "macro-chooser-trip.json")
+        }
+
+        /// Starting a phase over an offer, and what it comes to. An offer started itself has no `choice` at all.
+        @Test func startMatchesTheContract() throws {
+            try check(MacroPlanStart.contractMiniCut, against: "macro-plan-start.json")
+            let offer = MacroPlanStart(action: "a", offer: "b")
+            #expect(BridgeJSON.string(offer) == #"{"action":"a","offer":"b"}"#)
+            try check(MacroPlanResult.contractSaved, against: "macro-plan-result.json")
+        }
+
+        /// A button on one of Plan's cards, and an answer to the week. One taken back has no `choice` at all.
+        @Test func changesAndAnswersMatchTheContract() throws {
+            try check(MacroPlanChange.contractKeepPlan, against: "macro-plan-change.json")
+            try check(MacroWeekAnswer.contractHunger, against: "macro-week-answer.json")
+            let back = MacroWeekAnswer(action: "a", checkIn: "b", question: "hunger")
+            #expect(BridgeJSON.string(back) == #"{"action":"a","checkIn":"b","question":"hunger"}"#)
+        }
+
+        @Test func checkInsMatchTheContract() throws {
+            let page = try MacroCheckInsScreen.contractAsking()
+            #expect(page.maintenance != nil && page.rows.contains { $0.own } && page.rows.contains { $0.said != nil })
+            #expect(page.rows.first?.questions?.questions.contains { $0.chosen != nil } == true)
+            try check(page, against: "macro-check-ins.json")
+        }
+
+        /// The names each case goes by, which Kotlin picks words and colours by: its constants are held to the same file.
+        ///
+        /// `OwnTargets.Source` has a third case that isn't here. `startingPoint` is where setup's own sheet of targets starts, and
+        /// what's analysed never has it (`MacroAnalyst` sets the plan's or the assessment's). The line under the person's own
+        /// targets is an `OwnTargetsLine`, which can't say it.
+        @Test func plansNamesMatchTheContract() throws {
+            func cases<Case>(from first: Case, _ next: @escaping (Case) -> Case?, _ name: (Case) -> String) -> [String] {
+                sequence(first: first, next: next).map(name)
+            }
+            let places = cases(from: .phase(start: HandPlan.day(0), end: HandPlan.day(6)), Self.following) { MacroPlanPlace($0).kind }
+            let trends = cases(from: TrendLine.none, Self.following) { MacroTrend($0, in: .kg).kind }
+            let own = cases(from: .plan(kcal: 2_000, protein: 150), Self.following) { MacroOwnLine($0, since: nil).source }
+            let names = [
+                "places": places, "offers": PlansOnOffer.Kind.allCases.map(\.rawValue),
+                "energies": cases(from: PhaseKind.Energy.deficit, Self.following, \.rawValue), "trends": trends,
+                "verdicts": cases(from: PhasePace.Verdict.onPace, Self.following, \.rawValue),
+                "sureness": cases(from: MaintenanceEstimate.Sureness.good, Self.following, \.rawValue),
+                "bases": cases(from: MaintenanceEstimate.Basis.formula, Self.following, \.rawValue),
+                "nextCheckIns": cases(from: NextCheckInFacts.When.today, Self.following, \.rawValue), "ownSources": own,
+                "results": MacroPlanResultKind.allCases.map(\.rawValue), "changes": MacroPlanChangeKind.allCases.map(\.rawValue),
+            ]
+            try check(names, against: "macro-plan-names.json")
+            #expect(names.values.allSatisfy { Set($0).count == $0.count }, "no two share a name")
+        }
+
+        // As with Today's places, a new case stops these compiling until it has its turn.
+
+        static func following(_ place: PlanPlace) -> PlanPlace? {
+            switch place {
+            case .phase: .assessment(day: 1, of: 21)
+            case .assessment: .plan
+            case .plan: nil
+            }
+        }
+
+        static func following(_ trend: TrendLine) -> TrendLine? {
+            switch trend {
+            case .none: .change(0, nil, own: false)
+            case .change: .aims(0, 0)
+            case .aims: nil
+            }
+        }
+
+        static func following(_ line: OwnTargetsLine) -> OwnTargetsLine? {
+            switch line {
+            case .plan: .maintenance(kcal: 2_600)
+            case .maintenance: nil
+            }
+        }
+
+        static func following(_ energy: PhaseKind.Energy) -> PhaseKind.Energy? {
+            switch energy {
+            case .deficit: .maintenance
+            case .maintenance: .surplus
+            case .surplus: nil
+            }
+        }
+
+        static func following(_ verdict: PhasePace.Verdict) -> PhasePace.Verdict? {
+            switch verdict {
+            case .onPace: .faster
+            case .faster: .slower
+            case .slower: .offCourse
+            case .offCourse: nil
+            }
+        }
+
+        static func following(_ sureness: MaintenanceEstimate.Sureness) -> MaintenanceEstimate.Sureness? {
+            switch sureness {
+            case .good: .fair
+            case .fair: .wide
+            case .wide: nil
+            }
+        }
+
+        static func following(_ basis: MaintenanceEstimate.Basis) -> MaintenanceEstimate.Basis? {
+            switch basis {
+            case .formula: .blended
+            case .blended: .data
+            case .data: nil
+            }
+        }
+
+        static func following(_ when: NextCheckInFacts.When) -> NextCheckInFacts.When? {
+            switch when {
+            case .today: .week
+            case .week: .later
+            case .later: nil
+            }
+        }
+
         /// Every kind there is, under the names Kotlin reads and sends them by: its MacroContractTest holds the same files to
-        /// `MacroReceipts`, `MacroAgain` and `MacroRelativeDays`.
+        /// `MacroReceipts`, `MacroAgain`, `MacroRelativeDays`, `MacroNamedDays` and `MacroAmountKeys`.
         @Test func theKindsMatchTheContract() throws {
             try check(RelativeDay.allCases.map(\.rawValue), against: "macro-relative-days.json")
+            try check(NearDay.allCases.map(\.rawValue), against: "macro-named-days.json")
             try check(MacroReceiptKind.allCases.map(\.rawValue), against: "macro-receipt-kinds.json")
             // Kotlin's ReceiptTextTest has words for all but these.
             try check(MacroReceiptKind.allCases.filter(MacroReceiptKind.unsent.contains).map(\.rawValue), against: "macro-receipt-kinds-unsent.json")
@@ -170,11 +372,13 @@ extension MacroAppStatus {
 }
 
 extension MacroDebugSeed {
-    /// `-seedSampleData -seedPlan -imperial -sampleNoMeals -seedUpcoming -seedLongHistory 5`: `macro-debug-seed.json`, and Kotlin's
-    /// fixture too. No launch asks for both people; this one does so that the file names every field.
+    /// `-seedSampleData -seedPlan -imperial -sampleNoMeals -seedUpcoming -seedPhase leanBulk -seedLongHistory 5`:
+    /// `macro-debug-seed.json`, and Kotlin's fixture too. No launch asks for both people; this one does so that the file names every
+    /// field.
     static let contractPlanInPounds = MacroDebugSeed(
         sample: true, plan: true, today: false, ownTargets: false, imperial: true, processed: false, emptyYesterday: false, noMeals: true,
-        upcoming: true, longHistoryYears: 5)
+        upcoming: true, checkIn: false, managedCut: false, cutDecision: false, finishLine: false, goalsChanged: false, trip: false,
+        phase: "leanBulk", longHistoryYears: 5)
 }
 
 extension MacroLogRequest {
@@ -206,6 +410,122 @@ extension MacroReceipt {
     /// One food deleted: `macro-receipt-deleted.json`, and Kotlin's fixture too.
     static let contractDeleted = MacroReceipt(
         kind: "deleted", name: "Yogurt, Greek, plain, nonfat", foods: 1, kcal: 165, toNow: false, undo: 8, status: .contractOnboarded)
+}
+
+extension MacroComposerRequest {
+    /// Typed on for yesterday while two foods were logged, one of them nothing: `macro-composer-request.json`, and Kotlin's fixture too.
+    static let contractTypedOn = MacroComposerRequest(
+        text: "2 eggs, flurbx, ban", day: "2026-12-13", search: true, submitted: "2 eggs, flurbx", keeping: "flurbx")
+}
+
+extension MacroComposerLog {
+    /// `macro-composer-log.json`, and Kotlin's fixture too. No tap is on a match and a tile; this one is, so that the file names every
+    /// field.
+    static let contractEveryField = MacroComposerLog(
+        action: "5C0E7B1A-94D2-4F3B-8A6E-1D2F60C9B7E4", text: "300 kcal, greek", day: "2026-12-13", pick: "7F2A9C10-3B5E-4D61-9A84-C0E1B2D3F465",
+        tile: "00000000-0000-0000-0000-000000000001-1765537500000")
+}
+
+extension MacroComposerLogged {
+    /// `macro-composer-logged.json`, and Kotlin's fixture too.
+    static let contractEveryField = MacroComposerLogged(receipt: .contractEveryField, keeping: "flurbx, t", find: "flurbx")
+}
+
+extension MacroComposerScreen {
+    /// A match and a food before it of each kind, and tiles: `macro-composer.json`, and Kotlin's fixture too. No answer has all of this;
+    /// this one does, so that the file names every field.
+    static let contractTyped = MacroComposerScreen(
+        text: "2 eggs, 300 kcal, flurbx, toast, greek", searching: true, hasCatalog: true,
+        matches: [
+            MacroMatch(
+                id: "7F2A9C10-3B5E-4D61-9A84-C0E1B2D3F465", kind: "food", name: "Greek yogurt, lowfat", rest: "plain",
+                fullName: "Yogurt, Greek, plain, lowfat", amount: "1 container · 200 g", kcal: 146, protein: 20, marker: "🥣"),
+            MacroMatch(id: "2C9D4E77-61B0-4F0A-8E35-A7D1C6B09F12", kind: "quickAdd", name: "Quick add", fullName: "Quick add", kcal: 90, protein: 0),
+            MacroMatch(id: "E05B8A3D-9F46-4C2B-B1D7-3A6C8E4F7012", kind: "unmatched", name: "flurbx", fullName: "flurbx", kcal: 0, protein: 0),
+        ],
+        earlier: [
+            MacroComposerPart(text: "2 eggs", name: "Eggs", amount: "2 eggs", marker: "🥚", kcal: 180, unmatched: false),
+            MacroComposerPart(text: "300 kcal", kcal: 300, unmatched: false),
+            MacroComposerPart(text: "flurbx", unmatched: true),
+            MacroComposerPart(text: "toast", unmatched: false),
+        ],
+        tiles: [
+            MacroTile(
+                id: "00000000-0000-0000-0000-000000000001-1765537500000", name: "Apples", spokenName: "Apples, raw", fullName: "Apples, raw",
+                amount: "1 apple", kcal: 95, marker: "🍎")
+        ],
+        goesWith: "chicken",
+        header: MacroTypingHeader(reading: "left", now: 1_601, after: 975, fraction: 0.5625, protein: 82, carbs: 168, fat: 54), foods: 3)
+
+    /// Nothing typed on Monday, December 14, 2026 at 09:00, with what's usual then to tap: `macro-composer-empty.json`, and Kotlin's
+    /// fixture too.
+    static func contractEmpty() throws -> MacroComposerScreen {
+        var usual = (2...6).map { HandLog.food("Oatmeal", 320, at: HandLog.at(9, daysAgo: $0), id: contractID($0)) }
+        usual.append(HandLog.food("Apples, raw", 95, at: HandLog.at(9, 5, daysAgo: 6), id: contractID(7)))
+        return try HandLog.compose(try HandLog.app(usual), "")
+    }
+}
+
+extension MacroAmountRequest {
+    /// ½ pressed on a cup of rice: `macro-amount-request.json`, and Kotlin's fixture too. No key has a value and a number, and no request
+    /// a food logged and one to log; this one has, so that the file names every field.
+    static let contractFraction = MacroAmountRequest(
+        entry: contractID(1).uuidString, food: "usda:168878", state: .contractCups, key: MacroAmountKey(kind: "fraction", value: "½", number: 1.5))
+}
+
+extension MacroAmountState {
+    /// A cup and a half of rice that was logged as one.
+    static let contractCups = MacroAmountState(
+        text: "1½", unit: "cup", selected: false, typed: true, base: 1, openedUnit: "cup", openedCount: 1,
+        copy: "00000000-0000-0000-0000-000000000001-1797260400000")
+}
+
+extension MacroAmountScreen {
+    /// `macro-amount-screen.json`, and Kotlin's fixture too.
+    static let contractCups = MacroAmountScreen(
+        amount: MacroAmount(
+            state: .contractCups, name: "Rice, white, cooked", brand: "Corner Kitchen", marker: "🍚", source: "usda", shown: "1½",
+            unitLabel: "cup",
+            units: [MacroChoice(id: "cup", label: "cup"), MacroChoice(id: "g", label: "g")], unit: "cup",
+            choices: [
+                MacroAmountChoice(value: 0.5, text: "½", unit: "cup", chosen: false),
+                MacroAmountChoice(value: 1.5, text: "1½", unit: "cups", chosen: true),
+            ],
+            ruler: MacroAmountRuler(value: 1.5, most: 4, step: 0.5, text: "1½", unit: "cups"), kcal: 308, protein: 6, carbs: 67, fat: 1,
+            canSave: true,
+            fractions: true, changed: true, timeMillis: HandLog.at(8)))
+
+    /// A food that's in no catalog, opened: `macro-amount-screen-times.json`, and Kotlin's fixture too.
+    static func contractTimes() throws -> MacroAmountScreen {
+        let pasta = HandLog.food("Restaurant pasta", 800, at: HandLog.at(8), id: contractID(2))
+        let request = MacroAmountRequest(entry: pasta.id.uuidString)
+        return MacroAmountScreen(amount: try HandLog.amount(try HandLog.app([pasta]), request))
+    }
+}
+
+extension MacroAmountSave {
+    /// `macro-amount-save.json`, and Kotlin's fixture too.
+    static let contractAdd = MacroAmountSave(
+        action: "3B9F6C52-0D7E-4A18-8C45-E2A1F7D06B93", request: .contractFraction, record: "A4D81E07-5C2B-4F96-B3E0-7D19C6F2A548",
+        toMillis: HandLog.at(12, 30), day: "2026-12-14", source: "search")
+}
+
+extension MacroQuickAdd {
+    /// `macro-quick-add.json`, and Kotlin's fixture too.
+    static let contractLunch = MacroQuickAdd(
+        kcal: "1,200", protein: "40.5", carbs: "1½", fat: "", name: "Airport lunch", mark: ".", day: "2026-12-13",
+        toMillis: HandLog.at(12, 30, daysAgo: 1))
+}
+
+extension MacroQuickAddSave {
+    /// `macro-quick-add-save.json`, and Kotlin's fixture too.
+    static let contractLunch = MacroQuickAddSave(
+        action: "3B9F6C52-0D7E-4A18-8C45-E2A1F7D06B93", record: "A4D81E07-5C2B-4F96-B3E0-7D19C6F2A548", typed: .contractLunch)
+}
+
+extension MacroQuickAddScreen {
+    /// What `MacroQuickAdd.contractLunch` comes to: `macro-quick-add-screen.json`, and Kotlin's fixture too.
+    static func contractYesterday() throws -> MacroQuickAddScreen { try HandLog.quick(try HandLog.app(), .contractLunch) }
 }
 
 /// An id that's the same in every run: "00000000-0000-0000-0000-000000000001".
@@ -328,4 +648,134 @@ extension MacroTodayScreen {
             hero: MacroTodayHero(TodayHeroFacts(targets: targets, intake: DayIntake(eaten: .zero, later: .zero), showAllMacros: true)),
             week: MacroTodayWeek(WeekCardFacts(WeekDesk.board(week, week: monday, now: monday.at(hour: 9, minute: 0)))))
     }()
+}
+
+// MARK: Plan
+
+extension MacroReplanRequest {
+    /// The sheet turned round with the offer it had: `macro-replan-request.json`, and Kotlin's fixture too.
+    static let contractHeld = MacroReplanRequest(held: contractID(1).uuidString)
+}
+
+extension MacroChooserRequest {
+    /// `macro-chooser-request.json`, and Kotlin's fixture too.
+    static let contractOver = MacroChooserRequest(over: contractID(1).uuidString)
+}
+
+extension MacroPlanStart {
+    /// Four weeks of mini-cut over an offer: `macro-plan-start.json`, and Kotlin's fixture too.
+    static let contractMiniCut = MacroPlanStart(action: contractID(4).uuidString, offer: contractID(1).uuidString, choice: "weeks.4")
+}
+
+extension MacroPlanResult {
+    /// `macro-plan-result.json`, and Kotlin's fixture too.
+    static let contractSaved = MacroPlanResult(
+        result: MacroPlanResultKind.saved.rawValue, finished: [contractID(4).uuidString], status: .contractOnboarded)
+}
+
+extension MacroPlanChange {
+    /// Keep my plan: `macro-plan-change.json`, and Kotlin's fixture too.
+    static let contractKeepPlan = MacroPlanChange(
+        action: contractID(4).uuidString, kind: MacroPlanChangeKind.keepPlan.rawValue, of: HandPlan.checkInID())
+}
+
+extension MacroWeekAnswer {
+    /// `macro-week-answer.json`, and Kotlin's fixture too.
+    static let contractHunger = MacroWeekAnswer(
+        action: contractID(4).uuidString, checkIn: HandPlan.checkInID(), question: "hunger", choice: "aLot")
+}
+
+extension MacroCheckInsScreen {
+    /// The third week of a cut, on a coach's numbers since the Tuesday, with last week answered and one question of this one's:
+    /// `macro-check-ins.json`, and Kotlin's fixture too.
+    static func contractAsking() throws -> MacroCheckInsScreen {
+        let app = try HandPlan.cutting(own: true)
+        var last = try #require(try PlanStored(app).checkIns(on: HandPlan.day(-7)).last)
+        last.answers = WeekAnswers(hunger: .aLot, keepGoing: .yes)
+        last.updatedAt = HandPlan.MacroAppTests.date(HandLog.now - 1)
+        try app.database.save([last])
+        _ = try HandPlan.checkIns(app)
+        _ = try HandPlan.answer(app, "tiredness", "fine")
+        return try HandPlan.checkIns(app)
+    }
+}
+
+extension MacroOffer {
+    /// The offer under an id that's the same in every run.
+    fileprivate func pinned() -> MacroOffer {
+        var offer = self
+        offer.id = contractID(1).uuidString
+        return offer
+    }
+}
+
+extension MacroPlanScreen {
+    /// The page with its offers' ids pinned; a plan's own is given where it's made. No page has two offers.
+    private func pinned() -> MacroPlanScreen {
+        var screen = self
+        screen.check = check?.pinned()
+        screen.next = next?.pinned()
+        screen.recommendation = recommendation?.pinned()
+        return screen
+    }
+
+    /// The ninth day of the assessment: `macro-plan-assessment.json`, and Kotlin's fixture too.
+    static func contractAssessment() throws -> MacroPlanScreen {
+        try HandPlan.plan(try MacroCoreSuites.MacroTodayTests.setUp(at: HandLog.at(9, daysAgo: 8))).pinned()
+    }
+
+    /// The sample person on the Monday evening, their assessment over: `macro-plan-ready.json`, and Kotlin's fixture too.
+    static func contractReady() throws -> MacroPlanScreen {
+        let app = try MacroCoreSuites.MacroSampleTests.app()
+        try MacroCoreSuites.MacroSampleTests.run(MacroCoreSuites.MacroSampleTests.seed(), on: app)
+        return try HandPlan.plan(app, at: MacroCoreSuites.MacroSampleTests.evening).pinned()
+    }
+
+    /// Sunday, December 20, 2026, the last day of the week a cut was decided in, made for goals the person has changed since, with
+    /// Monday's numbers there: `macro-plan-running.json`, and Kotlin's fixture too. The page was read on the Monday before, which
+    /// made that week's check-in; Sunday's then is next week's.
+    static func contractRunning() throws -> MacroPlanScreen {
+        let app = try HandPlan.deciding(goals: [.leaner, .stronger], id: contractID(2), through: 6)
+        _ = try HandPlan.plan(app)
+        return try HandPlan.sixCentimetresToGo(app, at: HandLog.at(9, daysAgo: -6)).pinned()
+    }
+
+    /// A slow gain on a coach's numbers, going up too fast: `macro-plan-own.json`, and Kotlin's fixture too.
+    static func contractOwn() throws -> MacroPlanScreen { try HandPlan.plan(try HandPlan.gainingFast(own: true)).pinned() }
+
+    /// Ill, the day after a plan's last phase: `macro-plan-finished.json`, and Kotlin's fixture too.
+    static func contractFinished() throws -> MacroPlanScreen {
+        let app = try HandPlan.app(HandPlan.made([(.maintenance, 4)], from: -28))
+        let ill = LifeModePeriod(
+            id: contractID(3), kind: .illness(.aboveNeck), start: HandPlan.day(-1), createdBy: .macroTrack,
+            updatedAt: HandPlan.MacroAppTests.date(HandLog.now))
+        try app.database.save([LifeModeRecord(ill)])
+        return try HandPlan.plan(app).pinned()
+    }
+}
+
+extension MacroReplanScreen {
+    /// Replan in the second week of a cut: `macro-replan.json`, and Kotlin's fixture too.
+    static func contractReplan() throws -> MacroReplanScreen {
+        let app = try HandPlan.app(HandPlan.made([(.cut, 8)], from: -7, managed: true, goals: [.leaner]))
+        return MacroReplanScreen(offer: try HandPlan.replan(app)?.pinned())
+    }
+}
+
+extension MacroChooserScreen {
+    /// The phases over the recommendation, and with a `trip` a vacation three weeks out: `macro-chooser.json` and
+    /// `macro-chooser-trip.json`, and Kotlin's fixtures too.
+    static func contract(trip: Bool) throws -> MacroChooserScreen {
+        let app = try HandPlan.app()
+        if trip {
+            let away = LifeModePeriod(
+                id: contractID(3), kind: .vacation, start: HandPlan.day(21), end: HandPlan.day(28), createdBy: .macroTrack,
+                updatedAt: HandPlan.MacroAppTests.date(HandLog.now))
+            try app.database.save([LifeModeRecord(away)])
+        }
+        let offer = try #require(try HandPlan.plan(app).recommendation)
+        var screen = try HandPlan.chooser(app, over: offer.id)
+        screen.over = contractID(1).uuidString
+        return screen
+    }
 }

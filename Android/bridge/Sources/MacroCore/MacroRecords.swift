@@ -32,7 +32,7 @@ struct MacroRecords: Equatable {
         return MacroState(
             profile: profile, settings: settings, entries: foodLog.all, weighIns: weighIns, dayStatus: dayStatus, plan: plan,
             lifeModes: lifeModes, calendar: nil, lift: nil, checkIns: checkIns, supplements: supplements,
-            supplementLogs: supplementLogs, water: water, fasts: fasts, today: moment.today, now: moment.now)
+            supplementLogs: supplementLogs, water: water, fasts: fasts, today: moment.today, now: moment.now, readsLift: false)
     }
 
     /// All of a day's food in date order, food for later included. By place, since copying years of entries about to look at their

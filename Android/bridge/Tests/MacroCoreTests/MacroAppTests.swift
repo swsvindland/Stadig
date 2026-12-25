@@ -39,7 +39,7 @@ extension MacroCoreSuites {
         }
 
         /// `body` with a file path in a folder of its own.
-        private func withFolder<Result>(_ body: (String) throws -> Result) throws -> Result {
+        static func withFolder<Result>(_ body: (String) throws -> Result) throws -> Result {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("MacroAppTests-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: folder) }
@@ -75,7 +75,7 @@ extension MacroCoreSuites {
         }
 
         @Test func aFileFromANewerVersionIsLeftAsItIs() throws {
-            try withFolder { path in
+            try Self.withFolder { path in
                 do {
                     let newer = try SQLiteConnection(path: path)
                     try newer.exec("PRAGMA user_version = \(RecordDatabase.fileVersion + 1)")
@@ -282,7 +282,7 @@ extension MacroCoreSuites {
 
         /// A store that says so is onboarded, whoever set it up: only this handle's own unfinished setup isn't.
         @Test func aStoreSetUpBeforeReadsAsOnboarded() throws {
-            try withFolder { path in
+            try Self.withFolder { path in
                 try Self.finish(try MacroApp(path: path, catalogPath: "", inMemory: false))
                 let app = try MacroApp(path: path, catalogPath: "", inMemory: false)
                 #expect(try Self.status(app) == MacroAppStatus(onboarded: true, revision: 0, analysis: 1, today: "2026-12-14"))
@@ -384,7 +384,7 @@ extension MacroCoreSuites {
 
         /// A managed cut in its fifth week, at the week's check-in: both change, in one step, and as iOS's `AppModel` has them.
         @Test func aManagedPlansChangeIsSavedWithTheCheckIn() throws {
-            try withFolder { path in
+            try Self.withFolder { path in
                 let app = try MacroApp(path: path, catalogPath: "", inMemory: false)
                 try SteadyEater.seed(app.database, today: Self.monday, managed: true)
                 #expect(try Self.status(app).revision == 1)

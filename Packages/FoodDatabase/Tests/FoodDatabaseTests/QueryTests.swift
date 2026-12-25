@@ -290,4 +290,38 @@ struct QueryTests {
         #expect(pizza.lead == ["pepperoni", "pizza"] && pizza.own == ["papa", "john"])
         #expect(FoodText(name: "McDONALD'S, BIG MAC", brand: "", source: .usda).lead == ["mcdonald"])
     }
+
+    /// A rebuilt catalog may have a longer one: `FoodCatalog.longestWord` goes up with it.
+    @Test("no catalog has a word too long to search for, with the letters a typo adds")
+    func longestWord() throws {
+        for catalog in Catalogs.both.catalogs {
+            let longest = try #require(catalog.terms("SELECT term, foods FROM terms ORDER BY length(term) DESC LIMIT 1", []).first).term
+            let size = length(longest)
+            #expect(size + allowedTypos(length: size) <= FoodCatalog.longestWord, "\(catalog.kind): \(longest)")
+        }
+    }
+
+    @Test("a search could find something while one of its words is short enough")
+    func couldFind() {
+        let longest = String(repeating: "z", count: FoodCatalog.longestWord)
+        #expect(FoodCatalog.couldFind(longest) && !FoodCatalog.couldFind(longest + "z") && !FoodCatalog.couldFind("\(longest)z \(longest)z"))
+        #expect(FoodCatalog.couldFind("\(longest)z yogurt") && FoodCatalog.couldFind("rice-\(longest)z"))
+        let joined = Array(repeating: "rice-and-beans", count: 10).joined(separator: "-")
+        #expect(FoodCatalog.couldFind(joined) && FoodCatalog.bounded(joined) == joined, "its words are what the search reads in it")
+        #expect(FoodCatalog.bounded("2 \(longest)zzz, eggs") == "2 \(longest)z, eggs")
+        let accented = String(repeating: "e\u{301}", count: FoodCatalog.longestWord + 9)
+        #expect(tokens(FoodCatalog.bounded(accented)).map(length) == [FoodCatalog.longestWord + 1])
+    }
+
+    /// Looked for whole, one of these takes the better part of a minute in a release build.
+    @Test("a line without its spaces is looked for at once, and is a word no food has", .timeLimit(.minutes(1)))
+    func endlessWord() {
+        for endless in [String(repeating: "\u{9BAD}\u{9C7C}\u{7096}\u{8C46}", count: 800), String(repeating: "greekyogurt", count: 300)] {
+            #expect(Catalogs.usda.search(endless).isEmpty)
+            for words in ["greek yogurt", "banana", "brown rice"] {
+                #expect(Catalogs.usda.top("\(words) \(endless)") == Catalogs.usda.top("\(words) flurbx"))
+                #expect(Catalogs.usda.top("\(endless) \(words)") == Catalogs.usda.top("flurbx \(words)"))
+            }
+        }
+    }
 }

@@ -83,6 +83,24 @@ class SessionKeyboardTest {
         assertEquals("Up twice: $loads", 3, loads.toSet().size)
     }
 
+    /** The question opens under the Enter that asked for it. The next is nobody's answer, nor the sheet's to close by. */
+    @Test
+    fun howManyWaitsForARow() {
+        launch("set")
+        press(KeyEvent.KEYCODE_TAB)
+        rule.onNodeWithTag("logger.ratingRed").performSemanticsAction(SemanticsActions.RequestFocus)
+        press(KeyEvent.KEYCODE_ENTER)
+        waitFor("logger.missedSheet")
+        rule.letADoubleTapPass()
+        press(KeyEvent.KEYCODE_ENTER)
+        assertTrue("It stays", exists("logger.missedSheet"))
+        press(KeyEvent.KEYCODE_TAB)
+        assertTrue(focused(), focused().startsWith("logger.missed."))
+        press(KeyEvent.KEYCODE_ESCAPE)
+        rule.waitUntil("Escape closes it", 10_000) { !exists("logger.missedSheet") }
+        assertTrue("Nothing is logged", !exists("session.loggedSet"))
+    }
+
     /** A screen reader's press takes no focus, so the field still has it: its number goes ahead of the press. */
     @Test
     fun aNumberBeingTypedIsEnteredByAPressWithoutFocus() {

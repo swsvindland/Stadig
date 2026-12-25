@@ -33,7 +33,9 @@
 #                         with OPTIMIZED=1 a debug build asks for `optimized`, to measure with)
 #   android_swiftkit_sources <folder>  swiftkit-core's Java sources from the pinned swift-java (for :swiftkit-core)
 #   android_sqlite_update  download the pinned SQLite amalgamation (android-versions.env), check its size and SHA3-256,
-#                         and put its sqlite3.c and sqlite3.h into SystemRecords' CSQLite target
+#                         and put its sqlite3.c and sqlite3.h into SystemRecords' CSQLite target, printing their SHA-256
+#   android_sqlite_check  compare those two files, as they are in this checkout, with the SHA-256 in android-versions.env,
+#                         and fail on any other file beside them
 #   android_prune <live checkout id>...  delete gone checkouts' emulators, AVDs and /tmp folders (Scripts/build.sh
 #                         prune calls it; DRY_RUN=1 lists them)
 # Runs one function, so Gradle and shells can call it. Every pinned version, URL and checksum is in
@@ -471,7 +473,8 @@ android_test_one() {
 # SystemRecords' CSQLite target compiles them, unedited. The zip's size and SHA3-256 are checked before anything is
 # unpacked, and a mismatch deletes it. It is unpacked into a fresh folder, only the two files are copied out, and
 # nothing in the archive runs. To move to a new version: take the URL, size and SHA3-256 from sqlite.org/download.html,
-# put them in the env file (with SQLITE_VERSION, and the version check in SQLiteTests), and run this.
+# put them in the env file (with SQLITE_VERSION, and the version check in SQLiteTests), run this, and put the two sums it
+# prints in the env file for android_sqlite_check.
 android_sqlite_update() {
   local work zip=sqlite-amalgamation.zip dest=Packages/SystemRecords/Sources/CSQLite size sum src
   work=$(mktemp -d "${TMPDIR:-/tmp}/stadig-sqlite.XXXXXX") || return 1
@@ -489,6 +492,32 @@ android_sqlite_update() {
   mkdir -p $dest/include && cp -f $src/sqlite3.c $dest/sqlite3.c && cp -f $src/sqlite3.h $dest/include/sqlite3.h || { rm -rf $work; return 1 }
   rm -rf $work
   print "SQLite $SQLITE_VERSION: $dest/sqlite3.c and $dest/include/sqlite3.h ($size bytes, SHA3-256 checked)"
+  print "For Scripts/android-versions.env:"
+  print "SQLITE_C_SHA256=$(sqlite_source_sum $dest/sqlite3.c)"
+  print "SQLITE_H_SHA256=$(sqlite_source_sum $dest/include/sqlite3.h)"
+}
+
+sqlite_source_sum() { shasum -a 256 $1 | cut -d' ' -f1 }
+
+# Compares the SQLite source in this checkout with the SHA-256 pinned in android-versions.env. Nobody reviews those two
+# files (.gitattributes keeps them out of diffs), so this is what sees a change to them. CI runs it before it compiles them.
+android_sqlite_check() {
+  local dest=Packages/SystemRecords/Sources/CSQLite file pinned sum differs=0
+  for file pinned in sqlite3.c $SQLITE_C_SHA256 include/sqlite3.h $SQLITE_H_SHA256; do
+    sum=$(sqlite_source_sum $dest/$file)
+    [[ $sum == $pinned ]] && continue
+    print -u2 "$dest/$file isn't SQLite $SQLITE_VERSION's: its SHA-256 is ${sum:-missing}, and android-versions.env pins $pinned"
+    differs=1
+  done
+  (( differs )) && print -u2 "Scripts/build.sh android-sqlite-update puts back the pinned version's files"
+  # SwiftPM compiles every C file in the folder, so one added beside SQLite's two would ship too.
+  for file in $dest/**/*(DN^/); do
+    [[ $file == $dest/sqlite3.c || $file == $dest/include/sqlite3.h ]] && continue
+    print -u2 "$file isn't one of SQLite's two files: take it out"
+    differs=1
+  done
+  (( differs )) && return 1
+  print "SQLite $SQLITE_VERSION: sqlite3.c and sqlite3.h are the pinned ones, with nothing beside them"
 }
 
 # The major version of the JDK at JAVA_HOME (0 when there's none).
@@ -1093,6 +1122,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_counts|android_shot|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_counts|android_shot|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update|android_sqlite_check) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac

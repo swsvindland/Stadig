@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sentences Plan builds from what Swift sends (PlanText), in iOS's words (PlanView.swift). -->
+<resources>
+    <!-- Over the title. %1$s and %2$s are a phase's first and last day, "Dec 21 – Jan 17". -->
+    <string name="plan_dates">%1$s – %2$s</string>
+    <string name="plan_assessment_place">Assessment · day %1$d of %2$d</string>
+    <string name="plan_yours">Your plan</string>
+
+    <!-- The phase's card. The first stands beside the phase's name, and a screen reader says the second for the weeks' rulers. -->
+    <string name="plan_week">week %1$d of %2$d</string>
+    <string name="plan_week_spoken">Week %1$d of %2$d</string>
+    <!-- %1$s is a percent of body weight with its sign, "−0.5". -->
+    <string name="plan_pace">%1$s%% a week</string>
+    <!-- %1$s is a phase and %2$s a weekday: "Lean bulk from Monday". -->
+    <string name="plan_next_phase">%1$s from %2$s</string>
+
+    <!-- Next week's numbers: "From Monday", then "2,300 kcal · 180 P · 230 C · 60 F" of protein, carbs and fat. -->
+    <string name="plan_from">From %1$s</string>
+    <string name="plan_kcal">%1$s kcal</string>
+    <string name="plan_protein_short">%1$s P</string>
+    <string name="plan_carbs_short">%1$s C</string>
+    <string name="plan_fat_short">%1$s F</string>
+    <string name="plan_beside">%1$s · %2$s</string>
+    <!-- The same for a screen reader: "From Monday: 2,300 kcal, 180 g protein, 230 g carbs, 60 g fat". -->
+    <string name="plan_protein_spoken">%1$s g protein</string>
+    <string name="plan_carbs_spoken">%1$s g carbs</string>
+    <string name="plan_fat_spoken">%1$s g fat</string>
+    <string name="plan_next_week_spoken">%1$s: %2$s</string>
+
+    <!-- The person's own targets: since when, and then what they stand in place of. -->
+    <string name="plan_own_since">Since %1$s.</string>
+    <string name="plan_own_from_today">From today.</string>
+    <string name="plan_own_over_plan">%1$s The plan would set %2$s kcal and %3$s g protein.</string>
+    <string name="plan_own_over_maintenance">%1$s The assessment sets no calories; your maintenance is about %2$s kcal so far.</string>
+
+    <!-- The weight's trend: "Trend −0.40 kg a week. On pace." -->
+    <string name="plan_trend_none">Trend: weigh in each morning and it shows here.</string>
+    <string name="plan_trend">Trend</string>
+    <string name="plan_trend_change">%1$s %2$s a week.</string>
+    <string name="plan_aims_to_hold">Yours aim to hold steady.</string>
+    <string name="plan_aims_for">Yours aim for %1$s %2$s a week.</string>
+
+    <!-- The year's phases. %1$s is the month the last one ends in. -->
+    <string name="plan_until">To %1$s</string>
+    <plurals name="plan_now_weeks">
+        <item quantity="one">Now · %1$d week</item>
+        <item quantity="other">Now · %1$d weeks</item>
+    </plurals>
+
+    <string name="plan_assessment_day">Day %1$d of %2$d</string>
+
+    <!-- What maintenance is worked out from. The two numbers after "between" are calories. -->
+    <string name="plan_basis_formula">From height, weight, age and activity so far. Your own logs and weigh-ins take over from week two.</string>
+    <string name="plan_basis_blended">Your logs and weigh-ins, blended with the formula while data builds. Likely between %1$s and %2$s. Week one is left out: it\'s mostly water.</string>
+    <plurals name="plan_basis_data">
+        <item quantity="one">From %1$d complete day against your weight trend. Likely between %2$s and %3$s.</item>
+        <item quantity="other">From %1$d complete days against your weight trend. Likely between %2$s and %3$s.</item>
+    </plurals>
+
+    <!-- Over a plan that's on offer. -->
+    <string name="plan_offer_recommended">Recommended</string>
+    <string name="plan_offer_early">Early look</string>
+    <string name="plan_offer_finished">Plan finished</string>
+    <!-- Its button. %1$s is the phase it starts with, "cut" or "lean bulk"; the second is for a plan with none. -->
+    <string name="plan_start_phase">Start %1$s</string>
+    <string name="plan_start">Start plan</string>
+    <!-- Under a phase's name in it: how long it runs, and its pace, "8 wk · −0.5%/wk". -->
+    <string name="plan_chip_weeks">%1$d wk</string>
+    <string name="plan_chip_weeks_and_pace">%1$d wk · %2$s%%/wk</string>
+
+    <!-- Choosing a phase over it (ChooserText): what each is, then what comes of the person's targets when a plan sets them and when
+         they're their own, then a mini-cut's last day, "Fri, Jan 1". -->
+    <string name="chooser_cut">Lose fat steadily over a few months.</string>
+    <string name="chooser_mini_cut">A short, hard cut of 2 to 6 weeks: for a trip, or to finish a long run.</string>
+    <string name="chooser_maintenance">Hold weight; train and recover well.</string>
+    <string name="chooser_diet_break">Calories back to maintenance for a week or two inside a cut.</string>
+    <string name="chooser_reverse_diet">Raise calories gradually after a long diet while weight stays steady.</string>
+    <string name="chooser_recomp">Around maintenance with high protein: lose fat and build muscle slowly.</string>
+    <string name="chooser_lean_bulk">A slow surplus to build muscle with little fat.</string>
+    <string name="chooser_detail">Your own choice over the recommendation. Targets still adapt each week from your logs and weigh-ins.</string>
+    <string name="chooser_detail_own">Your own choice over the recommendation. Its targets take over from yours, and adapt each week from your logs and weigh-ins.</string>
+    <string name="chooser_dates">From today to %1$s.</string>
+    <string name="chooser_dates_trip">From today to %1$s, the day before your trip.</string>
+</resources>

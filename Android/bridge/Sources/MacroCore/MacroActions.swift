@@ -30,6 +30,17 @@ extension MacroAnswer {
     var said: MacroReceiptKind? { nil }
 }
 
+extension MacroComposerLogged: MacroAnswer {
+    var wrote: Bool { receipt.wrote }
+    var said: MacroReceiptKind? { receipt.said }
+
+    func again(with status: MacroAppStatus) -> MacroComposerLogged {
+        var logged = self
+        logged.receipt = receipt.again(with: status)
+        return logged
+    }
+}
+
 extension MacroReceipt: MacroAnswer {
     var wrote: Bool { said?.wrote ?? false }
     var said: MacroReceiptKind? { MacroReceiptKind(rawValue: kind) }
@@ -112,14 +123,9 @@ extension MacroApp {
     func once<Answer: MacroAnswer>(
         _ action: String, _ moment: Moment, call: String = #function, _ work: (MacroRecords) throws(MacroCoreError) -> Answer
     ) throws(MacroCoreError) -> Answer {
-        guard let id = UUID(uuidString: action) else { throw .invalidRequest("An action's id is a UUID, not '\(action)'") }
+        let id = try Self.actionID(action)
         let held = try records(at: moment)
-        if let given = actions.answered(id) {
-            guard given.call == call, let answer = given.answer as? Answer else {
-                throw .invalidRequest("The action \(action) was sent to \(given.call), and now to \(call)")
-            }
-            return answer.again(with: status(moment))
-        }
+        if let given: Answer = try answer(to: id, sentTo: call, moment) { return given }
         let before = revision
         let answer: Answer
         do throws(MacroCoreError) {
@@ -132,5 +138,27 @@ extension MacroApp {
         assert(!(answer.said.map(MacroReceiptKind.unsent.contains) ?? false), "\(call) answers with a kind that Kotlin has no words for")
         if answer.wrote { actions.keep(answer, to: id, sentTo: call) }
         return answer
+    }
+
+    static func actionID(_ action: String) throws(MacroCoreError) -> UUID {
+        guard let id = UUID(uuidString: action) else { throw .invalidRequest("An action's id is a UUID, not '\(action)'") }
+        return id
+    }
+
+    /// The answer `action` got from `call`, with the status as it is now; nil when it has had none. Only once the records are read
+    /// for the moment, which the status is of.
+    func answer<Answer: MacroAnswer>(to action: UUID, sentTo call: String, _ moment: Moment) throws(MacroCoreError) -> Answer? {
+        guard let given = actions.answered(action) else { return nil }
+        guard given.call == call, let answer = given.answer as? Answer else {
+            throw Self.anothers(action.uuidString, sentTo: given.call, now: call)
+        }
+        return answer.again(with: status(moment))
+    }
+
+    /// `action` was sent for something else before. Only the calls are named, and nothing of what was asked of them: this ends in the log,
+    /// where nobody's answers belong.
+    static func anothers(_ action: String, sentTo call: String, now other: String) -> MacroCoreError {
+        func name(_ call: String) -> Substring { call.prefix { $0 != " " } }
+        return .invalidRequest("The action \(action) was sent to \(name(call)), and now to \(name(other)), or for something else")
     }
 }

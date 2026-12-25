@@ -85,6 +85,51 @@ struct SettingsEditsTests {
         #expect(pane.value == model.profile && !pane.isPending)
     }
 
+    @Test("Each field changed in Settings is taken alone, over a profile that has changed in all the others")
+    func eachFieldAlone() throws {
+        var opened = TestApp.profile()
+        // A whole second: the store keeps dates to the millisecond.
+        opened.createdAt = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        opened.recurring = [RecurringActivity(activity: .bjj, weekdays: [.tuesday], minutes: 60)]
+        var latest = opened
+        latest.goals = [.leaner]
+        latest.schedule = TrainingSchedule(daysPerWeek: 5, minutesPerSession: 75, preferredDays: [.sunday])
+        latest.experience = .experienced
+        latest.recurring = [RecurringActivity(activity: .yoga, weekdays: [.saturday], minutes: 30)]
+        (latest.sex, latest.birthYear, latest.heightCm) = (.female, 1980, 165)
+        latest.units = UnitPreference(weight: .lb, length: .inch)
+        let changes: [(inout SharedProfile) -> Void] = [
+            { $0.goals = [.stronger, .fitter] }, { $0.schedule.daysPerWeek = 3 }, { $0.schedule.minutesPerSession = 45 },
+            { $0.schedule.preferredDays = [.monday, .friday] }, { $0.experience = .novice }, { $0.recurring = [] }, { $0.sex = .unspecified },
+            { $0.birthYear = 1991 }, { $0.heightCm = 181 }, { $0.units.weight = .lb }, { $0.units.length = .inch },
+        ]
+        for (index, change) in changes.enumerated() {
+            let app = TestApp()
+            var stored = latest
+            // In the units' own turn the latest copy has the other one changed, as with every field.
+            if index == 9 { stored.units.weight = .kg }
+            if index == 10 { stored.units.length = .cm }
+            stored.updatedAt = start
+            app.store.save(ProfileRecord(stored))
+            let model = app.model()
+            var edited = opened
+            change(&edited)
+            #expect(edited != opened, "\(index)")
+            var saved = try #require(model.save(profileEdits: edited, from: opened))
+            var expected = stored
+            change(&expected)
+            #expect(saved.updatedAt > stored.updatedAt)
+            saved.updatedAt = expected.updatedAt
+            #expect(saved == expected, "\(index)")
+        }
+    }
+
+    @Test("A typed weight step is over nothing and at most 100, with a comma or a point")
+    func typedSteps() {
+        #expect(["2.5", " 2,5 ", "0.25", "100", "20"].map(ExerciseStepsAlert.typedStep) == [2.5, 2.5, 0.25, 100, 20])
+        for slip in ["", "0", "-1", "100.5", "1,2,3", "2.5 kg", "nan", "inf"] { #expect(ExerciseStepsAlert.typedStep(slip) == nil, "\(slip)") }
+    }
+
     @Test("The gym pane writes what it changed onto the gym as it is, not the copy it opened with")
     func gymEdits() throws {
         let app = TestApp()

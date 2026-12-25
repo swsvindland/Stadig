@@ -7,18 +7,34 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.core.MacroApp
 import dev.svindland.stadig.macro.shared.MacroAgain
 import dev.svindland.stadig.macro.shared.MacroAgainRequest
+import dev.svindland.stadig.macro.shared.MacroAmountKey
+import dev.svindland.stadig.macro.shared.MacroAmountKeys
+import dev.svindland.stadig.macro.shared.MacroAmountRequest
+import dev.svindland.stadig.macro.shared.MacroAmountSave
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroAppStatus
-import dev.svindland.stadig.macro.shared.MacroDebugSeed
+import dev.svindland.stadig.macro.shared.MacroChooserRequest
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroNowChips
+import dev.svindland.stadig.macro.shared.MacroOffers
 import dev.svindland.stadig.macro.shared.MacroOnboardingAnswers
 import dev.svindland.stadig.macro.shared.MacroOnboardingRequest
+import dev.svindland.stadig.macro.shared.MacroPlanChange
+import dev.svindland.stadig.macro.shared.MacroPlanChanges
+import dev.svindland.stadig.macro.shared.MacroPlanResults
+import dev.svindland.stadig.macro.shared.MacroPlanStart
+import dev.svindland.stadig.macro.shared.MacroQuickAdd
+import dev.svindland.stadig.macro.shared.MacroQuickAddSave
+import dev.svindland.stadig.macro.shared.MacroQuickAddScreen
 import dev.svindland.stadig.macro.shared.MacroReceipts
+import dev.svindland.stadig.macro.shared.MacroRelativeDay
+import dev.svindland.stadig.macro.shared.MacroRelativeDays
+import dev.svindland.stadig.macro.shared.MacroReplanRequest
+import dev.svindland.stadig.macro.shared.MacroWeekAnswer
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.macro.shared.logAgain
 import dev.svindland.stadig.swift.BridgeProblem
@@ -201,6 +217,43 @@ class MacroAppDeviceTest {
             }
         }
 
+    /** A logged food's amount set by keys and saved, then a quick add: "½" and a comma go over and come back as they are. */
+    @Test
+    fun anAmountEndToEnd() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                assertTrue(bridge.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded)
+                val today = MacroLogRequest(day = null, visit = 1)
+
+                suspend fun row(id: String) =
+                    bridge.logDay(today, NOW, OSLO).ok().let { day ->
+                        day.foods().single { it.id.equals(id, ignoreCase = true) }
+                    }
+
+                val typed = MacroQuickAdd("800", "40,5", "", "", "Pasta", mark = ",", day = null, toMillis = null)
+                val read = bridge.quickAdd(typed, NOW, OSLO).ok()
+                assertEquals(MacroQuickAddScreen(800, true, MacroRelativeDay(TODAY, MacroRelativeDays.TODAY)), read)
+                val pasta = newAction()
+                val added = bridge.saveQuickAdd(MacroQuickAddSave(newAction(), pasta, typed), NOW, OSLO).ok()
+                assertEquals(MacroReceipts.LOGGED to "Pasta", added.kind to added.name)
+                val row = row(pasta)
+
+                val opened = MacroAmountRequest(row.id, food = null, state = null, key = null)
+                val amount = bridge.amount(opened, NOW, OSLO).ok().amount!!
+                assertEquals(listOf("1", 800, 41), listOf(amount.shown, amount.kcal, amount.protein))
+                val key = MacroAmountKey(MacroAmountKeys.FRACTION, "½", number = null)
+                val half = bridge.amount(opened.copy(state = amount.state, key = key), NOW, OSLO).ok().amount!!
+                assertEquals(listOf("½", 400, true), listOf(half.shown, half.kcal, half.changed))
+
+                val save = MacroAmountSave(newAction(), opened.copy(state = half.state), null, null, null, null)
+                val saved = bridge.saveAmount(save, NOW, OSLO).ok()
+                assertEquals(MacroReceipts.SAVED to null, saved.kind to saved.undo)
+                assertEquals(400, row(row.id).kcal)
+                bridge.deleteFoods(MacroFoodsRequest(newAction(), listOf(row.id)), NOW, OSLO).ok()
+                assertEquals(null, bridge.amount(opened, NOW, OSLO).ok().amount)
+            }
+        }
+
     /** A tap through the app's model over the real bridge: its answer, the line, the state after it, then the analysis. */
     @Test
     fun aWriteThroughTheModel() =
@@ -235,6 +288,62 @@ class MacroAppDeviceTest {
                 } finally {
                     scope.cancel()
                 }
+            }
+        }
+
+    /** Plan, Replan and the phases to choose from, then one of them started, sent again, and found gone by another tap. */
+    @Test
+    fun thePlanEndToEnd() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                assertTrue(bridge.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded)
+                val before = bridge.plan(NOW, OSLO).ok()
+                assertTrue("There's a plan to plan again", before.canReplan && before.phase != null)
+
+                val offer = requireNotNull(bridge.replan(MacroReplanRequest(null), NOW, OSLO).ok().offer)
+                assertEquals(MacroOffers.REPLAN, offer.kind)
+                assertEquals("Held, it stays", offer, bridge.replan(MacroReplanRequest(offer.id), NOW, OSLO).ok().offer)
+                val chooser = bridge.phaseChooser(MacroChooserRequest(offer.id), NOW, OSLO).ok()
+                assertEquals(offer.id, chooser.over)
+                val phase = chooser.kinds.first { !it.asksLength && it.label != before.phase?.label }
+
+                val tap = MacroPlanStart(newAction(), offer.id, phase.id)
+                val started = bridge.startPlan(tap, NOW, OSLO).ok()
+                assertEquals(MacroPlanResults.SAVED, started.result)
+                assertTrue("Swift wrote nothing", started.status.revision > before.revision)
+                assertEquals("Sent again, it's done once", started, bridge.startPlan(tap, NOW, OSLO).ok())
+                val after = bridge.plan(NOW, OSLO).ok()
+                assertEquals(phase.label to 1, after.phase?.let { it.label to it.week })
+                assertEquals(TODAY, after.place.start)
+
+                val another = bridge.startPlan(tap.copy(action = newAction()), NOW, OSLO).ok()
+                assertEquals(MacroPlanResults.NOTHING, another.result)
+                assertEquals(after, bridge.plan(NOW, OSLO).ok())
+            }
+        }
+
+    /** The week's check-in in a cut: one question answered, and then it's put away, each of them once. */
+    @Test
+    fun theWeeksCheckInEndToEnd() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                assertTrue(bridge.debugSeed(NO_SEED.copy(sample = true, managedCut = true), NOW, OSLO).ok().onboarded)
+                val before = bridge.checkIns(NOW, OSLO).ok()
+                val asked = requireNotNull(before.rows.first().questions)
+                val question = asked.questions.first { it.chosen == null }
+                val answer = MacroWeekAnswer(newAction(), asked.checkIn, question.id, question.choices.last().id)
+                val answered = bridge.answerWeek(answer, NOW, OSLO).ok()
+                assertEquals(MacroPlanResults.SAVED, answered.result)
+                assertTrue("Swift wrote nothing", answered.status.revision > before.revision)
+                assertEquals("Sent again, it's done once", answered, bridge.answerWeek(answer, NOW, OSLO).ok())
+                val after = bridge.checkIns(NOW, OSLO).ok().rows[0]
+                val questions = requireNotNull(after.questions).questions
+                assertEquals(answer.choice, questions.first { it.id == question.id }.chosen)
+
+                val gotIt = MacroPlanChange(newAction(), MacroPlanChanges.GOT_IT, asked.checkIn)
+                assertEquals(MacroPlanResults.SAVED, bridge.changePlan(gotIt, NOW, OSLO).ok().result)
+                val another = bridge.changePlan(gotIt.copy(action = newAction()), NOW, OSLO).ok()
+                assertEquals(MacroPlanResults.NOTHING, another.result)
             }
         }
 
@@ -304,18 +413,6 @@ class MacroAppDeviceTest {
         const val READY_MILLIS = 30_000L
 
         /** A person with a year of log, for whom no catalog is needed. */
-        val YEAR_OF_LOG =
-            MacroDebugSeed(
-                sample = false,
-                plan = false,
-                today = false,
-                ownTargets = false,
-                imperial = false,
-                processed = false,
-                emptyYesterday = false,
-                noMeals = false,
-                upcoming = false,
-                longHistoryYears = 1,
-            )
+        val YEAR_OF_LOG = NO_SEED.copy(longHistoryYears = 1)
     }
 }

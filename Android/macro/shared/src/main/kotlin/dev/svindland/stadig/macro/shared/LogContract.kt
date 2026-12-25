@@ -18,6 +18,8 @@ data class MacroLogRequest(
 @Serializable
 data class MacroLogDay(
     val day: String,
+    /** How the composer names it, as in "Add food to Tuesday": one of [MacroNamedDays]. */
+    val named: String,
     val today: String,
     /** Whether the day is over, which gives it a foot of its own: what was left open, and that day's trackers. */
     val past: Boolean,
@@ -147,6 +149,17 @@ data class MacroRelativeDay(
 object MacroRelativeDays {
     const val TODAY = "today"
     const val YESTERDAY = "yesterday"
+
+    /** By its date, as the page writes it. */
+    const val DATE = "date"
+}
+
+/** How a day is said where food is added to it ([MacroLogDay.named]). */
+object MacroNamedDays {
+    const val TODAY = "today"
+
+    /** By its weekday: it's within six days either side. */
+    const val WEEKDAY = "weekday"
 
     /** By its date, as the page writes it. */
     const val DATE = "date"
@@ -290,7 +303,7 @@ data class MacroReceipt(
     /** Whether the action had been answered before, and this is that answer again: it has been said. */
     val repeated: Boolean,
     val status: MacroAppStatus,
-)
+) : MacroRefusal
 
 /** What a [MacroReceipt] says was done. */
 object MacroReceipts {

@@ -37,8 +37,11 @@ public enum FoodEntries {
 
     /// An entry at a new amount, with what it knew beyond the food scaling along with it (a drink's
     /// caffeine, when the catalog didn't list it, and its fluid). A food that's gone from the catalog,
-    /// or never was in it (a quick add, an estimate), scales by `count` as a multiplier.
-    public static func rescaled(_ entry: FoodEntry, food: Food?, unit: PortionUnit?, count: Double) -> FoodEntry {
+    /// or never was in it (a quick add, an estimate), scales by `count` as a multiplier, which its label
+    /// says in `locale`.
+    public static func rescaled(
+        _ entry: FoodEntry, food: Food?, unit: PortionUnit?, count: Double, locale: Locale = .current
+    ) -> FoodEntry {
         var updated = entry
         if let food, let unit {
             let amount = FoodUnits.amount(count, unit)
@@ -56,7 +59,7 @@ public enum FoodEntries {
             updated.nutrients = entry.nutrients.scaled(count)
             updated.micros = entry.micros?.mapValues { $0 * count }
             updated.fluid = entry.fluid.map { $0 * count }
-            updated.amountLabel = "\(AmountChoices.number(count)) × \(entry.amountLabel)"
+            updated.amountLabel = "\(AmountChoices.number(count, locale: locale)) × \(entry.amountLabel)"
             updated.grams = entry.grams.map { $0 * count }
         }
         return updated

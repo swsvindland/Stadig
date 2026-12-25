@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plan's own words (PlanView.swift). The sentences with numbers in them are :macro:shared's. -->
+<resources>
+    <string name="plan_title">Plan</string>
+    <string name="plan_problem">Couldn\'t load Plan.</string>
+    <!-- The button beside the title, for a screen reader, and what's in its menu. -->
+    <string name="plan_menu">Plan options</string>
+    <string name="plan_replan">Replan…</string>
+
+    <!-- The first week's label under its ruler; the others are their numbers. Drawn in capitals. -->
+    <string name="plan_week_one">Week 1</string>
+
+    <!-- The day's targets. The first two stand beside a number, and the third in one's place when there is none. -->
+    <string name="plan_kcal_a_day">kcal a day</string>
+    <string name="plan_grams">g</string>
+    <string name="plan_no_grams">–</string>
+    <!-- %1$s is "From Monday" and %2$s next week's numbers. -->
+    <string name="plan_from_and_numbers">%1$s · %2$s</string>
+    <!-- Before the person's own targets, in place of the plan's. -->
+    <string name="plan_your_own">Your own</string>
+    <!-- Opens the plan's reasons. -->
+    <string name="plan_why">Why?</string>
+
+    <string name="plan_year">Your year</string>
+    <!-- Under the phase that's running, where "Now · 5 weeks" has no room. -->
+    <string name="plan_now">Now</string>
+
+    <string name="plan_assessment">Assessment</string>
+    <string name="plan_assessment_usual">Eat as you normally do, log it, and weigh in each morning. Nothing changes until the data says what your maintenance is.</string>
+    <string name="plan_assessment_own">Eat to your own targets, log it, and weigh in each morning. Your maintenance is learned all the same.</string>
+
+    <string name="plan_maintenance">Maintenance</string>
+    <!-- Under maintenance's bar, between its two ends. -->
+    <string name="plan_likely_range">Likely range</string>
+
+    <!-- Over a plan's button, when the person's own targets are on. -->
+    <string name="plan_offer_gives_way">Starting it uses the plan\'s targets in place of your own.</string>
+    <string name="plan_offer_choose">Choose a different phase</string>
+    <!-- Under an early look at a plan. -->
+    <string name="plan_offer_early_note">This firms up as the assessment finishes. Keep eating as usual until then.</string>
+</resources>
