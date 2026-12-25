@@ -69,6 +69,7 @@ import androidx.compose.ui.layout.MultiContentMeasurePolicy
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -91,6 +92,9 @@ import kotlinx.coroutines.flow.first
 
 /** How far over the composer the page fades out, so that what scrolls under it isn't sliced at a label. */
 private val FADE = 40.dp
+
+/** What a page is to have over the composer: its heading, clear of the bars and of the fade. */
+private val HEADING = 148.dp
 
 /** The room at the foot of a tab's page that the composer stands on: what the page scrolls ends clear of it. Nothing without one. */
 internal val LocalFootRoom = compositionLocalOf { PaddingValues() }
@@ -158,11 +162,16 @@ internal fun WithComposer(
     val held = remember(input) { ComposerFocus(input) }
     val typing = held.isInUse
     val focus = LocalFocusManager.current
+    val view = LocalView.current
     val aside = remember { FocusAside() }
     val wayBack = remember { WayBack() }
     val close =
-        remember(focus, input, aside) {
-            { if (input.inputMode == InputMode.Touch) focus.clearFocus() else aside.take() }
+        remember(focus, input, aside, held) {
+            {
+                if (input.inputMode == InputMode.Touch) focus.clearFocus() else aside.take()
+                // After it: the focus that's let go of there is no finger's doing. One the field never took would keep this in use.
+                held.isOwed = false
+            }
         }
     // Before the next touch or key: that logs to the day in sight.
     SideEffect { model.show(day) }
@@ -238,7 +247,14 @@ internal fun WithComposer(
                 },
                 { Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) },
             ),
-        modifier = modifier.fillMaxSize().onPreviewKeyEvent(wayBack::hears),
+        modifier =
+            modifier.fillMaxSize().onPreviewKeyEvent {
+                held.isKeyAtWork = true
+                // The key has done what it does by then. When it's let go of may never be heard here: the keyboard on the screen hears a
+                // key first, and one that's on its way out keeps that to itself.
+                view.post { held.isKeyAtWork = false }
+                wayBack.hears(it)
+            },
         measurePolicy =
             remember(room, typing, typed, bars, ime, needs) { ComposerLayout(room, typing, typed, bars, ime, needs) },
     )
@@ -281,8 +297,9 @@ internal class ComposerFocus(
     private var isOverIt by mutableStateOf(false)
 
     /**
-     * A finger came down, and Android took the focus from where a key had put it. That's no way out: the field is to have it. The keyboard
-     * waits for a finger on the field itself, or what this one is on would move from under it. True until the field loses the focus again.
+     * A finger came down, and Android took the focus from where a key had put it, or what had it has gone. Neither is a way out: the field
+     * is to have it. The keyboard waits for a finger on the field itself, or what this one is on would move from under it. True until the
+     * field loses the focus again.
      */
     var isOwed by mutableStateOf(false)
 
@@ -298,8 +315,12 @@ internal class ComposerFocus(
         isOverIt = now
     }
 
+    /** A key is doing what it does, going down or let go of, which may be what the focus goes with. */
+    var isKeyAtWork = false
+
+    /** By a key it's the way out. A finger is none, and neither is what had the focus going by itself, as the matches do for a failure. */
     private fun lost() {
-        if (input.inputMode == InputMode.Touch) isOwed = true
+        if (input.inputMode == InputMode.Touch || !isKeyAtWork) isOwed = true
     }
 
     val field = FocusRequester()
@@ -521,7 +542,8 @@ private class ComposerRoom(
 /**
  * From the foot: the keyboard, the field, what's over the field, and the page or what covers it in the room that's left. What's over
  * the field scrolls once it would leave none for the header, or on the page more than two thirds of it covered. With words typed the
- * best match comes before the header, where there isn't room for both: it's what Return logs.
+ * best match comes before the header, where there isn't room for both: it's what Return logs. A page too low to keep its heading in
+ * the third that leaves it, as on a phone on its side, keeps that room, and has nothing over it where the best match isn't whole in the rest.
  */
 private class ComposerLayout(
     private val room: ComposerRoom,
@@ -545,9 +567,19 @@ private class ComposerLayout(
 
         val field = foot.measure(wide.copy(maxHeight = height))
         val free = height - field.height
-        val left = if (typing) checkNotNull(page).minIntrinsicHeight(constraints.maxWidth) else height / 3
-        val best = if (typing && typed) over?.minIntrinsicHeight(constraints.maxWidth) ?: 0 else 0
-        val most = maxOf(0, free - left, minOf(best, free - bars.getTop(this)))
+        val isLow = !typing && height / 3 < HEADING.roundToPx()
+        val left =
+            when {
+                typing -> checkNotNull(page).minIntrinsicHeight(constraints.maxWidth)
+                isLow -> HEADING.roundToPx()
+                else -> height / 3
+            }
+        val best = if (typed && (typing || isLow)) over?.minIntrinsicHeight(constraints.maxWidth) ?: 0 else 0
+        val most =
+            when {
+                isLow -> (free - left).takeIf { it >= best } ?: 0
+                else -> maxOf(0, free - left, minOf(best, free - bars.getTop(this)))
+            }
         val rows = over?.measure(wide.copy(maxHeight = most))
         val taken = field.height + (rows?.height ?: 0)
         if (!typing) room.foot = taken + FADE.roundToPx()

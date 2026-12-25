@@ -52,11 +52,13 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -83,11 +85,14 @@ import dev.svindland.stadig.macro.shared.MacroComposerPart
 import dev.svindland.stadig.macro.shared.MacroComposerRequest
 import dev.svindland.stadig.macro.shared.MacroComposerScreen
 import dev.svindland.stadig.macro.shared.MacroFoodRow
+import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogRequest
+import dev.svindland.stadig.macro.shared.deleteFoods
 import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -97,6 +102,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -145,6 +151,8 @@ private class HeldComposer(
         return real.composerLog(request, nowMillis, zoneId).also { val _ = logged.incrementAndGet() }
     }
 }
+
+private const val SHIFT = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
 
 /**
  * The composer on the app's tabs, over the real Swift core and the catalog that ships: what's typed and what it could be, what each tap
@@ -690,16 +698,29 @@ class ComposerTest {
         code: Int,
         meta: Int = 0,
     ) {
-        val now = SystemClock.uptimeMillis()
-        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
-            InstrumentationRegistry.getInstrumentation().sendKeySync(KeyEvent(now, now, action, code, 0, meta))
-        }
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) half(action, code, meta)
         rule.waitForIdle()
+    }
+
+    /** A key going down or let go of. One that's held goes down again and again, the first time as its 0th [repeat]. */
+    private fun half(
+        action: Int,
+        code: Int,
+        meta: Int,
+        repeat: Int = 0,
+    ) {
+        val now = SystemClock.uptimeMillis()
+        InstrumentationRegistry.getInstrumentation().sendKeySync(KeyEvent(now, now, action, code, repeat, meta))
     }
 
     private fun tab() = key(KeyEvent.KEYCODE_TAB)
 
-    private fun tabBack() = key(KeyEvent.KEYCODE_TAB, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
+    private fun tabBack() = key(KeyEvent.KEYCODE_TAB, SHIFT)
+
+    private fun holdTabBack(repeat: Int) {
+        half(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, SHIFT, repeat)
+        rule.waitForIdle()
+    }
 
     private fun enter() {
         rule.letADoubleTapPass()
@@ -759,6 +780,32 @@ class ComposerTest {
         rule.onNodeWithTag("today.screen").assertIsDisplayed()
         tab()
         waitForTheFocusOn("today.composer")
+    }
+
+    /** The way to the page is only there for the key that takes it: with nothing left where the focus was, that isn't a way out. */
+    @Test
+    fun aRowThatGoesWithTheFocusLeavesItInTheComposer() {
+        open()
+        startTypingWithKeys()
+        type("banana", best = "Banana")
+        // Held, as its end may not be heard: the keyboard on the screen, which goes as this moves the focus, can keep that to itself.
+        holdTabBack(0)
+        waitForTheFocusOn("today.match.0")
+        // The log is another, so the words are looked up again. They can't be, and the matches give way to that.
+        val gone = foods().first()
+        bridge.failsToAnswer.set(true)
+        val delete = MacroFoodsRequest(UUID.randomUUID().toString(), listOf(gone.id))
+        rule.runOnUiThread { app.scope.launch { app.model.deleteFoods(delete, gone.fullName) } }
+        waitFor("composer.retry")
+        waitForTheFocusOn("today.composer")
+        rule.onNodeWithText("Couldn't look up your foods.").assertIsDisplayed()
+        rule.onNodeWithTag("composer.retry").assertIsDisplayed()
+        rule.onNodeWithTag("today.screen").assertIsNotDisplayed()
+        // The key goes on from there.
+        holdTabBack(1)
+        waitForTheFocusOn("composer.retry")
+        rule.onNodeWithTag("today.screen").assertIsNotDisplayed()
+        half(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB, SHIFT)
     }
 
     /** Nothing is over it on the Log until something's typed, which stays. */
@@ -1096,6 +1143,45 @@ class ComposerTest {
             assertEquals(at.said(), end, at.positionInRoot.x + at.size.width, 1f)
         }
         assertTrue("The chips are all in sight at once", moves > 0)
+    }
+
+    /** As on a phone on its side, with words left in the field: the matches are there where the page's heading has its room as well. */
+    @Test
+    fun theHeadingIsClearOfTheMatchesInALowWindow() {
+        for ((tab, title, field) in listOf(
+            Triple("today", "Today", "today"),
+            Triple("log", "Log", "tab"),
+            Triple("plan", "Plan", "tab"),
+        )) {
+            if (tab == "today") open() else rule.onNodeWithTag("tab.$tab").performClick()
+            waitFor("$field.composer")
+            // The page came up under the finger that asked for it.
+            rule.letADoubleTapPass()
+            startTyping("$field.composer")
+            type("chicken", best = "Chicken", field)
+            waitFor("$field.match.1")
+            back()
+            waitForNo("today.typingHeader")
+            waitUntil { keyboardHeight() == 0 }
+            rule.waitForIdle()
+            val heading = isHeading() and hasText(title)
+            val high = rule.onNode(heading).fetchSemanticsNode()
+            val fade = with(rule.density) { 40.dp.toPx() }
+            for ((window, isThere) in listOf(320.dp to false, 460.dp to true)) {
+                windowHeight = window
+                rule.waitForIdle()
+                val low = rule.onNode(heading).fetchSemanticsNode()
+                assertEquals("$title is whole in $window", high.size.height, low.boundsInRoot.height.toInt())
+                val best = bounds("$field.match.0")
+                val over = if (isThere) best.top else bounds("$field.composer").top
+                assertTrue("$title ${low.boundsInRoot} over $over", low.boundsInRoot.bottom <= over - fade)
+                val whole = if (isThere) nodes("$field.match.0").single().size.height else 0
+                assertEquals("The best match in $window", whole, best.height.toInt())
+                assertEquals("chicken", typed("$field.composer"))
+            }
+            windowHeight = null
+            rule.waitForIdle()
+        }
     }
 
     /** As on a phone on its side: its bar would leave the field whole, and half of it under the status bar's foot. */
