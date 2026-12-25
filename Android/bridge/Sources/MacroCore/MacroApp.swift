@@ -67,8 +67,8 @@ public final class MacroApp {
     /// The logged foods whose amounts have been opened, each as it was then: a day's worth of sheets.
     var openedFoods = Offers<FoodEntry>(kept: 32)
 
-    /// The copies those sheets were opened on, each by what its sheet has saved over it, so that it can save again over its own save and
-    /// over nothing else's (`MacroApp.opened`).
+    /// Those sheets, each by the copy it has saved, so that it can save again over its own save and over nothing else's, not even another
+    /// sheet's of the same food (`MacroApp.opened`).
     var sheetSaves = Offers<String>(kept: 32)
 
     /// The plans Plan and Replan have put before the person.

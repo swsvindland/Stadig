@@ -76,7 +76,7 @@ class MacroContractTest {
         assertMatches("macro-amount-screen-times.json", AmountFixtures.TIMES)
         assertMatches("macro-amount-save.json", AmountFixtures.ADD)
         // A food that has gone.
-        assertEquals(MacroAmountScreen(null), BridgeJson.decodeFromString("{}"))
+        assertEquals(MacroAmountScreen(null, letGo = false), BridgeJson.decodeFromString("""{"letGo":false}"""))
     }
 
     @Test

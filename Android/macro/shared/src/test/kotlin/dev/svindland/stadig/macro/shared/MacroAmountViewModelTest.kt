@@ -53,11 +53,11 @@ class MacroAmountViewModelTest {
                 fails = null
                 return BridgeResult.Failed(it)
             }
-            val food = food ?: return BridgeResult.Ok(MacroAmountScreen(null))
-            val state = request.state ?: return BridgeResult.Ok(MacroAmountScreen(food))
+            val food = food ?: return BridgeResult.Ok(MacroAmountScreen(null, letGo = false))
+            val state = request.state ?: return BridgeResult.Ok(MacroAmountScreen(food, letGo = false))
             val text = request.key?.let { state.after(it) } ?: state.text
             val now = state.copy(text = text, selected = request.key == null && state.selected)
-            return BridgeResult.Ok(MacroAmountScreen(food.copy(state = now, shown = text)))
+            return BridgeResult.Ok(MacroAmountScreen(food.copy(state = now, shown = text), letGo = false))
         }
 
         private fun MacroAmountState.after(key: MacroAmountKey): String =

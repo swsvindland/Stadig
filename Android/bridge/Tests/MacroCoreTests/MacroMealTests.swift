@@ -370,13 +370,19 @@ extension MacroCoreSuites {
             #expect(
                 try HandLog.change(app, .replace, Self.sandwich, amount: Self.request(Self.turkey, half), at: HandLog.now + 1_000).kind == "saved")
             #expect(try HandLog.savedMeals(app).first?.foods.map(\.nutrients.kcal) == [160, 60])
+            // Another sheet's save is somebody else's, and its own isn't.
+            let others = try HandLog.change(app, .replace, Self.sandwich, amount: Self.request(Self.turkey, second), at: HandLog.now + 1_000)
+            #expect(others.kind == "tooLate")
+            #expect(
+                try HandLog.change(app, .replace, Self.sandwich, amount: Self.request(Self.turkey, half), at: HandLog.now + 1_000).kind == "saved")
+            #expect(try HandLog.savedMeals(app).first?.foods.map(\.nutrients.kcal) == [160, 60])
 
             var theirs = try #require(try HandLog.savedMeals(app).first)
             theirs.foods[1].nutrients.kcal = 90
             theirs.foods[1].updatedAt = MacroAppTests.date(HandLog.now + 2_000)
             theirs.updatedAt = MacroAppTests.date(HandLog.now + 2_000)
             try app.put([theirs], HandLog.moment(HandLog.now + 2_000))
-            let late = try HandLog.change(app, .replace, Self.sandwich, amount: Self.request(Self.turkey, second), at: HandLog.now + 3_000)
+            let late = try HandLog.change(app, .replace, Self.sandwich, amount: Self.request(Self.turkey, half), at: HandLog.now + 3_000)
             #expect(late.kind == "tooLate")
             _ = try HandLog.change(app, .remove, Self.sandwich, [Self.turkey], at: HandLog.now + 4_000)
             #expect(try HandLog.amount(app, Self.request(Self.turkey)) == nil)
