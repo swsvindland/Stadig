@@ -306,6 +306,9 @@ struct QueryTests {
         let longest = String(repeating: "z", count: FoodCatalog.longestWord)
         #expect(FoodCatalog.couldFind(longest) && !FoodCatalog.couldFind(longest + "z") && !FoodCatalog.couldFind("\(longest)z \(longest)z"))
         #expect(FoodCatalog.couldFind("\(longest)z yogurt") && FoodCatalog.couldFind("rice-\(longest)z"))
+        // A food's picture is read as its name, and another is no word at all.
+        #expect(FoodCatalog.couldFind("\u{1F34C}") && FoodCatalog.couldFind("\u{2615}\u{FE0F}") && !FoodCatalog.couldFind("\u{1FA91}"))
+        #expect(!FoodCatalog.couldFind("") && !FoodCatalog.couldFind(" , "))
         let joined = Array(repeating: "rice-and-beans", count: 10).joined(separator: "-")
         #expect(FoodCatalog.couldFind(joined) && FoodCatalog.bounded(joined) == joined, "its words are what the search reads in it")
         #expect(FoodCatalog.bounded("2 \(longest)zzz, eggs") == "2 \(longest)z, eggs")

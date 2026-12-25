@@ -106,7 +106,8 @@ struct MacroLoggerRow: Codable, Equatable {
     var name: String
     /// The rest of the catalog's name, which tells it from the next one.
     var rest: String?
-    /// As the catalog has it, for a screen reader and for the line that says it couldn't be saved.
+    /// As the catalog has it, for a screen reader and for the line that says it couldn't be saved. Calories have the name they'll have in
+    /// the log.
     var fullName: String
     var brand: String?
     /// What the + logs of it. Nil for what isn't one food.
@@ -178,6 +179,6 @@ struct MacroPickedTime: Codable, Equatable {
     var day: String?
     var hour: Int?
     var minute: Int?
-    /// One of `MacroLoggerScreen.recent`.
+    /// One of `MacroLoggerScreen.recent`, which are for today alone.
     var ago: Int?
 }

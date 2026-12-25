@@ -97,7 +97,9 @@ extension MacroApp {
             let time = day.at(hour: hour, minute: minute, calendar: moment.calendar)
             picked = day == moment.today ? LogTime.nearest(time, now: moment.now, calendar: moment.calendar) : time
         case (nil, nil, let minutes?):
-            guard LogTime.recent.contains(minutes) else { throw .invalidRequest("\(minutes) minutes ago isn't offered") }
+            guard day == moment.today, LogTime.recent.contains(minutes) else {
+                throw .invalidRequest("\(minutes) minutes ago isn't offered for \(day.iso)")
+            }
             picked = moment.now.addingTimeInterval(-Double(minutes) * 60)
         default: throw .invalidRequest("A time picked is one on the clock or a while ago")
         }
@@ -109,11 +111,13 @@ extension MacroApp {
     /// What's typed, or nil for a page of it pasted in: no food's name is that long, and the store has one thread to look for it on.
     private static func words(_ text: String) -> LoggerWords? { text.count <= TypedText.most ? LoggerWords(text) : nil }
 
-    /// What the logger offers at the time it logs at, made again once anything has been written or the time is another.
+    /// What the logger offers at the time it logs at, made again once anything has been written or analysed, or the time is another. The
+    /// call has been `analysed`, so another day or zone is another analysis.
     private func suggestions(on day: Day, picked: Date?, _ records: MacroRecords, _ moment: Moment) -> LoggerSuggestions {
-        if let made = loggerSuggestions, made.isFor(day, picked, revision, moment) { return made }
+        if let made = loggerSuggestions, made.isFor(day, picked, revision, analyses, moment) { return made }
         let made = LoggerSuggestions(
-            on: day, picked: picked, revision: revision, records, now: day == moment.today && picked == nil ? ranking(records, moment) : nil, moment)
+            on: day, picked: picked, revision: revision, analyses: analyses, records,
+            now: day == moment.today && picked == nil ? ranking(records, moment) : nil, moment)
         loggerSuggestions = made
         return made
     }
@@ -173,13 +177,16 @@ struct LoggerSuggestions {
     private var day: Day
     private var picked: Date?
     private var revision: Int
-    private var today: Day
-    private var zone: TimeZone
+    private var analyses: Int
     private var made: Date
 
-    /// `now` is what's worth logging again about now, where that's the time.
-    init(on day: Day, picked: Date?, revision: Int, _ records: MacroRecords, now ranking: MacroApp.Ranking?, _ moment: MacroApp.Moment) {
-        (self.day, self.picked, self.revision, today, zone, made) = (day, picked, revision, moment.today, moment.zone, moment.now)
+    /// `now` is what's worth logging again about now, where that's the time. It's the last analysis's, which can be from before the last
+    /// write.
+    init(
+        on day: Day, picked: Date?, revision: Int, analyses: Int, _ records: MacroRecords, now ranking: MacroApp.Ranking?,
+        _ moment: MacroApp.Moment
+    ) {
+        (self.day, self.picked, self.revision, self.analyses, made) = (day, picked, revision, analyses, moment.now)
         let calendar = moment.calendar
         let eaten = records.foodLog.eaten
         times = UsualMeals.on(day, entries: eaten, today: moment.today, calendar: calendar)
@@ -198,8 +205,8 @@ struct LoggerSuggestions {
         }
     }
 
-    func isFor(_ day: Day, _ picked: Date?, _ revision: Int, _ moment: MacroApp.Moment) -> Bool {
-        self.day == day && self.picked == picked && self.revision == revision && today == moment.today && zone == moment.zone
+    func isFor(_ day: Day, _ picked: Date?, _ revision: Int, _ analyses: Int, _ moment: MacroApp.Moment) -> Bool {
+        self.day == day && self.picked == picked && self.revision == revision && self.analyses == analyses
             && abs(moment.now.timeIntervalSince(made)) < MacroApp.Ranking.lasts
     }
 }
@@ -282,7 +289,9 @@ extension MacroLoggerRow {
     init(id: String, _ offer: LoggerOffer, savedMeals: [SavedMeal]) {
         switch offer.item {
         case .quickAdd(let kcal):
-            self.init(id: id, key: "quickAdd", .quickAdd, name: "Quick add", fullName: "Quick add", kcal: kcal, best: true)
+            self.init(
+                id: id, key: "quickAdd", .quickAdd, name: "Quick add", fullName: offer.part.map(ComposerReading.quickAddName) ?? "Quick add",
+                kcal: kcal, best: true)
         case .usual(let moment):
             let name = SavedMeals.name(of: moment, in: savedMeals)
             self.init(

@@ -125,8 +125,9 @@ public final class FoodCatalog: Sendable {
     /// in Japanese, 67 without a space, and a search forgives two more.
     static let longestWord = 80
 
-    /// Whether some word of a search is short enough to be a food's.
-    public static func couldFind(_ query: String) -> Bool { tokens(query).contains { length($0) <= longestWord } }
+    /// Whether some word of a search, as `search` reads it, is short enough to be a food's: "🍌" is "banana". A search with no word
+    /// in it finds nothing.
+    public static func couldFind(_ query: String) -> Bool { tokens(Shorthand.spelledOut(query)).contains { length($0) <= longestWord } }
 
     /// A search with each longer word cut to a letter more than a food's may have, which finds what it
     /// does whole. The time to look for one grows with the cube of its length: a line of 3,200 letters

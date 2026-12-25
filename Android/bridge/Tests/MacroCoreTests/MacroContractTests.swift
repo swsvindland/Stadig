@@ -195,8 +195,6 @@ extension MacroCoreSuites {
             try check(MacroQuickAddScreen.contractYesterday(), against: "macro-quick-add-screen.json")
         }
 
-        /// Plan at the five times there are: in the assessment, ready to start, in a cut's decision week on its Sunday, in a slow gain
-        /// under the person's own targets with a change to it found, and ill the day after the plan is over.
         @Test func theLoggersRequestsMatchTheContract() throws {
             try check(MacroLoggerRequest.contractPicked, against: "macro-logger-request.json")
             try check(MacroLoggerAdd.contractEveryField, against: "macro-logger-add.json")
@@ -220,6 +218,8 @@ extension MacroCoreSuites {
             try check(screen, against: "macro-logger-suggested.json")
         }
 
+        /// Plan at the five times there are: in the assessment, ready to start, in a cut's decision week on its Sunday, in a slow gain
+        /// under the person's own targets with a change to it found, and ill the day after the plan is over.
         @Test func planMatchesTheContract() throws {
             let assessment = try MacroPlanScreen.contractAssessment()
             #expect(assessment.place.kind == "assessment" && assessment.recommendation?.kind == "early")

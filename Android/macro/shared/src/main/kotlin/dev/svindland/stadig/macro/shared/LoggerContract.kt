@@ -131,7 +131,10 @@ data class MacroLoggerRow(
     val name: String,
     /** The rest of the catalog's name, which tells it from the next one. */
     val rest: String?,
-    /** As the catalog has it, for a screen reader and for the line that says it couldn't be saved. */
+    /**
+     * As the catalog has it, for a screen reader and for the line that says it couldn't be saved. Calories have the name they'll have in
+     * the log.
+     */
     val fullName: String,
     val brand: String?,
     /** What the + logs of it. Null for what isn't one food. */
@@ -215,6 +218,6 @@ data class MacroPickedTime(
     val day: String?,
     val hour: Int?,
     val minute: Int?,
-    /** One of [MacroLoggerScreen.recent]. */
+    /** One of [MacroLoggerScreen.recent], which are for today alone. */
     val ago: Int?,
 )

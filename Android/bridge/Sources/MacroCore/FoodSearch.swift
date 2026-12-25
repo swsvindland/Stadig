@@ -73,7 +73,7 @@ struct FoodSearch {
     }
 
     /// What the logger lists for `query`, best first, with the person's own foods ahead of the catalog's. Nil when it hasn't been searched
-    /// for, and isn't to be now. Words longer than any food's are known to find nothing without it (`FoodCatalog.couldFind`).
+    /// for, and isn't to be now. What has no word that could be a food's is known to find nothing without it (`FoodCatalog.couldFind`).
     mutating func list(for query: String, searching: Bool) -> [FoodMatch]? {
         guard FoodCatalog.couldFind(query) else { return [] }
         if let found = lists.found(for: query) { return found }

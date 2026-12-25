@@ -112,6 +112,60 @@ extension MacroCoreSuites {
             }
         }
 
+        /// What's worth logging again is the last analysis's. The screen asks right after a write, and once more when `settle` has made
+        /// the next one, with nothing written since.
+        @Test func aSettledWriteIsOffered() throws {
+            let app = try HandLog.app(HandLog.usually("Oatmeal", 300, 9))
+            let names = { try HandLog.logger(app).rows(.logAgain).map(\.name) }
+            #expect(try names() == ["Oatmeal"])
+            try app.put([HandLog.food("Kiwi", 60, at: HandLog.now)], try HandLog.moment())
+            _ = try names()
+            _ = try HandLog.settle(app)
+            #expect(try names().contains("Kiwi"))
+        }
+
+        /// New, by another name and deleted, with nothing typed and found by its name.
+        @Test func aSettledMealIsOffered() throws {
+            let app = try HandLog.app()
+            let foods = [HandLog.food("Oatmeal", 300, at: HandLog.at(8))]
+            var meal = SavedMeal(name: "Porridge", foods: foods, updatedAt: HandLog.MacroAppTests.date(HandLog.now))
+            let rows = { try [HandLog.logger(app), HandLog.logger(app, "porridge", search: false), HandLog.logger(app, "oats", search: false)] }
+            let names = { try rows().map { $0.rows.filter { $0.kind == "meal" }.map(\.name) } }
+            #expect(try names() == [[], [], []])
+
+            try app.put([meal], try HandLog.moment())
+            _ = try names()
+            _ = try HandLog.settle(app)
+            #expect(try names() == [["Porridge"], ["Porridge"], []])
+
+            (meal.name, meal.updatedAt) = ("Overnight oats", HandLog.MacroAppTests.date(HandLog.at(9, 1)))
+            try app.put([meal], try HandLog.moment(HandLog.at(9, 1)))
+            _ = try names()
+            _ = try HandLog.settle(app)
+            #expect(try names() == [["Overnight oats"], [], ["Overnight oats"]])
+
+            _ = try app.delete(SavedMeal.self, ids: [meal.id], try HandLog.moment(HandLog.at(9, 2)))
+            _ = try names()
+            _ = try HandLog.settle(app)
+            #expect(try names() == [[], [], []])
+        }
+
+        /// The same day on screen, with nothing written and the clock hardly moved: once it's yesterday, and once the phone is in Los Angeles.
+        @Test func whatsOfferedIsForTheDayAndTheZoneItIs() throws {
+            let night = try HandLog.app(HandLog.usually("Salad", 300, 23, 55))
+            let before = try HandLog.logger(night, on: HandLog.today, at: HandLog.at(23, 58))
+            let after = try HandLog.logger(night, on: HandLog.today, at: HandLog.at(24, 3))
+            let other = try HandLog.logger(try HandLog.app(HandLog.usually("Salad", 300, 23, 55)), on: HandLog.today, at: HandLog.at(24, 3))
+            #expect(before.groups.map(\.kind) != after.groups.map(\.kind) && after.groups.map(\.kind) == other.groups.map(\.kind))
+
+            let west = "America/Los_Angeles"
+            let early = try HandLog.app(HandLog.usually("Toast", 300, 1))
+            let here = try HandLog.logger(early, on: HandLog.yesterday).usualTimes
+            let there = try HandLog.logger(early, on: HandLog.yesterday, zone: west).usualTimes
+            let asked = try HandLog.logger(try HandLog.app(HandLog.usually("Toast", 300, 1)), on: HandLog.yesterday, zone: west).usualTimes
+            #expect(!there.isEmpty && here != there && there == asked)
+        }
+
         /// The logger stays open from breakfast to lunch.
         @Test func anHourLaterTheSuggestionsAreOthers() throws {
             let app = try HandLog.app(Self.breakfast + Self.lunch)
@@ -185,11 +239,33 @@ extension MacroCoreSuites {
             #expect(row.kind == "quickAdd" && row.best && row.kcal == 120 && row.amount == nil && row.food == nil && row.marker == nil)
             #expect(screen.quickAdd == MacroQuickAddDraft(name: "Coffee", kcal: "120") && screen.completions.isEmpty)
             #expect(screen.rows.dropFirst().allSatisfy { !$0.best } && screen.header.after == 120)
-            #expect(try HandLog.logger(app, "1200.5 kcal").quickAdd == MacroQuickAddDraft(name: "", kcal: "1200.5"))
+            #expect(row.name == "Quick add" && row.fullName == "Coffee", "the name it has in the log")
+            let alone = try HandLog.logger(app, "1200.5 kcal")
+            #expect(alone.quickAdd == MacroQuickAddDraft(name: "", kcal: "1200.5") && alone.rows.first?.fullName == "Quick add")
 
             #expect(try HandLog.loggerAdd(app, "coffee 120 cal").kcal == 120 && HandLog.loggerAdd(app, row: row).kcal == 120)
             let foods = try HandLog.stored(app)
             #expect(foods.map(\.name) == ["Coffee", "Coffee"] && foods.map(\.source) == [.quickAdd, .quickAdd])
+        }
+
+        /// As the iPhone's logger reads it, a food's picture is its name.
+        @Test(arguments: ["\u{1F34C}": "banana", "\u{1F95A}": "egg", "\u{2615}": "coffee", "\u{2615}\u{FE0F}": "coffee"])
+        func aFoodsPictureAloneIsItsName(_ picture: String, _ name: String) throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            #expect(try HandLog.logger(app, picture, search: false).searching)
+            let screen = try HandLog.logger(app, picture)
+            let best = try #require(screen.rows.first)
+            let named = try HandLog.logger(app, name)
+            #expect(best.best && !screen.noMatches && screen.rows.map(\.key) == named.rows.map(\.key))
+            #expect(try HandLog.loggerAdd(app, picture).kcal == best.kcal && HandLog.stored(app).map(\.name) == [best.fullName])
+        }
+
+        /// A chair's is no food's, and it isn't searched for.
+        @Test func anotherPictureFindsNothing() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            let searches = Searches(of: app)
+            let screen = try HandLog.logger(app, "\u{1FA91}", search: false)
+            #expect(screen.noMatches && !screen.searching && searches.words.isEmpty)
         }
 
         @Test func returnWithNoMatchLogsNothing() throws {
@@ -238,7 +314,6 @@ extension MacroCoreSuites {
             #expect(try HandLog.logger(app, "yogurt").rows.map(\.key) == second.rows.map(\.key) && searches.words.count == 2)
         }
 
-        /// The composer has a few foods for the same words, in an order of its own.
         /// From further down the list, it's one of their own from then on.
         @Test func aFoodLoggedIsFirstTheNextTime() throws {
             let app = try HandLog.app(catalog: HandLog.usda)
@@ -249,6 +324,7 @@ extension MacroCoreSuites {
             #expect(try HandLog.logger(app, "yogurt").rows.first?.food == other.food)
         }
 
+        /// The composer has a few foods for the same words, in an order of its own.
         @Test func theComposersAnswersAreItsOwn() throws {
             let app = try HandLog.app(catalog: HandLog.usda)
             let searches = Searches(of: app)
@@ -294,6 +370,7 @@ extension MacroCoreSuites {
 
             let ago = try HandLog.pick(app, MacroPickedTime(ago: 60))
             #expect(ago.kind == "ago" && ago.minutes == 60 && ago.millis == HandLog.at(8))
+            #expect(try HandLog.pick(app, MacroPickedTime(day: HandLog.today, ago: 60)) == ago)
             let screen = try HandLog.logger(app, picked: ago.millis)
             #expect(screen.time == ago && !screen.clockShows)
             // Left open, it's that time still, and no longer an hour ago.
@@ -304,7 +381,7 @@ extension MacroCoreSuites {
             #expect(try HandLog.pick(app, MacroPickedTime(hour: 19, minute: 30)).millis == HandLog.at(19, 30))
             for time in [
                 MacroPickedTime(ago: 45), MacroPickedTime(hour: 24, minute: 0), MacroPickedTime(hour: 9, minute: 60), MacroPickedTime(hour: 9),
-                MacroPickedTime(), MacroPickedTime(hour: 9, minute: 0, ago: 30),
+                MacroPickedTime(), MacroPickedTime(hour: 9, minute: 0, ago: 30), MacroPickedTime(day: HandLog.yesterday, ago: 30),
             ] { #expect(throws: MacroCoreError.self) { try HandLog.pick(app, time) } }
         }
 
