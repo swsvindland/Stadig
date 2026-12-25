@@ -36,7 +36,6 @@ import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
-import dev.svindland.stadig.lift.shared.AppProblem
 import dev.svindland.stadig.lift.shared.AppStatus
 import dev.svindland.stadig.lift.shared.FinishRequest
 import dev.svindland.stadig.lift.shared.FinishResult
@@ -53,6 +52,7 @@ import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.TodayRequest
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodayViewModel
+import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.DeviceZone

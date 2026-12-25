@@ -1,10 +1,8 @@
-package dev.svindland.stadig.lift.shared
-
-import dev.svindland.stadig.swift.BridgeProblem
+package dev.svindland.stadig.swift
 
 /**
  * Something that failed while the app was open, for the screen that is showing to say with a button to try again (P77). Whoever
- * made the call says it, on [LiftAppModel.say]: only they know what it was for and how to make it again.
+ * made the call says it, in the app's [ProblemPlace]: only they know what it was for and how to make it again.
  */
 class AppProblem(
     /** What went wrong, for the few kinds a screen tells apart. */
@@ -29,16 +27,31 @@ class AppProblem(
         get() = !inTheSession && problem != BridgeProblem.InvalidInput && problem != BridgeProblem.NewerData
 }
 
+/** Where an app keeps what failed until it's put right, for whichever screen is showing to say. It's the app's own model. */
+interface ProblemPlace {
+    /** Keeps [problem] until [settle] is called with the same [about], or the person lets go of it. A newer one about the same takes its place. */
+    fun say(
+        about: Any,
+        problem: AppProblem,
+    )
+
+    /** What was said about [about] is over. With [only], it's over if that's what is said, and not if a newer one has taken its place. */
+    fun settle(
+        about: Any,
+        only: AppProblem? = null,
+    )
+}
+
 /**
- * What one ViewModel has said on [LiftAppModel.say]. The model outlives the ViewModel, and a problem that only the ViewModel could
- * have tried again is over when it goes: its button would do nothing, for good.
+ * What one ViewModel has said in the app's [place]. That outlives the ViewModel, and a problem that only the ViewModel could have tried
+ * again is over when it goes: its button would do nothing, for good.
  *
  * Two can say something about the same: Plan and Today each have the life modes' sheet. The newest is the one that's said, and once the
  * same is saved from either, what's left of it is over, whoever said it: tried again, it would be made twice, or put back as it was. One
  * that goes takes only what it said itself.
  */
-internal class OwnProblems(
-    private val model: LiftAppModel,
+class OwnProblems(
+    private val place: ProblemPlace,
 ) {
     private val own = mutableMapOf<Any, AppProblem>()
 
@@ -47,18 +60,18 @@ internal class OwnProblems(
         problem: AppProblem,
     ) {
         own[about] = problem
-        model.say(about, problem)
+        place.say(about, problem)
     }
 
     /** What was said about [about] is over, by this one or another. */
     fun settle(about: Any) {
         own -= about
-        model.settle(about)
+        place.settle(about)
     }
 
     /** The ViewModel is cleared. */
     fun letGo() {
-        own.forEach { (about, problem) -> model.settle(about, only = problem) }
+        own.forEach { (about, problem) -> place.settle(about, only = problem) }
         own.clear()
     }
 }

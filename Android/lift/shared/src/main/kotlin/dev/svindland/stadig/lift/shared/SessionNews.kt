@@ -1,5 +1,7 @@
 package dev.svindland.stadig.lift.shared
 
+import dev.svindland.stadig.swift.AppProblem
+
 /**
  * What came of ending the session, of a set or of a hold, on [LiftAppModel.sessionNews]. Back is quicker than Swift, so the page it was tapped on
  * can have gone, and the root hears it whoever is showing.
