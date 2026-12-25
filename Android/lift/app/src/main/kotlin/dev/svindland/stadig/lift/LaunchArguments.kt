@@ -62,6 +62,10 @@ data class LaunchArguments(
     val progressRange: ProgressRange? = null,
     /** `-yourShape`: with `-tab progress`, open Your shape over it. */
     val yourShape: Boolean = false,
+    /** `-history`: with `-tab progress`, open History over it. */
+    val history: Boolean = false,
+    /** `-sessionDetail`: with `-tab progress`, open the newest session in full, over History. */
+    val sessionDetail: Boolean = false,
 ) {
     /** What to have Swift move the app to before the first screen; null when nothing here asks for it. */
     val debugSession: DebugSession?
@@ -167,6 +171,8 @@ data class LaunchArguments(
                 progressRange =
                     valueAfter("-progressRange", args)?.let { name -> ProgressRange.entries.find { it.token == name } },
                 yourShape = "-yourShape" in args,
+                history = "-history" in args,
+                sessionDetail = "-sessionDetail" in args,
             )
         }
 

@@ -56,8 +56,9 @@ import dev.svindland.stadig.lift.shared.R as SharedR
  * Plan, for [model]: the block and its weeks, the next one when it's near, what's out of step, what the block favours, this week's
  * sessions and the life modes. With no block it says so, and offers the assessment.
  *
- * [onWhy], [onEveryDay] and [onDay] (a block's id and a day's) open its pages. [launchDay] is a debug launch's: the next day's page
- * opens as soon as there is one, and [onLaunched] says it has. [onRetry] is Try again's, for a page that couldn't be read.
+ * [onWhy], [onEveryDay] and [onDay] (a block's id and a day's) open its pages, and [onSession] a session that's done, in full. [launchDay]
+ * is a debug launch's: the next day's page opens as soon as there is one, and [onLaunched] says it has. [onRetry] is Try again's, for a page
+ * that couldn't be read.
  */
 @Composable
 internal fun PlanPage(
@@ -65,6 +66,7 @@ internal fun PlanPage(
     onWhy: () -> Unit,
     onEveryDay: () -> Unit,
     onDay: (String, String) -> Unit,
+    onSession: (String) -> Unit,
     modifier: Modifier = Modifier,
     launchDay: Boolean = false,
     onLaunched: () -> Unit = {},
@@ -81,7 +83,7 @@ internal fun PlanPage(
     }
     PlanContent(
         state,
-        OnPlan(onRetry, model::prioritise, model::startAssessment, onWhy, onEveryDay, onDay),
+        OnPlan(onRetry, model::prioritise, model::startAssessment, onWhy, onEveryDay, onDay, onSession),
         modifier,
     )
 }
@@ -94,6 +96,7 @@ internal class OnPlan(
     val why: () -> Unit = {},
     val everyDay: () -> Unit = {},
     val day: (String, String) -> Unit = { _, _ -> },
+    val session: (String) -> Unit = {},
 )
 
 @Composable
@@ -136,7 +139,13 @@ private fun Cards(
         screen.replan?.let { OutOfStepCard(it) }
         screen.priorities?.let { PrioritiesCard(it) }
         screen.week?.let { week ->
-            ThisWeekCard(week, block.days.size, onDay = { onPlan.day(block.id, it) }, onEveryDay = onPlan.everyDay)
+            ThisWeekCard(
+                week,
+                block.days.size,
+                onDay = { onPlan.day(block.id, it) },
+                onSession = onPlan.session,
+                onEveryDay = onPlan.everyDay,
+            )
         }
     } else {
         NoBlockCard(screen.canStartAssessment, onPlan.startAssessment)

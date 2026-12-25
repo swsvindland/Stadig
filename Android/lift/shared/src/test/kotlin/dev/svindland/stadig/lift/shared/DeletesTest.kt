@@ -143,6 +143,39 @@ class DeletesTest {
             assertNull(model.problem.value)
         }
 
+    /** A list leaves it out from the tap on, and has it again at the tap on Undo: neither waits for Swift. */
+    @Test
+    fun aListIsWithoutItAtOnce() =
+        runTest {
+            open()
+            model.delete("session", "a")
+            assertEquals(setOf("a"), model.away.value)
+            advanceUntilIdle()
+            assertEquals(setOf("a"), model.away.value)
+            model.undo(assertNotNull(model.deleted.value))
+            assertEquals(emptySet(), model.away.value)
+            advanceUntilIdle()
+            assertEquals(emptySet(), model.away.value)
+        }
+
+    /** Each is as it was before the tap that failed, and Try again is that tap once more. */
+    @Test
+    fun oneThatFailsIsWhereItWas() =
+        runTest {
+            open()
+            fake.recordAnswers += STORAGE
+            model.delete("session", "a")
+            advanceUntilIdle()
+            assertEquals(emptySet(), model.away.value)
+            model.tryAgain()
+            assertEquals(setOf("a"), model.away.value)
+            advanceUntilIdle()
+            fake.recordAnswers += STORAGE
+            model.undo(assertNotNull(model.deleted.value))
+            advanceUntilIdle()
+            assertEquals(setOf("a"), model.away.value)
+        }
+
     @Test
     fun aDoubleTapDeletesOnce() =
         runTest {

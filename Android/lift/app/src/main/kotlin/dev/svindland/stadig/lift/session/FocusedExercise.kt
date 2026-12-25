@@ -658,7 +658,7 @@ private val UNDER_GAP = 2.dp
 
 /** A rating's dot and its label, which says it in words too: the dot is never the only mark. */
 @Composable
-private fun RatingMark(
+internal fun RatingMark(
     rating: String?,
     label: String,
 ) {

@@ -87,6 +87,11 @@ class LaunchArgumentsTest {
         assertNull(progress("-progressRange", "-yourShape").progressRange)
         assertTrue(progress("-yourShape").yourShape)
         assertFalse(progress().yourShape)
+        assertEquals(listOf(TodayKey, ProgressKey), progress().firstPages())
+        assertEquals(listOf(TodayKey, ProgressKey, ShapeKey), progress("-yourShape").firstPages())
+        assertEquals(listOf(TodayKey, ProgressKey, HistoryKey), progress("-history").firstPages())
+        assertTrue(progress("-sessionDetail").sessionDetail)
+        assertEquals("It opens from there", HistoryKey, progress("-sessionDetail").firstPages().last())
     }
 
     /** iOS's names for the tabs, and the tab that reaches what this app has no tab for yet. An exercise's page opens on Plan. */
@@ -210,7 +215,8 @@ class LaunchArgumentsTest {
                 listOf("-seedSampleData", "-forgotClass", "-askRecovery") +
                 listOf("-sheet", "checkIn", "-todayPage", "assessment", "-lifeMode", "injury") +
                 listOf("-tab", "plan", "-planPage", "swap", "-exercise", "barbell-bench-press", "-strengthBlock") +
-                listOf("-sessionSheet", "about", "-outOfStep", "-progressRange", "year", "-yourShape")
+                listOf("-sessionSheet", "about", "-outOfStep", "-progressRange", "year", "-yourShape") +
+                listOf("-history", "-sessionDetail")
         val parsed = LaunchArguments.parse(args, debug = false)
         assertEquals(LaunchArguments.NONE, parsed)
         assertNull(parsed.debugSession)

@@ -76,6 +76,20 @@ data class ScoreKey(
 @Serializable
 data object RatingsKey : NavKey
 
+/** Every session and outside activity, over Progress. */
+@Serializable
+data object HistoryKey : NavKey
+
+/** Where a session's detail was opened from, which its heading says: the history and Plan are one, as on iOS. */
+enum class DetailFrom { HISTORY, SUMMARY }
+
+/** A finished session in full, over the history, Plan or the session's summary. */
+@Serializable
+data class SessionDetailKey(
+    val sessionID: String,
+    val from: DetailFrom,
+) : NavKey
+
 /**
  * The main screen's back stacks: one for each of the [tabs], which keeps its pages while another shows, and one [over] them all for the
  * session and its summary, which belong to none. What shows is Today's, then the tab's when it's another, then the one over them; so back
@@ -215,6 +229,6 @@ internal val NavKey.tab: MainTab?
         MainTab.entries.firstOrNull { it.root == this } ?: when (this) {
             is AssessmentKey -> MainTab.TODAY
             is PlanWhyKey, is PlanDaysKey, is PlanDayKey, is ExerciseKey -> MainTab.PLAN
-            is ShapeKey, is ScoreKey, is RatingsKey -> MainTab.PROGRESS
+            is ShapeKey, is ScoreKey, is RatingsKey, is HistoryKey -> MainTab.PROGRESS
             else -> null
         }

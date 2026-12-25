@@ -163,6 +163,9 @@
     <!-- A set that can't be tried again from outside the session: a number in it was refused, or it isn't in front any more. -->
     <string name="root_session_problem">That wasn\'t saved. Check the session.</string>
     <string name="root_dismiss">Dismiss</string>
+    <!-- A record deleted from a list, whichever kind, and the way back. -->
+    <string name="root_deleted">Deleted</string>
+    <string name="root_undo">Undo</string>
 
     <!-- The session page (SessionScreen.swift, SessionFocus.swift). -->
     <string name="session_minimize">Minimize</string>

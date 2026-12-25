@@ -32,6 +32,8 @@ import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.exercise.ExerciseEntry
 import dev.svindland.stadig.lift.exercise.ExerciseKey
+import dev.svindland.stadig.lift.history.HistoryPage
+import dev.svindland.stadig.lift.history.SessionDetailPage
 import dev.svindland.stadig.lift.plan.BlockDaysPage
 import dev.svindland.stadig.lift.plan.BlockWhyPage
 import dev.svindland.stadig.lift.plan.PlanDayPage
@@ -46,6 +48,7 @@ import dev.svindland.stadig.lift.session.SessionPage
 import dev.svindland.stadig.lift.session.SummaryPage
 import dev.svindland.stadig.lift.shared.AppState
 import dev.svindland.stadig.lift.shared.Ended
+import dev.svindland.stadig.lift.shared.HistoryViewModel
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiveBarViewModel
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
@@ -54,6 +57,7 @@ import dev.svindland.stadig.lift.shared.PlanViewModel
 import dev.svindland.stadig.lift.shared.ProgressRange
 import dev.svindland.stadig.lift.shared.ProgressViewModel
 import dev.svindland.stadig.lift.shared.ScoreViewModel
+import dev.svindland.stadig.lift.shared.SessionDetailViewModel
 import dev.svindland.stadig.lift.shared.SessionNews
 import dev.svindland.stadig.lift.shared.ShapeViewModel
 import dev.svindland.stadig.lift.shared.SummaryViewModel
@@ -142,6 +146,8 @@ fun MainScreen(
         viewModel {
             ProgressViewModel(model, createSavedStateHandle(), arguments.progressRange ?: ProgressRange.MONTH)
         }
+    // `-sessionDetail` opens once, when the history knows which session is the newest.
+    var detailLaunched by rememberSaveable { mutableStateOf(false) }
     // `-planPage day` opens once too, when Plan knows which day is next.
     var dayLaunched by rememberSaveable { mutableStateOf(false) }
     val bar = viewModel { LiveBarViewModel(model, clock) }
@@ -236,6 +242,7 @@ fun MainScreen(
                             onWhy = { stacks.open(PlanWhyKey, from = PlanKey) },
                             onEveryDay = { stacks.open(PlanDaysKey, from = PlanKey) },
                             onDay = { block, day -> stacks.open(PlanDayKey(block, day), from = PlanKey) },
+                            onSession = { stacks.open(SessionDetailKey(it, DetailFrom.HISTORY), from = PlanKey) },
                             launchDay = arguments.planPage in listOf("day", "swap") && !dayLaunched,
                             onLaunched = { dayLaunched = true },
                             onRetry = {
@@ -267,6 +274,7 @@ fun MainScreen(
                             onLift = { stacks.open(ExerciseKey(it), from = ProgressKey) },
                             onShape = { stacks.open(ShapeKey, from = ProgressKey) },
                             onRatings = { stacks.open(RatingsKey, from = ProgressKey) },
+                            onHistory = { stacks.open(HistoryKey, from = ProgressKey) },
                             onRetry = {
                                 progress.retry()
                                 bar.refresh()
@@ -285,6 +293,22 @@ fun MainScreen(
                     ScorePage(viewModel { ScoreViewModel(model, key.stat) }, onBack = { stacks.close(key) })
                 }
                 entry<RatingsKey> { RatingsPage(progress, onBack = { stacks.close(RatingsKey) }) }
+                entry<HistoryKey> {
+                    HistoryPage(
+                        viewModel { HistoryViewModel(model, createSavedStateHandle()) },
+                        onSession = { stacks.open(SessionDetailKey(it, DetailFrom.HISTORY), from = HistoryKey) },
+                        onBack = { stacks.close(HistoryKey) },
+                        launchNewest = arguments.sessionDetail && !detailLaunched,
+                        onLaunched = { detailLaunched = true },
+                    )
+                }
+                entry<SessionDetailKey> { key ->
+                    SessionDetailPage(
+                        viewModel { SessionDetailViewModel(model, key.sessionID) },
+                        key.from,
+                        onBack = { stacks.close(key) },
+                    )
+                }
                 entry<ExerciseKey> { ExerciseEntry(model, stacks, it) }
                 entry<SessionKey> {
                     val session =
@@ -316,6 +340,7 @@ fun MainScreen(
                     SummaryPage(
                         viewModel { SummaryViewModel(model, key.id) },
                         onDone = { stacks.close(key) },
+                        onEverySet = { stacks.open(SessionDetailKey(key.id, DetailFrom.SUMMARY), from = key) },
                     )
                 }
             },

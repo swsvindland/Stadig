@@ -248,12 +248,20 @@ class PlanPageTest {
         waitFor("plan.block")
     }
 
+    /** Its record, over Plan, as History opens it. */
     @Test
-    fun aDoneSessionIsNotAButton() {
+    fun aDoneSessionOpensItsDetail() {
         host()
         rule.onAllNodesWithTag("plan.session")[0].performScrollTo().assertIsDisplayed()
         val row = rule.rowWords("plan.session")
-        assertEquals(RowWords(row.words, role = null, state = "Done", pressed = false), row)
+        assertEquals(RowWords(row.words, state = "Done"), row)
+        rule.letADoubleTapPass()
+        rule.onAllNodesWithTag("plan.session")[0].performClick()
+        waitFor("sessionDetail.set")
+        val page = rule.drawn("sessionDetail.screen")
+        assertTrue(page, page.startsWith("HISTORY · "))
+        tap("sessionDetail.back")
+        waitFor("plan.block")
     }
 
     /** The menu closes on a tap, and its switch says what Swift has saved, on this visit and the next. */

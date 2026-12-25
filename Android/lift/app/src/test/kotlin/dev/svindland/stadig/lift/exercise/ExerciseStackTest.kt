@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift.exercise
 import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import dev.svindland.stadig.lift.HistoryKey
 import dev.svindland.stadig.lift.MainStacks
 import dev.svindland.stadig.lift.MainTab
 import dev.svindland.stadig.lift.PlanDayKey
@@ -51,7 +52,7 @@ class ExerciseStackTest {
     /** A launch puts each page it opens on the stack of its tab. */
     @Test
     fun progresssPagesAreOnItsTab() {
-        for (page in listOf(ProgressKey, ShapeKey, ScoreKey("agility"), RatingsKey)) {
+        for (page in listOf(ProgressKey, ShapeKey, ScoreKey("agility"), RatingsKey, HistoryKey)) {
             assertEquals("$page", MainTab.PROGRESS, page.tab)
         }
         assertEquals("Over any of them", null, SessionKey.tab)
