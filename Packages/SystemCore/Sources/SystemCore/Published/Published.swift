@@ -304,7 +304,7 @@ extension NutritionSummary {
     /// The plan as far as it still says something about now: nil once Stadig Macro last changed it more than `StatsBoard.staleDays` ago, when the
     /// app may be gone, and without its fast when that began over eight days ago or at no real date.
     ///
-    /// Only Android asks. The iPhone still goes by a plan, and warns of a fast, for as long as the file is there.
+    /// For Android, which will ask it. The iPhone goes by a plan, and warns of a fast, for as long as the file is there.
     public func inForce(today: Day, now: Date, timeZone: TimeZone) -> NutritionSummary? {
         guard Day(updated, timeZone: timeZone).days(until: today) <= StatsBoard.staleDays else { return nil }
         var summary = self

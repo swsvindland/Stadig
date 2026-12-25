@@ -365,11 +365,11 @@ struct YourShape: View {
             if sideBySide {
                 HStack(alignment: .center, spacing: 32) {
                     figure(axes, waiting: waiting).frame(maxWidth: 400)
-                    rows.frame(maxWidth: 520)
+                    rows(waiting: waiting).frame(maxWidth: 520)
                 }
             } else {
                 figure(axes, waiting: waiting)
-                rows.padding(.top, 4)
+                rows(waiting: waiting).padding(.top, 4)
             }
             SourcesLink(.progressShape).padding(.horizontal, 4)
         }
@@ -409,19 +409,19 @@ struct YourShape: View {
         }
     }
 
-    private var rows: some View {
+    private func rows(waiting: Bool) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(ScoreShape.order.enumerated()), id: \.element) { index, stat in
                 if index > 0 { Rectangle().fill(Ink.hairline).frame(height: 1) }
-                row(stat, line: lines.first { $0.stat == stat })
+                row(stat, line: lines.first { $0.stat == stat }, waiting: waiting)
             }
         }
         .padding(.horizontal, 4)
     }
 
     @ViewBuilder
-    private func row(_ stat: StatKind, line: StatLine?) -> some View {
-        if stat == .vitality, line?.score == nil, !macroSetUp {
+    private func row(_ stat: StatKind, line: StatLine?, waiting: Bool) -> some View {
+        if stat == .vitality, waiting {
             // Stadig Macro measures it: nothing here to open, but where to get it.
             HStack(spacing: 12) {
                 // Read as one, the source chip in it, rather than a chip too small to land on alone.
@@ -455,7 +455,7 @@ struct YourShape: View {
         .hoverHighlight()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(stat.label)
-        .accessibilityValue("\(line.map { OtherScores.spoken($0, change: changes[stat]) } ?? "Not measured yet"). \(caption(stat, line: line))")
+        .accessibilityValue(Self.spoken(line, change: changes[stat], caption: caption(stat, line: line)))
         .accessibilityIdentifier("progress.score\(stat.rawValue.identifierSuffix)")
     }
 
@@ -476,7 +476,7 @@ struct YourShape: View {
                     change(stat, line: line)
                 }
                 SourceChip(apps: apps)
-                Text(caption(stat, line: line)).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+                Text(Self.words(caption(stat, line: line))).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.vertical, 6)
         } else {
@@ -487,7 +487,7 @@ struct YourShape: View {
                         name
                         SourceChip(apps: apps)
                     }
-                    Text(caption(stat, line: line)).font(.caption).foregroundStyle(Ink.text2).lineLimit(1)
+                    Text(Self.words(caption(stat, line: line))).font(.caption).foregroundStyle(Ink.text2).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 change(stat, line: line)
@@ -506,9 +506,20 @@ struct YourShape: View {
         }
     }
 
+    /// A row to VoiceOver, after its name: the score, how far it moved and what moves it. One that isn't measured yet says so once, its
+    /// caption being the same words.
+    static func spoken(_ line: StatLine?, change: ScoreChange?, caption: ProgressFacts.ShapeCaption) -> String {
+        let score = line.map { OtherScores.spoken($0, change: change) } ?? "Not measured yet"
+        return caption == .notMeasured ? score : "\(score). \(words(caption))"
+    }
+
     /// One line on what moves the score, from what the app knows.
-    private func caption(_ stat: StatKind, line: StatLine?) -> String {
-        switch ProgressFacts.caption(stat, line: line, analysis: analysis, macroSetUp: macroSetUp) {
+    private func caption(_ stat: StatKind, line: StatLine?) -> ProgressFacts.ShapeCaption {
+        ProgressFacts.caption(stat, line: line, analysis: analysis, macroSetUp: macroSetUp)
+    }
+
+    private static func words(_ caption: ProgressFacts.ShapeCaption) -> String {
+        switch caption {
         case .limiter(let name): "\(name) is the limiter"
         case .lagging(let reason): reason
         case .cardioMinutes(let minutes): "\(minutes) min of cardio a week"

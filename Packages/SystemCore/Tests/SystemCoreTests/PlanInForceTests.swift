@@ -9,8 +9,13 @@ struct PlanInForceTests {
 
     private func noon(_ day: Day) -> Date { Date(timeIntervalSince1970: Double(day.ordinal) * 86_400 + 43_200) }
 
+    /// With all that Stadig Lift trains by: the phase it's in, the one to come and a day.
     private func plan(updated: Date, fast: PublishedFast? = nil) -> NutritionSummary {
-        NutritionSummary(phase: nil, maintenanceKcal: 2_400, days: [], fast: fast, updated: updated)
+        NutritionSummary(
+            phase: NutritionPhase(kind: .cut, ratePerWeek: -0.006, plannedWeeks: 10, start: today.adding(days: -20), source: .macroTrack),
+            upcoming: [NutritionPhase(kind: .maintenance, plannedWeeks: 4, start: today.adding(days: 50), source: .macroTrack)],
+            maintenanceKcal: 2_400, days: [NutritionDay(day: today.adding(days: -1), logged: true, proteinHit: true, caloriesHit: false)],
+            fast: fast, updated: updated)
     }
 
     private func inForce(_ plan: NutritionSummary, now: Date? = nil) -> NutritionSummary? {
@@ -66,7 +71,7 @@ struct PlanInForceTests {
     @Test func aStartThatsNoDateIsLeftOut() {
         for damaged in [1e300, -1e300, .infinity] {
             let answer = inForce(plan(updated: noon(today), fast: PublishedFast(start: Date(timeIntervalSince1970: damaged), goalHours: 16)))
-            #expect(answer != nil && answer?.fast == nil, "\(damaged)")
+            #expect(answer == plan(updated: noon(today)), "\(damaged)")
         }
     }
 

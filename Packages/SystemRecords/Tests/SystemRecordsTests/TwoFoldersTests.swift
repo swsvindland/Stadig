@@ -7,6 +7,17 @@ import Testing
 /// Stadig Lift and Stadig Macro on one Android phone, each with a folder and a store of its own, over many made-up histories: edits in
 /// both, readings that fail or are cut off, both reading at once, and a clock that jumps back.
 struct TwoFoldersTests {
+    /// What else goes wrong in a history.
+    enum Trouble: CaseIterable {
+        case nothingElse
+        /// Clocks jump ahead as well as back, by up to a year.
+        case clocksAhead
+        /// Files are damaged on disk.
+        case damage
+        /// One app is updated before the other, and writes schemas that one doesn't know.
+        case versionsApart
+    }
+
     /// One of the two apps, as far as what they share goes.
     private struct App {
         let id: AppID
@@ -25,9 +36,6 @@ struct TwoFoldersTests {
             profile = SharedProfile(heightCm: heightCm, createdBy: id, createdAt: t, updatedAt: t)
             try files.write(profile, to: .profile, by: id, now: t, pastTheCopy: true)
         }
-
-        /// What it hands to the other: its files as they are on disk.
-        var served: [(path: String, file: Data)] { SharedExchange.served(by: id).compactMap { path in files.data(at: path).map { (path, $0) } } }
 
         /// The store keeps the newest, and a copy of the same moment replaces it, as `RecordRules.save` has it.
         mutating func save(_ period: LifeModePeriod) {
@@ -63,18 +71,58 @@ struct TwoFoldersTests {
         var apps: [App]
         var now = t
         var edits: [UUID: [LifeModePeriod]] = [:]
+        /// The app that was updated first, until the other is too. Its files say one schema more than the other knows.
+        var updated: Int?
+        /// Whether any clock has been wrong yet.
+        var clocksJumped = false
 
         init() throws { apps = [try App(.liftTrack, heightCm: 180), try App(.macroTrack, heightCm: 181)] }
 
         func moment(_ app: Int) -> Date { ms(now, apps[app].clock) }
 
+        /// What an app hands to the other: its files as they are on disk, in the schema of its version.
+        func served(by app: Int) throws -> [(path: String, file: Data)] {
+            try SharedExchange.served(by: apps[app].id).compactMap { path in
+                guard let file = apps[app].files.data(at: path) else { return nil }
+                return (path, app == updated && wrote(app, file) ? try TwoFoldersTests.relabelled(file, by: 1) : file)
+            }
+        }
+
+        private func wrote(_ app: Int, _ file: Data) -> Bool {
+            String(decoding: file, as: UTF8.self).contains(#""writtenBy":"\#(apps[app].id.rawValue)""#)
+        }
+
+        /// The other app is updated too. What it took of the first one's newer files meanwhile is as good as any now.
+        mutating func updateTheOther() throws {
+            guard let updated else { return }
+            self.updated = nil
+            let (path, older) = (SharedKey.summary(apps[updated].id).path, apps[1 - updated].files)
+            guard let file = older.data(at: path), let header = EnvelopeHeader.read(file),
+                header.schemaVersion > SharedKey.summary(apps[updated].id).schemaVersion
+            else { return }
+            try older.put(TwoFoldersTests.relabelled(file, by: -1), at: path)
+        }
+
+        /// Spoils a file in an app's folder: what's in its envelope, which still says when it was written, or all of it when `whole`.
+        ///
+        /// Without its envelope an app dates the next one by its clock alone. So that isn't tried once a clock has jumped: a file dated
+        /// before the other's copy of the last one waits until the clock is past it, which is known and stands. For the same reason the
+        /// app comes to the front right after, while its clock is right.
+        mutating func damage(_ app: Int, _ path: String, whole: Bool) throws {
+            guard let file = apps[app].files.data(at: path), let header = EnvelopeHeader.read(file) else { return }
+            let nonsense = #"{"schemaVersion":\#(header.schemaVersion),"writtenAt":\#(header.writtenAt.wholeMilliseconds),"payload":{"no":"sense"}}"#
+            try apps[app].files.put(whole && !clocksJumped ? Data(file.prefix(file.count / 2)) : Data(nonsense.utf8), at: path)
+            guard whole, !clocksJumped else { return }
+            now = ms(now, 1_000)
+            try apps[app].readShared(moment(app))
+        }
+
         /// One app comes to the front: it takes what the other serves, of which `lost` weren't read, and unless it's `cut` off then
         /// reads them. `served` is what the other had when it was asked.
         mutating func read(_ app: Int, served: [(path: String, file: Data)]? = nil, lost: Set<String> = [], cutAfter: Int? = nil) throws {
-            let other = apps[1 - app]
-            for (count, (path, file)) in (served ?? other.served).enumerated() where !lost.contains(path) {
+            for (count, (path, file)) in try (served ?? self.served(by: 1 - app)).enumerated() where !lost.contains(path) {
                 if let cutAfter, count >= cutAfter { return }
-                _ = try SharedExchange.take(file, at: path, from: other.id, into: apps[app].files, by: apps[app].id, now: moment(app))
+                _ = try SharedExchange.take(file, at: path, from: apps[1 - app].id, into: apps[app].files, by: apps[app].id, now: moment(app))
             }
             try apps[app].readShared(moment(app))
         }
@@ -102,14 +150,34 @@ struct TwoFoldersTests {
             try apps[app].files.write(profile, to: .profile, by: apps[app].id, now: moment(app), pastTheCopy: true)
         }
 
+        /// Both come to the front in turn, `first` first, with nothing edited.
+        mutating func settle(first: Int, times: Int) throws {
+            for _ in 0..<times {
+                for app in [first, 1 - first] {
+                    now = ms(now, 1_000)
+                    try read(app)
+                }
+            }
+        }
+
         func clean() { for app in apps { try? FileManager.default.removeItem(at: app.files.directory) } }
     }
 
     private static let shared = ["core/profile.json", "core/life-modes.json"]
 
-    @Test(.timeLimit(.minutes(5))) func anyOrderOfEditsSettles() throws {
-        var simultaneous = 0
-        for seed in 0..<500 {
+    /// A file in another schema than it was written in, with the same in it.
+    private static func relabelled(_ file: Data, by versions: Int) throws -> Data {
+        let schema = try #require(EnvelopeHeader.read(file)).schemaVersion
+        let words = String(decoding: file, as: UTF8.self)
+        let relabelled = words.replacing(#""schemaVersion":\#(schema)"#, with: #""schemaVersion":\#(schema + versions)"#)
+        try #require(relabelled != words)
+        return Data(relabelled.utf8)
+    }
+
+    @Test(.timeLimit(.minutes(5)), arguments: Trouble.allCases) func anyOrderOfEditsSettles(_ trouble: Trouble) throws {
+        var (simultaneous, troubles) = (0, 0)
+        let year: Int64 = 31_536_000_000
+        for seed in 0..<(trouble == .nothingElse ? 500 : 250) {
             var random = Seeded(state: UInt64(seed))
             var phone = try Phone()
             defer { phone.clean() }
@@ -118,7 +186,7 @@ struct TwoFoldersTests {
                 phone.now = ms(phone.now, Int64.random(in: 0...90_000, using: &random))
                 let app = Int.random(in: 0...1, using: &random)
                 let id = ids[Int.random(in: 0..<ids.count, using: &random)]
-                switch Int.random(in: 0..<12, using: &random) {
+                switch Int.random(in: 0..<(trouble == .damage || trouble == .versionsApart ? 15 : 12), using: &random) {
                 case 0...2:
                     try phone.edit(app, id, end: step)
                 case 3:
@@ -135,10 +203,13 @@ struct TwoFoldersTests {
                     phone.apps[app].published += 1
                     try phone.apps[app].readShared(phone.moment(app))
                 case 7:
-                    phone.apps[app].clock = -Int64.random(in: 0...31_536_000_000, using: &random)
+                    phone.clocksJumped = true
+                    phone.apps[app].clock =
+                        trouble == .clocksAhead ? .random(in: -year...year, using: &random) : -.random(in: 0...year, using: &random)
+                    if phone.apps[app].clock > 86_400_000 { troubles += 1 }
                 case 8:
                     // Both at once: each has what the other served before it took anything.
-                    let served = phone.apps.map(\.served)
+                    let served = [try phone.served(by: 0), try phone.served(by: 1)]
                     try phone.read(app, served: served[1 - app])
                     try phone.read(1 - app, served: served[app])
                 case 9:
@@ -146,17 +217,29 @@ struct TwoFoldersTests {
                     try phone.read(app, lost: lost)
                 case 10:
                     try phone.read(app, cutAfter: Int.random(in: 0...4, using: &random))
+                case 12... where trouble == .damage:
+                    troubles += 1
+                    let paths = phone.apps[app].files.allFiles().keys.sorted()
+                    let path = paths[Int.random(in: 0..<paths.count, using: &random)]
+                    try phone.damage(app, path, whole: Bool.random(using: &random))
+                case 12...:
+                    troubles += 1
+                    if phone.updated == nil { phone.updated = app } else { try phone.updateTheOther() }
                 default:
                     try phone.read(app)
                 }
             }
 
-            // Both come to the front twice, with nothing edited.
             let first = Int.random(in: 0...1, using: &random)
-            for app in [first, 1 - first, first, 1 - first] {
-                phone.now = ms(phone.now, 1_000)
-                try phone.read(app)
+            if let updated = phone.updated {
+                try phone.settle(first: first, times: 2)
+                try whileApart(phone, updated, "seed \(seed)")
+                let before = phone.apps.map { $0.files.allFiles() }
+                try phone.settle(first: first, times: 1)
+                #expect(phone.apps.map { $0.files.allFiles() } == before, "apart, seed \(seed)")
+                try phone.updateTheOther()
             }
+            try phone.settle(first: first, times: 2)
             let folders = phone.apps.map { $0.files.allFiles() }
             for path in Self.shared { #expect(folders[0][path] == folders[1][path], "\(path), seed \(seed)") }
             for app in phone.apps {
@@ -177,14 +260,26 @@ struct TwoFoldersTests {
 
             // A third time writes nothing, in a folder or in a store.
             let saves = phone.apps.map(\.saves)
-            for app in [first, 1 - first] {
-                phone.now = ms(phone.now, 1_000)
-                try phone.read(app)
-            }
+            try phone.settle(first: first, times: 1)
             #expect(phone.apps.map { $0.files.allFiles() } == folders, "seed \(seed)")
             #expect(phone.apps.map(\.saves) == saves, "seed \(seed)")
         }
         #expect(simultaneous > 100, "or the hardest case wasn't tried")
+        #expect(trouble == .nothingElse || troubles > 100, "nor what this is about: \(troubles)")
+    }
+
+    /// While one app is the newer, the two may differ over what both write. It has every edit that either made, and each
+    /// has the other's summary, which the older can't read.
+    private func whileApart(_ phone: Phone, _ updated: Int, _ seed: Comment) throws {
+        let (newer, older) = (phone.apps[updated], phone.apps[1 - updated])
+        let periods = Dictionary(uniqueKeysWithValues: (newer.files.read(.lifeModes) ?? []).map { ($0.id, $0.updatedAt) })
+        #expect(periods == phone.edits.compactMapValues { $0.map(\.updatedAt).max() }, seed)
+        for (app, other) in [(updated, older), (1 - updated, newer)] {
+            let path = SharedKey.summary(phone.apps[app].id).path
+            let served = try phone.served(by: app).first { $0.path == path }?.file
+            #expect(served == other.files.data(at: path), seed)
+        }
+        #expect(older.files.read(.summary(newer.id)) == nil, seed)
     }
 
     /// The same histories every time, on every platform.

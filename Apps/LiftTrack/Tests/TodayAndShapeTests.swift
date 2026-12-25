@@ -85,6 +85,36 @@ struct TodayAndShapeTests {
         #expect(model.stats.first { $0.stat == .vitality }?.score == nil)
     }
 
+    @Test("Somebody whose Stadig Macro has been quiet for over four weeks is told where to get it again")
+    func macroGoneQuiet() throws {
+        let app = TestApp()
+        let model = app.model()
+        SampleData.seedIfEmpty(model)
+        for (days, setUp) in [(28, true), (29, false)] {
+            let last = model.today.adding(days: -days).at(hour: 12, minute: 0)
+            try app.shared.write(AppSummary(app: .macroTrack, updated: last), to: .summary(.macroTrack), by: .macroTrack)
+            model.readShared()
+            #expect(model.macroSummary?.updated == last)
+            #expect(model.macroSetUp == setUp, "\(days) days")
+        }
+    }
+
+    @Test("VoiceOver says once that a score isn't measured yet")
+    func aRowIsSaidOnce() {
+        let today = Day(year: 2026, month: 12, day: 25)
+        let lift = AppSummary(
+            app: .liftTrack, updated: today.at(hour: 12, minute: 0),
+            stats: [StatReading(stat: .strength, score: 57, label: "Intermediate", trend: .onPace)])
+        let lines = StatsBoard.lines(lift: lift, macro: nil, today: today)
+        func spoken(_ stat: StatKind, _ caption: ProgressFacts.ShapeCaption) -> String {
+            YourShape.spoken(lines.first { $0.stat == stat }, change: nil, caption: caption)
+        }
+        #expect(spoken(.vitality, .notMeasured) == "Not measured yet")
+        #expect(YourShape.spoken(nil, change: nil, caption: .notMeasured) == "Not measured yet")
+        #expect(spoken(.physique, .tapeWaist) == "Not measured yet. Tape your waist on Body to measure it")
+        #expect(spoken(.strength, .limiter("Bench press")) == "57. Bench press is the limiter")
+    }
+
     @Test("Your shape counts the scores it has")
     func shapesWords() {
         #expect(YourShape.words(.whole) == "Six scores, one figure. It grows where you do the work.")

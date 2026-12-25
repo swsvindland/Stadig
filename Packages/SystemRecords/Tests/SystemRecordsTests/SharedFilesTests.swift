@@ -19,6 +19,14 @@ struct SharedFilesTests {
         var problems: [SharedFileProblem] { lock.withLock { all } }
     }
 
+    /// What was done to a file, in order.
+    final class Steps: @unchecked Sendable {
+        private let lock = NSLock()
+        private var steps: [String] = []
+        func add(_ step: String) { lock.withLock { steps.append(step) } }
+        var all: [String] { lock.withLock { steps } }
+    }
+
     private func folder(_ heard: Heard = Heard()) -> SharedFiles { temporarySharedFiles { heard.hear($0) } }
 
     private func bytes(_ files: SharedFiles, _ path: String) -> Data? { files.allFiles()[path] }
@@ -86,6 +94,35 @@ struct SharedFilesTests {
         #expect(files.read(.summary(.liftTrack))?.updated == t)
         #expect(try publish([], at: ms(t, 120_000)))
         #expect(files.read(.summary(.liftTrack))?.updated == ms(t, 120_000))
+    }
+
+    /// Between a person's devices the later file wins, so it's dated when it's written and not when its app began to look at what's there.
+    @Test func theClockIsReadAtTheWrite() throws {
+        let steps = Steps()
+        let access = SharedFileAccess(
+            read: { url in
+                steps.add("read")
+                return try? Data(contentsOf: url)
+            },
+            change: { url, _, body in
+                steps.add("write")
+                try body(url)
+            })
+        let files = SharedFiles(directory: folder().directory, access: access) { _ in }
+        defer { try? FileManager.default.removeItem(at: files.directory) }
+        func publish(_ text: String) throws -> Bool {
+            try files.writeIfChanged(
+                Note(text: text), to: Self.note, by: .liftTrack, now: t,
+                writtenAt: {
+                    steps.add("clock")
+                    return ms(t, 5)
+                }, pastTheCopy: false, carryOver: { _, _ in }, stamp: { _, _ in })
+        }
+        #expect(try publish("Rest"))
+        #expect(steps.all == ["read", "clock", "write"])
+        #expect(files.envelope(Self.note)?.writtenAt == ms(t, 5))
+        #expect(try !publish("Rest"))
+        #expect(steps.all == ["read", "clock", "write", "read", "read"], "nothing was written, so nothing was dated")
     }
 
     /// Where each app has a folder of its own the later date decides, so a clock that was wrong mustn't.
