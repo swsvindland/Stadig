@@ -17,11 +17,12 @@ object AmountFixtures {
             copy = "00000000-0000-0000-0000-000000000001-1797260400000",
         )
 
-    /** No key has a value and a number, and no request a food logged and one to log; this one has. */
+    /** No key has a value and a number, and no request a food logged, one of a saved meal and one to log; this one has. */
     val HALF =
         MacroAmountRequest(
             entry = "00000000-0000-0000-0000-000000000001",
             food = "usda:168878",
+            meal = "00000000-0000-0000-0000-000000000014",
             state = HALF_MORE,
             key = MacroAmountKey(MacroAmountKeys.FRACTION, value = "½", number = 1.5),
         )

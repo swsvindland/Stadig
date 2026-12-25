@@ -101,12 +101,13 @@ extension MacroMealCard {
     init(_ meal: Moment, _ records: MacroRecords, _ calendar: Calendar) {
         let nutrients = meal.nutrients
         let all = records.settings.showAllMacros
+        let save = MacroMealSave(meal.entries, records)
         self.init(
-            title: SavedMeals.meal(for: meal.entries, in: records.savedMeals)?.name ?? MealName.of(meal, calendar: calendar),
+            title: save.name ?? MealName.of(meal, calendar: calendar),
             startMillis: meal.start.wholeMilliseconds, kcal: Int(whole: nutrients.kcal), protein: Int(whole: nutrients.protein),
             carbs: all ? Int(whole: nutrients.carbs) : nil, fat: all ? Int(whole: nutrients.fat) : nil,
             later: meal.entries.allSatisfy(records.foodLog.isUpcoming),
-            foods: meal.entries.map { MacroFoodRow($0, later: records.foodLog.isUpcoming($0)) })
+            foods: meal.entries.map { MacroFoodRow($0, later: records.foodLog.isUpcoming($0)) }, save: save)
     }
 }
 

@@ -113,6 +113,8 @@ data class MacroMealCard(
     val later: Boolean,
     /** In the order eaten. */
     val foods: List<MacroFoodRow>,
+    /** What its foods are to the saved meals, for its menu. */
+    val save: MacroMealSave,
 )
 
 /** A food logged. */
@@ -141,7 +143,7 @@ data class MacroFoodRow(
 @Serializable
 data class MacroRelativeDay(
     val day: String,
-    /** One of [MacroRelativeDays]. */
+    /** One of [MacroRelativeDays], and of [MacroPlacedDays] for where food was taken. */
     val said: String,
 )
 
@@ -290,11 +292,13 @@ data class MacroReceipt(
     val kcal: Int,
     /** Milligrams, in place of the calories of a drink with next to none. */
     val caffeine: Int?,
-    /** Where a move or a copy went. */
-    val toDay: String?,
+    /** Where a move or a copy went: to a day, at its foods' own times or at [toMillis], to [toNow] or to [toDays], how many. */
+    val toDay: MacroRelativeDay?,
     val toMillis: Long?,
     val toNow: Boolean,
     val toDays: Int?,
+    /** The [unsaved] foods of a move or a copy, which stay picked out. */
+    val left: List<String>?,
     val weight: MacroWeight?,
     /** What [MacroLogBridge.undo] takes to take it back; null when there's nothing to. */
     val undo: Int?,

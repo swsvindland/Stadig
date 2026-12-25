@@ -6,8 +6,10 @@ import SystemRecords
 enum UndoStep: Equatable {
     /// Foods that were logged: they're deleted.
     case added([UUID])
-    /// Foods as they were before an edit or a move.
+    /// Foods as they were before an edit.
     case edited([FoodEntry])
+    /// Foods as they were before a move, and the copies it left on other days.
+    case moved([FoodEntry], copies: [UUID])
     /// Foods as they were, and a time past their deletion, which bringing them back has to be stamped with at the least.
     case deleted([FoodEntry], past: Date)
     /// The same for a saved meal.
@@ -18,6 +20,7 @@ enum UndoStep: Equatable {
         switch self {
         case .added(let ids): Set(ids)
         case .edited(let foods), .deleted(let foods, _): Set(foods.map(\.id))
+        case .moved(let foods, let copies): Set(foods.map(\.id) + copies)
         case .meal(let meal, _): [meal.id]
         }
     }

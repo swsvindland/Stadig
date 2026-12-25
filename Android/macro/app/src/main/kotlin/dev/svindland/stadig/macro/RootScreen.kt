@@ -41,15 +41,16 @@ import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.TextLayoutDirection
 import dev.svindland.stadig.design.UndoMessage
 import dev.svindland.stadig.design.ignoringSecondTap
-import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.macro.log.logFormat
 import dev.svindland.stadig.macro.onboarding.OnboardingFlow
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroNews
 import dev.svindland.stadig.macro.shared.MacroOnboardingViewModel
 import dev.svindland.stadig.macro.shared.MacroProblem
+import dev.svindland.stadig.macro.shared.ReceiptMoments
 import dev.svindland.stadig.macro.shared.ReceiptText
 import dev.svindland.stadig.swift.BridgeProblem
 import kotlinx.coroutines.flow.first
@@ -169,7 +170,14 @@ private fun said(
     news: MacroNews,
     model: MacroAppModel,
 ): UndoMessage? {
-    val words = ReceiptText.line(news.receipt, strings(), numberLocale())
+    val format = logFormat()
+    val words =
+        ReceiptText.line(
+            news.receipt,
+            format.strings,
+            format.numbers,
+            ReceiptMoments(format::relative, format::time),
+        )
     if (words == null) {
         LaunchedEffect(news) { model.shown(news) }
         return null

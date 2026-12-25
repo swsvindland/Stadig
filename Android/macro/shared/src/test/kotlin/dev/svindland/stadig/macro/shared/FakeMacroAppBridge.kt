@@ -48,7 +48,12 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     val loggerTimeAnswers = ArrayDeque<BridgeResult<MacroLoggerTime>>()
 
-    /** The answers of [logAgain], [deleteFoods], [undo], [saveAmount], [saveQuickAdd] and [loggerAdd], in the order they're called. */
+    val mealAnswers = ArrayDeque<BridgeResult<MacroMealScreen>>()
+
+    /**
+     * The answers of [logAgain], [deleteFoods], [undo], [saveAmount], [saveQuickAdd], [loggerAdd], [placeFoods] and [changeMeal], in the
+     * order they're called.
+     */
     val receipts = ArrayDeque<BridgeResult<MacroReceipt>>()
 
     /** The status for the moment a call carries, for a test whose day moves. */
@@ -77,6 +82,7 @@ class FakeMacroAppBridge : MacroAppBridge {
     val quickAddCalls = mutableListOf<Pair<MacroQuickAdd, CallMoment>>()
     val loggerCalls = mutableListOf<Pair<MacroLoggerRequest, CallMoment>>()
     val loggerTimeCalls = mutableListOf<Pair<MacroPickedTime, CallMoment>>()
+    val mealCalls = mutableListOf<Pair<MacroMealRequest, CallMoment>>()
     var released = 0
 
     /** What the calls that [receipts] answer were called with (a request, or an Undo's token), in order, and when. */
@@ -121,6 +127,9 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /** The same for the next [logger]. */
     var loggerHold: CompletableDeferred<Unit>? = null
+
+    /** The same for the next [meal]. */
+    var mealHold: CompletableDeferred<Unit>? = null
 
     /** The next call for Plan waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var planHold: CompletableDeferred<Unit>? = null
@@ -324,6 +333,31 @@ class FakeMacroAppBridge : MacroAppBridge {
         loggerTimeCalls += time to CallMoment(nowMillis, zoneId)
         return checkNotNull(loggerTimeAnswers.removeFirstOrNull()) { "No time queued" }
     }
+
+    override suspend fun placeFoods(
+        request: MacroPlaceRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun meal(
+        request: MacroMealRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroMealScreen> {
+        mealCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = mealHold
+        mealHold = null
+        val answer = checkNotNull(mealAnswers.removeFirstOrNull()) { "No meal queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun changeMeal(
+        change: MacroMealChange,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(change, CallMoment(nowMillis, zoneId))
 
     override suspend fun releaseMemory(): BridgeResult<Unit> {
         released += 1

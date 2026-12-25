@@ -10,10 +10,12 @@ import kotlinx.serialization.Serializable
 /** The amount of one food, and the key pressed on it. With neither [state] nor [key] the sheet opens. */
 @Serializable
 data class MacroAmountRequest(
-    /** The food logged whose amount it is ([MacroFoodRow.id]); null for one to log. */
+    /** The food logged whose amount it is ([MacroFoodRow.id]), or the food of [meal]; null for one to log. */
     val entry: String?,
     /** The catalog's food to log ("usda:170903"); null for one that's logged. */
     val food: String?,
+    /** The saved meal [entry] is a food of, whose amount is saved with a [MacroMealChange] and not with a [MacroAmountSave]. */
+    val meal: String?,
     /**
      * The amount as the answer before had it ([MacroAmount.state]). Swift keeps nothing between two keys, so that a sheet goes on where
      * it was after the app has been ended.
@@ -117,7 +119,7 @@ data class MacroAmount(
     val fractions: Boolean,
     /** Whether the amount is another than it opened at. */
     val changed: Boolean,
-    /** When it was eaten. Null for a food to log. */
+    /** When it was eaten. Null for a food to log, and for one of a saved meal. */
     val timeMillis: Long?,
 )
 

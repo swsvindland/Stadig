@@ -415,7 +415,7 @@ public final class MacroApp {
         }
     }
 
-    private func get<Record: StoredRecord>(_ type: Record.Type, id: UUID) throws(MacroCoreError) -> Record? {
+    func get<Record: StoredRecord>(_ type: Record.Type, id: UUID) throws(MacroCoreError) -> Record? {
         do {
             return try database.get(type, id: id)
         } catch {

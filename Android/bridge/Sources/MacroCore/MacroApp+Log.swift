@@ -178,7 +178,7 @@ extension MacroApp {
     }
 
     /// Saves entries in one batch, and gives back those the store took.
-    private func store(_ entries: [FoodEntry], _ moment: Moment) throws(MacroCoreError) -> [FoodEntry] {
+    func store(_ entries: [FoodEntry], _ moment: Moment) throws(MacroCoreError) -> [FoodEntry] {
         let outcomes = try save(entries, moment)
         return entries.filter { outcomes[$0.id] == .written }
     }
@@ -194,6 +194,7 @@ extension MacroApp {
             let now = records.entries(Set(before.map(\.id)))
             guard !now.isEmpty else { return tooLate(moment) }
             return try bringBack(EntryEdits.restored(before, over: now, at: moment.now, calendar: moment.calendar), moment)
+        case .moved(let before, let copies): return try takeBack(before, copies: copies, records, moment)
         case .deleted(let foods, let past):
             return try bringBack(EntryEdits.broughtBack(foods, at: max(moment.now, past), calendar: moment.calendar), moment)
         case .meal(let meal, let past):
@@ -242,7 +243,7 @@ extension MacroApp {
 
     // MARK: - Receipts
 
-    private func receipt(
+    func receipt(
         _ kind: MacroReceiptKind, _ foods: [FoodEntry], of: Int? = nil, unsaved: Int = 0, name: String? = nil, meals: Int? = nil,
         undo: Int? = nil, _ moment: Moment
     ) -> MacroReceipt {

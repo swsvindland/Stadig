@@ -219,17 +219,19 @@ extension TypedText {
     }
 }
 
-/// What a tap in a composer or the logger logs, as it was worked out when it was made.
+/// What a tap in a composer, the logger or a saved meal logs, as it was worked out when it was made.
 struct FoodTap {
     enum Asked: Equatable {
         case composer(MacroComposerLog)
         case logger(MacroLoggerAdd)
+        case meal(MacroMealChange)
 
         /// The call it's sent to.
         var call: String {
             switch self {
             case .composer: "composerLogJSON"
             case .logger: "loggerAddJSON"
+            case .meal: "changeMealJSON"
             }
         }
     }

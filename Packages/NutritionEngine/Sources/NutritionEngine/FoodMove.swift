@@ -3,7 +3,7 @@ import SystemCore
 
 /// Where a move or a copy puts each food.
 public struct FoodMove: Hashable, Sendable {
-    public enum Intent: String, Sendable { case move, copy }
+    public enum Intent: String, CaseIterable, Sendable { case move, copy }
 
     /// The foods moved, at their new times, to save as edits (``EntryEdits``), which take a food's day
     /// from its time when that changes. One already at that time keeps the day it was on: food logged in

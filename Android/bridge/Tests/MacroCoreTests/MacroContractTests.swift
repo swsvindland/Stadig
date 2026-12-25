@@ -195,6 +195,16 @@ extension MacroCoreSuites {
             try check(MacroQuickAddScreen.contractYesterday(), against: "macro-quick-add-screen.json")
         }
 
+        @Test func movesAndMealsMatchTheContract() throws {
+            try check(MacroPlaceRequest.contractEveryField, against: "macro-place-request.json")
+            try check(MacroMealRequest.contractEveryField, against: "macro-meal-request.json")
+            try check(MacroMealScreen.contractSaved, against: "macro-meal-saved.json")
+            try check(MacroMealScreen.contractSoFar, against: "macro-meal-so-far.json")
+            try check(MacroMealChange.contractEveryField, against: "macro-meal-change.json")
+            // A meal that has gone.
+            #expect(BridgeJSON.string(MacroMealScreen()) == "{}")
+        }
+
         @Test func theLoggersRequestsMatchTheContract() throws {
             try check(MacroLoggerRequest.contractPicked, against: "macro-logger-request.json")
             try check(MacroLoggerAdd.contractEveryField, against: "macro-logger-add.json")
@@ -371,11 +381,15 @@ extension MacroCoreSuites {
         }
 
         /// Every kind there is, under the names Kotlin reads and sends them by: its MacroContractTest holds the same files to
-        /// `MacroReceipts`, `MacroAgain`, `MacroRelativeDays`, `MacroNamedDays`, `MacroAmountKeys`, `MacroLoggerTimes`, `MacroLoggerGroups`
-        /// and `MacroLoggerRows`.
+        /// `MacroReceipts`, `MacroAgain`, `MacroRelativeDays`, `MacroNamedDays`, `MacroPlacedDays`, `MacroPlaceIntents`, `MacroMealStates`,
+        /// `MacroMealChanges`, `MacroAmountKeys`, `MacroLoggerTimes`, `MacroLoggerGroups` and `MacroLoggerRows`.
         @Test func theKindsMatchTheContract() throws {
             try check(RelativeDay.allCases.map(\.rawValue), against: "macro-relative-days.json")
             try check(NearDay.allCases.map(\.rawValue), against: "macro-named-days.json")
+            try check(PlacedDay.allCases.map(\.rawValue), against: "macro-placed-days.json")
+            try check(FoodMove.Intent.allCases.map(\.rawValue), against: "macro-place-intents.json")
+            try check(MacroMealState.allCases.map(\.rawValue), against: "macro-meal-states.json")
+            try check(MacroMealChangeKind.allCases.map(\.rawValue), against: "macro-meal-changes.json")
             try check(MacroReceiptKind.allCases.map(\.rawValue), against: "macro-receipt-kinds.json")
             // Kotlin's ReceiptTextTest has words for all but these.
             try check(MacroReceiptKind.allCases.filter(MacroReceiptKind.unsent.contains).map(\.rawValue), against: "macro-receipt-kinds-unsent.json")
@@ -430,13 +444,59 @@ extension MacroReceipt {
     /// `macro-receipt.json`, and Kotlin's fixture too. No action's receipt has every field; this one does, so that the file names
     /// them all.
     static let contractEveryField = MacroReceipt(
-        kind: "copied", name: "Greek yogurt", foods: 2, of: 3, unsaved: 1, meals: 1, kcal: 165, caffeine: 63, toDay: "2026-12-15",
-        toMillis: HandLog.at(13, daysAgo: -1), toNow: false, toDays: 2, weight: MacroWeight(text: "81.4", unit: "kg"), undo: 7, canRetry: false,
+        kind: "copied", name: "Greek yogurt", foods: 2, of: 3, unsaved: 1, meals: 1, kcal: 165, caffeine: 63,
+        toDay: MacroRelativeDay(day: "2026-12-15", said: "tomorrow"), toMillis: HandLog.at(13, daysAgo: -1), toNow: false, toDays: 2,
+        left: [contractID(2).uuidString], weight: MacroWeight(text: "81.4", unit: "kg"), undo: 7, canRetry: false,
         repeated: true, status: .contractOnboarded)
 
     /// One food deleted: `macro-receipt-deleted.json`, and Kotlin's fixture too.
     static let contractDeleted = MacroReceipt(
         kind: "deleted", name: "Yogurt, Greek, plain, nonfat", foods: 1, kcal: 165, toNow: false, undo: 8, status: .contractOnboarded)
+}
+
+extension MacroPlaceRequest {
+    /// `macro-place-request.json`, and Kotlin's fixture too. Foods go to one of the three; this names them all.
+    static let contractEveryField = MacroPlaceRequest(
+        action: "6A1F0D83-7C49-4B2E-95D6-0E8B3C5F7A21", ids: [contractID(1).uuidString, contractID(2).uuidString], intent: "copy", now: false,
+        toMillis: HandLog.at(13), days: ["2026-12-15", "2026-12-16"])
+}
+
+extension MacroMealRequest {
+    /// A saved meal for one yesterday, without a food of it: `macro-meal-request.json`, and Kotlin's fixture too.
+    static let contractEveryField = MacroMealRequest(
+        saved: contractID(20).uuidString, day: "2026-12-13", pickedMillis: HandLog.at(13, daysAgo: 1), skipping: [contractID(2).uuidString])
+}
+
+extension MacroMealScreen {
+    private static let turkey = MacroFoodRow(
+        id: contractID(1).uuidString, name: "Turkey", fullName: "Turkey, sliced", caption: "Corner Dairy · 85 g", marker: "🦃", kcal: 120,
+        estimate: false, later: false, leadMacro: "protein", leadGrams: 22, timeMillis: HandLog.at(12, 30, daysAgo: 1))
+    private static let bread = MacroFoodRow(
+        id: contractID(2).uuidString, name: "Bread", fullName: "Bread, rye", caption: "2 slices", marker: "🍞", kcal: 160, estimate: false,
+        later: false, leadMacro: "carbs", leadGrams: 31, timeMillis: HandLog.at(12, 31, daysAgo: 1))
+
+    /// A saved meal's page with a food left out: `macro-meal-saved.json`, and Kotlin's fixture too.
+    static let contractSaved = MacroMealScreen(
+        meal: MacroMeal(
+            name: "Sandwich", foods: [MacroMealFood(food: turkey, kept: true), MacroMealFood(food: bread, kept: false)], kept: 1, kcal: 120,
+            protein: 22, carbs: 2, fat: 2,
+            time: MacroLoggerTime(
+                kind: "onDay", millis: HandLog.at(13, daysAgo: 1), day: MacroRelativeDay(day: "2026-12-13", said: "yesterday"), away: false)))
+
+    /// Foods logged that are that meal, with an amount changed: `macro-meal-so-far.json`, and Kotlin's fixture too.
+    static let contractSoFar = MacroMealScreen(
+        meal: MacroMeal(
+            name: "Sandwich", startMillis: HandLog.at(12, 30, daysAgo: 1), foods: [turkey, bread].map { MacroMealFood(food: $0, kept: true) },
+            kept: 2, kcal: 280, protein: 28, carbs: 33, fat: 4,
+            save: MacroMealSave(state: "changed", meal: contractID(20).uuidString, name: "Sandwich", suggestedName: "Turkey and bread")))
+}
+
+extension MacroMealChange {
+    /// `macro-meal-change.json`, and Kotlin's fixture too. No change has every field; this one does, so that the file names them all.
+    static let contractEveryField = MacroMealChange(
+        action: "D2B75E90-4F1C-4A68-8B37-91C6E0A3F5D4", kind: "log", meal: contractID(20).uuidString,
+        record: "17C8F4A2-6E3B-4D95-A0B1-5F7D2C9E8364", foods: [contractID(2).uuidString], name: "Sandwich", day: "2026-12-13",
+        pickedMillis: HandLog.at(13, daysAgo: 1), amount: .contractFraction)
 }
 
 extension MacroComposerRequest {
@@ -497,7 +557,8 @@ extension MacroAmountRequest {
     /// ½ pressed on a cup of rice: `macro-amount-request.json`, and Kotlin's fixture too. No key has a value and a number, and no request
     /// a food logged and one to log; this one has, so that the file names every field.
     static let contractFraction = MacroAmountRequest(
-        entry: contractID(1).uuidString, food: "usda:168878", state: .contractCups, key: MacroAmountKey(kind: "fraction", value: "½", number: 1.5))
+        entry: contractID(1).uuidString, food: "usda:168878", meal: contractID(20).uuidString, state: .contractCups,
+        key: MacroAmountKey(kind: "fraction", value: "½", number: 1.5))
 }
 
 extension MacroAmountState {
