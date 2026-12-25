@@ -107,6 +107,9 @@ class StartPlanTest {
     val app = ModelRule { real -> Starts(real).also { bridge = it } }
 
     @get:Rule(order = 1)
+    val phone = PhoneRule()
+
+    @get:Rule(order = 2)
     val rule = createComposeRule()
 
     private val screen by lazy { StateRestorationTester(rule) }
@@ -115,11 +118,10 @@ class StartPlanTest {
     private fun open(
         vararg seed: String,
         shows: String = "plan.start",
-        fontScale: Float = 1f,
     ) {
         app.seed("-seedSampleData", *seed)
         val arguments = LaunchArguments.parse(listOf("-tab", "plan"), debug = true)
-        show(fontScale) { RootScreen(app.model, arguments, clock = { app.now }) }
+        show { RootScreen(app.model, arguments, clock = { app.now }) }
         waitFor(shows)
         rule.letADoubleTapPass()
     }
@@ -158,7 +160,7 @@ class StartPlanTest {
     }
 
     private fun show(
-        fontScale: Float = 1f,
+        fontScale: Float? = null,
         width: Int? = null,
         content: @Composable () -> Unit,
     ) = screen.setContent {
@@ -166,7 +168,7 @@ class StartPlanTest {
         val phones = remember(base) { Configuration(base).apply { setLocales(LocaleList(Locale.US)) } }
         CompositionLocalProvider(
             LocalConfiguration provides phones,
-            LocalDensity provides Density(LocalDensity.current.density, fontScale),
+            LocalDensity provides Density(LocalDensity.current.density, fontScale ?: LocalDensity.current.fontScale),
         ) {
             MacroTheme {
                 Box(if (width == null) Modifier else Modifier.width(width.dp).fillMaxHeight()) { content() }
@@ -409,8 +411,9 @@ class StartPlanTest {
     }
 
     @Test
+    @TwiceTheText
     fun backFromTheLengthKeepsTheListsPlace() {
-        open(fontScale = 2f)
+        open()
         choosePhase()
         val top = bounds("phaseChooser.miniCut")
         // Not as far as the end, which is nearer for a moment as the sheet grows back.
@@ -581,8 +584,9 @@ class StartPlanTest {
 
     /** The foot stays under what scrolls, whole, with its buttons in the window. */
     @Test
+    @TwiceTheText
     fun atTwiceTheFontTheFootIsReachable() {
-        open("-seedPlan", "-seedOwnTargets", "-seedTrip", shows = "plan.currentPhase", fontScale = 2f)
+        open("-seedPlan", "-seedOwnTargets", "-seedTrip", shows = "plan.currentPhase")
         replan()
         for (tag in listOf("replan.use", "replan.choose")) rule.onNodeWithTag(tag).assertIsDisplayed()
         tap("replan.why")
