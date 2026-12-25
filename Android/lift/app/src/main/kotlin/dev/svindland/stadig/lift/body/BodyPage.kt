@@ -69,6 +69,7 @@ import dev.svindland.stadig.lift.history.followedBy
 import dev.svindland.stadig.lift.history.rememberRowsFocus
 import dev.svindland.stadig.lift.plan.Caption
 import dev.svindland.stadig.lift.plan.CardTitle
+import dev.svindland.stadig.lift.plan.OpensMark
 import dev.svindland.stadig.lift.plan.RowCard
 import dev.svindland.stadig.lift.plan.RowName
 import dev.svindland.stadig.lift.progress.LinkRow
@@ -89,6 +90,7 @@ import dev.svindland.stadig.lift.today.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.lift.today.asSuffix
 import dev.svindland.stadig.lift.today.stacksForLargeText
+import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** What a tap on Body does. */
@@ -165,6 +167,7 @@ internal fun BodyContent(
                     testTag = "body.addMeasurements",
                     onClick = { onBody.measure(null) },
                     modifier = Modifier.focusRequester(add),
+                    icon = DesignR.drawable.ic_plus,
                 )
             }
         }
@@ -379,7 +382,7 @@ private fun CheckInRow(
     }
     val deleteWord = stringResource(SharedR.string.body_delete)
     Box(Modifier.followedBy(focus, row.id)) {
-        Column(
+        Row(
             Modifier
                 .fillMaxWidth()
                 .testTag("body.measurement")
@@ -388,11 +391,15 @@ private fun CheckInRow(
                     customActions = listOf(CustomAccessibilityAction(deleteWord) { true.also { delete() } })
                 }.heightIn(min = 48.dp)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            RowName(DayText.date(row.day, dayPatterns(), textLocale()))
-            val what = BodyText.checkIn(row, screen.lengthUnit, screen.weightUnit, strings(), numberLocale())
-            if (what.isNotEmpty()) Caption(what)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                RowName(DayText.date(row.day, dayPatterns(), textLocale()))
+                val what = BodyText.checkIn(row, screen.lengthUnit, screen.weightUnit, strings(), numberLocale())
+                if (what.isNotEmpty()) Caption(what)
+            }
+            OpensMark()
         }
         if (menu) CoversThePage()
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, Modifier.tellsOfEnter()) {

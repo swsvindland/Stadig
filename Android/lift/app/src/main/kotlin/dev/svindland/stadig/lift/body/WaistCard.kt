@@ -87,7 +87,9 @@ private fun Line(
     val points = remember(trend) { trend.places() }
     val marks =
         remember(trend, locale) {
-            trend.marks.map { TrendMark(trend.height(it), formatNumber(it, 1, locale)) }
+            trend.marks.zip(
+                BodyText.marks(trend.marks, locale),
+            ) { mark, written -> TrendMark(trend.height(mark), written) }
         }
     TrendLine(
         points,

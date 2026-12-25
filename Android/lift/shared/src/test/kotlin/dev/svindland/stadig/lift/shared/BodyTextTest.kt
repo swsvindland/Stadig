@@ -124,6 +124,13 @@ class BodyTextTest {
         assertEquals(listOf("0.40", "0.50", "0.60"), BodyText.scale(uk))
     }
 
+    /** With a decimal on all of them or on none, as iOS's chart has them. */
+    @Test
+    fun aScalesNumbersAreWrittenAlike() {
+        assertEquals(listOf("85.0", "85.5", "86.0"), BodyText.marks(listOf(85.0, 85.5, 86.0), uk))
+        assertEquals(listOf("80", "85", "90"), BodyText.marks(listOf(80.0, 85.0, 90.0), uk))
+    }
+
     @Test
     fun aCheckInSaysWhatWasMeasured() {
         fun said(row: CheckInRowView) = BodyText.checkIn(row, "cm", "kg", strings, uk)

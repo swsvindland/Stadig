@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
@@ -56,27 +57,22 @@ private const val GUIDE = "guide"
 
 /**
  * A check-in with the tape, iOS's `MeasurementEditor`: the day, every size there is a place for, body weight and body fat, each optional.
- * It's open while [tape] has something open, over Body or over the check-in; [onClosed] is told once it has gone down.
+ * It's open while [tape] has something open, over Body or over the check-in.
  *
  * A number goes to Swift when its field loses the focus, and ahead of a Save. One it refuses holds the first Save, with the reason said
  * ([CorrectionSave]).
  */
 @Composable
-internal fun MeasurementSheet(
-    tape: MeasurementViewModel,
-    onClosed: () -> Unit = {},
-) {
+internal fun MeasurementSheet(tape: MeasurementViewModel) {
     val state = tape.sheet.collectAsStateWithLifecycle().value ?: return
+    CoversThePage()
     val typed by tape.typed.collectAsStateWithLifecycle()
     var guide by rememberSaveable(state.opening) { mutableStateOf(false) }
     val refused = remember { BringIntoViewRequester() }
     TodaySheetPage(
         state,
         TAG,
-        onClose = {
-            tape.close(of = state.opening)
-            onClosed()
-        },
+        onClose = { tape.close(of = state.opening) },
         onDismissProblem = tape::dismissProblem,
         page = if (guide) GUIDE else "",
         onBack = if (guide) ({ guide = false }) else null,

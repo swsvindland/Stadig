@@ -246,6 +246,25 @@ class MeasurementViewModelTest {
             assertTrue(tape.state.done)
         }
 
+    /** It would be shown, and not be in what's saved. */
+    @Test
+    fun nothingIsChangedWhileASaveIsOut() =
+        runTest {
+            val tape = opened()
+            tape.type(WAIST, "85.5")
+            tape.type(HIPS, "96")
+            val day = tape.screen.draft.day
+            val saving = hold()
+            tape.save()
+            tape.type(WAIST, "86")
+            tape.type(HIPS, "")
+            tape.pickDay("2026-12-14")
+            assertEquals(listOf("85.5", "96", day), listOf(tape.shows(WAIST), tape.shows(HIPS), tape.screen.draft.day))
+            saving.complete(Unit)
+            val saved = kept.single()
+            assertEquals(mapOf(WAIST to 85.5, HIPS to 96.0) to day, saved.values to saved.day)
+        }
+
     @Test
     fun aSaveThatFailedIsSaidAndSavesTheSameOne() =
         runTest {

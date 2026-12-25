@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.Mark
 import dev.svindland.stadig.design.RoundButton
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.numberLocale
@@ -120,7 +121,7 @@ private fun Ratios(
     if (!proportions.measured) {
         CardText(stringResource(SharedR.string.proportions_begin))
         val add = stringResource(SharedR.string.proportions_add)
-        InkButton(add, enabled = true, testTag = "body.proportionsAdd", onClick = onMeasure)
+        InkButton(add, enabled = true, "body.proportionsAdd", onMeasure, icon = R.drawable.ic_ruler)
         return@Card
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -135,11 +136,9 @@ private fun Ratios(
             val value = BodyText.decimal(it.value, locale)
             Reading(stringResource(SharedR.string.proportions_ffmi), value, BodyText.ffmi(it, strings))
         }
-        proportions.waist?.let { waist ->
-            val since = proportions.waistChange?.let { BodyText.sinceFirst(it, unit, strings, locale) }
-            val size = BodyText.length(waist, unit, strings, locale)
-            Reading(stringResource(SharedR.string.body_waist), size, since)
-        }
+        val since = proportions.waistChange?.let { BodyText.sinceFirst(it, unit, strings, locale) }
+        val size = proportions.waist?.let { BodyText.length(it, unit, strings, locale) }
+        Reading(stringResource(SharedR.string.body_waist), size ?: stringResource(SharedR.string.body_none), since)
     }
 }
 
@@ -266,5 +265,10 @@ private fun Advice(line: AdviceLineView) =
     ) {
         line.title?.let { RowName(it) }
         Caption(line.finding, ink = Ink.text2.resolve())
-        line.action?.let { Caption(it, ink = Ink.text.resolve()) }
+        line.action?.let {
+            Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                Mark(R.drawable.ic_do_next, Ink.text.resolve(), 15.sp)
+                Caption(it, ink = Ink.text.resolve())
+            }
+        }
     }

@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasTestTag
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -34,9 +36,12 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.body.BodyContent
 import dev.svindland.stadig.lift.body.OnBody
+import dev.svindland.stadig.lift.body.ProportionsContent
 import dev.svindland.stadig.lift.shared.BodyScreen
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.MeasurementRequest
+import dev.svindland.stadig.lift.shared.MeasurementScreen
 import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
@@ -57,12 +62,25 @@ import org.junit.Test
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
 
-/** The real Swift, with an answer about Body as a test makes it. */
+/** The real Swift, with an answer about Body as a test makes it, and a Save of a check-in that fails when it's told to. */
 private class BodyMade(
     private val real: LiftAppBridge,
 ) : LiftAppBridge by real {
     @Volatile
     var made: (BodyScreen) -> BodyScreen = { it }
+
+    @Volatile
+    var nextSaveFails = false
+
+    override suspend fun measurement(
+        request: MeasurementRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MeasurementScreen> {
+        if (!request.save || !nextSaveFails) return real.measurement(request, nowMillis, zoneId)
+        nextSaveFails = false
+        return BridgeResult.Failed(BridgeProblem.Storage)
+    }
 
     override suspend fun body(
         nowMillis: Long,
@@ -298,6 +316,42 @@ class BodyPageTest {
         tap("body.back")
         waitForNo("body.ratios")
         waitFor("body.proportions")
+    }
+
+    /** The tape's sheet over Proportions is Body's own: that page can go, and what wasn't saved is said still, with its Try again. */
+    @Test
+    fun aSaveThatFailedOnProportionsIsTriedAgainFromBody() {
+        host(seeded = false, flags = listOf("-tab", "body", "-proportions"), first = "body.proportionsAdd")
+        tap("body.proportionsAdd")
+        waitFor("measurements.waist")
+        // Written with no keyboard, which Save would be on its way up over.
+        rule.onNodeWithTag("measurements.waist").performSemanticsAction(SemanticsActions.SetText) {
+            check(it(AnnotatedString("32")))
+        }
+        bridge.nextSaveFails = true
+        tap("measurements.save")
+        waitFor("measurements.problem")
+        tap("measurements.cancel")
+        waitForNo("measurements.sheet")
+        tap("body.back")
+        waitForNo("body.proportionsAdd")
+        waitFor("root.problem")
+        tap("root.tryAgain")
+        waitForNo("root.problem")
+        rule.waitUntil("It's saved", 10_000) { "waist 32 in" in newest() }
+    }
+
+    /** The waist has its line all the same, as on iOS. */
+    @Test
+    fun aCheckInWithNoWaistSaysSo() {
+        val sample = sample()
+        val none = sample.copy(proportions = sample.proportions?.copy(waist = null, waistChange = null))
+        rule.setContent { StadigTheme(accent = Ink.lift) { ProportionsContent(PageState(none, null), {}, {}, {}) } }
+        val readings =
+            rule.onAllNodesWithTag("body.reading").fetchSemanticsNodes().map { reading ->
+                reading.config[SemanticsProperties.Text].map { it.text }.filter(String::isNotEmpty)
+            }
+        assertEquals(listOf("Waist", "—"), readings.last())
     }
 
     @Test

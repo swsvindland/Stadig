@@ -263,13 +263,14 @@ The test tags are iOS's (`progress.screen`, `progress.lift`, `progress.otherScor
 
 The test tags are iOS's (`progress.history`, `history.session`, `history.activity`, `summary.sets`), plus `history.screen`, `history.counts`, `history.empty`, `history.menu.delete`, `history.problem`, `history.retry`, `history.back`, `sessionDetail.screen`, `sessionDetail.figures`, `sessionDetail.felt`, `sessionDetail.set`, `sessionDetail.fact`, `sessionDetail.deleted`, `sessionDetail.problem`, `sessionDetail.retry`, `sessionDetail.back` and `summary.setsNumber` (the number of sets, which goes nowhere).
 
-**Body** (`body/`) is the last tab, drawn from one screen (`BodyViewModel`), as is Proportions over it. The check-ins are the end of its lazy list, since one a week is hundreds after some years. The tape's sheet (`MeasurementSheet`, a `MeasurementViewModel` in each place it opens from) is over Body, Proportions or the check-in, which is asked for again as it closes and then says when the tape was taken. Here they differ from iOS:
+**Body** (`body/`) is the last tab, drawn from one screen (`BodyViewModel`), as is Proportions over it. The check-ins are the end of its lazy list, since one a week is hundreds after some years. The tape's sheet (`MeasurementSheet`) is over Body, Proportions or the check-in. Body and Proportions share one `MeasurementViewModel`, which the main screen holds, so a Save that failed on Proportions can be tried again once that page has gone. The check-in has another, and is asked for again when something was saved: it says when the tape was last taken. While a Save is out the sheet takes no more changes. Here they differ from iOS:
 
 - A deleted check-in is offered back, as a session is.
 - A number the app can't read is marked, with why under it, and holds the first Save. iOS takes it for an empty field.
 - Save on a check-in that was changed elsewhere while its sheet was open changes the fields that were typed in and leaves the rest as they are now.
 - A limb's field is "Left thigh", where iOS has an L and an R beside one name.
-- "1 week", where iOS writes "1 weeks", and "0" for a size that moved less than can be written, where iOS writes "+0".
+- A chart of one week is "Waist over 1 week" to TalkBack, where VoiceOver has "1 weeks"; and on Proportions a waist that moved less than can be written is "0 cm since first", where iOS has "+0 cm".
+- "Left" and "Right" stand beside every size on Proportions, where iOS has them once, over two columns. So a row has them where the text is large, and to TalkBack.
 - The progress photos have no row, and "Add check-in" no camera beside it, until their page is there.
 
 The test tags are iOS's (`body.screen`, `body.addMeasurements`, `body.latest`, `body.measurement`, `body.proportions`, `measurements.save`), plus `body.lastCheckIn`, `body.physique`, `body.waistToHeight`, `body.waist`, `body.waistLine`, `body.waistSentence`, `body.menu.edit`, `body.menu.delete`, `body.problem`, `body.retry`, `body.proportionsPage`, `body.ratios`, `body.sides`, `body.gaps`, `body.proportionsAdd`, `body.back`, `measurements.sheet`, `measurements.day`, each size's (`measurements.waist`), `measurements.delete`, `measurements.guide`, `measurements.sites` (the page on where the tape goes) and `checkIn.tape`.

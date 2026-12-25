@@ -403,7 +403,7 @@ private fun Modifier.pressable(
 
 /**
  * The one action on a screen: full width, filled with the accent. A disabled button is dimmed and says so. [description],
- * when given, is what a screen reader says for it in place of its words.
+ * when given, is what a screen reader says for it in place of its words. An [icon] goes before the words, which say what it does.
  */
 @Composable
 fun InkButton(
@@ -413,6 +413,7 @@ fun InkButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     description: String? = null,
+    @DrawableRes icon: Int? = null,
 ) {
     Box(
         modifier
@@ -427,16 +428,21 @@ fun InkButton(
             .padding(horizontal = 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(
-            text,
-            style =
-                TextStyle(
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    textAlign = TextAlign.Center,
-                ),
-        )
+        val color = MaterialTheme.colorScheme.onPrimary
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (icon != null) Mark(icon, color, 17.sp)
+            BasicText(
+                text,
+                modifier = Modifier.weight(1f, fill = false),
+                style =
+                    TextStyle(
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = color,
+                        textAlign = TextAlign.Center,
+                    ),
+            )
+        }
     }
 }
 

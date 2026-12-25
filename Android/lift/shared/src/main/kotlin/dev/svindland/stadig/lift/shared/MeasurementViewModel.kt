@@ -11,8 +11,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.SerializationException
 
 /**
- * The tape's sheet: a check-in with a tape measure, a new one or one that's kept. Body has one of these and the check-in's sheet has
- * another, since it opens over either (P226). [SheetEditor] has the rules: one request at a time, and a Save behind every change before it.
+ * The tape's sheet: a check-in with a tape measure, a new one or one that's kept. Body has one of these, with Proportions over it, and
+ * the check-in's sheet has another, since it opens over either (P226). [SheetEditor] has the rules: one request at a time, and a Save behind every change before it.
  *
  * What's typed goes to Swift when its field is left and ahead of a Save, as text: Swift reads it. Until it has, [typed] has it for the
  * field to show. What's open, what it shows and what's typed are in [handle], so a check-in half taken is still there when the process
@@ -36,6 +36,8 @@ class MeasurementViewModel(
     private val unsent = mutableSetOf<String>()
 
     private var editor: SheetEditor<MeasurementRequest, MeasurementDraftView, MeasurementScreen>? = null
+
+    private val isSaving get() = shown.value?.saving == true
 
     /** Counts the openings: a sheet on its way down closes itself, and not one that was opened since. */
     private var opening = 0
@@ -73,12 +75,12 @@ class MeasurementViewModel(
         shown.value?.problem?.let(model::dismiss)
     }
 
-    /** What's in [field] now, as typed. */
+    /** What's in [field] now, as typed. While a Save is out nothing is changed any more: it would be shown, and not be in what's saved. */
     fun type(
         field: String,
         text: String,
     ) {
-        if (editor == null) return
+        if (editor == null || isSaving) return
         // An emptied field is known at once for what it is, and there may be nothing left to save.
         if (text.isBlank()) return send(field, text)
         unsent += field
@@ -93,6 +95,7 @@ class MeasurementViewModel(
 
     /** A day as the contract has it, "2026-12-16". */
     fun pickDay(day: String) {
+        if (isSaving) return
         editor?.change({ it.copy(day = day) }) { REQUEST.copy(draft = it) }
     }
 
@@ -103,9 +106,12 @@ class MeasurementViewModel(
 
     /** Deletes the check-in that's open, which can be undone, and is done with the sheet. */
     fun delete() {
-        val state = shown.value ?: return
-        val id = state.screen?.draft?.id ?: return
-        if (editor == null || state.saving) return
+        val id =
+            shown.value
+                ?.screen
+                ?.draft
+                ?.id ?: return
+        if (editor == null || isSaving) return
         editor?.close()
         // A Save of it that failed has nothing left to save.
         problems.settle(id)

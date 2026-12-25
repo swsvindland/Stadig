@@ -82,10 +82,23 @@ object BodyText {
     ): String = formatNumber(value, RATIO_DIGITS, locale)
 
     /** What stands under waist to height's ruler, two decimals always: "0.40", "0.50", "0.60". */
-    fun scale(locale: Locale): List<String> {
-        val format = numberFormat(locale, RATIO_DIGITS).clone() as NumberFormat
-        format.minimumFractionDigits = RATIO_DIGITS
-        return listOf(0.4, 0.5, 0.6).map(format::format)
+    fun scale(locale: Locale): List<String> = alike(listOf(0.4, 0.5, 0.6), RATIO_DIGITS, locale)
+
+    /** What the waist's scale is marked at, all with a decimal where one of them has it: "85.0", "85.5", "86.0". */
+    fun marks(
+        values: List<Double>,
+        locale: Locale,
+    ): List<String> = alike(values, if (values.all { it % 1 == 0.0 }) 0 else 1, locale)
+
+    /** [values], each with just as many decimals. */
+    private fun alike(
+        values: List<Double>,
+        digits: Int,
+        locale: Locale,
+    ): List<String> {
+        val format = numberFormat(locale, digits).clone() as NumberFormat
+        format.minimumFractionDigits = digits
+        return values.map(format::format)
     }
 
     /** A share or a mass index, with one decimal at most: "22.5". */

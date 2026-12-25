@@ -155,6 +155,8 @@ fun MainScreen(
     var detailLaunched by rememberSaveable { mutableStateOf(false) }
     // Body, and Proportions over it, which is drawn from the same screen.
     val body = viewModel { BodyViewModel(model) }
+    // And the tape's sheet over either. It's one: Proportions can go, and a Save that failed there is still to be tried again.
+    val tape = viewModel { MeasurementViewModel(model, createSavedStateHandle()) }
     // `-planPage day` opens once too, when Plan knows which day is next.
     var dayLaunched by rememberSaveable { mutableStateOf(false) }
     val bar = viewModel { LiveBarViewModel(model, clock) }
@@ -320,7 +322,6 @@ fun MainScreen(
                     )
                 }
                 entry<BodyKey>(metadata = AT_ONCE) {
-                    val tape = viewModel { MeasurementViewModel(model, createSavedStateHandle()) }
                     LaunchedEffect(Unit) {
                         if (arguments.measures && !sheetLaunched) tape.open(null)
                         sheetLaunched = true
@@ -336,16 +337,13 @@ fun MainScreen(
                             },
                         )
                     }
-                    MeasurementSheet(tape)
                 }
                 entry<ProportionsKey> {
-                    val tape = viewModel { MeasurementViewModel(model, createSavedStateHandle()) }
                     ProportionsPage(
                         body,
                         onBack = { stacks.close(ProportionsKey) },
                         onMeasure = { if (stacks.top == ProportionsKey) tape.open(null) },
                     )
-                    MeasurementSheet(tape)
                 }
                 entry<ExerciseKey> { ExerciseEntry(model, stacks, it) }
                 entry<SessionKey> {
@@ -402,7 +400,10 @@ fun MainScreen(
         modifier = modifier.ignoringSecondTap(stacks.top to covers.gone, fromTheFirst = false),
         row = { SessionBar(bar, onResume = ::openSession, clock) },
     ) {
-        CompositionLocalProvider(LocalCovers provides covers) { NavDisplay(entries, onBack = stacks::back) }
+        CompositionLocalProvider(LocalCovers provides covers) {
+            NavDisplay(entries, onBack = stacks::back)
+            MeasurementSheet(tape)
+        }
     }
     Said(ranOut, tag = "session.holdRanOut")
 }

@@ -59,6 +59,8 @@
 
     <!-- Proportions, over Body. -->
     <string name="proportions_ratios">Ratios</string>
+    <!-- In place of a size that wasn't measured. -->
+    <string name="body_none">—</string>
     <string name="proportions_targets_off">Proportion targets off</string>
     <string name="proportions_begin">Measure once a block, at the deload check-in. It takes a few minutes with a tape.</string>
     <string name="proportions_add">Add measurements</string>

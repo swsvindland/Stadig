@@ -151,9 +151,9 @@ internal fun CheckInSheet(
             }
         }
         Footnote(stringResource(SharedR.string.check_in_benchmark_footer))
+        // In here, where this sheet hears that something was over it, and takes no second tap as that goes.
+        MeasurementSheet(tape)
     }
-    // This one says when the tape was last taken.
-    MeasurementSheet(tape, onClosed = sheets::tapeTaken)
 }
 
 /** The day the tape was taken this week, or that it's to be; a tap opens its sheet, on a new check-in. */
