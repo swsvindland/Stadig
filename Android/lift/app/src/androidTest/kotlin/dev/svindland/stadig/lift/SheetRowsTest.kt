@@ -85,10 +85,7 @@ class SheetRowsTest {
         }
         assertEquals("Anything to remember", rule.rowWords("note").state)
         rule.onNodeWithTag("note").performTextInput("Left knee")
-        assertEquals(
-            RowWords(emptyList(), state = "Anything to remember"),
-            rule.rowWords("note").copy(pressed = false, press = null),
-        )
+        assertEquals(RowWords(emptyList(), role = null, state = "Anything to remember"), rule.rowWords("note"))
         rule.onNodeWithTag("note").assertTextEquals("Left knee")
     }
 
