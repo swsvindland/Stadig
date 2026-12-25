@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -120,13 +121,11 @@ private fun You(
             stringResource(R.string.onboarding_born),
             year.toString(),
             testTag = "onboarding.birthYear",
-            onOpen = {
-                // Sends the height's keyboard away, and keeps it from coming back when the sheet closes. With none up there's
-                // nothing to send, and someone typing on a real keyboard would lose their place.
-                if (keyboardIsUp) leaveField()
-                viewModel.pickYear(true)
-            },
+            onOpen = { viewModel.pickYear(true) },
         )
+        // Sends the height's keyboard away, one that was still on its way up as Born was tapped too, and keeps it from coming back when the
+        // sheet closes. With none up there's nothing to send, and someone typing on a real keyboard would lose their place.
+        LaunchedEffect(pickingYear, keyboardIsUp) { if (pickingYear && keyboardIsUp) leaveField() }
         // Once the keyboard has gone: opened while it was still up, the sheet has now and then closed itself again.
         if (pickingYear && !keyboardIsUp) {
             BirthYearSheet(
