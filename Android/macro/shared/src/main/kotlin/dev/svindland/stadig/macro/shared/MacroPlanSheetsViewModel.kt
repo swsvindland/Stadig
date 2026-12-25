@@ -90,8 +90,9 @@ data class MacroChooserSheet(
  * alone, gets it again by the id it had. Nothing is saved until something is started, and only an answer that a plan is in closes the
  * sheets. A failure or a refusal is said by the one on top, and by the root once they've gone; a start under way goes on without them.
  *
- * A failure is let go of once the person has moved on from what failed: nothing of that start is in, or its plan is, and then the rest goes
- * in by itself before the next change. One that comes after that is said, without a Try again ([MacroPlanSheetsState.canTryAgain]).
+ * A failure is let go of once the person moves on from what failed: nothing of that start is in, or its plan is, and then the rest goes in
+ * by itself before the next change. One that's being tried again is still under way, and stays. One that comes after they've moved on is
+ * said, without a Try again ([MacroPlanSheetsState.canTryAgain]).
  */
 class MacroPlanSheetsViewModel(
     private val model: MacroAppModel,
@@ -132,10 +133,7 @@ class MacroPlanSheetsViewModel(
     fun chooseOver(offer: String) {
         if (mutableState.value.chooser != null) return
         // Replan's own, whose plan can be in all the same. A page's is the root's to say again once the sheet has gone.
-        if (mutableState.value.replan != null && mutableState.value.canTryAgain) {
-            letGo()
-            readReplan()
-        }
+        if (mutableState.value.replan != null && moveOn()) readReplan()
         showPhases(offer, asksLength = false, lengthID = null)
     }
 
@@ -246,9 +244,16 @@ class MacroPlanSheetsViewModel(
             }
     }
 
-    /** What failed is let go of, when it's of what the person leaves now. */
-    private fun moveOn() {
-        if (mutableState.value.canTryAgain) letGo()
+    /**
+     * Lets go of what failed, if anything has, and says whether it did. Its Try again can be off the sheet already, when what it was of has
+     * gone past midnight: the root would still have one, for what the person has left. While it's tried again it stays, or nobody would hear
+     * that its plan is in. So does a refusal, which there's nothing to send again of.
+     */
+    private fun moveOn(): Boolean {
+        val state = mutableState.value
+        if (state.isStarting || state.problem?.again == null) return false
+        letGo()
+        return true
     }
 
     private fun letGo() {
