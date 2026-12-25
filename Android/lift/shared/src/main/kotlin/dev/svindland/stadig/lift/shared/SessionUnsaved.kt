@@ -68,6 +68,7 @@ internal sealed class SessionAct {
  *
  * A set stays until it's in. Only its own Cancel or the same set again takes its place, never another set. The session's end is the last,
  * and there's one at most. It goes as soon as they do anything more in the session: sent again after that, a Discard would throw it away.
+ * The set a finish waits for, tapped again before anything is said, is nothing more.
  *
  * It's said once. The session's page says so while it shows ([showing]), and the root whenever it doesn't, also when the page was left
  * and opened again. What only the session can put right is the root's to say either way, since the page has no words for it. Try again is
@@ -136,7 +137,8 @@ internal class SessionUnsaved(
         if (request.action == SessionActions.EDIT_CANCEL) {
             acts.filterIsInstance<SessionAct.Logging>().filter { it.isFor(request) }.forEach { it.isClosed = true }
         }
-        act?.let(acts::add)
+        // A finish that's still here waits for this set too.
+        act?.let { acts.add(if (acts.lastOrNull() is SessionAct.End) acts.lastIndex else acts.size, it) }
         publish()
         return act
     }
@@ -144,8 +146,15 @@ internal class SessionUnsaved(
     /** Whether they've let go of this one by doing [request]. */
     private fun SessionAct.isOverWith(request: SessionRequest): Boolean =
         when (this) {
-            is SessionAct.End -> {
+            is SessionAct.Discard -> {
                 true
+            }
+
+            is SessionAct.Finish -> {
+                val isWaitedFor =
+                    request.action in SessionActions.LOGGING &&
+                        behind.any { it is SessionAct.Logging && it.isFor(request) }
+                problem != null || !isWaitedFor
             }
 
             is SessionAct.Logging -> {
@@ -166,16 +175,13 @@ internal class SessionUnsaved(
     }
 
     /**
-     * Whether [finish] goes behind a set they've tapped again since, which has its answer still to come. That tap let go of the finish as
-     * all they do does, but nobody has heard of it yet: it's still what they asked for, and is said if it can't go. Another end they've
-     * asked for since is the one that counts.
+     * Whether [finish] goes behind a set they've tapped again since, which has its answer still to come. Another end they've asked for by
+     * now is the one that counts.
      */
-    fun waitsOnceMore(finish: SessionAct.Finish): Boolean {
-        if (finish.problem != null || waitedFor(finish)?.isAnswered != false) return false
-        if (acts.any { it is SessionAct.End && it !== finish }) return false
-        if (finish !in acts) acts += finish
-        return true
-    }
+    fun waitsOnceMore(finish: SessionAct.Finish): Boolean =
+        finish.problem == null &&
+            waitedFor(finish)?.isAnswered == false &&
+            acts.none { it is SessionAct.End && it !== finish }
 
     /**
      * Whether [finish] has to wait: something from before it isn't in, and they couldn't know when they tapped it. The two are said
