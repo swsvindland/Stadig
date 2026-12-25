@@ -38,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -47,6 +49,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -79,7 +89,7 @@ import dev.svindland.stadig.macro.shared.MacroWordsLeft
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 
-/** How far over the composer its ground fades in, so that what scrolls under it isn't sliced at a label. */
+/** How far over the composer the page fades out, so that what scrolls under it isn't sliced at a label. */
 private val FADE = 40.dp
 
 /** The room at the foot of a tab's page that the composer stands on: what the page scrolls ends clear of it. Nothing without one. */
@@ -144,11 +154,12 @@ internal fun WithComposer(
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val field = rememberTextFieldState()
-    val held = remember { ComposerFocus() }
+    val input = LocalInputModeManager.current
+    val held = remember(input) { ComposerFocus(input) }
     val typing = held.isInUse
     val focus = LocalFocusManager.current
-    val input = LocalInputModeManager.current
     val aside = remember { FocusAside() }
+    val wayBack = remember { WayBack() }
     val close =
         remember(focus, input, aside) {
             { if (input.inputMode == InputMode.Touch) focus.clearFocus() else aside.take() }
@@ -156,8 +167,15 @@ internal fun WithComposer(
     // Before the next touch or key: that logs to the day in sight.
     SideEffect { model.show(day) }
     Tell(model, field, typing)
+    LaunchedEffect(held.isOwed) { if (held.isOwed) held.field.requestFocus() }
     LaunchedEffect(state.left) { state.left?.let { model.took(it, done = field.take(it)) } }
     WhenTheKeyboardGoes(held, close)
+    LaunchedEffect(wayBack.isTaken) {
+        // The page is laid out uncovered by the time this runs.
+        if (wayBack.isTaken) {
+            val _ = focus.moveFocus(FocusDirection.Previous)
+        }
+    }
     BackHandler(enabled = typing, onBack = close)
 
     val typed = field.text.isNotBlank()
@@ -170,7 +188,7 @@ internal fun WithComposer(
         contents =
             listOf(
                 { UndoPlace { Page(state, room, covered = typing, aside, close, page) } },
-                { Ground(fades = !typing) },
+                { Ground(wayBack.place) },
                 {
                     // There when nothing is over the field too, so that a tap on what goes isn't followed by one on what comes in its
                     // place. A search's answer changes the rows by itself, and so does a log.
@@ -179,7 +197,7 @@ internal fun WithComposer(
                             .ignoringSecondTap(
                                 listOf(state.offered(typed), state.logs, state.problem != null),
                                 fromTheFirst = false,
-                            ).onFocusChanged { held.isOverIt = it.hasFocus },
+                            ).onFocusChanged { held.isOverIt(it.hasFocus) },
                     ) {
                         // As it's drawn: by the time of a tap there can be another.
                         val drawn = state
@@ -220,7 +238,7 @@ internal fun WithComposer(
                 },
                 { Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) },
             ),
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().onPreviewKeyEvent(wayBack::hears),
         measurePolicy =
             remember(room, typing, typed, bars, ime, needs) { ComposerLayout(room, typing, typed, bars, ime, needs) },
     )
@@ -250,22 +268,51 @@ private fun TextFieldState.take(left: MacroWordsLeft): Boolean {
  * and Tab goes from the field to that and back. A finger gives the focus to the field alone.
  */
 @Stable
-internal class ComposerFocus {
+internal class ComposerFocus(
+    private val input: InputModeManager,
+) {
     /** The field has it, and with it the keyboard. */
     var isInField by mutableStateOf(false)
 
-    /** The field has it, or the button beside it. */
-    var isInRow by mutableStateOf(false)
+    /** The button beside the field has it. */
+    private var isBeside by mutableStateOf(false)
 
     /** What's over the field has it: a match, a tile, Try again. */
-    var isOverIt by mutableStateOf(false)
+    private var isOverIt by mutableStateOf(false)
 
-    val isInUse get() = isInRow || isOverIt
+    /**
+     * A finger came down, and Android took the focus from where a key had put it. That's no way out: the field is to have it. The keyboard
+     * waits for a finger on the field itself, or what this one is on would move from under it. True until the field loses the focus again.
+     */
+    var isOwed by mutableStateOf(false)
+
+    val isInUse get() = isInField || isBeside || isOverIt || isOwed
+
+    fun isBeside(now: Boolean) {
+        if (isBeside && !now) lost()
+        isBeside = now
+    }
+
+    fun isOverIt(now: Boolean) {
+        if (isOverIt && !now) lost()
+        isOverIt = now
+    }
+
+    private fun lost() {
+        if (input.inputMode == InputMode.Touch) isOwed = true
+    }
 
     val field = FocusRequester()
 
+    /**
+     * How many times Enter or a tap was just for the words in the field, until a double tap's time is up. The second of two finds the field
+     * empty, or finds the focus in it that the first gave back: as a Return it would be the way out, or log words nobody has seen a match for.
+     */
+    var presses by mutableIntStateOf(0)
+
     /** Before what has the focus goes, pressed with a key: the words it was for are done with, and the next food is typed. */
     fun backToTheField() {
+        presses += 1
         if (isInUse && !isInField) field.requestFocus()
     }
 }
@@ -313,6 +360,32 @@ private class FocusAside {
     }
 }
 
+/**
+ * Where Shift-Tab goes from the first thing in a composer: to the page before it, as Tab goes on from the last. The page is covered then,
+ * and what's on it can't have the focus, so this has it until the page is back, and passes it on to the last thing there. The focus went
+ * round otherwise, from the field to the button beside it for good.
+ */
+@Stable
+private class WayBack {
+    /** Nothing else leads here: not Tab, an arrow, or Android as it looks for something to give the focus to. */
+    private var open by mutableStateOf(false)
+
+    var isTaken by mutableStateOf(false)
+        private set
+
+    val place =
+        Modifier
+            .onFocusChanged { isTaken = it.isFocused }
+            .focusProperties { canFocus = open }
+            .focusTarget()
+
+    /** Before the key does anything. It's still for what has the focus. */
+    fun hears(event: KeyEvent): Boolean {
+        if (event.type == KeyEventType.KeyDown) open = event.key == Key.Tab && event.isShiftPressed
+        return false
+    }
+}
+
 /** What the rows over the field say, of each: their ids are others in every answer. */
 private fun MacroComposerState.offered(typed: Boolean): List<Any> =
     if (typed) screen?.matches.orEmpty().map { it.copy(id = "") } else tiles
@@ -335,31 +408,43 @@ private fun Page(
         if (covered) TypingCover(state, onClose)
     },
     // The second tap of a double tap that sent the keyboard away isn't for the page that's back.
-    modifier = Modifier.ignoringSecondTap(covered, fromTheFirst = false).then(aside.place),
+    modifier =
+        Modifier
+            .ignoringSecondTap(covered, fromTheFirst = false)
+            .then(aside.place)
+            .then(if (covered) Modifier else Modifier.fadingOutAtTheFoot()),
     measurePolicy = remember(room) { PageLayout(room) },
 )
 
-/** The ground behind the composer. What's on the page goes under it, and [fades] out over the last of the way: what covers it doesn't. */
+/**
+ * What's on the page goes into the ground over the last of its way under the composer. The page does it and not the [Ground] over it: the
+ * Undo message stands between the two, on the same foot, and would fade as well.
+ */
 @Composable
-private fun Ground(fades: Boolean) {
+private fun Modifier.fadingOutAtTheFoot(): Modifier {
+    val ground = Ink.ground.resolve()
+    return drawWithContent {
+        drawContent()
+        val fade = FADE.toPx()
+        val colors = listOf(ground.copy(alpha = 0f), ground.copy(alpha = 0.85f), ground)
+        drawRect(
+            Brush.verticalGradient(colors, startY = size.height - fade, endY = size.height),
+            topLeft = Offset(0f, size.height - fade),
+            size = Size(size.width, fade),
+        )
+    }
+}
+
+/** The ground behind the composer. What's on the page goes under it. */
+@Composable
+private fun Ground(modifier: Modifier) {
     val ground = Ink.ground.resolve()
     Box(
-        Modifier
+        modifier
             .fillMaxSize()
             // A touch beside the field isn't for a row under it.
             .pointerInput(Unit) {}
-            .drawBehind {
-                if (fades) {
-                    val fade = FADE.toPx()
-                    val colors = listOf(ground.copy(alpha = 0f), ground.copy(alpha = 0.85f), ground)
-                    drawRect(
-                        Brush.verticalGradient(colors, startY = -fade, endY = 0f),
-                        topLeft = Offset(0f, -fade),
-                        size = Size(size.width, fade),
-                    )
-                }
-                drawRect(ground)
-            },
+            .drawBehind { drawRect(ground) },
     )
 }
 

@@ -24,10 +24,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +40,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -81,19 +76,16 @@ internal fun ComposerField(
     modifier: Modifier = Modifier,
 ) {
     val blank = field.text.isBlank()
-    // Pressed twice, Return finds the field empty by the second time, and that isn't somebody on their way out.
-    var logged by remember { mutableIntStateOf(0) }
     val twice = LocalViewConfiguration.current.doubleTapTimeoutMillis
-    LaunchedEffect(logged) {
-        if (logged == 0) return@LaunchedEffect
+    LaunchedEffect(held.presses) {
+        if (held.presses == 0) return@LaunchedEffect
         delay(twice)
-        logged = 0
+        held.presses = 0
     }
     val typing = held.isInUse
     val line = if (typing) LocalAccent.current else Ink.hairline
     Row(
         modifier
-            .onFocusChanged { held.isInRow = it.hasFocus }
             .fillMaxWidth()
             .heightIn(min = HEIGHT)
             .background(Ink.surface.resolve(), CircleShape)
@@ -107,11 +99,14 @@ internal fun ComposerField(
                 Modifier
                     .weight(1f)
                     .testTag("$tag.composer")
-                    // Where it logs to, which it says when it's empty. TalkBack reads a field's words and then this; it reads no
-                    // description of a field that has any.
-                    .semantics { stateDescription = placeholder }
+                    // Where it logs to, which it says when it's empty. TalkBack reads the words in a field and then this. Not its
+                    // state: Compose writes over that of a text field before Android gets it.
+                    .semantics { contentDescription = placeholder }
                     .focusRequester(held.field)
-                    .onFocusChanged { held.isInField = it.isFocused },
+                    .onFocusChanged {
+                        held.isInField = it.isFocused
+                        if (!it.isFocused) held.isOwed = false
+                    },
             textStyle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, color = Ink.text.resolve()),
             // The names of foods, in any language, and no sentence: iOS corrects and capitalises nothing here either.
             keyboardOptions =
@@ -119,12 +114,15 @@ internal fun ComposerField(
                     capitalization = KeyboardCapitalization.None,
                     autoCorrectEnabled = false,
                     imeAction = ImeAction.Send,
+                    showKeyboardOnFocus = !held.isOwed,
                 ),
             onKeyboardAction = {
-                if (field.text.isNotBlank()) {
-                    logged += 1
+                if (held.presses > 0) {
+                    held.presses += 1
+                } else if (field.text.isNotBlank()) {
+                    held.presses += 1
                     onLog(field.text.toString())
-                } else if (logged == 0) {
+                } else {
                     onClose()
                 }
             },
@@ -148,7 +146,7 @@ internal fun ComposerField(
             },
         )
         // One stands where the other was.
-        Box(Modifier.ignoringSecondTap(blank, fromTheFirst = false)) {
+        Box(Modifier.ignoringSecondTap(blank, fromTheFirst = false).onFocusChanged { held.isBeside(it.hasFocus) }) {
             if (!blank) {
                 RoundKey(
                     R.drawable.ic_send,

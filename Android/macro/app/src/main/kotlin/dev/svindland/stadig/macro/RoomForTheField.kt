@@ -46,11 +46,12 @@ internal fun RootProblem?.whereThereIsRoom(room: RoomForTheField): RootProblem? 
     val isUp by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
     var waits by remember(isUp) { mutableStateOf(false) }
     if (this == null) return null
-    // Known before the bar is seen, which would have the field jump otherwise, and be read out.
-    var bar by remember(about) { mutableIntStateOf(0) }
+    // Known before the bar is seen, which would have the field jump otherwise, and be read out. Of a failure that takes another's place
+    // it's known a frame later, and the one before has to do till then: with no bar for that frame, the field would drop and jump back.
+    var bar by remember { mutableIntStateOf(0) }
     Unseen { RootPage(this, undo = null) { height -> SideEffect { bar = height } } }
     if (!isUp) return this
-    val fits by remember(about, room, headed, density) {
+    val fits by remember(room, headed, density) {
         derivedStateOf { room.window - headed.getBottom(density) - bar >= room.field }
     }
     if (bar == 0) return null
