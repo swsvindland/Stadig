@@ -32,8 +32,11 @@ extension SessionRecord {
 
 extension LiftState {
     /// Every mobility result in one history, the check-in's and the sessions' alike. A session's stay
-    /// with it, so deleting the session takes its result too.
-    public var mobilityResults: [MobilityResult] { (mobility + sessions.flatMap(\.tests)).sorted { $0.day < $1.day } }
+    /// with it, so deleting the session takes its result too, and a damaged one is left out here and not
+    /// there (`LiftReading.mobility` leaves out the check-in's).
+    public var mobilityResults: [MobilityResult] {
+        (mobility + sessions.flatMap(\.tests).filter(\.isReal)).sorted { $0.day < $1.day }
+    }
 }
 
 extension MobilityTest {

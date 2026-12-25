@@ -309,7 +309,6 @@ struct DamagedValuesTests {
         try readsBack(part, optionals: [:])
     }
 
-    /// The generator plans up to six sets a week, rests of five minutes and holds of two.
     /// What didn't fit the day is offered at its minutes, which an Android phone reads as a 32-bit number.
     @Test func whatDidntFitIsHeldToADay() throws {
         for minutes in [0, 8, 20, 90, 1_440] { #expect(try read(overflow, "minutes", minutes).minutes == minutes) }
@@ -330,8 +329,8 @@ struct DamagedValuesTests {
         }
     }
 
-    /// A reach or a time past any there could be isn't a result: the weakest test sets the mobility work, and a benchmark that slips puts
-    /// intervals in the next block. Its record stays as it came.
+    /// A reach past any there could be isn't a result, nor is a time past any or of nothing: the weakest test sets the mobility work, and
+    /// a benchmark that slips puts intervals in the next block. Its record stays as it came.
     @Test(arguments: [1e300, -1e300]) func aTestNobodyDidIsntReadAsOne(damaged: Double) throws {
         let day = Fixture.start
         let reach = MobilityResult(test: .sitAndReach, day: day, value: -4)
@@ -339,13 +338,40 @@ struct DamagedValuesTests {
         #expect(LiftReading.mobility([MobilityRecord(reach)]) == [reach] && LiftReading.benchmarks([BenchmarkRecord(row)]) == [row])
         let tests = [MobilityRecord(reach), MobilityRecord(try read(reach, "value", damaged))]
         #expect(LiftReading.mobility(tests) == [reach])
-        let benchmarks = [BenchmarkRecord(row), BenchmarkRecord(try read(row, "value", abs(damaged)))]
+        let benchmarks = [BenchmarkRecord(row), BenchmarkRecord(try read(row, "value", damaged))]
         #expect(LiftReading.benchmarks(benchmarks) == [row])
+        // 0 metres and 0 floors can be typed.
+        for benchmark in [EnduranceBenchmark.bike12min, .stairs10min] {
+            let none = BenchmarkResult(benchmark: benchmark, day: day, value: 0)
+            #expect(LiftReading.benchmarks([BenchmarkRecord(none)]) == [none])
+        }
+    }
+
+    /// Nor one taken in a session, which keeps it as it came.
+    @Test(arguments: [1e300, -1e300]) func aTestNobodyDidInASessionIsntAResult(damaged: Double) throws {
+        let day = Fixture.start
+        let reach = MobilityResult(test: .sitAndReach, day: day, value: -4)
+        let held = try read(reach, "value", damaged)
+        func state(_ tests: [MobilityResult]) -> LiftState {
+            let sessions = tests.map { test in
+                var session = SessionRecord(start: day.at(hour: 9, minute: 0), end: day.at(hour: 10, minute: 0), title: "Upper A")
+                session.mobilityTests = MobilityTestResults([test])
+                return session
+            }
+            return LiftState(
+                profile: Fixture.profile(), settings: LiftSettings(), gym: Gym.preset(.fullGym, unit: .kg), catalog: Fixture.catalog,
+                sessions: sessions, mesocycles: [], today: day, now: day.at(hour: 12, minute: 0))
+        }
+        let damagedToo = state([reach, held])
+        #expect(damagedToo.mobilityResults == [reach])
+        #expect(Analyst.analyse(damagedToo).agility == Analyst.analyse(state([reach])).agility, "neither the score nor the work it sets")
+        #expect(damagedToo.sessions.flatMap(\.tests) == [reach, held])
     }
 
     private let overflow = OverflowItem(kind: .conditioning, title: "20 min easy cardio", minutes: 20, stat: .endurance)
     private let rounds = ConditioningPlan(minutes: 12, zones: 4...5, style: .intervals, workSeconds: 60, restSeconds: 90)
 
+    /// The generator plans up to six sets a week, rests of five minutes and holds of two.
     @Test func aRealSlotIsKept() throws {
         for sets in 0...100 {
             #expect(try read(fullSlot, "sets", [sets, 3]).sets == [sets, 3])
