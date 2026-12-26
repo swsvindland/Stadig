@@ -506,7 +506,7 @@ final class AppModel {
 
     func reloadMealPlans() {
         readRevisions[MealPlan.kind] = store.revision(of: MealPlan.self)
-        mealPlans = store.all(MealPlan.self).sorted { $0.start < $1.start }
+        mealPlans = MealPlans.inOrder(store.all(MealPlan.self))
     }
 
     /// Check-ins by day, and within a day oldest first (`MacroReading.checkIns`).
