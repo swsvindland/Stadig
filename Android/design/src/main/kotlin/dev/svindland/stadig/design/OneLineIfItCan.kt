@@ -24,7 +24,10 @@ internal fun steadyHeight(): Dp = with(LocalDensity.current) { maxOf(52.dp, WORD
 /** What's over and under a steady button's words, at least. */
 internal val STEADY_EDGE = 6.dp
 
-/** The words of a steady [InkButton]: as large as they go on one line, down to what they are at the usual text size, where they get two. */
+/**
+ * The words of a steady [InkButton]: as large as they go on one line, down to what they are at the usual text size, where they get two. With
+ * the phone's text smaller than that they're never more than it.
+ */
 internal object OneLineIfItCan : TextAutoSize {
     override fun TextAutoSizeLayoutScope.getFontSize(
         constraints: Constraints,
@@ -33,8 +36,9 @@ internal object OneLineIfItCan : TextAutoSize {
         // The last one laid out is the one that's shown when its size is the one that's answered, so none is without the width there is.
         val asked = performLayout(constraints, text, WORDS)
         if (asked.lineCount <= 1) return WORDS
-        val usual = WORDS.value.dp.toPx()
-        var pixels = WORDS.toPx() * constraints.maxWidth / asked.multiParagraph.maxIntrinsicWidth
+        val most = WORDS.toPx()
+        val usual = minOf(WORDS.value.dp.toPx(), most)
+        var pixels = minOf(most, most * constraints.maxWidth / asked.multiParagraph.maxIntrinsicWidth)
         // Letters are placed on whole pixels, so a line's width isn't quite its size's.
         while (pixels > usual) {
             if (performLayout(constraints, text, pixels.toSp()).lineCount <= 1) return pixels.toSp()

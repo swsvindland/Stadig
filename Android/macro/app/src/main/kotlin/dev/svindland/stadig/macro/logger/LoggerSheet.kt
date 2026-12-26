@@ -240,7 +240,7 @@ private fun SearchPage(
     val top = screen?.takeUnless { isLow }?.let { loggerWhen(it.time, format, maxWidth) }
     val failed by app.problem.collectAsStateWithLifecycle()
     val problems = loggerProblems(state, failed, app, format, model)
-    val said = failed ?: state.unpicked ?: state.problem
+    val said = failed ?: state.unpicked?.let { state.failedPicks } ?: state.problem
     val free = maxHeight - (top?.height ?: 0.dp) - FIELD_ROOM - heightOf(problems, maxWidth)
     val pinsFoot = free >= FOOT + ROWS * scale
     val pinsHead = free >= FOOT + (ROWS + HEAD) * scale

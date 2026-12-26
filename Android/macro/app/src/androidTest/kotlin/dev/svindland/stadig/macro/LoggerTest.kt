@@ -674,6 +674,27 @@ class LoggerTest {
         assertEquals("chicken", typed())
     }
 
+    /** The time they pick once more fails as it did, with the words of the first out of sight: the food would log at the old time unseen. */
+    @Test
+    fun aTimeThatFailsAgainIsSeenAgain() {
+        open()
+        type("chicken")
+        bridge.failsATime.set(true)
+        press("logger.ago.30")
+        waitFor("logger.timeProblem")
+        rule.waitForIdle()
+        val problem = { nodes("logger.timeProblem").any { it.boundsInRoot.height > 0 } }
+        assertTrue("It's in sight", problem())
+        // What's said, the best match, and then the times.
+        rule.onNodeWithTag("logger.results").performScrollToIndex(2)
+        assertFalse("It's out of sight", problem())
+        bridge.failsATime.set(true)
+        press("logger.ago.30")
+        waitUntil { !bridge.failsATime.get() }
+        waitUntil { problem() }
+        rule.onNodeWithTag("logger.timeProblem.dismiss").assertIsDisplayed()
+    }
+
     /** What it couldn't look up is said, and what was listed can still be logged. */
     @Test
     fun aFailedLookKeepsTheRows() {
