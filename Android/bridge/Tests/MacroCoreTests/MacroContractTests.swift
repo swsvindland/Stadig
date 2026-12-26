@@ -419,8 +419,8 @@ extension MacroDebugSeed {
     /// field.
     static let contractPlanInPounds = MacroDebugSeed(
         sample: true, plan: true, today: false, ownTargets: false, imperial: true, processed: false, emptyYesterday: false, noMeals: true,
-        upcoming: true, checkIn: false, managedCut: false, cutDecision: false, finishLine: false, goalsChanged: false, trip: false,
-        phase: "leanBulk", longHistoryYears: 5)
+        upcoming: true, checkIn: false, managedCut: false, cutDecision: false, finishLine: false, goalsChanged: false,
+        planCheck: false, trip: false, phase: "leanBulk", longHistoryYears: 5)
 }
 
 extension MacroLogRequest {

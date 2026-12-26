@@ -112,12 +112,18 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
         if (before != null) editor.ask(keeps = true)
     }
 
-    /** As [SheetEditor.change]. */
+    /**
+     * As [SheetEditor.change], but nothing is taken while a save or a delete is out, or once it's in: it would be shown, and go with the
+     * sheet without being in what's saved. After one that failed it is again.
+     */
     fun change(
         change: (Draft) -> Draft,
         replaces: Any? = null,
         request: (Draft) -> Request,
-    ) = editor.change(change, replaces = replaces, request = request)
+    ) {
+        if (isDone || latest?.saving == true) return
+        editor.change(change, replaces = replaces, request = request)
+    }
 
     /** What the sheet shows may have moved. */
     fun ask() = editor.ask()

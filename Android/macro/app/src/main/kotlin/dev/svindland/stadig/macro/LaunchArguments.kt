@@ -26,9 +26,9 @@ data class LaunchArguments(
      * What to fill an empty store with before the first screen, by iOS's names for it: `-seedSampleData`, the sample person, and
      * with them `-seedPlan`, `-seedToday`, `-seedOwnTargets`, `-imperial`, `-sampleProcessed`, `-sampleEmptyYesterday`,
      * `-sampleNoMeals` and `-seedUpcoming` (food for later); for Plan, `-seedCheckIn`, `-seedPhase <kind>`, `-seedManagedCut`,
-     * `-seedCutDecision`, `-seedFinishLine`, `-seedGoalsChanged` and `-seedTrip`; or `-seedLongHistory [years]`, a person with that
-     * many years of log, five without a number. Null when none is given. What each does, and that the others do nothing alone, is
-     * Swift's.
+     * `-seedCutDecision`, `-seedFinishLine`, `-seedGoalsChanged`, `-seedTrip` and Android's own `-seedPlanCheck`; or
+     * `-seedLongHistory [years]`, a person with that many years of log, five without a number. Null when none is given. What each does,
+     * and that the others do nothing alone, is Swift's.
      */
     val seed: MacroDebugSeed?,
     /** `-tab log`: the tab to open on. */
@@ -97,6 +97,7 @@ data class LaunchArguments(
                 cutDecision = "-seedCutDecision" in args,
                 finishLine = "-seedFinishLine" in args,
                 goalsChanged = "-seedGoalsChanged" in args,
+                planCheck = "-seedPlanCheck" in args,
                 trip = "-seedTrip" in args,
                 phase = valueAfter(PHASE, args),
                 longHistoryYears =
@@ -120,6 +121,7 @@ data class LaunchArguments(
                 "-seedCutDecision",
                 "-seedFinishLine",
                 "-seedGoalsChanged",
+                "-seedPlanCheck",
                 "-seedTrip",
                 PHASE,
                 LONG_HISTORY,

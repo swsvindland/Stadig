@@ -163,16 +163,20 @@ class MacroQuickAddViewModelTest {
         assertFalse(quick.now.done)
     }
 
-    /** The button says what Add would log, so it can't keep the number from before what was typed while the last one was out. */
+    /** It would be shown, and go with the sheet without being in what's added. Once Add has failed the fields take it again. */
     @Test
-    fun whatsTypedBehindAnAddThatFailsIsRead() {
+    fun whatsTypedWhileAnAddIsOutIsntTaken() {
         val quick = adding()
         quick.type(MacroQuickAddField.KCAL, "4")
         val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
         fake.receipts += storage
         quick.add()
         quick.type(MacroQuickAddField.KCAL, "42")
+        assertEquals("4", quick.typed.kcal)
         hold.complete(Unit)
+        assertEquals("4", quick.typed.kcal)
+        assertEquals("4", asked.last().kcal)
+        quick.type(MacroQuickAddField.KCAL, "42")
         assertEquals("42", asked.last().kcal)
         assertFalse(quick.now.waiting)
         assertNotNull(quick.now.problem)

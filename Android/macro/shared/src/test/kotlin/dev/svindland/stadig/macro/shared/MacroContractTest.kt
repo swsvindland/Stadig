@@ -281,6 +281,7 @@ class MacroContractTest {
                 cutDecision = false,
                 finishLine = false,
                 goalsChanged = false,
+                planCheck = false,
                 trip = false,
                 phase = "leanBulk",
                 longHistoryYears = 5,

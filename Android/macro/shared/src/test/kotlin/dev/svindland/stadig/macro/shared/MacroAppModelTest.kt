@@ -1769,6 +1769,7 @@ class MacroAppModelTest {
             cutDecision = false,
             finishLine = false,
             goalsChanged = false,
+            planCheck = false,
             trip = false,
             phase = null,
             longHistoryYears = null,

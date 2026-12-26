@@ -310,20 +310,47 @@ class MacroAmountViewModelTest {
         assertNull(model.problem.value)
     }
 
-    /** What was pressed while it was out is on the sheet before anyone can save again. */
+    /** What [change] sets while a save or a delete is out is neither shown nor sent, then or once that has failed. */
+    private fun isntTakenMeanwhile(change: MacroAmountViewModel.() -> Unit) {
+        for (finish in listOf(MacroAmountViewModel::save, MacroAmountViewModel::delete)) {
+            val amount = editing()
+            val before = amount.now.screen
+            val asked = keypad.asked.size
+            val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+            fake.receipts += storage
+            finish(amount)
+            amount.change()
+            assertEquals(before, amount.now.screen, "It isn't in what's on its way")
+            hold.complete(Unit)
+            assertEquals(before, amount.now.screen)
+            assertEquals(asked, keypad.asked.size)
+            assertFalse(amount.now.waiting)
+        }
+    }
+
     @Test
-    fun aKeyBehindASaveThatFailsIsShown() {
+    fun aKeyDuringASaveIsntTaken() = isntTakenMeanwhile { type("7") }
+
+    @Test
+    fun aPlaceOnTheRulerDuringASaveIsntTaken() = isntTakenMeanwhile { slide(20.0) }
+
+    @Test
+    fun aTimeDuringASaveIsntTaken() = isntTakenMeanwhile { setTime(LATER) }
+
+    @Test
+    fun keysCountAgainOnceASaveHasFailed() {
         val amount = editing()
         val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
         fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED))
         amount.save()
         amount.type("7")
         hold.complete(Unit)
-        assertEquals("7", amount.text)
-        assertFalse(amount.now.waiting)
-        assertEquals(MacroTap(MacroDoing.SAVE, ROW.fullName), amount.now.problem?.tap, "It's still not saved")
+        assertEquals(MacroTap(MacroDoing.SAVE, ROW.fullName), amount.now.problem?.tap)
+        amount.type("4")
+        assertEquals("4", amount.text)
         amount.save()
-        assertEquals(listOf("1½", "7"), saves.map { it.request.state?.text })
+        assertEquals(listOf("1½", "4"), saves.map { it.request.state?.text })
+        assertTrue(amount.now.done)
     }
 
     /** On the sheet it's another tap on Save, with what's there by then. */
