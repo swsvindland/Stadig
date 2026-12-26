@@ -51,6 +51,7 @@ import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.Measure
+import dev.svindland.stadig.macro.composer.ScrollsByItself
 import dev.svindland.stadig.macro.shared.LogText
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroKinds
@@ -65,7 +66,7 @@ private val CARD_SHAPE = RoundedCornerShape(22.dp)
 
 /**
  * A meal: what it's called and when, its protein, carbs and fat, what it adds up to and its menu, then its foods, of which those
- * that are going ([isGoing]) are swiped away.
+ * that are going ([isGoing]) are swiped away. A tap on a food has [onOpen] open its amount.
  */
 @Composable
 internal fun MealCard(
@@ -73,6 +74,7 @@ internal fun MealCard(
     isGoing: (MacroFoodRow) -> Boolean,
     model: MacroLogViewModel,
     format: LogFormat,
+    onOpen: (MacroFoodRow) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth().inkCard().clip(CARD_SHAPE)) {
@@ -91,7 +93,14 @@ internal fun MealCard(
                         .height(1.dp)
                         .background(Ink.hairline.resolve()),
                 )
-                FoodRow(food, isGoing(food), format, onAgain = { model.again(food) }, onDelete = { model.delete(food) })
+                FoodRow(
+                    food,
+                    isGoing(food),
+                    format,
+                    onOpen = { onOpen(food) },
+                    onAgain = { model.again(food) },
+                    onDelete = { model.delete(food) },
+                )
             }
         }
     }
@@ -217,9 +226,11 @@ private fun MealMenu(
                 modifier = Modifier.size(20.dp),
             )
         }
-        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
-            MenuItem(SharedR.string.log_repeat_now, "log.hourMenu.repeat") { choose(onRepeat) }
-            MenuItem(SharedR.string.log_remove, "log.hourMenu.remove", destructive = true) { choose(onRemove) }
+        ScrollsByItself {
+            DropdownMenu(open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
+                MenuItem(SharedR.string.log_repeat_now, "log.hourMenu.repeat") { choose(onRepeat) }
+                MenuItem(SharedR.string.log_remove, "log.hourMenu.remove", destructive = true) { choose(onRemove) }
+            }
         }
     }
 }

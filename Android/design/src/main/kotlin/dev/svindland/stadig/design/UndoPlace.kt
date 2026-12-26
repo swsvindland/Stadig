@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +63,13 @@ internal class UndoPlaces(
 internal val LocalUndoPlaces = staticCompositionLocalOf<UndoPlaces?> { null }
 
 /**
+ * How much of the foot of the [UndoPlace] around it the message covers now, in pixels: 0 without one. For what has to be clear of it, as a
+ * row that's brought into view. It's to be asked then and not as a page is composed, or a message coming or going has all of that done
+ * again.
+ */
+val LocalUndoHeight = compositionLocalOf<() -> Int> { { 0 } }
+
+/**
  * Where the snackbar stands: over [content], on its foot. [RootPage] is one, and so is what [InkTabBar] holds, so most pages need no
  * other. A page with something of its own at the foot, a field, puts what's above that in one, and the field after it:
  *
@@ -90,13 +99,14 @@ fun UndoPlace(
 ) {
     val places = LocalUndoPlaces.current
     val here = remember { Any() }
+    var covers by remember { mutableIntStateOf(0) }
     val inFront = LocalWindowInfo.current.isWindowFocused
     SideEffect { places?.put(here, inFront) }
     DisposableEffect(places) { onDispose { places?.take(here) } }
     val bars = WindowInsets.safeDrawing
     Layout(
         content = {
-            Box(content = content)
+            CompositionLocalProvider(LocalUndoHeight provides { covers }) { Box(content = content) }
             if (places != null && places.at === here) {
                 val clearOfTheSides = Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal))
                 UndoSnackbarHost(places.message.value, inFront, onAnswer = { places.answers++ }, clearOfTheSides)
@@ -108,7 +118,9 @@ fun UndoPlace(
         val snackbar = measurables.getOrNull(1)?.measure(Constraints(maxWidth = held.width))
         layout(held.width, held.height) {
             held.place(0, 0)
-            if (snackbar != null) {
+            if (snackbar == null) {
+                covers = 0
+            } else {
                 // By where the place is, and not by what has been padded for: a field under it can keep clear of the keyboard itself.
                 val under =
                     coordinates?.let {
@@ -117,6 +129,8 @@ fun UndoPlace(
                     }
                 val covered = maxOf(0, bars.getBottom(this@Layout) - (under ?: 0f).roundToInt())
                 snackbar.place((held.width - snackbar.width) / 2, held.height - covered - snackbar.height)
+                // Its host is there without a message too, with no height.
+                covers = if (snackbar.height > 0) covered + snackbar.height else 0
             }
         }
     }

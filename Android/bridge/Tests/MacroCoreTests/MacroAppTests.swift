@@ -307,6 +307,20 @@ extension MacroCoreSuites {
             #expect(try other.database.all(WeighIn.self).map(\.kg) == [81])
         }
 
+        /// Kotlin logs the words, and an answer is nobody's business there.
+        @Test func anAnswerThatCantBeReadIsNamedByItsPlace() throws {
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+            func refused(_ year: String, _ words: String) {
+                let json = BridgeJSON.string(Self.answers).replacing(#""birthYear":1990"#, with: #""birthYear":\#(year)"#)
+                #expect(throws: MacroCoreError.invalidRequest(words)) {
+                    try app.completeOnboarding(answersJSON: json, nowMillis: Self.now, zoneID: Self.newYork)
+                }
+            }
+            refused(#""long ago""#, "typeMismatch(Int) at birthYear")
+            // Swift gives no place for a number that doesn't fit its field, only the number.
+            refused("1990.5", "dataCorrupted")
+        }
+
         @Test func answersSetupWouldntTakeSaveNothing() throws {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             func refused(_ json: String) {

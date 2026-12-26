@@ -74,6 +74,10 @@
         "kcal" : 225,
         "later" : false,
         "protein" : 9,
+        "save" : {
+          "state" : "new",
+          "suggestedName" : "Yogurt and blueberries"
+        },
         "startMillis" : 1797249600000,
         "title" : "Breakfast"
       },
@@ -249,6 +253,10 @@
         "kcal" : 650,
         "later" : true,
         "protein" : 26,
+        "save" : {
+          "state" : "alone",
+          "suggestedName" : "Salmon and rice"
+        },
         "startMillis" : 1797292800000,
         "title" : "Dinner"
       },

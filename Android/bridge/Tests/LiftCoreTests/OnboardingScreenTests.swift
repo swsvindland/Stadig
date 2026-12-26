@@ -141,7 +141,7 @@ extension LiftCoreSuites {
 
         @Test func aMoveOfMoreThanOneIsRefused() throws {
             for move in [2, -2, Int.min, Int.max] {
-                #expect(throws: LiftCoreError.invalidRequest("A move is -1, 0 or 1, not \(move)")) { try screen("goals", move: move) }
+                #expect(throws: LiftCoreError.invalidRequest("A move is -1, 0 or 1")) { try screen("goals", move: move) }
             }
         }
 
@@ -293,7 +293,7 @@ extension LiftCoreSuites {
             days.preferredDays = [5, 1, 5, 3]
             #expect(try screen("schedule", answers: days).answers.preferredDays == [1, 3, 5])
             days.preferredDays = [8]
-            #expect(throws: LiftCoreError.invalidRequest("Unknown weekday 8")) { try screen("schedule", answers: days) }
+            #expect(throws: LiftCoreError.invalidRequest("No such weekday")) { try screen("schedule", answers: days) }
         }
 
         @Test func recurringMinutesKeepToTheEditorsRangeAndStep() throws {

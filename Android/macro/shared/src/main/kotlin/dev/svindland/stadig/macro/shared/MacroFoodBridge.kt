@@ -61,3 +61,25 @@ internal class RealMacroFoodBridge(
 /** What's typed in a composer, with the clock and zone of now. */
 suspend fun MacroAppModel.composer(request: MacroComposerRequest): BridgeResult<MacroComposerScreen> =
     ask { nowMillis, zoneId -> composer(request, nowMillis, zoneId) }
+
+/**
+ * Logs from a composer. A failure is about [about] and is said by the food's [name], where there's one; trying it again sends the same
+ * [request], and [answered] hears of the answer either way. One that found nothing to log says nothing, and leaves a failure there was.
+ */
+internal suspend fun MacroAppModel.composerLog(
+    request: MacroComposerLog,
+    about: Any,
+    name: String?,
+    answered: (MacroComposerLogged) -> Unit,
+): BridgeResult<MacroComposerLogged> =
+    write(
+        about,
+        MacroTap(MacroDoing.SAVE, name),
+        status = { it.receipt.status },
+        receipt = MacroComposerLogged::receipt,
+        call = { nowMillis, zoneId ->
+            composerLog(request, nowMillis, zoneId).also { if (it is BridgeResult.Ok) answered(it.value) }
+        },
+        action = request.action,
+        putsRight = { it.receipt.kind != MacroReceipts.NOTHING },
+    )

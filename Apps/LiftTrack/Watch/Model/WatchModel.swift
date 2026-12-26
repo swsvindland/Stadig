@@ -567,7 +567,7 @@ final class WatchModel {
         let ending = SessionEnding.closing(
             stored.live, timer: stored.timer, timeZone: .current, zones: stored.context.zones, strength: nil)
         if ending.keeps {
-            WatchStorage.log.notice("Saving a session left unfinished since \(ending.record.end, privacy: .public)")
+            WatchStorage.log.notice("Saving a session left unfinished")
             PhoneLink.shared.send(ending.record)
             markFinished(stored.live.plan)
         }

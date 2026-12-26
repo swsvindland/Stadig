@@ -3,6 +3,12 @@ package dev.svindland.stadig.macro.shared
 import dev.svindland.stadig.design.Strings
 import java.util.Locale
 
+/** How the page writes a day within a sentence, "tomorrow" or "Sat, Dec 12", and a time, "12:30" or "12:30 PM", as the phone has it. */
+class ReceiptMoments(
+    val day: (MacroRelativeDay) -> String,
+    val time: (Long) -> String,
+)
+
 /**
  * The line that says what an action did, in iOS's words. What was done, to what, and which of a drink's numbers says most are
  * Swift's ([MacroReceipt]). `locale` is the one for numbers (`numberLocale()`).
@@ -17,7 +23,7 @@ object ReceiptText {
 
     /**
      * That it failed or was refused: "Couldn't save Oats". Null for a read, which has no tap to say it by. A start's refusal says that
-     * the plan is here as it stands today only where it is: on the Plan tab, by [planShows].
+     * the plan is here as it stands today only where it is, which is what [planShows] says: on the Plan tab, and in a sheet.
      */
     fun failed(
         problem: MacroProblem,
@@ -32,12 +38,6 @@ object ReceiptText {
         if (refusal is MacroPlanResult) return refused(refusal, problem.tap?.doing, planShows, strings)
         return problem.tap?.let { failed(it, strings) }
     }
-
-    /** What a start's refusal says, on the sheet that asked: [MacroPlanResults.CHANGED], or that it wasn't saved. */
-    fun refused(
-        answer: MacroPlanResult,
-        strings: Strings,
-    ): String = refused(answer, MacroDoing.START, planShows = true, strings)
 
     private fun refused(
         answer: MacroPlanResult,
@@ -95,14 +95,15 @@ object ReceiptText {
         receipt: MacroReceipt,
         strings: Strings,
         locale: Locale,
+        moments: ReceiptMoments,
     ): String? {
-        val unsaved = receipt.unsaved ?: return done(receipt, strings, locale)
+        val unsaved = receipt.unsaved ?: return done(receipt, strings, locale, moments)
         if (receipt.kind == MacroReceipts.UNDONE) {
             val all = receipt.foods + unsaved
             return strings.plural(R.plurals.receipt_not_undone_foods, all, unsaved, all)
         }
         val not = strings.plural(R.plurals.receipt_not_saved_foods, unsaved, unsaved)
-        val done = done(receipt, strings, locale) ?: return not
+        val done = done(receipt, strings, locale, moments) ?: return not
         return strings.get(R.string.receipt_some_not_saved, done, not)
     }
 
@@ -110,6 +111,7 @@ object ReceiptText {
         receipt: MacroReceipt,
         strings: Strings,
         locale: Locale,
+        moments: ReceiptMoments,
     ): String? =
         when (receipt.kind) {
             MacroReceipts.LOGGED,
@@ -120,14 +122,55 @@ object ReceiptText {
                 logged(receipt, strings, locale)
             }
 
+            // Counted, and not named, as iOS has it. What was copied is new to its day, so its calories are said too.
+            MacroReceipts.MOVED -> {
+                strings.plural(R.plurals.receipt_moved, receipt.foods, receipt.foods, place(receipt, strings, moments))
+            }
+
+            MacroReceipts.COPIED -> {
+                val place = place(receipt, strings, moments)
+                strings.plural(
+                    R.plurals.receipt_copied,
+                    receipt.foods,
+                    receipt.foods,
+                    place,
+                    amount(receipt, strings, locale),
+                )
+            }
+
             MacroReceipts.DELETED -> {
                 named(receipt, R.string.receipt_deleted, R.plurals.receipt_deleted_foods, strings)
+            }
+
+            MacroReceipts.MEAL_SAVED -> {
+                strings.plural(R.plurals.receipt_meal_saved, receipt.foods, receipt.name.orEmpty(), receipt.foods)
+            }
+
+            MacroReceipts.MEAL_UPDATED -> {
+                strings.get(R.string.receipt_meal_updated, receipt.name.orEmpty())
+            }
+
+            MacroReceipts.MEAL_DELETED -> {
+                strings.get(R.string.receipt_deleted, receipt.name.orEmpty())
             }
 
             else -> {
                 null
             }
         }
+
+    /** Where foods were taken: "today, 9:00", "tomorrow", "3 days" or "now". */
+    private fun place(
+        receipt: MacroReceipt,
+        strings: Strings,
+        moments: ReceiptMoments,
+    ): String {
+        val days = receipt.toDays
+        if (days != null) return strings.plural(R.plurals.receipt_days, days, days)
+        val day = receipt.toDay?.let(moments.day) ?: return strings.get(R.string.receipt_now)
+        val time = receipt.toMillis?.let(moments.time) ?: return day
+        return strings.get(R.string.list_joined, day, time)
+    }
 
     private fun logged(
         receipt: MacroReceipt,

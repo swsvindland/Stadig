@@ -10,10 +10,12 @@ import kotlinx.serialization.Serializable
 /** The amount of one food, and the key pressed on it. With neither [state] nor [key] the sheet opens. */
 @Serializable
 data class MacroAmountRequest(
-    /** The food logged whose amount it is ([MacroFoodRow.id]); null for one to log. */
+    /** The food logged whose amount it is ([MacroFoodRow.id]), or the food of [meal]; null for one to log. */
     val entry: String?,
     /** The catalog's food to log ("usda:170903"); null for one that's logged. */
     val food: String?,
+    /** The saved meal [entry] is a food of, whose amount is saved with a [MacroMealChange] and not with a [MacroAmountSave]. */
+    val meal: String?,
     /**
      * The amount as the answer before had it ([MacroAmount.state]). Swift keeps nothing between two keys, so that a sheet goes on where
      * it was after the app has been ended.
@@ -22,7 +24,7 @@ data class MacroAmountRequest(
     val key: MacroAmountKey?,
 )
 
-/** The amount being set, as it goes there and back. Nothing in it is for Kotlin to read. */
+/** The amount being set, as it goes there and back. Kotlin reads only [selected], for the mark on the numeral. */
 @Serializable
 data class MacroAmountState(
     /** What the keys have made, with a point: "1½", "0.", or empty. */
@@ -40,6 +42,8 @@ data class MacroAmountState(
     val openedCount: Double,
     /** The logged food as it was when the sheet opened. Null for a food to log. */
     val copy: String?,
+    /** The sheet itself, as two can be opened on the same copy. Null for a food to log. */
+    val sheet: String?,
 )
 
 @Serializable
@@ -68,7 +72,7 @@ object MacroAmountKeys {
     /** One of [MacroAmount.choices]. */
     const val CHOOSE = "choose"
 
-    /** A place on the ruler, from 0 to its [MacroAmountRuler.most]: the amount is the step nearest it. */
+    /** A place on the ruler: the amount is the step nearest it. A screen reader goes a step at a time, past [MacroAmountRuler.most] too. */
     const val RULER = "ruler"
 
     /** One of [MacroAmount.units]. */
@@ -80,6 +84,11 @@ object MacroAmountKeys {
 data class MacroAmountScreen(
     /** Null when the food has gone: the sheet closes. */
     val amount: MacroAmount?,
+    /**
+     * Whether the state that was sent has been let go of, and the key with it: something else has changed the food since, or it isn't
+     * counted that way any more. [amount] is then the food as it opens now.
+     */
+    val letGo: Boolean,
 )
 
 @Serializable
@@ -117,7 +126,7 @@ data class MacroAmount(
     val fractions: Boolean,
     /** Whether the amount is another than it opened at. */
     val changed: Boolean,
-    /** When it was eaten. Null for a food to log. */
+    /** When it was eaten. Null for a food to log, and for one of a saved meal. */
     val timeMillis: Long?,
 )
 

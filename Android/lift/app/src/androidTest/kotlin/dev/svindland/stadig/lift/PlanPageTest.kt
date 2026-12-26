@@ -9,8 +9,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasParent
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -248,12 +251,20 @@ class PlanPageTest {
         waitFor("plan.block")
     }
 
+    /** Its record, over Plan, as History opens it. */
     @Test
-    fun aDoneSessionIsNotAButton() {
+    fun aDoneSessionOpensItsDetail() {
         host()
         rule.onAllNodesWithTag("plan.session")[0].performScrollTo().assertIsDisplayed()
         val row = rule.rowWords("plan.session")
-        assertEquals(RowWords(row.words, role = null, state = "Done", pressed = false), row)
+        assertEquals(RowWords(row.words, state = "Done"), row)
+        rule.letADoubleTapPass()
+        rule.onAllNodesWithTag("plan.session")[0].performClick()
+        waitFor("sessionDetail.set")
+        val page = rule.drawn("sessionDetail.screen")
+        assertTrue(page, page.startsWith("HISTORY · "))
+        tap("sessionDetail.back")
+        waitFor("plan.block")
     }
 
     /** From the menu, as iOS's, and then by its row (F10): what's ahead has nothing to end, and Delete calls it off. */
@@ -399,6 +410,28 @@ class PlanPageTest {
         }
         rule.onAllNodesWithTag("plan.week")[5].assertIsDisplayed()
         rule.onAllNodesWithTag("plan.week")[0].assertIsNotDisplayed()
+    }
+
+    /** The mark stands before the words, and the two of them in the middle: the words alone are off to the end of it. */
+    @Test
+    fun theBlocksButtonsHaveTheirMarks() {
+        // The next block already waiting has no button to plan it.
+        val wrappingUp = NextBlockPromptView("wrappingUp", start = null, headline = null)
+        bridge.made = { it.withEveryCard().copy(prompt = wrappingUp) }
+        host()
+        for (tag in listOf("plan.nextBlock", "plan.replan")) {
+            rule.onNodeWithTag(tag).performScrollTo()
+            val button = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            val words =
+                rule
+                    .onNode(
+                        hasParent(hasTestTag(tag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),
+                        useUnmergedTree = true,
+                    ).fetchSemanticsNode()
+                    .boundsInRoot
+            val aside = with(rule.density) { (words.center.x - button.center.x).toDp() }
+            assertTrue("$tag has its words $aside from its middle", aside > 8.dp)
+        }
     }
 
     /** With every card there is, and in the block's third week: at this size its bars scroll, and to this week. */

@@ -14,8 +14,9 @@ public struct PersonalFoods: Sendable {
     public var read: [String: Food]
 
     /// Logged foods by frequency and recency (each time eaten counts half as much for every thirty days
-    /// since), plus favourites and the person's own foods. `known` are foods read before, and `food`
-    /// looks one up in the catalog. Nil when `isCancelled` said so part-way.
+    /// since), plus favourites and the person's own foods; foods level on that go by name, then by id.
+    /// `known` are foods read before, and `food` looks one up in the catalog. Nil when `isCancelled`
+    /// said so part-way.
     public static func ranked(
         _ entries: [FoodEntry], favorites: Set<String>, own: [Food], corrections: [String: Food], known: [String: Food], now: Date,
         food lookUp: (String) -> Food?, isCancelled: () -> Bool = { false }
@@ -35,9 +36,18 @@ public struct PersonalFoods: Sendable {
         // even before they're logged, so a search finds them first.
         var foods = corrections
         for food in own { foods[food.id] = food }
+        // A favourite never logged has no name to go by until it's read.
+        for id in favorites where byFood[id] == nil && foods[id] == nil {
+            if isCancelled() { return nil }
+            foods[id] = known[id] ?? lookUp(id)
+        }
+        // Foods logged together score the same, and a set's order changes from one launch to the next. The name is the one that's shown,
+        // which a correction can have changed since the food was logged. A catalog food nobody corrected goes by the name it was logged under.
+        let ids = Set(byFood.keys).union(foods.keys)
+        let order = ids.map { id in (id: id, name: foods[id]?.name ?? byFood[id]?.last.name ?? "", score: byFood[id]?.score ?? 0) }
+            .sorted { ($1.score, $0.name, $0.id) < ($0.score, $1.name, $1.id) }
         var result: [PersonalFood] = []
-        let ids = Set(byFood.keys).union(favorites).union(own.map(\.id)).union(corrections.keys)
-        for id in ids.sorted(by: { (byFood[$0]?.score ?? 0) > (byFood[$1]?.score ?? 0) }).prefix(limit) {
+        for (id, _, _) in order.prefix(limit) {
             if isCancelled() { return nil }
             guard let food = foods[id] ?? known[id] ?? lookUp(id) else { continue }
             foods[id] = food

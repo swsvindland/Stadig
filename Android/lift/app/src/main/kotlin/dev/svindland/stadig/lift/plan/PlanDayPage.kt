@@ -74,7 +74,7 @@ internal fun PlanDayPage(
         "plan.dayPage",
         eyebrow = day?.let { PlanText.dayEyebrow(it, strings()) }.orEmpty(),
         title = day?.name,
-        problem = state.problem != null,
+        state = state,
         onBack = onBack,
         onRetry = model::retry,
         modifier = modifier,

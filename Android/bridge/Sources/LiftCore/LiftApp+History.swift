@@ -12,7 +12,7 @@ extension LiftApp {
     /// whole of it each time, to where it has come, so a session deleted or new in between leaves neither a gap nor a double.
     public func historyJSON(limit: Int32, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
-        guard (1...5000).contains(limit) else { throw .invalidRequest("\(limit) rows isn't a list") }
+        guard (1...5000).contains(limit) else { throw .invalidRequest("That many rows isn't a list") }
         try restoreLive(moment)
         return BridgeJSON.string(HistoryScreen(try current(moment), limit: Int(limit), zone: moment.zone))
     }
@@ -44,6 +44,8 @@ extension LiftApp {
             case .delete: try delete(kind.type, key, moment)
             case .undo: try undo(key, moment)
             }
+        // Someone had it on a list to delete it from, and it isn't the store's to delete.
+        if !done, action == .delete { screensAreBehind() }
         do {
             try refresh(moment)
         } catch {

@@ -47,11 +47,12 @@ internal fun ThisWeekCard(
     week: PlanWeekView,
     days: Int,
     onDay: (String) -> Unit,
+    onSession: (String) -> Unit,
     onEveryDay: () -> Unit,
 ) {
     val rows =
         buildList<@Composable () -> Unit> {
-            for (row in week.rows) add { SessionRow(row, onDay) }
+            for (row in week.rows) add { SessionRow(row, onDay, onSession) }
             add {
                 PlanRow(
                     Modifier.testTag("plan.allDays").clickable(role = Role.Button, onClick = onEveryDay),
@@ -71,14 +72,12 @@ internal fun ThisWeekCard(
     )
 }
 
-/**
- * One of the week's sessions: the weekday, its name, its minutes and whether it's done. One to come opens its day. One that's done opens
- * nothing yet: its record has no page here, so it's words and no button.
- */
+/** One of the week's sessions: the weekday, its name, its minutes and whether it's done. It opens its day, or its record once it's done. */
 @Composable
 private fun SessionRow(
     row: PlanSessionRow,
     onDay: (String) -> Unit,
+    onSession: (String) -> Unit,
 ) {
     val strings = strings()
     val locale = textLocale()
@@ -124,16 +123,15 @@ private fun SessionRow(
         Modifier,
     ) -> Unit = { RowName(row.title, it, if (done) Ink.text2.resolve() else Ink.text.resolve()) }
     val minutes: @Composable () -> Unit = { Caption(PlanText.sessionMinutes(row, strings)) }
-    val dayID = row.dayID
+    val open =
+        row.sessionID?.let { id -> { onSession(id) } }
+            ?: row.dayID?.let { id -> { onDay(id) } }
+            ?: {}
     val press =
-        if (dayID == null) {
-            Modifier.testTag("plan.session").semantics(mergeDescendants = true) { stateDescription = spoken }
-        } else {
-            Modifier
-                .testTag("plan.day")
-                .clickable(role = Role.Button) { onDay(dayID) }
-                .semantics { stateDescription = spoken }
-        }
+        Modifier
+            .testTag(if (row.sessionID != null) "plan.session" else "plan.day")
+            .clickable(role = Role.Button, onClick = open)
+            .semantics { stateDescription = spoken }
     PlanRow(press, minHeight = 48.dp) {
         if (stacksForLargeText()) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

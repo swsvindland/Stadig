@@ -89,13 +89,17 @@ object ProgressText {
         }
     }
 
-    /** A row after its score's name to a screen reader: "57, up 12 this year. Hips is the limiter". */
+    /**
+     * A row after its score's name to a screen reader: "57, up 12 this year. Hips is the limiter". One that isn't measured yet says so
+     * once, its caption being the same words.
+     */
     fun rowSpoken(
         row: ShapeRowView,
         strings: Strings,
         locale: Locale,
     ): String {
         val score = ScoreText.spoken(row.line.score, row.line.change, strings, locale)
+        if (row.caption.kind == "notMeasured") return score
         return strings.get(R.string.shape_row_spoken, score, caption(row.caption, strings))
     }
 

@@ -403,7 +403,7 @@ private fun StepButton(
 
 /**
  * Something to pick, a chip that fills with the accent while it's [on]: one of several that can be on at once ([role] a checkbox), or
- * of a few where one is.
+ * of a few where one is. It's dimmed as a button is while it isn't [enabled].
  */
 @Composable
 fun PickChip(
@@ -412,15 +412,17 @@ fun PickChip(
     tag: String,
     modifier: Modifier = Modifier,
     role: Role = Role.Checkbox,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Box(
         modifier
             .heightIn(min = 48.dp)
+            .alpha(if (enabled) 1f else 0.4f)
             .clip(RoundedCornerShape(14.dp))
             .background(if (on) LocalAccent.current.resolve() else Ink.raised.resolve())
             .testTag(tag)
-            .clickable(role = role, onClick = onClick)
+            .clickable(enabled = enabled, role = role, onClick = onClick)
             .semantics { this.selected = on }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,

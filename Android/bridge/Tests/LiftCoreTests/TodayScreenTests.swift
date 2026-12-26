@@ -137,8 +137,11 @@ extension LiftCoreSuites {
             // The block's own length, picked, is offered too: it is the one chosen.
             #expect(try Self.today(app, Self.monday, minutes: 60).shortOnTime == [30, 45, 60])
             // An unreadable length is refused, not planned.
-            #expect(throws: LiftCoreError.self) { try Self.today(app, Self.monday, minutes: -5) }
-            #expect(throws: LiftCoreError.self) { try Self.today(app, Self.monday, minutes: 601) }
+            for minutes: Int32 in [-5, 601] {
+                #expect(throws: LiftCoreError.invalidRequest("A session isn't that many minutes")) {
+                    try Self.today(app, Self.monday, minutes: minutes)
+                }
+            }
         }
 
         @Test func aSessionRunningShowsInProgress() throws {
@@ -485,9 +488,8 @@ extension LiftCoreSuites {
             #expect(screen.actions.map(\.id) == actions.map(\.id) && screen.actions.map(\.kind) == actions.map(\.kind.rawValue))
             #expect(screen.actions.map(\.title) == actions.map(\.title) && screen.actions.map(\.detail) == actions.map(\.detail))
             #expect(screen.actions.map(\.action) == actions.map(\.action))
-            // iOS opens Body to measure, which Android hasn't yet (P127): the row says it, and isn't a tap.
             #expect(screen.actions.map(\.kind) == ["physio", "checkIn", "measure"])
-            #expect(screen.actions.map(\.actionable) == [false, true, false] && TodayRows.actionable(.measure))
+            #expect(screen.actions.map(\.actionable) == [false, true, true])
         }
 
         /// The store as a phone set up before setup asked about rooms left it: with its gym or without one, and with its block or

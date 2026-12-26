@@ -25,19 +25,19 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 
 /**
- * On a sheet's own modifier: its handle takes no focus. What has the focus can go as it's pressed, or be disabled, and Android then gives
- * the focus to the first thing in the window. In a sheet that was the handle, where the next Enter closed the sheet with what was entered in
- * it. A screen reader has the handle's own action still.
+ * In a sheet's own modifier ([standsAtTheFoot]): its handle takes no focus. What has the focus can go as it's pressed, or be disabled, and
+ * Android then gives the focus to the first thing in the window. In a sheet that was the handle, where the next Enter closed the sheet with
+ * what was entered in it. A screen reader has the handle's own action still.
  *
  * It's told to everything in the sheet up to the next `focusGroup`, so what the sheet holds goes in one, with [LostFocusPlace] first: a
  * [SheetFrame] sees to that, and [SheetContent] in any other.
  */
-fun Modifier.handleTakesNoFocus(): Modifier = focusProperties { canFocus = false }
+internal fun Modifier.handleTakesNoFocus(): Modifier = focusProperties { canFocus = false }
 
 /**
- * What a sheet that isn't a [SheetFrame] holds: a question's few rows, or a list. It goes in a `ModalBottomSheet` whose modifier has
- * [handleTakesNoFocus], and does for a keyboard what a [SheetFrame] does: Enter does nothing where a lost focus lands, Escape does what
- * Back does, and the page under it is told of an Enter that closes it.
+ * What a sheet that isn't a [SheetFrame] holds: a question's few rows, or a list. It goes in a `ModalBottomSheet` whose modifier is
+ * [standsAtTheFoot], and does for a keyboard what a [SheetFrame] does: Enter does nothing where a lost focus lands, Escape does what Back
+ * does, and the page under it is told of an Enter that closes it.
  */
 @Composable
 fun SheetContent(

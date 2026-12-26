@@ -47,6 +47,23 @@ struct StatsBoardTests {
         #expect(StatsBoard.bothApps(lift: lift, macro: macro, today: monday, timeZone: utc))
     }
 
+    /// Its first day has nothing to score yet, and it's there all the same.
+    @Test func anAppIsSetUpWhileItsSummaryIsFresh() {
+        func isSetUp(_ summary: AppSummary?) -> Bool { StatsBoard.isSetUp(summary, today: monday, timeZone: utc) }
+        func macro(daysAgo: Int) -> AppSummary { AppSummary(app: .macroTrack, updated: now.addingTimeInterval(TimeInterval(-86_400 * daysAgo))) }
+        #expect(isSetUp(macro(daysAgo: 0)) && isSetUp(macro(daysAgo: 28)))
+        #expect(!isSetUp(macro(daysAgo: 29)) && !isSetUp(nil))
+        #expect(!lines(macro: macro(daysAgo: 0)).contains { $0.apps.contains(.macroTrack) }, "which no line of the board says")
+    }
+
+    /// The days are the zone's it's given and never the phone's: at one moment it's 28 days ago on Kiritimati and 29 in Pago Pago.
+    @Test func setUpGoesByTheZoneItsGiven() throws {
+        let summary = AppSummary(app: .macroTrack, updated: monday.adding(days: -29).at(hour: 12, minute: 0, timeZone: utc))
+        for (zone, setUp) in [("Pacific/Kiritimati", true), ("Pacific/Pago_Pago", false)] {
+            #expect(StatsBoard.isSetUp(summary, today: monday, timeZone: try #require(TimeZone(identifier: zone))) == setUp, "\(zone)")
+        }
+    }
+
     @Test func aTrendThatKnowsBeatsOneThatDoesnt() {
         #expect(StatsBoard.worst([.notEnoughData, .ahead]) == .ahead)
         #expect(StatsBoard.worst([.notEnoughData]) == .notEnoughData)

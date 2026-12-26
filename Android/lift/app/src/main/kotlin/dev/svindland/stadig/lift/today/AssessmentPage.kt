@@ -61,6 +61,9 @@ fun AssessmentPage(
     val screen = state.screen
     val over = screen != null && screen.assessment == null
     LaunchedEffect(over) { if (over) onBack() }
+    // As Plan's column, it has the place it was left at back with its first answer.
+    val answered = state.screen != null || state.problem != null
+    val scrolls = if (answered) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Box(modifier.fillMaxSize().background(Ink.ground.resolve()), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier
@@ -68,7 +71,7 @@ fun AssessmentPage(
                 .widthIn(max = MAX_CONTENT_WIDTH)
                 .fillMaxSize()
                 .testTag("today.assessmentPage")
-                .verticalScroll(rememberScrollState())
+                .then(scrolls)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

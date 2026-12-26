@@ -116,6 +116,9 @@ class LiftAppModel(
      */
     val deleted: StateFlow<Deleted?> get() = deletes.deleted
 
+    /** The ids a list leaves out: those of what was deleted, from the tap on, until it's put back or the delete fails. */
+    val away: StateFlow<Set<String>> get() = deletes.away
+
     private val unheard = MutableStateFlow<List<SessionNews>>(emptyList())
 
     /**

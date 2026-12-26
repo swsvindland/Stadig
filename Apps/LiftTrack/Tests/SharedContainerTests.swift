@@ -119,6 +119,24 @@ struct SharedContainerTests {
         #expect(app.store.all(LifeModeRecord.self).map(\.period.id) == [trip.id])
     }
 
+    /// The other app hears of every write and reads the files again, so one that says nothing new would have the two take turns.
+    @Test("A read with nothing new in the shared files writes neither them nor the store")
+    func aReadWithNothingNewWritesNothing() throws {
+        let app = TestApp()
+        let model = app.onboarded()
+        let mine = vacation(by: .liftTrack)
+        #expect(model.save(lifeMode: mine))
+        let theirs = LifeModePeriod(kind: .crunch(CrunchDials()), start: .today, end: Day.today.adding(days: 2), createdBy: .macroTrack)
+        let other = TestApp.container(in: app.folder)
+        try other.write([mine, theirs], to: .lifeModes, by: .macroTrack)
+        model.readShared()
+        #expect(model.lifeModes.count == 2)
+
+        let (files, writes) = (app.shared.allFiles(), app.store.revision)
+        model.readShared()
+        #expect(app.shared.allFiles() == files && app.store.revision == writes)
+    }
+
     @Test("A delete made in another app is honoured, and stays deleted after a relaunch")
     func deleteElsewhereIsHonoured() throws {
         let app = TestApp()

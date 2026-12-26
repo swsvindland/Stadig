@@ -17,25 +17,48 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.toSize
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 
 /**
  * Every text on the page, brought into view where it scrolls, is laid out whole and none of it is hidden by what holds it.
  * [atLeast] is how many there are to find, so a page that drew nothing doesn't pass.
+ *
+ * A sheet is a window of its own, and [sheet] its tag. It's looked at at twice the text, which only [TwiceTheText] gives it: with a density
+ * for the page alone, what's in the sheet would pass at its usual size.
  */
-fun ComposeTestRule.assertNothingIsCut(atLeast: Int) {
+fun ComposeTestRule.assertNothingIsCut(
+    atLeast: Int,
+    sheet: String? = null,
+) {
     waitForIdle()
-    val texts = onAllNodes(hasLayout, useUnmergedTree = true)
+    val here = if (sheet == null) hasLayout else hasLayout and hasAnyAncestor(hasTestTag(sheet))
+    val texts = onAllNodes(here, useUnmergedTree = true)
     val count = texts.fetchSemanticsNodes().size
     assertTrue("Only $count texts on the page", count >= atLeast)
-    val page = onRoot().fetchSemanticsNode().boundsInRoot
+    val page = (if (sheet == null) onRoot() else onNodeWithTag(sheet)).fetchSemanticsNode().boundsInRoot
+    if (sheet != null) assertEquals("How large the sheet's text is", 2f, scale(texts[0].fetchSemanticsNode()))
     repeat(count) { index -> assertWhole(texts[index], page) }
+}
+
+private fun scale(text: SemanticsNode): Float? {
+    val results = mutableListOf<TextLayoutResult>()
+    val read = text.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+    assertTrue("A text's layout can't be read", read != null && read(results))
+    return results
+        .firstOrNull()
+        ?.layoutInput
+        ?.density
+        ?.fontScale
 }
 
 /**
  * The same for a list that only has the pieces near the screen: scrolls to each of its [pieces] and looks at every text that's
  * there then. The answer is how many texts it saw.
+ *
+ * It leaves the list at its last piece. A lazy list keeps a row for a while that has gone past its end, and doesn't place it: a test then
+ * finds it, reads it and swipes it where it was last, which may be over another row. So scroll the list to a row before touching it.
  */
 fun ComposeTestRule.assertNothingIsCutIn(
     list: String,
@@ -78,6 +101,7 @@ private fun ComposeTestRule.assertWhole(
     for (layout in results) {
         val said = layout.layoutInput.text.text
         assertFalse("'$said' is cut off", isCut(layout))
+        assertFalse("'$said' has a word broken in two", breaksAWord(layout))
         val whole = Rect(node.layoutInfo.coordinates.positionInRoot(), node.size.toSize())
         // One further along a row that goes sideways can still be past its end: it can be scrolled to, and is whole then if it's no
         // wider than the row.
@@ -95,7 +119,13 @@ private fun ComposeTestRule.assertWhole(
     }
 }
 
-private val hasLayout = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+/**
+ * A text that's laid out where it's to be seen. A page that the composer covers is there still, and so is a row for a moment after it has
+ * gone past the end of its list: neither is placed, and where they say they are is where they were.
+ */
+private val hasLayout =
+    SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and
+        SemanticsMatcher("is placed") { it.layoutInfo.isPlaced }
 
 /**
  * Whether a laid-out text lost any of itself: it ran past its lines' limit or its height, a line is wider than the paragraph it
@@ -109,6 +139,15 @@ private fun isCut(layout: TextLayoutResult): Boolean {
         paragraph.didExceedMaxLines ||
         paragraph.width > room + 0.5f ||
         (0 until layout.lineCount).any { layout.getLineRight(it) > paragraph.width + 0.5f }
+}
+
+/** Whether a line ends in the middle of a word, as one does that's wider than its line. */
+private fun breaksAWord(layout: TextLayoutResult): Boolean {
+    val said = layout.layoutInput.text.text
+    return (0 until layout.lineCount - 1).any {
+        val end = layout.getLineEnd(it)
+        said[end - 1].isLetterOrDigit() && said[end].isLetterOrDigit()
+    }
 }
 
 /** Whether the node is inside something that scrolls vertically. */

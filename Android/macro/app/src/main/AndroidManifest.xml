@@ -2,6 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Stadig Lift's shared files (:sharing, which has this app's own provider and permission too). Android hides an app that isn't
+         named here. -->
+    <uses-permission android:name="dev.svindland.stadig.lift.permission.READ_SHARED" />
+    <queries>
+        <package android:name="dev.svindland.stadig.lift" />
+    </queries>
+
     <application
         android:name=".MacroApplication"
         android:allowBackup="false"

@@ -40,6 +40,7 @@ import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.plan.Caption
 import dev.svindland.stadig.lift.plan.PlanColumn
+import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.shared.ScoreChangeView
 import dev.svindland.stadig.lift.shared.ScoreText
 import dev.svindland.stadig.lift.today.PageHeading
@@ -175,13 +176,13 @@ internal fun ProgressSubpage(
     tag: String,
     eyebrow: String,
     title: String?,
-    problem: Boolean,
+    state: PageState<*>,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PlanColumn(tag, problem, modifier) {
+    PlanColumn(tag, state, modifier) {
         RoundButton(
             icon = DesignR.drawable.ic_chevron_left,
             description = stringResource(R.string.session_back),
@@ -189,7 +190,7 @@ internal fun ProgressSubpage(
             onClick = onBack,
         )
         if (title != null) PageHeading(eyebrow, title)
-        if (problem) ProgressProblem(onRetry)
+        if (state.problem != null) ProgressProblem(onRetry)
         content()
     }
 }

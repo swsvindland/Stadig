@@ -2,6 +2,7 @@ package dev.svindland.stadig.macro.log
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.text
@@ -46,8 +48,8 @@ private const val LATER_ALPHA = 0.55f
 private const val LATER_ALPHA_INCREASED = 0.8f
 
 /**
- * A food in its card: the name it's said by and its amount, and its calories. Swiped towards the start it's deleted, and towards the
- * end it's logged again; a reader has both as the row's actions.
+ * A food in its card: the name it's said by and its amount, and its calories. A tap opens its amount. Swiped towards the start it's
+ * deleted, and towards the end it's logged again; a reader has both as the row's actions.
  *
  * It's aside for as long as it's [going], and slides back when the delete failed or was taken back.
  */
@@ -56,6 +58,7 @@ internal fun FoodRow(
     food: MacroFoodRow,
     going: Boolean,
     format: LogFormat,
+    onOpen: () -> Unit,
     onAgain: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -80,7 +83,7 @@ internal fun FoodRow(
         away = going,
         modifier = modifier,
     ) {
-        Food(food, format, onAgain, onDelete)
+        Food(food, format, onOpen, onAgain, onDelete)
     }
 }
 
@@ -88,6 +91,7 @@ internal fun FoodRow(
 private fun Food(
     food: MacroFoodRow,
     format: LogFormat,
+    onOpen: () -> Unit,
     onAgain: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -100,6 +104,7 @@ private fun Food(
             .fillMaxWidth()
             .background(Ink.surface.resolve())
             .testTag("log.entry")
+            .clickable(role = Role.Button, onClick = onOpen)
             .clearAndSetSemantics {
                 text = AnnotatedString(spoken)
                 customActions =

@@ -480,7 +480,7 @@ extension MobilityEntryView {
         if test.measure == .seconds {
             draft.clock = HoldClock(started: startedMillis.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) }, held: held)
         } else {
-            if let rating, !test.ratings.indices.contains(rating) { throw .invalidRequest("\(rating) isn't a place in the test's ratings") }
+            if let rating, !test.ratings.indices.contains(rating) { throw .invalidRequest("No such place in the test's ratings") }
             draft.rating = rating
         }
         draft.painful = painful

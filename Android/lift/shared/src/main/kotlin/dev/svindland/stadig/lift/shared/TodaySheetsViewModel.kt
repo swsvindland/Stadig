@@ -118,6 +118,9 @@ class TodaySheetsViewModel(
     private var activityEditor: TodayEditor<ActivityRequest, ActivityDraftView, ActivityScreen>? = null
     private var checkInEditor: TodayEditor<CheckInRequest, CheckInDraftView, CheckInScreen>? = null
 
+    /** What was saved last, by [StatusMark.revision]; null until it's known. */
+    private var revision: Long? = null
+
     private val problems = OwnProblems(model)
     private val place = MutableStateFlow(model.zone.value?.let(ZoneId::of) ?: ZoneId.systemDefault())
 
@@ -129,7 +132,7 @@ class TodaySheetsViewModel(
         val typed = saved<TypedValue>(TYPED_KEY)
         saved<TodaySheet>(SHEET_KEY)?.let(::start)
         typed?.let { typeBenchmark(it.text, it.benchmark) }
-        viewModelScope.launch { model.marks.collect { dayIs(it.today) } }
+        viewModelScope.launch { model.marks.collect(::nowAt) }
         viewModelScope.launch { model.zone.filterNotNull().collect { place.value = ZoneId.of(it) } }
     }
 
@@ -421,15 +424,22 @@ class TodaySheetsViewModel(
         }
     }
 
-    /** What Swift says of a draft goes by the day, so a sheet that's open on another than it was asked for on is asked for again. */
-    private fun dayIs(today: String) {
-        val before = handle.get<String>(DAY_KEY)
-        if (before == today) return
-        handle[DAY_KEY] = today
-        if (before == null) return
-        lifeModeEditor?.ask()
-        activityEditor?.ask()
-        checkInEditor?.ask()
+    /**
+     * What Swift says of a draft goes by the day, so a sheet that's open on another than it was asked for on is asked for again. The
+     * check-in is too when something was saved: it says when the tape was last taken, whose own sheet may be down before its Save is
+     * answered, or tried again.
+     */
+    private fun nowAt(mark: StatusMark) {
+        val day = handle.get<String>(DAY_KEY)
+        val before = revision
+        handle[DAY_KEY] = mark.today
+        revision = mark.revision
+        val anotherDay = day != null && day != mark.today
+        if (anotherDay) {
+            lifeModeEditor?.ask()
+            activityEditor?.ask()
+        }
+        if (anotherDay || (before != null && before != mark.revision)) checkInEditor?.ask()
     }
 
     /** The day a moment falls on; the draft's own day, as Swift logs it. */

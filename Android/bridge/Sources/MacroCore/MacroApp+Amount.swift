@@ -11,7 +11,7 @@ import SystemCore
 
 extension MacroApp {
     /// Numbers go to Kotlin with a point, and into the store too, whatever the process has for its locale.
-    private static let plain = Locale(identifier: "en_US_POSIX")
+    static let plain = Locale(identifier: "en_US_POSIX")
 
     /// The most a number typed can be, as on iOS (`FoodUnits.parseCount`): nobody eats a million of anything.
     private static let mostTyped = 1_000_000.0
@@ -22,11 +22,14 @@ extension MacroApp {
     public func amountJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroAmountRequest = try Self.decode(requestJSON)
-        guard var open = try open(request, try records(at: moment), moment) else { return BridgeJSON.string(MacroAmountScreen()) }
+        guard var open = try open(request, try records(at: moment), moment) else { return BridgeJSON.string(MacroAmountScreen(letGo: false)) }
         // A key on an amount that's gone was for what isn't on screen any more.
         if let key = request.key, open.isAsSent { try open.draft.press(key) }
-        let copy = open.draft.entry.map { openedFoods.offer($0, as: MacroTile.id($0)) }
-        return BridgeJSON.string(MacroAmountScreen(amount: MacroAmount(open.draft, copy: copy, locale: Self.plain)))
+        let copy = open.draft.entry.map { openedFoods.offer($0, as: Self.copyID($0, in: request.meal)) }
+        var amount = MacroAmount(open.draft, copy: copy, locale: Self.plain)
+        if copy != nil { amount.state.sheet = (open.isAsSent ? request.state?.sheet : nil) ?? UUID().uuidString }
+        if request.meal != nil { amount.timeMillis = nil }
+        return BridgeJSON.string(MacroAmountScreen(amount: amount, letGo: !open.isAsSent))
     }
 
     /// Saves an amount, a time or both, or logs the food (a `MacroAmountSave`), and says so as `BridgeJSON` of a `MacroReceipt`: "saved",
@@ -35,6 +38,7 @@ extension MacroApp {
     public func saveAmountJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroAmountSave = try Self.decode(requestJSON)
+        guard request.request.meal == nil else { throw .invalidRequest("A saved meal's food is changed with the meal") }
         let day = try Self.day(request.day, moment)
         let picked = request.toMillis.map { Date(wholeMilliseconds: $0) }
         let receipt = try once(request.action, moment) { records throws(MacroCoreError) in
@@ -45,7 +49,7 @@ extension MacroApp {
                 guard let edited = draft.edited(at: picked ?? entry.date, now: moment.now, locale: Self.plain) else {
                     return notSaved([entry.name], moment)
                 }
-                return try update([edited], as: .saved, silently: true, sheet: request.request.state?.copy, moment)
+                return try update([edited], as: .saved, silently: true, sheet: request.request.state?.sheet, moment)
             }
             guard let record = request.record, let source = request.source.flatMap(EntrySource.init(rawValue:)) else {
                 throw .invalidRequest("A food to log needs its record's id and a source")
@@ -82,7 +86,7 @@ extension MacroApp {
 
     // MARK: - The amount a request is of
 
-    private struct OpenAmount {
+    struct OpenAmount {
         var draft: AmountDraft
         /// Whether it's the amount that was sent. One set on a food that's been changed since, or in a unit it hasn't got any more, is
         /// lost, and this is the food as it opens.
@@ -91,18 +95,18 @@ extension MacroApp {
 
     /// The amount a request is of, which the screen is made from and a save stores, so that the two can't differ. Nil when its food has
     /// gone.
-    private func open(_ request: MacroAmountRequest, _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> OpenAmount? {
+    func open(_ request: MacroAmountRequest, _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> OpenAmount? {
         switch (request.entry, request.food) {
         case (let id?, nil):
-            guard let stored = records.entries(try Self.ids([id])).first else { return nil }
-            if let state = request.state, let copy = opened(stored, as: state.copy),
+            guard let stored = try food(id, in: request.meal, records) else { return nil }
+            if let state = request.state, let copy = opened(stored, in: request.meal, as: state),
                 let draft = AmountDraft(state, entry: copy, food: copy.foodID.flatMap(catalog.food(id:)))
             {
                 return OpenAmount(draft: draft, isAsSent: true)
             }
             let draft = AmountDraft(editing: stored, food: stored.foodID.flatMap(catalog.food(id:)))
             return OpenAmount(draft: draft, isAsSent: request.state == nil)
-        case (nil, let id?):
+        case (nil, let id?) where request.meal == nil:
             guard let food = catalog.food(id: id) else { return nil }
             if let state = request.state, let draft = AmountDraft(state, entry: nil, food: food) { return OpenAmount(draft: draft, isAsSent: true) }
             search.follow(records.foodLog.eaten, now: moment.now)
@@ -112,21 +116,38 @@ extension MacroApp {
         }
     }
 
+    /// A food that's logged, or one of a saved meal.
+    private func food(_ id: String, in meal: String?, _ records: MacroRecords) throws(MacroCoreError) -> FoodEntry? {
+        let ids = try Self.ids([id])
+        guard let meal else { return records.entries(ids).first }
+        return try storedMeal(meal)?.foods.first { ids.contains($0.id) }
+    }
+
+    /// What names a food as it is now, in the log or in a saved meal, where a food keeps the id and the stamp it was logged with.
+    static func copyID(_ food: FoodEntry, in meal: String?) -> String { MacroTile.id(food) + (meal.map { "/\($0)" } ?? "") }
+
     /// The logged food as it was when its sheet opened, which is what the amount was set on: twice what was logged is twice that, also when
-    /// it's saved again after an answer that was lost. On iOS the sheet holds the food itself. Nil when anything else has changed it since,
-    /// moved it, say, which a save would take back, and when this process never had the one before.
-    private func opened(_ stored: FoodEntry, as copy: String?) -> FoodEntry? {
-        guard let copy else { return nil }
-        let now = MacroTile.id(stored)
-        if now == copy { return stored }
-        return sheetSaves[now] == copy ? openedFoods[copy] : nil
+    /// it's saved again after an answer that was lost. On iOS the sheet holds the food itself. Nil when anything but this sheet has changed
+    /// it since, moved it, say, which a save would take back, and when this process never had the one before.
+    private func opened(_ stored: FoodEntry, in meal: String?, as state: MacroAmountState) -> FoodEntry? {
+        guard let copy = state.copy else { return nil }
+        let now = Self.copyID(stored, in: meal)
+        if now == copy {
+            // The iPhone sets an amount in a saved meal without another stamp for the food.
+            if let before = openedFoods[copy], before != stored { return nil }
+            // A Save can be the first this process hears of the sheet, and the one after it is of the same food.
+            _ = openedFoods.offer(stored, as: copy)
+            return stored
+        }
+        guard let sheet = state.sheet, sheetSaves[now] == sheet else { return nil }
+        return openedFoods[copy]
     }
 
     // MARK: - Quick add
 
     /// What the fields come to, on the day and at the time it would be logged at.
     private static func entry(_ typed: MacroQuickAdd, _ moment: Moment) throws(MacroCoreError) -> FoodEntry {
-        guard let mark = typed.mark.first, typed.mark.count == 1 else { throw .invalidRequest("'\(typed.mark)' isn't a decimal mark") }
+        guard let mark = typed.mark.first, typed.mark.count == 1 else { throw .invalidRequest("A decimal mark is one character") }
         func number(_ text: String) -> Double {
             // What isn't in digits alone may be a fraction, "1½", which iOS reads in these fields too.
             let value = TypedNumber.amount(text, decimalMark: mark) ?? FoodUnits.parseCount(text) ?? 0
@@ -158,12 +179,12 @@ extension AmountDraft {
         switch MacroAmountKeyKind(rawValue: key.kind) {
         case .digit:
             guard let digit = key.value.flatMap(Int.init), (0...9).contains(digit) else {
-                throw .invalidRequest("'\(key.value ?? "")' isn't a digit")
+                throw .invalidRequest("A digit is 0 to 9")
             }
             amount.press(.digit(digit))
         case .fraction:
             guard let glyph = key.value, glyph.count == 1, AmountEntry.fractions.isSuperset(of: glyph) else {
-                throw .invalidRequest("'\(key.value ?? "")' isn't a fraction of the keypad's")
+                throw .invalidRequest("Not a fraction of the keypad's")
             }
             if takesFractions { amount.press(.fraction(glyph)) }
         case .point: amount.press(.point)
@@ -177,7 +198,7 @@ extension AmountDraft {
             guard let place = key.number else { throw .invalidRequest("A place on the ruler is a number") }
             if let ruler { amount.choose(FoodUnits.snapped(place, to: ruler.step)) }
         case .unit:
-            guard let unit = units.first(where: { $0.id == key.value }) else { throw .invalidRequest("The food has no unit '\(key.value ?? "")'") }
+            guard let unit = units.first(where: { $0.id == key.value }) else { throw .invalidRequest("Not a unit of the food's") }
             amount.change(to: unit)
         case nil: throw .invalidRequest("There's no '\(key.kind)' key on an amount")
         }

@@ -22,12 +22,32 @@
     <!-- How much there was in what was logged: calories, or the caffeine of a drink with next to none. -->
     <string name="receipt_kcal">%1$s kcal</string>
     <string name="receipt_caffeine">%1$s mg caffeine</string>
-    <!-- %1$s is a food, by its full name. -->
+    <!-- %1$s is a food, by its full name, or a saved meal. -->
     <string name="receipt_deleted">Deleted %1$s</string>
     <plurals name="receipt_deleted_foods">
         <item quantity="one">Deleted %1$d food</item>
         <item quantity="other">Deleted %1$d foods</item>
     </plurals>
+    <!-- Foods taken to %2$s: "today, 9:00", "tomorrow", "Sat, Dec 12", "3 days" or "now". %3$s is the calories of what was copied. -->
+    <plurals name="receipt_moved">
+        <item quantity="one">Moved %1$d food to %2$s</item>
+        <item quantity="other">Moved %1$d foods to %2$s</item>
+    </plurals>
+    <plurals name="receipt_copied">
+        <item quantity="one">Copied %1$d food to %2$s · %3$s</item>
+        <item quantity="other">Copied %1$d foods to %2$s · %3$s</item>
+    </plurals>
+    <string name="receipt_now">now</string>
+    <plurals name="receipt_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <!-- %1$s is a saved meal, "Lunch", and %2$d how many foods it has. -->
+    <plurals name="receipt_meal_saved">
+        <item quantity="one">Saved %1$s · %2$d food</item>
+        <item quantity="other">Saved %1$s · %2$d foods</item>
+    </plurals>
+    <string name="receipt_meal_updated">Updated %1$s</string>
     <!-- The write itself failed, and nothing was done. %1$s is the food or the meal that was tapped; the others have no name to say. -->
     <string name="receipt_not_saved_any">Couldn\'t save that</string>
     <string name="receipt_not_deleted">Couldn\'t delete %1$s</string>
@@ -73,6 +93,7 @@
     <!-- Days within a sentence. -->
     <string name="log_today">today</string>
     <string name="log_yesterday">yesterday</string>
+    <string name="log_tomorrow">tomorrow</string>
     <!-- After a time or an amount: it's food for later in the day. -->
     <string name="log_later">later</string>
     <!-- Calories that are a guess. -->

@@ -41,7 +41,10 @@ interface MacroLogBridge {
         zoneId: String,
     ): BridgeResult<MacroReceipt>
 
-    /** Takes back the action whose receipt had [token], while it's the last one; after that it does nothing, and says so. */
+    /**
+     * Takes back the action whose receipt had [token], while it's one of the last eight and nothing it changed has been changed since;
+     * after that it does nothing, and says so.
+     */
     suspend fun undo(
         token: Int,
         nowMillis: Long,
@@ -137,19 +140,34 @@ suspend fun MacroAppModel.deleteFoods(
     return receipt(foods, tap) { nowMillis, zoneId -> deleteFoods(request, nowMillis, zoneId) }
 }
 
-/** Takes back the action whose receipt had [token], and that receipt has been said. */
+/** The same for the one food an open sheet is of, which is what it's [about]. The sheet says what goes wrong. */
+internal suspend fun MacroAppModel.deleteFood(
+    request: MacroFoodsRequest,
+    about: Any,
+): BridgeResult<MacroReceipt> =
+    receipt(about, tap = null) { nowMillis, zoneId -> deleteFoods(request, nowMillis, zoneId) }
+
+/**
+ * Takes back the action whose receipt had [token], and that receipt has been said. A move's is two writes, its foods put back and then its
+ * copies deleted, and the first can be in when it fails.
+ */
 suspend fun MacroAppModel.undo(token: Int): BridgeResult<MacroReceipt> {
     undoTaken(token)
     val tap = MacroTap(MacroDoing.UNDO, null)
-    return receipt(UNDO, tap) { nowMillis, zoneId -> undo(token, nowMillis, zoneId) }
+    return receipt(UndoOf(token), tap, halfWay = true) { nowMillis, zoneId -> undo(token, nowMillis, zoneId) }
 }
 
-/** What an Undo is about, whichever it is: only the last action can be taken back, so a newer one is all there is to try. */
-private val UNDO = Any()
+/** What an Undo is about: its own action, which can still be taken back after another has been, or has failed to be. */
+private data class UndoOf(
+    val token: Int,
+)
 
 /** [MacroAppModel.write] for a call whose whole answer is a receipt. */
 internal suspend fun MacroAppModel.receipt(
     about: Any,
-    tap: MacroTap,
+    tap: MacroTap?,
+    action: String? = null,
+    halfWay: Boolean = false,
     call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<MacroReceipt>,
-): BridgeResult<MacroReceipt> = write(about, tap, MacroReceipt::status, { it }, call)
+): BridgeResult<MacroReceipt> =
+    write(about, tap, MacroReceipt::status, { it }, call, action = action, halfWay = halfWay)

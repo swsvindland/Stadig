@@ -296,3 +296,24 @@ public struct AppSummary: Hashable, Codable, Sendable {
         self.steps = steps
     }
 }
+
+extension NutritionSummary {
+    /// Past this a published fast was forgotten, not kept: Stadig Macro's longest goal is a week, and this is a day over it.
+    static let longestFastHours = 192.0
+
+    /// The plan as far as it still says something about now: nil once Stadig Macro last changed it more than `StatsBoard.staleDays` ago, when the
+    /// app may be gone, and without its fast when that began over eight days ago or at no real date.
+    ///
+    /// For Android, which will ask it. The iPhone goes by a plan, and warns of a fast, for as long as the file is there.
+    public func inForce(today: Day, now: Date, timeZone: TimeZone) -> NutritionSummary? {
+        guard Day(updated, timeZone: timeZone).days(until: today) <= StatsBoard.staleDays else { return nil }
+        var summary = self
+        if let fast, fast.start.storedMilliseconds == nil || now.timeIntervalSince(fast.start) > Self.longestFastHours * 3600 { summary.fast = nil }
+        return summary
+    }
+}
+
+extension AppSummary {
+    /// Whether it still says something about now: one older than `StatsBoard.staleDays` may be from an app that's gone.
+    public func isFresh(today: Day, timeZone: TimeZone) -> Bool { Day(updated, timeZone: timeZone).days(until: today) <= StatsBoard.staleDays }
+}

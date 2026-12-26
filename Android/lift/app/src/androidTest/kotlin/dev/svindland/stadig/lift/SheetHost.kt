@@ -41,6 +41,7 @@ import dev.svindland.stadig.lift.shared.LifeModeRequest
 import dev.svindland.stadig.lift.shared.LifeModeScreen
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.NextBlockRequest
 import dev.svindland.stadig.lift.shared.NextBlockScreen
 import dev.svindland.stadig.lift.shared.PlanAnswer
@@ -238,15 +239,18 @@ internal class SheetHost(
         runBlocking { built.debugSession(checkNotNull(arguments.debugSession)) }
         val today = TodayViewModel(built, SavedStateHandle())
         sheets = TodaySheetsViewModel(built, SavedStateHandle())
+        val tape = MeasurementViewModel(built, SavedStateHandle())
         if (open != null) rule.runOnUiThread { sheets.open(open) }
         val page: @Composable () -> Unit = {
             StadigTheme(accent = Ink.lift) {
                 TodayPage(
                     today,
                     sheets,
+                    tape,
                     onOpenSession = { openedSession.value = true },
                     onOpenAssessment = {},
                     onOpenProgress = {},
+                    onOpenBody = {},
                     onReplan = {},
                     onSettings = {},
                     arguments = LaunchArguments.NONE.copy(uiTesting = true),
@@ -292,8 +296,8 @@ internal class SheetHost(
         ).also { model = it }
 
     /**
-     * The app, as a debug launch with [args] opens it, on a phone in [language]. `-locale` won't do: what it tells the page doesn't
-     * reach a sheet, whose window reads the phone's own.
+     * The app, as a debug launch with [args] opens it, on a phone in [language], and [first] of what's there waited for. `-locale` won't
+     * do: what it tells the page doesn't reach a sheet, whose window reads the phone's own.
      */
     fun launch(
         vararg args: String,

@@ -259,7 +259,8 @@ class LiveSessionViewModel(
 
     private suspend fun save(finish: SessionAct.Finish): Boolean {
         if (model.unsaved.waitsOnceMore(finish)) {
-            queue(Work.Save(finish))
+            // Also with the page gone since: they've taken the session to be over.
+            model.inTurn { run(Work.Save(finish)) }
             return false
         }
         if (model.unsaved.holdsBack(finish)) {

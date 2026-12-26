@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- History and a finished session in full, in iOS's words (HistoryView and SessionSetsList in Progress/ProgressTab.swift). -->
+
+    <!-- "42 sessions · 1 activity": Progress's row, and under the title. iOS says "1 activities"; one is singular here. -->
+    <string name="history_title">History</string>
+    <plurals name="history_sessions">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
+    <plurals name="history_activities">
+        <item quantity="one">%1$d activity</item>
+        <item quantity="other">%1$d activities</item>
+    </plurals>
+    <string name="history_problem">Couldn\'t load the history.</string>
+    <string name="history_empty">Nothing yet</string>
+    <string name="history_empty_detail">Sessions and outside activities show here.</string>
+
+    <!-- A row: "17:30 · 62 min · 14 sets · Apple Watch", "18:00 · 60 min · effort 7 · Rock Log". -->
+    <string name="history_minutes">%1$d min</string>
+    <plurals name="history_sets">
+        <item quantity="one">%1$d set</item>
+        <item quantity="other">%1$d sets</item>
+    </plurals>
+    <string name="history_effort">effort %1$d</string>
+    <string name="history_delete">Delete</string>
+
+    <!-- A session in full. Over its title: "History · Thu 12 Nov". -->
+    <string name="session_detail_minutes">minutes</string>
+    <plurals name="session_detail_work_sets">
+        <item quantity="one">work set</item>
+        <item quantity="other">work sets</item>
+    </plurals>
+    <string name="session_detail_device">recorded on</string>
+    <string name="session_detail_problem">Couldn\'t load this session.</string>
+    <string name="session_detail_deleted">This session was deleted.</string>
+    <string name="session_detail_felt">How it felt</string>
+    <string name="session_detail_energy">Energy</string>
+    <string name="session_detail_soreness">Coming in</string>
+    <string name="session_detail_not_sore">Not sore</string>
+    <string name="session_detail_joints">Joint pain</string>
+    <string name="session_detail_none">None</string>
+    <!-- A set's mark: a warm-up, a fast set, and then 1, 2, 3 for the rest. -->
+    <string name="session_detail_warmup">W</string>
+    <string name="session_detail_fast">F</string>
+    <!-- Cardio: "Level 8 · 120 floors · 15 min · avg 142 bpm". -->
+    <string name="session_detail_done">Done</string>
+    <string name="session_detail_average">avg %1$d bpm</string>
+    <string name="session_detail_went">How it went</string>
+    <string name="session_detail_test">Mobility test</string>
+    <!-- The sauna: "12.5 min at 80°C". -->
+    <string name="session_detail_heat">%1$s min</string>
+    <string name="session_detail_heat_at">%1$s min at %2$s</string>
+
+    <!-- The summary's way to them: "14 work sets across 1 exercise". -->
+    <string name="summary_every_set">Every set</string>
+    <string name="summary_every_set_line">%1$s across %2$s</string>
+    <plurals name="summary_work_sets">
+        <item quantity="one">%1$d work set</item>
+        <item quantity="other">%1$d work sets</item>
+    </plurals>
+    <plurals name="summary_exercises">
+        <item quantity="one">%1$d exercise</item>
+        <item quantity="other">%1$d exercises</item>
+    </plurals>
+</resources>

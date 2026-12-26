@@ -91,4 +91,42 @@ struct LogTimeTests {
         let night = LogTime.nearest(zone.at(autumn, 23, 30), now: zone.at(autumn, 0, 10), calendar: zone.calendar)
         #expect(night == zone.at(autumn.adding(days: -1), 23, 30))
     }
+
+    @Test(arguments: TestZone.both) func aMealsFoodsAreASecondApartOnTheDayItStartsOn(in zone: TestZone) {
+        func apart(_ count: Int, _ start: Date) -> [TimeInterval] {
+            LogTime.apart(count, from: start, calendar: zone.calendar).map { $0.timeIntervalSince(start) }
+        }
+        #expect(apart(3, zone.at(today, 12, 30)) == [0, 1, 2])
+        #expect(apart(0, zone.at(today, 12, 30)).isEmpty)
+        // Two fit in a day's last two seconds, and a fifth of a second is no reason to move one.
+        let late = zone.at(yesterday, 23, 59).addingTimeInterval(58)
+        #expect(apart(2, late) == [0, 1])
+        #expect(apart(1, late.addingTimeInterval(1.8)) == [0])
+        // With more, the meal ends as the day does.
+        #expect(apart(3, late) == [-1, 0, 1])
+        #expect(apart(5, late) == [-3, -2, -1, 0, 1])
+    }
+
+    /// Both ways of logging a meal again go by it, in the calendar they're given.
+    @Test func aMealLoggedAsADayEndsIsAllOnThatDay() {
+        for zone in TestZone.both {
+            let late = zone.at(yesterday, 23, 59).addingTimeInterval(58)
+            let foods = ["Oats", "Milk", "Banana", "Coffee"].map { zone.food($0, zone.at(today, 8)) }
+            let copies = LogAgain.copy(Moment(entries: foods), to: late, calendar: zone.calendar)
+            let meal = SavedMeal(name: "Breakfast", foods: foods).entries(at: late, skipping: [foods[1].id], calendar: zone.calendar)
+            let usual = UsualMeal(time: late, days: 3, latest: Moment(entries: foods), logged: false)
+            let caughtUp = CatchUp([usual], savedMeals: [], calendar: zone.calendar)?.entries ?? []
+            #expect(copies.map(\.name) == foods.map(\.name) && meal.map(\.name) == ["Oats", "Banana", "Coffee"])
+            #expect(copies.map { $0.date.timeIntervalSince(late) } == [-2, -1, 0, 1])
+            #expect(meal.map { $0.date.timeIntervalSince(late) } == [-1, 0, 1])
+            #expect(caughtUp.map(\.date) == copies.map(\.date))
+            #expect(copies.allSatisfy { Day($0.date, calendar: zone.calendar) == yesterday })
+            // The day each is filed under is that one too, in whichever zone this runs: elsewhere it's another as the day ends or as it starts.
+            let early = zone.at(yesterday, 0, 30)
+            let atHalfPast =
+                LogAgain.copy(Moment(entries: foods), to: early, calendar: zone.calendar)
+                + SavedMeal(name: "Breakfast", foods: foods).entries(at: early, calendar: zone.calendar)
+            #expect((copies + meal + caughtUp + atHalfPast).allSatisfy { $0.day == yesterday })
+        }
+    }
 }

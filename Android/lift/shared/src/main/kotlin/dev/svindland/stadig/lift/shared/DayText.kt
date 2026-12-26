@@ -75,6 +75,19 @@ object DayText {
         locale: Locale,
     ): String = strings.get(R.string.day_range, dayAndMonth(from, patterns, locale), dayAndMonth(to, patterns, locale))
 
+    /** A day in the shape [pattern] gives it, for one that's made of other parts: "December 2026", "Thursday 12". */
+    fun written(
+        day: String,
+        pattern: String,
+        locale: Locale,
+    ): String = format(day, pattern, locale)
+
+    /** The day of the month alone: "12". */
+    fun number(
+        day: String,
+        locale: Locale,
+    ): String = format(day, "d", locale)
+
     /** "Mon". */
     fun weekday(
         day: String,

@@ -23,7 +23,7 @@ internal fun OutsidePage(
         "settings.outsidePage",
         eyebrow = stringResource(SharedR.string.settings_title),
         title = stringResource(SharedR.string.settings_outside),
-        problem = screen == null && state.sheet.problem != null,
+        state = state.page,
         onBack = onBack,
         onRetry = {
             state.sheet.problem

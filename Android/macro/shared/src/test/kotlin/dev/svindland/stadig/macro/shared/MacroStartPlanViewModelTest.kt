@@ -1,6 +1,5 @@
 package dev.svindland.stadig.macro.shared
 
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -60,7 +59,7 @@ class MacroStartPlanViewModelTest {
 
     private fun failed() = BridgeResult.Failed(BridgeProblem.Storage)
 
-    private fun starting(saved: SavedStateHandle = SavedStateHandle()) = MacroStartPlanViewModel(model, saved)
+    private fun starting() = MacroStartPlanViewModel(model)
 
     private fun MacroStartPlanViewModel.tap(on: String = offer) = start(on) { reads += 1 }
 
@@ -146,6 +145,7 @@ class MacroStartPlanViewModelTest {
             start.tap()
             assertNotNull(model.problem.value)
             assertEquals(2, sent.size)
+            assertNotEquals(sent[0].action, sent[1].action, "The first has been answered")
         }
 
     /** It may have stopped half way, and only its own action saves the rest: Try again's, and another tap's on the same card. */
@@ -198,10 +198,9 @@ class MacroStartPlanViewModelTest {
     @Test
     fun aTapKeepsItsActionWhenThePageIsMadeAgain() =
         runTest {
-            val saved = SavedStateHandle()
             fake.startAnswers += listOf(failed(), answer(MacroPlanResults.SAVED))
-            starting(saved).tap()
-            starting(saved).tap()
+            starting().tap()
+            starting().tap()
             assertEquals(2, sent.size)
             assertEquals(1, sent.distinct().size)
         }
@@ -218,4 +217,16 @@ class MacroStartPlanViewModelTest {
             hold.complete(Unit)
             assertEquals(MacroPlanResults.CHANGED, (model.problem.value?.refusal as MacroPlanResult).result)
         }
+
+    /** One start sent twice is answered twice. */
+    @Test
+    fun aLateAnswerForgetsNoNewerTap() {
+        val starts = MacroStarts()
+        val first = starts.request("card", null)
+        starts.answered(first)
+        val newer = starts.request("card", null)
+        assertNotEquals(first, newer)
+        starts.answered(first)
+        assertEquals(newer, starts.request("card", null))
+    }
 }

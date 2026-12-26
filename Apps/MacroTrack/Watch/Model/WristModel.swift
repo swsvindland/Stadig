@@ -223,9 +223,7 @@ final class WristModel {
     /// The setup answers in force: this app's own, or a newer copy edited in Stadig Lift (which the
     /// phone takes up into the store; the Watch just reads it).
     private var currentProfile: SharedProfile? {
-        guard let profile else { return nil }
-        guard let sharedProfile, sharedProfile.updatedAt > profile.updatedAt else { return profile }
-        return sharedProfile
+        profile.map { SharedProfile.newest($0, shared: sharedProfile) }
     }
 
     private func state(now: Date) -> MacroState? {

@@ -117,7 +117,8 @@ extension LiftCoreSuites {
             let kept = try #require(try Self.stored(app).first)
             #expect(kept.waistCm == 33.5 * 2.54 && abs((kept.weightKg ?? 0) - 80.01) < 0.01 && kept.bodyFatPercent == 18.5)
             let again = try Self.open(app, kept.id)
-            #expect(again.fields == sheet.fields && again.draft == sheet.draft)
+            #expect(again.fields == sheet.fields)
+            #expect(again.draft.day == sheet.draft.day && again.draft.values == sheet.draft.values)
         }
 
         @Test func clearingAFieldRemovesIt() throws {
@@ -292,6 +293,135 @@ extension LiftCoreSuites {
             #expect(try Self.stored(app) == (held ? [Self.full] : []))
         }
 
+        /// Changes the check-in as another device does while its sheet is open, and this one has read it.
+        static func elsewhere(_ app: LiftApp, _ change: (inout BodyMeasurements) -> Void) throws {
+            try app.save([MeasurementRecord(try changed(app, change), updatedAt: date(now + 60_000))])
+        }
+
+        static func changed(_ app: LiftApp, _ change: (inout BodyMeasurements) -> Void) throws -> BodyMeasurements {
+            var copy = try #require(try stored(app).first)
+            change(&copy)
+            return copy
+        }
+
+        /// The size that was typed goes in, and everything that was changed elsewhere stays.
+        @Test func aSaveChangesWhatWasTypedAlone() throws {
+            let app = try Self.kept()
+            let typed = try Self.typed(app, "84", "waistCm", try Self.open(app, Self.id).draft).draft
+            try Self.elsewhere(app) {
+                $0.day = Today.december(9)
+                $0.chestCm = 111
+                $0.neckCm = nil
+                $0.note = "After breakfast"
+            }
+            let expected = try Self.changed(app) { $0.waistCm = 84 }
+            #expect(try Self.save(app, typed, at: Self.now + 120_000).done != nil)
+            #expect(try Self.stored(app) == [expected])
+        }
+
+        /// The day is a field like the others, and so is a size that was emptied.
+        @Test func aPickedDayAndAnEmptiedSizeAreChangesToo() throws {
+            let app = try Self.kept()
+            let emptied = try Self.typed(app, "", "chestCm", try Self.open(app, Self.id).draft).draft
+            try Self.elsewhere(app) {
+                $0.day = Today.december(9)
+                $0.chestCm = 111
+                $0.waistCm = 84
+            }
+            let expected = try Self.changed(app) {
+                $0.day = Today.december(8)
+                $0.chestCm = nil
+            }
+            try Self.save(app, Self.with(emptied) { $0.day = "2026-12-08" }, at: Self.now + 120_000)
+            #expect(try Self.stored(app) == [expected])
+        }
+
+        /// Nor is anything written for a size that was typed and is as the sheet opened on it.
+        @Test func nothingTypedWritesNothing() throws {
+            let app = try Self.kept(BodyMeasurements(id: Self.id, day: Today.december(10), waistCm: 85))
+            let opened = try Self.open(app, Self.id).draft
+            try Self.elsewhere(app) { $0.waistCm = 84 }
+            let (there, revision) = (try Self.stored(app), app.revision)
+            #expect(try Self.save(app, opened, at: Self.now + 120_000).done != nil)
+            let typed = try Self.typed(app, "86", "waistCm", opened).draft
+            let back = try Self.typed(app, "85", "waistCm", typed).draft
+            #expect(typed != opened && back == opened)
+            #expect(try Self.save(app, back, at: Self.now + 121_000).done != nil)
+            #expect(try Self.stored(app) == there && app.revision == revision)
+        }
+
+        /// One this handle hasn't read refuses the first Save, as the store has a newer copy. The next goes over that.
+        @Test func aCopyNobodyReadIsKeptTheNextTime() throws {
+            let app = try Self.kept()
+            let typed = try Self.typed(app, "84", "waistCm", try Self.open(app, Self.id).draft).draft
+            let there = try Self.changed(app) { $0.chestCm = 111 }
+            try app.database.save([MeasurementRecord(there, updatedAt: Self.date(Self.now + 60_000))])
+            #expect(throws: LiftCoreError.self) { try Self.save(app, typed, at: Self.now + 1000) }
+            #expect(try Self.stored(app) == [there])
+            let expected = try Self.changed(app) { $0.waistCm = 84 }
+            #expect(try Self.save(app, typed, at: Self.now + 2000).done != nil)
+            #expect(try Self.stored(app) == [expected])
+        }
+
+        /// A Save landed and its answer was lost, so it's sent again as it was. What was changed elsewhere stays the second time too.
+        @Test func theSameSaveTwicePutsNothingBack() throws {
+            let app = try Self.kept()
+            let typed = try Self.typed(app, "84", "waistCm", try Self.open(app, Self.id).draft).draft
+            try Self.elsewhere(app) { $0.chestCm = 111 }
+            let expected = try Self.changed(app) { $0.waistCm = 84 }
+            try Self.save(app, typed, at: Self.now + 120_000)
+            #expect(try Self.stored(app) == [expected])
+            let revision = app.revision
+            #expect(try Self.save(app, typed, at: Self.now + 121_000).done != nil)
+            #expect(try Self.stored(app) == [expected] && app.revision == revision)
+        }
+
+        /// Two sheets were opened on it before either was saved: the second leaves what the first saved.
+        @Test func theSecondOfTwoSheetsLeavesTheFirsts() throws {
+            let app = try Self.kept()
+            let (one, other) = (try Self.open(app, Self.id).draft, try Self.open(app, Self.id).draft)
+            try Self.save(app, try Self.typed(app, "84", "waistCm", one).draft)
+            try Self.save(app, try Self.typed(app, "111", "chestCm", other).draft, at: Self.now + 1000)
+            var expected = Self.full
+            (expected.waistCm, expected.chestCm) = (84, 111)
+            #expect(try Self.stored(app) == [expected])
+        }
+
+        /// A field shows one decimal of what's kept. That number typed again, after another, is the size it was, to its last digit.
+        @Test(arguments: [
+            ("waistCm", false, 85.55, 85.6), ("waistCm", true, 85.55, 33.7), ("weightKg", false, 82.46, 82.5), ("weightKg", true, 82.46, 181.8),
+            ("bodyFatPercent", false, 17.24, 17.2),
+        ]) func aNumberPutBackAsItWasShownIsTheSizeItWas(name: String, imperial: Bool, kept: Double, shown: Double) throws {
+            var full = Self.full
+            full[keyPath: try #require(MeasurementField(rawValue: name)).path] = kept
+            let app = try Self.kept(full) { if imperial { ($0.lengthUnit, $0.weightUnit) = ("inch", "lb") } }
+            let opened = try Self.open(app, Self.id)
+            #expect(try Self.field(name, opened).value == shown)
+            let (typed, revision) = (try Self.typed(app, "31", name, opened.draft).draft, app.revision)
+            #expect(typed != opened.draft)
+            let back = try Self.typed(app, "\(shown)", name, typed).draft
+            #expect(back == opened.draft)
+            #expect(try Self.save(app, back).done != nil)
+            #expect(try Self.stored(app) == [full] && app.revision == revision)
+        }
+
+        /// What the sheet still shows was taken away elsewhere, and the rest was emptied here: a check-in of nothing isn't kept.
+        @Test func aCheckInIsntLeftWithNothing() throws {
+            let app = try Self.kept(BodyMeasurements(id: Self.id, day: Today.december(10), chestCm: 104, waistCm: 85))
+            let emptied = try Self.typed(app, "", "waistCm", try Self.open(app, Self.id).draft).draft
+            try Self.elsewhere(app) { $0.chestCm = nil }
+            let (there, revision) = (try Self.stored(app), app.revision)
+            #expect(try Self.save(app, emptied, at: Self.now + 120_000).done != nil)
+            #expect(try Self.stored(app) == there && app.revision == revision)
+        }
+
+        /// The words go into the log, which has nobody's sizes in it.
+        @Test func aSizeNobodyKnowsIsRefusedByItsNameAlone() throws {
+            let app = try BodyScreenTests.setUp()
+            let draft = Self.with(try Self.open(app).draft) { $0.values["wristCm"] = 17.5 }
+            #expect(throws: LiftCoreError.invalidRequest("Not a size of the tape's: 'wristCm'")) { try Self.save(app, draft) }
+        }
+
         @Test func aFailedSaveSaysSoAndIsTriedAgain() throws {
             let app = try BodyScreenTests.setUp()
             let draft = try Self.typed(app, "85", "waistCm", try Self.open(app).draft).draft
@@ -317,6 +447,7 @@ extension LiftCoreSuites {
                     ("a size without its text", send(request(changed: "waistCm", draft))),
                     ("not a day", send(request(Self.with(draft) { $0.day = "yesterday" }))),
                     ("a size nobody knows", send(request(Self.with(draft) { $0.values["wristCm"] = 17 }))),
+                    ("one it opened on", send(request(Self.with(draft) { $0.opened?.values["wristCm"] = 17 }))),
                 ])
         }
     }

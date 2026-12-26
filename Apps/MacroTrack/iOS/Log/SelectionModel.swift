@@ -90,7 +90,10 @@ extension AppModel {
 
     /// "today", "tomorrow", "Mon, Nov 2": how a toast names a day.
     func dayName(_ day: Day) -> String {
-        day == today.adding(days: 1) ? "tomorrow" : Format.relative(day, today: today)
+        switch PlacedDay(day, today: today) {
+        case .tomorrow: "tomorrow"
+        case .today, .yesterday, .date: Format.relative(day, today: today)
+        }
     }
 
     private func foods(_ count: Int) -> String { count == 1 ? "1 food" : "\(count) foods" }

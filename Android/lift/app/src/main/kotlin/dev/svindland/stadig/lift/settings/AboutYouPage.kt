@@ -51,8 +51,7 @@ internal fun AboutYouPage(
         "settings.profilePage",
         eyebrow = stringResource(SharedR.string.settings_title),
         title = stringResource(SharedR.string.settings_about_you),
-        // With the page on it, the root says what failed.
-        problem = screen == null && state.sheet.problem != null,
+        state = state.page,
         onBack = onBack,
         onRetry = {
             state.sheet.problem

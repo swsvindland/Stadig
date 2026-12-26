@@ -18,6 +18,9 @@ class LaunchArgumentsTest {
         assertEquals(none.copy(locale = "nb-NO"), debug("-locale", "nb-NO"))
         assertEquals(none.copy(tab = "log"), debug("-tab", "log"))
         assertEquals(none.copy(daysAgo = 2), debug("-daysAgo", "2"))
+        assertEquals(none.copy(sheet = "replan"), debug("-sheet", "replan"))
+        assertEquals(none.copy(log = "quickAdd"), debug("-log", "quickAdd"))
+        assertEquals(none.copy(sheet = "phase", miniCutLength = true), debug("-sheet", "phase", "-miniCutLength"))
     }
 
     @Test
@@ -138,7 +141,7 @@ class LaunchArgumentsTest {
                 listOf("-sampleProcessed", "-sampleEmptyYesterday", "-sampleNoMeals") +
                 listOf("-seedUpcoming", "-seedLongHistory", "5", "-seedCheckIn", "-seedPhase", "cut", "-seedTrip") +
                 listOf("-seedManagedCut", "-seedCutDecision", "-seedFinishLine", "-seedGoalsChanged") +
-                listOf("-tab", "log", "-daysAgo", "1")
+                listOf("-tab", "log", "-daysAgo", "1", "-sheet", "phase", "-miniCutLength")
         assertEquals(LaunchArguments.NONE, LaunchArguments.parse(args, debug = false))
     }
 }

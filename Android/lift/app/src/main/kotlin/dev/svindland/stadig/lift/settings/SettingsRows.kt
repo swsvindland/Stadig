@@ -35,17 +35,18 @@ import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.plan.Caption
 import dev.svindland.stadig.lift.plan.OpensMark
 import dev.svindland.stadig.lift.plan.PlanColumn
+import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
-/** Settings, or a page of it: Back, and its [title] under [eyebrow], which says what app or page it's in. [detail] is what it's for. */
+/** Settings, or a page of it, for [state]: Back, and its [title] under [eyebrow], the app or page it's in. [detail] is what it's for. */
 @Composable
 internal fun SettingsColumn(
     tag: String,
     eyebrow: String,
     title: String,
-    problem: Boolean,
+    state: PageState<*>,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -53,7 +54,7 @@ internal fun SettingsColumn(
     problemWords: String = stringResource(SharedR.string.settings_problem),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PlanColumn(tag, problem, modifier) {
+    PlanColumn(tag, state, modifier) {
         RoundButton(
             icon = DesignR.drawable.ic_chevron_left,
             description = stringResource(R.string.session_back),
@@ -68,7 +69,7 @@ internal fun SettingsColumn(
                 style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.text2.resolve()),
             )
         }
-        if (problem) {
+        if (state.problem != null) {
             BasicText(
                 problemWords,
                 modifier = Modifier.testTag("settings.problem").semantics { liveRegion = LiveRegionMode.Polite },

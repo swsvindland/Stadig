@@ -49,6 +49,22 @@ enum HandLog {
         return app
     }
 
+    /// A long meal of 62 foods at a minute to midnight in `zone`, from two to six days before today there, and that minute today. A second
+    /// apart they run over into the next day, by more than `LogAgain.settled` closes up.
+    static func longLateMeals(zone: String) throws -> (foods: [FoodEntry], late: MacroApp.Moment) {
+        let moment = try moment(zone: zone)
+        func late(on day: Day) -> Date { day.at(hour: 23, minute: 59, calendar: moment.calendar) }
+        let foods = (2...6).flatMap { ago in
+            let day = moment.today.adding(days: -ago)
+            return (1...62).map { place in
+                var food = food("Food \(place)", 10, at: late(on: day).wholeMilliseconds)
+                food.day = day
+                return food
+            }
+        }
+        return (foods, try self.moment(late(on: moment.today).wholeMilliseconds, zone: zone))
+    }
+
     // MARK: The calls
 
     static func day(_ app: MacroApp, _ day: String? = nil, visit: Int = 1, at millis: Int64 = now, zone: String = newYork) throws -> MacroLogDay {
@@ -309,7 +325,7 @@ extension MacroCoreSuites {
 
         @Test func aDayThatIsntOneIsRefused() throws {
             let app = try HandLog.app()
-            #expect(throws: MacroCoreError.self) { try HandLog.day(app, "yesterday") }
+            #expect(throws: MacroCoreError.invalidRequest("Not a day")) { try HandLog.day(app, "yesterday") }
             #expect(throws: MacroCoreError.self) { try app.logDayJSON(requestJSON: "{}", nowMillis: HandLog.now, zoneID: HandLog.newYork) }
             #expect(throws: MacroCoreError.unknownTimeZone("Mars/Olympus")) { try HandLog.day(app, zone: "Mars/Olympus") }
         }
@@ -401,6 +417,26 @@ extension MacroCoreSuites {
             // One food alone is a food logged.
             let one = try HandLog.again(app, "meal", [foods[0].id.uuidString])
             #expect(one.kind == "logged" && one.name == "Eggs")
+        }
+
+        /// By the phone's clock, whichever zone this process is in.
+        @Test(arguments: [HandLog.newYork, "Pacific/Auckland"], ["meal", "chip", "usual"])
+        func aLongMealAsTheDayEndsIsAllThatDays(zone: String, kind: String) throws {
+            let (foods, late) = try HandLog.longLateMeals(zone: zone)
+            let app = try HandLog.app(foods)
+            let millis = late.now.wholeMilliseconds
+            let day = kind == "usual" ? late.today.adding(days: -1) : late.today
+            let page = try HandLog.day(app, day.iso, at: millis, zone: zone)
+            let ids =
+                switch kind {
+                case "chip": try [#require(page.items.flatMap(\.chips).first { $0.kind == "sameAs" }).id]
+                case "usual": try [#require(page.items.flatMap(\.usual).first).id]
+                default: foods.prefix(62).map(\.id.uuidString)
+                }
+            #expect(try HandLog.again(app, kind, ids, on: day.iso, at: millis, zone: zone).foods == 62)
+            let known = Set(foods.map(\.id))
+            let logged = try HandLog.stored(app).filter { !known.contains($0.id) }
+            #expect(logged.allSatisfy { $0.day == day } && Set(logged.map(\.date)).count == 62)
         }
 
         @Test func eachChipLogsWhatItSays() throws {

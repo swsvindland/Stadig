@@ -18,12 +18,12 @@ struct RecordCodingTests {
         }
     }
 
-    /// The error quotes what it couldn't read, which is what the log is for, except of a kind that is private.
-    @Test func aPrivateRecordIsLoggedByItsIDAlone() {
+    /// What's stored is what somebody lifts, eats and weighs, and Swift's own words for an error quote it.
+    @Test func aRecordIsLoggedWithNothingThatsInIt() {
         let id = UUID()
         let error = DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Not a weight: 82.5"))
         let words = RecordCoding.words(Weight.self, id, error)
-        #expect(words.hasPrefix("weight \(id): ") && words.contains("82.5"))
+        #expect(words == "weight \(id): dataCorrupted")
         #expect(RecordCoding.words(SecretWeight.self, id, error) == "secretWeight \(id)")
     }
 }

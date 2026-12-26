@@ -55,6 +55,9 @@ import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.dayPatterns
+import dev.svindland.stadig.lift.plan.RowCard
+import dev.svindland.stadig.lift.progress.LinkRow
+import dev.svindland.stadig.lift.shared.HistoryText
 import dev.svindland.stadig.lift.shared.LessonTone
 import dev.svindland.stadig.lift.shared.LessonView
 import dev.svindland.stadig.lift.shared.StrengthMoveView
@@ -73,13 +76,14 @@ private const val MOVED_BASE_SP = 30
 /**
  * What a finished session taught (iOS's `SessionSummaryView`): its minutes, sets and what was lifted in large numbers against the
  * plan and the last time, what moved, what it taught the app, and Done with what's next. Every number and sentence is Swift's,
- * worded by [SummaryText]; there is no "Every set" row on Android (P57). [onDone] leaves it for Today.
+ * worded by [SummaryText]. [onEverySet] opens the session in full, and [onDone] leaves it for Today.
  */
 @Composable
 fun SummaryPage(
     viewModel: SummaryViewModel,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    onEverySet: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     Box(modifier.fillMaxSize().background(Ink.ground.resolve()), contentAlignment = Alignment.TopCenter) {
@@ -100,7 +104,7 @@ fun SummaryPage(
             ) {
                 val screen = state.screen
                 if (screen != null) {
-                    SummaryContent(screen)
+                    SummaryContent(screen, onEverySet)
                 } else if (state.problem != null) {
                     Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         BasicText(
@@ -146,7 +150,10 @@ private fun Footer(
 }
 
 @Composable
-private fun SummaryContent(screen: SummaryScreen) {
+private fun SummaryContent(
+    screen: SummaryScreen,
+    onEverySet: () -> Unit,
+) {
     val strings = strings()
     val locale = textLocale()
     Column(Modifier.padding(horizontal = 4.dp).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -171,6 +178,11 @@ private fun SummaryContent(screen: SummaryScreen) {
     Numbers(screen)
     if (screen.moved.isNotEmpty() || screen.strength != null) WhatMoved(screen)
     if (screen.lessons.isNotEmpty()) Lessons(screen.lessons)
+    if (screen.everySet) {
+        val caption = HistoryText.everySet(screen.sets, screen.exercises, strings)
+        val title = stringResource(SharedR.string.summary_every_set)
+        RowCard(title = null, rows = listOf { LinkRow(title, caption, "summary.sets", onEverySet) })
+    }
 }
 
 /** Minutes, sets and what was lifted (or how much of the plan was done), each with a line on how it went. */
@@ -195,7 +207,7 @@ private fun Numbers(screen: SummaryScreen) {
             value = screen.sets.toString(),
             unit = null,
             caption = SummaryText.setsLine(screen, strings),
-            tag = "summary.sets",
+            tag = "summary.setsNumber",
             captionTag = "summary.setsLine",
         )
     }

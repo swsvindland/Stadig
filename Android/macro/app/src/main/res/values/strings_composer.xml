@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The composer (ComposerViews.swift, UsualTiles.swift); the sentences with numbers in them are :macro:shared's. -->
+<resources>
+    <!-- The field's buttons. -->
+    <string name="composer_send">Log it</string>
+    <string name="composer_close_keyboard">Close Keyboard</string>
+    <!-- Beside "Usually around now". -->
+    <string name="composer_one_tap">One tap logs it</string>
+    <string name="composer_problem">Couldn\'t look up your foods.</string>
+</resources>

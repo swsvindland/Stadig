@@ -143,7 +143,7 @@ extension Weekday {
     static func inWeekOrder(_ numbers: [Int]) throws(LiftCoreError) -> [Weekday] {
         var days: Set<Weekday> = []
         for number in numbers {
-            guard let day = Weekday(rawValue: number) else { throw .invalidRequest("Unknown weekday \(number)") }
+            guard let day = Weekday(rawValue: number) else { throw .invalidRequest("No such weekday") }
             days.insert(day)
         }
         return days.sorted()

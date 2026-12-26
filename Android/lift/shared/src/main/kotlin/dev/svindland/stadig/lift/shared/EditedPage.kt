@@ -18,7 +18,10 @@ import kotlinx.serialization.SerializationException
 data class EditedState<out Screen, out Tap>(
     val sheet: SheetState<Screen>,
     val taps: List<Tap>,
-)
+) {
+    /** For the page around it. With something on it, the root says what failed. */
+    val page: PageState<Screen> get() = PageState(sheet.screen, sheet.problem?.problem.takeIf { sheet.screen == null })
+}
 
 /** A page as its saved state has it, for a process that's made again. */
 @Serializable

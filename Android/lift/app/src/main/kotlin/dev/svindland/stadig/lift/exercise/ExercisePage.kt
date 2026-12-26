@@ -92,6 +92,9 @@ internal fun ExercisePage(
     // Everything below the bar moves when the page's words come, when a problem is said over them, and when the card on where it stands
     // gets a line or changes places. The tap that opened the page can be the first of two, as well.
     val places = listOf(screen != null, state.problem, screen?.standing, screen?.standingFirst)
+    // As Plan's column, it has the place it was left at back with its first answer.
+    val answered = state.screen != null || state.problem != null
+    val scrolls = if (answered) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Box(
         modifier.fillMaxSize().background(Ink.ground.resolve()).ignoringSecondTap(places),
         contentAlignment = Alignment.TopCenter,
@@ -105,7 +108,7 @@ internal fun ExercisePage(
         ) {
             Bar(screen?.action, closes, onBack, onAside = model::setAside)
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp),
+                Modifier.fillMaxSize().then(scrolls).padding(top = 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (state.problem != null) Unread(model::retry)
