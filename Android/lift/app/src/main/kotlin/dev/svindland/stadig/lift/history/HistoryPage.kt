@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,7 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.svindland.stadig.design.CARD_RADIUS
+import dev.svindland.stadig.design.BackBar
 import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
@@ -59,10 +58,11 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalUndoAction
 import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.NumeralText
-import dev.svindland.stadig.design.RoundButton
+import dev.svindland.stadig.design.PageFrame
 import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.SwipeAction
 import dev.svindland.stadig.design.SwipedRow
+import dev.svindland.stadig.design.TIGHT_CARD_RADIUS
 import dev.svindland.stadig.design.clockHas24Hours
 import dev.svindland.stadig.design.followedBy
 import dev.svindland.stadig.design.ignoringSecondTap
@@ -90,7 +90,6 @@ import dev.svindland.stadig.lift.shared.HistoryText
 import dev.svindland.stadig.lift.shared.HistoryViewModel
 import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.shared.without
-import dev.svindland.stadig.lift.today.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.lift.today.stacksForLargeText
 import java.time.ZoneId
@@ -177,21 +176,16 @@ internal fun HistoryContent(
     val room = roomForTheMessage()
     // Another row is under the finger once one goes or comes back. More of them under the last move nothing.
     val step = listOf(problem, away, screen?.sessions, screen?.activities)
-    Box(modifier.fillMaxSize().background(Ink.ground.resolve()), contentAlignment = Alignment.TopCenter) {
+    PageFrame("history.screen", bar = { BackBar("history.back", onHistory.back) }, modifier) {
         // A list drawn shorter than the place it was left at moves to its end for good. Of a page made again that would be the heading.
-        if (screen == null && !problem) return@Box
+        if (screen == null && !problem) return@PageFrame
         AsksForMore(list, onHistory.more)
         LazyColumn(
-            Modifier
-                .safeDrawingPadding()
-                .widthIn(max = MAX_CONTENT_WIDTH)
-                .fillMaxSize()
-                .testTag("history.screen")
-                .ignoringSecondTap(step, fromTheFirst = false),
+            Modifier.fillMaxSize().ignoringSecondTap(step, fromTheFirst = false),
             state = list,
-            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp + room),
+            contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 24.dp + room),
         ) {
-            item("heading") { Heading(screen, onHistory.back) }
+            item("heading") { Heading(screen) }
             if (problem) item("problem") { HistoryProblem(onHistory.retry, Modifier.padding(top = 12.dp)) }
             if (screen != null) {
                 if (screen.months.isEmpty()) item("empty") { NothingYet(focus, Modifier.padding(top = 12.dp)) }
@@ -222,26 +216,15 @@ private fun AsksForMore(
 }
 
 @Composable
-private fun Heading(
-    screen: HistoryScreen?,
-    onBack: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        RoundButton(
-            icon = DesignR.drawable.ic_chevron_left,
-            description = stringResource(R.string.session_back),
-            tag = "history.back",
-            onClick = onBack,
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            PageHeading(stringResource(SharedR.string.progress_title), stringResource(SharedR.string.history_title))
-            if (screen != null && screen.months.isNotEmpty()) {
-                BasicText(
-                    HistoryText.counts(screen.sessions, screen.activities, strings()),
-                    modifier = Modifier.padding(horizontal = 4.dp).testTag("history.counts"),
-                    style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()),
-                )
-            }
+private fun Heading(screen: HistoryScreen?) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        PageHeading(stringResource(SharedR.string.progress_title), stringResource(SharedR.string.history_title))
+        if (screen != null && screen.months.isNotEmpty()) {
+            BasicText(
+                HistoryText.counts(screen.sessions, screen.activities, strings()),
+                modifier = Modifier.padding(horizontal = 4.dp).testTag("history.counts"),
+                style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()),
+            )
         }
     }
 }
@@ -278,8 +261,8 @@ internal fun LazyItemScope.InItsCard(
     line: Boolean = !first,
     row: @Composable () -> Unit,
 ) {
-    val top = if (first) CARD_RADIUS else 0.dp
-    val foot = if (last) CARD_RADIUS else 0.dp
+    val top = if (first) TIGHT_CARD_RADIUS else 0.dp
+    val foot = if (last) TIGHT_CARD_RADIUS else 0.dp
     Column(
         Modifier
             .animateItem()

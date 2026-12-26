@@ -53,6 +53,9 @@ struct SessionRequest: Codable, Equatable {
     /// that names it, and again by each `look`. None, or one that isn't in the session, follows the session. Never saved:
     /// `LiveView.look` answers whether it still shows.
     var look: String?
+    /// What logs or corrects something (log, logTimed, editSave, cardioRate, cardioLog, heatRate and testSave): when it was tapped, by the
+    /// clock `nowMillis` comes from. One that couldn't be saved is sent again later, and was still done at the tap.
+    var tappedMillis: Int64?
 }
 
 /// The session screen after a request: whether there's a session and everything the page and the dock show.
@@ -310,7 +313,8 @@ struct DockView: Codable, Equatable {
     var mobility: String?
     /// Done: what Undo takes back.
     var undo: JustLoggedView?
-    /// The set last logged here, by its id, while it still is: when it changes, a set has just been logged. Nil once it's taken back.
+    /// The set last logged here, by its id, or in a session that was opened again the one Undo takes back, while it still is: when it
+    /// changes, a set has just been logged. Nil once it's taken back.
     var logged: String?
 }
 
@@ -470,7 +474,8 @@ struct JustLoggedView: Codable, Equatable {
     var rating: String?
     var ratingLabel: String?
     var repOutReps: Int?
-    var undoable: Bool
+    /// The set Undo would take back, by its id; nil when it would take none.
+    var undoes: String?
 }
 
 struct NextSetView: Codable, Equatable {
@@ -532,6 +537,8 @@ struct FinishRequest: Codable, Equatable {
     var soreness: Int
     /// `Joint` raw values.
     var joints: [String]
+    /// When Finish was tapped, by the clock `nowMillis` comes from: the session ended then, however much later it's saved.
+    var tappedMillis: Int64
 }
 
 struct FinishResult: Codable, Equatable {

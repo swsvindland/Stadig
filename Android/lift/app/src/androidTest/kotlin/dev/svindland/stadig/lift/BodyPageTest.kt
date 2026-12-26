@@ -169,7 +169,7 @@ class BodyPageTest {
     private fun waitForNo(tag: String) = rule.waitUntil("$tag is gone", 10_000) { !exists(tag) }
 
     /** Body's list makes only the rows in sight. */
-    private fun reach(tag: String) = rule.onNodeWithTag("body.screen").performScrollToNode(hasTestTag(tag))
+    private fun reach(tag: String) = rule.listIn("body.screen").performScrollToNode(hasTestTag(tag))
 
     private fun tap(tag: String) {
         val node = rule.onAllNodesWithTag(tag)[0]
@@ -196,7 +196,7 @@ class BodyPageTest {
         waitForNo("measurements.waist")
         rule.waitUntil("It's at the top", 10_000) { newest() != before }
         assertTrue(newest(), newest().endsWith("waist 81.5 cm"))
-        rule.onNodeWithTag("body.screen").performScrollToIndex(0)
+        rule.listIn("body.screen").performScrollToIndex(0)
         assertEquals("LAST CHECK-IN TODAY", rule.drawn("body.lastCheckIn"))
         assertTrue(rule.drawn("body.waist").contains("81.5 cm"))
         assertTrue("With its line", exists("body.waistLine"))

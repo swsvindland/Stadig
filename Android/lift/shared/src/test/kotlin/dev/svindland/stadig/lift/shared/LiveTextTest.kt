@@ -59,7 +59,7 @@ class LiveTextTest {
         number: Int = 2,
         ratingLabel: String? = null,
         repOutReps: Int? = null,
-    ) = JustLoggedView(warmup, fast, number, null, ratingLabel, repOutReps, true)
+    ) = JustLoggedView(warmup, fast, number, null, ratingLabel, repOutReps, undoes = "set")
 
     // Format.words (Format.swift's logged and the set rows).
     @Test

@@ -47,12 +47,14 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.TIGHT_CARD_RADIUS
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.numeralStyle
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
+import dev.svindland.stadig.design.titleStyle
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.dayPatterns
 import dev.svindland.stadig.lift.plan.RowCard
@@ -165,14 +167,7 @@ private fun SummaryContent(
         BasicText(
             stringResource(R.string.summary_title),
             modifier = Modifier.testTag("summary.title").semantics { heading() },
-            style =
-                TextStyle(
-                    fontSize = 32.sp,
-                    lineHeight = 36.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp,
-                    color = Ink.text.resolve(),
-                ),
+            style = titleStyle(),
         )
     }
     Numbers(screen)
@@ -488,7 +483,7 @@ private fun Lessons(lessons: List<LessonView>) {
     Column(
         Modifier
             .fillMaxWidth()
-            .inkCard()
+            .inkCard(TIGHT_CARD_RADIUS)
             .padding(horizontal = 14.dp, vertical = 2.dp)
             .testTag("summary.lessons"),
     ) {

@@ -7,6 +7,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -87,6 +91,7 @@ class DockTest {
 
     private fun click(tag: String) {
         waitFor(tag)
+        rule.letADoubleTapPass()
         rule.onNodeWithTag(tag).performClick()
     }
 
@@ -176,6 +181,66 @@ class DockTest {
             exists("rest.skip") && !exists("logger.missedSheet")
         }
         assertTrue("The rest goes on", exists("rest.clock"))
+    }
+
+    /** After a warm-up the next set's numbers come up where Skip was, and it would be logged with one the person never set. */
+    @Test
+    fun theSecondTapOnSkipIsntForTheNextSetsNumbers() {
+        val toTheRest = {
+            at("lift")
+            click("logger.done")
+            waitFor("rest.skip")
+        }
+        assertNothingUnder("rest.skip", toTheRest, "logger.panel") { rule.drawn("logger.panel") }
+    }
+
+    /** The rest comes up where the ratings were, with its own buttons and a way to the drill's page. */
+    @Test
+    fun theSecondTapOnARatingIsntForTheRest() {
+        val toTheSet = {
+            at("set")
+            waitFor("logger.ratingOrange")
+        }
+        assertNothingUnder("logger.ratingOrange", toTheSet, "rest.panel") { rule.drawn("rest.length") }
+    }
+
+    /**
+     * What's in [next] is the same whether [button] was tapped once or twice, wherever the finger was on it: which of the next controls are
+     * there goes by the phone, so each that is gets the second tap once.
+     */
+    private fun assertNothingUnder(
+        button: String,
+        getThere: () -> Unit,
+        next: String,
+        shows: () -> String,
+    ) {
+        getThere()
+        rule.waitForIdle()
+        val place = rule.onNodeWithTag(button).fetchSemanticsNode().boundsInWindow
+        click(button)
+        waitFor(next)
+        rule.waitForIdle()
+        val once = shows()
+        val under =
+            rule
+                .onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag("session.dock")))
+                .fetchSemanticsNodes()
+                .mapNotNull { node ->
+                    val shared = node.boundsInWindow.intersect(place)
+                    val name = node.config.getOrNull(SemanticsProperties.TestTag) ?: node.config.toString()
+                    val at = shared.center - place.topLeft
+                    if (shared.isEmpty) null else name to Offset(at.x / place.width, at.y / place.height)
+                }
+        assertTrue("Nothing in $next is where $button was", under.isNotEmpty())
+        for ((name, at) in under) {
+            scenario?.close()
+            getThere()
+            rule.waitForIdle()
+            rule.doubleTapInPlace(button, within = "session.screen", at = at) { exists(next) }
+            assertTrue("The second tap was $name's", exists(next))
+            assertEquals("The second tap was $name's", once, shows())
+            assertEquals("The second tap was $name's", 0, rule.onAllNodes(isFocused()).fetchSemanticsNodes().size)
+        }
     }
 
     private fun startsWith(prefix: String) =
@@ -492,6 +557,7 @@ class DockTest {
         assertEquals("SAUNA AND STEAM", words("sources.topic"))
         click("sources.done")
         waitGone("sources.sheet")
+        rule.letADoubleTapPass()
         click("heat.start")
         waitFor("heat.done")
         passTheDoubleTap()

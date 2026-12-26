@@ -297,6 +297,7 @@
     }
   ],
   "shownHeight" : 180.3,
+  "shownUnit" : "cm",
   "typing" : {
     "birthYear" : "19",
     "height" : "18",

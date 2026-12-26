@@ -25,11 +25,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.InkTextField
+import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.SheetCard
 import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.numberLocale
@@ -38,7 +38,6 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.dayPatterns
-import dev.svindland.stadig.lift.plan.OpensMark
 import dev.svindland.stadig.lift.session.CorrectionSave
 import dev.svindland.stadig.lift.session.SectionEyebrow
 import dev.svindland.stadig.lift.shared.BodyText
@@ -65,7 +64,6 @@ private const val GUIDE = "guide"
 @Composable
 internal fun MeasurementSheet(tape: MeasurementViewModel) {
     val state = tape.sheet.collectAsStateWithLifecycle().value ?: return
-    CoversThePage()
     val typed by tape.typed.collectAsStateWithLifecycle()
     var guide by rememberSaveable(state.opening) { mutableStateOf(false) }
     val refused = remember { BringIntoViewRequester() }

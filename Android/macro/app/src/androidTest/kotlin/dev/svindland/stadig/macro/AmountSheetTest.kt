@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -36,6 +37,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.filters.SdkSuppress
@@ -45,11 +47,14 @@ import dev.svindland.stadig.macro.shared.MacroAgainRequest
 import dev.svindland.stadig.macro.shared.MacroAmount
 import dev.svindland.stadig.macro.shared.MacroAmountRequest
 import dev.svindland.stadig.macro.shared.MacroAmountSave
+import dev.svindland.stadig.macro.shared.MacroAmountScreen
 import dev.svindland.stadig.macro.shared.MacroAmountViewModel
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
+import dev.svindland.stadig.macro.shared.MacroQuickAdd
+import dev.svindland.stadig.macro.shared.MacroQuickAddScreen
 import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.amount
 import dev.svindland.stadig.macro.shared.logAgain
@@ -65,17 +70,38 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** The real bridge, with a save that fails when a test asks for one. */
+/** The real bridge, with a save, a key or a number of a quick add that fails when a test asks for one. */
 private class Amounts(
     private val real: MacroAppBridge,
 ) : MacroAppBridge by real {
     val failsASave = AtomicBoolean(false)
+    val failsAKey = AtomicBoolean(false)
+    val failsANumber = AtomicBoolean(false)
     val saves = CopyOnWriteArrayList<MacroAmountSave>()
+
+    override suspend fun amount(
+        request: MacroAmountRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroAmountScreen> {
+        if (request.key != null && failsAKey.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
+        return real.amount(request, nowMillis, zoneId)
+    }
+
+    override suspend fun quickAdd(
+        typed: MacroQuickAdd,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroQuickAddScreen> {
+        if (failsANumber.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
+        return real.quickAdd(typed, nowMillis, zoneId)
+    }
 
     override suspend fun saveAmount(
         save: MacroAmountSave,
@@ -285,6 +311,25 @@ class AmountSheetTest {
         assertEquals(spoken("amount.ruler"), spoken("amount.quantity"))
     }
 
+    /** The thumb stands at the end of the ruler, and a step from there is one from the amount all the same. */
+    @Test
+    fun aReaderStepsFromAnAmountPastTheRuler() {
+        open()
+        val food = inGrams()
+        val step = checkNotNull(amount(food).ruler).step.toInt()
+        tap(food)
+        type("9", "0", "0", "0")
+        waitForAmount("9000 g")
+        for ((by, words) in listOf(-1 to "${9000 - step} g", 1 to "9000 g", 1 to "${9000 + step} g")) {
+            val ruler = rule.onNodeWithTag("amount.ruler")
+            val info = ruler.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+            val place = info.current + by * (info.range.endInclusive - info.range.start) / (info.steps + 1)
+            assertTrue("There's a step to go to", place in info.range)
+            ruler.performSemanticsAction(SemanticsActions.SetProgress) { check(it(place)) }
+            waitForAmount(words)
+        }
+    }
+
     /** Across is the ruler's. Down is the sheet's, to scroll, and must not leave another amount behind. */
     @Test
     fun aDragDownTheRulerSetsNothing() {
@@ -362,6 +407,117 @@ class AmountSheetTest {
                 .size,
         )
         assertFalse(exists("root.problem"))
+    }
+
+    /** The sheet can't show a key that couldn't be read, so it isn't saved either: not by the button, nor by Return. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun aKeyThatCouldntBeReadHoldsSaveBack() {
+        open()
+        val food = inGrams()
+        tap(food)
+        bridge.failsAKey.set(true)
+        type("5")
+        waitFor("amount.problem")
+        rule.onNodeWithTag("entryEditor.save").assertIsNotEnabled()
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("amount.quantity").performKeyInput { pressKey(Key.Enter) }
+        rule.waitForIdle()
+        assertEquals(0, bridge.saves.size)
+        rule.onNodeWithTag("amount.dismiss").performScrollTo().performClick()
+        waitUntilGone("amount.problem")
+        rule.onNodeWithTag("entryEditor.save").assertIsEnabled()
+        rule.letADoubleTapPass()
+        type("6", "0")
+        waitForAmount("60 g")
+        press("entryEditor.save")
+        waitUntilGone("amount.panel")
+        assertEquals("60 g", food(food.id).caption)
+    }
+
+    /**
+     * Something else moves the food while its sheet is open. What was typed is gone, which the sheet says, and it goes on from the food as
+     * it is. The first key ends the words, and the ones behind it come as fast as the second tap of a double one.
+     */
+    @Test
+    fun aFoodThatChangesBehindItSaysSoAndTheNextKeysAllCount() {
+        open()
+        val food = inGrams()
+        tap(food)
+        val before = checkNotNull(spoken("amount.quantity"))
+        type("9")
+        waitForAmount("9 g")
+        changeBehindIt(food)
+        type("5")
+        waitFor("amount.changed")
+        assertEquals(before, spoken("amount.quantity"))
+        rule.letADoubleTapPass()
+        atOnce({ type("1") }, hasCome = { !exists("amount.changed") }) { type("5", "0") }
+        waitForAmount("150 g")
+        assertFalse(exists("amount.changed"))
+        press("entryEditor.save")
+        waitUntilGone("amount.panel")
+        assertEquals("150 g", food(food.id).caption)
+        assertFalse(exists("root.problem"))
+    }
+
+    /** Does the [first], and [then] the next as soon as what the first does [hasCome], well within the time of a double tap. */
+    private fun atOnce(
+        first: () -> Unit,
+        hasCome: () -> Boolean,
+        then: () -> Unit,
+    ) {
+        rule.mainClock.autoAdvance = false
+        first()
+        var frames = 0
+        while (!hasCome()) {
+            assertTrue("It takes too long to tell", frames++ < 12)
+            // For Swift's answer, which has no frames.
+            Thread.sleep(100)
+            rule.mainClock.advanceTimeByFrame()
+        }
+        then()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+    }
+
+    /** Moves it a minute on, from another sheet, which nobody tells this one of. */
+    private fun changeBehindIt(food: MacroFoodRow) {
+        val now = amount(food)
+        val another = MacroAmountRequest(food.id, food = null, meal = null, now.state, key = null)
+        val later = checkNotNull(now.timeMillis) + 60_000
+        val save = MacroAmountSave(UUID.randomUUID().toString(), another, null, later, day = null, source = null)
+        val answer = runBlocking { bridge.saveAmount(save, app.now, ZoneId.systemDefault().id) }
+        assertTrue("$answer", answer is BridgeResult.Ok)
+    }
+
+    private fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    /** What's said goes with the first tap, and what was under it moves up to where the second one lands. */
+    @Test
+    fun aDoubleTapOnDismissSetsNothing() {
+        open()
+        tap(inGrams())
+        type("9")
+        bridge.failsASave.set(true)
+        press("entryEditor.save")
+        waitFor("amount.problem")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("amount.dismiss").performScrollTo()
+        val was = bounds("amount.dismiss")
+        atOnce({ press("amount.dismiss") }, hasCome = { !exists("amount.problem") }) {
+            val under =
+                listOf("amount.plus", "amount.ruler").map { it to bounds(it) }.first { (_, it) ->
+                    it.overlaps(was)
+                }
+            val at = under.second.intersect(was).center - under.second.topLeft
+            rule.onNodeWithTag(under.first).performTouchInput { click(at) }
+            // Where what's left doesn't fill the room, the sheet gets shorter and this comes down there.
+            press("entryEditor.cancel")
+        }
+        rule.waitForIdle()
+        assertTrue("The sheet stays", exists("amount.panel"))
+        assertEquals("9 g", spoken("amount.quantity"))
     }
 
     /** It's taken back behind the sheet, and there's nothing left to set. */
@@ -470,6 +626,60 @@ class AmountSheetTest {
         rule.onNodeWithTag("amount.quantity").assertIsDisplayed()
     }
 
+    /** The keys stand beside the amount there: over it they left it no room, and Save none in the window. */
+    @Test
+    @OnItsSide
+    fun onItsSideItsAllReachable() {
+        open()
+        val food = inGrams()
+        tap(food)
+        val keys = (0..9).map { "amount.key.$it" } + "amount.key.point" + "amount.key.delete"
+        for (tag in keys + "amount.quantity" + "entryEditor.save") assertWhole(tag, atLeast = 40.dp)
+        type("1", "5", "0")
+        waitForAmount("150 g")
+        assertWhole("amount.quantity", atLeast = 40.dp)
+        for (tag in listOf("amount.ruler", "amount.summary", "entryEditor.delete", "entryEditor.eaten")) {
+            rule.onNodeWithTag(tag).performScrollTo()
+            assertWhole(tag, atLeast = 30.dp)
+        }
+        press("entryEditor.save")
+        waitUntilGone("amount.panel")
+        assertEquals("150 g", food(food.id).caption)
+    }
+
+    /** The keys are right under the amount there, and the two are in sight together. Under all of it they left it nothing. */
+    @Test
+    @InASplitScreen
+    fun inASplitScreenItsAllReachable() {
+        open()
+        val food = inGrams()
+        tap(food)
+
+        fun reach(
+            tag: String,
+            atLeast: Dp = 40.dp,
+        ) = rule.onNodeWithTag(tag).performScrollTo().also { assertWhole(tag, atLeast) }
+        for (key in listOf("1", "5", "0")) reach("amount.key.$key").performClick()
+        waitForAmount("150 g")
+        rule.waitForIdle()
+        for (tag in listOf("amount.quantity", "amount.key.1", "amount.key.9")) assertWhole(tag, atLeast = 40.dp)
+        for (tag in listOf("entryEditor.delete", "entryEditor.eaten")) reach(tag, atLeast = 30.dp)
+        reach("entryEditor.save").performClick()
+        waitUntilGone("amount.panel")
+        assertEquals("150 g", food(food.id).caption)
+    }
+
+    /** All of it is in sight, and it's as tall as it should be. */
+    private fun assertWhole(
+        tag: String,
+        atLeast: Dp,
+    ) {
+        val node = rule.onNodeWithTag(tag).fetchSemanticsNode()
+        val shown = node.boundsInRoot.height
+        assertEquals("$tag is all in sight", node.size.height.toFloat(), shown, 1f)
+        with(node.layoutInfo.density) { assertTrue("$tag is ${shown.toDp()} tall", shown.toDp() >= atLeast) }
+    }
+
     // MARK: Quick add
 
     /** As a debug launch opens it (docs/macro.md has iOS's). */
@@ -505,12 +715,52 @@ class AmountSheetTest {
         assertEquals(listOf(300), foods().filter { it.fullName == "Airport lunch" }.map { it.kcal })
     }
 
+    /** The button says "Add 4 kcal" until 42 has been read. */
+    @Test
+    fun aNumberThatCouldntBeReadHoldsAddBack() {
+        open("-tab", "log", "-log", "quickAdd", shows = "quickAdd.kcal")
+        val field = rule.onNodeWithTag("quickAdd.kcal")
+        field.performTextInput("4")
+        val add = rule.onNodeWithTag("quickAdd.add")
+        waitUntil { runCatching { add.assertIsEnabled() }.isSuccess }
+        bridge.failsANumber.set(true)
+        field.performTextInput("2")
+        waitFor("quickAdd.problem")
+        add.assertIsNotEnabled()
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("quickAdd.dismiss").performScrollTo().performClick()
+        waitUntil { runCatching { add.assertIsEnabled() }.isSuccess }
+        add.assert(hasText("Add 42 kcal"))
+    }
+
     @Test
     @TwiceTheText
     fun quickAddFitsAtTwiceTheText() {
         open("-log", "quickAdd", shows = "quickAdd.kcal")
         rule.assertNothingIsCut(atLeast = 10, sheet = "quickAdd.sheet")
         rule.onNodeWithTag("quickAdd.add").assertIsDisplayed()
+    }
+
+    /** The keyboard has more than half of it. Add scrolls with the fields there: at the foot it left them nothing, and was cut itself. */
+    @Test
+    @OnItsSide
+    fun quickAddOnItsSideItsAllReachable() {
+        open("-tab", "log", "-daysAgo", "2", "-log", "quickAdd", shows = "quickAdd.kcal")
+        // Its sheet stands on the keyboard.
+        waitUntil { bounds("quickAdd.sheet").bottom < with(rule.density) { 250.dp.toPx() } }
+        waitUntil { runCatching { assertWhole("quickAdd.kcal", atLeast = 20.dp) }.isSuccess }
+        rule.onNodeWithTag("quickAdd.kcal").performTextInput("300")
+        rule.onNodeWithTag("quickAdd.next").performScrollTo()
+        assertWhole("quickAdd.next", atLeast = 48.dp)
+        press("quickAdd.next")
+        rule.onNodeWithTag("quickAdd.protein").assertIsFocused()
+        waitUntil { runCatching { assertWhole("quickAdd.protein", atLeast = 20.dp) }.isSuccess }
+        waitUntil { runCatching { rule.onNodeWithTag("quickAdd.add").assertIsEnabled() }.isSuccess }
+        rule.onNodeWithTag("quickAdd.add").performScrollTo()
+        assertWhole("quickAdd.add", atLeast = 48.dp)
+        press("quickAdd.add")
+        waitUntilGone("quickAdd.sheet")
+        assertTrue(foods().any { it.kcal == 300 })
     }
 
     private companion object {

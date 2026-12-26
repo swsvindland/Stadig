@@ -1,6 +1,5 @@
 package dev.svindland.stadig.lift.body
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -48,6 +45,8 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.LocalUndoAction
 import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.NumeralText
+import dev.svindland.stadig.design.OpensMark
+import dev.svindland.stadig.design.PageFrame
 import dev.svindland.stadig.design.RoundButton
 import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.Ruler
@@ -71,7 +70,6 @@ import dev.svindland.stadig.lift.exercise.Hairline
 import dev.svindland.stadig.lift.history.InItsCard
 import dev.svindland.stadig.lift.plan.Caption
 import dev.svindland.stadig.lift.plan.CardTitle
-import dev.svindland.stadig.lift.plan.OpensMark
 import dev.svindland.stadig.lift.plan.RowCard
 import dev.svindland.stadig.lift.plan.RowName
 import dev.svindland.stadig.lift.progress.LinkRow
@@ -88,7 +86,6 @@ import dev.svindland.stadig.lift.shared.WaistToHeightView
 import dev.svindland.stadig.lift.shared.formatNumber
 import dev.svindland.stadig.lift.shared.without
 import dev.svindland.stadig.lift.sources.SourcesLink
-import dev.svindland.stadig.lift.today.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.lift.today.asSuffix
 import dev.svindland.stadig.lift.today.stacksForLargeText
@@ -137,19 +134,13 @@ internal fun BodyContent(
     val focus = rememberRowsFocus()
     val room = roomForTheMessage()
     val none = screen?.checkIns?.isEmpty() == true
-    Column(
-        modifier.fillMaxSize().background(Ink.ground.resolve()).safeDrawingPadding(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    PageFrame("body.screen", bar = null, modifier) {
         UndoPlace(Modifier.weight(1f)) {
             // Without an answer there's nothing to draw, and a page made again has its place to keep until there is.
             if (screen == null && !problem) return@UndoPlace
             LazyColumn(
                 Modifier
-                    .align(Alignment.TopCenter)
-                    .widthIn(max = MAX_CONTENT_WIDTH)
                     .fillMaxSize()
-                    .testTag("body.screen")
                     // Another row is under the finger once one goes, comes back or is read at last.
                     .ignoringSecondTap(problem to screen?.checkIns?.map { it.id }, fromTheFirst = false),
                 state = list,
@@ -162,7 +153,7 @@ internal fun BodyContent(
             }
         }
         if (screen != null) {
-            Box(Modifier.widthIn(max = MAX_CONTENT_WIDTH).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 InkButton(
                     stringResource(SharedR.string.body_add_check_in),
                     enabled = true,

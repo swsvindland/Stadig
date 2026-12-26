@@ -1,10 +1,13 @@
 package dev.svindland.stadig.lift
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -14,7 +17,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.body.BodyContent
@@ -29,18 +35,28 @@ import dev.svindland.stadig.lift.plan.OnPlan
 import dev.svindland.stadig.lift.plan.PlanContent
 import dev.svindland.stadig.lift.progress.OnProgress
 import dev.svindland.stadig.lift.progress.ProgressContent
+import dev.svindland.stadig.lift.settings.AboutYouPage
 import dev.svindland.stadig.lift.settings.FocusPage
+import dev.svindland.stadig.lift.settings.GymPage
 import dev.svindland.stadig.lift.settings.OnSettings
+import dev.svindland.stadig.lift.settings.OutsidePage
 import dev.svindland.stadig.lift.settings.SettingsPage
 import dev.svindland.stadig.lift.settings.SourcesPage
 import dev.svindland.stadig.lift.shared.ExerciseScreen
 import dev.svindland.stadig.lift.shared.ExerciseViewModel
+import dev.svindland.stadig.lift.shared.GymEditRequest
+import dev.svindland.stadig.lift.shared.GymEditScreen
+import dev.svindland.stadig.lift.shared.GymEditViewModel
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.shared.PhotosScreen
 import dev.svindland.stadig.lift.shared.PhotosViewModel
+import dev.svindland.stadig.lift.shared.ProfileEditRequest
+import dev.svindland.stadig.lift.shared.ProfileEditScreen
+import dev.svindland.stadig.lift.shared.ProfileEditViewModel
+import dev.svindland.stadig.lift.shared.ProfilePage
 import dev.svindland.stadig.lift.shared.ProgressRange
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
@@ -108,6 +124,24 @@ private class Withheld(
     ): BridgeResult<PhotosScreen> {
         answers.first { it }
         return real.photos(nowMillis, zoneId)
+    }
+
+    override suspend fun profileEdit(
+        request: ProfileEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProfileEditScreen> {
+        answers.first { it }
+        return real.profileEdit(request, nowMillis, zoneId)
+    }
+
+    override suspend fun gymEdit(
+        request: GymEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<GymEditScreen> {
+        answers.first { it }
+        return real.gymEdit(request, nowMillis, zoneId)
     }
 }
 
@@ -260,7 +294,7 @@ class RestoredPageTest {
     fun anExerciseKeepsItsPlace() =
         assertKeepsItsPlace("library.detail") {
             val exercise = remember { ExerciseViewModel(model, BENCH) }
-            ExercisePage(exercise, closes = false, onTop = { true }, onBack = {}, onExercise = {})
+            ExercisePage(exercise, closes = false, onBack = {}, onExercise = {})
         }
 
     /** At twice the text: it's short. */
@@ -273,7 +307,7 @@ class RestoredPageTest {
     @Test
     fun settingsKeepsItsPlace() =
         assertKeepsItsPlace("settings.screen") {
-            SettingsPage(remember { SettingsViewModel(model) }, OnSettings({}, {}, {}), onTop = { true })
+            SettingsPage(remember { SettingsViewModel(model) }, OnSettings({}, {}, {}, {}, {}, {}))
         }
 
     /** At twice the text: it's short. */
@@ -281,6 +315,36 @@ class RestoredPageTest {
     fun focusKeepsItsPlace() =
         assertKeepsItsPlace("settings.focusPage", fontScale = 2f) {
             FocusPage(remember { SettingsViewModel(model) }, fromPlan = false, onBack = {})
+        }
+
+    /** A page that's edited, as it's made after its process ended before it had an answer to keep: the one before is over by then. */
+    @Composable
+    private fun <Page : ViewModel> anew(page: () -> Page): Page =
+        remember {
+            edited.clear()
+            page().also { edited.put("page", it) }
+        }
+
+    private val edited = ViewModelStore()
+
+    @Test
+    fun aboutYouKeepsItsPlace() =
+        assertKeepsItsPlace("settings.profilePage") {
+            AboutYouPage(anew { ProfileEditViewModel(model, ProfilePage.ABOUT_YOU, SavedStateHandle()) }, onBack = {})
+        }
+
+    /** At twice the text, on half a screen beside another app: it's the shortest. */
+    @Test
+    fun outsideTheGymKeepsItsPlace() =
+        assertKeepsItsPlace("settings.outsidePage", fontScale = 2f) {
+            val page = anew { ProfileEditViewModel(model, ProfilePage.OUTSIDE, SavedStateHandle()) }
+            Box(Modifier.height(320.dp)) { OutsidePage(page, adding = false, onBack = {}) }
+        }
+
+    @Test
+    fun theGymKeepsItsPlace() =
+        assertKeepsItsPlace("settings.gymPage") {
+            GymPage(anew { GymEditViewModel(model, SavedStateHandle()) }, onBack = {})
         }
 
     @Test

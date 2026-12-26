@@ -26,25 +26,23 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.BackBar
 import dev.svindland.stadig.design.ChangeDirection
 import dev.svindland.stadig.design.ChangeLabel
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.NumeralText
-import dev.svindland.stadig.design.RoundButton
 import dev.svindland.stadig.design.ThinRuler
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
-import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.plan.Caption
 import dev.svindland.stadig.lift.plan.PlanColumn
 import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.shared.ScoreChangeView
 import dev.svindland.stadig.lift.shared.ScoreText
 import dev.svindland.stadig.lift.today.PageHeading
-import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 // What Today's card, Progress and the pages over it draw of a score alike.
@@ -170,7 +168,7 @@ internal fun appInk(app: String) = if (app == MACRO) Ink.macro else Ink.lift
 
 private const val MACRO = "macroTrack"
 
-/** A page over Progress or over Your shape: Back, and its title, once that's known, under where it's from. */
+/** A page over Progress or over Your shape: Back over it, and its title, once that's known, under where it's from. */
 @Composable
 internal fun ProgressSubpage(
     tag: String,
@@ -182,13 +180,7 @@ internal fun ProgressSubpage(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PlanColumn(tag, state, modifier) {
-        RoundButton(
-            icon = DesignR.drawable.ic_chevron_left,
-            description = stringResource(R.string.session_back),
-            tag = "progress.back",
-            onClick = onBack,
-        )
+    PlanColumn(tag, state, bar = { BackBar("progress.back", onBack) }, modifier) {
         if (title != null) PageHeading(eyebrow, title)
         if (state.problem != null) ProgressProblem(onRetry)
         content()

@@ -591,6 +591,31 @@ extension LiftCoreSuites {
             #expect(second.seconds == wanted)
         }
 
+        /// Done, refused by the phone, and sent again 20 seconds later: what was held is up to the tap.
+        @Test func aHoldSentAgainIsAsLongAsItWasAtTheTap() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+                try? FileManager.default.removeItem(at: folder)
+            }
+            let app = try TodayScreenTests.seeded(in: folder, answers: Self.withSauna)
+            try Self.debug(app, at: "mobility")
+            let test = try #require(app.live?.items.firstIndex { $0.mobilityTest != nil })
+            app.live?.items.remove(at: test)
+            var screen = try Session.send(app, Session.request("mobilityDo"), at: Session.at(1))
+            let position = try #require(app.live?.items.firstIndex { $0.id.uuidString == (try? Session.logger(screen).itemID) })
+            for index in try Self.session(app).items[position].sets.indices { app.live?.items[position].sets[index].prescription.seconds = 30 }
+            let set = try Session.logger(screen).setID
+            screen = try Session.send(app, Session.request("startTimer", set: set), at: Session.at(10))
+            let done = Session.request("logTimed", set: set, tapped: Session.at(55))
+            try Session.withNoWrites(in: folder) {
+                #expect(Session.isStorageProblem { try Session.send(app, done, at: Session.at(55)) })
+            }
+            _ = try Session.send(app, done, at: Session.at(75))
+            let logged = try #require(try Self.session(app).items.flatMap(\.sets).first { $0.id.uuidString == set }?.logged)
+            #expect(logged.seconds == 45 && logged.date == Date(timeIntervalSince1970: Double(Session.at(55)) / 1000))
+        }
+
         // MARK: Cardio
 
         /// A cardio machine of the catalog's by what it is: the stair climber at an even pace, the treadmill's incline walk.

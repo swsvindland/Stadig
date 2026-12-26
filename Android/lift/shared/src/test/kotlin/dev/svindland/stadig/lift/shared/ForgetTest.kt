@@ -125,7 +125,8 @@ class ForgetTest {
     /** A set that isn't in, which the root says as the session's page isn't up. */
     private fun loseASet(): AppProblem {
         model.unsaved.sessionIs("a session")
-        val set = checkNotNull(model.unsaved.does(SessionRequest.of(SessionActions.LOG, itemID = "i", setID = "s")))
+        val set =
+            checkNotNull(model.unsaved.does(SessionRequest.of(SessionActions.LOG, itemID = "i", setID = "s"), now = 0))
         model.unsaved.answered(set, STORAGE)
         return checkNotNull(set.problem)
     }
@@ -307,7 +308,7 @@ class ForgetTest {
             assertEquals(emptyList(), model.sessionNews.value)
             fake.log.clear()
             fake.finishAnswers += STORAGE
-            model.finish(FinishRequest("session-1", 3, 3, emptyList()))
+            model.finish(FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0))
             assertEquals(listOf("alarm.cancel", "finish"), fake.log)
         }
 

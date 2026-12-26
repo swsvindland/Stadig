@@ -18,9 +18,13 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import dev.svindland.stadig.design.StackPage
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.exercise.closes
 import dev.svindland.stadig.lift.settings.FocusKey
+import dev.svindland.stadig.lift.settings.GymKey
+import dev.svindland.stadig.lift.settings.OutsideKey
+import dev.svindland.stadig.lift.settings.ProfileKey
 import dev.svindland.stadig.lift.settings.SettingsKey
 import dev.svindland.stadig.lift.settings.SourcesKey
 import kotlinx.serialization.Serializable
@@ -192,6 +196,8 @@ internal class MainStacks(
      * What an entry keeps goes by its content key alone, for the whole activity. A page can be open in two stacks at once, an exercise's
      * say, or twice in one: a lift, its substitute and the lift again. The one closed first would take the other's ViewModel with it, so
      * the stack is in the key, and which of its likes in that stack it is.
+     *
+     * Each is a [StackPage]: a page that has been closed takes nothing more.
      */
     @Composable
     fun entries(page: (NavKey) -> NavEntry<NavKey>): List<NavEntry<NavKey>> {
@@ -210,7 +216,11 @@ internal class MainStacks(
             stack.mapIndexed { index, key ->
                 val entry = page(key)
                 val before = stack.subList(0, index).count { it == key }
-                NavEntry(key, contentKey = "$name $before ${entry.contentKey}", entry.metadata) { entry.Content() }
+                // Told as it's asked, and not by the place it had: a closed page is still drawn, and its like may be further down.
+                val onTop = { showing === stack && stack.lastOrNull() == key && stack.count { it == key } > before }
+                NavEntry(key, contentKey = "$name $before ${entry.contentKey}", entry.metadata) {
+                    StackPage(onTop) { entry.Content() }
+                }
             }
         return rememberDecoratedNavEntries(
             entries,
@@ -240,7 +250,8 @@ internal fun rememberMainStacks(initial: List<NavKey>): MainStacks {
 internal val NavKey.tab: MainTab?
     get() =
         MainTab.entries.firstOrNull { it.root == this } ?: when (this) {
-            is AssessmentKey, is SettingsKey, is FocusKey, is SourcesKey -> MainTab.TODAY
+            is AssessmentKey -> MainTab.TODAY
+            is SettingsKey, is ProfileKey, is OutsideKey, is GymKey, is FocusKey, is SourcesKey -> MainTab.TODAY
             is PlanWhyKey, is PlanDaysKey, is PlanDayKey, is ExerciseKey -> MainTab.PLAN
             is ShapeKey, is ScoreKey, is RatingsKey, is HistoryKey -> MainTab.PROGRESS
             is ProportionsKey, is PhotosKey -> MainTab.BODY

@@ -12,9 +12,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -87,6 +89,7 @@ class OnboardingStepsTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var model: MacroAppModel? = null
     private var page: View? = null
+    private var focus: FocusManager? = null
     private var setup: MacroOnboardingViewModel? = null
     private val watch = SetupWatch(rule, { page }, { setup })
 
@@ -118,6 +121,7 @@ class OnboardingStepsTest {
         val built = built()
         rule.setContent {
             page = LocalView.current
+            focus = LocalFocusManager.current
             CompositionLocalProvider(
                 LocalDensity provides Density(LocalDensity.current.density, fontScale),
                 LocalLayoutDirection provides direction,
@@ -209,6 +213,48 @@ class OnboardingStepsTest {
         rule.onNodeWithText(refused, useUnmergedTree = true).assertDoesNotExist()
     }
 
+    private fun said(field: String): List<String> =
+        rule
+            .onAllNodesWithTag("$field.announcement")
+            .fetchSemanticsNodes()
+            .map { it.config[SemanticsProperties.ContentDescription].single() }
+
+    /** The reason under a field is the field's to a screen reader, which hears nothing of it by itself. */
+    private fun assertARefusalIsSaid(
+        step: String,
+        field: String,
+        reason: String,
+        right: String,
+    ) {
+        host(step)
+        waitFor(field)
+        tag(field).performScrollTo().performTextInput("1,8")
+        waitUntil { rule.onNodeWithText(reason, useUnmergedTree = true).assertExists() }
+        assertEquals("While it's typed", emptyList<String>(), said(field))
+        rule.runOnIdle { focus?.clearFocus() }
+        waitUntil { assertEquals(listOf(reason), said(field).map { it.trimEnd('\u200B') }) }
+        tag(field).performTextReplacement(right)
+        waitUntil { assertEquals("Put right", emptyList<String>(), said(field)) }
+    }
+
+    @Test
+    fun aRefusedHeightIsSaidAsItsFieldIsLeft() =
+        assertARefusalIsSaid(
+            "about",
+            "onboarding.height",
+            "That doesn't look like a height in centimetres. Enter 50 to 300, or leave it empty.",
+            right = "180",
+        )
+
+    @Test
+    fun aRefusedWeightIsSaidAsItsFieldIsLeft() =
+        assertARefusalIsSaid(
+            "weight",
+            "onboarding.weight",
+            "That doesn't look like a weight in kg. Check the number, or leave it empty.",
+            right = "82",
+        )
+
     @Test
     fun theAboutStepTakesItsPicks() {
         host("about")
@@ -260,6 +306,19 @@ class OnboardingStepsTest {
         keyboard(0)
         waitFor("onboarding.birthYears")
         tag("onboarding.birthYear.1990").assertIsDisplayed()
+    }
+
+    /** Born just before the height's keyboard is up. It stayed over the page, and the years came by themselves whenever it went. */
+    @Test
+    fun aKeyboardThatComesOverTheYearsIsSentAway() {
+        val keyboard = aboutYouWithAKeyboard()
+        tap("onboarding.height")
+        tap("onboarding.birthYear")
+        waitFor("onboarding.birthYears")
+        keyboard(200)
+        tag("onboarding.height").assertIsNotFocused()
+        keyboard(0)
+        waitFor("onboarding.birthYears")
     }
 
     /** Born, then the height again before the keyboard has gone: the height is what's wanted now, and the years stay shut. */

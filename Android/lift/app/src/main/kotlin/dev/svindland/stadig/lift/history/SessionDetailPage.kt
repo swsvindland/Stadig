@@ -28,9 +28,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.BackBar
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
-import dev.svindland.stadig.design.RoundButton
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -56,7 +56,6 @@ import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.SessionDetailScreen
 import dev.svindland.stadig.lift.shared.SessionDetailViewModel
 import dev.svindland.stadig.lift.today.PageHeading
-import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** A finished session in full, for [model], as it was opened [from]. [onRetry] is Try again's. */
@@ -85,13 +84,7 @@ internal fun SessionDetailContent(
     modifier: Modifier = Modifier,
 ) {
     val screen = state.screen
-    PlanColumn("sessionDetail.screen", state, modifier) {
-        RoundButton(
-            icon = DesignR.drawable.ic_chevron_left,
-            description = stringResource(R.string.session_back),
-            tag = "sessionDetail.back",
-            onClick = onBack,
-        )
+    PlanColumn("sessionDetail.screen", state, bar = { BackBar("sessionDetail.back", onBack) }, modifier) {
         if (screen != null && screen.found) Heading(screen, from)
         if (state.problem != null) DetailProblem(onRetry)
         when {

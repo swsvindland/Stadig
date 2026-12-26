@@ -143,7 +143,8 @@ class PlanPageTest {
         scrolls: Boolean = true,
     ) {
         val node = rule.onAllNodesWithTag(tag)[index]
-        if (scrolls) node.performScrollTo()
+        // Back stands over what scrolls.
+        if (scrolls && isScrolled(node.fetchSemanticsNode())) node.performScrollTo()
         rule.letADoubleTapPass()
         node.performClick()
         rule.waitForIdle()

@@ -13,7 +13,7 @@
           "rating" : "red",
           "ratingLabel" : "Too heavy",
           "repOutReps" : 9,
-          "undoable" : true,
+          "undoes" : "32A4EB31-5FD7-41BE-A614-048F496AE840",
           "warmup" : false
         },
         "message" : "Take your time.",

@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.BackBar
 import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
@@ -66,7 +67,7 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSegmented
 import dev.svindland.stadig.design.LocalUndoAction
 import dev.svindland.stadig.design.MenuItem
-import dev.svindland.stadig.design.RoundButton
+import dev.svindland.stadig.design.PAGE_WIDTH
 import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.UndoPlace
 import dev.svindland.stadig.design.followedBy
@@ -93,7 +94,6 @@ import dev.svindland.stadig.lift.shared.PhotosScreen
 import dev.svindland.stadig.lift.shared.PhotosText
 import dev.svindland.stadig.lift.shared.PhotosViewModel
 import dev.svindland.stadig.lift.shared.of
-import dev.svindland.stadig.lift.today.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.lift.today.stacksForLargeText
 import dev.svindland.stadig.design.R as DesignR
@@ -170,13 +170,12 @@ internal fun PhotosContent(
         UndoPlace(Modifier.weight(1f)) {
             // Another photo is under the finger once one goes, comes back or is added.
             val step = pose to shown?.map { it.id }
-            PlanColumn("body.photosPage", state, Modifier.ignoringSecondTap(step, fromTheFirst = false)) {
-                RoundButton(
-                    icon = DesignR.drawable.ic_chevron_left,
-                    description = stringResource(R.string.session_back),
-                    tag = "body.back",
-                    onClick = onPhotos.back,
-                )
+            PlanColumn(
+                "body.photosPage",
+                state,
+                bar = { BackBar("body.back", onPhotos.back) },
+                Modifier.ignoringSecondTap(step, fromTheFirst = false),
+            ) {
                 PageHeading(stringResource(SharedR.string.body_title), stringResource(SharedR.string.photos_title))
                 if (state.problem != null) BodyProblem(onPhotos.retry, words = SharedR.string.photos_problem)
                 if (shown == null) return@PlanColumn
@@ -384,7 +383,7 @@ private fun AddPhoto(
     onAdd: () -> Unit,
 ) {
     var opened by remember { mutableIntStateOf(0) }
-    Box(Modifier.widthIn(max = MAX_CONTENT_WIDTH).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Box(Modifier.widthIn(max = PAGE_WIDTH).padding(horizontal = 16.dp, vertical = 8.dp)) {
         InkButton(
             stringResource(PhotosText.add(pose)),
             enabled = enabled,

@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -109,7 +110,7 @@ private fun Day(
     }
     RowCard(
         stringResource(SharedR.string.plan_overflow),
-        day.overflow.map { title -> { PlanRow(minHeight = 44.dp) { CardText(title) } } },
+        day.overflow.map { title -> { CardRow(minHeight = 44.dp) { CardText(title) } } },
         Modifier.testTag("day.overflow"),
     )
     Caption(
@@ -133,6 +134,7 @@ private fun SlotRow(
             slot.amount?.let { PlanText.amount(it, strings) },
             onOpen,
             Modifier.weight(1f),
+            stopsShort = slot.swaps,
         ) {
             PlanText.strengthLine(slot, strings)?.let { Caption(it) }
             slot.line?.let { Caption(it, Modifier.testTag("plan.styleLine"), Ink.text2.resolve()) }
@@ -180,6 +182,7 @@ private fun AmountRow(
     amount: String?,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    stopsShort: Boolean = false,
     lines: @Composable () -> Unit,
 ) {
     val value: @Composable (Modifier) -> Unit = { modifier ->
@@ -199,7 +202,7 @@ private fun AmountRow(
         }
     }
     val stacked = stacksForLargeText()
-    PlanRow(modifier.testTag(tag).clickable(role = Role.Button, onClick = onOpen), minHeight = 48.dp) {
+    CardRow(modifier.testTag(tag).clickable(role = Role.Button, onClick = onOpen), minHeight = 48.dp, stopsShort) {
         // In a row of their own: lined up with each other, they'd otherwise sit at the top of one that's taller than they are.
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f).alignByBaseline(), verticalArrangement = Arrangement.spacedBy(2.dp)) {

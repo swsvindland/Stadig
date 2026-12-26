@@ -30,5 +30,7 @@ class NumeralSizeTest {
         assertEquals(32f, titlePoints(32f))
         assertEquals(41f, titlePoints(41f))
         assertEquals(48f, titlePoints(64f))
+        assertEquals(36f, titlePoints(36f, SETUP_TITLE_SIZE))
+        assertEquals(54f, titlePoints(72f, SETUP_TITLE_SIZE))
     }
 }

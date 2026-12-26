@@ -34,4 +34,55 @@
     <string name="settings_gym_line">%1$s · %2$s · plates in %3$s</string>
     <plurals name="settings_days"><item quantity="one">%1$d day</item><item quantity="other">%1$d days</item></plurals>
     <plurals name="settings_equipment"><item quantity="one">%1$d kind of equipment</item><item quantity="other">%1$d kinds of equipment</item></plurals>
+    <!-- About you, and what's done outside the gym (ProfileEditor, RecurringScreen) -->
+    <string name="settings_about_you">About you</string>
+    <string name="settings_profile">Goals, schedule and experience</string>
+    <string name="settings_outside_row">Training outside the gym</string>
+    <string name="settings_goals">Goals</string>
+    <string name="settings_goals_none">Pick at least one</string>
+    <plurals name="settings_goals_picked">
+        <item quantity="one">%1$d picked</item>
+        <item quantity="other">%1$d picked</item>
+    </plurals>
+    <string name="settings_lifting_for">Lifting for</string>
+    <string name="settings_basics">Basics</string>
+    <string name="settings_profile_next_block">Schedule and goal changes shape the next block. The current block keeps its days.</string>
+    <string name="settings_outside">Outside the gym</string>
+    <string name="settings_outside_detail">Stadig Lift plans around these; they spend the same recovery.</string>
+    <string name="settings_gym">Gym</string>
+    <string name="settings_gym_row">Equipment and plates</string>
+    <!-- The gym's page (GymEditor). -->
+    <string name="gym_detail">Exercises and loads are chosen from what\'s here.</string>
+    <string name="gym_this">This gym</string>
+    <string name="gym_name">Name</string>
+    <string name="gym_plates_in">Plates in</string>
+    <string name="gym_kind">Kind</string>
+    <string name="gym_kind_detail">Sets the equipment below</string>
+    <string name="gym_equipment">Equipment</string>
+    <string name="gym_equipment_count">%1$d of %2$d</string>
+    <string name="gym_fixtures">Fixtures</string>
+    <string name="gym_fixtures_note">A rack with safeties makes barbell bench and squat safe to take to failure, for lifters who\'ve earned it.</string>
+    <string name="gym_recovery">Recovery</string>
+    <string name="gym_recovery_note">Sessions of an hour or more end with an optional sauna or steam room, outside the time you train. Read the thermometer and the minutes follow, moved by how the last one felt.</string>
+    <string name="gym_loads">Loads</string>
+    <string name="gym_bar">Bar</string>
+    <string name="gym_plates">Plates</string>
+    <string name="gym_dumbbell_max">Dumbbells up to %1$s</string>
+    <string name="gym_dumbbell_max_less">Lower the heaviest dumbbell</string>
+    <string name="gym_dumbbell_max_more">Raise the heaviest dumbbell</string>
+    <string name="gym_dumbbell_step">Dumbbell steps of %1$s</string>
+    <string name="gym_dumbbell_step_less">Smaller dumbbell steps</string>
+    <string name="gym_dumbbell_step_more">Larger dumbbell steps</string>
+    <string name="gym_machine_step">Stack steps of %1$s</string>
+    <string name="gym_machine_step_less">Smaller stack steps</string>
+    <string name="gym_machine_step_more">Larger stack steps</string>
+    <string name="gym_own_step">%1$s steps of %2$s</string>
+    <string name="gym_own_step_remove">Use the gym\'s steps for %1$s</string>
+    <string name="gym_own_step_note">A machine that goes up by its own amount, like a leg press in 20s: set it in a session, from its menu\'s Weight steps.</string>
+    <!-- How far one exercise's machine moves (ExerciseStepsAlert), from its menu in a session. iOS closes on a number it can't take. -->
+    <string name="session_weight_steps">Weight steps</string>
+    <string name="steps_title">%1$s steps</string>
+    <string name="steps_detail">What it goes up by at %1$s, in %2$s. − and + move by it, and the sessions after plan on it.</string>
+    <string name="steps_refused">Enter a number over 0, up to 100.</string>
+    <string name="steps_reset">Use the gym\'s %1$s</string>
 </resources>

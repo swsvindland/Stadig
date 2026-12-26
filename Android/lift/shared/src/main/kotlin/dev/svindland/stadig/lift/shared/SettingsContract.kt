@@ -141,6 +141,8 @@ data class ProfileEditScreen(
     val heights: Bounds,
     /** In the unit shown, to one decimal. */
     val shownHeight: Double?,
+    /** Which that is, "cm" or "inch". The draft can have the other already, with this the answer until Swift has read it. */
+    val shownUnit: String,
     val activities: ActivityChoices,
     /** The status after a save, also one that had nothing to write. */
     val done: AppStatus?,

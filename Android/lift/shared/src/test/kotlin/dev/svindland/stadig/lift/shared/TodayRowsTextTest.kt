@@ -171,7 +171,7 @@ class TodayRowsTextTest {
     fun theSaunaQuestion() {
         assertEquals("A sauna or steam room at your gym?", strings.get(R.string.today_recovery))
         assertEquals(
-            "Sessions can end with one, its minutes set by the thermometer.",
+            "Sessions can end with one, its minutes set by the thermometer. Settings → Gym changes it later.",
             strings.get(R.string.today_recovery_detail),
         )
         assertEquals("Neither", strings.get(R.string.today_recovery_neither))
