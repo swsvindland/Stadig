@@ -8,12 +8,8 @@ import SystemCore
 struct SupplementEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var supplement: Supplement
+    @State private var draft: SupplementDraft
     let isNew: Bool
-    /// The Supplement Facts lines being edited, each with an identity of its own: rows keyed by
-    /// position would leave a focused field writing into the next line, or past the end, after
-    /// a swipe-delete.
-    @State private var lines: [Line]
     @State private var confirmingDelete = false
     @State private var showAllLines = false
     let place: Place
@@ -22,23 +18,11 @@ struct SupplementEditor: View {
     /// supplements sheet, or the Supplements pane beside its list, which keeps its bar's Save.
     enum Place { case sheet, pushed, pane }
 
-    private struct Line: Identifiable {
-        let id = UUID()
-        var ingredient: SupplementIngredient
-    }
-
     init(supplement: Supplement, isNew: Bool, place: Place = .pane) {
-        _supplement = State(initialValue: supplement)
-        _lines = State(initialValue: supplement.facts.ingredients.map { Line(ingredient: $0) })
+        _draft = State(initialValue: SupplementDraft(supplement))
         self.isNew = isNew
         self.place = place
     }
-
-    static let units = [
-        "capsule", "softgel", "tablet", "caplet", "gummy", "chewable", "lozenge", "scoop", "packet", "tsp", "tbsp", "g",
-        "ml", "drop", "spray", "serving",
-    ]
-    static let lineUnits = ["mg", "mcg", "g", "IU", "mcg DFE", "mcg RAE", "kcal", "CFU", "billion CFU", "ml"]
 
     var body: some View {
         Group {
@@ -56,15 +40,15 @@ struct SupplementEditor: View {
                 form.inlineTitle()
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button(isNew ? "Add" : "Save", action: save).disabled(!canSave)
+                            Button(isNew ? "Add" : "Save", action: save).disabled(!draft.canSave)
                         }
                     }
             }
         }
         .navigationTitle(title)
-        .confirmationDialog("Remove \(supplement.name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+        .confirmationDialog("Remove \(draft.supplement.name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Remove", role: .destructive) {
-                model.delete(supplement: supplement.id)
+                model.delete(supplement: draft.supplement.id)
                 dismiss()
             }
         } message: {
@@ -72,12 +56,10 @@ struct SupplementEditor: View {
         }
     }
 
-    private var title: String { isNew ? "Add supplement" : supplement.name }
-
-    private var canSave: Bool { !supplement.facts.name.trimmingCharacters(in: .whitespaces).isEmpty && !supplement.doses.isEmpty }
+    private var title: String { isNew ? "Add supplement" : draft.supplement.name }
 
     private func save() {
-        model.save(supplement: tidied)
+        model.save(supplement: draft.tidied)
         dismiss()
     }
 
@@ -89,7 +71,7 @@ struct SupplementEditor: View {
             }
             .primaryAction()
             .keyboardShortcut(.defaultAction)
-            .disabled(!canSave)
+            .disabled(!draft.canSave)
             .accessibilityIdentifier("supplementEditor.save")
         }
     }
@@ -117,26 +99,29 @@ struct SupplementEditor: View {
     @ViewBuilder
     private var sections: some View {
         Section {
-            TextField("Name", text: $supplement.facts.name)
-            TextField("Brand", text: Binding(get: { supplement.facts.brand ?? "" }, set: { supplement.facts.brand = $0.isEmpty ? nil : $0 }))
+            TextField("Name", text: $draft.supplement.facts.name)
+            TextField(
+                "Brand", text: Binding(get: { draft.supplement.facts.brand ?? "" }, set: { draft.supplement.facts.brand = $0.isEmpty ? nil : $0 }))
         } footer: {
-            if supplement.facts.source == .dsld {
+            if draft.supplement.facts.source == .dsld {
                 Text("Label from the NIH Dietary Supplement Label Database. Check it against your bottle; recipes change.")
-            } else if supplement.facts.source == .label {
+            } else if draft.supplement.facts.source == .label {
                 Text("Read from the label. Check each line against it.")
             }
         }
 
         doses
 
+        let units = SupplementDraft.units
+        let own = draft.supplement.facts.unit
         Section {
             HStack {
                 Text("Serving")
                 Spacer()
-                TextField("1", value: $supplement.facts.servingCount, format: .number)
+                TextField("1", value: $draft.supplement.facts.servingCount, format: .number)
                     .fieldKeyboard(.decimal).multilineTextAlignment(.trailing).frame(width: 60)
-                Picker("Unit", selection: $supplement.facts.unit) {
-                    ForEach(Self.units + (Self.units.contains(supplement.facts.unit) ? [] : [supplement.facts.unit]), id: \.self) {
+                Picker("Unit", selection: $draft.supplement.facts.unit) {
+                    ForEach(units + (units.contains(own) ? [] : [own]), id: \.self) {
                         Text($0).tag($0)
                     }
                 }
@@ -145,16 +130,16 @@ struct SupplementEditor: View {
             }
             // The first ten, or all of them: shown always starts at the first line, so a delete's
             // offsets are the lines' own.
-            let shown = showAllLines || lines.count <= 12 ? lines : Array(lines.prefix(10))
+            let shown = draft.lines.prefix(SupplementDraft.shownLines(draft.lines.count, all: showAllLines))
             ForEach(shown) { line in
-                LineEditor(ingredient: binding(line.id), units: Self.lineUnits)
+                LineEditor(line: binding(line.id), note: draft.note(line))
             }
-            .onDelete { lines.remove(atOffsets: $0) }
-            if shown.count < lines.count {
-                Button("Show all \(lines.count) lines") { showAllLines = true }
+            .onDelete { draft.lines.remove(atOffsets: $0) }
+            if shown.count < draft.lines.count {
+                Button("Show all \(draft.lines.count) lines") { showAllLines = true }
             }
             Button("Add a line", systemImage: "plus") {
-                lines.append(Line(ingredient: SupplementIngredient(name: "", amount: nil, unit: "mg")))
+                draft.addLine()
                 showAllLines = true
             }
         } header: {
@@ -165,7 +150,7 @@ struct SupplementEditor: View {
 
         if !isNew {
             Section {
-                Toggle("Paused", isOn: $supplement.paused)
+                Toggle("Paused", isOn: $draft.supplement.paused)
                 // Beside the list, the pane has no foot: Remove stays with Paused.
                 if place == .pane {
                     Button("Remove from my supplements", role: .destructive) { confirmingDelete = true }
@@ -176,57 +161,37 @@ struct SupplementEditor: View {
         }
     }
 
-    /// Each line read again in case its name or unit changed, and only the ones Stadig Macro tracks
-    /// kept: nothing else would count for anything.
-    var tidied: Supplement {
-        var s = supplement
-        s.facts.name = s.facts.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        s.facts.ingredients = lines.map(\.ingredient).filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty && $0.amount != nil }
-            .map { SupplementIngredient(name: $0.name, amount: $0.amount, unit: $0.unit) }
-            .filter(\.isTracked)
-        if s.facts.servingCount <= 0 { s.facts.servingCount = 1 }
-        return s
-    }
-
     /// A line by its identity: an edit committed after the line was deleted goes nowhere, rather
     /// than into whichever line took its place.
-    private func binding(_ id: UUID) -> Binding<SupplementIngredient> {
+    private func binding(_ id: Int) -> Binding<SupplementDraft.Line> {
         Binding(
-            get: { lines.first { $0.id == id }?.ingredient ?? SupplementIngredient(name: "", amount: nil, unit: "mg") },
-            set: { value in if let index = lines.firstIndex(where: { $0.id == id }) { lines[index].ingredient = value } })
+            get: { draft.lines.first { $0.id == id } ?? SupplementDraft.Line(id: id) },
+            set: { value in if let index = draft.lines.firstIndex(where: { $0.id == id }) { draft.lines[index] = value } })
     }
 
     var countedSummary: String {
-        let amounts = tidied.facts.amounts
-        let counted = Micronutrients.all.compactMap { info in amounts[info.key].map { "\(Format.nutrient($0, info.unit)) \(info.inSentence)" }
-        }
-        let kcal = tidied.facts.nutrients.map { $0.kcal >= 1 ? ["\(Format.whole($0.kcal)) kcal"] : [] } ?? []
-        guard !counted.isEmpty || !kcal.isEmpty else {
+        let counted = draft.counted
+        let kcal = counted.kcal.map { ["\(Format.whole($0)) kcal"] } ?? []
+        let nutrients = counted.nutrients.map { "\(Format.nutrient($0.amount, $0.info.unit)) \($0.info.inSentence)" }
+        guard !nutrients.isEmpty || !kcal.isEmpty else {
             return "Nothing on this label is a nutrient Stadig Macro tracks, so doses are ticked off but add no numbers."
         }
-        return "Each serving counts as " + (kcal + counted).joined(separator: ", ") + "."
+        return "Each serving counts as " + (kcal + nutrients).joined(separator: ", ") + "."
     }
 
     // MARK: Doses
 
     var doses: some View {
         Section {
-            ForEach($supplement.doses) { $dose in
-                DoseEditor(dose: $dose, unit: supplement.facts.unit, facts: supplement.facts)
+            ForEach($draft.supplement.doses) { $dose in
+                DoseEditor(dose: $dose, unit: draft.supplement.facts.unit, facts: draft.supplement.facts)
             }
-            .onDelete { supplement.doses.remove(atOffsets: $0) }
-            Button("Add a time", systemImage: "plus") {
-                let used = Set(supplement.doses.map(\.time))
-                let next = DoseTime.allCases.first { !used.contains($0) } ?? .evening
-                supplement.doses.append(
-                    Dose(
-                        time: next, count: supplement.doses.last?.count ?? supplement.facts.servingCount,
-                        days: supplement.doses.last?.days ?? .everyDay))
-            }
+            .onDelete { draft.supplement.doses.remove(atOffsets: $0) }
+            Button("Add a time", systemImage: "plus") { draft.addTime() }
         } header: {
             Text("When you take it").eyebrow()
         } footer: {
-            if supplement.doses.contains(where: { $0.days == .trainingDays || $0.days == .restDays }) {
+            if draft.supplement.doses.contains(where: { $0.days == .trainingDays || $0.days == .restDays }) {
                 Text("Training days are the days your shared schedule trains, and any day Stadig Lift logs a session.")
             }
         }
@@ -251,7 +216,7 @@ private struct DoseEditor: View {
                 .labelsHidden()
                 .fixedSize()
                 Spacer()
-                Stepper(value: $dose.count, in: step...max(step, 50), step: step) {
+                Stepper(value: $dose.count, in: step...SupplementDraft.mostPerDose, step: step) {
                     Text(facts.amountLabel(dose.count)).font(.subheadline.monospacedDigit())
                 }
                 .fixedSize()
@@ -276,8 +241,7 @@ private struct DoseEditor: View {
         .sheet(isPresented: $choosingDays) { WeekdayPicker(days: $dose.days).macSheetSize(width: 380, height: 440) }
     }
 
-    /// Half a scoop or teaspoon; whole pills.
-    var step: Double { ["scoop", "tsp", "tbsp", "g", "ml", "packet", "serving"].contains(unit) ? 0.5 : 1 }
+    private var step: Double { SupplementDraft.doseStep(unit: unit) }
 }
 
 private struct WeekdayPicker: View {
@@ -329,41 +293,35 @@ private struct WeekdayPicker: View {
 
 /// A Supplement Facts line: its name, amount and unit, and what Stadig Macro counts it as.
 private struct LineEditor: View {
-    @Binding var ingredient: SupplementIngredient
-    let units: [String]
+    @Binding var line: SupplementDraft.Line
+    let note: SupplementDraft.LineNote?
 
     var body: some View {
-        let read = ingredient.amount.flatMap { SupplementIngredients.read(name: ingredient.name, amount: $0, unit: ingredient.unit) }
+        let units = SupplementDraft.lineUnits
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                TextField("Name", text: $ingredient.name, prompt: Text("Name")).font(.subheadline)
-                TextField("Amount", value: $ingredient.amount, format: .number, prompt: Text("0"))
+                TextField("Name", text: $line.name, prompt: Text("Name")).font(.subheadline)
+                TextField("Amount", value: $line.amount, format: .number, prompt: Text("0"))
                     .fieldKeyboard(.decimal).multilineTextAlignment(.trailing).frame(width: 70).font(.subheadline.monospacedDigit())
-                Picker("Unit", selection: $ingredient.unit) {
-                    ForEach(units + (units.contains(ingredient.unit) ? [] : [ingredient.unit]), id: \.self) { Text($0).tag($0) }
+                Picker("Unit", selection: $line.unit) {
+                    ForEach(units + (units.contains(line.unit) ? [] : [line.unit]), id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden()
                 .fixedSize()
             }
             // The Mac's form would put each field's name beside it; the line reads as one row.
             .macLabelsHidden()
-            if let read {
-                if let note = note(read) { Text(note).font(.caption2).foregroundStyle(Ink.text3) }
-            } else if !ingredient.name.trimmingCharacters(in: .whitespaces).isEmpty, ingredient.amount != nil {
-                Text("Not something Stadig Macro tracks, so it won't be kept").font(.caption2).foregroundStyle(Ink.words(Ink.ok))
-            }
+            if let note { Text(Self.words(note)).font(.caption2).foregroundStyle(note == .untracked ? Ink.words(Ink.ok) : Ink.text3) }
         }
     }
 
-    func note(_ read: (key: String, value: Double)) -> String? {
-        if let info = Micronutrients.info(read.key) {
-            let printed = ingredient.unit == info.unit.symbol || (ingredient.unit == "mcg" && info.unit == .µg)
-            return printed ? "Counts as \(info.inSentence)" : "Counts as \(Format.nutrient(read.value, info.unit)) \(info.inSentence)"
-        }
-        switch read.key {
-        case "epa", "dha", "dpa", "ala", "otherOmega3": return "Part of omega-3"
-        case "protein", "carbs", "fat", "sugar": return "Counts toward your macros"
-        default: return nil
+    private static func words(_ note: SupplementDraft.LineNote) -> String {
+        switch note {
+        case .counts(let info): "Counts as \(info.inSentence)"
+        case .converts(let amount, let info): "Counts as \(Format.nutrient(amount, info.unit)) \(info.inSentence)"
+        case .omega3: "Part of omega-3"
+        case .macros: "Counts toward your macros"
+        case .untracked: "Not something Stadig Macro tracks, so it won't be kept"
         }
     }
 }

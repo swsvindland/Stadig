@@ -36,6 +36,18 @@ struct QualityTests {
         #expect(report.ultraSources.map(\.name) == ["Pop-Tarts", "Cola"])
     }
 
+    /// The total comes out of a dictionary, whose order changes from one launch to the next, and a sum of doubles turns on it in the last bit.
+    @Test func theSharesAreTheSameAtEveryLaunch() {
+        let days = (1...3).map { today.adding(days: -$0) }
+        for n in 1...40 {
+            let kcal = Processing.allCases.indices.map { 100 + Double((n * 37 + $0 * 61) % 211) / 7 }
+            let entries = zip(Processing.allCases, kcal).map { entry(days[0], "Food \($0)", kcal: $1, $0) }
+            let report = QualityAnalyst.report(entries: entries, complete: Set(days), today: today)
+            let known = kcal.reduce(0, +)
+            #expect(Processing.allCases.map { report.shares[$0] } == kcal.map { $0 / known })
+        }
+    }
+
     @Test("between the aim and the limit is fair, not an action")
     func fair() {
         let days = (1...4).map { today.adding(days: -$0) }

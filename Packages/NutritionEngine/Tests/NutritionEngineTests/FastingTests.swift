@@ -164,6 +164,19 @@ struct FastingTests {
         #expect(Fasting.adjustment([short], usable: usable, maintenance: 2600, today: today, now: at(today, 9)).isEmpty)
     }
 
+    /// The days come out of a set, whose order changes from one launch to the next, and a sum of doubles turns on it in the last bit.
+    @Test func whatAFastWentWithoutIsTheSameAtEveryLaunch() {
+        let run = FastRun(fast: Fast(start: at(monday, 20), goalHours: 72), end: at(monday.adding(days: 3), 20))
+        let days = Array(DayRange(monday.adding(days: 1), monday.adding(days: 6)).days)
+        let today = monday.adding(days: 9)
+        for n in 1...40 {
+            let eaten = days.indices.map { Double((n * 379 + $0 * 613) % 2111) / 7 }
+            let a = Fasting.adjustment(
+                [run], usable: Dictionary(uniqueKeysWithValues: zip(days, eaten)), maintenance: 2600.3, today: today, now: at(today, 9))
+            #expect(a.deficits.map(\.kg) == [eaten.map { 2600.3 - $0 }.reduce(0, +) / Energy.kcalPerKg])
+        }
+    }
+
     @Test("notifications at each phase from 12 hours to the goal, salt at a day, and how to break a long one")
     func milestones() {
         let fast = Fast(start: at(monday, 20), goalHours: 48)
@@ -198,6 +211,30 @@ struct FastingTests {
         #expect(FastSafety.notes(goalHours: 96, phase: .cut).count == 1)
         #expect(FastSafety.notes(goalHours: 36, phase: .leanBulk).first?.contains("lean bulk") == true)
         #expect(FastSafety.notes(goalHours: 16, phase: .leanBulk).isEmpty)
+    }
+
+    /// The profile has the year somebody was born and no more, so they count as 18 from its first day.
+    @Test func whoIsHeldToADay() {
+        func block(age: Int, kg: Double?) -> FastSafety.Block? {
+            var person = profile()
+            (person.birthYear, person.heightCm) = (monday.year - age, 200)
+            return FastSafety.block(profile: person, weightKg: kg, today: monday)
+        }
+        #expect(block(age: 17, kg: 90) == .under18 && block(age: 18, kg: 90) == nil)
+        #expect(block(age: 17, kg: 60) == .under18, "whatever they weigh")
+        // At two metres a BMI of 18.5 is 74 kg.
+        #expect(block(age: 30, kg: 73.9) == .underweight(bmi: 73.9 / 4) && block(age: 30, kg: 74) == nil)
+        #expect(block(age: 30, kg: nil) == nil, "with no weight there's nothing to go by")
+    }
+
+    @Test func whatALongFastSaysBeginsWhereItSays() {
+        #expect(FastSafety.refeed(hours: 23.9) == nil && FastSafety.refeed(hours: 24)?.contains("not a feast") == true)
+        #expect(FastSafety.refeed(hours: 47.9)?.contains("not a feast") == true && FastSafety.refeed(hours: 48)?.contains("small and easy") == true)
+        #expect(FastSafety.refeed(hours: 119.9)?.contains("small and easy") == true)
+        #expect(FastSafety.refeed(hours: 120)?.contains("refeeding syndrome") == true)
+        #expect(FastSafety.electrolytes(hours: 23.9) == nil && FastSafety.electrolytes(hours: 24)?.contains("sodium") == true)
+        #expect(FastSafety.notes(goalHours: 72, phase: nil).isEmpty)
+        #expect(FastSafety.notes(goalHours: 73, phase: nil).first?.contains("with a doctor who knows") == true)
     }
 
     @Test("the Watch's snapshot carries the fast for its complication; one written before fasts decodes without it")

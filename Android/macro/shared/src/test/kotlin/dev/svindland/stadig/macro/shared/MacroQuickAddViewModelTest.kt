@@ -154,6 +154,39 @@ class MacroQuickAddViewModelTest {
         assertNull(model.problem.value)
     }
 
+    /** As an amount. */
+    @Test
+    fun itsLoggedWhereItsPageLogsByThen() {
+        val quick = MacroQuickAddViewModel(model, SavedStateHandle())
+        quick.open(mark = ".", day = "2026-12-14", toMillis = 1_000, kcal = "300")
+        val read = asked.size
+        quick.logAt("2026-12-14", 1_000)
+        assertEquals(read, asked.size)
+        quick.logAt(day = null, toMillis = null)
+        assertEquals("300", quick.typed.kcal)
+        fake.receipts += receipt(MacroReceipts.LOGGED)
+        quick.add()
+        assertNull(saves.single().typed.day)
+        assertNull(saves.single().typed.toMillis)
+    }
+
+    /** By Add, and by trying that again once the sheet has gone. */
+    @Test
+    fun whoeverOpenedItIsToldOnceItsIn() {
+        val quick = MacroQuickAddViewModel(model, SavedStateHandle())
+        var told = 0
+        fake.receipts += listOf(storage, receipt(MacroReceipts.LOGGED), receipt(MacroReceipts.LOGGED))
+        quick.open(mark = ".", kcal = "300") { told += 1 }
+        quick.add()
+        quick.close()
+        assertEquals(0, told)
+        model.tryAgain(assertNotNull(model.problem.value))
+        assertEquals(1, told)
+        quick.open(mark = ".", kcal = "300") { told += 10 }
+        quick.add()
+        assertEquals(11, told)
+    }
+
     @Test
     fun nothingToAddIsSaidAndStays() {
         val quick = adding()
@@ -163,16 +196,20 @@ class MacroQuickAddViewModelTest {
         assertFalse(quick.now.done)
     }
 
-    /** The button says what Add would log, so it can't keep the number from before what was typed while the last one was out. */
+    /** It would be shown, and go with the sheet without being in what's added. Once Add has failed the fields take it again. */
     @Test
-    fun whatsTypedBehindAnAddThatFailsIsRead() {
+    fun whatsTypedWhileAnAddIsOutIsntTaken() {
         val quick = adding()
         quick.type(MacroQuickAddField.KCAL, "4")
         val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
         fake.receipts += storage
         quick.add()
         quick.type(MacroQuickAddField.KCAL, "42")
+        assertEquals("4", quick.typed.kcal)
         hold.complete(Unit)
+        assertEquals("4", quick.typed.kcal)
+        assertEquals("4", asked.last().kcal)
+        quick.type(MacroQuickAddField.KCAL, "42")
         assertEquals("42", asked.last().kcal)
         assertFalse(quick.now.waiting)
         assertNotNull(quick.now.problem)

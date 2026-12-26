@@ -52,7 +52,7 @@ internal fun NowRow(
     now: MacroDayItem,
     format: LogFormat,
     onChip: (MacroNowChip) -> Unit,
-    onAdd: ((Long) -> Unit)?,
+    onAdd: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalAccent.current
@@ -69,10 +69,8 @@ internal fun NowRow(
                 Ink.words(accent).resolve(),
             )
             Box(Modifier.weight(1f).height(1.dp).background(accent.resolve().copy(alpha = 0.35f), CircleShape))
-            if (onAdd != null) {
-                val at = stringResource(R.string.log_at, format.time(now.timeMillis))
-                PlusButton(at, "log.add.${format.hourOfDay(now.timeMillis)}", onClick = { onAdd(now.timeMillis) })
-            }
+            val at = stringResource(R.string.log_at, format.time(now.timeMillis))
+            PlusButton(at, "log.add.${format.hourOfDay(now.timeMillis)}", onClick = { onAdd(now.timeMillis) })
         }
         if (now.chips.isNotEmpty()) Chips(now.chips, format, onChip)
     }

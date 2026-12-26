@@ -120,7 +120,7 @@ struct TargetsSheet: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Change the calories and carbs and fat move to fit them; protein stays where you put it.")
-                SourcesLink([MacroSources.calories, MacroSources.macros, MacroSources.lossRate], screen: "targets")
+                SourcesLink(.targets)
             }
         }
         Section {

@@ -380,10 +380,13 @@ class MacroAppModel(
      */
     suspend fun followTheClock(): Nothing {
         while (true) {
-            delay(MINUTE_MILLIS - Math.floorMod(clock(), MINUTE_MILLIS))
+            nextMinute()
             if (current.value !is MacroAppState.Failed) read()
         }
     }
+
+    /** Waits for the next whole minute of the clock. */
+    internal suspend fun nextMinute() = delay(MINUTE_MILLIS - Math.floorMod(clock(), MINUTE_MILLIS))
 
     /**
      * Each time what a sheet has open may have moved under it: something was written, or it's another day. Not for how things are as

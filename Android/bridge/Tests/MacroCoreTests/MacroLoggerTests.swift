@@ -346,7 +346,8 @@ extension MacroCoreSuites {
         @Test func whatsTypedMayGoOnToAFoodsName() throws {
             let app = try HandLog.app(catalog: HandLog.usda)
             let words = try HandLog.logger(app, "chick").completions
-            #expect(!words.isEmpty && words.allSatisfy { $0.lowercased().contains("chick") })
+            // As many as iOS has room for, of all there are.
+            #expect(words.count == 5 && words.allSatisfy { $0.lowercased().contains("chick") })
         }
 
         /// A page pasted into the field is no food's name.

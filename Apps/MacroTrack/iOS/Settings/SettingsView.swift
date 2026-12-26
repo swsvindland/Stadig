@@ -150,7 +150,7 @@ struct SettingsView: View {
                         get: { target },
                         set: { value in
                             model.updateSettings { $0.waterTarget = value }
-                        }), in: 1000...6000, step: ounces ? 236.6 : 250
+                        }), in: Hydration.targetRange, step: Hydration.targetStep(ounces: ounces)
                 ) {
                     LabeledContent("Water a day", value: Format.volume(target, ounces: ounces))
                 }
@@ -162,7 +162,7 @@ struct SettingsView: View {
                             get: { limit },
                             set: { value in
                                 model.updateSettings { $0.caffeineLimit = value }
-                            }), in: 0...600, step: 25
+                            }), in: Caffeine.limitRange, step: Caffeine.limitStep
                     ) {
                         LabeledContent("Caffeine limit", value: Format.mg(limit))
                     }

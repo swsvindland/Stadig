@@ -216,6 +216,29 @@ class MacroChangePlanViewModelTest {
             assertSame(said, model.problem.value)
         }
 
+    /** Replan is worked out as it opens, so it opens once the new goal is in, and not over one that isn't. */
+    @Test
+    fun whatFollowsAChangeWaitsForIt() =
+        runTest {
+            var opened = 0
+            val goal = MacroChangingPlan(MacroPlanChanges.CHANGE_GOAL, "the plan")
+            val hold = CompletableDeferred<Unit>()
+
+            fun change(answer: BridgeResult<MacroPlanResult>) {
+                fake.changeAnswers += answer
+                cards.change(goal, FIRST, onSaved = { opened += 1 }, onRefused = { reads += 1 })
+            }
+            fake.statusAnswers += BridgeResult.Ok(status(FIRST))
+            change(BridgeResult.Failed(BridgeProblem.Storage))
+            change(came(MacroPlanResults.CHANGED, FIRST))
+            assertEquals(0 to 1, opened to reads)
+            fake.changeHold = hold
+            change(came(MacroPlanResults.SAVED))
+            assertEquals(0, opened)
+            hold.complete(Unit)
+            assertEquals(1 to 1, opened to reads)
+        }
+
     @Test
     fun aRefusalReadsThePageAgain() =
         runTest {

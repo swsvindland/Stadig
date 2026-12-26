@@ -65,10 +65,12 @@ data class MacroTap(
     val doing: MacroDoing,
     /** The food's or the meal's name; null for what has none, such as a whole day's meals. */
     val name: String?,
+    /** How many foods it is, for several that are said by their number. */
+    val foods: Int? = null,
 )
 
 /**
  * [START] is a plan's, [CHANGE] what a card's button does to the plan or the week's check-in ([MacroPlanChanges]), and [ANSWER] an
- * answer to the week. They have no name, and may have stopped half way.
+ * answer to the week. They have no name, and may have stopped half way. So may [MARK], a day marked or its mark taken back.
  */
-enum class MacroDoing { SAVE, DELETE, UNDO, START, CHANGE, ANSWER }
+enum class MacroDoing { SAVE, DELETE, UNDO, START, CHANGE, ANSWER, MARK }

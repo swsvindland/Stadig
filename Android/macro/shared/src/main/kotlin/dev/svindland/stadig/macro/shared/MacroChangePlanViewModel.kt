@@ -30,11 +30,12 @@ class MacroChangePlanViewModel(
 
     /**
      * Does what [button] says, tapped on a page read at [revision]. The model says what there is to say of it. A refusal may leave the
-     * status as it was, so [onRefused] is to have the page read again.
+     * status as it was, so [onRefused] is to have the page read again. [onSaved] is for what comes after it, with the change in the store.
      */
     fun change(
         button: MacroChangingPlan,
         revision: Long,
+        onSaved: () -> Unit = {},
         onRefused: () -> Unit,
     ) {
         if (button in sent.value.heldOn(revision)) return
@@ -47,6 +48,7 @@ class MacroChangePlanViewModel(
                 if (result == null || refused) it - button else it + (button to result.status.revision)
             }
             if (refused) onRefused()
+            if (result?.result == MacroPlanResults.SAVED) onSaved()
         }
     }
 }

@@ -42,8 +42,10 @@ import dev.svindland.stadig.macro.shared.MacroPlanChanges
 import dev.svindland.stadig.macro.shared.MacroPlanDecision
 import dev.svindland.stadig.macro.shared.MacroPlanResult
 import dev.svindland.stadig.macro.shared.MacroPlanScreen
+import dev.svindland.stadig.macro.shared.MacroPlanStart
 import dev.svindland.stadig.macro.shared.MacroPlanState
 import dev.svindland.stadig.macro.shared.plan
+import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -54,12 +56,15 @@ import org.junit.Rule
 import org.junit.Test
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
-/** The real Swift bridge, noting each change to the plan, whose answer can wait. */
+/** The real Swift bridge, noting each change to the plan and each start, whose answer can wait. */
 private class Changes(
     private val real: MacroAppBridge,
 ) : MacroAppBridge by real {
     val sent = CopyOnWriteArrayList<MacroPlanChange>()
+    val started = CopyOnWriteArrayList<MacroPlanStart>()
+    val failsAChange = AtomicBoolean(false)
 
     /** An answer waits for it, with the change saved by then. */
     @Volatile
@@ -71,13 +76,23 @@ private class Changes(
         zoneId: String,
     ): BridgeResult<MacroPlanResult> {
         sent += request
+        if (failsAChange.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
         return real.changePlan(request, nowMillis, zoneId).also { hold?.await() }
+    }
+
+    override suspend fun startPlan(
+        request: MacroPlanStart,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroPlanResult> {
+        started += request
+        return real.startPlan(request, nowMillis, zoneId).also { hold?.await() }
     }
 }
 
 /**
- * What there is to decide about a running plan, over its phase. The goals and the decision are the sample person's, over the real Swift
- * core. No debug launch has the week's check-in find a change yet, so that card's page is made here.
+ * What there is to decide about a running plan, over its phase. The goals, the decision and the change the week's check-in found are the
+ * sample person's, over the real Swift core. How that last card is laid out goes by one made here.
  */
 class PlanChangesTest {
     private lateinit var bridge: Changes
@@ -199,6 +214,58 @@ class PlanChangesTest {
             MacroChangingPlan(only.kind, only.of),
         )
         assertFalse("There's nothing to say", exists("toast") || exists("root.problem"))
+    }
+
+    /** One button right after the other, each with a double tap: the first is what was answered. */
+    private fun answerTheCheck(
+        first: String,
+        then: String,
+    ): MacroOffer {
+        open("-seedPlanCheck", shows = first)
+        val check = checkNotNull(read().check)
+        val hold = CompletableDeferred<Unit>().also { bridge.hold = it }
+        doubleTap(first)
+        doubleTap(then)
+        rule.waitUntil { bridge.sent.size + bridge.started.size > 0 }
+        for (tag in listOf(first, then)) rule.onNodeWithTag(tag).assertIsNotEnabled()
+        hold.complete(Unit)
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { !exists("plan.check") }
+        assertEquals(null, read().check)
+        assertFalse("There's no failure to say", exists("root.problem"))
+        return check
+    }
+
+    @Test
+    fun keepMyPlanKeepsIt() {
+        val check = answerTheCheck("plan.keepPlan", then = "plan.useUpdated")
+        val only = bridge.sent.single()
+        assertEquals(
+            MacroChangingPlan(MacroPlanChanges.KEEP_PLAN, checkNotNull(check.checkIn)),
+            MacroChangingPlan(only.kind, only.of),
+        )
+        assertEquals(0, bridge.started.size)
+        assertFalse("There's nothing to say", exists("toast"))
+    }
+
+    @Test
+    fun useTheUpdatedPlanStartsIt() {
+        val check = answerTheCheck("plan.useUpdated", then = "plan.keepPlan")
+        val only = bridge.started.single()
+        assertEquals(check.id to null, only.offer to only.choice)
+        assertEquals(0, bridge.sent.size)
+    }
+
+    /** One is instead of the other, so once it's used there's nothing left to keep, and no Try again for it. */
+    @Test
+    fun usingItEndsWhatKeepingThePlanCouldnt() {
+        open("-seedPlanCheck", shows = "plan.keepPlan")
+        bridge.failsAChange.set(true)
+        rule.onNodeWithTag("plan.keepPlan").performScrollTo().performClick()
+        waitFor("root.problem")
+        rule.letADoubleTapPass()
+        doubleTap("plan.useUpdated")
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { !exists("plan.check") && !exists("root.problem") }
+        assertEquals(1, bridge.started.size)
     }
 
     // MARK: The change the check-in found

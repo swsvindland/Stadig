@@ -240,6 +240,8 @@ struct MacroDebugSeed: Codable, Equatable {
     var finishLine: Bool
     /// `-seedGoalsChanged`: that cut, with the goals changed since it was made.
     var goalsChanged: Bool
+    /// `-seedPlanCheck`: ten days into a lean bulk of their own, gaining faster than it's paced for. iOS has no such argument.
+    var planCheck: Bool
     /// `-seedTrip`: with a week's vacation three weeks from today.
     var trip: Bool
     /// `-seedPhase`: on a phase of their own from today, a `PhaseKind` raw value; nil without the argument.

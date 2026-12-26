@@ -1,6 +1,7 @@
 import BridgeSupport
 import Foundation
 import LiftEngine
+import Synchronization
 import SystemCore
 import SystemRecords
 
@@ -58,10 +59,10 @@ extension LiftApp {
             return true
         case .same, .older: return false
         case .newerSchema:
-            Self.log.notice("Left \(path) with Stadig Macro, which is newer than this app")
+            Self.log.notice("Left \(path, privacy: .public) with Stadig Macro, which is newer than this app")
             return false
         case .refused:
-            Self.log.error("Stadig Macro's \(path) wasn't taken: not one it hands over, too large or damaged")
+            Self.log.error("Stadig Macro's \(path, privacy: .public) wasn't taken: not one it hands over, too large or damaged")
             return false
         }
     }
@@ -140,12 +141,15 @@ extension LiftApp {
     /// The profile as Stadig Macro last changed it, taken up in place of this app's own once the person is set up, as Stadig Macro takes up
     /// Stadig Lift's. It isn't an edit: who made it and its dates stay as they came, and nothing of it goes back. The training days and the
     /// classes stay this app's: it alone edits them, and a copy with others in it was made without them (`SharedProfile.sharing`, which
-    /// puts them back in the file).
+    /// puts them back in the file). But they come along in one that Stadig Lift wrote itself: it's an edit from before the app was installed
+    /// again, that Stadig Macro kept, and later than the backup this app's own came from.
     private func adoptProfile(in state: inout ReadState) {
         let onboarded = LiftReading.onboarded(profile: state.profile, settings: state.settings)
         guard let own = state.profile, var theirs = state.shared.profile?.adopted(over: own, onboarded: onboarded) else { return }
-        theirs.schedule = own.schedule
-        theirs.recurring = own.recurring
+        if sharedFiles.envelope(.profile)?.writtenBy != .liftTrack {
+            theirs.schedule = own.schedule
+            theirs.recurring = own.recurring
+        }
         var known = own
         known.updatedAt = theirs.updatedAt
         // The file is later than the store when this app has put its days back in it, and says nothing new.
@@ -163,8 +167,8 @@ extension LiftApp {
         try save([ProfileRecord(profile)])
     }
 
-    /// Saves what came from the other app. It isn't a write of this handle's, and it isn't lost if it fails: the files have it, and the
-    /// next read tries again.
+    /// Saves what came from the other app. It isn't a write of this handle's, and it isn't lost if it fails: the files have it. A life mode
+    /// is tried again at the next read, and the profile when the store is next read whole: until then what was read has it.
     private func keep<Record: StoredRecord>(_ arrived: [Record]) {
         guard !arrived.isEmpty else { return }
         var refusal: String?
@@ -244,26 +248,41 @@ extension LiftApp {
         return refusal == nil
     }
 
-    /// Tells the log once of what couldn't be done, until it could.
+    /// Tells the log once of what couldn't be done, until it could. What it's told is an app's own file names and kinds of record, and
+    /// `LogWords`' account of the refusal.
     private func told(_ name: String, _ refusal: String?, _ what: String) {
         guard let refusal else {
             publishing.refused.remove(name)
             return
         }
-        if publishing.refused.insert(name).inserted { Self.log.error("Couldn't \(what), and will try again: \(refusal)") }
+        guard publishing.refused.insert(name).inserted else { return }
+        Self.log.error("Couldn't \(what, privacy: .public), and will try again: \(refusal, privacy: .public)")
     }
 
     // MARK: The folder
 
-    /// The files at `folder`, where only this app writes. What can't be read of them is in the log, by its path and the kind of trouble.
-    static func files(at folder: URL) -> SharedFiles {
-        SharedFiles(directory: folder, access: .direct) { problem in
-            switch problem {
-            case .unreadable(let path, let kind): log.error("Couldn't read the shared \(path): \(kind)")
-            case .newerSchema(let path, let onDisk, let known):
-                log.notice("The shared \(path) is in schema \(onDisk), and this app knows \(known)")
-            }
+    /// The files at `folder`, where only this app writes. What can't be read of them is in the log, by its path and the kind of trouble,
+    /// and once: every analysis reads them, and finds the same.
+    static func files(at folder: URL, tell: @escaping @Sendable (SharedFileProblem) -> Void = tellLog) -> SharedFiles {
+        let told = Told()
+        return SharedFiles(directory: folder, access: .direct) { problem in
+            if told.isNew(problem) { tell(problem) }
         }
+    }
+
+    private static let tellLog: @Sendable (SharedFileProblem) -> Void = { problem in
+        switch problem {
+        case .unreadable(let path, let kind): log.error("Couldn't read the shared \(path, privacy: .public): \(kind, privacy: .public)")
+        case .newerSchema(let path, let onDisk, let known):
+            log.notice("The shared \(path, privacy: .public) is in schema \(onDisk), and this app knows \(known)")
+        }
+    }
+
+    /// What the log has been told of the files. Behind a lock, since `SharedFiles` may be used from any thread.
+    private final class Told: Sendable {
+        private let problems = Mutex<Set<SharedFileProblem>>([])
+
+        func isNew(_ problem: SharedFileProblem) -> Bool { problems.withLock { $0.insert(problem).inserted } }
     }
 
     /// Where a launch that keeps nothing has its files: a folder of its own under the temporary one, named for this process. Those that

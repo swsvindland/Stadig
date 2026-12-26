@@ -27,7 +27,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
@@ -191,7 +190,10 @@ class BodyPageTest {
         val before = newest()
         tap("body.addMeasurements")
         waitFor("measurements.waist")
-        rule.onNodeWithTag("measurements.waist").performScrollTo().performTextInput("81.5")
+        // Written with no keyboard, which Save would be on its way up over.
+        rule.onNodeWithTag("measurements.waist").performSemanticsAction(SemanticsActions.SetText) {
+            check(it(AnnotatedString("81.5")))
+        }
         tap("measurements.save")
         waitForNo("measurements.waist")
         rule.waitUntil("It's at the top", 10_000) { newest() != before }
@@ -310,7 +312,7 @@ class BodyPageTest {
 
     /** How far over the foot of what scrolls the oldest check-in ends, with the page at its end. */
     private fun roomAtTheEnd(): Float {
-        val page = rule.onNodeWithTag("body.screen")
+        val page = rule.listIn("body.screen")
         page.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> val _ = scroll(0f, 10_000f) }
         rule.waitForIdle()
         val oldest = rule.onAllNodesWithTag("body.measurement").onLast().fetchSemanticsNode()

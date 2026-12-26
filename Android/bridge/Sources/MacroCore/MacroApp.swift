@@ -71,6 +71,9 @@ public final class MacroApp {
     /// sheet's of the same food (`MacroApp.opened`).
     var sheetSaves = Offers<String>(kept: 32)
 
+    /// What Up next has said fits tonight, by its foods: a tap logs what its row said, whatever fits by then.
+    var fitsOffers = Offers<WhatFits.Option>(kept: 32)
+
     /// The plans Plan and Replan have put before the person.
     var offers = PlansOnOffer()
 
@@ -83,9 +86,9 @@ public final class MacroApp {
     /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
     /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
     /// can, has to put both back to false and `setupsWeighIn` to nil, or the setup after it would save nothing. It has to empty
-    /// `actions`, `nowChips`, `usualOffers`, `tileOffers`, `matchOffers`, `loggerOffers`, `loggerSuggestions`, `failedTaps` and `openedFoods`
-    /// as well, which hold food as it was logged and offered: an Undo, a chip, a usual meal, a tile, a match, a row of the logger's or a Try
-    /// again from before would bring some of it back.
+    /// `actions`, `nowChips`, `usualOffers`, `tileOffers`, `matchOffers`, `fitsOffers`, `loggerOffers`, `loggerSuggestions`, `failedTaps` and
+    /// `openedFoods` as well, which hold food as it was logged and offered: an Undo, a chip, a usual meal, a tile, a match, what fits tonight,
+    /// a row of the logger's or a Try again from before would bring some of it back.
     /// `unfinished` and `finishedUnsaid` too, or Try again, or the next change, would save the rest of a change to a plan that's gone. The
     /// last start needs nothing: it's known by its plan (`PlansOnOffer.started`), so its tap has changed once that is erased. What
     /// `MacroAppModel` holds to try again has to go with them: the offers are numbered from 1 again, and an old number would log another
@@ -197,9 +200,9 @@ public final class MacroApp {
     // MARK: The moment
 
     /// The moment a call is for and the zone it is in: today, setup's days and what the analysis takes a calendar for are read
-    /// in it. What the engine reads without one is in the process's zone (`.current`): a weigh-in's day (`WeighIn.day`), a
-    /// water fast's days, the day a plan was made and tonight's bedtime. Kotlin's `DeviceZone` keeps `TZ`, which `.current`
-    /// follows, in step with the zone it sends, so on a phone the two are one.
+    /// in it. What the engine reads without one is in the process's zone (`.current`): a weigh-in's day (`WeighIn.day`) and
+    /// the day a plan was made. Kotlin's `DeviceZone` keeps `TZ`, which `.current` follows, in step with the zone it sends, so on a
+    /// phone the two are one.
     struct Moment {
         let now: Date
         let zone: TimeZone
@@ -238,10 +241,11 @@ public final class MacroApp {
 
     // MARK: Reading the store
 
-    /// The last analysis, the day and the zone it's for, and what was worth logging again then.
+    /// The last analysis, when it was made, the day and the zone it's for, and what was worth logging again then.
     struct Analysed {
         /// Nil without a profile.
         var analysis: MacroAnalysis?
+        var at: Date
         var day: Day
         var zone: TimeZone
         var ranking: Ranking
@@ -269,10 +273,10 @@ public final class MacroApp {
     /// What the last analysis is worth now.
     enum AnalysisDue {
         case no
-        /// Only food, a saved meal or a day's mark has changed since, or food for later has come due. The records say what's eaten and
-        /// how a day is marked, so the screens are right about that already, and the rest can wait for `settle`. Or a start's first
-        /// targets failed again, which `settle` and the status try once more; a page that did would find something new each time it
-        /// asked.
+        /// Only food, a saved meal or a day's mark has changed since, food for later has come due, or it's late enough to speak of
+        /// protein. The records say what's eaten and how a day is marked, so the screens are right about that already, and the rest can
+        /// wait for `settle`. Or a start's first targets failed again, which `settle` and the status try once more; a page that did would
+        /// find something new each time it asked.
         case settle
         /// There is none yet, or it's from before something it can't be shown without: a weigh-in or a check-in, which the targets
         /// hang on, the plan or the profile.
@@ -300,6 +304,8 @@ public final class MacroApp {
             }
             held.foodLog = split
         }
+        // iOS analyses again when somebody's back after a while, which is how the protein still to go comes there with nothing written.
+        if due == .no, let analysed, MacroAnalyst.isDueByTheHour(since: analysed.at, at: moment.now, calendar: moment.calendar) { due = .settle }
         records = held
         return held
     }
@@ -364,7 +370,7 @@ public final class MacroApp {
             analysis = self.analysis(of: state, moment)
         }
         if !waits, let found = analysis, try saveDue(found, &state, moment) { analysis = self.analysis(of: state, moment) }
-        let made = Analysed(analysis: analysis, day: moment.today, zone: moment.zone, ranking: Ranking(state, moment))
+        let made = Analysed(analysis: analysis, at: moment.now, day: moment.today, zone: moment.zone, ranking: Ranking(state, moment))
         records = state
         analysed = made
         stale = false

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- From the phone's health data: a heart, drawn in black to be tinted. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#000000"
+        android:pathData="M12,20.5 C5,15.5 2.5,12 2.5,8.6 A4.9,4.9 0 0 1 12,6.6 A4.9,4.9 0 0 1 21.5,8.6 C21.5,12 19,15.5 12,20.5 Z" />
+</vector>
