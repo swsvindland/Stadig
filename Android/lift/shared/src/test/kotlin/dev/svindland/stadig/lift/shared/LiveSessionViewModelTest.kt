@@ -610,6 +610,43 @@ class LiveSessionViewModelTest {
             )
         }
 
+    /** Tapped again in place of Try again, with another answer to how it was: the session was over the first time. */
+    @Test
+    fun aFinishTappedAgainByHandIsOfTheFirstTap() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.finishAnswers += finished()
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.finish(3, 3, emptyList())
+            advanceTimeBy(1_800_000)
+            viewModel.finish(4, 3, emptyList())
+            runCurrent()
+            assertEquals(listOf(3 to START, 4 to START), fake.finishCalls.map { it.energy to it.tappedMillis })
+        }
+
+    /** They went on after all, so the session wasn't over then. */
+    @Test
+    fun aFinishAfterOneMoreSetIsOfItsOwnTap() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.finishAnswers += finished()
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.finish(3, 3, emptyList())
+            advanceTimeBy(60_000)
+            fake.sessionAnswers += saved(revision = 2)
+            viewModel.send(SET)
+            advanceTimeBy(60_000)
+            viewModel.finish(3, 3, emptyList())
+            runCurrent()
+            assertEquals(listOf(START, START + 120_000), fake.finishCalls.map { it.tappedMillis })
+        }
+
     /** Whoever taps the rating again in place of Try again was as done with the set the first time. */
     @Test
     fun theSameTappedAgainByHandIsOfTheFirstTap() =

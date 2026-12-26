@@ -201,9 +201,12 @@ internal class SessionUnsaved(
             }
         }
 
+    /** They finish, with [request]. One that failed is here only while they've done nothing since, so the session was over at its tap. */
     fun finishes(request: FinishRequest): SessionAct.Finish {
+        val before = acts.filterIsInstance<SessionAct.Finish>().find { it.problem != null }
+        val tapped = before?.request?.tappedMillis ?: request.tappedMillis
         acts.removeAll { it is SessionAct.End }
-        return SessionAct.Finish(request, behind = acts.filter { it.isOut }).also {
+        return SessionAct.Finish(request.copy(tappedMillis = tapped), behind = acts.filter { it.isOut }).also {
             acts += it
             publish()
         }
