@@ -48,17 +48,20 @@ public struct CutBackDraft: Hashable, Sendable {
 
 extension MacroSettings {
     /// With a cut-back begun, from the week's average to a goal, a step a week. The daily limit is left as it is: the report takes the
-    /// lower of it and this week's step, so the steps apply.
+    /// lower of it and this week's step, so the steps apply. As they are when one is running already, or the goal isn't under where it
+    /// starts: a page that asks may have been open since before either.
     public func startingCutBack(from: Double, goal: Double, today: Day) -> MacroSettings {
+        guard caffeineCutBack == nil, goal < from else { return self }
         var settings = self
         settings.caffeineCutBack = CaffeineCutBack(start: today, from: from, goal: goal)
         return settings
     }
 
-    /// With the cut-back stopped. Once the goal's been reached it stays as the daily limit; stopped before then, the limit is what it was.
+    /// With the cut-back stopped. Once the goal's been reached it stays as the daily limit, unless the limit there was is lower: Today held
+    /// to the lower of the two all along, and stopping never allows more. Stopped before then, the limit is what it was.
     public func endingCutBack(today: Day) -> MacroSettings {
         var settings = self
-        if let cut = caffeineCutBack, today >= cut.reachesGoal { settings.caffeineLimit = cut.goal }
+        if let cut = caffeineCutBack, today >= cut.reachesGoal { settings.caffeineLimit = min(cut.goal, caffeineLimit ?? Caffeine.defaultLimit) }
         settings.caffeineCutBack = nil
         return settings
     }

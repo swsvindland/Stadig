@@ -46,7 +46,7 @@ struct DrinkFactsTests {
     @Test func theLimitGoesByAQuarterOfACup() {
         #expect(Caffeine.limit(after: 400) == 425 && Caffeine.limit(before: 400) == 375)
         #expect(Caffeine.limit(after: 600) == nil && Caffeine.limit(before: 0) == nil && Caffeine.limit(before: 10) == 0)
-        #expect(Caffeine.limit(before: 1_000_000) == 600, "a damaged one comes back in one step")
+        #expect(Caffeine.limit(before: 1_000) == 600, "a damaged one comes back in one step")
     }
 
     private func report(
@@ -65,6 +65,8 @@ struct DrinkFactsTests {
         let asleep = CaffeineAdvice.bedtime(mg: 50, bedtime: bedtime, cutoff: bedtime.addingTimeInterval(-8 * 3600))
         #expect(report(95).advice == nil)
         #expect(report(95, average: 401).advice == .average(mg: 401) && report(95, average: 400).advice == nil)
+        #expect(report(95, limit: 600, average: 450).advice == .average(mg: 450), "past what's fine for most, whatever limit they set")
+        #expect(report(95, limit: 300, average: 350).advice == nil)
         #expect(report(95, limit: 320, average: 500, cutBack: cut).advice == .step(limit: 320, goal: 200, from: today.adding(days: 14)))
         #expect(report(95, limit: 200, average: 500, cutBack: cut).advice == nil, "at the goal, and an average needs no word while cutting back")
         #expect(report(95, atBedtime: 49.9).advice == nil && report(95, atBedtime: 50).advice == asleep)

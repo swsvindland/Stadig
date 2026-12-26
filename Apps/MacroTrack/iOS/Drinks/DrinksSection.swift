@@ -198,7 +198,7 @@ struct CaffeineCutBackSheet: View {
                     eyebrow: "Today · drinks", title: running == nil ? "Cut back on caffeine" : "Cutting back",
                     detail: running == nil
                         ? "A fifth less each week (at least 25 mg) keeps withdrawal headaches and fog mild. A small coffee is about 95 mg, and a can of energy drink anywhere from 40 to 250 mg."
-                        : "The goal stays as your daily limit once it's reached.")
+                        : "Once it's reached, the goal stays as your daily limit, unless yours is lower already.")
                 Group {
                     if let cut = running {
                         Section {

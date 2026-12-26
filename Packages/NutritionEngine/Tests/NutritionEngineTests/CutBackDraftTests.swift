@@ -58,6 +58,14 @@ struct CutBackDraftTests {
         #expect(started.caffeineCutBack == CaffeineCutBack(start: today, from: 400, goal: 200) && started.caffeineLimit == 350)
     }
 
+    /// The iPhone's button waits for both; Android's request carries what a page held.
+    @Test func oneThatCantStartChangesNothing() {
+        let settings = MacroSettings()
+        for goal in [400, 500, .nan] { #expect(settings.startingCutBack(from: 400, goal: goal, today: today) == settings, "\(goal)") }
+        let running = settings.startingCutBack(from: 400, goal: 200, today: today)
+        #expect(running != settings && running.startingCutBack(from: 300, goal: 100, today: today.adding(days: 7)) == running)
+    }
+
     @Test func stoppingAtTheGoalKeepsIt() {
         var settings = MacroSettings()
         settings.caffeineLimit = 350
@@ -67,6 +75,29 @@ struct CutBackDraftTests {
             let stopped = settings.endingCutBack(today: today.adding(days: days))
             #expect(stopped.caffeineLimit == 200 && stopped.caffeineCutBack == nil, "\(days)")
         }
+    }
+
+    /// Today holds to the lower of the limit and the week's step, 400 mg with no limit set, and does so the moment after Stop too.
+    @Test(
+        arguments: [
+            (100, 400, 200, 100), (200, 400, 200, 200), (0, 400, 200, 0), (nil, 400, 200, 200), (nil, 900, 700, 400), (500, 900, 700, 500),
+            (600, 400, 0, 0),
+        ] as [(Double?, Double, Double, Double)])
+    func stoppingNeverRaisesTheLimit(_ limit: Double?, _ from: Double, _ goal: Double, _ kept: Double) {
+        var settings = MacroSettings()
+        settings.caffeineLimit = limit
+        settings = settings.startingCutBack(from: from, goal: goal, today: today)
+        let day = today.adding(weeks: 10)
+        func held(_ settings: MacroSettings) -> Double {
+            Caffeine.report(
+                day: day, entries: [], supplements: [], bedtime: TestZone.newYork.at(day, 22, 30),
+                limit: settings.caffeineLimit ?? Caffeine.defaultLimit,
+                cutBack: settings.caffeineCutBack, complete: []
+            ).limit
+        }
+        let stopped = settings.endingCutBack(today: day)
+        #expect(stopped.caffeineLimit == kept && stopped.caffeineCutBack == nil)
+        #expect(held(settings) == kept && held(stopped) == kept)
     }
 
     @Test func stoppingEarlyDoesnt() {
@@ -97,10 +128,19 @@ struct CutBackDraftTests {
         settings.caffeineLimit = 350
         settings.doseTimes = [.morning: 7 * 60, .bedtime: 22 * 60]
         settings.supplementReminders = true
+        settings.tracksMealTiming = true
+        settings.fastAlerts = false
+        settings.fastingScreenSeen = Date(timeIntervalSince1970: 30)
+        settings.checkInPutAway = today.adding(days: -7)
         settings.logFirstHour = 5
+        settings.logLastHour = 22
         settings.finishWaistCm = 80
         var started = settings
         started.caffeineCutBack = CaffeineCutBack(start: today, from: 400, goal: 200)
+        // One left as a new person has it could be dropped unseen, so a setting added later has to be set here too.
+        for (setting, new) in zip(Mirror(reflecting: started).children, Mirror(reflecting: MacroSettings()).children) {
+            #expect("\(setting.value)" != "\(new.value)", "\(setting.label ?? "")")
+        }
         #expect(settings.startingCutBack(from: 400, goal: 200, today: today) == started)
         #expect(started.endingCutBack(today: today.adding(days: 13)) == settings, "stopped early, all as before it began")
         var reached = settings
