@@ -84,10 +84,11 @@ fun DayRow(
     locale: Locale = textLocale(),
     first: String? = null,
     last: String? = null,
+    enabled: Boolean = true,
     onPick: (String) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
-    ValueRow(label, written, tag) { open = true }
+    ValueRow(label, written, tag, enabled = enabled) { open = true }
     if (open) {
         DayPicker(label, day, tag, words, locale, first, last, onClose = { open = false }) {
             open = false
@@ -114,13 +115,14 @@ fun MomentRow(
     words: PickerWords,
     locale: Locale = textLocale(),
     latest: Long? = null,
+    enabled: Boolean = true,
     onPick: (Long) -> Unit,
 ) {
     var step by rememberSaveable { mutableStateOf<MomentStep?>(null) }
     // What the calendar was left on, for the clock.
     var day by rememberSaveable { mutableStateOf("") }
     val now = remember(millis, zone) { Instant.ofEpochMilli(millis).atZone(zone) }
-    ValueRow(label, written, tag) { step = MomentStep.Calendar }
+    ValueRow(label, written, tag, enabled = enabled) { step = MomentStep.Calendar }
     when (step) {
         MomentStep.Calendar -> {
             val last =

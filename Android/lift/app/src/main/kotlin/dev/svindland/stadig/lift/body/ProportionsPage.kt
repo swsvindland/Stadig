@@ -259,7 +259,7 @@ private fun Advice(line: AdviceLineView) =
         line.title?.let { RowName(it) }
         Caption(line.finding, ink = Ink.text2.resolve())
         line.action?.let {
-            Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp)) {
                 Mark(R.drawable.ic_do_next, Ink.text.resolve(), 15.sp)
                 Caption(it, ink = Ink.text.resolve())
             }

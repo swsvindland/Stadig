@@ -113,6 +113,7 @@ private fun Sizes(
             screen,
             typed[field.field],
             tape,
+            enabled = !ending,
             if (first) Modifier.bringIntoViewRequester(refused) else Modifier,
         )
     }
@@ -127,6 +128,7 @@ private fun Sizes(
             screen.draft.day,
             "$TAG.day",
             last = screen.latestDay,
+            enabled = !ending,
             onPick = tape::pickDay,
         )
     }
@@ -198,6 +200,7 @@ private fun SizeField(
     screen: MeasurementScreen,
     typed: String?,
     tape: MeasurementViewModel,
+    enabled: Boolean,
     modifier: Modifier,
 ) {
     val locale = numberLocale()
@@ -212,6 +215,7 @@ private fun SizeField(
         suffix = field.unit(screen),
         message = if (field.refused) stringResource(SharedR.string.measurements_refused) else null,
         written = typed ?: BodyText.written(field.value, locale),
+        enabled = enabled,
         onFocusChange = { has -> if (!has) tape.leave(field.field) },
     )
 }

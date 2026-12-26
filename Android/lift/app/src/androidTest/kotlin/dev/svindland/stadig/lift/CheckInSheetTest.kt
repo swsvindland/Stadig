@@ -18,10 +18,12 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.shared.CheckInDraftView
 import dev.svindland.stadig.lift.shared.CheckInRequest
 import dev.svindland.stadig.lift.shared.CheckInText
+import dev.svindland.stadig.lift.shared.MeasurementRequest
 import dev.svindland.stadig.lift.shared.TodaySheet
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -73,6 +75,39 @@ class CheckInSheetTest {
         assertTrue("The check-in is there still", host.exists("checkIn.sheet"))
         host.waitUntil("It says so") { rule.drawn("checkIn.tape") == taken }
         assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
+    }
+
+    @Test
+    fun backWithTheTapeOverItClosesTheTape() {
+        host.page(open = TodaySheet.CheckIn)
+        host.tap("checkIn.toeTouch")
+        host.tap("checkIn.toeTouch.2")
+        host.tap("checkIn.tape")
+        host.waitFor("measurements.waist")
+        Espresso.pressBack()
+        host.waitFor("measurements.sheet", shown = false)
+        rule.waitForIdle()
+        assertTrue("The check-in went with it", host.exists("checkIn.sheet"))
+        assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
+        Espresso.pressBack()
+        host.waitFor("checkIn.sheet", shown = false)
+    }
+
+    /** It goes once that's through: what's typed by then would go with it, and a tape that's opened would be there the next time. */
+    @Test
+    fun nothingIsTypedOrOpenedWhileItsSaveIsOut() {
+        host.page(open = TodaySheet.CheckIn)
+        pickBenchmark("Bike12min")
+        type("5400")
+        host.failToSave("checkIn.save", { it is CheckInRequest && it.save }) {
+            assertFalse("The metres can be typed", host.isEnabled("checkIn.benchmarkValue"))
+            host.tap("checkIn.tape")
+            rule.waitForIdle()
+            assertEquals("The tape is asked for", 0, host.bridge.asked.count { it is MeasurementRequest })
+        }
+        assertTrue("The metres can't be typed", host.isEnabled("checkIn.benchmarkValue"))
+        host.tap("checkIn.tape")
+        host.waitFor("measurements.waist")
     }
 
     @Test

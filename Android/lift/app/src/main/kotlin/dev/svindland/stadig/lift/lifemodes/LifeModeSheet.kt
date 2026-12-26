@@ -93,10 +93,10 @@ internal fun LifeModeSheet(sheets: TodaySheetsViewModel) {
             title = screen.title,
             detail = LifeModeText.purpose(draft.kind, strings),
         )
-        Dates(screen, sheets)
+        Dates(screen, sheets, enabled = !state.isEnding)
         if (draft.kind == "vacation") Vacation()
         draft.crunch?.let { Crunch(screen, it, sheets) }
-        draft.injury?.let { InjuryForm(screen, it, sheets) }
+        draft.injury?.let { InjuryForm(screen, it, sheets, enabled = !state.isEnding) }
         draft.illness?.let { Illness(screen, it, sheets) }
         if (!screen.isNew) {
             // One that hasn't started has nothing to end: Delete calls it off.
@@ -125,11 +125,18 @@ internal fun LifeModeSheet(sheets: TodaySheetsViewModel) {
 private fun Dates(
     screen: LifeModeScreen,
     sheets: TodaySheetsViewModel,
+    enabled: Boolean,
 ) {
     val draft = screen.draft
     val openEnded = screen.allowsOpenEnd && draft.openEnded
     SheetCard(ofRows = true) {
-        DayRow(stringResource(SharedR.string.life_mode_from), draft.start, "$TAG.from", onPick = sheets::moveStart)
+        DayRow(
+            stringResource(SharedR.string.life_mode_from),
+            draft.start,
+            "$TAG.from",
+            enabled = enabled,
+            onPick = sheets::moveStart,
+        )
         if (screen.allowsOpenEnd) {
             SwitchRow(stringResource(SharedR.string.life_mode_open_ended), openEnded, "$TAG.openEnded") { on ->
                 sheets.editLifeMode { it.copy(openEnded = on) }
@@ -141,6 +148,7 @@ private fun Dates(
                 screen.until,
                 "$TAG.until",
                 first = draft.start,
+                enabled = enabled,
                 onPick = sheets::moveEnd,
             )
         }
@@ -245,6 +253,7 @@ private fun InjuryForm(
     screen: LifeModeScreen,
     injury: InjuryDraftView,
     sheets: TodaySheetsViewModel,
+    enabled: Boolean,
 ) {
     SheetCard {
         SectionEyebrow(stringResource(SharedR.string.life_mode_parts))
@@ -277,7 +286,7 @@ private fun InjuryForm(
             onSelect = { severity -> sheets.editLifeMode { it.copy(injury = it.injury?.copy(severity = severity)) } },
             groupLabel = title,
         )
-        NoteField(injury.note, stringResource(SharedR.string.life_mode_note), "$TAG.note") { note ->
+        NoteField(injury.note, stringResource(SharedR.string.life_mode_note), "$TAG.note", enabled) { note ->
             sheets.editLifeMode { it.copy(injury = it.injury?.copy(note = note)) }
         }
     }

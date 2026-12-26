@@ -41,6 +41,8 @@ import dev.svindland.stadig.lift.shared.LifeModeRequest
 import dev.svindland.stadig.lift.shared.LifeModeScreen
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.MeasurementRequest
+import dev.svindland.stadig.lift.shared.MeasurementScreen
 import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.NextBlockRequest
 import dev.svindland.stadig.lift.shared.NextBlockScreen
@@ -185,6 +187,12 @@ internal class SheetsBridge(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<CheckInScreen> = answer(request) { real.checkIn(request, nowMillis, zoneId) }
+
+    override suspend fun measurement(
+        request: MeasurementRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MeasurementScreen> = answer(request) { real.measurement(request, nowMillis, zoneId) }
 }
 
 /**
@@ -402,6 +410,23 @@ internal class SheetHost(
             .getOrNull(SemanticsProperties.EditableText)
             ?.text
             .orEmpty()
+
+    /** Taps [save], whose answer takes its time and is a failure: [asks] is true of its request. [meanwhile] is before it has come. */
+    fun failToSave(
+        save: String,
+        asks: (Any) -> Boolean,
+        meanwhile: () -> Unit,
+    ) {
+        val answer = CompletableDeferred<Unit>()
+        bridge.failing = asks
+        bridge.answersAfter = answer
+        tap(save)
+        waitForEnabled(save, enabled = false)
+        meanwhile()
+        bridge.answersAfter = null
+        answer.complete(Unit)
+        waitForEnabled(save)
+    }
 
     /** The sheet called [name] swiped away, backed out of and cancelled: nothing is open after any of them, and the sauna question comes. */
     fun assertEveryWayOutCloses(

@@ -1,7 +1,14 @@
 package dev.svindland.stadig.lift
 
+import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.espresso.Espresso
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.svindland.stadig.lift.shared.MeasurementRequest
+import dev.svindland.stadig.lift.shared.TodaySheet
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +18,9 @@ import org.junit.Test
 
 /** The tape's sheet on a device, over Body and the real Swift: the app itself, whose activity can be made again. */
 class MeasurementSheetTest {
+    @get:Rule
+    val keyboard = KeyboardRule()
+
     @get:Rule
     val rule = createComposeRule()
 
@@ -57,6 +67,41 @@ class MeasurementSheetTest {
         host.waitFor("measurements.waist")
         assertEquals("Cancel", rule.drawn("measurements.cancel"))
         assertEquals("82.5", host.typed("measurements.waist"))
+    }
+
+    private fun press(vararg keys: Int) {
+        for (key in keys) {
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(key)
+            rule.waitForIdle()
+        }
+    }
+
+    /** A field that told of a text nobody took doesn't tell of the same one again, for as long as nothing else is done in it. */
+    @Test
+    fun aKeyPressedWhileASaveIsOutWorksOnceItHasFailed() {
+        host.page(open = TodaySheet.CheckIn)
+        host.tap("checkIn.tape")
+        host.type("measurements.waist", "82", save = "measurements.save")
+        host.failToSave("measurements.save", { it is MeasurementRequest && it.save }) {
+            host.tap("measurements.waist")
+            press(KeyEvent.KEYCODE_MOVE_END, KeyEvent.KEYCODE_PERIOD)
+            assertEquals("82", host.typed("measurements.waist"))
+        }
+        // Where the field was let go of, or still is: a tap would move the caret, and that's something else.
+        rule.onNodeWithTag("measurements.waist").performSemanticsAction(SemanticsActions.RequestFocus)
+        press(KeyEvent.KEYCODE_PERIOD)
+        host.waitUntil("It's typed") { host.typed("measurements.waist") == "82." }
+    }
+
+    @Test
+    fun noOtherDayIsPickedWhileASaveIsOut() {
+        host.page(open = TodaySheet.CheckIn)
+        host.tap("checkIn.tape")
+        host.type("measurements.waist", "82", save = "measurements.save")
+        host.failToSave("measurements.save", { it is MeasurementRequest && it.save }) {
+            assertFalse("A tap opens the calendar", host.isEnabled("measurements.day"))
+        }
+        assertTrue("A tap doesn't open the calendar", host.isEnabled("measurements.day"))
     }
 
     @Test

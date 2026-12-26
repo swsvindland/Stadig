@@ -225,12 +225,13 @@ fun ValueRow(
     opensMenu: Boolean = false,
     mark: Int? = null,
     stacks: Boolean = LocalDensity.current.fontScale >= STACKED_FONT_SCALE,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val leaveField = rememberLeavingAField()
     val accent = LocalAccent.current.resolve()
     val tapped =
-        Modifier.testTag(tag).clickable(role = role) {
+        Modifier.testTag(tag).clickable(enabled = enabled, role = role) {
             leaveField()
             onClick()
         }
@@ -497,13 +498,14 @@ fun PickChip(
 
 /**
  * A note in the person's own words, as many lines as it takes, with [prompt] in it while it's empty. What's typed shows as it's typed
- * while the field has the focus, whatever Swift makes of it in between; after, it's the [note].
+ * while the field has the focus, whatever Swift makes of it in between; after, it's the [note]. Not [enabled], nobody can be in it.
  */
 @Composable
 fun NoteField(
     note: String,
     prompt: String,
     tag: String,
+    enabled: Boolean = true,
     onChange: (String) -> Unit,
 ) {
     var typed by remember { mutableStateOf<String?>(null) }
@@ -520,6 +522,7 @@ fun NoteField(
                 .testTag(tag)
                 .semantics { contentDescription = prompt }
                 .onFocusChanged { typed = if (it.isFocused) shown else null },
+        enabled = enabled,
         textStyle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, color = Ink.text.resolve()),
         cursorBrush = SolidColor(LocalAccent.current.resolve()),
         decorationBox = { inner ->
