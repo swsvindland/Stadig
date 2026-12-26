@@ -97,7 +97,7 @@ class RestoredPageTest {
 
     @Test
     fun theCheckInsKeepTheirPlace() =
-        assertKeepsItsPlace(read { checkIns() }, "checkIns.screen") {
+        assertKeepsItsPlace(read { checkIns() }, "checkIns.list") {
             CheckInsContent(
                 MacroPageState(it, null),
                 given = emptyMap(),
