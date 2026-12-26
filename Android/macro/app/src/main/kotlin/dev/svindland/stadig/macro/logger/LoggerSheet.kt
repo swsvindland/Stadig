@@ -1,13 +1,16 @@
 package dev.svindland.stadig.macro.logger
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -66,7 +70,7 @@ private val FOOT = 118.dp
 private val HEAD = 80.dp
 private val ROWS = 130.dp
 private val BEST = 72.dp
-private val UNDO = 104.dp
+private val UNDO = 96.dp
 
 /** The field and a row, what's round them, and how wide a sheet has to be to have the field beside its handle. */
 private val FIELD_AND_ROW = 110.dp
@@ -207,13 +211,14 @@ private fun SearchPage(
     val typed = field.text.isNotBlank()
     val isLow = maxHeight < ROUND_THEM + FIELD_AND_ROW * scale && maxWidth >= WIDE_ENOUGH
     val top = screen?.takeUnless { isLow }?.let { loggerWhen(it.time, format, maxWidth) }
-    val free = maxHeight - (top?.height ?: 0.dp) - FIELD_ROOM
-    val pinsFoot = free >= FOOT + ROWS * scale
-    val pinsHead = free >= FOOT + (ROWS + HEAD) * scale
-    val rowsRoom = if (pinsFoot) free - FOOT else free
-    val showsUndo = !typed || rowsRoom >= (BEST + UNDO) * scale
     val failed by app.problem.collectAsStateWithLifecycle()
     val problems = loggerProblems(state, failed, app, format, model)
+    val said = failed ?: state.unpicked ?: state.problem
+    val free = maxHeight - (top?.height ?: 0.dp) - FIELD_ROOM - heightOf(problems, maxWidth)
+    val pinsFoot = free >= FOOT + ROWS * scale
+    val pinsHead = free >= FOOT + (ROWS + HEAD) * scale
+    val rowsRoom = free - (if (pinsFoot) FOOT else 0.dp) - (if (pinsHead) HEAD * scale else 0.dp)
+    val showsUndo = !typed || rowsRoom >= (BEST + UNDO) * scale
     val head: @Composable () -> Unit = { if (screen != null) LoggerHead(screen, format, onQuickAdd, isLow) }
     val foot: @Composable () -> Unit = {
         LoggerFoot(
@@ -231,13 +236,14 @@ private fun SearchPage(
     val footIsFirst = !typed && !isLow
     val nextToTheField: @Composable () -> Unit = {
         Column {
-            if (problems.isNotEmpty()) LoggerProblems(problems)
+            if (problems.isNotEmpty()) LoggerProblems(problems, isLow)
             if (pinsFoot || footIsFirst) foot()
         }
     }
     val rows: @Composable () -> Unit = {
-        // They're others by themselves when an answer comes, and under the finger that logged one of them or let go of what's said. What's over
-        // and beside them isn't, so the arrow logs the moment the last letter is typed.
+        // They're others by themselves when an answer comes, and under the finger that logged one of them or let go of what's said. From further
+        // up they are for all that comes to be said, the same words again too: the list goes to its foot. What's over and beside them isn't, so
+        // the arrow logs the moment the last letter is typed.
         val step =
             listOf(
                 screen?.groups?.map { group ->
@@ -245,6 +251,7 @@ private fun SearchPage(
                 },
                 state.logs,
                 problems.map { it.shape },
+                said,
                 isLow,
             )
         Column(Modifier.ignoringSecondTap(step, fromTheFirst = false)) {
@@ -268,12 +275,17 @@ private fun SearchPage(
                             }
                         },
                         onQuickAdd,
-                        said = failed ?: state.unpicked ?: state.problem,
+                        said,
                         under = nextToTheField.takeUnless { pinsFoot || (problems.isEmpty() && !footIsFirst) },
                         afterTheFirst = foot.takeUnless { pinsFoot || footIsFirst },
                         over = head.takeUnless { pinsHead },
                         isLow,
                     )
+                } else if (!pinsFoot && problems.isNotEmpty()) {
+                    // The first look-up failed: there's no list for it to be in.
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
+                        Column(Modifier.verticalScroll(rememberScrollState())) { LoggerProblems(problems, isLow) }
+                    }
                 }
             }
             if (pinsFoot) nextToTheField()

@@ -50,6 +50,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.svindland.stadig.design.HANDLE_ROW
+import dev.svindland.stadig.design.HANDLE_WIDTH
 import dev.svindland.stadig.design.forgetEnters
 import dev.svindland.stadig.macro.shared.MacroAmountSave
 import dev.svindland.stadig.macro.shared.MacroAppBridge
@@ -176,8 +178,17 @@ private class HeldLogger(
 class LoggerTest {
     private lateinit var bridge: HeldLogger
 
+    /** Whether the logger can't be read from the app's start, which is before a test has the [bridge]. */
+    private var failsFromTheStart = false
+
     @get:Rule(order = 0)
-    val app = ModelRule { real -> HeldLogger(real).also { bridge = it } }
+    val app =
+        ModelRule { real ->
+            HeldLogger(real).also {
+                it.failsToAnswer.set(failsFromTheStart)
+                bridge = it
+            }
+        }
 
     @get:Rule(order = 1)
     val phone = PhoneRule()
@@ -538,13 +549,45 @@ class LoggerTest {
         assertEquals("and it didn't open", emptyList<SemanticsNode>(), nodes("amount.panel"))
     }
 
+    /** The same food twice, so in the same words. The list goes to what's said for each of them, away from under the finger. */
+    @Test
+    fun aDoubleTapThatFailsAsBeforeLogsNothingElse() {
+        open()
+        type("chicken")
+        back()
+        waitUntilTheKeyboardIsDown()
+        failsFurtherUp()
+        val first = said("logger.problem")
+        val before = app.model.problem.value
+        val at = failsFurtherUp()
+        waitUntil { app.model.problem.value !== before }
+        rule.waitForIdle()
+        assertEquals("It says the same", first, said("logger.problem"))
+        assertNotNull("There's another row under the finger", under(at))
+        tapAtOnce(at)
+        assertEquals(2, bridge.adds.size)
+        assertEquals("and it didn't open", emptyList<SemanticsNode>(), nodes("amount.panel"))
+    }
+
+    /** Taps the same + up the list each time, whose food isn't logged, and gives where that was. */
+    @IgnorableReturnValue
+    private fun failsFurtherUp(): Offset {
+        rule.onNodeWithTag("logger.results").performScrollToIndex(12)
+        rule.letADoubleTapPass()
+        bridge.failsAnAdd.set(true)
+        val at = pluses().maxBy { it.y }
+        tapAtOnce(at)
+        waitFor("logger.problem")
+        return at
+    }
+
     /** Where the + of each food that's all in sight is. */
     private fun pluses(): List<Offset> =
         nodes("logger.addFood")
             .filter { it.boundsInRoot.height.roundToInt() == it.size.height }
             .map { it.boundsInWindow.center }
 
-    /** What was said goes, and the rows come down to where its buttons were. */
+    /** What was said goes, and the rows come down to where its buttons were: there's room for the times under them, with no keyboard. */
     @Test
     fun aDoubleTapOnDismissLogsNothing() {
         open()
@@ -552,7 +595,8 @@ class LoggerTest {
         bridge.failsAnAdd.set(true)
         rule.onNodeWithTag("logger.search").performImeAction()
         waitFor("logger.problem.dismiss")
-        bringIntoSight("logger.problem.dismiss")
+        back()
+        waitUntilTheKeyboardIsDown()
         rule.letADoubleTapPass()
         val at = nodes("logger.problem.dismiss").single().boundsInWindow.center
         tapAtOnce(at)
@@ -1067,6 +1111,37 @@ class LoggerTest {
         assertEquals("and has gone", 0, nodes("toast.undo").size)
     }
 
+    /**
+     * Upright too, where there's no room for both with the keyboard all the way up. It isn't lost, and its time doesn't run out: it's there
+     * once the keyboard has gone, and with nothing typed, and brings the food back.
+     */
+    @Test
+    @Upright(320, 640)
+    fun onASmallPhoneTheUndoWaitsForRoom() {
+        open()
+        val before = foods()
+        type("banana")
+        rule.onNodeWithTag("logger.search").performImeAction()
+        waitFor("toast.undo")
+        waitUntil { typed() == "" }
+        type("egg")
+        waitForNo("toast")
+        rule.mainClock.advanceTimeBy(11_000)
+        assertEquals("There's no room for it yet", 0, nodes("toast").size)
+        back()
+        waitUntilTheKeyboardIsDown()
+        waitFor("toast.undo")
+        assertEquals("egg", typed())
+
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("logger.search").performClick()
+        waitForNo("toast")
+        press("logger.clearSearch")
+        waitFor("toast.undo")
+        press("toast.undo")
+        waitUntil { foods() == before }
+    }
+
     /** So does the next page's, where the logger's sheet has gone with words in its field. */
     @Test
     @OnItsSide(640, 320)
@@ -1162,6 +1237,8 @@ class LoggerTest {
     private fun theDayTheTimeAndQuickAddAreInSight() {
         open("-tab", "log", "-daysAgo", "1")
         assertEquals("The day is over the rows", "Search foods", prompt())
+        val day = nodes("logger.when").single().boundsInWindow
+        assertFalse("The day at $day is clear of the handle at ${handle()}", day.overlaps(handle()))
         for (words in listOf("", "chicken")) {
             if (words.isNotEmpty()) type(words)
             assertTrue(whenItLogs(), whenItLogs().startsWith("Yesterday · "))
@@ -1186,6 +1263,27 @@ class LoggerTest {
         waitFor("quickAdd.kcal")
     }
 
+    /** The sheet's own, in the middle of the row over what it holds. */
+    private fun handle(): Rect {
+        val sheet = nodes("logger").single().boundsInWindow
+        return with(rule.density) {
+            val left = sheet.center.x - HANDLE_WIDTH.toPx() / 2
+            Rect(left, sheet.top - HANDLE_ROW.toPx(), left + HANDLE_WIDTH.toPx(), sheet.top)
+        }
+    }
+
+    /** As low as a phone on its side, and too narrow for the field to go beside the handle. */
+    @Test
+    @InASplitScreen
+    fun inASplitScreenTheFieldIsAcrossTheSheet() {
+        open()
+        val field = nodes("logger.search").single()
+        assertIsWhole(field)
+        val sheet = nodes("logger").single().boundsInWindow
+        assertTrue("${field.boundsInWindow} in $sheet", field.boundsInWindow.width > sheet.width / 2)
+        assertFalse("and clear of the handle", field.boundsInWindow.overlaps(handle()))
+    }
+
     /** What Return logs, whole, next to the field: with the last food's Undo waiting to be used too, where there's no room for both. */
     @Test
     fun theBestMatchIsInSightWithTheKeyboardUp() = theBestMatchIsInSight()
@@ -1208,6 +1306,80 @@ class LoggerTest {
         rule.onNodeWithTag("logger.now").assertIsDisplayed()
         press("logger.clearSearch")
         waitFor("toast.undo")
+    }
+
+    /**
+     * With just room enough over the rows for what's left of the day: it takes some of theirs, and the last food's Undo has to wait. It's an
+     * ordinary phone with a keyboard that's somewhat taller than the emulator's.
+     */
+    @Test
+    @Upright(360, 750)
+    fun theBestMatchIsInSightUnderWhatsLeftOfTheDay() {
+        open()
+        type("banana")
+        rule.onNodeWithTag("logger.search").performImeAction()
+        waitUntil { typed() == "" }
+        waitFor("toast.undo")
+        type("chicken")
+        assertTheBestMatchIsInSight()
+        val list = nodes("logger.results").single().boundsInWindow
+        assertTrue(
+            "What's left of the day is over the rows",
+            nodes("today.typingHeader").single().boundsInWindow.bottom <= list.top,
+        )
+    }
+
+    /** What's said takes some of the rows' room too, and the rest of what's round them gives way. */
+    @Test
+    fun theBestMatchIsInSightUnderWhatsSaid() {
+        open()
+        type("chicken")
+        bridge.failsAnAdd.set(true)
+        rule.onNodeWithTag("logger.search").performImeAction()
+        waitFor("logger.problem")
+        assertIsWhole(nodes("logger.problem").single())
+        assertTheBestMatchIsInSight()
+    }
+
+    /** There's a row's room: the words and both the buttons are in it. */
+    @Test
+    @OnItsSide(640, 320)
+    fun onItsSideWhatsSaidIsAllInSight() {
+        open()
+        type("chicken")
+        bridge.failsAnAdd.set(true)
+        rule.onNodeWithTag("logger.search").performImeAction()
+        waitFor("logger.problem")
+        rule.waitForIdle()
+        for (tag in listOf("logger.problem", "logger.problem.tryAgain", "logger.problem.dismiss")) {
+            assertIsWhole(nodes(tag).single())
+        }
+    }
+
+    /** Before there's any list to have it among its rows. */
+    @Test
+    @OnItsSide(640, 320)
+    fun onItsSideAFirstLookThatFailsIsSaid() = aFirstLookThatFailsIsSaid()
+
+    @Test
+    @TwiceTheText
+    fun aFirstLookThatFailsIsSaidAtTwiceTheFont() = aFirstLookThatFailsIsSaid()
+
+    private fun aFirstLookThatFailsIsSaid() {
+        failsFromTheStart = true
+        show("-log", "search")
+        waitFor("logger.search")
+        waitUntil { isKeyboardUp() && keyboardHeight() > 0 }
+        waitFor("logger.readProblem")
+        rule.waitForIdle()
+        assertEquals("Couldn't look up your foods.", said("logger.readProblem"))
+        assertIsWhole(nodes("logger.readProblem").single())
+        assertIsWhole(nodes("logger.readProblem.tryAgain").single())
+        bridge.failsToAnswer.set(false)
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("logger.readProblem.tryAgain").performClick()
+        waitForRows()
+        waitForNo("logger.readProblem")
     }
 
     private fun assertTheBestMatchIsInSight() {

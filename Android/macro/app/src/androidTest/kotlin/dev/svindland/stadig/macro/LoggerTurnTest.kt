@@ -2,8 +2,10 @@ package dev.svindland.stadig.macro
 
 import android.content.Intent
 import android.os.ParcelFileDescriptor
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -13,12 +15,14 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Rule
 import org.junit.Test
+import kotlin.math.roundToInt
 
 /** The logger in the app's own activity, which takes a turn of the phone itself. */
 class LoggerTurnTest {
@@ -61,7 +65,11 @@ class LoggerTurnTest {
             }
         }
 
-    /** On its side the last food's Undo waits while the next is typed. Upright there's room for both. */
+    /**
+     * On its side the last food's Undo waits while the next is typed. Upright it's there on a phone of 360 by 780 dp, which has room for both
+     * with the keyboard all the way up. 360 by 750 hasn't, nor 320 by 640, where it goes on waiting
+     * ([LoggerTest.onASmallPhoneTheUndoWaitsForRoom]). While the keyboard is on its way there's room on any.
+     */
     @Test
     fun theUndoThatWaitsIsThereUpright() =
         withTheLogger {
@@ -72,8 +80,10 @@ class LoggerTurnTest {
             waitUntil { there("toast.undo") && fields().single().config[SemanticsProperties.EditableText].text == "" }
             rule.onNodeWithTag("logger.search").performTextInput("egg")
             waitUntil { !there("toast") }
-            phone.turnBack()
+            phone.turnUpright(across = 360, down = 780)
+            waitUntil { isKeyboardUp() && theSheetEndsAtTheKeyboard() }
             waitUntil { there("toast.undo") }
+            rule.onNodeWithTag("toast.undo").assertIsDisplayed()
             assertEquals("egg", fields().single().config[SemanticsProperties.EditableText].text)
         }
 
@@ -95,6 +105,20 @@ class LoggerTurnTest {
         val field = fields().single().config
         assertEquals("chicken br", field[SemanticsProperties.EditableText].text)
         assertEquals(TextRange(CARET), field[SemanticsProperties.TextSelectionRange])
+    }
+
+    private fun theSheetEndsAtTheKeyboard(): Boolean {
+        val sheet = rule.onAllNodesWithTag("logger").fetchSemanticsNodes().singleOrNull() ?: return false
+        val window = (sheet.root as ViewRootForTest).view.rootView
+        var keyboard = 0
+        rule.runOnUiThread {
+            keyboard =
+                WindowInsetsCompat
+                    .toWindowInsetsCompat(window.rootWindowInsets)
+                    .getInsets(WindowInsetsCompat.Type.ime())
+                    .bottom
+        }
+        return keyboard > 0 && sheet.boundsInWindow.bottom.roundToInt() == window.height - keyboard
     }
 
     private fun fields() = rule.onAllNodesWithTag("logger.search").fetchSemanticsNodes()
