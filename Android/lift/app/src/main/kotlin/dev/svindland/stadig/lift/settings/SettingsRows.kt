@@ -3,10 +3,16 @@ package dev.svindland.stadig.lift.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -22,6 +28,7 @@ import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.RoundButton
+import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.SheetCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
@@ -103,4 +110,21 @@ internal fun PageRow(
         Caption(caption)
     }
     OpensMark()
+}
+
+/** Chips two by two, both of a row as tall as the taller, or one under the other at large text. [chip] is drawn at the place it's given. */
+@Composable
+internal fun <Item> ChipGrid(
+    items: List<Item>,
+    chip: @Composable (item: Item, place: Modifier) -> Unit,
+) {
+    val across = if (LocalDensity.current.fontScale >= STACKED_FONT_SCALE) 1 else 2
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (row in items.chunked(across)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (item in row) chip(item, Modifier.weight(1f).fillMaxHeight())
+                if (row.size < across) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
 }

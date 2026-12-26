@@ -2,9 +2,6 @@ package dev.svindland.stadig.lift.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -12,7 +9,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -22,7 +18,6 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSegmented
 import dev.svindland.stadig.design.MenuRow
 import dev.svindland.stadig.design.PickChip
-import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -83,7 +78,6 @@ internal fun AboutYouPage(
     }
 }
 
-/** The goals as chips, two by two. */
 @Composable
 private fun Goals(
     screen: ProfileEditScreen,
@@ -96,24 +90,17 @@ private fun Goals(
         } else {
             pluralStringResource(SharedR.plurals.settings_goals_picked, picked, picked)
         }
-    val across = if (LocalDensity.current.fontScale >= STACKED_FONT_SCALE) 1 else 2
     Block(stringResource(SharedR.string.settings_goals), detail) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (row in screen.goals.chunked(across)) {
-                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (goal in row) {
-                        PickChip(
-                            goal.label,
-                            goal.id in screen.draft.goals,
-                            "settings.goal${OnboardingText.identifierSuffix(goal.id)}",
-                            Modifier.weight(1f).fillMaxHeight(),
-                        ) {
-                            model.change { draft ->
-                                val without = draft.goals - goal.id
-                                draft.copy(goals = if (without != draft.goals) without else without + goal.id)
-                            }
-                        }
-                    }
+        ChipGrid(screen.goals) { goal, place ->
+            PickChip(
+                goal.label,
+                goal.id in screen.draft.goals,
+                "settings.goal${OnboardingText.identifierSuffix(goal.id)}",
+                place,
+            ) {
+                model.change { draft ->
+                    val without = draft.goals - goal.id
+                    draft.copy(goals = if (without != draft.goals) without else without + goal.id)
                 }
             }
         }

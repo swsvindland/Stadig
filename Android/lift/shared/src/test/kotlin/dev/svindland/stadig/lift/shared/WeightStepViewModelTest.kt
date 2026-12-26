@@ -1,0 +1,138 @@
+package dev.svindland.stadig.lift.shared
+
+import androidx.lifecycle.SavedStateHandle
+import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Weight steps over a fake that refuses what Swift does: anything that isn't a number over 0, up to 100. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class WeightStepViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val world = PlanWorld(dispatcher)
+    private val fake = world.fake
+    private val golden =
+        golden<WeightStepScreen>(
+            "weight-step-screen.json",
+        ).copy(own = null, refused = false, done = null)
+    private var own: Double? = null
+    private val handle = SavedStateHandle()
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        fake.weightStepNow = { BridgeResult.Ok(answer(it)) }
+    }
+
+    @AfterTest
+    fun resetMain() = Dispatchers.resetMain()
+
+    private fun answer(request: WeightStepRequest): WeightStepScreen {
+        val step = request.text?.toDoubleOrNull()?.takeIf { it > 0 && it <= 100 }
+        val refused = request.action == "save" && step == null
+        if (request.action != "show" && !refused) {
+            own = step
+            world.revision += 1
+        }
+        return golden.copy(
+            own = own,
+            refused = refused,
+            done =
+                world.status().takeIf {
+                    request.action != "show" &&
+                        !refused
+                },
+        )
+    }
+
+    private fun open() = WeightStepViewModel(world.model, handle).also { it.open(LEG_PRESS) }
+
+    @Test
+    fun aRefusedNumberStaysOpen() =
+        runTest(dispatcher) {
+            val dialog = open()
+            advanceUntilIdle()
+            dialog.type("0")
+            dialog.save("0")
+            advanceUntilIdle()
+            val sheet = assertNotNull(dialog.state.value)
+            assertTrue(assertNotNull(sheet.screen).answer.refused && !sheet.done && !sheet.saving)
+            assertNull(own)
+            dialog.type("20")
+            dialog.save("20")
+            advanceUntilIdle()
+            assertEquals(20.0, own)
+            assertTrue(assertNotNull(dialog.state.value).done)
+            dialog.close()
+            assertNull(dialog.state.value)
+        }
+
+    @Test
+    fun aDoubleTapSavesOnce() =
+        runTest(dispatcher) {
+            val dialog = open()
+            advanceUntilIdle()
+            repeat(2) { dialog.save("20") }
+            advanceUntilIdle()
+            dialog.save("20")
+            advanceUntilIdle()
+            assertEquals(1, fake.weightStepCalls.count { it.action == "save" })
+        }
+
+    @Test
+    fun theGymsOwnComesBack() =
+        runTest(dispatcher) {
+            own = 20.0
+            val dialog = open()
+            advanceUntilIdle()
+            dialog.reset()
+            advanceUntilIdle()
+            assertNull(own)
+            assertEquals(WeightStepRequest("reset", LEG_PRESS, null), fake.weightStepCalls.last())
+        }
+
+    @Test
+    fun aRecreateKeepsWhatWasTyped() =
+        runTest(dispatcher) {
+            open().type("2")
+            advanceUntilIdle()
+            val again =
+                WeightStepViewModel(world.model, SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) }))
+            advanceUntilIdle()
+            assertEquals(LEG_PRESS to "2", assertNotNull(again.state.value?.screen).let { it.exerciseID to it.typed })
+        }
+
+    /** Closed, there's nothing to come back to, and another exercise's can be opened. */
+    @Test
+    fun closedItIsGone() =
+        runTest(dispatcher) {
+            val dialog = open()
+            advanceUntilIdle()
+            dialog.close()
+            assertTrue(handle.keys().isEmpty())
+            dialog.open("chest-press")
+            advanceUntilIdle()
+            assertEquals(
+                "chest-press",
+                dialog.state.value
+                    ?.screen
+                    ?.exerciseID,
+            )
+        }
+
+    private companion object {
+        const val LEG_PRESS = "leg-press"
+    }
+}

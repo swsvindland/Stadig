@@ -479,6 +479,18 @@ class LiftAppModel(
             )
         }
 
+    /** The gym's page, as [profilePages]. */
+    internal val gymPage: EditedGym =
+        EditedPage(
+            scope,
+            this,
+            gymCalls(),
+            OPEN_GYM,
+            save = { it.request(save = true) },
+            GymEditScreen.serializer(),
+            tapped = GymTap::about,
+        )
+
     internal fun profilePage(page: ProfilePage): EditedProfile = profilePages.getValue(page)
 
     /** A setting as it should be from now on, as [tap]. */

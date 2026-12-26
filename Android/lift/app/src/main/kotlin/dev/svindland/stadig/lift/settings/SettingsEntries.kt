@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import dev.svindland.stadig.lift.MainStacks
+import dev.svindland.stadig.lift.shared.GymEditViewModel
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.ProfileEditViewModel
 import dev.svindland.stadig.lift.shared.ProfilePage
@@ -35,6 +36,10 @@ data class OutsideKey(
     val adding: Boolean = false,
 ) : NavKey
 
+/** The gym, over Settings. */
+@Serializable
+data object GymKey : NavKey
+
 /** Every source there is, over Settings. */
 @Serializable
 data object SourcesKey : NavKey
@@ -50,6 +55,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
             OnSettings(
                 profile = { stacks.open(ProfileKey, from = SettingsKey) },
                 outside = { stacks.open(OutsideKey(), from = SettingsKey) },
+                gym = { stacks.open(GymKey, from = SettingsKey) },
                 sources = { stacks.open(SourcesKey, from = SettingsKey) },
                 focus = { stacks.open(FocusKey(fromPlan = false), from = SettingsKey) },
                 back = { stacks.close(SettingsKey) },
@@ -64,6 +70,11 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
     }
     entry<FocusKey> { key ->
         FocusPage(viewModel { SettingsViewModel(model) }, key.fromPlan, onBack = { stacks.close(key) })
+    }
+    entry<GymKey> {
+        val gym = viewModel { GymEditViewModel(model, createSavedStateHandle()) }
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) { gym.leave() }
+        GymPage(gym, onBack = { stacks.close(GymKey) })
     }
     entry<SourcesKey> { SourcesPage(viewModel { SourcesViewModel() }, onBack = { stacks.close(SourcesKey) }) }
 }

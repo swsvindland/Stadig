@@ -24,6 +24,7 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 internal class OnSettings(
     val profile: () -> Unit,
     val outside: () -> Unit,
+    val gym: () -> Unit,
     val sources: () -> Unit,
     val focus: () -> Unit,
     val back: () -> Unit,
@@ -62,6 +63,14 @@ internal fun SettingsPage(
                     onSettings.outside,
                 )
             }
+        }
+        SettingsSection(stringResource(SharedR.string.settings_gym)) {
+            PageRow(
+                stringResource(SharedR.string.settings_gym_row),
+                SettingsText.gym(screen.gym, strings()),
+                "settings.gym",
+                onSettings.gym,
+            )
         }
         SettingsSection(stringResource(SharedR.string.settings_numbers)) {
             PageRow(

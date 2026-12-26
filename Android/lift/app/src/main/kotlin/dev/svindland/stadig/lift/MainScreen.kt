@@ -42,9 +42,11 @@ import dev.svindland.stadig.lift.progress.RatingsPage
 import dev.svindland.stadig.lift.progress.ScorePage
 import dev.svindland.stadig.lift.progress.ShapePage
 import dev.svindland.stadig.lift.session.Announcement
+import dev.svindland.stadig.lift.session.LocalWeightSteps
 import dev.svindland.stadig.lift.session.Said
 import dev.svindland.stadig.lift.session.SessionPage
 import dev.svindland.stadig.lift.session.SummaryPage
+import dev.svindland.stadig.lift.session.WeightStepDialog
 import dev.svindland.stadig.lift.settings.FocusKey
 import dev.svindland.stadig.lift.settings.SettingsKey
 import dev.svindland.stadig.lift.settings.settingsEntries
@@ -64,6 +66,7 @@ import dev.svindland.stadig.lift.shared.ShapeViewModel
 import dev.svindland.stadig.lift.shared.SummaryViewModel
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
+import dev.svindland.stadig.lift.shared.WeightStepViewModel
 import dev.svindland.stadig.lift.today.AssessmentPage
 import dev.svindland.stadig.lift.today.TodayPage
 import kotlinx.coroutines.delay
@@ -325,15 +328,19 @@ fun MainScreen(
                                 SystemClock::elapsedRealtime,
                             )
                         }
-                    SessionPage(
-                        session,
-                        // The page goes on fading as an exercise's opens over it, and the session isn't to go from under that.
-                        onMinimize = { if (stacks.top == SessionKey) stacks.back() },
-                        onExercise = { stacks.open(ExerciseKey(it), from = SessionKey) },
-                        launchSheet = sessionSheet.takeUnless { launched },
-                        launchLook = sessionLook.takeUnless { launched },
-                        onLaunched = { launched = true },
-                    )
+                    val steps = viewModel { WeightStepViewModel(model, createSavedStateHandle()) }
+                    CompositionLocalProvider(LocalWeightSteps provides steps::open) {
+                        SessionPage(
+                            session,
+                            // The page goes on fading as an exercise's opens over it, and the session isn't to go from under that.
+                            onMinimize = { if (stacks.top == SessionKey) stacks.back() },
+                            onExercise = { stacks.open(ExerciseKey(it), from = SessionKey) },
+                            launchSheet = sessionSheet.takeUnless { launched },
+                            launchLook = sessionLook.takeUnless { launched },
+                            onLaunched = { launched = true },
+                        )
+                    }
+                    WeightStepDialog(steps)
                 }
                 entry<SummaryKey> { key ->
                     SummaryPage(

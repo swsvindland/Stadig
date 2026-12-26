@@ -191,9 +191,9 @@
     <string name="today_questions_done">Done</string>
     <string name="today_questions_done_spoken">Stops asking about this week.</string>
     <string name="today_answer_spoken">%1$s: %2$s</string>
-    <!-- The sauna question (RecoveryQuestion.swift). iOS's pop-up also says where to change it later, which waits for Settings. -->
+    <!-- The sauna question (RecoveryQuestion.swift). -->
     <string name="today_recovery">A sauna or steam room at your gym?</string>
-    <string name="today_recovery_detail">Sessions can end with one, its minutes set by the thermometer.</string>
+    <string name="today_recovery_detail">Sessions can end with one, its minutes set by the thermometer. Settings → Gym changes it later.</string>
     <string name="today_recovery_neither">Neither</string>
     <!-- The Add menu. -->
     <string name="today_add">Add</string>

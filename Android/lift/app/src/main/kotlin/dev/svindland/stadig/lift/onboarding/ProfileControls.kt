@@ -82,8 +82,9 @@ internal fun UnitChoices(
     )
 }
 
+/** A setting with a couple of choices, under its name. */
 @Composable
-private fun UnitChoice(
+internal fun UnitChoice(
     title: String,
     options: List<Pair<String, String>>,
     selected: String,

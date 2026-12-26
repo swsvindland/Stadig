@@ -947,7 +947,14 @@ private fun RowMenu(
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, Modifier.tellsOfEnter()) {
-            ItemMenuItems(row.options, row.itemID, skipWords = R.string.session_skip, send = send, onSwap = onSwap) {
+            ItemMenuItems(
+                row.options,
+                row.itemID,
+                row.exerciseID,
+                skipWords = R.string.session_skip,
+                send = send,
+                onSwap = onSwap,
+            ) {
                 open = false
             }
             AboutItem {

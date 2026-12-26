@@ -67,7 +67,7 @@ data class LaunchArguments(
     val yourShape: Boolean = false,
     /** `-openSettings`: open Settings, over Today. */
     val openSettings: Boolean = false,
-    /** `-settingsPage <page>`: with `-openSettings`, open that page over it (`profile`, `outside`, `focus`, `sources`). */
+    /** `-settingsPage <page>`: with `-openSettings`, open that page over it (`profile`, `outside`, `gym`, `focus`, `sources`). */
     val settingsPage: String? = null,
     /** `-addActivity`: with `-settingsPage outside`, open a new activity's sheet. */
     val addActivity: Boolean = false,
