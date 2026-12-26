@@ -10,6 +10,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class SwiftThreadTest {
@@ -19,19 +20,27 @@ class SwiftThreadTest {
             val seen =
                 withContext(Dispatchers.Default) {
                     (1..50)
-                        .map { async { withContext(SwiftThread.dispatcher) { Thread.currentThread() } } }
-                        .awaitAll()
+                        .map {
+                            async {
+                                withContext(SwiftThread.dispatcher) {
+                                    SwiftThread.isCurrent() to
+                                        Thread.currentThread()
+                                }
+                            }
+                        }.awaitAll()
                 }
             assertEquals(50, seen.size)
-            assertEquals(setOf(SwiftThread.NAME), seen.map { it.name }.toSet())
+            // Asked for on the thread: read from here, its name can still have the mark coroutines' debug mode puts on it.
+            assertTrue(seen.all { (isCurrent, _) -> isCurrent })
             // The same Thread object every time: one thread, not fifty with one name.
-            assertEquals(1, seen.toSet().size)
+            assertEquals(1, seen.map { (_, thread) -> thread }.toSet().size)
         }
 
     @Test
     fun aJobThatThrowsDoesNotEndTheThread() =
         runBlocking {
             val reported = CopyOnWriteArrayList<Throwable>()
+            val thread = SwiftThread.scope.async { Thread.currentThread() }.await()
             val before = SwiftThread.failureLog
             SwiftThread.failureLog = { reported += it }
             try {
@@ -42,12 +51,7 @@ class SwiftThreadTest {
             assertEquals(1, reported.size)
             assertTrue(reported.single() is IllegalStateException)
             assertEquals("a failed zone change", reported.single().message)
-            val after =
-                SwiftThread.scope
-                    .async { Thread.currentThread() }
-                    .await()
-                    .name
-            assertEquals(SwiftThread.NAME, after)
+            assertSame(thread, SwiftThread.scope.async { Thread.currentThread() }.await())
         }
 
     @Test
