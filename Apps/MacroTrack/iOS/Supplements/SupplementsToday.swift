@@ -121,7 +121,7 @@ struct SupplementsSection: View {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor).font(.title3).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(SupplementPlan.summary(doses).markedLabel).font(.subheadline.weight(.semibold))
-                Text(Set(doses.map(\.supplement.name)).sorted().joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(SupplementPlan.names(doses).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)

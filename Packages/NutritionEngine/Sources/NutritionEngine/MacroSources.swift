@@ -199,3 +199,42 @@ public enum MacroSources {
             calories, lossRate, macros, gaining, waist, scale, nutrients, water, caffeine, quality, mealTiming, fasting, cooking,
         ] + SystemSources.shape
 }
+
+extension MacroSources {
+    /// A page with a Sources link, by the name in the link's identifier ("progress.weight.sources").
+    public enum Page: String, CaseIterable, Sendable {
+        case onboarding, today, plan, phaseChooser, targets, finishLine, supplements, caffeine, fast, mealPlan
+        case progressWeight = "progress.weight"
+        case progressQuality = "progress.quality"
+        case progressNutrients = "progress.nutrients"
+        case progressAllNutrients = "progress.allNutrients"
+        case progressMealTiming = "progress.mealTiming"
+        case progressShape = "progress.shape"
+        case progressShapeScreen = "progress.shapeScreen"
+
+        /// What the page's numbers and advice rest on. Today has what else is tracked among them: `drinks`, `mealTiming`.
+        public func topics(drinks: Bool = false, mealTiming: Bool = false) -> [SourceTopic] {
+            switch self {
+            case .onboarding: [MacroSources.calories, MacroSources.macros]
+            case .today:
+                [MacroSources.calories, MacroSources.macros, MacroSources.quality, MacroSources.nutrients]
+                    + (drinks ? [MacroSources.water, MacroSources.caffeine] : [])
+                    + (mealTiming ? [MacroSources.mealTiming, MacroSources.fasting] : [])
+            case .plan:
+                [MacroSources.calories, MacroSources.lossRate, MacroSources.macros, MacroSources.gaining, MacroSources.waist, MacroSources.scale]
+            case .phaseChooser: [MacroSources.lossRate, MacroSources.gaining, MacroSources.waist]
+            case .targets: [MacroSources.calories, MacroSources.macros, MacroSources.lossRate]
+            case .finishLine: [MacroSources.waist, MacroSources.lossRate]
+            case .supplements: [MacroSources.nutrients, MacroSources.caffeine]
+            case .caffeine: [MacroSources.caffeine]
+            case .fast: [MacroSources.fasting]
+            case .mealPlan: [MacroSources.cooking]
+            case .progressWeight: [MacroSources.scale, MacroSources.calories, MacroSources.lossRate]
+            case .progressQuality: [MacroSources.quality]
+            case .progressNutrients, .progressAllNutrients: [MacroSources.nutrients]
+            case .progressMealTiming: [MacroSources.mealTiming, MacroSources.fasting]
+            case .progressShape, .progressShapeScreen: SystemSources.shape
+            }
+        }
+    }
+}

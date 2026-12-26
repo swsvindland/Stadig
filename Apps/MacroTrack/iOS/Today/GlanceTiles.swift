@@ -45,10 +45,9 @@ struct GlanceTiles: View {
 
     /// "Since lunch", or "Since your snack": the meal by its name on the Log tab's cards.
     static func since(_ meal: Moment) -> String {
-        let name = MealName.of(meal)
-        switch name {
-        case "Breakfast", "Lunch", "Dinner": return "Since \(name.lowercased())"
-        default: return "Since your \(name.lowercased())"
+        switch MealName.since(meal) {
+        case .named(let name): "Since \(name)"
+        case .your(let name): "Since your \(name)"
         }
     }
 }
@@ -162,10 +161,8 @@ private struct WaterGlanceView: View {
 
     /// "1.25" "of 3 L", or "42" "of 101 fl oz".
     static func amount(_ hydration: HydrationDay, ounces: Bool) -> (value: String, unit: String) {
-        if ounces {
-            return ("\(Int((hydration.total / 29.5735).rounded()))", "of \(Int((hydration.target / 29.5735).rounded())) fl oz")
-        }
-        return (Format.number(hydration.total / 1000, digits: 2), "of \(Format.number(hydration.target / 1000, digits: 1)) L")
+        let (total, target) = hydration.tile(ounces: ounces)
+        return (Format.number(total), "of \(Format.number(target)) \(target.unit.rawValue)")
     }
 }
 
@@ -174,7 +171,7 @@ private struct AddWaterButton: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if let size = model.waterSizes.first {
+        if let size = Hydration.glasses(fluidOunces: model.fluidOunces).first {
             Button {
                 model.addWater(ml: size.ml)
             } label: {
@@ -206,14 +203,8 @@ private struct SupplementsGlanceView: View {
         Spacer(minLength: 0)
         Measure(value: summary.heroCount.formatted(), unit: summary.heroUnit).foregroundStyle(Ink.text)
         // A line, as the board has it: the Supplements tab has the rest of the names.
-        Text(summary.allMarked ? summary.progressLabel : Self.names(doses))
+        Text(summary.allMarked ? summary.progressLabel : SupplementPlan.openNames(doses).joined(separator: ", "))
             .font(.caption).foregroundStyle(Ink.text3).lineLimit(1)
-    }
-
-    /// The supplements still to take, each once: "Fish oil, Magnesium".
-    static func names(_ doses: [DueDose]) -> String {
-        var seen = Set<UUID>()
-        return doses.filter { $0.open && seen.insert($0.supplement.id).inserted }.map(\.supplement.name).joined(separator: ", ")
     }
 }
 

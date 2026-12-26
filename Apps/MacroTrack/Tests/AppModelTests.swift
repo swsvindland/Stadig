@@ -1,4 +1,5 @@
 import FoodDatabase
+import FoodLogging
 import Foundation
 import MealPlanner
 import NutritionEngine
@@ -397,6 +398,66 @@ struct AppModelTests {
         #expect(abs((entry.grams ?? 0) - 237) < 1)
         #expect(abs((entry.fluid ?? 0) - 237) < 1)
         #expect((entry.micros?["caffeine"] ?? 0) > 50, "USDA lists brewed coffee's caffeine")
+    }
+
+    @Test func theOtherStandardDrinksToo() throws {
+        let model = TestEnvironment().model()
+        model.onboard()
+        for (id, name, ml) in [("espresso", "Espresso", 59.0), ("tea", "Tea", 237), ("green-tea", "Green tea", 245)] {
+            model.log(try #require(QuickDrink.standard.first { $0.id == id }))
+            let entry = try #require(model.entries.first { $0.name == name })
+            #expect(entry.source == .drink && abs((entry.grams ?? 0) - ml) < 1 && entry.fluid == entry.grams)
+            #expect((entry.micros?["caffeine"] ?? 0) > 20)
+        }
+    }
+
+    @Test func theirOwnDrinksMostLoggedFirst() {
+        let model = TestEnvironment().model()
+        model.onboard()
+        func drink(_ name: String, _ daysAgo: Double) -> FoodEntry {
+            FoodEntry(
+                date: Date().addingTimeInterval(-daysAgo * 86_400), name: name, foodID: "off:\(name)", amountLabel: "330 ml",
+                nutrients: Nutrients(kcal: 139, protein: 0, carbs: 35, fat: 0), fluid: 330, source: .search)
+        }
+        model.store.save([drink("Cola", 1), drink("Cola", 2), drink("Kombucha", 1), drink("Kefir", 61), drink("Coffee", 1)])
+        model.reload()
+        #expect(model.usualDrinks.map(\.name) == ["Cola", "Kombucha"])
+    }
+
+    @Test func volumesAsTheyRead() {
+        #expect(
+            [0, 236.6, 999.4, 1_000, 1_249, 3_000].map { Format.volume($0, ounces: false) }
+                == ["0 ml", "237 ml", "999 ml", "1 L", "\(Format.number(1.2)) L", "3 L"])
+        #expect([0, 236.6, 500, 3_000].map { Format.volume($0, ounces: true) } == ["0 fl oz", "8 fl oz", "17 fl oz", "101 fl oz"])
+    }
+
+    @Test func oneSentenceAboutCaffeine() {
+        let today = Day.today
+        let bedtime = today.at(hour: 22, minute: 30)
+        // `mg` so many hours before bed, and what was had on each of the three mornings before.
+        func advice(_ mg: Double, hoursBefore: Double = 15, cutBack: CaffeineCutBack? = nil, before: Double? = nil) -> String? {
+            func coffee(_ mg: Double, at date: Date) -> FoodEntry {
+                FoodEntry(
+                    date: date, name: "Coffee", amountLabel: "1 cup", nutrients: Nutrients(kcal: 2, protein: 0, carbs: 0, fat: 0),
+                    micros: ["caffeine": mg], source: .search)
+            }
+            var entries = [coffee(mg, at: bedtime.addingTimeInterval(-hoursBefore * 3600))]
+            if let before { entries += (1...3).map { coffee(before, at: today.adding(days: -$0).at(hour: 8, minute: 0)) } }
+            return DrinksSection(day: today).advice(
+                Caffeine.report(day: today, entries: entries, supplements: [], bedtime: bedtime, limit: 400, cutBack: cutBack, complete: []))
+        }
+        let cut = CaffeineCutBack(start: today, from: 400, goal: 200)
+        #expect(advice(95) == nil)
+        #expect(advice(500, hoursBefore: 9) == "Over today's 400 mg. Decaf, or half-caf, for anything else today.")
+        #expect(advice(330, cutBack: cut) == "Over today's 320 mg step. Decaf, or half-caf, for anything else today.")
+        // Two half-lives before bed: a quarter of 248 is left.
+        let cutoff = Format.time(bedtime.addingTimeInterval(-8 * 3600))
+        #expect(
+            advice(248, hoursBefore: 10)
+                == "About 62 mg will still be active at \(Format.time(bedtime)). Caffeine before \(cutoff) leaves less in the way of deep sleep.")
+        #expect(advice(95, cutBack: cut) == "Cutting back: up to 320 mg this week, 200 mg from \(Format.day(today.adding(days: 14))).")
+        #expect(
+            advice(95, before: 450) == "You've averaged 450 mg a day this week. Cut back a step a week to keep the headaches away.")
     }
 
     @Test func waterIsLoggedWithUndo() throws {

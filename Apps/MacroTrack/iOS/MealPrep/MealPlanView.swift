@@ -671,7 +671,7 @@ struct PrepPage: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Cooked food keeps 3–4 days in the fridge; frozen, it keeps for months. Reheat until steaming hot, 74 °C (165 °F) all through.")
-                SourcesLink([MacroSources.cooking], screen: "mealPlan")
+                SourcesLink(.mealPlan)
             }
         }
     }

@@ -120,7 +120,8 @@ public enum QualityAnalyst {
                 ultra[key] = ((ultra[key]?.kcal ?? 0) + kcal, last)
             }
         }
-        let known = byGroup.values.reduce(0, +)
+        // In the groups' order and not the dictionary's, which a sum of doubles turns on in the last bit.
+        let known = Processing.allCases.compactMap { byGroup[$0] }.reduce(0, +)
         let shares = known > 0 ? byGroup.mapValues { $0 / known } : [:]
         let n = Double(max(1, days.count))
         // By name where two are level, or a Dictionary's order would have them change places from one report to the next.

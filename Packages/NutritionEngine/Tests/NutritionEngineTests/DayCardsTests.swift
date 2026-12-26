@@ -90,6 +90,14 @@ struct DayCardsTests {
         #expect(MealName.of(Moment(entries: [food(hour, kcal: kcal)]), calendar: calendar) == name)
     }
 
+    @Test(arguments: [
+        (7, 400.0, nil, SinceMeal.named("breakfast")), (12, 650, nil, .named("lunch")), (19, 800, nil, .named("dinner")),
+        (12, 150, nil, .your("snack")), (23, 600, nil, .your("snack")), (8, 220, 250.0, .your("drink")),
+    ])
+    func sinceTheMealByItsName(hour: Int, kcal: Double, fluid: Double?, since: SinceMeal) {
+        #expect(MealName.since(Moment(entries: [food(hour, kcal: kcal, fluid: fluid)]), calendar: calendar) == since)
+    }
+
     @Test func onlyDrinksAreADrink() {
         #expect(MealName.of(Moment(entries: [food(9, kcal: 5, fluid: 250)]), calendar: calendar) == "Drink")
         #expect(MealName.of(Moment(entries: [food(9, kcal: 5, fluid: 250), food(9, 5)]), calendar: calendar) == "Breakfast")

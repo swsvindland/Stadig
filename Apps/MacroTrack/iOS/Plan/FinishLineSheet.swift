@@ -93,7 +93,7 @@ struct FinishLineSheet: View {
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(footer)
-                        SourcesLink([MacroSources.waist, MacroSources.lossRate], screen: "finishLine")
+                        SourcesLink(.finishLine)
                     }
                 }
                 .inkRows()
