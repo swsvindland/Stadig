@@ -4,7 +4,7 @@ import SystemCore
 /// What Up next says of the week's check-in, beside its reason: which week it's for, and what it did to
 /// the calories.
 public struct CheckInNote: Hashable, Sendable {
-    public enum When: String, Sendable {
+    public enum When: String, CaseIterable, Sendable {
         /// The one made on Sunday for the week ahead, until its Monday.
         case nextWeek
         case today

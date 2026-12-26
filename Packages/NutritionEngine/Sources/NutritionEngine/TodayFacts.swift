@@ -25,6 +25,26 @@ public struct DayIntake: Equatable, Sendable {
     public var counted: Nutrients { eaten + later }
 }
 
+/// A tile on Today, for something the person tracks.
+public enum Glance: String, CaseIterable, Identifiable, Sendable {
+    case weight, water, supplements, lastMeal
+
+    public var id: String { rawValue }
+
+    /// Today's tiles, in their order, each only while what it measures is tracked: `weight` as `WeightGlance.isShown` has it, and
+    /// `doses` only on a day with some due.
+    public static func shown(weight: Bool, drinks: Bool, doses: Bool, mealTiming: Bool) -> [Glance] {
+        allCases.filter { glance in
+            switch glance {
+            case .weight: weight
+            case .water: drinks
+            case .supplements: doses
+            case .lastMeal: mealTiming
+            }
+        }
+    }
+}
+
 /// Where the day is in the plan, or whose targets it has: what the eyebrow says after the date.
 public enum TodayPlace: Hashable, Sendable {
     /// Nothing to say but the date.

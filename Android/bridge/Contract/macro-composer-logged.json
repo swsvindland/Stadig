@@ -1,6 +1,6 @@
 {
   "find" : "flurbx",
-  "keeping" : "flurbx, t",
+  "keeping" : "t",
   "receipt" : {
     "caffeine" : 63,
     "canRetry" : false,

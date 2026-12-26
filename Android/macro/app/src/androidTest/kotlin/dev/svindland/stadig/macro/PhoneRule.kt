@@ -23,21 +23,41 @@ annotation class PhoneIn(
     val tag: String,
 )
 
-/** A small phone on its side, 360 dp tall, for the test this is on. */
+/** A phone on its side, [across] by [down] dp, for the test this is on. A small one without them. */
 @Target(AnnotationTarget.FUNCTION)
-annotation class OnItsSide
+annotation class OnItsSide(
+    val across: Int = 800,
+    val down: Int = 360,
+)
+
+/** An upright phone, [across] by [down] dp, for the test this is on. */
+@Target(AnnotationTarget.FUNCTION)
+annotation class Upright(
+    val across: Int,
+    val down: Int,
+)
 
 /** What an app has of a small upright phone with another beside it, 360 dp across and 390 down, for the test this is on. */
 @Target(AnnotationTarget.FUNCTION)
 annotation class InASplitScreen
 
+/** The same with the other app's part the larger, 320 dp down. */
+@Target(AnnotationTarget.FUNCTION)
+annotation class InAShortSplitScreen
+
 /**
- * Sets the phone as a test's [TwiceTheText], [PhoneIn], [OnItsSide] and [InASplitScreen] say, and puts it back after. It goes before the
- * Compose rule, whose activity would be made again by the change. The language is set as the app's own, so nothing else on the device changes.
+ * Sets the phone as a test's [TwiceTheText], [PhoneIn], [OnItsSide], [Upright], [InASplitScreen] and [InAShortSplitScreen] say, and puts it
+ * back after. It goes before the Compose rule, whose activity would be made again by the change. The language is set as the app's own, so
+ * nothing else on the device changes.
  *
  * If a run is killed meanwhile: `adb shell settings put system font_scale 1.0`, and `adb shell wm size reset`.
  */
 class PhoneRule : TestWatcher() {
+    private companion object {
+        /** More than the bars take of a phone's height, where the system leaves them out of it. */
+        const val BARS = 100
+    }
+
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private var usualSize: Float? = null
@@ -54,30 +74,61 @@ class PhoneRule : TestWatcher() {
             speak(LocaleList.forLanguageTags(it.tag))
             waitFor("The app hears of ${it.tag}") { locales[0].toLanguageTag() == it.tag }
         }
-        if (description.getAnnotation(OnItsSide::class.java) != null) {
-            resize(800, 360)
-            waitFor("The phone is on its side") { orientation == Configuration.ORIENTATION_LANDSCAPE }
+        description.getAnnotation(OnItsSide::class.java)?.let { turn(it.across, it.down) }
+        description.getAnnotation(Upright::class.java)?.let {
+            turnUpright(it.across, it.down)
         }
         if (description.getAnnotation(InASplitScreen::class.java) != null) {
             resize(360, 390)
             waitFor("The app has a part of the phone") { screenHeightDp <= 390 }
+        }
+        if (description.getAnnotation(InAShortSplitScreen::class.java) != null) {
+            resize(360, 320)
+            waitFor("The app has a small part of the phone") { screenHeightDp <= 320 }
         }
     }
 
     override fun finished(description: Description) {
         usualSize?.let(::size)
         if (isInALanguage) speak(LocaleList.getEmptyLocaleList())
-        usualHeight?.let {
-            shell("wm size reset")
-            waitFor("The phone is as it was") { screenHeightDp == it }
+        turnBack()
+    }
+
+    /** On its side as a test goes on, [across] by [down] dp. */
+    fun turn(
+        across: Int,
+        down: Int,
+    ) {
+        resize(across, down)
+        waitFor("The phone is on its side") {
+            orientation == Configuration.ORIENTATION_LANDSCAPE && screenHeightDp <= down
         }
+    }
+
+    /** Upright as a test goes on, [across] by [down] dp. */
+    fun turnUpright(
+        across: Int,
+        down: Int,
+    ) {
+        resize(across, down)
+        waitFor("The phone is $across by $down") {
+            screenWidthDp == across && screenHeightDp in down - BARS..down
+        }
+    }
+
+    /** Upright again, as it is by itself. */
+    fun turnBack() {
+        val height = usualHeight ?: return
+        shell("wm size reset")
+        waitFor("The phone is as it was") { screenHeightDp == height }
+        usualHeight = null
     }
 
     private fun resize(
         width: Int,
         height: Int,
     ) {
-        usualHeight = context.resources.configuration.screenHeightDp
+        if (usualHeight == null) usualHeight = context.resources.configuration.screenHeightDp
         val density = context.resources.displayMetrics.density
         shell("wm size ${(width * density).roundToInt()}x${(height * density).roundToInt()}")
     }

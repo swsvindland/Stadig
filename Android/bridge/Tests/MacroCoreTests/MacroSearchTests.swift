@@ -192,7 +192,7 @@ extension MacroCoreSuites {
                 let screen = try HandLog.compose(app, text, search: false)
                 #expect(!screen.searching && screen.matches.map(\.name) == [text] && screen.matches[0].kind == "unmatched")
                 let logged = try HandLog.send(app, "300 kcal, \(text)")
-                #expect(logged.receipt.kcal == 300 && logged.keeping == text)
+                #expect(logged.receipt.kcal == 300 && logged.keeping.isEmpty && logged.find == text)
             }
             #expect(searches.words.isEmpty)
         }

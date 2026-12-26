@@ -92,24 +92,38 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
         )
     private var saying: List<Job> = emptyList()
 
+    /** What's said about what's saved here, by whichever opening of a sheet for it failed last. */
+    private var saidLast: MacroProblem? = null
+
     /** Shows it, and asks for it. One that was open before the process was ended is asked for again, since what it's of may have moved. */
     fun open() {
         // What's said of either has come or gone when this is told, after the editor has shown the rest.
         saying =
             listOf(about, editor).map { what ->
-                sheets.scope.launch { sheets.model.sheetProblem(what).collect { publish() } }
+                sheets.scope.launch {
+                    sheets.model.sheetProblem(what).collect {
+                        if (what == about) saidLast = it
+                        publish()
+                    }
+                }
             }
         editor.open()
         // Until it's read, nobody knows whether what it had then is still what comes of it.
         if (before != null) editor.ask(keeps = true)
     }
 
-    /** As [SheetEditor.change]. */
+    /**
+     * As [SheetEditor.change], but nothing is taken while a save or a delete is out, or once it's in: it would be shown, and go with the
+     * sheet without being in what's saved. After one that failed it is again.
+     */
     fun change(
         change: (Draft) -> Draft,
         replaces: Any? = null,
         request: (Draft) -> Request,
-    ) = editor.change(change, replaces = replaces, request = request)
+    ) {
+        if (isDone || latest?.saving == true) return
+        editor.change(change, replaces = replaces, request = request)
+    }
 
     /** What the sheet shows may have moved. */
     fun ask() = editor.ask()
@@ -122,11 +136,14 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
 
     /**
      * Try again, on the sheet. A save goes again as the sheet shows it, so not with something behind it that it doesn't show yet: that goes,
-     * and the save is left to its button.
+     * and the save is left to its button. An older opening's failure can be what's said ([publish]), and what that would save isn't here.
      */
     fun tryAgain(problem: MacroProblem) {
+        val own = latest?.problem
         if (problem.tap?.doing == MacroDoing.SAVE && latest?.waiting == true) {
             editor.sendAgain()
+        } else if (own != null && sheets.problems.said(own) == null && problem === saidLast) {
+            own.again()
         } else {
             sheets.model.tryAgain(problem)
         }
@@ -178,10 +195,13 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
         val state = latest ?: return
         val screen = state.screen
         if (!isDone && screen != null && isGone(screen)) close()
+        // An older opening's save of the same can fail after this one's did, and be said in its place. The root is silent for as long as this
+        // is open, so it's said here: with nothing said nobody would know why the button is off.
+        val problem = state.problem?.let { sheets.problems.said(it) ?: saidLast }
         show(
             MacroSheetState(
                 screen,
-                sheets.problems.said(state.problem),
+                problem,
                 state.saving || isDone,
                 isDone,
                 state.waiting,

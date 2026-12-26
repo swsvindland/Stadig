@@ -34,6 +34,8 @@ data class MacroLogDay(
     val items: List<MacroDayItem>,
     /** The [MacroDayItem.id] the day opens at. */
     val opening: String?,
+    /** Whether a past day's logging is done. Today's is on Today ([MacroTodayMore]), and a day to come has none. */
+    val dayState: MacroDayState?,
 )
 
 /** A day of the strip. */
@@ -322,6 +324,11 @@ object MacroReceipts {
     const val MEAL_UPDATED = "mealUpdated"
     const val MEAL_DELETED = "mealDeleted"
     const val WEIGHED_IN = "weighedIn"
+
+    /**
+     * What its own row or button shows (an amount or a time, a weigh-in ignored, used again or deleted, a day marked): it has no line of its
+     * own and no Undo.
+     */
     const val SAVED = "saved"
     const val UNDONE = "undone"
 

@@ -22,6 +22,8 @@ extension MacroApp {
         if let cut = SeededCut(seed) {
             // In place of whatever else was asked for, as on iOS.
             try startCut(cut, moment)
+        } else if seed.planCheck {
+            try startFastBulk(moment)
         } else {
             if seed.plan { try startRecommended(tenDaysAgo: seed.checkIn, moment) }
             // On iOS `-seedCheckIn` comes after these, and deletes them with the plan's own check-in.
@@ -46,6 +48,28 @@ extension MacroApp {
         for index in plan.phases.indices { plan.phases[index].start = plan.phases[index].start.adding(days: -10) }
         try begin(&plan, on: moment.today.adding(days: -10), moment)
         try fill([firstTargets(of: plan, on: moment.today.adding(days: -10), analysis, moment)], moment)
+    }
+
+    /// `-seedPlanCheck`: a lean bulk of the person's own, begun ten days ago with that day's check-in and none since, under weigh-ins that
+    /// rise faster than it's paced for. The week's check-in, which the reading after this makes, finds a change to the plan in that. What
+    /// else it could find takes a tape or strength from Stadig Lift.
+    private func startFastBulk(_ moment: Moment) throws(MacroCoreError) {
+        let weighIns = try all(WeighIn.self)
+        guard let first = weighIns.map(\.date).min() else { return }
+        let risen = weighIns.map { weighIn in
+            var risen = weighIn
+            // The sample person's fall by some 130 g a day, so these rise by about half a kilo a week.
+            risen.kg += 0.2 * weighIn.date.timeIntervalSince(first) / 86_400
+            risen.updatedAt = PlanEdits.stamp(moment.now, after: weighIn.updatedAt)
+            return risen
+        }
+        try fill(risen, moment)
+        let (records, analysed) = try analysed(at: moment)
+        guard let analysis = analysed.analysis else { return }
+        let begun = moment.today.adding(days: -10)
+        var plan = PhasePlan.chosen(.leanBulk, over: nil, goals: records.profile?.goals, today: begun)
+        try begin(&plan, on: begun, moment)
+        try fill([firstTargets(of: plan, on: begun, analysis, moment)], moment)
     }
 
     /// `-seedPhase`: a phase of the person's own from today, whatever is recommended.

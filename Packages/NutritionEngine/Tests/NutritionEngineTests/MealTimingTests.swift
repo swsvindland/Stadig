@@ -164,6 +164,31 @@ struct MealTimingTests {
         #expect(report(entries, phase: .cut).advice == nil)
     }
 
+    @Test func theAdvicesNumbersAreTheCallers() throws {
+        let days = week + [monday.adding(days: -1)]
+        let r = report(eating(days, at: [11, 18], kcal: 1200, protein: 60) + [food(at(monday, 14, 30), protein: 60)], phase: .leanBulk)
+        let english = try #require(MealTiming.advice(r, locale: Locale(identifier: "en_US")))
+        let norwegian = try #require(MealTiming.advice(r, locale: Locale(identifier: "nb_NO")))
+        #expect(english.detail.hasSuffix("This week averaged 2.1 a day.") && norwegian.detail.hasSuffix("This week averaged 2,1 a day."))
+        #expect(MealTiming.advice(r) == r.advice)
+    }
+
+    @Test func gapsBeforeEachMealButTheFirst() throws {
+        let breakfast = food(at(monday, 8))
+        let coffee = food(at(monday, 10), kcal: 5)
+        let lunch = food(at(monday, 12))
+        let dessert = food(at(monday, 12, 20))
+        let dinner = food(at(monday, 19))
+        let tuesdays = food(at(monday.adding(days: 1), 8))
+        let entries = [breakfast, coffee, lunch, dessert, dinner, tuesdays]
+        let day = MealTiming.day(monday, entries: entries, known: [monday], bedtime: bedtime, calendar: calendar)
+        let gaps = try #require(day).gapsBefore
+        // By a meal's first food, from the end of the one before.
+        #expect(gaps.mapValues(\.duration) == [lunch.id: 4 * 3600, dinner.id: 6 * 3600 + 40 * 60])
+        #expect(MealTiming.day(monday, entries: entries, known: [], bedtime: bedtime, calendar: calendar) == nil, "a log that isn't trusted")
+        #expect(MealTiming.day(monday, entries: [], known: [monday], bedtime: bedtime, calendar: calendar)?.gapsBefore == [:])
+    }
+
     @Test("a short overnight fast, then a late last meal, get a word")
     func overnightAndBed() {
         let short = report(eating(week + [monday.adding(days: -1)], at: [7, 11, 15, 21.5]))

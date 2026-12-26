@@ -10,7 +10,9 @@
     <!-- What's typed could be: calories with no food, "500 kcal". -->
     <string name="composer_quick_add">Quick add %1$s</string>
     <string name="composer_quick_add_detail">Just the number, no food</string>
-    <string name="composer_unmatched_detail">Not in your foods or the catalog.</string>
+    <!-- Words that nothing was found for, which the logger opens with. -->
+    <string name="composer_find">Find “%1$s”</string>
+    <string name="composer_unmatched_detail">Not in your foods or the catalog. Find it in the logger.</string>
     <!-- The same on a phone where the catalog didn't open. iOS has no words for it. -->
     <string name="composer_no_catalog_detail">Not in your foods. Its calories can still be logged: type “300 kcal”.</string>
 
@@ -23,10 +25,11 @@
         <item quantity="one">Return logs it with the %1$d typed before it</item>
         <item quantity="other">Return logs it with the %1$d typed before it</item>
     </plurals>
-    <!-- For words that nothing was found for, which Return leaves. -->
+    <!-- For words that nothing was found for, which Return opens the logger with, by themselves and with foods typed before them. -->
+    <string name="composer_return_finds_spoken">Return finds it in the logger</string>
     <plurals name="composer_return_before_spoken">
-        <item quantity="one">Return logs the %1$d typed before it</item>
-        <item quantity="other">Return logs the %1$d typed before it</item>
+        <item quantity="one">Return logs the %1$d typed before it, and finds it in the logger</item>
+        <item quantity="other">Return logs the %1$d typed before it, and finds it in the logger</item>
     </plurals>
 
     <!-- A food typed before the one being typed. A guess, words that nothing was found for, or calories alone: "≈ 300 kcal". -->

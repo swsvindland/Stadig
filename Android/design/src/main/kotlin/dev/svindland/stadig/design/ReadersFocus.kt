@@ -10,11 +10,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -25,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -37,35 +40,72 @@ internal val ReadersPlace = SemanticsPropertyKey<String>("ReadersPlace")
  */
 internal class ReadersFocus(
     private val view: View,
+    private val window: WindowInfo,
     private val scope: CoroutineScope,
 ) {
     private var going: Job? = null
 
     /**
-     * Sends it to the [place] by that name, which can be further down than what's drawn yet. Asked for from a menu, that goes first: as a
-     * window closes TalkBack looks for a place of its own on the page, unless there's one by then. With nobody to read to there's no such
-     * focus, and nothing happens.
+     * Sends it to the [place] by that name, which can be further down than what's drawn yet, and keeps that clear of the message. Asked for
+     * from a menu, that goes first: as a window closes TalkBack looks for a place of its own on the page, unless there's one by then. With
+     * nobody to read to there's no such focus, and nothing happens.
      */
     fun goTo(place: String) {
-        val reader = view.context.getSystemService(AccessibilityManager::class.java)
-        if (!reader.isTouchExplorationEnabled) return
+        if (!isThere()) return
         going?.cancel()
         going =
             scope.launch {
-                withTimeoutOrNull(LONG_ENOUGH) {
-                    while (!view.hasWindowFocus() || !isPut(place)) withFrameNanos {}
-                    find(place)?.let { clearOfTheMessage(it) }
-                }
+                snapshotFlow { window.isWindowFocused }.first { it }
+                put(place)
             }
     }
+
+    /** The same if what it was on has gone from the page, and it hasn't found another place there by itself. */
+    fun goToIfLost(place: String) {
+        if (!isThere()) return
+        going?.cancel()
+        going =
+            scope.launch {
+                // Until the page is drawn without it, Compose still has what has gone.
+                withFrameNanos {}
+                withFrameNanos {}
+                if (!isOnThePage()) put(place)
+            }
+    }
+
+    /** Whether it's on something of the page that's neither of the two. While a menu is up it's on that, and nowhere on the page. */
+    fun isApartFrom(
+        place: String,
+        other: String,
+    ): Boolean {
+        if (!isThere() || !window.isWindowFocused || !isOnThePage()) return false
+        return listOf(place, other).none { name -> find(name)?.let(::isOn) == true }
+    }
+
+    private fun isThere() = view.context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+
+    private fun isOnThePage() =
+        view.accessibilityNodeProvider?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) != null
+
+    private suspend fun put(place: String) {
+        withTimeoutOrNull(LONG_ENOUGH) {
+            while (!isPut(place)) withFrameNanos {}
+            find(place)?.let { clearOfTheMessage(it) }
+        }
+    }
+
+    private fun isOn(there: SemanticsNode): Boolean =
+        view.accessibilityNodeProvider?.createAccessibilityNodeInfo(there.id)?.isAccessibilityFocused == true
 
     private fun find(place: String): SemanticsNode? {
         val page = (view as? RootForTest)?.semanticsOwner?.unmergedRootSemanticsNode
         return page?.first { it.config.getOrNull(ReadersPlace) == place }
     }
 
+    /** Compose says no to what has it already. */
     private fun isPut(place: String): Boolean {
         val there = find(place) ?: return false
+        if (isOn(there)) return true
         val provider = view.accessibilityNodeProvider ?: return false
         return provider.performAction(there.id, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }

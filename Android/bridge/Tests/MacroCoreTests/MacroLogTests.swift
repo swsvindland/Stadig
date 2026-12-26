@@ -1368,10 +1368,11 @@ extension MacroCoreSuites {
         /// Food logged for later comes due with nothing written, so the screens can only tell by `analysis`.
         @Test func foodComingDueMovesTheAnalysisAlone() throws {
             let app = try HandLog.app([HandLog.food("Salmon and rice", 650, at: HandLog.at(19), logged: HandLog.at(8))])
-            let morning = try MacroAppTests.status(app)
-            #expect(try MacroAppTests.status(app, HandLog.at(18, 59)) == morning)
+            // From three on: then it's made again by the hour (`MacroTodayMoreTests`).
+            let afternoon = try MacroAppTests.status(app, HandLog.at(15))
+            #expect(try MacroAppTests.status(app, HandLog.at(18, 59)) == afternoon)
             let evening = try MacroAppTests.status(app, HandLog.at(19))
-            #expect(evening.analysis == morning.analysis + 1 && evening.revision == morning.revision && evening.today == morning.today)
+            #expect(evening.analysis == afternoon.analysis + 1 && evening.revision == afternoon.revision && evening.today == afternoon.today)
             #expect(try MacroAppTests.status(app, HandLog.at(19, 1)) == evening)
         }
     }

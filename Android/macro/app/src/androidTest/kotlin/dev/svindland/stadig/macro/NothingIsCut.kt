@@ -34,12 +34,12 @@ fun ComposeTestRule.assertNothingIsCut(
 ) {
     waitForIdle()
     val here = if (sheet == null) hasLayout else hasLayout and hasAnyAncestor(hasTestTag(sheet))
-    val texts = onAllNodes(here, useUnmergedTree = true)
-    val count = texts.fetchSemanticsNodes().size
-    assertTrue("Only $count texts on the page", count >= atLeast)
+    val texts = onAllNodes(here, useUnmergedTree = true).fetchSemanticsNodes()
     val page = (if (sheet == null) onRoot() else onNodeWithTag(sheet)).fetchSemanticsNode().boundsInRoot
-    if (sheet != null) assertEquals("How large the sheet's text is", 2f, scale(texts[0].fetchSemanticsNode()))
-    repeat(count) { index -> assertWhole(texts[index], page) }
+    if (sheet != null) assertEquals("How large the sheet's text is", 2f, scale(texts.first()))
+    // One that goes meanwhile, as what's typed is looked up, isn't there to be read.
+    val read = texts.count { assertWhole(it.id, page) }
+    assertTrue("Only $read texts on the page", read >= atLeast)
 }
 
 private fun scale(text: SemanticsNode): Float? {
@@ -71,14 +71,22 @@ fun ComposeTestRule.assertNothingIsCutIn(
         waitForIdle()
         val inTheList = hasLayout and hasAnyAncestor(hasTestTag(list))
         for (id in onAllNodes(inTheList, useUnmergedTree = true).fetchSemanticsNodes().map { it.id } - seen) {
-            val text = onAllNodes(SemanticsMatcher("is text $id") { it.id == id }, useUnmergedTree = true)
             // Scrolling to the ones before can take a piece off the list: it's seen when that one is scrolled to.
-            if (text.fetchSemanticsNodes().isEmpty()) continue
-            assertWhole(text[0], page)
-            seen += id
+            if (assertWhole(id, page)) seen += id
         }
     }
     return seen.size
+}
+
+/** Looks at the text with that [id], if it's still there: whether it was. */
+private fun ComposeTestRule.assertWhole(
+    id: Int,
+    page: Rect,
+): Boolean {
+    val text = onAllNodes(SemanticsMatcher("is text $id") { it.id == id }, useUnmergedTree = true)
+    if (text.fetchSemanticsNodes().isEmpty()) return false
+    assertWhole(text[0], page)
+    return true
 }
 
 private fun ComposeTestRule.assertWhole(

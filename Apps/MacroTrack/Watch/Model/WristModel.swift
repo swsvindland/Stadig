@@ -166,9 +166,7 @@ final class WristModel {
         if needsReading(DayStatus.self) { dayStatus = store.all(DayStatus.self) }
         if needsReading(PhasePlan.self) { plan = store.all(PhasePlan.self).first }
         if needsReading(CheckIn.self) { checkIns = store.all(CheckIn.self) }
-        if needsReading(Supplement.self) {
-            supplements = store.all(Supplement.self).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        }
+        if needsReading(Supplement.self) { supplements = MacroReading.supplements(store.all(Supplement.self)) }
         if needsReading(SupplementLog.self) { supplementLogs = store.all(SupplementLog.self).sorted { $0.date < $1.date } }
         if needsReading(WaterLog.self) { water = store.all(WaterLog.self).sorted { $0.date < $1.date } }
         if needsReading(Fast.self) { fasts = store.all(Fast.self).sorted { $0.start < $1.start } }
@@ -326,8 +324,7 @@ final class WristModel {
         for dose in open {
             if let log = dose.log { store.delete(SupplementLog.self, id: log.id) }
         }
-        let now = Date()
-        let logs = open.map { SupplementLog(supplement: $0.supplement, doseID: $0.dose.id, date: now, day: day, count: $0.dose.count) }
+        let logs = DoseMarks.taken(open, on: day, today: day, settings: settings, now: Date(), calendar: .current)
         store.save(logs)
         reload()
         let message = open.count == 1 ? "Took \(open[0].supplement.name)" : "Took \(open.count) supplements"

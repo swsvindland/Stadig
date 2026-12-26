@@ -26,6 +26,15 @@ public struct PlanTargets: Hashable, Codable, Sendable {
     }
 }
 
+extension PlanTargets {
+    /// As they were written, no lower than none and within a million: more is from a damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func amount(_ key: CodingKeys) throws -> Double { clamp(try c.decode(Double.self, forKey: key), 0, 1_000_000) }
+        self.init(kcal: try amount(.kcal), protein: try amount(.protein), carbs: try amount(.carbs), fat: try amount(.fat))
+    }
+}
+
 /// What to plan this week, and what to leave out.
 public struct PlanPreferences: Hashable, Codable, Sendable {
     public enum Diet: String, Codable, Sendable, CaseIterable, Identifiable {
@@ -120,6 +129,26 @@ public struct PlannedItem: Hashable, Codable, Sendable {
     }
 }
 
+extension PlannedItem {
+    /// More than anybody packs of one part, however much the scale read. Prep day has a step for every two trays a batch fills: with
+    /// the tonne that `Nutrients.heldAmount` leaves an amount, that was some 15,000 of them.
+    static let mostGrams = 10_000.0
+
+    /// As it was written, but for amounts past any a container holds, which are from a damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ingredientID = try c.decode(String.self, forKey: .ingredientID)
+        foodID = try c.decode(String.self, forKey: .foodID)
+        name = try c.decode(String.self, forKey: .name)
+        grams = clamp(Nutrients.heldAmount(try c.decode(Double.self, forKey: .grams)), 0, Self.mostGrams)
+        nutrients = try c.decode(Nutrients.self, forKey: .nutrients)
+        micros = try c.decode([String: Double].self, forKey: .micros).mapValues(Nutrients.held)
+        processing = try c.decodeIfPresent(Processing.self, forKey: .processing)
+        fermented = try c.decodeIfPresent(Bool.self, forKey: .fermented)
+        onTheDay = try c.decode(Bool.self, forKey: .onTheDay)
+    }
+}
+
 /// A dish made in a batch: the same in every container.
 public struct PlannedRecipe: Hashable, Codable, Sendable, Identifiable {
     public enum Kind: String, Codable, Sendable {
@@ -147,6 +176,24 @@ public struct PlannedRecipe: Hashable, Codable, Sendable, Identifiable {
     public var madeOnTheDay: Bool { keeps == 0 }
 
     public func item(_ ingredientID: String) -> PlannedItem? { items.first { $0.ingredientID == ingredientID } }
+}
+
+extension PlannedRecipe {
+    /// As it was written, but for containers past the meals a week has, and days kept past any, which are from a damaged backup: the
+    /// containers are added up, and drawn one by one.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        kind = try c.decode(Kind.self, forKey: .kind)
+        title = try c.decode(String.self, forKey: .title)
+        slots = try c.decode([MealSlot].self, forKey: .slots)
+        items = try c.decode([PlannedItem].self, forKey: .items)
+        servings = clamp(try c.decode(Int.self, forKey: .servings), 0, MealPlan.length * MealSlot.allCases.count)
+        keeps = clamp(try c.decode(Int.self, forKey: .keeps), 0, 1_000)
+        freezes = try c.decode(Bool.self, forKey: .freezes)
+        profileID = try c.decodeIfPresent(String.self, forKey: .profileID)
+        templateID = try c.decodeIfPresent(String.self, forKey: .templateID)
+    }
 }
 
 /// One meal on one day.
@@ -202,5 +249,25 @@ public struct MealPlan: Hashable, Codable, Sendable, Identifiable {
         guard share > 0 else { return [] }
         let left = targets - planned(on: day)
         return open.map { ($0, left.scaled($0.share / share)) }
+    }
+}
+
+extension MealPlan {
+    /// The last day a week can start on and end on one that can be written: a day is read back up to the year 999,999.
+    static let lastStart = Day(year: 999_999, month: 12, day: 31).adding(days: 1 - length)
+
+    /// As it was written, but for a start no week can be written from and dates that can't be, which are from a damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        start = min(try c.decode(Day.self, forKey: .start), Self.lastStart)
+        preferences = try c.decode(PlanPreferences.self, forKey: .preferences)
+        targets = try c.decode(PlanTargets.self, forKey: .targets)
+        recipes = try c.decode([PlannedRecipe].self, forKey: .recipes)
+        meals = try c.decode([PlannedMeal].self, forKey: .meals)
+        checked = try c.decode(Set<String>.self, forKey: .checked)
+        logged = try c.decode([String: [UUID]].self, forKey: .logged)
+        createdAt = try c.decode(Date.self, forKey: .createdAt).asStamp
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt).asStamp
     }
 }

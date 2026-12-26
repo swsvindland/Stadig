@@ -36,6 +36,8 @@ data class MacroComposerState(
     val left: MacroWordsLeft?,
     /** How many times something was logged from here. A tap on a tile that was drawn before the last is its double tap's second. */
     val logs: Int,
+    /** Words that nothing was found for, as they were logged or tapped: the logger is to open with them ([MacroComposerViewModel.found]). */
+    val find: String?,
 )
 
 /** [to] is what's left of [from] now that some of it is logged. The field takes it only while it still has [from]. */
@@ -61,22 +63,9 @@ class MacroComposerViewModel(
     private val model: MacroAppModel,
     private val field: MacroComposerField,
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(MacroComposerState(null, null, emptyList(), null, null, logs = 0))
+    private val mutableState =
+        MutableStateFlow(MacroComposerState(null, null, emptyList(), null, null, logs = 0, find = null))
     val state: StateFlow<MacroComposerState> = mutableState.asStateFlow()
-
-    /**
-     * A log as it went out, with what the screen [said] would be logged. Sent again, it logs the same foods at the same amounts and at
-     * the time it had, so it's the same tap only while the screen says the same and in the same [stretch][MacroAppModel.stretch].
-     */
-    private data class Sent(
-        val request: MacroComposerLog,
-        val said: List<Any>,
-        val stretch: Int,
-    ) {
-        fun isAgain(other: Sent): Boolean = plain() == other.plain()
-
-        private fun plain() = copy(request = request.copy(action = "", pick = null))
-    }
 
     /** What an ask is for. */
     private data class Typed(
@@ -101,12 +90,10 @@ class MacroComposerViewModel(
     /** Whether a log is out. */
     private var logging = false
 
-    /**
-     * The logs that nothing is known of what came of. The same again has its id, or several foods could go in twice, but only for as
-     * long as the failure can be tried again: it logs to the day and the time that one had. Once that has been dismissed, or something
-     * else has taken its place, the same words are typed anew.
-     */
-    private val unanswered = mutableListOf<Sent>()
+    /** What was logged with the [MacroComposerState.find] that's there, and leaves the field with it. */
+    private var finding: Logged? = null
+
+    private val lost = MacroLostTaps(model, MacroComposerLog::action) { it.copy(action = "", pick = null) }
 
     /** Whether [MacroComposerState.tiles] are this keyboard's. */
     private var hasTiles = false
@@ -119,6 +106,8 @@ class MacroComposerViewModel(
             combine(typed, model.state, mutableState.subscriptionCount.map { it > 0 }) { typed, app, shown ->
                 (app as? MacroAppState.Ready)?.takeIf { shown }?.let { typed to it.status }
             }.distinctUntilChanged().collectLatest { newest ->
+                // Shown again later, it would open the logger by itself, on whatever the person has come back for.
+                if (newest == null) mutableState.value.find?.let { found(it, opened = false) }
                 if (newest == null || newest == answered) return@collectLatest
                 answered = null
                 if (follow(newest.first)) answered = newest
@@ -280,26 +269,25 @@ class MacroComposerViewModel(
         tile: String? = null,
     ) {
         if (logging || (tile == null && text.isBlank())) return
-        if (unanswered.any { model.isTryingAgain(it.request.action) }) return
+        // Nor while the logger is to open with some of the words.
+        if (lost.isTriedAgain || finding != null) return
         // They have words in them that are in the log. What's left is asked for again, should that be what failed.
         if (tile == null && typed.value.logged != null) return retry()
-        unanswered.removeAll { !model.canTryAgain(it.request.action) }
         val request = MacroComposerLog(UUID.randomUUID().toString(), text, typed.value.day, pick, tile)
-        val log = Sent(request, said, model.stretch)
-        val sent = unanswered.find(log::isAgain) ?: log
+        val sent = lost.again(MacroSentTap(request, said, model.stretch))
         logging = true
         viewModelScope.launch {
             var again = false
             val answer = model.composerLog(sent.request, about, name) { logged(sent, it, again) }
             again = true
-            if (answer is BridgeResult.Failed && sent !in unanswered) unanswered += sent
+            if (answer is BridgeResult.Failed) lost.lost(sent)
             logging = false
         }
     }
 
     /** [sent] is in, by the tap itself or by trying it [again] at the root. */
     private fun logged(
-        sent: Sent,
+        sent: MacroSentTap<MacroComposerLog>,
         answer: MacroComposerLogged,
         again: Boolean,
     ) {
@@ -315,9 +303,40 @@ class MacroComposerViewModel(
         // Last night's, tried again at breakfast: the same words are typed for today, and are only lost by being taken. A tap's own are the
         // ones in the field, though the day has turned since.
         val isForTheField = !again || (request.day == typed.value.day && sent.stretch == model.stretch)
-        if (answer.keeping != request.text && isForTheField) {
-            typed.update { it.copy(logged = Logged(request.text, answer.keeping)) }
-        }
+        if (!isForTheField) return
+        val find = answer.find
+        val logged = Logged(request.text, answer.keeping)
+        if (find == null) return leaves(logged)
+        finding = logged
+        mutableState.update { it.copy(find = find) }
+        if (mutableState.subscriptionCount.value == 0) found(find, opened = false)
+    }
+
+    /**
+     * The logger has [opened] with [words], or is open with others already. Then they stay in the field, before what stays there anyway, for
+     * the person to do with as they like.
+     */
+    fun found(
+        words: String,
+        opened: Boolean,
+    ) {
+        val logged = finding?.takeIf { mutableState.value.find == words } ?: return
+        finding = null
+        mutableState.update { it.copy(find = null) }
+        val kept =
+            if (opened) {
+                logged.keeping
+            } else {
+                listOf(
+                    words,
+                    logged.keeping,
+                ).filter { it.isNotEmpty() }.joinToString()
+            }
+        leaves(logged.copy(keeping = kept))
+    }
+
+    private fun leaves(logged: Logged) {
+        if (logged.keeping != logged.submitted) typed.update { it.copy(logged = logged) }
     }
 
     private companion object {

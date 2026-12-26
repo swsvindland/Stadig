@@ -310,20 +310,47 @@ class MacroAmountViewModelTest {
         assertNull(model.problem.value)
     }
 
-    /** What was pressed while it was out is on the sheet before anyone can save again. */
+    /** What [change] sets while a save or a delete is out is neither shown nor sent, then or once that has failed. */
+    private fun isntTakenMeanwhile(change: MacroAmountViewModel.() -> Unit) {
+        for (finish in listOf(MacroAmountViewModel::save, MacroAmountViewModel::delete)) {
+            val amount = editing()
+            val before = amount.now.screen
+            val asked = keypad.asked.size
+            val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+            fake.receipts += storage
+            finish(amount)
+            amount.change()
+            assertEquals(before, amount.now.screen, "It isn't in what's on its way")
+            hold.complete(Unit)
+            assertEquals(before, amount.now.screen)
+            assertEquals(asked, keypad.asked.size)
+            assertFalse(amount.now.waiting)
+        }
+    }
+
     @Test
-    fun aKeyBehindASaveThatFailsIsShown() {
+    fun aKeyDuringASaveIsntTaken() = isntTakenMeanwhile { type("7") }
+
+    @Test
+    fun aPlaceOnTheRulerDuringASaveIsntTaken() = isntTakenMeanwhile { slide(20.0) }
+
+    @Test
+    fun aTimeDuringASaveIsntTaken() = isntTakenMeanwhile { setTime(LATER) }
+
+    @Test
+    fun keysCountAgainOnceASaveHasFailed() {
         val amount = editing()
         val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
         fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED))
         amount.save()
         amount.type("7")
         hold.complete(Unit)
-        assertEquals("7", amount.text)
-        assertFalse(amount.now.waiting)
-        assertEquals(MacroTap(MacroDoing.SAVE, ROW.fullName), amount.now.problem?.tap, "It's still not saved")
+        assertEquals(MacroTap(MacroDoing.SAVE, ROW.fullName), amount.now.problem?.tap)
+        amount.type("4")
+        assertEquals("4", amount.text)
         amount.save()
-        assertEquals(listOf("1½", "7"), saves.map { it.request.state?.text })
+        assertEquals(listOf("1½", "4"), saves.map { it.request.state?.text })
+        assertTrue(amount.now.done)
     }
 
     /** On the sheet it's another tap on Save, with what's there by then. */
@@ -409,6 +436,59 @@ class MacroAmountViewModelTest {
         assertTrue(amount.now.done)
     }
 
+    /** A Save of 7 whose sheet was closed fails after the key 4 did in the sheet opened since, with Save pressed on it. */
+    private fun withAnOlderSaveFailingLast(): MacroAmountViewModel {
+        val amount = editing()
+        val older = CompletableDeferred<Unit>().also { keypad.hold = it }
+        amount.type("7")
+        amount.save()
+        amount.close()
+        keypad.hold = null
+        amount.openLogged(ROW)
+        val newer = CompletableDeferred<Unit>().also { keypad.hold = it }
+        amount.type("4")
+        amount.save()
+        keypad.fails = BridgeProblem.Storage
+        newer.complete(Unit)
+        keypad.hold = null
+        fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED))
+        older.complete(Unit)
+        assertEquals(listOf("7"), saves.map { it.request.state?.text })
+        assertFalse(amount.now.showsAllThatsSet)
+        assertNull(model.problem.value, "The root is behind the sheet")
+        return amount
+    }
+
+    /** The older one's failure takes the place of this one's, and the root says neither while this is open. */
+    @Test
+    fun anOlderSheetsSaveThatFailsAfterThisOnesIsSaidHere() {
+        val amount = withAnOlderSaveFailingLast()
+        amount.tryAgain(assertNotNull(amount.now.problem, "Save is off, and it says why"))
+        assertEquals("4", amount.text)
+        assertTrue(amount.now.showsAllThatsSet)
+        assertEquals(1, saves.size)
+        amount.tryAgain(assertNotNull(amount.now.problem, "It's still not saved"))
+        assertEquals(
+            listOf("7", "4"),
+            saves.map { it.request.state?.text },
+            "What this sheet shows, and not the older one's",
+        )
+        assertTrue(amount.now.done)
+    }
+
+    /** That lets go of both: the older amount is never sent, and Save is back for this one's. */
+    @Test
+    fun anOlderSheetsFailureThatsDismissedHereGivesSaveBack() {
+        val amount = withAnOlderSaveFailingLast()
+        amount.dismiss(assertNotNull(amount.now.problem))
+        assertNull(amount.now.problem)
+        assertTrue(amount.now.showsAllThatsSet)
+        amount.save()
+        assertTrue(amount.now.done)
+        assertEquals(2, saves.size)
+        assertNull(model.problem.value)
+    }
+
     /** Once it has gone, it's the very same save: Swift knows it by its action if it was in after all. */
     @Test
     fun aSheetThatHasGoneSendsTheSameSaveAgain() {
@@ -446,6 +526,23 @@ class MacroAmountViewModelTest {
         assertEquals(4, saves.size)
     }
 
+    /** By Add, and by trying that again once the sheet has gone: whoever opened it has something to do then. Not by one that failed. */
+    @Test
+    fun whoeverOpenedItIsToldOnceItsIn() {
+        val amount = viewModel()
+        var told = 0
+        fake.receipts += listOf(storage, receipt(MacroReceipts.LOGGED), receipt(MacroReceipts.LOGGED))
+        amount.openFood("usda:1", "Rice", "search", day = null, toMillis = null) { told += 1 }
+        amount.save()
+        amount.close()
+        assertEquals(0, told)
+        model.tryAgain(assertNotNull(model.problem.value))
+        assertEquals(1, told)
+        amount.openFood("usda:2", "Oats", "search", day = null, toMillis = null) { told += 10 }
+        amount.save()
+        assertEquals(11, told)
+    }
+
     /** Both openings are for the same food at the same time, so once it's in there's nothing left to try again: that would log another. */
     @Test
     fun theSameFoodAddedAgainEndsWhatFailed() {
@@ -474,6 +571,37 @@ class MacroAmountViewModelTest {
         amount.close()
         assertEquals(LATER, saves[1].toMillis)
         assertNotNull(model.problem.value)
+    }
+
+    /** Midnight takes the logger it was opened from to today, and drops the time that was picked there. What's keyed stays. */
+    @Test
+    fun aFoodIsLoggedWhereItsPageLogsByThen() {
+        val amount = viewModel()
+        amount.openFood("usda:168878", NAME, "search", day = "2026-12-14", LATER)
+        amount.type("150")
+        val keyed = amount.now.screen?.amount
+        amount.logAt("2026-12-14", LATER)
+        val asked = keypad.asked.size
+        amount.logAt(day = null, toMillis = null)
+        assertEquals(asked + 1, keypad.asked.size, "The first was no change")
+        assertEquals(keyed, amount.now.screen?.amount)
+        fake.receipts += receipt(MacroReceipts.LOGGED)
+        amount.save()
+        assertNull(saves.single().day)
+        assertNull(saves.single().toMillis)
+    }
+
+    /** The day and the time of a food that's logged are its own. */
+    @Test
+    fun aFoodThatsLoggedStaysWhereItIs() {
+        val amount = editing()
+        val asked = keypad.asked.size
+        amount.logAt("2026-12-14", LATER)
+        assertEquals(asked, keypad.asked.size)
+        fake.receipts += receipt(MacroReceipts.SAVED)
+        amount.save()
+        assertNull(saves.single().day)
+        assertNull(saves.single().toMillis)
     }
 
     /** Without a day it's for today, by its date: what couldn't be logged before midnight isn't put right by a food logged after it. */

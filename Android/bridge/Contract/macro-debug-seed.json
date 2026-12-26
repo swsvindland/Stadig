@@ -11,6 +11,7 @@
   "ownTargets" : false,
   "phase" : "leanBulk",
   "plan" : true,
+  "planCheck" : false,
   "processed" : false,
   "sample" : true,
   "today" : false,

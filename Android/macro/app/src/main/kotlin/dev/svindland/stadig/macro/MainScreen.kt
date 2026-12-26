@@ -39,6 +39,7 @@ import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.amount.QuickAddSheet
 import dev.svindland.stadig.macro.composer.WithComposer
 import dev.svindland.stadig.macro.log.LogPage
+import dev.svindland.stadig.macro.logger.LoggerSheet
 import dev.svindland.stadig.macro.plan.CheckInsPage
 import dev.svindland.stadig.macro.plan.PlanPage
 import dev.svindland.stadig.macro.plan.PlanSheets
@@ -51,16 +52,21 @@ import dev.svindland.stadig.macro.shared.MacroCheckInsViewModel
 import dev.svindland.stadig.macro.shared.MacroComposerField
 import dev.svindland.stadig.macro.shared.MacroComposerViewModel
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
+import dev.svindland.stadig.macro.shared.MacroLoggerViewModel
 import dev.svindland.stadig.macro.shared.MacroNamedDays
 import dev.svindland.stadig.macro.shared.MacroNumbers
+import dev.svindland.stadig.macro.shared.MacroPickedTime
 import dev.svindland.stadig.macro.shared.MacroPlanSheetsViewModel
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroQuickAddViewModel
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
 import dev.svindland.stadig.macro.shared.MacroWeekAnswersViewModel
+import dev.svindland.stadig.macro.shared.MacroWeighInViewModel
+import dev.svindland.stadig.macro.shared.loggerTime
 import dev.svindland.stadig.macro.shared.plan
 import dev.svindland.stadig.macro.today.TodayPage
+import dev.svindland.stadig.macro.weight.WeighInSheet
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -99,30 +105,56 @@ fun MainScreen(
     val sheets = viewModel { MacroPlanSheetsViewModel(model, createSavedStateHandle()) }
     val amount = viewModel { MacroAmountViewModel(model, createSavedStateHandle()) }
     val quickAdd = viewModel { MacroQuickAddViewModel(model, createSavedStateHandle()) }
+    val logger = viewModel { MacroLoggerViewModel(model, createSavedStateHandle()) }
+    // The logger's own: the others open over the page behind it.
+    val loggersAmount = viewModel(key = "logger.amount") { MacroAmountViewModel(model, createSavedStateHandle()) }
+    val loggersQuickAdd = viewModel(key = "logger.quickAdd") { MacroQuickAddViewModel(model, createSavedStateHandle()) }
+    val weighIn = viewModel { MacroWeighInViewModel(model, createSavedStateHandle()) }
     val tabs = rememberMainTabs(asked = MacroTab.named(arguments.tab), log, lastTab)
     val planShows = tabs.shown == MacroTab.PLAN && tabs.atRoot
     SideEffect { onPlanShows(planShows) }
     TellOfTimeAway(log, clock)
     OpenOnTheDayAsked(model, log, arguments)
-    OpenTheSheetAsked(model, sheets, arguments)
-    OpenQuickAddAsked(model, log, quickAdd, arguments)
+    OpenTheSheetAsked(model, sheets, weighIn, arguments)
+    OpenTheLoggerAsked(model, log, logger, quickAdd, arguments)
 
     val pages =
         entryProvider<NavKey> {
             entry<TodayKey> {
-                Tab(model, MacroComposerField.TODAY) {
-                    TodayPage(viewModel { MacroTodayViewModel(model) }, onOpenDay = tabs::showInLog)
+                Tab(model, MacroComposerField.TODAY, onFind = { logger.open(words = it) }) {
+                    TodayPage(
+                        viewModel { MacroTodayViewModel(model) },
+                        changing,
+                        week,
+                        onOpenDay = tabs::showInLog,
+                        onWeight = { weighIn.open() },
+                        onPlan = { tabs.choose(MacroTab.PLAN) },
+                        onReplan = sheets::replan,
+                        onLogger = { logger.open() },
+                    )
                 }
             }
             entry<LogKey>(metadata = AT_ONCE) {
                 val shown by log.state.collectAsStateWithLifecycle()
                 val adding by quickAdd.state.collectAsStateWithLifecycle()
-                Tab(model, MacroComposerField.LOG, shown.logsTo, shown.screen?.named) {
-                    LogPage(log, amount, covered = adding != null)
+                val logging by logger.state.collectAsStateWithLifecycle()
+                Tab(
+                    model,
+                    MacroComposerField.LOG,
+                    shown.logsTo,
+                    shown.screen?.named,
+                    onFind = { logger.open(shown.logsTo, words = it) },
+                ) {
+                    LogPage(
+                        log,
+                        amount,
+                        covered = adding != null || logging.opening != null,
+                        onAdd = { logger.open(shown.logsTo, pickedMillis = it) },
+                    )
                 }
             }
             entry<PlanKey>(metadata = AT_ONCE) {
-                Tab(model, MacroComposerField.PLAN) {
+                Tab(model, MacroComposerField.PLAN, onFind = { logger.open(words = it) }) {
                     PlanPage(
                         viewModel { MacroPlanViewModel(model) },
                         starting,
@@ -167,13 +199,16 @@ fun MainScreen(
             NavDisplay(shown, Modifier.ignoringSecondTap(top, fromTheFirst = false), onBack = tabs::back)
         }
         PlanSheets(sheets)
+        LoggerSheet(logger, loggersAmount, loggersQuickAdd, model, opensOnTime = arguments.sheet == "time")
         QuickAddSheet(quickAdd)
+        WeighInSheet(weighIn, clock)
     }
 }
 
 /**
  * A tab's first [page], over the composer that logs to [day], which is today without one. [named] is how Swift has that day named, one
- * of [MacroNamedDays]: null when it hasn't read the day.
+ * of [MacroNamedDays]: null when it hasn't read the day. [onFind] opens the logger with words that the composer found nothing for, and says
+ * whether it did.
  */
 @Composable
 private fun Tab(
@@ -181,6 +216,7 @@ private fun Tab(
     field: MacroComposerField,
     day: String? = null,
     named: String? = null,
+    onFind: (String) -> Boolean,
     page: @Composable () -> Unit,
 ) = TabPage {
     WithComposer(
@@ -194,6 +230,7 @@ private fun Tab(
                 ComposerText.placeholder(day, named ?: MacroNamedDays.DATE, strings(), dayPatterns(), textLocale())
             },
         tag = if (field == MacroComposerField.TODAY) "today" else "tab",
+        onFind = onFind,
         page = page,
     )
 }
@@ -232,13 +269,14 @@ private fun OpenOnTheDayAsked(
 }
 
 /**
- * A debug launch's `-sheet replan`, or `-sheet phase`: the phases over what's on offer, and on to a mini-cut's length with
+ * A debug launch's `-sheet weighIn`, `-sheet replan`, or `-sheet phase`: the phases over what's on offer, and on to a mini-cut's length with
  * `-miniCutLength`. Once, as [OpenOnTheDayAsked].
  */
 @Composable
 private fun OpenTheSheetAsked(
     model: MacroAppModel,
     sheets: MacroPlanSheetsViewModel,
+    weighIn: MacroWeighInViewModel,
     arguments: LaunchArguments,
 ) {
     val sheet = arguments.sheet ?: return
@@ -247,6 +285,10 @@ private fun OpenTheSheetAsked(
         if (done) return@LaunchedEffect
         done = true
         when (sheet) {
+            "weighIn" -> {
+                weighIn.open()
+            }
+
             "replan" -> {
                 sheets.replan()
             }
@@ -261,21 +303,36 @@ private fun OpenTheSheetAsked(
     }
 }
 
-/** A debug launch's `-log quickAdd`: for the day `-daysAgo` has put on the Log tab, as on iOS. Once, as [OpenOnTheDayAsked], which goes first. */
+/**
+ * A debug launch's `-log search`, at the hour that `-logHour` says, and `-log quickAdd`: for the day `-daysAgo` has put on the Log tab, as
+ * on iOS. Once, as [OpenOnTheDayAsked], which goes first.
+ */
 @Composable
-private fun OpenQuickAddAsked(
+private fun OpenTheLoggerAsked(
     model: MacroAppModel,
     log: MacroLogViewModel,
+    logger: MacroLoggerViewModel,
     quickAdd: MacroQuickAddViewModel,
     arguments: LaunchArguments,
 ) {
-    if (arguments.log != "quickAdd") return
+    if (arguments.log == null) return
     val mark = MacroNumbers.mark(numberLocale())
     var done by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (done) return@LaunchedEffect
         done = true
         val _ = model.state.filterIsInstance<MacroAppState.Ready>().first()
-        quickAdd.open(mark, log.state.value.logsTo)
+        val day = log.state.value.logsTo
+        when (arguments.log) {
+            "search" -> {
+                val hour = arguments.logHour
+                val time = hour?.let { model.loggerTime(MacroPickedTime(day, it, minute = 0, ago = null)) }
+                logger.open(day, (time as? BridgeResult.Ok)?.value?.millis)
+            }
+
+            "quickAdd" -> {
+                quickAdd.open(mark, day)
+            }
+        }
     }
 }

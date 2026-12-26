@@ -77,6 +77,13 @@ public struct EatingDay: Hashable, Sendable {
         guard let first = meals.first, let last = meals.last else { return nil }
         return last.end.timeIntervalSince(first.start)
     }
+
+    /// The gap before each meal that follows another that day, by the meal's moment id.
+    public var gapsBefore: [UUID: MealGap] {
+        var before: [UUID: MealGap] = [:]
+        for (meal, gap) in zip(meals.dropFirst(), gaps) { before[meal.id] = gap }
+        return before
+    }
 }
 
 /// One thing worth changing about when meals happen.
@@ -191,6 +198,14 @@ public enum MealTiming {
         return result
     }
 
+    /// One day of ``days(_:in:known:bedtime:proteinPerMeal:calendar:)``, nil when its log isn't trusted. `entries` need only be those from
+    /// three days before it to the day after.
+    public static func day(
+        _ day: Day, entries: [FoodEntry], known: Set<Day>, bedtime: (Day) -> Date, calendar: Calendar = .current
+    ) -> EatingDay? {
+        days(entries, in: DayRange(day, day), known: known, bedtime: bedtime, proteinPerMeal: nil, calendar: calendar).first
+    }
+
     /// The overnight fast into each day of `range` that has one, as `days` gives them. The history lists
     /// one for every day there's ever been, so this reads when each meal was and leaves its foods alone.
     static func overnights(_ entries: [FoodEntry], in range: DayRange, known: Set<Day>, calendar: Calendar = .current) -> [Day: MealGap] {
@@ -254,8 +269,8 @@ public enum MealTiming {
     }
 
     /// The first of: grazing, too few protein meals while building muscle, a short overnight fast,
-    /// eating close to bed. Nothing until the week has enough days.
-    static func advice(_ r: MealTimingReport) -> MealTimingAdvice? {
+    /// eating close to bed. Nothing until the week has enough days. Its numbers are written as `locale` writes them.
+    public static func advice(_ r: MealTimingReport, locale: Locale = .current) -> MealTimingAdvice? {
         guard r.hasEnough else { return nil }
         let close = r.gapCounts[.close] ?? 0
         if close >= 3, r.share(.close) >= 1.0 / 3 {
@@ -269,7 +284,7 @@ public enum MealTiming {
             return MealTimingAdvice(
                 kind: .proteinMeals, title: "Spread protein over more meals",
                 detail:
-                    "Muscle answers each meal's protein for a few hours. About \(Int(grams)) g in 3–5 meals, 3–5 hours apart, may help a little; the day's total matters more. This week averaged \(Self.one(perDay)) a day."
+                    "Muscle answers each meal's protein for a few hours. About \(Int(grams)) g in 3–5 meals, 3–5 hours apart, may help a little; the day's total matters more. This week averaged \(Self.one(perDay, locale)) a day."
             )
         }
         if r.overnights.count >= MealTimingReport.minimumDays, let overnight = r.typicalOvernight, overnight < overnightAim {
@@ -296,7 +311,9 @@ public enum MealTiming {
         return halves.truncatingRemainder(dividingBy: 2) == 0 ? "\(whole) h" : "\(whole)½ h"
     }
 
-    private static func one(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...1))) }
+    private static func one(_ value: Double, _ locale: Locale) -> String {
+        value.formatted(.number.precision(.fractionLength(0...1)).locale(locale))
+    }
 }
 
 extension Array where Element == Double {

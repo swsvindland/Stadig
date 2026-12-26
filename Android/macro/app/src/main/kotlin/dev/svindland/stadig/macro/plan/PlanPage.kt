@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -38,6 +36,7 @@ import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.composer.ClearOfTheComposer
 import dev.svindland.stadig.macro.composer.LocalFootRoom
 import dev.svindland.stadig.macro.dayPatterns
+import dev.svindland.stadig.macro.scrollsOnce
 import dev.svindland.stadig.macro.shared.MacroChangePlanViewModel
 import dev.svindland.stadig.macro.shared.MacroChangingPlan
 import dev.svindland.stadig.macro.shared.MacroOffer
@@ -122,7 +121,7 @@ fun PlanContent(
                     .widthIn(max = MAX_CONTENT_WIDTH)
                     .fillMaxSize()
                     .testTag("plan.screen")
-                    .verticalScroll(rememberScrollState())
+                    .scrollsOnce(answered = !state.isEmpty)
                     .padding(LocalFootRoom.current)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

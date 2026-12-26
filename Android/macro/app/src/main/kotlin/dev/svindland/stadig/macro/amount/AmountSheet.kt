@@ -38,7 +38,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalDensity
@@ -101,8 +100,25 @@ import dev.svindland.stadig.macro.shared.R as SharedR
  */
 @Composable
 internal fun AmountSheet(model: MacroAmountViewModel) {
-    val sheet = model.sheet.collectAsStateWithLifecycle().value ?: return
-    val state = model.state.collectAsStateWithLifecycle().value ?: return
+    val page = amountPage(model) ?: return
+    SheetFrame(
+        tag = "amount.panel",
+        barLabel = page.barLabel,
+        barTag = page.barTag,
+        onBar = model::close,
+        onDismiss = model::close,
+        done = page.done,
+        step = page.step,
+        onKey = page.onKey,
+        foot = { page.foot(this) },
+    ) { page.body(this) }
+}
+
+/** The same for any sheet to have as a page; null while [model] has none open. */
+@Composable
+internal fun amountPage(model: MacroAmountViewModel): SheetPage? {
+    val sheet = model.sheet.collectAsStateWithLifecycle().value ?: return null
+    val state = model.state.collectAsStateWithLifecycle().value ?: return null
     val amount = state.screen?.amount
     var keys by remember { mutableIntStateOf(0) }
     val press = { kind: String, value: String? ->
@@ -117,8 +133,19 @@ internal fun AmountSheet(model: MacroAmountViewModel) {
     val save: @Composable (Modifier) -> Unit = { AmountSave(sheet, state, model::save, it) }
     // What's under it moves up as what's said goes, so a second tap is held back here. The keys and Save stay where they are, unless they're
     // among it: there the next digit would be another.
-    val body: @Composable (Modifier) -> Unit = { modifier ->
-        SheetColumn(modifier.ignoringSecondTap(said ?: Unit, fromTheFirst = false)) {
+    val quantity: @Composable (Modifier) -> Unit = { modifier ->
+        if (amount != null) {
+            Quantity(
+                amount,
+                keys,
+                stays = place == KeysPlace.AMONG,
+                model::press,
+                modifier,
+            )
+        }
+    }
+    val column: @Composable (Modifier) -> Unit = { modifier ->
+        SheetColumn(modifier) {
             AmountProblem(
                 state,
                 onTryAgain = {
@@ -130,46 +157,54 @@ internal fun AmountSheet(model: MacroAmountViewModel) {
                     model.dismiss(it)
                 },
             )
-            AmountBody(sheet, state, model, keys) {
+            AmountBody(sheet, state, model) {
                 if (place == KeysPlace.AMONG) {
                     // Its rows share what room there is, and what scrolls has no end of it.
                     keypad(Modifier.height(IntrinsicSize.Min))
                     save(Modifier)
+                } else {
+                    quantity(Modifier)
                 }
             }
         }
     }
-    SheetFrame(
-        tag = "amount.panel",
+    val body: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier.ignoringSecondTap(said ?: Unit, fromTheFirst = false)) {
+            // Brought into sight by each key it would have the keys move, and the second of two noughts land on 8.
+            if (place == KeysPlace.AMONG) quantity(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+            column(Modifier.weight(1f, fill = false))
+        }
+    }
+    return SheetPage(
         barLabel = stringResource(if (isLogged) R.string.amount_cancel else R.string.amount_close),
         barTag = if (isLogged) "entryEditor.cancel" else "portion.close",
-        onBar = model::close,
-        onDismiss = model::close,
         done = state.done,
+        isOut = state.saving,
         // What's under a finger as the sheet opens, as something comes to be said over it, and as the choices become another unit's. That it's
         // said no longer is none: the first key ends it, and the next can be as quick as the second tap of two. A tap on what answers it is
         // one, as the sheet can get shorter by it, and its bar comes down to where the finger is.
         step = listOf(amount == null, amount?.unit, timesSaid(said), answered),
-        onKey = { typed(it, press) },
+        onKey = { typed(it, press) || returned(it) { if (state.canSave) model.save() } },
         foot = {
             if (place == KeysPlace.FOOT) {
                 keypad(Modifier)
                 save(Modifier.padding(top = 12.dp))
             }
         },
-    ) {
-        if (place == KeysPlace.BESIDE) {
-            Row(Modifier.padding(end = 16.dp)) {
-                Column(Modifier.weight(1f)) {
-                    body(Modifier.weight(1f, fill = false))
-                    save(Modifier.padding(horizontal = 16.dp))
+        body = {
+            if (place == KeysPlace.BESIDE) {
+                Row(Modifier.padding(end = 16.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        body(Modifier.weight(1f, fill = false))
+                        save(Modifier.padding(horizontal = 16.dp))
+                    }
+                    keypad(Modifier.width(KEYS_BESIDE))
                 }
-                keypad(Modifier.width(KEYS_BESIDE))
+            } else {
+                body(Modifier)
             }
-        } else {
-            body(Modifier)
-        }
-    }
+        },
+    )
 }
 
 /** How often something has come to be said: another count for each, and none for its going. */
@@ -196,7 +231,7 @@ private enum class KeysPlace {
     /** Beside what they set: in a short window they'd leave it no room over them, and Save would be out of the window. */
     BESIDE,
 
-    /** Right under the amount, scrolling with the rest: with too little across as well, as in a phone's split screen. */
+    /** Scrolling with the rest, under the amount, which stays: with too little across as well, as in a phone's split screen. */
     AMONG,
 }
 
@@ -225,6 +260,10 @@ internal fun isWindowShort(): Boolean =
 private val SHORT = 480.dp
 private val WIDE_ENOUGH = 480.dp
 private val KEYS_BESIDE = 224.dp
+
+/** The amount's, and with the keys scrolling under it, where it's to leave them as much room as it can. */
+private val NUMERAL = 48.sp
+private val LOW_NUMERAL = 32.sp
 
 /** What a keyboard's key types, as iOS has it: a digit, either mark, and delete. */
 private fun typed(
@@ -274,14 +313,13 @@ private fun AmountProblem(
     }
 }
 
-/** What's over the keys: the food, its amount in each way there is to set it, and what that comes to. [keypad] is where the keys go among it. */
+/** What's over the keys: the food, its amount in each way there is to set it, and what that comes to. [middle] is the amount, or the keys. */
 @Composable
 private fun ColumnScope.AmountBody(
     sheet: MacroAmountSheet,
     state: MacroSheetState<MacroAmountShown>,
     model: MacroAmountViewModel,
-    keys: Int,
-    keypad: @Composable () -> Unit,
+    middle: @Composable () -> Unit,
 ) {
     val strings = strings()
     val numbers = numberLocale()
@@ -289,8 +327,7 @@ private fun ColumnScope.AmountBody(
     val amount = screen?.amount
     FoodHeader(sheet, amount)
     if (amount == null) return
-    Quantity(amount, keys, model::press, onSave = { if (state.canSave) model.save() })
-    keypad()
+    middle()
     amount.ruler?.let { AmountRuler(it, AmountText.ruler(it, strings, numbers), model::slide) }
     Column(verticalArrangement = Arrangement.spacedBy(CHIP_GAP)) {
         Choices(
@@ -400,15 +437,17 @@ private fun line(
 ) = TextStyle(fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontWeight = weight, color = color.resolve())
 
 /**
- * The amount in big numerals between − and +. A keyboard types on it from the start, and Return there is Save. After a key of the keypad,
- * which is [keys] more of them, it's scrolled to: where the keys leave little room it may be over the edge.
+ * The amount in big numerals between − and +. A keyboard types on it from the start. After a key of the keypad,
+ * which is [keys] more of them, it's scrolled to: where the keys leave little room it may be over the edge. Where it [stays] and they
+ * scroll under it, its unit is under it whatever is typed: one that went on to another line as it got longer would push them down.
  */
 @Composable
 private fun Quantity(
     amount: MacroAmount,
     keys: Int,
+    stays: Boolean,
     onKey: (kind: String, value: String?) -> Unit,
-    onSave: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val strings = strings()
     val numbers = numberLocale()
@@ -419,43 +458,43 @@ private fun Quantity(
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(keys, amount.shown) { if (keys > 0) place.bringIntoView() }
     Row(
-        Modifier.fillMaxWidth().bringIntoViewRequester(place),
+        modifier.fillMaxWidth().bringIntoViewRequester(place),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Step("−", stringResource(R.string.amount_less), "amount.minus") { onKey(MacroAmountKeys.LESS, null) }
-        FlowRow(
-            Modifier
-                .weight(1f)
-                .testTag("amount.quantity")
-                .focusRequester(focus)
-                .onKeyEvent { event ->
-                    val isReturn = event.key == Key.Enter || event.key == Key.NumPadEnter
-                    // The release, as a button's: the press is over before the sheet goes.
-                    if (isReturn && event.type == KeyEventType.KeyUp) onSave()
-                    isReturn
-                }.focusable()
-                .clearAndSetSemantics {
-                    contentDescription = name
-                    stateDescription = spoken
-                },
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-        ) {
+        val shown: @Composable (Modifier) -> Unit = {
             // The amount it opens with, which the first key takes the place of.
             val mark = LocalAccent.current.resolve().copy(alpha = if (amount.state.selected) 0.22f else 0f)
             NumeralText(
                 AmountText.shown(amount, numbers),
-                48.sp,
-                Modifier
-                    .alignByBaseline()
-                    .background(mark, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 6.dp),
+                if (stays) LOW_NUMERAL else NUMERAL,
+                it.background(mark, RoundedCornerShape(10.dp)).padding(horizontal = 6.dp),
             )
-            BasicText(
-                AmountText.unit(amount, strings),
-                Modifier.alignByBaseline(),
-                style = line(20f, FontWeight.SemiBold, Ink.text2),
-            )
+        }
+        val unit: @Composable (Modifier) -> Unit = {
+            BasicText(AmountText.unit(amount, strings), it, style = line(20f, FontWeight.SemiBold, Ink.text2))
+        }
+        val quantity =
+            Modifier
+                .weight(1f)
+                .testTag("amount.quantity")
+                .focusRequester(focus)
+                .focusable()
+                .clearAndSetSemantics {
+                    contentDescription = name
+                    stateDescription = spoken
+                }
+        if (stays) {
+            Column(quantity, horizontalAlignment = Alignment.CenterHorizontally) {
+                shown(Modifier)
+                unit(Modifier)
+            }
+        } else {
+            FlowRow(quantity, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+                shown(Modifier.alignByBaseline())
+                unit(Modifier.alignByBaseline())
+            }
         }
         Step("+", stringResource(R.string.amount_more), "amount.plus") { onKey(MacroAmountKeys.MORE, null) }
     }

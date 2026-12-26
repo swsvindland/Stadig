@@ -2,6 +2,7 @@
 import Foundation
 import FoodDatabase
 import FoodIntelligence
+import FoodLogging
 import MealPlanner
 import NutritionEngine
 import OSLog

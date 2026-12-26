@@ -232,4 +232,23 @@ struct AddFoodTests {
         #expect(GoesWith.rank(with: [food("Pho", today, 8)], entries: entries, now: now, calendar: Self.calendar).isEmpty)
         #expect(GoesWith.rank(with: [], entries: entries, now: now, calendar: Self.calendar).isEmpty)
     }
+
+    /// The days come out of a dictionary, whose order changes from one launch to the next, and a sum of doubles turns on it in the last bit.
+    @Test func whatGoesWithScoresTheSameAtEveryLaunch() {
+        let today = Day(year: 2026, month: 11, day: 11)
+        // Each eaten with it every so many days.
+        let foods = ["Honey": 1, "Blueberries": 2, "Granola": 3, "Banana": 5, "Oats": 7]
+        let days = (1...70).reversed()
+        let entries = days.flatMap { back in
+            [food("Yogurt", today.adding(days: -back), 8)]
+                + foods.filter { back % $0.value == 0 }.map { food($0.key, today.adding(days: -back), 8, 1) }
+        }
+        let ranked = GoesWith.rank(
+            with: [food("Yogurt", today, 8)], entries: entries, now: today.at(hour: 8, minute: 5, calendar: Self.calendar), calendar: Self.calendar)
+        #expect(ranked.count == foods.count)
+        for item in ranked {
+            let every = foods[item.template.name] ?? 1
+            #expect(item.score == days.filter { $0 % every == 0 }.map { pow(0.5, Double($0) / LogAgain.halfLife) }.reduce(0, +), "\(item.id)")
+        }
+    }
 }

@@ -250,7 +250,8 @@ public enum MacroAnalyst {
         // A long fast's weigh-ins, and those of the days after it, are water and glycogen: they
         // leave the trend, but the fast's days still count for intake.
         let fastRuns = Fasting.runs(state.fasts, entries: state.entries, now: state.now)
-        let trend = Weight.trend(state.weighIns, through: today, ignored: ignored.union(Fasting.waterDays(fastRuns, now: state.now)))
+        let trend = Weight.trend(
+            state.weighIns, through: today, ignored: ignored.union(Fasting.waterDays(fastRuns, now: state.now, calendar: calendar)))
         // Without a trend, the newest reading it could have used (never a typo or an ignored one),
         // else a typical weight.
         let weight =
@@ -523,7 +524,7 @@ public enum MacroAnalyst {
         let weekEntries = fortnight.filter { week.contains($0.day) }
         analysis.caffeine = Caffeine.report(
             day: today, entries: weekEntries, supplements: state.supplementLogs.filter { week.contains($0.day) },
-            bedtime: state.bedtime(on: today), limit: state.settings.caffeineLimit ?? Caffeine.defaultLimit,
+            bedtime: state.bedtime(on: today, calendar: calendar), limit: state.settings.caffeineLimit ?? Caffeine.defaultLimit,
             cutBack: state.settings.caffeineCutBack, complete: Set(complete.keys))
         analysis.hydration = Hydration.day(
             today, water: state.water, entries: weekEntries,
@@ -561,6 +562,15 @@ public enum MacroAnalyst {
 
     // MARK: Actions
 
+    /// From this hour a day that's short of protein says so (`MacroAction.Kind.protein`). Before it there's most of a day to eat it in.
+    static let proteinHour = 15
+
+    /// Whether an analysis made at `made` would say more at `now`, later the same day, with nothing written since: the protein still to
+    /// go comes with the hour.
+    public static func isDueByTheHour(since made: Date, at now: Date, calendar: Calendar) -> Bool {
+        calendar.component(.hour, from: made) < proteinHour && calendar.component(.hour, from: now) >= proteinHour
+    }
+
     static func actions(_ state: MacroState, _ a: MacroAnalysis, calendar: Calendar) -> [MacroAction] {
         var list: [MacroAction] = []
         let today = state.today
@@ -584,7 +594,7 @@ public enum MacroAnalyst {
         }
         // Protein short late in the day.
         let hour = calendar.component(.hour, from: state.now)
-        if let target = a.targets.protein, a.todayIntake.kcal > 0, hour >= 15, a.fast == nil {
+        if let target = a.targets.protein, a.todayIntake.kcal > 0, hour >= proteinHour, a.fast == nil {
             let gap = target - a.todayIntake.protein
             if gap >= 25 {
                 list.append(
@@ -612,7 +622,7 @@ public enum MacroAnalyst {
                     detail: "At maintenance the scale should hold, and more carbs bring water with them.",
                     action: "Hold the targets; nothing tightens mid-cut because of the scale.", priority: 2))
         }
-        if let run = Fasting.recentLongFast(a.fasts, today: today, now: state.now), let end = run.end {
+        if let run = Fasting.recentLongFast(a.fasts, today: today, now: state.now, calendar: calendar), let end = run.end {
             let days = run.vouched(at: end) / 86_400
             list.append(
                 MacroAction(

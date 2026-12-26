@@ -189,10 +189,7 @@ extension AppModel {
     /// The gap before each of a day's meals that follows another that day, by the meal's moment
     /// id; empty while meal timing is off or the day's log isn't trusted.
     func gapsBefore(on day: Day) -> [UUID: MealGap] {
-        guard tracksMealTiming, let eating = eating(on: day) else { return [:] }
-        var gaps: [UUID: MealGap] = [:]
-        for (meal, gap) in zip(eating.meals.dropFirst(), eating.gaps) { gaps[meal.id] = gap }
-        return gaps
+        tracksMealTiming ? eating(on: day)?.gapsBefore ?? [:] : [:]
     }
 }
 
