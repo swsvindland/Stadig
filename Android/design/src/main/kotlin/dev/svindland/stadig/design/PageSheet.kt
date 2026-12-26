@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -45,13 +46,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -309,7 +314,7 @@ fun SheetFrame(
                     Box(Modifier.weight(1f, fill = false).onSizeChanged { room = it.height }) {
                         CompositionLocalProvider(LocalSheetRoom provides room) { body(close) }
                     }
-                    Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 12.dp)) { foot(close) }
+                    Column(Modifier.withRoomRound()) { foot(close) }
                 }
             }
         }
@@ -317,15 +322,28 @@ fun SheetFrame(
 }
 
 /**
- * Up beside the handle, which Material has over what a sheet holds, in a row of its own. A word that's taller than the row goes on under it,
- * and one that's long goes on in another line before it's under the handle.
+ * Up beside the handle, which Material has over what a sheet holds, in a row of its own: the first line level with it, and any other under
+ * that. Where one of the words is wider than there's room for beside it, at a large size of text, they have all the width under the handle.
  */
 private fun Modifier.inTheHandlesRow(): Modifier =
     layout { measurable, room ->
-        val beside = (room.maxWidth - HANDLE_WIDTH.roundToPx()) / 2
-        val word = measurable.measure(room.copy(minWidth = 0, maxWidth = beside.coerceAtLeast(0)))
-        val up = HANDLE_ROW.roundToPx()
-        layout(word.width, (word.height - up).coerceAtLeast(0)) { word.place(0, -up) }
+        val beside = ((room.maxWidth - HANDLE_WIDTH.roundToPx()) / 2).coerceAtLeast(0)
+        val fits = measurable.minIntrinsicWidth(Constraints.Infinity) <= beside
+        val words = measurable.measure(room.copy(minWidth = 0, maxWidth = if (fits) beside else room.maxWidth))
+        val otherLines = words[LastBaseline] - words[FirstBaseline]
+        val top = if (fits) -(HANDLE_ROW.roundToPx() + words.height - otherLines) / 2 else 0
+        layout(words.width, (words.height + top).coerceAtLeast(0)) { words.place(0, top) }
+    }
+
+/** Room round what stands still at a sheet's foot. With nothing there it takes none, which is a third of a field with a phone on its side. */
+private fun Modifier.withRoomRound(): Modifier =
+    layout { measurable, room ->
+        val side = 16.dp.roundToPx()
+        val over = 4.dp.roundToPx()
+        val under = 12.dp.roundToPx()
+        val foot = measurable.measure(room.offset(-2 * side, -over - under))
+        val height = if (foot.height == 0) 0 else over + foot.height + under
+        layout(foot.width + 2 * side, height) { foot.place(side, over) }
     }
 
 @Composable
@@ -341,7 +359,8 @@ private fun BarWord(
             .testTag(tag)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp)
-            .padding(vertical = 12.dp),
+            .padding(vertical = 12.dp)
+            .wrapContentHeight(),
     style =
         TextStyle(
             fontSize = 17.sp,

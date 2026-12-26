@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
@@ -279,6 +280,32 @@ class SheetFrameTest {
         assertEquals("What's in the sheet is right under them", bounds("body").top, word.bottom, 1f)
         tapTheBar()
         assertEquals(listOf("bar"), told)
+    }
+
+    /** As "Back to the session" is at twice the text on a small phone, where it was broken in the middle of a word. */
+    @Test
+    fun aWordTooWideForTheRowHasTheWidthUnderIt() {
+        host { ShortSheet(word = "Incomprehensibilities of it") }
+        val handle = handle()
+        val word = bounds("sheet.bar")
+        assertTrue("$word is under $handle", word.top >= handle.bottom - 1)
+        assertEquals("On one line, as there's room for it", px(48), word.height, 1f)
+        assertEquals("What's in the sheet is right under it", bounds("body").top, word.bottom, 1f)
+        tapTheBar()
+        assertEquals(listOf("bar"), told)
+    }
+
+    /** It kept room for one, which with the keyboard up on a phone on its side is a third of what a field needs. */
+    @Test
+    fun aSheetWithNothingAtItsFootEndsWithWhatsInIt() {
+        var bars = 0
+        host {
+            SheetFrame("sheet", "Cancel", "sheet.bar", onBar = {}, onDismiss = {}) {
+                bars = WindowInsets.navigationBars.getBottom(LocalDensity.current)
+                Box(Modifier.testTag("body").fillMaxWidth().height(200.dp))
+            }
+        }
+        assertEquals(bounds("sheet").bottom - bars, bounds("body").bottom, 1f)
     }
 
     @Test
@@ -729,13 +756,16 @@ class SheetFrameTest {
 
     /** As a correction is, or a question. Its foot is a button that's another at each [step]. */
     @Composable
-    private fun ShortSheet(onBar: () -> Unit = {}) {
+    private fun ShortSheet(
+        word: String = "Cancel",
+        onBar: () -> Unit = {},
+    ) {
         if (pages.isEmpty()) return
         val press = {
             told += "$step"
             step += 1
         }
-        SheetFrame("sheet", "Cancel", "sheet.bar", onBar = {
+        SheetFrame("sheet", word, "sheet.bar", onBar = {
             told += "bar"
             onBar()
         }, onDismiss = ::dismiss, step = step, foot = {
