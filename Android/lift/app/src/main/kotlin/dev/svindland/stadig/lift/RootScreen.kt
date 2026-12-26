@@ -104,6 +104,7 @@ private fun RootContent(
                 dismiss = stringResource(R.string.root_dismiss),
                 onUndo = { model.undo(it) },
                 onGone = { model.gone(it) },
+                row = it.id,
             )
         }
     val root = Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true }
