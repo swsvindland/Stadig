@@ -30,6 +30,8 @@ flowchart TB
   end
 
   LiftEngine --> SystemRecords
+  NutritionEngine --> SystemRecords
+  FoodLogging --> SystemRecords
   Lift --> training
   Lift --> shared
   Macro --> nutrition
@@ -49,7 +51,7 @@ flowchart TB
 | `LiftEngine` | Stadig Lift's engine: gyms, generator, assessment, session planner, live session, analysis, Stadig Lift's record kinds, schema versions and migrations (over `SystemRecords`, so Swift on Android reads the same records), and the app model's rules, so the iOS `AppModel` and Android's `LiftApp` decide the same way: reading the records (`LiftReading`), block generation and today's plan (`LiftSnapshot`), onboarding's steps and what finishing saves, and Today's hero, week and note (`TodayFacts`); and the live session's rules: its file and when a session left open is closed (`LiveSessionFile`, `SessionEnding`), the set in front and what a typed entry means (`SessionDraft`, `SessionEntry`, `HeatEntry`), the dock, set lines and session page (`DockFacts`, `SetLineFacts`, `SessionPageFacts`), the summary's facts (`SummaryFacts`) and the sample lifter debug builds and shots use (`SampleLifter`) |
 | `NutritionEngine` | Stadig Macro's engine: weight trend, maintenance, assessment, phase planner, check-ins, targets |
 | `FoodDatabase` | The offline food catalogs (USDA, Open Food Facts), search, portions, barcodes, label parsing, and the NIH supplement label catalog with its Supplement Facts parser |
-| `FoodLogging` | What Stadig Macro makes of the log and the catalog together: an entry from a food and an amount (`FoodEntries`), the foods a person eats and how much of each (`PersonalFoods`), the amount being set (`AmountDraft`), a quick add, what the composer reads in what's typed (`ComposerReading`), what Return logs of it (`ComposerSubmission`), the one-tap tiles (`ComposerTiles`), the drinks a tap logs (`QuickDrink`, `UsualDrinks`), the logger's words and list (`LoggerWords`, `LoggerList`), the one-tap food for a short nutrient or a week without anything fermented (`MicroFix`, `FermentedFix`), and a portion's vitamins and minerals (`PortionNutrients`). Not built for the Watch, which doesn't carry the catalog; what needs only the log is `NutritionEngine`'s |
+| `FoodLogging` | What Stadig Macro makes of the log and the catalog together: an entry from a food and an amount (`FoodEntries`), the foods a person eats and how much of each (`PersonalFoods`), the records of their own foods, favourites and corrections with the rules around them (`OwnFoods`, `FoodNumbers`), the amount being set (`AmountDraft`), a quick add, what the composer reads in what's typed (`ComposerReading`), what Return logs of it (`ComposerSubmission`), the one-tap tiles (`ComposerTiles`), the drinks a tap logs (`QuickDrink`, `UsualDrinks`), the logger's words and list (`LoggerWords`, `LoggerList`), the one-tap food for a short nutrient or a week without anything fermented (`MicroFix`, `FermentedFix`), and a portion's vitamins and minerals (`PortionNutrients`). Not built for the Watch, which doesn't carry the catalog; what needs only the log is `NutritionEngine`'s |
 | `FoodIntelligence` | Meal photos, descriptions and label photos through Apple's models; nutrients from the catalog |
 | `MealPlanner` | A week of prep-friendly meals sized to the targets, the grocery list and a timed prep day |
 

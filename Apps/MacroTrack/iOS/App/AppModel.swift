@@ -136,10 +136,12 @@ final class AppModel {
     }
     private(set) var checkIns: [CheckIn] = []
     private(set) var customFoods: [CustomFoodRecord] = []
+    /// The same foods with the person's corrections and favourites, as what tells which food an id or a barcode is.
+    private(set) var ownFoods = OwnFoods()
     /// The person's numbers for catalog foods whose packages said otherwise, by the catalog's id
     /// (which the corrected food keeps).
-    private(set) var corrections: [String: Food] = [:]
-    private(set) var favorites: Set<String> = []
+    var corrections: [String: Food] { ownFoods.corrections }
+    var favorites: Set<String> { ownFoods.favorites }
     private(set) var lifeModes: [LifeModePeriod] = []
     /// Meal plans, oldest first: the current or next one is the one shown.
     private(set) var mealPlans: [MealPlan] = []
@@ -466,13 +468,14 @@ final class AppModel {
         if needsReading(PhasePlan.self) { plan = MacroReading.plan(store.all(PhasePlan.self)) }
         if needsReading(CheckIn.self) { checkIns = Self.ordered(store.all(CheckIn.self)) }
         let customChanged = needsReading(CustomFoodRecord.self)
-        if customChanged { customFoods = store.all(CustomFoodRecord.self) }
-        let correctionsChanged = needsReading(FoodCorrection.self)
-        if correctionsChanged {
-            corrections = Dictionary(store.all(FoodCorrection.self).map { ($0.food.id, $0.food) }, uniquingKeysWith: { first, _ in first })
+        if customChanged {
+            customFoods = store.all(CustomFoodRecord.self)
+            ownFoods.foods = OwnFoods(foods: customFoods).foods
         }
+        let correctionsChanged = needsReading(FoodCorrection.self)
+        if correctionsChanged { ownFoods.corrections = OwnFoods(corrections: store.all(FoodCorrection.self)).corrections }
         let favoritesChanged = needsReading(FavoriteRecord.self)
-        if favoritesChanged { favorites = Set(store.all(FavoriteRecord.self).map(\.foodID)) }
+        if favoritesChanged { ownFoods.favorites = OwnFoods(favorites: store.all(FavoriteRecord.self)).favorites }
         if needsReading(Supplement.self) { supplements = MacroReading.supplements(store.all(Supplement.self)) }
         if needsReading(SupplementLog.self) { supplementLogs = MacroReading.supplementLogs(store.all(SupplementLog.self)) }
         if needsReading(WaterLog.self) { water = MacroReading.water(store.all(WaterLog.self)) }
@@ -865,8 +868,7 @@ final class AppModel {
     /// A food by id: the person's correction or own food first, as the store has it now (an edit on
     /// another device included), else the catalogs', which are cached.
     func food(id: String) -> Food? {
-        if let corrected = corrections[id] { return corrected }
-        if let own = customFoods.first(where: { $0.food.id == id }) { return own.food }
+        if let own = ownFoods.food(id) { return own }
         if let cached = foodCache[id] { return cached }
         let found = catalog.food(id: id)
         if let found { foodCache[id] = found }
@@ -874,19 +876,14 @@ final class AppModel {
     }
 
     func food(barcode: String, symbology: Barcode.Symbology? = nil) -> Food? {
-        let keys = Set(Barcode.keys(for: barcode, symbology: symbology) + [barcode])
-        if let own = customFoods.first(where: { food in
-            food.food.barcode.map { keys.contains($0) || Barcode.keys(for: $0).contains(where: keys.contains) } ?? false
-        }) {
-            return own.food
-        }
+        if let own = ownFoods.food(barcode: barcode, symbology: symbology) { return own }
         return catalog.food(barcode: barcode, symbology: symbology).map { corrected($0) }
     }
 
     // MARK: Corrections
 
     /// The person's numbers for a catalog food, when they corrected it; else the food as it is.
-    func corrected(_ food: Food) -> Food { corrections[food.id] ?? food }
+    func corrected(_ food: Food) -> Food { ownFoods.corrected(food) }
 
     /// Search results with the person's numbers in place of the catalog's.
     func corrected(_ matches: [FoodMatch]) -> [FoodMatch] { Self.corrected(matches, by: corrections) }
@@ -896,18 +893,20 @@ final class AppModel {
         FoodEntries.corrected(matches, by: corrections)
     }
 
-    func isCorrected(_ foodID: String) -> Bool { corrections[foodID] != nil }
+    func isCorrected(_ foodID: String) -> Bool { ownFoods.isCorrected(foodID) }
 
     /// Saves a food's numbers as the person corrected them: one of their own foods is changed in
     /// place, and a catalog food gets a correction under its own id, which its barcode, searches
-    /// and Log Again use from now on. Entries already logged keep their numbers.
+    /// and Log Again use from now on. Entries already logged keep their numbers (`FoodSave`).
     @discardableResult
     func saveCorrection(_ food: Food) -> Food {
-        if let id = CustomFoodRecord.recordID(fromFoodID: food.id) { return save(customFood: food, replacing: id) }
-        let correction = FoodCorrection(food: food)
-        store.save(correction)
+        let save = FoodSave(food, at: Date())
+        switch save {
+        case .own(let record): store.save(record)
+        case .correction(let correction): store.save(correction)
+        }
         reload()
-        return correction.food
+        return save.food
     }
 
     /// Takes a correction away, so the catalog's numbers are used again; returns the catalog's food.
@@ -925,7 +924,7 @@ final class AppModel {
     /// The log as the suggestions read it: entries of a food corrected since carry the person's
     /// numbers, so a Log Again chip or "Same as yesterday" says what a tap logs. The analysis and
     /// the timeline keep the entries as logged.
-    private var suggestionEntries: [FoodEntry] { corrections.isEmpty ? entries : entries.map(withCorrection) }
+    private var suggestionEntries: [FoodEntry] { ownFoods.asSuggested(entries) }
 
     /// Rebuilds the personal foods off the main thread: logged foods by frequency and recency,
     /// with the last portion used, plus favourites and the person's own foods.

@@ -99,7 +99,7 @@ struct OwnFoodsAppTests {
         let (grams, calories) = (try #require(units.first { $0.id == "g" }), try #require(units.first { $0.kind == .energy }))
         func sheet(_ count: Double, _ unit: PortionUnit) -> [String] {
             let editor = FoodEditor(food: banana, count: count, unit: unit) { _ in }
-            return ["\(editor.count)", editor.unit.id]
+            return ["\(editor.numbers.count)", editor.numbers.unit.id]
         }
         #expect(sheet(150, grams) == ["150.0", "g"])
         #expect(sheet(300, calories) == ["100.0", "g"])
