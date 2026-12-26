@@ -60,6 +60,8 @@ import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodaySheet
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
+import dev.svindland.stadig.lift.shared.WeightStepRequest
+import dev.svindland.stadig.lift.shared.WeightStepScreen
 import dev.svindland.stadig.lift.today.TodayPage
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -200,6 +202,12 @@ internal class SheetsBridge(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MeasurementScreen> = answer(request) { real.measurement(request, nowMillis, zoneId) }
+
+    override suspend fun weightStep(
+        request: WeightStepRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<WeightStepScreen> = answer(request) { real.weightStep(request, nowMillis, zoneId) }
 }
 
 /**
