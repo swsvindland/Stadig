@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +23,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -96,7 +99,7 @@ fun SheetCard(
  * A row to tap, by [tapped], out to the edges of the card that has [room] for it: laid out that much wider than it's given, with what's
  * in it padded back in.
  */
-private fun Modifier.row(
+private fun Modifier.across(
     room: CardRoom,
     tapped: Modifier,
 ) = this
@@ -106,8 +109,57 @@ private fun Modifier.row(
         val row = measurable.measure(constraints.offset(horizontal = 2 * out))
         layout(row.width - 2 * out, row.height) { row.place(-out, 0) }
     }.then(tapped)
-    .padding(horizontal = room.beside, vertical = room.over)
-    .heightIn(min = 48.dp)
+    .padding(horizontal = room.beside)
+
+/** A form's row, that takes the room over and under it too. */
+private fun Modifier.row(
+    room: CardRoom,
+    tapped: Modifier,
+) = across(room, tapped).padding(vertical = room.over).heightIn(min = 48.dp)
+
+/**
+ * One card of [CardRow]s, iOS's `tightCard`. A list that makes its rows as they're scrolled to has a piece of the card for each: its corners
+ * are the [first]'s and the [last]'s.
+ */
+@Composable
+fun TightCard(
+    modifier: Modifier = Modifier,
+    first: Boolean = true,
+    last: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) = CompositionLocalProvider(LocalCardRoom provides CardRoom(beside = 14.dp, over = 0.dp)) {
+    fun corner(on: Boolean) = if (on) TIGHT_CARD_RADIUS else 0.dp
+    Column(
+        modifier
+            .fillMaxWidth()
+            // A pressed row is as wide as the card.
+            .clip(RoundedCornerShape(corner(first), corner(first), corner(last), corner(last)))
+            .background(Ink.surface.resolve())
+            .padding(start = 14.dp, top = if (first) 2.dp else 0.dp, end = 14.dp, bottom = if (last) 2.dp else 0.dp),
+        content = content,
+    )
+}
+
+/** A row of a card, of its own height and more. What [modifier] makes of it, a button or a thing to a screen reader, it is out to the card's edges. */
+@Composable
+fun CardRow(
+    modifier: Modifier = Modifier,
+    minHeight: Dp = 52.dp,
+    content: @Composable RowScope.() -> Unit,
+) = Row(
+    Modifier.across(LocalCardRoom.current, modifier).heightIn(min = minHeight).padding(vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    content = content,
+)
+
+/** The line between two rows of a card. */
+@Composable
+fun CardLine() = Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.hairline.resolve()))
+
+/** The mark of a row that opens something, as large as its words are. */
+@Composable
+fun OpensMark(modifier: Modifier = Modifier) = Mark(R.drawable.ic_chevron_right, Ink.text3.resolve(), 16.sp, modifier)
 
 /** What a card does, in small under it. */
 @Composable
@@ -271,12 +323,7 @@ fun <T> OptionsMenu(
                 text = {
                     BasicText(
                         words,
-                        style =
-                            TextStyle(
-                                fontSize = 17.sp,
-                                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                                color = Ink.text.resolve(),
-                            ),
+                        style = menuStyle().copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Normal),
                     )
                 },
                 // On its way out it's still there to be tapped, a little smaller, with another option where the picked one was.
@@ -287,7 +334,7 @@ fun <T> OptionsMenu(
                     }
                 },
                 modifier = placed.testTag(optionTag(value)).semantics { this.selected = on },
-                leadingIcon = mark?.let { { Mark(it(value), Ink.text.resolve(), 22.sp) } },
+                leadingIcon = mark?.let { { Mark(it(value), Ink.text.resolve(), MENU_MARK) } },
             )
         }
     }
@@ -400,7 +447,7 @@ fun PickChip(
                 TextStyle(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = (if (on) Ink.onAccent else Ink.text).resolve(),
+                    color = if (on) MaterialTheme.colorScheme.onPrimary else Ink.text.resolve(),
                     textAlign = TextAlign.Center,
                 ),
         )

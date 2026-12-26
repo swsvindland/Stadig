@@ -17,6 +17,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -175,7 +176,7 @@ internal fun momentAt(
 @Composable
 fun clockColors(): TimePickerColors {
     val accent = LocalAccent.current.resolve()
-    val onAccent = Ink.onAccent.resolve()
+    val onAccent = MaterialTheme.colorScheme.onPrimary
     val raised = Ink.raised.resolve()
     val text = Ink.text.resolve()
     return TimePickerDefaults.colors(

@@ -62,15 +62,21 @@ fun numeralStyle(
 /** What a page's or a sheet's title is set in at the default font scale. */
 private const val TITLE_SIZE = 32f
 
-/** A title's size on screen, in dp, where [scaled] is what the font scale makes of it: iOS's `PageTitle` stops at half again, and wraps. */
-internal fun titlePoints(scaled: Float): Float = minOf(scaled, TITLE_SIZE * 1.5f)
+/** What setup's titles are set in, a step's and the welcome's. */
+const val SETUP_TITLE_SIZE = 36f
 
-/** iOS's `PageTitle`: bold and tightly tracked, on as many lines as it takes. */
+/** A title's size on screen, in dp, where [scaled] is what the font scale makes of [size]: iOS's `PageTitle` stops at half again, and wraps. */
+internal fun titlePoints(
+    scaled: Float,
+    size: Float = TITLE_SIZE,
+): Float = minOf(scaled, size * 1.5f)
+
+/** iOS's `PageTitle`: bold and tightly tracked, on as many lines as it takes. [size] is at the default font scale. */
 @Composable
-internal fun titleStyle(): TextStyle {
+fun titleStyle(size: Float = TITLE_SIZE): TextStyle {
     val density = LocalDensity.current
     return TextStyle(
-        fontSize = with(density) { titlePoints(TITLE_SIZE.sp.toDp().value).dp.toSp() },
+        fontSize = with(density) { titlePoints(size.sp.toDp().value, size).dp.toSp() },
         lineHeight = 1.125.em,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.035).em,
