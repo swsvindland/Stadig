@@ -225,8 +225,8 @@ private fun DayList(
         }
     }
     // What a tap can take from under the finger, or put there. Before the first day there's nothing for one to have been on.
-    // The tick that comes before a food leaves everything where it was, but what a tap does is another thing. A copy to a + that's answered
-    // leaves the + too, until the day is read again.
+    // The tick that comes before a food leaves everything where it was, but what a tap does is another thing. A copy to a + leaves
+    // the + too, until the day is read again.
     val mark = screen?.dayState
     val step =
         remember(items, mark, state.selection.isEmpty, state.placed) {

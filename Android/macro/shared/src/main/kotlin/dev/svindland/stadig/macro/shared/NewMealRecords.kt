@@ -17,9 +17,9 @@ internal class NewMealRecords(
         return kept[made] ?: UUID.randomUUID().toString().also { kept = kept + (made to it) }
     }
 
-    /** The meal with this id is in. */
+    /** The meal with this id is in. Swift writes its ids in capitals, and Kotlin doesn't. */
     fun isIn(record: String) {
-        kept = kept.filterValues { it != record }
+        kept = kept.filterValues { !it.equals(record, ignoreCase = true) }
     }
 
     /** By their foods. */

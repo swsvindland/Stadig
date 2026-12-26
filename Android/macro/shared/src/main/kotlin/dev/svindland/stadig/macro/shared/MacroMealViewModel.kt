@@ -30,6 +30,8 @@ data class MacroMealState(
     val going: String? = null,
     /** Whether its name is being asked for, to save it as a new meal or to rename it. */
     val naming: Boolean = false,
+    /** Whether the last one was logged or deleted, which closed it: the words it was found by are to go too ([MacroMealViewModel.took]). */
+    val done: Boolean = false,
 )
 
 /**
@@ -95,6 +97,9 @@ class MacroMealViewModel(
         for (key in listOf(OPEN, MEAL, DAY, PICKED, SKIPPING, NAMING)) saved.remove<Any>(key)
     }
 
+    /** The words have gone, after a meal that's [MacroMealState.done]. */
+    fun took() = mutableState.update { it.copy(done = false) }
+
     /** Asks once more, after a [MacroMealState.problem]. */
     fun retry() = asked.update { it?.copy(second = it.second + 1) }
 
@@ -142,10 +147,10 @@ class MacroMealViewModel(
     // Changes
 
     /**
-     * Logs the saved meal without what's left out. [done] once it's in, also by trying it again, if it's still open then: what's on screen
-     * after that has nothing to do with it.
+     * Logs the saved meal without what's left out. It closes once that's in, also by trying it again, if it's still open then: what's on
+     * screen after that has nothing to do with it.
      */
-    fun log(done: () -> Unit) {
+    fun log() {
         val request = asked.value?.first ?: return
         val meal = mutableState.value.meal ?: return
         change(
@@ -154,12 +159,12 @@ class MacroMealViewModel(
             foods = request.skipping,
             day = request.day,
             pickedMillis = request.pickedMillis,
-            then = done,
+            ends = true,
         )
     }
 
-    /** Deletes the saved meal, which its page has asked about. [done] once it's gone, as with [log]. */
-    fun delete(done: () -> Unit) = change(MacroMealChanges.DELETE, mutableState.value.meal?.name, then = done)
+    /** Deletes the saved meal, which its page has asked about. It closes once it's gone, as with [log]. */
+    fun delete() = change(MacroMealChanges.DELETE, mutableState.value.meal?.name, ends = true)
 
     /** Takes a food out of the saved meal for good, or with the meal so far out of the log. */
     fun remove(food: MacroMealFood) {
@@ -204,6 +209,8 @@ class MacroMealViewModel(
         val meal = state.meal ?: return
         val name = typed.ifBlank { meal.save?.suggestedName }
         val foods = meal.foods.map { it.food.id }
+        // The meal they are is in, also where the answer to its Save was lost: a new one isn't written over it.
+        meal.save?.meal?.let(records::isIn)
         change(
             MacroMealChanges.SAVE,
             name,
@@ -223,7 +230,7 @@ class MacroMealViewModel(
         name: String? = null,
         day: String? = null,
         pickedMillis: Long? = null,
-        then: () -> Unit = {},
+        ends: Boolean = false,
     ) {
         val action = UUID.randomUUID().toString()
         val change = MacroMealChange(action, kind, meal, record, foods, name, day, pickedMillis, amount = null)
@@ -232,7 +239,10 @@ class MacroMealViewModel(
             model.changeMeal(change, said) {
                 if (it.canRetry != null) return@changeMeal
                 record?.let(records::isIn)
-                if (closed == before) then()
+                if (ends && closed == before) {
+                    close()
+                    mutableState.value = MacroMealState(done = true)
+                }
             }
         }
     }

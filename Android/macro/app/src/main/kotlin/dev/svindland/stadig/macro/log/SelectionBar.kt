@@ -76,7 +76,7 @@ private class Target(
  * Where there isn't room for the places side by side, or the text is larger, they're in a menu. Back lets go of the foods, as the bar's
  * first button does.
  *
- * A copy leaves the bar as it was, with its foods. [placed] is how many have been answered ([MacroLogState.placed]), and has it take no
+ * A copy leaves the bar as it was, with its foods. [placed] is how many have been tapped ([MacroLogState.placed]), and has it take no
  * second tap of a double tap, which would copy them twice.
  */
 @Composable

@@ -249,15 +249,21 @@ class SelectionTest {
         waitUntil { foods(TUESDAY).size == before + 2 }
     }
 
-    /** The second tap as soon as the first is answered. The page's clock stands still for that long, so it's within a double tap's time. */
+    /**
+     * The second tap is down and up as soon as the first is answered, and before anything is drawn again. The page's clock stands still for that
+     * long, so it's within a double tap's time.
+     */
     private fun tapTwice(what: () -> SemanticsNodeInteraction) {
         rule.letADoubleTapPass()
         rule.mainClock.autoAdvance = false
         what().performClick()
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
         waitUntil { app.model.news.value != null }
         rule.runOnUiThread { }
-        repeat(2) { rule.mainClock.advanceTimeByFrame() }
-        what().performClick()
+        what().performTouchInput {
+            down(center)
+            up()
+        }
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
     }

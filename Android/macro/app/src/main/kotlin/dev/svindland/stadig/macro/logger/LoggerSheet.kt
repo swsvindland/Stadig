@@ -149,17 +149,20 @@ internal fun LoggerSheet(
             meals.close()
             model.close()
         }
-        // As on iOS: a meal that's been logged or deleted is done with, and the search is there for something else.
-        val done = {
+        // As on iOS: a meal that's been logged or deleted is done with, and the search is there for something else. By the model, since the
+        // tap can have been on a sheet that's been made again by now, with another field.
+        LaunchedEffect(open.done) {
+            if (!open.done) return@LaunchedEffect
             field.clearText()
-            back()
+            meals.took()
         }
         // By its page, also one that was there before the system ended the app; the model hears of one that's tried again after it (`whenIn`).
         LaunchedEffect(over?.done) {
             if (over?.done != true) return@LaunchedEffect
             // A food the catalog hasn't got closes as well, with nothing ever on its page: its words stay.
             val isLogged = amount == null || amounts.state.value?.screen != null
-            if (isLogged && !open.open) done() else back()
+            if (isLogged && !open.open) field.clearText()
+            back()
         }
         // The search's by the time it's added: midnight takes the logger to today, and drops the time. Nothing is taken while an Add is out.
         LaunchedEffect(state.day, state.pickedMillis, amount?.isRead, amount?.isOut, calories?.isOut) {
@@ -214,7 +217,7 @@ internal fun LoggerSheet(
                         },
                     )
                 } else if (shown == SAVED_MEAL && meal != null) {
-                    SavedMealFoot(meal, format, onLog = { meals.log(done) })
+                    SavedMealFoot(meal, format, onLog = meals::log)
                 } else if (shown == MEAL) {
                     meal?.save?.let { MealFoot(it, onSave = meals::askName, onUpdate = meals::update) }
                 }
@@ -241,7 +244,6 @@ internal fun LoggerSheet(
                         onOpen = { food, saved ->
                             if (saved == null) amounts.openLogged(food) else amounts.openInMeal(food, saved)
                         },
-                        onDeleted = done,
                     )
                 }
 
@@ -286,7 +288,6 @@ private fun MealPages(
     app: MacroAppModel,
     format: LoggerFormat,
     onOpen: (food: MacroFoodRow, saved: String?) -> Unit,
-    onDeleted: () -> Unit,
 ) {
     val failed by app.problem.collectAsStateWithLifecycle()
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -329,7 +330,7 @@ private fun MealPages(
     if (deleting && meal != null) {
         DeleteMealDialog(meal.name.orEmpty(), onClose = { deleting = false }, onDelete = {
             deleting = false
-            model.delete(onDeleted)
+            model.delete()
         })
     }
 }

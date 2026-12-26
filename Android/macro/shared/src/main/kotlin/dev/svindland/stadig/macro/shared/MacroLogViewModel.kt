@@ -39,7 +39,10 @@ data class MacroLogState(
     val selection: MacroSelection = MacroSelection(),
     /** The food that was picked out from its amount, where it may have been given a time on another day, until it's let go of. */
     private val fromItsAmount: String? = null,
-    /** How many moves and copies have been answered. A copy leaves everything where it was, and the second of two taps would be another. */
+    /**
+     * How many moves and copies have been tapped, and not how many are answered: a tap can come before what's drawn has heard of an answer. A
+     * copy leaves everything where it was, and the second of two taps would be another.
+     */
     val placed: Int = 0,
     /** The [MacroDayItem.id]s of cards that go by another than their own ([key]). */
     private val cards: Map<String, String> = emptyMap(),
@@ -502,6 +505,7 @@ class MacroLogViewModel(
         val selection = state.value.selection
         if (selection.isEmpty || placing) return
         placing = true
+        mutableState.update { it.copy(placed = it.placed + 1) }
         val request =
             MacroPlaceRequest(newAction(), selection.ids.toList(), selection.intent, now, toMillis, days)
         viewModelScope.launch {
@@ -513,7 +517,6 @@ class MacroLogViewModel(
                     if (moved || gone) select { it.without(selection.ids - receipt.left.orEmpty().toSet()) }
                 }
             placing = false
-            mutableState.update { it.copy(placed = it.placed + 1) }
         }
     }
 

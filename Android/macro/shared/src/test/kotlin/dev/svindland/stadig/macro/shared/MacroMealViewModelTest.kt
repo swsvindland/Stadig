@@ -175,18 +175,21 @@ class MacroMealViewModelTest {
             val _ = show(viewModel)
             viewModel.open(sandwich, "2026-12-13", 5)
             viewModel.toggle(bread)
-            var closed = 0
             fake.receipts += BridgeResult.Failed(BridgeProblem.Storage)
-            viewModel.log { closed += 1 }
-            assertEquals(0, closed, "It isn't in")
+            viewModel.log()
+            assertTrue(viewModel.state.value.open, "It isn't in")
             val hold = CompletableDeferred<Unit>()
             fake.writeHold = hold
             fake.receipts += receipt(MacroReceipts.LOGGED_MEAL)
-            viewModel.log { closed += 1 }
-            viewModel.log { closed += 1 }
+            viewModel.log()
+            viewModel.log()
+            assertTrue(viewModel.state.value.open)
             hold.complete(Unit)
-            assertEquals(1, closed)
-            assertEquals(2, sent.size, "The second tap found the first on its way")
+            assertEquals(MacroMealState(done = true), viewModel.state.value)
+            viewModel.log()
+            assertEquals(2, sent.size, "The second tap found the first on its way, and the third no meal")
+            viewModel.took()
+            assertEquals(MacroMealState(), viewModel.state.value)
             val log = sent.last()
             assertEquals(
                 MacroMealChange(
@@ -212,7 +215,9 @@ class MacroMealViewModelTest {
             val _ = show(viewModel)
             viewModel.open(sandwich, null, null)
             fake.receipts += receipt(MacroReceipts.TOO_LATE, canRetry = false)
-            viewModel.log { error("It wasn't logged") }
+            viewModel.log()
+            assertTrue(viewModel.state.value.open)
+            assertFalse(viewModel.state.value.done)
         }
 
     /**
@@ -224,15 +229,16 @@ class MacroMealViewModelTest {
         runTest {
             val viewModel = meals(*Array(4) { MealFixtures.SAVED })
             val _ = show(viewModel)
-            for (change in listOf<(() -> Unit) -> Unit>(viewModel::log, viewModel::delete)) {
+            for (change in listOf(viewModel::log, viewModel::delete)) {
                 viewModel.open(sandwich, null, null)
                 val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
                 fake.receipts += receipt(MacroReceipts.LOGGED_MEAL)
-                change { error("That page has gone") }
+                change()
                 viewModel.close()
                 viewModel.open(sandwich, null, null)
                 hold.complete(Unit)
                 assertTrue(viewModel.state.value.open)
+                assertFalse(viewModel.state.value.done)
                 viewModel.close()
             }
         }
@@ -243,18 +249,15 @@ class MacroMealViewModelTest {
         runTest {
             val viewModel = meals(MealFixtures.SAVED, MealFixtures.SAVED)
             val _ = show(viewModel)
-            var closed = 0
-            for (opensAgain in listOf(false, true)) {
+            for (closes in listOf(false, true)) {
                 viewModel.open(sandwich, null, null)
                 fake.receipts += listOf(BridgeResult.Failed(BridgeProblem.Storage), receipt(MacroReceipts.LOGGED_MEAL))
-                viewModel.log {
-                    closed += 1
-                    viewModel.close()
-                }
-                if (opensAgain) viewModel.close()
+                viewModel.log()
+                if (closes) viewModel.close()
                 checkNotNull(model.problem.value?.again)()
                 assertNull(model.problem.value)
-                assertEquals(1, closed, "Only while it's the page that was tapped on")
+                val done = MacroMealState(done = !closes)
+                assertEquals(done, viewModel.state.value, "Only while it's the page that was tapped on")
             }
         }
 
@@ -340,6 +343,30 @@ class MacroMealViewModelTest {
             assertNotEquals(sent[1].record, sent[2].record)
         }
 
+    /**
+     * The Save was in and its answer lost, and an amount was changed since: they're that meal, or a new one. The new one would be written over
+     * the first with the record that's kept for a Save that didn't get in.
+     */
+    @Test
+    fun aMealThatsInWithoutAnAnswerIsntSavedOver() =
+        runTest {
+            val meal = checkNotNull(MealFixtures.SO_FAR.meal)
+            val viewModel = meals(MacroMealScreen(meal.copy(save = MacroMealSave(MacroMealStates.NEW, null, null, ""))))
+            val _ = show(viewModel)
+            viewModel.open(null, null, null)
+            fake.receipts += receipt(MacroReceipts.NOT_SAVED, canRetry = true)
+            viewModel.askName()
+            viewModel.name("Lunch")
+            val first = checkNotNull(sent.single().record)
+            val changed = MacroMealSave(MacroMealStates.CHANGED, first.uppercase(), "Lunch", "")
+            fake.mealAnswers += BridgeResult.Ok(MacroMealScreen(meal.copy(save = changed)))
+            viewModel.retry()
+            fake.receipts += receipt(MacroReceipts.MEAL_SAVED)
+            viewModel.askName()
+            viewModel.name("A bigger lunch")
+            assertNotEquals(first, sent.last().record)
+        }
+
     /** A blank name takes the one it was asked with, and it's by that one that it's said when it fails. */
     @Test
     fun aBlankNameIsSaidByTheSuggestedOne() =
@@ -398,9 +425,8 @@ class MacroMealViewModelTest {
             viewModel.close()
             viewModel.open(sandwich, null, null)
             viewModel.remove(bread)
-            var closed = false
-            viewModel.delete { closed = true }
-            assertTrue(closed)
+            viewModel.delete()
+            assertEquals(MacroMealState(done = true), viewModel.state.value)
             assertEquals(
                 listOf(
                     listOf(MacroMealChanges.UPDATE, sandwich, listOf(turkey, bread).map { it.food.id }),

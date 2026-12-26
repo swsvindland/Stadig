@@ -352,6 +352,28 @@ class SavedMealTest {
         waitUntil { left in said("savedMeal.log") }
     }
 
+    /** The tap was on a sheet that has gone with its activity, and the words it was found by are in another's field by now. */
+    @Test
+    fun aMealThatsInOnceTheActivityIsMadeAgainTakesItsWordsWithIt() {
+        openLogger()
+        rule.onNodeWithTag("logger.search").performTextInput("oat")
+        waitUntil { nodes("logger.savedMeal").size == 1 }
+        press("logger.savedMeal")
+        waitFor("savedMeal.food")
+        val before = foods().size
+        bridge.failsAChange.set(true)
+        press("savedMeal.log")
+        waitFor("logger.problem")
+        screen.emulateSavedInstanceStateRestore()
+        waitFor("logger.problem")
+        press("logger.problem.tryAgain")
+        waitForNo("savedMeal.food")
+        assertTrue("It's in", foods().size > before)
+        waitUntil { nodes("logger.search").single().typed() == "" }
+    }
+
+    private fun SemanticsNode.typed() = config.getOrNull(SemanticsProperties.EditableText)?.text
+
     @TwiceTheText
     @Test
     fun nothingIsCutAtTwiceTheText() {

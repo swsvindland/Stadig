@@ -309,7 +309,7 @@ class MacroSelectionTest {
 
     /** By which the page knows the second of two taps, however quickly the first was answered: a copy changes nothing else there. */
     @Test
-    fun eachThatsAnsweredIsCounted() =
+    fun eachIsCountedAsItsTapped() =
         runTest {
             val log = log()
             log.toggle(meal)
@@ -317,9 +317,10 @@ class MacroSelectionTest {
             val out = CompletableDeferred<Unit>().also { fake.writeHold = it }
             fake.receipts += receipt(MacroReceipts.COPIED)
             log.placeNow()
-            assertEquals(0, log.state.value.placed)
+            assertEquals(1, log.state.value.placed, "Before there's an answer")
+            log.placeNow()
             out.complete(Unit)
-            assertEquals(1, log.state.value.placed)
+            assertEquals(1, log.state.value.placed, "The second tap was none")
             fake.receipts += BridgeResult.Failed(BridgeProblem.Storage)
             log.placeNow()
             assertEquals(2, log.state.value.placed)
