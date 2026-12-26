@@ -23,6 +23,23 @@ public struct ItemTimer: Codable, Hashable, Sendable {
         self.ended = ended
     }
 
+    /// As it was written, its dates within the ages a session's are (`LiveSession.ages`): the seconds since are a whole number. It's read
+    /// with the session at every launch of the Watch app, and which of them is damaged only the session can say (`held`).
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func date(_ date: Date) -> Date { clamp(date, LiveSession.ages.lowerBound, LiveSession.ages.upperBound) }
+        item = try c.decode(UUID.self, forKey: .item)
+        set = try c.decode(Int.self, forKey: .set)
+        started = date(try c.decode(Date.self, forKey: .started))
+        ended = try c.decodeIfPresent(Date.self, forKey: .ended).map(date)
+    }
+
+    /// The clock as the session it was stored with has it: a date from another age is the session's start or its last change, as its own
+    /// pieces' are (`LiveSession.held`).
+    public func held(in session: LiveSession) -> ItemTimer {
+        ItemTimer(item: item, set: set, started: session.held(started), ended: ended.map(session.held))
+    }
+
     /// Whether it goes on after a change to the session, made here or on the phone: not once its set is logged, skipped or
     /// gone, nor on another exercise. A running cardio clock is stopped by a set of anything else, as the phone's is
     /// (`LiveSession.stopRunningCardio`), and one that's done stays for its numbers. A drill's countdown goes on only in front:

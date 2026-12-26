@@ -108,13 +108,13 @@ struct DamagedSessionTests {
             let numbers = try read(CardioNumbers(intensity: 8, amount: 50), "amount", .number(damaged))
             #expect(numbers == CardioNumbers(intensity: 8, amount: held))
             #expect(try read(CardioNumbers(intensity: 8, amount: 50), "intensity", .number(damaged)).intensity == held)
-            #expect(try read(done, "setting", .number(damaged)).setting == held)
+            #expect(try read(done, "setting", .number(damaged)).setting == held && read(result, "setting", .number(damaged)).setting == held)
             let asks = try read(target, "amount", .number(damaged))
             #expect(asks.amount == held && asks.intensity == target.intensity)
             #expect(try read(target, "intensity", .number(damaged)).intensity == held && read(target, "setting", .number(damaged)).setting == held)
         }
         for (damaged, seconds, slice) in [(.max, 100_000_000, 1_440), (.min, 0, 0), (-1, 0, 0)] as [(Int, Int, Int)] {
-            #expect(try read(done, "seconds", .whole(damaged)).seconds == seconds)
+            #expect(try read(done, "seconds", .whole(damaged)).seconds == seconds && read(result, "seconds", .whole(damaged)).seconds == seconds)
             #expect(try read(target, "slice", .whole(damaged)).slice == slice)
         }
         #expect(try read(target, "window", .list([.whole(10), .whole(.max)])).window == 10...1_440)
@@ -181,22 +181,134 @@ struct DamagedSessionTests {
         }
     }
 
-    /// The one of its two dates that's nearer the day it was planned for stands for both.
+    /// The one of its two dates that something was done near is the session's, and what was done first or last stands for the other: it's
+    /// about as long as it was. With neither, what was done says when it was.
     @Test func aSessionsOwnDatesPutEachOtherRight() throws {
         let live = try session()
-        for damaged in [1e300, -1e300, 9.2e18, 0, 5e12] {
-            let stamp = damaged == 0 ? Saved.whole(0) : .number(damaged)
-            let start = try decoded(LiveSession.self, put(stamp, at: ["startedAt"], in: written(live)))
-            #expect(start.startedAt == live.updatedAt && start.updatedAt == live.updatedAt, "\(damaged)")
-            let last = try decoded(LiveSession.self, put(stamp, at: ["updatedAt"], in: written(live)))
-            #expect(last.updatedAt == live.startedAt && last.startedAt == live.startedAt, "\(damaged)")
+        let (first, last) = (SavedFixture.at(minutes: 3), SavedFixture.at(minutes: 28))
+        #expect(live.startedAt == SavedFixture.start && live.updatedAt == last)
+        let odd = [Saved.number(1e300), .number(-1e300), .number(9.2e18), .whole(0), .number(5e12)]
+        for damaged in odd {
+            let start = try decoded(LiveSession.self, put(damaged, at: ["startedAt"], in: written(live)))
+            #expect(start.startedAt == first && start.updatedAt == last, "\(damaged)")
+            let end = try decoded(LiveSession.self, put(damaged, at: ["updatedAt"], in: written(live)))
+            #expect(end.startedAt == live.startedAt && end.updatedAt == last, "\(damaged)")
+            for other in odd {
+                let read = try decoded(LiveSession.self, put(other, at: ["updatedAt"], in: put(damaged, at: ["startedAt"], in: written(live))))
+                #expect(read.startedAt == first && read.updatedAt == last, "\(damaged) and \(other)")
+                #expect(read.items == live.items && read.rest == live.rest && read.heartRateSamples == live.heartRateSamples)
+            }
         }
-        // With neither, it's from the oldest date there is, and what was logged in it is kept.
-        var neither = try put(.number(1e300), at: ["startedAt"], in: written(live))
-        neither = put(.number(-1e300), at: ["updatedAt"], in: neither)
-        let read = try decoded(LiveSession.self, neither)
-        #expect(read.startedAt == Date(timeIntervalSince1970: 0) && read.updatedAt == read.startedAt)
-        #expect(read.items.flatMap(\.loggedSets).count == live.items.flatMap(\.loggedSets).count)
+    }
+
+    /// With nothing done in it there's only the day it was planned for to go by.
+    @Test func aSessionWithNothingInItGoesByItsPlan() throws {
+        let live = LiveSession(plan: SavedFixture.plan, device: "iPhone", now: SavedFixture.start)
+        let day = SavedFixture.day.date(timeZone: .gmt)
+        func dates(_ start: Saved?, _ end: Saved?) throws -> [Date] {
+            var fields = try written(live)
+            if let start { fields["startedAt"] = start }
+            if let end { fields["updatedAt"] = end }
+            let read = try decoded(LiveSession.self, fields)
+            return [read.startedAt, read.updatedAt]
+        }
+        for damaged in [Saved.number(1e300), .number(-1e300), .whole(0), .number(5e12)] {
+            #expect(
+                try dates(damaged, nil) == [SavedFixture.start, SavedFixture.start]
+                    && dates(nil, damaged) == [SavedFixture.start, SavedFixture.start])
+        }
+        #expect(try dates(.number(1e300), .number(1e300)) == [day, day] && dates(.number(-1e300), .number(1e300)) == [day, day])
+    }
+
+    /// A phone that had lost its time, put right part-way through: by years, so the session's own dates are as far apart. It's still the one
+    /// that's going on, on the day it is, with every set, however many were logged before and after.
+    @Test func aClockPutRightPartWayThroughLeavesItOnItsOwnDay() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: LiveSessionFile.name)
+        for lost in [Day(year: 1970, month: 1, day: 2), Day(year: 2009, month: 2, day: 13), Day(year: 2020, month: 1, day: 1)] {
+            for (before, after) in [(1, 1), (2, 1), (1, 3), (3, 2)] {
+                let wrong = lost.date(timeZone: .gmt)
+                var plan = SavedFixture.plan
+                plan.day = lost
+                var live = LiveSession(plan: plan, device: "iPhone", now: wrong)
+                func log(_ now: Date) throws {
+                    let (item, set) = try #require(live.current)
+                    live.log(item: item, set: set, reps: 8, loadKg: 40, rating: .orange, environment: environment(), now: now)
+                }
+                for n in 1...before { try log(wrong.addingTimeInterval(Double(n) * 240)) }
+                for n in 1...after { try log(SavedFixture.at(minutes: Double(n) * 4)) }
+                try LiveSessionFile.write(live, to: url)
+                guard case .open(let read) = LiveSessionFile.read(url, now: SavedFixture.at(minutes: 30)) else {
+                    Issue.record("Closed as left: \(lost), \(before) before and \(after) after")
+                    continue
+                }
+                #expect(read.startedAt == SavedFixture.at(minutes: 4) && read.updatedAt == SavedFixture.at(minutes: Double(after) * 4))
+                let sets = read.items.flatMap(\.loggedSets)
+                #expect(sets.count == before + after && sets.allSatisfy { $0.date >= read.startedAt && $0.date <= read.updatedAt }, "\(lost)")
+            }
+        }
+        // One that loses its time part-way through starts again from years ago: the later is right then too.
+        var live = LiveSession(plan: SavedFixture.plan, device: "iPhone", now: SavedFixture.start)
+        for now in [SavedFixture.at(minutes: 4), SavedFixture.at(minutes: 8), Date(timeIntervalSince1970: 60)] {
+            let (item, set) = try #require(live.current)
+            live.log(item: item, set: set, reps: 8, loadKg: 40, rating: .orange, environment: environment(), now: now)
+        }
+        let read = try again(live)
+        #expect(read.startedAt == SavedFixture.start && read.updatedAt == SavedFixture.at(minutes: 8))
+        #expect(read.items.flatMap(\.loggedSets).count == 3)
+    }
+
+    /// The Watch keeps its own clock beside the session and reads the two at every launch: a date in it from another age is held as the
+    /// session's are.
+    @Test func theWatchsClockIsHeldAsTheSessionsIs() throws {
+        let live = try session()
+        let (first, last) = (live.startedAt, live.updatedAt)
+        let timer = ItemTimer(item: live.items[3].id, set: 0, started: SavedFixture.at(minutes: 13), ended: SavedFixture.at(minutes: 29))
+        #expect(try again(timer) == timer && timer.held(in: live) == timer)
+        for (damaged, held) in [(.number(1e300), last), (.whole(.max), last), (.number(5e12), last), (.number(-1e300), first), (.whole(0), first)]
+            as [(Saved, Date)]
+        {
+            #expect(try read(timer, "started", damaged).held(in: live) == ItemTimer(item: timer.item, set: 0, started: held, ended: timer.ended))
+            #expect(try read(timer, "ended", damaged).held(in: live) == ItemTimer(item: timer.item, set: 0, started: timer.started, ended: held))
+        }
+        // The clock put right while it ran, with the session still in memory: it's near the last change, if not the start.
+        var before = live
+        before.startedAt = Day(year: 2009, month: 2, day: 13).date(timeZone: .gmt)
+        #expect(timer.held(in: before) == timer)
+    }
+
+    /// The Watch closes a session left open as it starts, before the file is gone, so one that stops it there stops it every time.
+    @Test func noOddClockStopsTheWatch() throws {
+        var live = try session()
+        // Its own clock is the only one: the piece was never started on the phone.
+        (live.items[3].cardioStarted, live.items[3].cardioEnded) = (nil, nil)
+        let zones = HeartRateZones(resting: 55, maximum: 185)
+        let timer = ItemTimer(item: live.items[3].id, set: 0, started: SavedFixture.at(minutes: 13), ended: SavedFixture.at(minutes: 28))
+        let exercise = Fixture.catalog.resolve(live.items[3].exerciseID)
+        func piece(_ timer: ItemTimer) throws -> ConditioningLog {
+            let ending = SessionEnding.closing(live, timer: timer, timeZone: .gmt, zones: zones, strength: nil)
+            #expect(ending.record.start == live.startedAt && ending.record.end.timeIntervalSince(live.startedAt) <= 1_800)
+            return try #require(ending.record.conditioning.first { $0.exerciseID == exercise.id })
+        }
+        #expect(try piece(timer).minutes == 15)
+        let odd: [Saved] = [
+            .number(1e300), .number(-1e300), .number(1e-300), .number(5e18), .number(5e12), .whole(.max), .whole(.min), .whole(-1), .whole(0),
+        ]
+        for damaged in odd {
+            for fields in [["started"], ["ended"], ["started", "ended"]] {
+                var read = timer
+                for field in fields { read = try self.read(read, field, damaged) }
+                let minutes = try piece(read).minutes
+                #expect((1...28).contains(minutes), "\(fields) \(damaged): \(minutes)")
+                // Gone on with as it is, before the session has put it right.
+                let entry = CardioEntry(for: live.items[3], clock: read, held: nil, exercise: exercise, distance: .km)
+                #expect((entry?.draft.value(.minutes) ?? 0) < 2_147_483_648)
+                read.ended = nil
+                _ = (live.nextCardioCue(read, after: now), live.keepsAnything(read), live.loggingUnrated(read, zones: zones))
+                #expect(abs(now.timeIntervalSince(read.started)) < 32_503_680_000)
+            }
+        }
     }
 
     /// The Watch's next change is one past this, which the most there is has none after.
@@ -221,6 +333,7 @@ struct DamagedSessionTests {
         try readsBack(resting, optionals: ["preSetHeartRate", "filler"])
         try readsBack(CardioNumbers(intensity: 8, amount: 50))
         try readsBack(target, optionals: ["intensity", "amount", "setting"])
+        try readsBack(ItemTimer(item: UUID(), set: 1, started: now, ended: now), optionals: ["ended"])
     }
 
     private func readsBack<T: Codable & Equatable>(_ value: T, optionals: Set<String> = []) throws {
@@ -506,6 +619,7 @@ struct DamagedSessionTests {
     private let done = ConditioningLog(
         exerciseID: "bike-zone-2", minutes: 20, zone: 2, numbers: CardioNumbers(intensity: 8, amount: 10), setting: 1, rating: .orange, seconds: 1_200
     )
+    private let result = CardioResult(numbers: CardioNumbers(intensity: 8, amount: 10), setting: 1, rating: .orange, seconds: 1_200)
     private var target: CardioTarget {
         CardioTarget(
             kind: .progress, spec: ExerciseLibrary.byID["bike-zone-2"]!.conditioning!.progression!, distance: .mile, intensity: 8, amount: 9_000,

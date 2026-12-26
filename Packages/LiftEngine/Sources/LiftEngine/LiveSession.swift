@@ -224,7 +224,7 @@ extension LiveItem {
 }
 
 extension LiveItem {
-    /// Each of its dates as `held` has it (`LiveSession.holdDates`).
+    /// Each of its dates as `held` has it (`LiveSession.held`).
     fileprivate mutating func holdDates(_ held: (Date) -> Date) {
         for set in sets.indices {
             if let date = sets[set].logged?.date { sets[set].logged?.date = held(date) }
@@ -365,34 +365,63 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         holdDates()
     }
 
+    /// When anything can have been done: from 1970 to the year 3000.
+    static let ages = Date(timeIntervalSince1970: 0)...Date(timeIntervalSince1970: 32_503_680_000)
+
     /// How far from a session's start anything in it can be, in seconds: over three years, so a clock put right part-way through
     /// and a session left open for months keep the dates they have. In 32 bits, as some phones' `Int` holds no more.
-    private static let longest = 100_000_000.0
+    static let longest = 100_000_000.0
 
     /// Whole seconds from `start` to `end`, within `longest` either way.
-    private static func seconds(from start: Date, to end: Date) -> Int { Int(clamp(end.timeIntervalSince(start), -longest, longest)) }
+    static func seconds(from start: Date, to end: Date) -> Int { Int(clamp(end.timeIntervalSince(start), -longest, longest)) }
 
-    /// Puts right the dates a damaged file has from another age, which rests were timed from and never ended by: they're taken for the
-    /// session's start or its last change, whichever they're past. Of those two, the one nearer the day it was planned for stands for both.
+    private static func areNear(_ a: Date, _ b: Date) -> Bool { abs(a.timeIntervalSince(b)) <= longest }
+
+    /// A date from this session, or one from another age taken for its start or its last change, whichever it's past.
+    func held(_ date: Date) -> Date { Self.held(date, first: startedAt, last: updatedAt) }
+
+    private static func held(_ date: Date, first: Date, last: Date) -> Date {
+        areNear(date, first) || areNear(date, last) ? date : date < first ? first : last
+    }
+
+    /// Puts right the dates a damaged file has from another age, which rests were timed from and never ended by (`held`).
     private mutating func holdDates() {
-        let oldest = Date(timeIntervalSince1970: 0)
-        // To the year 3000.
-        let ages = oldest...Date(timeIntervalSince1970: 32_503_680_000)
-        if !ages.contains(startedAt) || !ages.contains(updatedAt) || abs(updatedAt.timeIntervalSince(startedAt)) > Self.longest {
-            let planned = plan.day.date(timeZone: .gmt)
-            let own = [startedAt, updatedAt].filter(ages.contains).min { abs($0.timeIntervalSince(planned)) < abs($1.timeIntervalSince(planned)) }
-            startedAt = own ?? oldest
-            updatedAt = startedAt
+        let (ages, isNear) = (Self.ages, Self.areNear)
+        var done = doneDates.filter(ages.contains)
+        func isDoneNear(_ date: Date) -> Bool { done.contains { isNear($0, date) } }
+        if !ages.contains(startedAt) || !ages.contains(updatedAt) || !isNear(startedAt, updatedAt) || !(done.isEmpty || isDoneNear(startedAt)) {
+            done.sort()
+            // The one something else in the session was done near. Both are when the clock was put right by years part-way through, and the
+            // later is right then: one that has lost its time begins again from years ago.
+            let own = [startedAt, updatedAt].filter { ages.contains($0) && isDoneNear($0) }.max()
+            let sound = own ?? (done.isEmpty ? nearestToThePlan : done[done.count / 2])
+            // What was done first and last stand for the one that's lost, so the session is about as long as it was.
+            if !ages.contains(startedAt) || !isNear(startedAt, sound) { startedAt = min(sound, done.first { isNear($0, sound) } ?? sound) }
+            if !ages.contains(updatedAt) || !isNear(updatedAt, startedAt) { updatedAt = max(sound, done.last { isNear($0, startedAt) } ?? sound) }
         }
         let (first, last) = (startedAt, updatedAt)
-        func isNear(_ date: Date) -> Bool { abs(date.timeIntervalSince(first)) <= Self.longest }
-        func held(_ date: Date) -> Date { isNear(date) ? date : date < first ? first : last }
+        func held(_ date: Date) -> Date { Self.held(date, first: first, last: last) }
         for index in items.indices { items[index].holdDates(held) }
         rest?.holdDates(held)
-        heartRateSamples.removeAll { !isNear($0.date) }
+        // A reading isn't moved: it would be another at the same moment.
+        heartRateSamples.removeAll { held($0.date) != $0.date }
         undo?.item.holdDates(held)
         undo?.rest?.holdDates(held)
         if let starts = undo?.cardioStarts { undo?.cardioStarts = starts.mapValues(held) }
+    }
+
+    /// When anything in it was done, in no order.
+    private var doneDates: [Date] {
+        items.flatMap { item in item.sets.compactMap { $0.logged?.date } + [item.cardioStarted, item.cardioEnded, item.heat?.date].compactMap(\.self)
+        }
+            + [rest?.started].compactMap(\.self) + heartRateSamples.map(\.date)
+    }
+
+    /// With nothing done in it: whichever of its two dates is nearer the day it was planned for, or that day when it has neither.
+    private var nearestToThePlan: Date {
+        let planned = clamp(plan.day.date(timeZone: .gmt), Self.ages.lowerBound, Self.ages.upperBound)
+        return [startedAt, updatedAt].filter(Self.ages.contains).min { abs($0.timeIntervalSince(planned)) < abs($1.timeIntervalSince(planned)) }
+            ?? planned
     }
 
     // MARK: Where we are

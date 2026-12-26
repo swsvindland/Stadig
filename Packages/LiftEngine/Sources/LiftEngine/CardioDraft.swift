@@ -157,7 +157,7 @@ public struct CardioDraft: Hashable, Sendable {
         (started, finished, askedAt) = (start, end, end)
         (corrected, clock) = (nil, nil)
         // Start and Done together, or the phone's own time set back, is no measure of the piece.
-        if let start, let end, end.timeIntervalSince(start) >= 60 { clock = Int(end.timeIntervalSince(start)) }
+        if let start, let end, end.timeIntervalSince(start) >= 60 { clock = LiveSession.seconds(from: start, to: end) }
     }
 
     private var minutes: Int { corrected ?? clock.map { $0 / 60 } ?? plannedMinutes }
