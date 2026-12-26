@@ -862,6 +862,7 @@ class MacroAmountViewModelTest {
         assertEquals("2", amount.text)
         assertNull(amount.now.screen?.day)
         assertNull(amount.now.screen?.toMillis)
+        fake.receipts += receipt(MacroReceipts.LOGGED)
         amount.save()
         assertEquals(listOf<String?>(null), saves.map { it.day })
         assertEquals(listOf<Long?>(null), saves.map { it.toMillis })
