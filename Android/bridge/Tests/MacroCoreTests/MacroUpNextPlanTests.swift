@@ -79,6 +79,27 @@ extension MacroCoreSuites {
             #expect(saved.id == unsaved.id && saved != unsaved)
         }
 
+        /// Next week's is stored, and a start on the Sunday makes it again: the same id, with other numbers that couldn't be saved.
+        @Test func aCheckInTheStoreHasWithOtherNumbersIsLeftOut() throws {
+            let app = try HandPlan.cutting()
+            _ = try HandPlan.plan(app)
+            _ = try HandPlan.change(app, "gotIt", of: HandPlan.checkInID())
+            let sunday = HandLog.at(18, daysAgo: -6)
+            let offer = try #require(try HandPlan.replan(app, at: sunday)).id
+            let stored = try #require(try PlanStored(app).checkIns(on: HandPlan.day(7)).last)
+            app.breakWrites(of: CheckIn.self)
+            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, offer, "maintenance", at: sunday) }
+
+            let later = sunday + 60_000
+            let (records, analysed) = try app.analysed(at: HandLog.moment(later))
+            guard case .targets(let unsaved, _) = analysed.analysis?.weekCheckIn else {
+                Issue.record("nothing was left out")
+                return
+            }
+            #expect(unsaved.id == stored.id && unsaved != stored && records.checkIns.contains(stored))
+            #expect(try row(app, "checkIn", at: later) == nil)
+        }
+
         @Test func aWeekThatHoldsHasNoChange() throws {
             let app = try HandPlan.cutting()
             _ = try HandLog.more(app)

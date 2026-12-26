@@ -298,6 +298,14 @@ class MacroLogViewModel(
     /** Everything a past day has still to catch up. */
     fun log(all: MacroCatchUpAll) = log(MacroAgain.ALL_USUAL, name = null, all.ids)
 
+    /** Marks a past day, or takes the mark back when it's the one it has. */
+    fun mark(
+        day: MacroDayState,
+        choice: MacroChoice,
+    ) {
+        viewModelScope.launch { model.mark(day, choice) }
+    }
+
     /** Takes a food out of the log. It [isGoing][MacroLogState.isGoing] from now until the page has a day without it. */
     fun delete(food: MacroFoodRow) {
         // Swiped again before its row had heard that it's going.

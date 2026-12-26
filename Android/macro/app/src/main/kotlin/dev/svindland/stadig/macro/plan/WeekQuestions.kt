@@ -23,7 +23,8 @@ import dev.svindland.stadig.macro.shared.CheckInText
 import dev.svindland.stadig.macro.shared.MacroWeekQuestion
 import dev.svindland.stadig.macro.shared.MacroWeekQuestions
 
-private val CHIP_GAP = 6.dp
+/** Less than iOS's 6: four answers just miss a line with that in Up next's card on a phone of 360 dp. */
+private val CHIP_GAP = 4.dp
 private val QUESTION_GAP = 6.dp
 private val BESIDE_GAP = 12.dp
 

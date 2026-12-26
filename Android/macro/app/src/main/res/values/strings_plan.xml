@@ -50,7 +50,6 @@
 
     <!-- The weekly check-ins (CheckInsScreen in PlanView.swift). -->
     <string name="check_ins_title">Check-ins</string>
-    <string name="check_ins_back">Back</string>
     <string name="check_ins_problem">Couldn\'t load your check-ins.</string>
     <string name="check_ins_history">Weekly check-ins</string>
     <!-- Beside a week whose targets were the person's own. -->

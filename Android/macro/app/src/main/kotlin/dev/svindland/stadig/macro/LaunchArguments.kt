@@ -36,8 +36,8 @@ data class LaunchArguments(
     /** `-daysAgo <n>`: the day the Log tab opens on, that many before today. It goes with `-tab log`. */
     val daysAgo: Int?,
     /**
-     * `-sheet <name>`: the sheet to open on, `replan`, or `phase` for the phases to choose from; or `time`, with `-log search`, for the
-     * logger's clock. The others open nothing yet.
+     * `-sheet <name>`: the sheet to open on, `weighIn`, `replan`, or `phase` for the phases to choose from; or `time`, with `-log search`,
+     * for the logger's clock. The others open nothing yet.
      */
     val sheet: String?,
     /** `-miniCutLength`, with `-sheet phase`: on to how long a mini-cut runs. */
