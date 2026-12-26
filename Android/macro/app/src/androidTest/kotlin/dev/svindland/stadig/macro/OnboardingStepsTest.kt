@@ -275,6 +275,22 @@ class OnboardingStepsTest {
         waitFor("onboarding.birthYears")
     }
 
+    /**
+     * Android can close a field's connection to the keyboard while the field keeps the focus. The page didn't let go of the height then, and
+     * the years waited for a keyboard that nothing sent away.
+     */
+    @Test
+    fun bornLetsGoOfAHeightWithNoConnection() {
+        val keyboard = aboutYouWithAKeyboard(connects = false)
+        tap("onboarding.height")
+        keyboard(200)
+        tag("onboarding.height").assertIsFocused()
+        tap("onboarding.birthYear")
+        tag("onboarding.height").assertIsNotFocused()
+        keyboard(0)
+        waitFor("onboarding.birthYears")
+    }
+
     /** Born, then the height again before the keyboard has gone: the height is what's wanted now, and the years stay shut. */
     @Test
     fun theHeightTakenUpAgainDropsTheYears() {
@@ -356,9 +372,11 @@ class OnboardingStepsTest {
 
     /**
      * About you, and what sets how tall the keyboard over it is (0 once it has gone). The page hears of no other: its window is one
-     * that keyboards leave alone, so a field's focus brings up none of the emulator's own, whose height would come in between.
+     * that keyboards leave alone, so a field's focus brings up none of the emulator's own, whose height would come in between. Unless it
+     * [connects], a field with the focus has nothing that types into it.
      */
-    private fun aboutYouWithAKeyboard(): (Int) -> Unit {
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun aboutYouWithAKeyboard(connects: Boolean = true): (Int) -> Unit {
         lateinit var page: View
         var tall = 0
         val built = built()
@@ -371,7 +389,12 @@ class OnboardingStepsTest {
                 pretendAKeyboard(page.parent as View, window) { tall }
                 onDispose {}
             }
-            MacroTheme { OnboardingFlow(remember { MacroOnboardingViewModel(built, "about") { "nb-NO" } }) }
+            val flow = remember { MacroOnboardingViewModel(built, "about") { "nb-NO" } }
+            InterceptPlatformTextInput(
+                { request, next -> if (connects) next.startInputMethod(request) else awaitCancellation() },
+            ) {
+                MacroTheme { OnboardingFlow(flow) }
+            }
         }
         waitFor("onboarding.birthYear")
         return { height ->
