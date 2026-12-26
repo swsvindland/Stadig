@@ -20,6 +20,9 @@ data class Contents(
     /** Whether the file itself told. What an app says of a document of its own can be old, or nothing for not knowing. */
     val isFile: Boolean,
 ) {
+    /** By the file's own word, and nobody else's. */
+    val isEmpty get() = isFile && bytes == 0L
+
     companion object {
         val UNKNOWN = Contents(bytes = null, isFile = false)
     }

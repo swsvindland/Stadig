@@ -117,6 +117,8 @@
     <string name="data_backup_part_left">The backup wasn\'t saved. The file that\'s there isn\'t complete: delete it.</string>
     <string name="data_backup_old_gone">The backup wasn\'t saved. The file it was to replace is gone.</string>
     <string name="data_tables_part_left">The CSV files weren\'t saved. What\'s there of them isn\'t complete: delete it.</string>
+    <string name="data_backup_cut_off">Stadig Lift was closed while it was saving a backup. The file may not be complete: save the backup again.</string>
+    <string name="data_tables_cut_off">Stadig Lift was closed while it was saving the CSV files. They may not be complete: save them again.</string>
     <string name="data_no_files_app">No app on this phone can open or save files.</string>
     <string name="settings_debug">Debug</string>
 </resources>

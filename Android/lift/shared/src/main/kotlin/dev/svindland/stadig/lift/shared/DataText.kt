@@ -62,6 +62,10 @@ object DataText {
                 strings.get(message.words())
             }
 
+            is DataMessage.CutOff -> {
+                strings.get(message.what.of(R.string.data_backup_cut_off, R.string.data_tables_cut_off))
+            }
+
             DataMessage.NoFilesApp -> {
                 strings.get(R.string.data_no_files_app)
             }

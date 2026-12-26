@@ -117,6 +117,30 @@ class DocumentWriterTest {
             assertFalse(writer.letGo(writer.pick(Kept(goes = { false }))))
         }
 
+    /** Another app can put something in it between the pick and the save, and then it's what that one saved. */
+    @Test
+    fun whatWasFilledMeanwhileIsLeftAlone() =
+        runTest {
+            val answers =
+                listOf<() -> Contents>(
+                    { Contents(bytes = 9, isFile = true) },
+                    { Contents.UNKNOWN },
+                    { throw IOException("gone") },
+                )
+            for ((index, now) in answers.withIndex()) {
+                fun filled(opens: Boolean): Kept {
+                    var looks = 0
+                    return Kept(looks = { if (looks++ == 0) Contents(0, isFile = true) else now() }, opens = opens)
+                }
+                val unmade = filled(opens = true)
+                assertTrue(writer.letGo(writer.pick(unmade)))
+                assertEquals(emptyList(), unmade.did.toList())
+                val shut = filled(opens = false)
+                assertEquals(SaveResult.NotSaved(partLeft = false), save(made("made$index"), shut))
+                assertEquals(listOf("open"), shut.did.toList())
+            }
+        }
+
     /** What was there can't be put back, so it isn't emptied for nothing. */
     @Test
     fun anOldFileStaysUntilTheNewOneCanTakeItsPlace() =
@@ -239,6 +263,25 @@ class DocumentWriterTest {
             assertEquals(SaveResult.NotSaved(partLeft = false), result)
             assertEquals(2, asked)
             assertEquals(null, first.bytes)
+        }
+
+    /** Android asks a folder for a new file, and an app may give one that's there. */
+    @Test
+    fun anOldOneThatAFolderGivesIsLeftAlone() =
+        runTest {
+            val old = byteArrayOf(1, 2, 3)
+            val files = listOf(made("a"), made("b"))
+            for (looks in listOf<(ByteArray?) -> Contents>({ Contents(3, isFile = true) }, { Contents.UNKNOWN })) {
+                val documents = listOf(Kept(), Kept(old, looks, opens = false))
+                val result = writer.saveAll(files) { documents[files.indexOf(it)] }
+                assertEquals(SaveResult.NotSaved(partLeft = false), result)
+                assertEquals(null, documents[0].bytes)
+                assertContentEquals(old, documents[1].bytes)
+            }
+            // Once it's been written over, what's in it is no more than a part of what was to be saved.
+            val written = Kept(old, { Contents.UNKNOWN }, keeps = { it.copyOf(10) })
+            assertEquals(SaveResult.NotSaved(partLeft = false), writer.saveAll(files.take(1)) { written })
+            assertEquals(null, written.bytes)
         }
 
     @Test

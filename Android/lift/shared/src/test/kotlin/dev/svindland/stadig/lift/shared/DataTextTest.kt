@@ -77,4 +77,17 @@ class DataTextTest {
         assertEquals(said(replaced.copy(partLeft = true, oldGone = false)), said(replaced.copy(partLeft = true)))
         assertEquals("No app on this phone can open or save files.", said(DataMessage.NoFilesApp))
     }
+
+    /** The file may be a whole one, last week's too, so nobody is told to delete it. */
+    @Test
+    fun whatWasCutOffIsntSaidToBeBad() {
+        assertEquals(
+            "Stadig Lift was closed while it was saving a backup. The file may not be complete: save the backup again.",
+            DataText.said(DataMessage.CutOff(Made.BACKUP), strings),
+        )
+        assertEquals(
+            "Stadig Lift was closed while it was saving the CSV files. They may not be complete: save them again.",
+            DataText.said(DataMessage.CutOff(Made.TABLES), strings),
+        )
+    }
 }

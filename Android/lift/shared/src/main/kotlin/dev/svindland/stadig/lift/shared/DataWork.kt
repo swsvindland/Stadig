@@ -62,6 +62,14 @@ sealed interface DataMessage {
         val oldGone: Boolean = false,
     ) : DataMessage
 
+    /**
+     * The app was ended as it saved it, and nobody knows what's there: what was to be replaced, a part of the new one, or all of it. So it's
+     * never said to be bad.
+     */
+    data class CutOff(
+        val what: Made,
+    ) : DataMessage
+
     /** Android has nothing to pick a file or a place with. */
     data object NoFilesApp : DataMessage
 }
@@ -70,8 +78,9 @@ enum class Made { BACKUP, TABLES }
 
 /**
  * The person's files: a backup and the CSV files made, saved and restored, one at a time. The app model has it, so it goes on once Settings
- * has gone, and what became of it is said there when it's opened again. An app that's ended leaves nothing half done: Swift renames what's
- * whole and rolls back what isn't, and the cache is tidied at the next start.
+ * has gone, and what became of it is said there when it's opened again. An app that's ended leaves nothing of its own half done: Swift
+ * renames what's whole and rolls back what isn't, and the cache is tidied at the next start. What it was writing where the person said may
+ * be cut short, and only that can be said of it, the next time ([lookBack]).
  */
 class DataWork internal constructor(
     scope: CoroutineScope,
@@ -147,13 +156,13 @@ class DataWork internal constructor(
         }
     }
 
-    /** As the page comes up: what was being saved when the app was ended is there still, and isn't whole. */
+    /** As the page comes up: something was being saved when the app was ended. */
     fun lookBack(files: AppFiles) =
         work.afterwards {
             val was = withContext(files.io) { files.wasSaving() }
             val what = Made.entries.firstOrNull { it.name == was }
             // With something else to say first, the note is there the next time too.
-            if (what != null && message.value == null) message.value = DataMessage.NotSaved(what, partLeft = true)
+            if (what != null && message.value == null) message.value = DataMessage.CutOff(what)
         }
 
     /** The tap on a row had no app to go to. */
@@ -269,9 +278,13 @@ class DataWork internal constructor(
     fun read(files: AppFiles) {
         val read = message.value
         message.value = null
-        if (read is DataMessage.NotSaved && read.partLeft) {
-            work.afterwards { withContext(files.io) { files.forgetSaving(read.what.name) } }
-        }
+        val noted =
+            when (read) {
+                is DataMessage.CutOff -> read.what
+                is DataMessage.NotSaved -> read.what.takeIf { read.partLeft }
+                else -> null
+            }
+        if (noted != null) work.afterwards { withContext(files.io) { files.forgetSaving(noted.name) } }
     }
 
     private suspend fun backup(files: AppFiles): BackupMade? {

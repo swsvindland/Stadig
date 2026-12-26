@@ -5,6 +5,7 @@ import dev.svindland.stadig.files.Contents
 import dev.svindland.stadig.files.Document
 import dev.svindland.stadig.files.DocumentWriter
 import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -46,6 +47,8 @@ class DataWorkTest {
         private val loses: Int = 0,
         private val said: Long? = null,
         private val opens: () -> Unit = {},
+        private val writes: () -> Unit = {},
+        private val reads: () -> Unit = {},
     ) : Document {
         var bytes: ByteArray? = had.encodeToByteArray()
 
@@ -57,14 +60,27 @@ class DataWorkTest {
 
         override fun openToWrite(): OutputStream {
             opens()
+            bytes = ByteArray(0)
             return object : ByteArrayOutputStream() {
+                override fun write(
+                    from: ByteArray,
+                    start: Int,
+                    count: Int,
+                ) {
+                    writes()
+                    super.write(from, start, count)
+                }
+
                 override fun close() {
                     bytes = toByteArray().let { it.copyOf(it.size - loses) }
                 }
             }
         }
 
-        override fun openToRead(): InputStream? = bytes?.inputStream()
+        override fun openToRead(): InputStream? {
+            reads()
+            return bytes?.inputStream()
+        }
 
         var askedToGo = false
 
@@ -466,12 +482,41 @@ class DataWorkTest {
             repeat(2) {
                 data.lookBack(files)
                 advanceUntilIdle()
-                assertEquals(DataMessage.NotSaved(Made.TABLES, partLeft = true), shown().message)
+                assertEquals(DataMessage.CutOff(Made.TABLES), shown().message)
             }
             data.read(files)
             data.lookBack(files)
             advanceUntilIdle()
             assertNull(shown().message)
+        }
+
+    /** What's there can be whole: last week's, before the first byte, or the new one while it's read again. So nothing's said against it. */
+    @Test
+    fun whereverItWasCutOffTheFileMayBeWhole() =
+        runTest(dispatcher) {
+            open()
+            backup("today's")
+            // Nothing after it runs, as when Android ends the app.
+            val ended = { throw CancellationException("The app was ended") }
+            val documents =
+                mapOf(
+                    "last week's" to Kept("last week's", opens = ended),
+                    "" to Kept("last week's", writes = ended),
+                    "today's" to Kept("last week's", reads = ended),
+                )
+            for ((has, document) in documents) {
+                data.saveBackup(files, writer, document)
+                advanceUntilIdle()
+                assertEquals(has, document.bytes?.decodeToString())
+                assertNull(shown().message)
+                data.lookBack(files)
+                advanceUntilIdle()
+                assertEquals(DataMessage.CutOff(Made.BACKUP), shown().message, "With $has")
+                assertEquals("BACKUP", files.wasSaving())
+                data.read(files)
+                advanceUntilIdle()
+                assertNull(files.wasSaving())
+            }
         }
 
     /** Nobody has read of it yet, and the app can be ended with the words on the screen. */
@@ -500,7 +545,7 @@ class DataWorkTest {
             data.read(files)
             data.lookBack(files)
             advanceUntilIdle()
-            assertEquals(DataMessage.NotSaved(Made.BACKUP, partLeft = true), shown().message)
+            assertEquals(DataMessage.CutOff(Made.BACKUP), shown().message)
         }
 
     /** Each is of the records as they were, and has all the photos. */

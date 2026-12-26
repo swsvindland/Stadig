@@ -25,21 +25,20 @@ sealed interface SaveResult {
 
 /**
  * A document to save to, and whose it is. Android's picker makes one, empty, or gives one that's there already, when the person taps it and
- * says to replace it. [had] is what it had as the app got it, and null for one that the app made itself.
+ * says to replace it. [had] is what it had as the app got it. One with something in it is the person's until the app has opened it to write,
+ * which empties it, and so is one that nobody can look into.
  */
 class Target internal constructor(
     internal val document: Document,
-    had: Contents?,
+    had: Contents,
 ) {
-    /**
-     * Whether it's the app's to delete: it was empty, or the app has opened it to write, which empties it. Until then it's the person's, and
-     * so is one that nobody can look into.
-     */
-    var isOurs = had == null || (had.isFile && had.bytes == 0L)
-        internal set
+    internal val wasEmpty = had.isEmpty
 
     /** It had something of the person's in it. */
-    internal val replaces = (had?.bytes ?: 0L) > 0L
+    internal val replaces = (had.bytes ?: 0L) > 0L
+
+    /** What's in it since is the app's, and the app's to delete. */
+    internal var isOpened = false
 }
 
 /**
@@ -58,7 +57,7 @@ class DocumentWriter(
         begins: () -> Unit = {},
     ): Target =
         withContext(io) {
-            Target(document, had = trying(Contents.UNKNOWN, document::contents)).also { if (it.isOurs) begins() }
+            Target(document, had = look(document)).also { if (it.wasEmpty) begins() }
         }
 
     /** [begins] is told before there's something at [to] that isn't the whole file, for what would have to be said if the app ended there. */
@@ -68,7 +67,10 @@ class DocumentWriter(
         begins: () -> Unit = {},
     ): SaveResult = saveEach(listOf(file), begins) { to }
 
-    /** All of [files], each to the document that [create] makes for it, or none: some of them would be taken for all. */
+    /**
+     * All of [files], each to the document that [create] makes for it, or none: some of them would be taken for all. What it makes is looked
+     * at as what's picked is: that's another app's doing, and one can give an old file for a new one.
+     */
     suspend fun saveAll(
         files: List<File>,
         begins: () -> Unit = {},
@@ -76,7 +78,7 @@ class DocumentWriter(
     ): SaveResult =
         saveEach(files, begins) { file ->
             begins()
-            create(file)?.let { Target(it, had = null) }
+            create(file)?.let { Target(it, had = look(it)) }
         }
 
     private suspend fun saveEach(
@@ -98,15 +100,23 @@ class DocumentWriter(
             } else {
                 // Every one of them is tried, also after one that won't go.
                 val partLeft = targets.count { !isLetGo(it) } > 0
-                SaveResult.NotSaved(partLeft, oldGone = !partLeft && targets.any { it.isOurs && it.replaces })
+                SaveResult.NotSaved(partLeft, oldGone = !partLeft && targets.any { it.isOpened && it.replaces })
             }
         }
 
     /** For one there's nothing to put in. False when it's empty and still there. */
     suspend fun letGo(target: Target): Boolean = withContext(io) { isLetGo(target) }
 
-    /** What isn't the app's stays, and that's as it should be. */
-    private fun isLetGo(target: Target): Boolean = !target.isOurs || trying(false, target.document::delete)
+    /**
+     * What isn't the app's stays, and that's as it should be. One that was empty is looked at again: another app may have put something in it
+     * since.
+     */
+    private fun isLetGo(target: Target): Boolean {
+        val isOurs = target.isOpened || (target.wasEmpty && look(target.document).isEmpty)
+        return !isOurs || trying(false, target.document::delete)
+    }
+
+    private fun look(document: Document): Contents = trying(Contents.UNKNOWN, document::contents)
 
     /** The file is open before the document is, and there's room for it: opening that empties it, and what it had can't be put back. */
     private fun write(
@@ -118,7 +128,7 @@ class DocumentWriter(
             if (to.replaces && !to.document.hasRoomFor(file.length())) return false
             begins()
             val out = to.document.openToWrite() ?: return false
-            to.isOurs = true
+            to.isOpened = true
             out.use { stream -> from.copyTo(stream) }
             true
         }

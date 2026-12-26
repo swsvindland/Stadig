@@ -191,13 +191,13 @@ class DataSectionTest {
         }
     }
 
-    /** The app was ended as it wrote: what's there has a backup's name, and only this app knows that it isn't one. */
+    /** The app was ended as it wrote: what's there has a backup's name, and only this app knows that it may not be one. */
     @Test
     fun whatWasCutOffIsSaidOnce() {
         val files = AppFiles(context)
         files.noteSaving("BACKUP")
         settings()
-        waitForMessage("The backup wasn't saved. The file that's there isn't complete: delete it.")
+        waitForMessage(CUT_OFF)
         assertEquals("BACKUP", files.wasSaving())
         host.tap("settings.messageOK")
         host.waitFor("settings.dialog", shown = false)
@@ -314,7 +314,12 @@ class DataSectionTest {
 
     @Test
     fun atTwiceTheFontNothingIsCut() {
+        AppFiles(context).noteSaving("BACKUP")
         host.launch("-openSettings", twiceTheText = true, first = "settings.backup")
+        waitForMessage(CUT_OFF)
+        rule.assertTextsUncut("settings.dialog")
+        host.tap("settings.messageOK")
+        host.waitFor("settings.dialog", shown = false)
         host.tap("settings.backup")
         host.waitFor("settings.saveBackup")
         rule.assertTextsUncut("settings.screen")
@@ -325,6 +330,8 @@ class DataSectionTest {
     }
 
     private companion object {
+        const val CUT_OFF =
+            "Stadig Lift was closed while it was saving a backup. The file may not be complete: save the backup again."
         val ANDROIDS_OWN =
             setOf(
                 Intent.ACTION_OPEN_DOCUMENT,

@@ -41,9 +41,9 @@ class AppFiles(
     }
 
     /**
-     * Noted for as long as something lies where the person said that isn't the whole of [what]. An app that's ended there can't delete it,
-     * and it has the name of a good one: the next to run says so ([wasSaving]). The note is an empty file, since a full phone may have no
-     * room for a word in it. It doesn't say where.
+     * Noted for as long as what lies where the person said may not be the whole of [what]. An app that's ended there can't delete it, and it
+     * has the name of a good one: the next to run says so ([wasSaving]). The note is an empty file, since a full phone may have no room for
+     * a word in it. It doesn't say where.
      */
     fun noteSaving(what: String) {
         try {
