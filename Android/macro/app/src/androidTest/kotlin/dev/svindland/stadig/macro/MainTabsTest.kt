@@ -11,11 +11,13 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.edit
@@ -273,6 +275,47 @@ class MainTabsTest {
         val visit = app.model.logVisit
         scenario.recreate()
         assertEquals(visit, app.model.logVisit)
+    }
+
+    /** The page under a sheet or a menu holds back the second tap of the one that sent it away, wherever that lands. */
+    private fun assertHeldAsItGoes(
+        choice: String,
+        gone: String,
+    ) {
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag(choice).performClick()
+        var frames = 0
+        while (exists(gone)) {
+            assertTrue("$gone stays", frames++ < 100)
+            rule.mainClock.advanceTimeByFrame()
+        }
+        rule.onNodeWithTag("tab.plan").performClick()
+        rule.mainClock.advanceTimeBy(80)
+        rule.onNodeWithTag("tab.plan").assertIsNotSelected()
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = true
+        choose("tab.plan")
+    }
+
+    @Test
+    fun aDoubleTapOnASheetsWordPressesNothingBehindIt() {
+        open("-tab", "log", waitFor = "log.date")
+        rule.onNodeWithTag("log.title").performClick()
+        waitFor("dayChooser.cancel")
+        assertHeldAsItGoes("dayChooser.cancel", gone = "log.dayChooser")
+    }
+
+    @Test
+    fun aDoubleTapInAMenuPressesNothingBehindIt() {
+        open("-tab", "log", waitFor = "log.list")
+        val menu = hasTestTag("log.mealMenu")
+        rule.waitUntil(timeoutMillis = READY_MILLIS) {
+            runCatching { rule.onNodeWithTag("log.list").performScrollToNode(menu) }.isSuccess
+        }
+        rule.onAllNodes(menu)[0].performClick()
+        waitFor("log.hourMenu.repeat")
+        assertHeldAsItGoes("log.hourMenu.repeat", gone = "log.hourMenu.repeat")
     }
 
     /** The tabs are still there to press while what was done can be taken back. */

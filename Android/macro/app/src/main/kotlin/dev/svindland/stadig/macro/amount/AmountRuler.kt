@@ -77,15 +77,13 @@ internal fun AmountRuler(
             }.clearAndSetSemantics {
                 contentDescription = name
                 stateDescription = spoken
-                // One press of a screen reader's is one of these places on.
-                val places = (ruler.most / ruler.step).roundToInt()
+                // One press of a screen reader's is one of these places on from the amount itself, where the thumb stands at the end too: as
+                // on iOS there's always a step more.
+                val end = maxOf(ruler.most, ruler.value + ruler.step)
+                val places = (end / ruler.step).roundToInt()
                 progressBarRangeInfo =
-                    ProgressBarRangeInfo(
-                        fraction * ruler.most.toFloat(),
-                        0f..ruler.most.toFloat(),
-                        maxOf(0, places - 1),
-                    )
-                setProgress { place -> true.also { set(place.toDouble().coerceIn(0.0, most)) } }
+                    ProgressBarRangeInfo(ruler.value.toFloat(), 0f..end.toFloat(), maxOf(0, places - 1))
+                setProgress { place -> true.also { set(place.toDouble().coerceIn(0.0, end)) } }
             },
         contentAlignment = Alignment.CenterStart,
     ) {

@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -588,6 +589,14 @@ class StartPlanTest {
     fun atTwiceTheFontTheFootIsReachable() {
         open("-seedPlan", "-seedOwnTargets", "-seedTrip", shows = "plan.currentPhase")
         replan()
+        // What Material has for it: a reader closes the sheet by it.
+        val handle =
+            rule
+                .onNode(
+                    SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss),
+                ).fetchSemanticsNode()
+                .boundsInRoot
+        assertEquals("Its word is level with the handle", handle.center.y, bounds("replan.cancel").center.y, 1f)
         for (tag in listOf("replan.use", "replan.choose")) rule.onNodeWithTag(tag).assertIsDisplayed()
         tap("replan.why")
         rule.letADoubleTapPass()

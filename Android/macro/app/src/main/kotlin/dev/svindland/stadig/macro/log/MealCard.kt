@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkColor
 import dev.svindland.stadig.design.MenuItem
@@ -238,6 +239,7 @@ private fun MealMenu(
                 modifier = Modifier.size(20.dp),
             )
         }
+        if (open) CoversThePage()
         ScrollsByItself {
             DropdownMenu(open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
                 MenuItem(addTo, "log.addToMeal") { choose(onAdd) }

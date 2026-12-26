@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -42,6 +40,7 @@ import dev.svindland.stadig.macro.Measure
 import dev.svindland.stadig.macro.PageHeading
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.dayPatterns
+import dev.svindland.stadig.macro.scrollsOnce
 import dev.svindland.stadig.macro.shared.CheckInText
 import dev.svindland.stadig.macro.shared.DayText
 import dev.svindland.stadig.macro.shared.MacroAnsweringWeek
@@ -100,7 +99,7 @@ fun CheckInsContent(
                 .widthIn(max = MAX_CONTENT_WIDTH)
                 .fillMaxSize()
                 .testTag("checkIns.screen")
-                .verticalScroll(rememberScrollState())
+                .scrollsOnce(answered = screen != null || state.problem != null)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

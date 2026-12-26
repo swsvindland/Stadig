@@ -78,8 +78,8 @@ private data class SecondTapElement(
 }
 
 /**
- * The menus and pickers that open over a page and close with the tap that picks. The second tap of that one lands on whatever row they
- * were over, so the page holds what's in it by [gone] ([ignoringSecondTap]'s step), and gives them this through [LocalCovers].
+ * The menus, pickers and sheets that open over a page and close with a tap. The second tap of that one lands on whatever they were over,
+ * so the page holds what's in it by [gone] ([ignoringSecondTap]'s step), and gives them this through [LocalCovers].
  */
 @Stable
 class Covers {
@@ -91,7 +91,7 @@ class Covers {
 /** The page's own [Covers]; null where it doesn't hold taps back. */
 val LocalCovers = staticCompositionLocalOf<Covers?> { null }
 
-/** Goes in a menu or a picker, for as long as it's over the page. */
+/** Goes in a menu or a picker, for as long as it's over the page. A [SheetFrame] has it. */
 @Composable
 fun CoversThePage() {
     val covers = LocalCovers.current

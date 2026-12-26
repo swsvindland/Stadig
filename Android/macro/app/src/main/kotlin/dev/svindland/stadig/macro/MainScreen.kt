@@ -5,11 +5,13 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -25,8 +27,10 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import dev.svindland.stadig.design.Covers
 import dev.svindland.stadig.design.InkTab
 import dev.svindland.stadig.design.InkTabBar
+import dev.svindland.stadig.design.LocalCovers
 import dev.svindland.stadig.design.TabPage
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.numberLocale
@@ -165,23 +169,27 @@ fun MainScreen(
                 )
             }
         }
-    InkTabBar(
-        tabs = MacroTab.entries.map { InkTab(stringResource(it.label), it.icon, it.testTag) },
-        selected = tabs.shown.ordinal,
-        onSelect = { tabs.choose(MacroTab.entries[it]) },
-        atRoot = tabs.atRoot,
-        modifier = modifier,
-        row = {},
-    ) {
-        // Today's pages are under another tab's, so that Back, and the look back a gesture gives, find Today there.
-        val shown = listOf(MacroTab.TODAY, tabs.shown).distinct().flatMap(entries::getValue)
-        // Another page stands under the finger at once: a double tap on a day of this week would log what's there on Log.
-        val top = tabs.pages(tabs.shown).last()
-        NavDisplay(shown, Modifier.ignoringSecondTap(top, fromTheFirst = false), onBack = tabs::back)
+    val covers = remember { Covers() }
+    CompositionLocalProvider(LocalCovers provides covers) {
+        InkTabBar(
+            tabs = MacroTab.entries.map { InkTab(stringResource(it.label), it.icon, it.testTag) },
+            selected = tabs.shown.ordinal,
+            onSelect = { tabs.choose(MacroTab.entries[it]) },
+            atRoot = tabs.atRoot,
+            // Whatever a sheet or a menu was over: the page, the composer or the tabs.
+            modifier = modifier.ignoringSecondTap(covers.gone, fromTheFirst = false),
+            row = {},
+        ) {
+            // Today's pages are under another tab's, so that Back, and the look back a gesture gives, find Today there.
+            val shown = listOf(MacroTab.TODAY, tabs.shown).distinct().flatMap(entries::getValue)
+            // Another page stands under the finger at once: a double tap on a day of this week would log what's there on Log.
+            val top = tabs.pages(tabs.shown).last()
+            NavDisplay(shown, Modifier.ignoringSecondTap(top, fromTheFirst = false), onBack = tabs::back)
+        }
+        PlanSheets(sheets)
+        LoggerSheet(logger, loggersAmount, loggersQuickAdd, model, opensOnTime = arguments.sheet == "time")
+        QuickAddSheet(quickAdd)
     }
-    PlanSheets(sheets)
-    LoggerSheet(logger, loggersAmount, loggersQuickAdd, model, opensOnTime = arguments.sheet == "time")
-    QuickAddSheet(quickAdd)
 }
 
 /**

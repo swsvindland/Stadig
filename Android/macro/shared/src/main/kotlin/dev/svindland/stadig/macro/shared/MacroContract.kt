@@ -290,6 +290,7 @@ data class MacroDebugSeed(
     val cutDecision: Boolean,
     val finishLine: Boolean,
     val goalsChanged: Boolean,
+    val planCheck: Boolean,
     val trip: Boolean,
     /** One of Swift's phases by name, "leanBulk", which starts today. */
     val phase: String?,
