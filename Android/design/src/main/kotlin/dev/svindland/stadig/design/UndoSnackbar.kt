@@ -150,11 +150,12 @@ internal fun UndoSnackbarHost(
         SnackbarHost(state, modifier) { data ->
             val showing = data.visuals as Showing
             val up = showing.latest.value
-            val dismiss = MessageButton(up.dismiss, "toast.dismiss") { val _ = answer(data) {} }
-            val undo =
-                up.undo?.let { label ->
-                    MessageButton(label, "toast.undo") { val _ = answer(data) { it.onUndo() } }
-                }
+
+            fun press(act: (UndoMessage) -> Unit) {
+                if (answer(data, act)) places.presses++
+            }
+            val dismiss = MessageButton(up.dismiss, "toast.dismiss") { press {} }
+            val undo = up.undo?.let { label -> MessageButton(label, "toast.undo") { press { it.onUndo() } } }
             Message(
                 up.words,
                 listOfNotNull(dismiss.takeIf { showing.waits }, undo),

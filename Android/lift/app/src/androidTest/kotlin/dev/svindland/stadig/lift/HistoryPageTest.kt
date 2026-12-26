@@ -436,6 +436,25 @@ class HistoryPageTest {
         rule.onAllNodesWithTag("history.session")[0].assertIsFocused()
     }
 
+    /** The button goes as it's pressed, and it had the focus. TalkBack would look for another place then, and the first is Back. */
+    @Test
+    fun theMessagesButtonsGiveAReadersFocusBack() {
+        reader.turn(on = true)
+        host()
+        for (button in listOf("toast.undo", "toast.dismiss")) {
+            reader.goTo(row(0))
+            val next = said()[1]
+            delete(0)
+            waitFor(button)
+            rule.waitUntil("It's on the next", 5_000) { reader.isOn(row(0)) }
+            reader.goTo(rule.onNodeWithTag(button))
+            rule.letADoubleTapPass()
+            rule.onNodeWithTag(button).performClick()
+            rule.waitUntil("$button has gone", 10_000) { !exists(button) }
+            rule.waitUntil("It's on that again", 5_000) { reader.isOn(row(said().indexOf(next))) }
+        }
+    }
+
     /** The page alone, with [count] sessions, each of which goes as soon as it's deleted. */
     private fun alone(count: Int) {
         val seeded = LaunchArguments.parse(listOf("-seedSampleData"), debug = true).debugSession

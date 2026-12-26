@@ -22,7 +22,8 @@ import kotlin.math.abs
 
 /**
  * What TalkBack is to the app, for a test: once it's [turn]ed on a touch says what's under it and doesn't press it, and there's a focus of
- * the reader's own, which isn't a keyboard's. What it says can't be heard here.
+ * the reader's own, which isn't a keyboard's. What it says can't be heard here, and the focus never moves by itself: TalkBack finds a
+ * place of its own when a window closes or what it was on goes, which only TalkBack can show.
  */
 class ReaderRule : ExternalResource() {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -31,6 +32,8 @@ class ReaderRule : ExternalResource() {
     private var isOn = false
 
     fun turn(on: Boolean) {
+        // Before it's sure to be, or one that came on too late would stay on for the tests after this.
+        isOn = isOn || on
         val flag = AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE
         automation.serviceInfo =
             automation.serviceInfo.apply { flags = if (on) flags or flag else flags and flag.inv() }
@@ -65,6 +68,17 @@ class ReaderRule : ExternalResource() {
         val there = node.fetchSemanticsNode().boundsInWindow
         val apart = listOf(at.left - there.left, at.top - there.top, at.right - there.right, at.bottom - there.bottom)
         return apart.all { abs(it) <= 1f }
+    }
+
+    /** Whether its focus has been asked for on [node]. Compose has that at once, and [isOn] first when Android has heard of it. */
+    fun isAskedFor(node: SemanticsNodeInteraction): Boolean {
+        val there = node.fetchSemanticsNode()
+        val view = (there.root as ViewRootForTest).view
+        var asked = false
+        instrumentation.runOnMainSync {
+            asked = view.accessibilityNodeProvider.createAccessibilityNodeInfo(there.id)?.isAccessibilityFocused == true
+        }
+        return asked
     }
 
     /** Goes in what a test shows whose [wordsFrom] it asks for: Compose works the order out as the page changes, and is to tell of it by then. */

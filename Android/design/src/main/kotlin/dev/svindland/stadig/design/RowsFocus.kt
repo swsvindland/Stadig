@@ -1,9 +1,11 @@
 package dev.svindland.stadig.design
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
@@ -12,7 +14,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.flow.drop
 
 /**
  * The focus on rows that can be deleted, a keyboard's and a screen reader's. Android gives the focus of what has gone to the first thing
@@ -26,6 +30,10 @@ class RowsFocus internal constructor(
     private var row: String? = null
 
     private var gone = false
+
+    /** Where the reader's was to go when a row last went, and which row that was. */
+    private var place: String? = null
+    private var left: String? = null
 
     /** A keyboard's focus has come to the row with [id], or has left it. */
     internal fun moved(
@@ -41,8 +49,8 @@ class RowsFocus internal constructor(
 
     /**
      * Called before the row with [id] goes from [rows], which are in their order: takes the focus on to the next, or from the last back.
-     * They're under each other, or [across]. A screen reader's was on this row or on its menu, or there would have been no Delete. A
-     * keyboard's can be anywhere on the page, since a row can be swiped away too.
+     * They're under each other, or [across]. A row can be swiped away too, a reader's with two fingers. Neither focus is on it then, and
+     * each stays where it is.
      */
     fun leave(
         id: String,
@@ -50,7 +58,10 @@ class RowsFocus internal constructor(
         across: Boolean = false,
     ) {
         val at = rows.indexOf(id)
-        reader.goTo(rows.getOrNull(at + 1) ?: rows.getOrNull(at - 1) ?: IN_THEIR_PLACE)
+        val next = rows.getOrNull(at + 1) ?: rows.getOrNull(at - 1) ?: IN_THEIR_PLACE
+        place = next
+        left = id
+        if (!reader.isApartFrom(id, next)) reader.goTo(next)
         if (row != id) return
         gone = rows.size == 1
         if (gone) return
@@ -63,6 +74,19 @@ class RowsFocus internal constructor(
         page.moveFocus(if (id == rows.last()) back else on)
     }
 
+    /** The message has been answered by a button of its own, which had the reader's focus and goes with it. Undo and Dismiss both do that. */
+    internal fun answered() {
+        place?.let(reader::goTo)
+    }
+
+    /** What was in the rows' place has gone from the page, as the last of them has come back: it wasn't deleted, or not for good. */
+    internal fun cameBack() {
+        val back = left
+        if (place != IN_THEIR_PLACE || back == null) return
+        place = back
+        reader.goToIfLost(back)
+    }
+
     /** Whether a keyboard's was on the only row there was, which has gone: it's for what comes in the place of the rows. True once. */
     internal fun isFree(): Boolean = gone.also { gone = false }
 }
@@ -73,7 +97,7 @@ fun Modifier.followedBy(
     id: String,
 ): Modifier = onFocusChanged { focus.moved(id, it.hasFocus) }.semantics { this[ReadersPlace] = id }
 
-/** Goes on what the [focus] is for once the last of the rows has gone, and the page is [empty]. */
+/** Goes on what the [focus] is for once the last of the rows has gone, and the page is [empty]. It can be there for that alone, or always. */
 @Composable
 fun Modifier.inTheRowsPlace(
     focus: RowsFocus,
@@ -81,6 +105,7 @@ fun Modifier.inTheRowsPlace(
 ): Modifier {
     val here = remember { FocusRequester() }
     LaunchedEffect(focus, empty) { if (empty && focus.isFree()) here.requestFocus() }
+    DisposableEffect(focus) { onDispose(focus::cameBack) }
     return focusRequester(here).semantics { this[ReadersPlace] = IN_THEIR_PLACE }
 }
 
@@ -90,6 +115,12 @@ private const val IN_THEIR_PLACE = "in the rows' place"
 fun rememberRowsFocus(): RowsFocus {
     val page = LocalFocusManager.current
     val view = LocalView.current
+    val window = LocalWindowInfo.current
     val scope = rememberCoroutineScope()
-    return remember(page, view) { RowsFocus(page, ReadersFocus(view, scope)) }
+    val places = LocalUndoPlaces.current
+    val focus = remember(page, view, window) { RowsFocus(page, ReadersFocus(view, window, scope)) }
+    if (places != null) {
+        LaunchedEffect(focus, places) { snapshotFlow { places.presses }.drop(1).collect { focus.answered() } }
+    }
+    return focus
 }

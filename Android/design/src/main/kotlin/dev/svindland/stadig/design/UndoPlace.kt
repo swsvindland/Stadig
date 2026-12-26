@@ -42,6 +42,9 @@ internal class UndoPlaces(
     /** How many have been answered, wherever each stood: no place takes a tap that comes right after one. */
     var answers by mutableIntStateOf(0)
 
+    /** How many of those were by a button of the message's own, and not by a row's action. */
+    var presses by mutableIntStateOf(0)
+
     /** The Undo of the message that's up, as an action that presses it: from the host it's on, null while there's none. */
     var undo by mutableStateOf<(() -> CustomAccessibilityAction?)?>(null)
 
