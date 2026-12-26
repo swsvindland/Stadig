@@ -3,6 +3,7 @@ package dev.svindland.stadig.macro.shared
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SheetCalls
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -150,10 +151,17 @@ class MacroTargetsViewModel(
     ): BridgeResult<MacroTargetsShown> {
         val saved = MacroTargetsShown(last.copy(draft = what.draft), isIn = true)
         val hasClosed = open !== opening
-        if (!what.isBack && !last.canSave) {
-            // A key was on its way as Save was pressed, and Swift won't have what it came to: the sheet stays, with why under the number. In
-            // setup one that has closed is let go: the numbers would be refused with the answers, however often they were sent.
-            return BridgeResult.Ok(saved.copy(isIn = setup != null && hasClosed))
+        // It can be of numbers typed after these, where a save that failed is tried again from the page.
+        val isOfThese = last.draft.numbers == what.draft.numbers
+        if (!what.isBack && !last.canSave && isOfThese) {
+            // A key was on its way as Save was pressed, and Swift won't have what it came to: the sheet stays, with why under the number. Once
+            // it has closed the page says that they weren't saved, with nothing to try again: they'd be refused however often they were sent.
+            // In setup they're let go, since its last step is there still.
+            return when {
+                !hasClosed -> BridgeResult.Ok(saved.copy(isIn = false))
+                setup != null -> BridgeResult.Ok(saved)
+                else -> BridgeResult.Failed(BridgeProblem.InvalidInput)
+            }
         }
         if (setup != null) {
             // They go on as the sheet closes ([close]), and it may have closed with them waiting behind a key.

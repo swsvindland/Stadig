@@ -432,7 +432,9 @@ class TargetsSheetTest {
             assertTrue(field, node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true)
             // The line's own width: the layout's is the room it was given.
             val takes = layouts.single().run { getLineRight(0) - getLineLeft(0) }
-            assertTrue("$field takes $takes of ${node.size.width}", takes > 0 && takes <= node.size.width)
+            // The caret has its room after the number, in the field.
+            val room = node.size.width - with(rule.density) { 3.dp.toPx() }
+            assertTrue("$field takes $takes of $room", takes > 0 && takes <= room)
         }
     }
 
@@ -464,6 +466,25 @@ class TargetsSheetTest {
         rule.assertNothingIsCut(atLeast = 20, sheet = "targets.sheet")
         assertTheNumbersFitWhateverTheyAre()
     }
+
+    /** On the smallest phone, where the calories would have to be under half their size between the steps. */
+    private fun assertASmallPhoneHasRoom(size: Float) {
+        open("-seedPlan", "-seedOwnTargets", shows = "plan.adjust")
+        onPlan("plan.adjust")
+        waitFor("targets.kcal")
+        rule.assertNothingIsCut(atLeast = 20, sheet = "targets.sheet", size = size)
+        assertTheNumbersFitWhateverTheyAre()
+    }
+
+    @Test
+    @TextAt(1.2f)
+    @Upright(320, 640)
+    fun atSlightlyLargerTextTheFieldsAreWholeOnASmallPhone() = assertASmallPhoneHasRoom(size = 1.2f)
+
+    @Test
+    @TextAt(1.4f)
+    @Upright(320, 640)
+    fun atLargerTextTheFieldsAreWholeOnASmallPhone() = assertASmallPhoneHasRoom(size = 1.4f)
 
     /** With the keyboard up the field is in sight, and Save can be scrolled to. */
     @Test

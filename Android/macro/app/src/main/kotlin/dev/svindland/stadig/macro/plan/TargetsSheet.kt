@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -213,6 +214,24 @@ private fun Step(
     }
 }
 
+/** A window as wide as this has room for a number's steps beside it at somewhat larger text. The smallest phones' aren't. */
+private val ROOM_FOR_STEPS = 360.dp
+
+/**
+ * What's beside a number is over or under it [from] this font scale on, and on the smallest phones as soon as the text is larger than usual:
+ * the calories would be under half their size there, and a macro's name in two pieces.
+ */
+@Composable
+private fun isStacked(from: Float): Boolean {
+    val density = LocalDensity.current
+    val width =
+        with(density) {
+            LocalWindowInfo.current.containerSize.width
+                .toDp()
+        }
+    return density.fontScale >= from || (density.fontScale > 1f && width < ROOM_FOR_STEPS)
+}
+
 /** The calories between − and +, or over them at the larger text sizes; how the grams split them, and whether they can be saved. */
 @Composable
 private fun Calories(sheet: Sheet) {
@@ -237,7 +256,7 @@ private fun Calories(sheet: Sheet) {
         )
     }
     SheetCard {
-        if (LocalDensity.current.fontScale >= STACKED_FONT_SCALE) {
+        if (isStacked(from = STACKED_FONT_SCALE)) {
             field(Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Step(sheet, kcal.id, by = -1, large = true)
@@ -346,7 +365,7 @@ private fun GramsRow(
             }
         }
     }
-    if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) {
+    if (isStacked(from = LARGE_FONT_SCALE)) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             name(Modifier)
             GramsField(field, sheet)

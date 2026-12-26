@@ -154,7 +154,9 @@ internal fun TextStyle.fitting(
     room: Int,
 ): TextStyle {
     val takes = rememberTextMeasurer().measure(text, this, softWrap = false, maxLines = 1).size.width
-    return copy(fontSize = fontSize * (room.toFloat() / takes).coerceIn(SMALLEST, 1f))
+    val share = (room.toFloat() / takes).coerceIn(SMALLEST, 1f)
+    // In pixels: at the larger text sizes half as many sp are drawn more than half as large.
+    return copy(fontSize = with(LocalDensity.current) { (fontSize.toPx() * share).toSp() })
 }
 
 /** A [NumberField] as large as a page's numeral: only as wide as the number, so that the [unit] is beside it, and smaller where that doesn't fit. */

@@ -240,6 +240,34 @@ class MacroTargetsViewModelTest {
         assertTrue(targets.now.done)
     }
 
+    /** Pulled down before Swift had said so: the page says it, with nothing to try again. */
+    @Test
+    fun refusedNumbersFromAClosedSheetArentTriedAgain() {
+        val targets = onPlan()
+        val hold = held()
+        targets.type(MacroTargetFields.KCAL, "900")
+        targets.save()
+        targets.close()
+        hold.complete(Unit)
+        assertEquals(emptyList(), saves)
+        assertNull(targets.state.value)
+        assertNull(assertNotNull(model.problem.value).again)
+    }
+
+    /** What's typed after a save that failed goes with the sheet, also when Swift wouldn't have it. The page still has the save to try again. */
+    @Test
+    fun aNumberRefusedSinceDoesntStopTheSaveThatFailed() {
+        val targets = onPlan()
+        fake.changeAnswers += listOf(storage, result(MacroPlanResults.SAVED))
+        targets.type(MacroTargetFields.KCAL, "2200")
+        targets.save()
+        targets.type(MacroTargetFields.KCAL, "900")
+        targets.close()
+        model.tryAgain(assertNotNull(model.problem.value))
+        assertEquals(listOf(2_200.0, 2_200.0), saves.map { it.numbers?.kcal })
+        assertNull(model.problem.value)
+    }
+
     /** Going back sends no numbers, so it doesn't matter what's in the field. */
     @Test
     fun goingBackBehindARefusedKeyGoesBack() {
