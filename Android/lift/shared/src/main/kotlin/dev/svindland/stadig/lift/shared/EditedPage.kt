@@ -57,6 +57,8 @@ internal class EditedPage<Request, Draft, Screen, Tap : Any>(
     fun open(keepsake: String?) {
         opened += 1
         if (editor?.reopen() == true) return
+        // One that never got its first answer can still be tried again from where it's said, and would show what's stored over this one.
+        editor?.close()
         val before = keepsake?.let(::read)
         shown.value = NOTHING
         val editor =

@@ -204,7 +204,8 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
 
     /**
      * The page is opened again: it shows what was changed on it and still waits to be saved, also after a save of it that failed. A new
-     * one would start from what's stored, and its next save would leave that behind. False when nothing waits, for a new one to be made.
+     * one would start from what's stored, and its next save would leave that behind. It's asked for, since what's stored can have moved
+     * while nobody saw it. False when nothing waits, for a new one to be made.
      */
     fun reopen(): Boolean {
         if (over || answered == null) return false
@@ -216,6 +217,7 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
                 steps += it.changes
             }
         }
+        if (steps.isEmpty()) steps += asItStands()
         publish()
         run()
         return true

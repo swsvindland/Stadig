@@ -125,10 +125,11 @@ internal fun MeasureField(
     onType: (String) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    var typed by remember { mutableStateOf("") }
+    // Under another unit it would be another number: Swift's own for that unit takes its place, also while it's being typed in.
+    var typed by remember(suffix) { mutableStateOf(refused ?: value) }
     // The answer on show when the text was typed: while it still is, Swift hasn't answered it. Any answer is a new one, so this ends
     // however quickly it came.
-    var typedOn by remember { mutableStateOf<Any?>(null) }
+    var typedOn by remember(suffix) { mutableStateOf<Any?>(null) }
     val unanswered = typedOn != null && (waiting || typedOn === answer)
     // It's over with that: what waits after it is something else's.
     if (typedOn != null && !unanswered) SideEffect { typedOn = null }
@@ -148,7 +149,7 @@ internal fun MeasureField(
         message = if (refused != null) message else null,
         placeholder = placeholder,
         onFocusChange = { has ->
-            if (has && !focused) typed = atRest
+            if (has && !focused && !unanswered) typed = atRest
             focused = has
         },
         modifier = Modifier.fillMaxWidth(),

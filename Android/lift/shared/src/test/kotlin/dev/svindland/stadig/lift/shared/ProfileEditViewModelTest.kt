@@ -68,6 +68,7 @@ class ProfileEditViewModelTest {
         return golden.copy(
             original = if (goesOn) original else stored,
             draft = if (goesOn) draft else stored,
+            shownUnit = (if (goesOn) draft else stored).lengthUnit,
             typing = request.typing,
             refused = if (typed != null && year == null) listOf("birthYear") else emptyList(),
             done = world.status().takeIf { request.save },
@@ -315,6 +316,71 @@ class ProfileEditViewModelTest {
             val last = fake.profileEditCalls.last()
             assertEquals("170" to "cm", last.typing.height to last.typing.heightUnit)
             assertEquals("inch", last.draft?.lengthUnit)
+        }
+
+    /** "in" under the number in centimetres would say another height, for as long as Swift takes. */
+    @Test
+    fun theHeightKeepsItsUnitUntilItsReadInTheOther() =
+        runTest(dispatcher) {
+            stored = stored.copy(lengthUnit = "cm")
+            val page = open()
+            val hold = CompletableDeferred<Unit>()
+            fake.sheetHold = hold
+            page.change { it.copy(lengthUnit = "inch") }
+            advanceUntilIdle()
+            assertEquals(
+                "inch" to "cm",
+                page.shown.lengthUnit to
+                    page.state.value.sheet.screen
+                        ?.heightUnit,
+            )
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                "inch",
+                page.state.value.sheet.screen
+                    ?.heightUnit,
+            )
+        }
+
+    /** The one before it never got its first answer, and what's said of that can still be tried again. */
+    @Test
+    fun aReadThatFailedIsOverWithTheNextPage() =
+        runTest(dispatcher) {
+            fake.profileEditAnswers += STORAGE
+            val failed =
+                assertNotNull(
+                    open()
+                        .state.value.sheet.problem,
+                )
+            store = ViewModelStore()
+            val page = open()
+            page.change { it.copy(daysPerWeek = 6) }
+            advanceUntilIdle()
+            failed.again()
+            advanceUntilIdle()
+            assertEquals(6, page.shown.daysPerWeek)
+        }
+
+    /** What it couldn't save has come from elsewhere since: from there, the old number is a change. */
+    @Test
+    fun openedAgainAfterAFailedSaveItHasWhatsStoredByNow() =
+        runTest(dispatcher) {
+            val days = stored.daysPerWeek
+            open().change { it.copy(daysPerWeek = 6) }
+            advanceUntilIdle()
+            fake.profileEditAnswers += STORAGE
+            leaves()
+            stored = stored.copy(daysPerWeek = 6)
+            world.moveOn()
+            advanceUntilIdle()
+            store = ViewModelStore()
+            val page = open()
+            page.change { it.copy(daysPerWeek = days) }
+            advanceUntilIdle()
+            assertEquals(days, page.shown.daysPerWeek)
+            leaves()
+            assertEquals(days, stored.daysPerWeek)
         }
 
     /** In two windows, say: the one that goes first doesn't close it for the other. */

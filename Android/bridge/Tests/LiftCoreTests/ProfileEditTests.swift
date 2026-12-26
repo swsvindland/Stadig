@@ -257,6 +257,17 @@ extension LiftCoreSuites {
             #expect(moved.typing == Self.nothingTyped && moved.draft.lengthUnit == "inch" && moved.shownHeight == 66.9 && !moved.isChanged)
         }
 
+        /// The field says the number, its unit and that unit's limits, and all three are the page's.
+        @Test func whatWasRefusedIsInTheUnitThereIsByNow() throws {
+            let app = try Today.setUp(Self.answers)
+            var page = try Self.edit(app, Self.open(app)) { ($0.typing.height, $0.typing.heightUnit) = ("18", "cm") }
+            #expect(page.refused == ["height"] && page.typing.heightUnit == "cm" && page.shownUnit == "cm")
+            try Self.elsewhere(app) { $0.units.length = .inch }
+            page = try Self.edit(app, page)
+            #expect(page.refused == ["height"] && page.typing.height == "18" && page.typing.heightUnit == "inch")
+            #expect(page.shownUnit == "inch" && page.heights == Bounds(lower: 20, upper: 118, step: 1) && !page.isChanged)
+        }
+
         // MARK: What a page can't say
 
         /// Values another app or an iPhone keeps, which no control here has: they're no change of this page's, and one next to them leaves

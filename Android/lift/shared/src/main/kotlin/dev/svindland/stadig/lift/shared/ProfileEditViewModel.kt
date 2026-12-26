@@ -35,8 +35,8 @@ internal fun LiftAppModel.profileCalls(page: ProfilePage) =
         pending = { it.draft != it.original },
     )
 
-/** The unit the height is shown in. What's typed stays in the one it was typed in until Swift has made it the page's. */
-val ProfileEditScreen.heightUnit: String get() = typing.heightUnit?.takeIf { typing.height != null } ?: draft.lengthUnit
+/** The unit the height is shown in: the one it was typed in, or that Swift said it in, until Swift has made it the one that's picked. */
+val ProfileEditScreen.heightUnit: String get() = typing.heightUnit?.takeIf { typing.height != null } ?: shownUnit
 
 internal fun ProfileEdit.request(save: Boolean) = ProfileEditRequest(save, original, draft, typing)
 
