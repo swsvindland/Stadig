@@ -8,34 +8,22 @@ import SystemStore
 extension AppModel {
     // MARK: The stack
 
+    private var stack: SupplementStack { SupplementStack(supplements) }
+
     /// Supplements being taken, by name.
-    var activeSupplements: [Supplement] { supplements.filter { !$0.paused } }
+    var activeSupplements: [Supplement] { stack.active }
 
     /// Supplements kept with their history but not being taken.
-    var pausedSupplements: [Supplement] { supplements.filter(\.paused) }
+    var pausedSupplements: [Supplement] { stack.paused }
 
-    /// How big the stack is, for the Settings row: "None", "3", or "3, all paused". The stack is
-    /// everything kept, paused included, as `tracksSupplements` counts it, so a paused stack is
-    /// never "None".
-    var stackCount: String {
-        guard !supplements.isEmpty else { return "None" }
-        return activeSupplements.isEmpty ? "\(supplements.count), all paused" : "\(supplements.count)"
-    }
+    /// How big the stack is, for the Settings row: "None", "3", or "3, all paused".
+    var stackCount: String { stack.summary.countLabel }
 
-    /// The same for the Plan card's header, which lists only what's being taken, so it says how many are
-    /// paused too: "3 in your stack, 1 paused". Nil when there's no stack.
-    var stackSummary: String? {
-        guard !supplements.isEmpty else { return nil }
-        let paused = pausedSupplements.count
-        let count = "\(supplements.count) in your stack"
-        if paused == 0 { return count }
-        return count + (paused == supplements.count ? ", all paused" : ", \(paused) paused")
-    }
+    /// The same for the Plan card's header: "3 in your stack, 1 paused". Nil when there's no stack.
+    var stackSummary: String? { stack.summary.label }
 
     /// The times of day the stack's doses are at, morning first: the ones a reminder can be for.
-    var doseTimesInUse: [DoseTime] {
-        DoseTime.allCases.filter { time in activeSupplements.contains { $0.doses.contains { $0.time == time } } }
-    }
+    var doseTimesInUse: [DoseTime] { stack.timesInUse }
 
     /// The reminders in a line, for the row that opens them: "7:30 AM, 6:30 PM and 10:00 PM", or "Off".
     var remindersLabel: String {
@@ -123,12 +111,6 @@ extension AppModel {
         return SupplementPlan.due(on: day, stack: supplements, logs: supplementLogs, training: training)
     }
 
-    /// When a dose marked now was taken: now today; on a day being caught up, its time of day there.
-    func doseDate(_ time: DoseTime, on day: Day) -> Date {
-        guard day != today else { return Date() }
-        return day.at(minutes: settings.minutes(time))
-    }
-
     /// Marks doses taken, replacing a skip. Shows Undo when there's more than one.
     func take(_ doses: [DueDose], on day: Day, message: String? = nil) {
         let open = doses.filter { !$0.taken }
@@ -136,11 +118,7 @@ extension AppModel {
         for dose in open {
             if let log = dose.log { store.delete(SupplementLog.self, id: log.id) }
         }
-        let logs = open.map {
-            SupplementLog(
-                supplement: $0.supplement, doseID: $0.dose.id, date: doseDate($0.dose.time, on: day), day: day,
-                count: $0.dose.count)
-        }
+        let logs = DoseMarks.taken(open, on: day, today: today, settings: settings, now: Date(), calendar: .current)
         store.save(logs)
         reload()
         if open.count > 1 || message != nil {
@@ -158,21 +136,17 @@ extension AppModel {
     /// Marks a dose deliberately skipped, so it stops asking.
     func skip(_ dose: DueDose, on day: Day) {
         if let log = dose.log { store.delete(SupplementLog.self, id: log.id) }
-        store.save(
-            SupplementLog(
-                supplement: dose.supplement, doseID: dose.dose.id, date: doseDate(dose.dose.time, on: day), day: day,
-                count: dose.dose.count, taken: false))
+        store.save(DoseMarks.skipped(dose, on: day, today: today, settings: settings, now: Date(), calendar: .current))
         reload()
         removeFromHealth(foods: dose.log.map { [$0.id] } ?? [])
     }
 
     /// A dose outside the plan: one more, now.
     func takeExtra(_ supplement: Supplement, count: Double? = nil) {
-        guard selectedDay <= today else { return }
-        let date = selectedDay == today ? Date() : doseDate(.morning, on: selectedDay)
-        let log = SupplementLog(
-            supplement: supplement, doseID: nil, date: date, day: selectedDay,
-            count: count ?? supplement.doses.first?.count ?? supplement.facts.servingCount)
+        guard
+            let log = DoseMarks.extra(
+                supplement, count: count, on: selectedDay, today: today, settings: settings, now: Date(), calendar: .current)
+        else { return }
         store.save(log)
         reload()
         toast = Toast(message: "Took \(supplement.name) · \(log.amountLabel)", undoDoses: [log.id])
@@ -199,9 +173,5 @@ extension AppModel {
     }
 
     /// The time of day it is now.
-    var currentDoseTime: DoseTime {
-        let parts = Calendar.current.dateComponents([.hour, .minute], from: Date())
-        let minutes = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-        return DoseTime.nearest(minutes: minutes, times: settings.doseTimes ?? [:])
-    }
+    var currentDoseTime: DoseTime { DoseTime.at(Date(), settings: settings, calendar: .current) }
 }

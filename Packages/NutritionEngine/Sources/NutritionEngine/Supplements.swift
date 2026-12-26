@@ -44,6 +44,11 @@ public enum DoseTime: String, Codable, Sendable, CaseIterable, Comparable, Ident
         allCases.min { abs((times[$0] ?? $0.defaultMinutes) - minutes) < abs((times[$1] ?? $1.defaultMinutes) - minutes) } ?? .morning
     }
 
+    /// The time of day it is at `now`, by the person's own times.
+    public static func at(_ now: Date, settings: MacroSettings, calendar: Calendar) -> DoseTime {
+        nearest(minutes: SupplementPlan.minutes(now, calendar: calendar), times: settings.doseTimes ?? [:])
+    }
+
     private var order: Int { DoseTime.allCases.firstIndex(of: self) ?? 0 }
     public static func < (a: DoseTime, b: DoseTime) -> Bool { a.order < b.order }
 }
@@ -245,9 +250,48 @@ public struct DoseSummary: Hashable, Sendable {
     public var times: [Time]
 }
 
+extension DoseSummary {
+    public var total: Int { open + taken + skipped }
+
+    /// With nothing left to take, folded into a line: "All 3 taken", or "3 taken, 1 skipped".
+    public var markedLabel: String { skipped == 0 ? "All \(taken) taken" : "\(taken) taken, \(skipped) skipped" }
+
+    /// Whether the day's doses are all marked, so the hero counts what was taken rather than a 0 left.
+    public var allMarked: Bool { total > 0 && open == 0 }
+
+    /// The hero's number: what's left to take, and once that's none, what was taken.
+    public var heroCount: Int { allMarked ? taken : open }
+
+    /// What the hero's number counts, before "today".
+    public var heroUnit: String { allMarked ? "taken" : "to take" }
+
+    /// Beside the number: "1 of 3 taken" while some are left; then "All done", or what was skipped,
+    /// since the number says what was taken (and Today's line under it says both).
+    public var progressLabel: String {
+        if total == 0 { return "None due" }
+        if open > 0 { return "\(taken) of \(total) taken" }
+        return skipped == 0 ? "All done" : "\(skipped) skipped"
+    }
+
+    /// The rulers for VoiceOver: "Morning done, Evening 1 of 2 done, Bedtime to take".
+    public var timesLabel: String {
+        times.map { time in
+            switch time.done {
+            case time.total: "\(time.time.label) done"
+            case 0: "\(time.time.label) to take"
+            default: "\(time.time.label) \(time.done) of \(time.total) done"
+            }
+        }
+        .joined(separator: ", ")
+    }
+}
+
 public enum SupplementPlan {
-    /// The doses due on a day, by time of day then name, each with its log when marked.
-    public static func due(on day: Day, stack: [Supplement], logs: [SupplementLog], training: Bool) -> [DueDose] {
+    /// The doses due on a day, by time of day then name, each with its log when marked. Two of one name go by their ids, so that they
+    /// don't change places from one launch to the next.
+    public static func due(
+        on day: Day, stack: [Supplement], logs: [SupplementLog], training: Bool, calendar: Calendar = .current
+    ) -> [DueDose] {
         let marked = Dictionary(
             logs.filter { $0.day == day && $0.doseID != nil }.map { ("\($0.supplementID)-\($0.doseID!)", $0) },
             uniquingKeysWith: { a, b in a.updatedAt >= b.updatedAt ? a : b })
@@ -260,11 +304,23 @@ public enum SupplementPlan {
         // A dose marked and then taken off the plan still shows on the day it was marked.
         for log in marked.values where !due.contains(where: { $0.log?.id == log.id }) {
             guard let supplement = stack.first(where: { $0.id == log.supplementID }) else { continue }
-            let time = DoseTime.nearest(minutes: minutes(log.date))
+            let time = DoseTime.nearest(minutes: minutes(log.date, calendar: calendar))
             due.append(DueDose(supplement: supplement, dose: Dose(id: log.doseID!, time: time, count: log.count, days: .everyDay), log: log))
         }
-        return due.sorted { a, b in a.dose.time != b.dose.time ? a.dose.time < b.dose.time : a.supplement.name < b.supplement.name }
+        return due.sorted { a, b in
+            if a.dose.time != b.dose.time { return a.dose.time < b.dose.time }
+            return a.supplement.name != b.supplement.name ? a.supplement.name < b.supplement.name : a.id < b.id
+        }
     }
+
+    /// The names of the supplements still to take, each supplement once, in the doses' order.
+    public static func openNames(_ doses: [DueDose]) -> [String] {
+        var seen = Set<UUID>()
+        return doses.filter { $0.open && seen.insert($0.supplement.id).inserted }.map(\.supplement.name)
+    }
+
+    /// Every name among the doses once, by name.
+    public static func names(_ doses: [DueDose]) -> [String] { Set(doses.map(\.supplement.name)).sorted() }
 
     /// The day's doses (`due`) added up, for the Supplements tab's hero.
     public static func summary(_ doses: [DueDose]) -> DoseSummary {

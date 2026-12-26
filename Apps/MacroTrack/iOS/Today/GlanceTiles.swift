@@ -205,14 +205,8 @@ private struct SupplementsGlanceView: View {
         Spacer(minLength: 0)
         Measure(value: summary.heroCount.formatted(), unit: summary.heroUnit).foregroundStyle(Ink.text)
         // A line, as the board has it: the Supplements tab has the rest of the names.
-        Text(summary.allMarked ? summary.progressLabel : Self.names(doses))
+        Text(summary.allMarked ? summary.progressLabel : SupplementPlan.openNames(doses).joined(separator: ", "))
             .font(.caption).foregroundStyle(Ink.text3).lineLimit(1)
-    }
-
-    /// The supplements still to take, each once: "Fish oil, Magnesium".
-    static func names(_ doses: [DueDose]) -> String {
-        var seen = Set<UUID>()
-        return doses.filter { $0.open && seen.insert($0.supplement.id).inserted }.map(\.supplement.name).joined(separator: ", ")
     }
 }
 

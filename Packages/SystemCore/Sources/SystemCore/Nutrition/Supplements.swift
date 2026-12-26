@@ -281,13 +281,16 @@ public enum SupplementServing {
 
     /// "2 softgels", "1 gummy", "0.5 tsp", "10 g".
     public static func label(_ count: Double, _ unit: String) -> String {
-        let number = count.formatted(.number.precision(.fractionLength(0...2)))
+        "\(count.formatted(.number.precision(.fractionLength(0...2)))) \(word(count, unit))"
+    }
+
+    /// The unit as it's said of that many: "softgels", "gummy", "tsp".
+    public static func word(_ count: Double, _ unit: String) -> String {
         switch unit {
-        case "g", "ml", "tsp", "tbsp", "mg": return "\(number) \(unit)"
+        case "g", "ml", "tsp", "tbsp", "mg": return unit
         default:
             let one = abs(count - 1) < 0.001
-            let word = one || count < 1 ? unit : (unit.hasSuffix("y") && unit != "spray" ? "\(unit.dropLast())ies" : "\(unit)s")
-            return "\(number) \(word)"
+            return one || count < 1 ? unit : (unit.hasSuffix("y") && unit != "spray" ? "\(unit.dropLast())ies" : "\(unit)s")
         }
     }
 }

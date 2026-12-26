@@ -287,7 +287,7 @@ struct AddSupplementView: View {
             case .scan: scan
             case .search: search
             case .label: label
-            case .manual: SupplementEditor(supplement: Supplement(facts: blank()), isNew: true, place: place)
+            case .manual: SupplementEditor(supplement: SupplementDraft.new(id: UUID(), now: Date()).supplement, isNew: true, place: place)
             }
         }
         .navigationDestination(item: $found) { supplement in
