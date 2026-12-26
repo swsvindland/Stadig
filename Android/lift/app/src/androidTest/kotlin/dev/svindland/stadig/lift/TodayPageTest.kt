@@ -204,7 +204,7 @@ class TodayPageTest {
         deviceLanguage: String? = null,
         screen: TodayScreen? = null,
     ) {
-        val real = RealLiftAppBridge("", inMemory = true)
+        val real = RealLiftAppBridge("", "", inMemory = true)
         val built =
             LiftAppModel(
                 screen?.let { TodayIs(real, it) } ?: real,
@@ -247,7 +247,7 @@ class TodayPageTest {
     private fun seeded(vararg flags: String): LiftAppModel {
         val built =
             LiftAppModel(
-                RealLiftAppBridge("", inMemory = true),
+                RealLiftAppBridge("", "", inMemory = true),
                 { clock.addAndGet(1_000) },
                 MutableStateFlow("Europe/Oslo"),
                 {},
@@ -719,7 +719,7 @@ class TodayPageTest {
         screen: TodayScreen,
         fontScale: Float? = null,
     ): Pair<TodaySheetsViewModel, List<TodayRequest>> {
-        val bridge = TodayIs(RealLiftAppBridge("", inMemory = true), screen)
+        val bridge = TodayIs(RealLiftAppBridge("", "", inMemory = true), screen)
         val built =
             LiftAppModel(
                 bridge,

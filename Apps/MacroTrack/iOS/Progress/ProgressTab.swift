@@ -233,7 +233,7 @@ struct WeightCard: View {
                 )
                 .font(.caption).foregroundStyle(Ink.text3)
             }
-            SourcesLink([MacroSources.scale, MacroSources.calories, MacroSources.lossRate], screen: "progress.weight")
+            SourcesLink(.progressWeight)
         }
         .inkCard()
     }

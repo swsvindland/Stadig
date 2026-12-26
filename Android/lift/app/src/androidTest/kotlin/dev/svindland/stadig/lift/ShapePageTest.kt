@@ -72,7 +72,7 @@ class ShapePageTest {
     val rule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val bridge = ShapeMade(RealLiftAppBridge("", inMemory = true))
+    private val bridge = ShapeMade(RealLiftAppBridge("", "", inMemory = true))
     private val clock = AtomicLong(NOON)
     private val model =
         LiftAppModel(

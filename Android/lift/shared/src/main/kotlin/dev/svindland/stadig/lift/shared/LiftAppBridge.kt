@@ -336,15 +336,20 @@ interface LiftAppBridge {
 }
 
 /**
- * The bridge over LiftCore's `LiftApp`: the store at [path] (or in memory), the records, the analysis and onboarding's
- * rules, all Swift's. JSON goes across in both directions and is decoded strictly ([BridgeJson]). The object is built
- * on first use, so on SwiftThread, and a failed open (a newer file) is tried again on the next call.
+ * The bridge over LiftCore's `LiftApp`: the store at [path] with the files shared with Stadig Macro in the folder at
+ * [sharedPath] (or both kept for as long as this is, whatever the paths say, when [inMemory]), the records, the analysis
+ * and onboarding's rules, all Swift's. JSON goes across in both directions and is decoded strictly ([BridgeJson]). The
+ * object is built on first use, so on SwiftThread, and a failed open (a newer file) is tried again on the next call.
  */
 class RealLiftAppBridge(
     path: String,
+    sharedPath: String,
     inMemory: Boolean,
 ) : LiftAppBridge {
-    private val app = SwiftHandle<LiftApp>(open = { arena: SwiftArena -> LiftApp.init(path, inMemory, arena) })
+    private val app =
+        SwiftHandle<LiftApp>(open = { arena: SwiftArena ->
+            LiftApp.init(path, sharedPath, inMemory, arena)
+        })
 
     override suspend fun status(
         nowMillis: Long,

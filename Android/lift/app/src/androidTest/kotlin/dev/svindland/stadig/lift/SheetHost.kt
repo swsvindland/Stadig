@@ -218,7 +218,7 @@ internal class SheetHost(
     /** Each call is a second after the last, so a newer write is newer. */
     private val clock = AtomicLong(NOON)
 
-    val bridge by lazy { SheetsBridge(RealLiftAppBridge("", inMemory = true)) }
+    val bridge by lazy { SheetsBridge(RealLiftAppBridge("", "", inMemory = true)) }
     lateinit var sheets: TodaySheetsViewModel
         private set
 

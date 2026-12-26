@@ -264,7 +264,6 @@ public enum Analyst {
             }
         }
         let lifeStress = LifeModes.lifeStress(in: DayRange(today.adding(days: -27), today), periods: state.lifeModes)
-        // In the history's order, which a sum of doubles can turn on.
         let trend = FatigueBudget.performanceTrend(history.keys.map { bests[$0] ?? [] }, today: today)
         let fatigue = FatigueBudget.assess(events: events, recovery: state.recovery, lifeStress: lifeStress, performanceTrend: trend, today: today)
 

@@ -98,7 +98,7 @@ struct SupplementsList: View {
 
 /// What the stack's targets and upper limits rest on, under it.
 struct SupplementSources: View {
-    var body: some View { SourcesLink([MacroSources.nutrients, MacroSources.caffeine], screen: "supplements") }
+    var body: some View { SourcesLink(.supplements) }
 }
 
 /// An empty stack: what supplements are for, and the ways to add one as rows, where the words say a
@@ -287,7 +287,7 @@ struct AddSupplementView: View {
             case .scan: scan
             case .search: search
             case .label: label
-            case .manual: SupplementEditor(supplement: Supplement(facts: blank()), isNew: true, place: place)
+            case .manual: SupplementEditor(supplement: SupplementDraft.new(id: UUID(), now: Date()).supplement, isNew: true, place: place)
             }
         }
         .navigationDestination(item: $found) { supplement in

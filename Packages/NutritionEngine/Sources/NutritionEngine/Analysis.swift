@@ -250,7 +250,8 @@ public enum MacroAnalyst {
         // A long fast's weigh-ins, and those of the days after it, are water and glycogen: they
         // leave the trend, but the fast's days still count for intake.
         let fastRuns = Fasting.runs(state.fasts, entries: state.entries, now: state.now)
-        let trend = Weight.trend(state.weighIns, through: today, ignored: ignored.union(Fasting.waterDays(fastRuns, now: state.now)))
+        let trend = Weight.trend(
+            state.weighIns, through: today, ignored: ignored.union(Fasting.waterDays(fastRuns, now: state.now, calendar: calendar)))
         // Without a trend, the newest reading it could have used (never a typo or an ignored one),
         // else a typical weight.
         let weight =
@@ -523,7 +524,7 @@ public enum MacroAnalyst {
         let weekEntries = fortnight.filter { week.contains($0.day) }
         analysis.caffeine = Caffeine.report(
             day: today, entries: weekEntries, supplements: state.supplementLogs.filter { week.contains($0.day) },
-            bedtime: state.bedtime(on: today), limit: state.settings.caffeineLimit ?? Caffeine.defaultLimit,
+            bedtime: state.bedtime(on: today, calendar: calendar), limit: state.settings.caffeineLimit ?? Caffeine.defaultLimit,
             cutBack: state.settings.caffeineCutBack, complete: Set(complete.keys))
         analysis.hydration = Hydration.day(
             today, water: state.water, entries: weekEntries,
@@ -621,7 +622,7 @@ public enum MacroAnalyst {
                     detail: "At maintenance the scale should hold, and more carbs bring water with them.",
                     action: "Hold the targets; nothing tightens mid-cut because of the scale.", priority: 2))
         }
-        if let run = Fasting.recentLongFast(a.fasts, today: today, now: state.now), let end = run.end {
+        if let run = Fasting.recentLongFast(a.fasts, today: today, now: state.now, calendar: calendar), let end = run.end {
             let days = run.vouched(at: end) / 86_400
             list.append(
                 MacroAction(

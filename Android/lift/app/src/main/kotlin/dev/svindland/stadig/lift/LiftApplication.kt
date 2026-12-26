@@ -11,6 +11,7 @@ import dev.svindland.stadig.lift.shared.LiftModels
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.sharing.sharedFolder
 import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.LiftSwift
 import dev.svindland.stadig.swift.SwiftProcess
@@ -28,7 +29,14 @@ class LiftApplication : Application() {
     private val models =
         LiftModels { store, uiTesting ->
             LiftAppModel(
-                bridge = RealLiftAppBridge(liftStorePath(this), inMemory = store == LiftStoreChoice.InMemory),
+                // The folder its provider serves from.
+                bridge =
+                    RealLiftAppBridge(
+                        liftStorePath(this),
+                        sharedFolder(this).path,
+                        inMemory =
+                            store == LiftStoreChoice.InMemory,
+                    ),
                 clock = { this.clock() },
                 zone = DeviceZone.zone,
                 checkZone = { DeviceZone.check().join() },

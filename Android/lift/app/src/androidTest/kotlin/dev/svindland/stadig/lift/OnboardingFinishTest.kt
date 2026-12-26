@@ -72,7 +72,7 @@ class OnboardingFinishTest {
     ): LiftAppModel {
         val built =
             LiftAppModel(
-                RealLiftAppBridge("", inMemory = true),
+                RealLiftAppBridge("", "", inMemory = true),
                 clock,
                 DeviceZone.zone,
                 { DeviceZone.check().join() },

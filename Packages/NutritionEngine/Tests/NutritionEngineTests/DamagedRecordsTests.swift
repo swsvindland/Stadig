@@ -46,9 +46,8 @@ struct DamagedRecordsTests {
     }
 
     @Test func limitsTimesAndGoalsAreKept() throws {
-        for limit in [0, 25, 400, 2_500.5, 1_000_000] {
-            #expect(try read(settings, "caffeineLimit", limit).caffeineLimit == limit && read(settings, "waterTarget", limit).waterTarget == limit)
-        }
+        for limit in [0, 25, 400, 600, 975, 1_000] as [Double] { #expect(try read(settings, "caffeineLimit", limit).caffeineLimit == limit) }
+        for target in [0, 25, 400, 2_500.5, 1_000_000] { #expect(try read(settings, "waterTarget", target).waterTarget == target) }
         for amount in [200, 350, 1_200.5, 1_000_000] { #expect(try read(cutBack, "from", amount).from == amount) }
         for goal in [0, 100, 300.5, 500] { #expect(try read(cutBack, "goal", goal).goal == goal) }
         for hour in 0...23 {
@@ -122,8 +121,12 @@ struct DamagedRecordsTests {
 
     @Test func limitsTimesAndGoalsPastAnyAreHeld() throws {
         for (damaged, held) in [(1e300, 1_000_000), (-1e300, 0)] as [(Double, Double)] {
-            #expect(try read(settings, "caffeineLimit", damaged).caffeineLimit == held && read(settings, "waterTarget", damaged).waterTarget == held)
+            #expect(try read(settings, "waterTarget", damaged).waterTarget == held)
             #expect(try read(cutBack, "goal", damaged).goal == held && read(cutBack, "goal", damaged).weeks == 1 + (held == 0 ? 4 : 0))
+        }
+        // A limit nobody could be over would say nothing about any day.
+        for (damaged, held) in [(1e300, 1_000), (1_000_000, 1_000), (1_000.5, 1_000), (-1e300, 0)] as [(Double, Double)] {
+            #expect(try read(settings, "caffeineLimit", damaged).caffeineLimit == held)
         }
         // It's never cut back up to its goal.
         for (damaged, held) in [(1e300, 1_000_000), (-1e300, cutBack.goal)] as [(Double, Double)] {

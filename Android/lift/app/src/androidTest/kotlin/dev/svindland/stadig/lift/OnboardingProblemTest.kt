@@ -66,7 +66,7 @@ class OnboardingProblemTest {
     fun aFailedFirstCallShowsTheProblemAndRetryShowsTheStep() {
         val built =
             LiftAppModel(
-                FirstCallFails(RealLiftAppBridge("", inMemory = true)),
+                FirstCallFails(RealLiftAppBridge("", "", inMemory = true)),
                 System::currentTimeMillis,
                 DeviceZone.zone,
                 { DeviceZone.check().join() },

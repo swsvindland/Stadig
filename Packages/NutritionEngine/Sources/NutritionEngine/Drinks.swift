@@ -254,3 +254,108 @@ public enum Caffeine {
         return match.mg * grams / 100
     }
 }
+
+// MARK: - As it's shown
+
+/// An amount of fluid in the number and unit it's said in: "1.2 L", "350 ml", "40 fl oz".
+public struct Volume: Hashable, Sendable {
+    public enum Unit: String, Sendable {
+        case litres = "L"
+        case millilitres = "ml"
+        case fluidOunces = "fl oz"
+    }
+
+    public var value: Double
+    /// The most decimals it's written with.
+    public var digits: Int
+    public var unit: Unit
+
+    static let mlPerFluidOunce = 29.5735
+
+    init(value: Double, digits: Int, unit: Unit) {
+        self.value = value
+        self.digits = digits
+        self.unit = unit
+    }
+
+    /// Whole fluid ounces, or litres to a tenth from one litre on and whole millilitres under it.
+    public init(ml: Double, ounces: Bool) {
+        if ounces {
+            self.init(value: (ml / Self.mlPerFluidOunce).rounded(), digits: 0, unit: .fluidOunces)
+        } else if ml >= 1000 {
+            self.init(value: ml / 1000, digits: 1, unit: .litres)
+        } else {
+            self.init(value: ml.rounded(), digits: 0, unit: .millilitres)
+        }
+    }
+}
+
+extension HydrationDay {
+    /// The day's fluid and its aim on a tile, where both are in one unit: litres however little there is, the first to a hundredth so
+    /// that a glass shows, or whole fluid ounces.
+    public func tile(ounces: Bool) -> (total: Volume, target: Volume) {
+        guard !ounces else { return (Volume(ml: total, ounces: true), Volume(ml: target, ounces: true)) }
+        return (Volume(value: total / 1000, digits: 2, unit: .litres), Volume(value: target / 1000, digits: 1, unit: .litres))
+    }
+}
+
+/// The one thing to do about today's caffeine, when there's something. The words are each app's.
+public enum CaffeineAdvice: Hashable, Sendable {
+    /// Over the day's limit, or the week's step of a cut-back.
+    case over(limit: Double, cuttingBack: Bool)
+    /// Enough will still be active at bedtime to get in the way of sleep; before `cutoff` there'd be less.
+    case bedtime(mg: Double, bedtime: Date, cutoff: Date)
+    /// This week's step, on the way to a goal that holds from a day.
+    case step(limit: Double, goal: Double, from: Day)
+    /// The week's average is past what's fine for most, with no cut-back running.
+    case average(mg: Double)
+}
+
+extension CaffeineReport {
+    /// Whether what's left at bedtime is worth a number.
+    public var showsBedtime: Bool { atBedtime >= 10 }
+
+    public var advice: CaffeineAdvice? {
+        if over { return .over(limit: limit, cuttingBack: cutBack != nil) }
+        if atBedtime >= Caffeine.bedtimeConcern { return .bedtime(mg: atBedtime, bedtime: bedtime, cutoff: cutoff) }
+        if let cutBack, limit > cutBack.goal { return .step(limit: limit, goal: cutBack.goal, from: cutBack.reachesGoal) }
+        if cutBack == nil, let weekAverage, weekAverage > Caffeine.defaultLimit { return .average(mg: weekAverage) }
+        return nil
+    }
+}
+
+// MARK: - Set in Settings
+
+extension Hydration {
+    /// The least and the most water a day that's set, in millilitres.
+    public static let targetRange = 1000.0...6000
+
+    /// A glass at a time: 8 fl oz, or 250 ml.
+    public static func targetStep(ounces: Bool) -> Double { ounces ? 236.6 : 250 }
+
+    /// The next water a day up; nil at the most.
+    public static func target(after ml: Double, ounces: Bool) -> Double? {
+        StepControl.next(after: ml, by: targetStep(ounces: ounces), from: targetRange.lowerBound, to: targetRange.upperBound)
+    }
+
+    /// The next water a day down; nil at the least.
+    public static func target(before ml: Double, ounces: Bool) -> Double? {
+        StepControl.next(before: ml, by: targetStep(ounces: ounces), from: targetRange.lowerBound, to: targetRange.upperBound)
+    }
+}
+
+extension Caffeine {
+    /// The least and the most caffeine a day that's set as the limit, in milligrams.
+    public static let limitRange = 0.0...600
+    public static let limitStep = 25.0
+
+    /// The next limit up; nil at the most.
+    public static func limit(after mg: Double) -> Double? {
+        StepControl.next(after: mg, by: limitStep, from: limitRange.lowerBound, to: limitRange.upperBound)
+    }
+
+    /// The next limit down; nil at none.
+    public static func limit(before mg: Double) -> Double? {
+        StepControl.next(before: mg, by: limitStep, from: limitRange.lowerBound, to: limitRange.upperBound)
+    }
+}

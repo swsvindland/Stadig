@@ -56,39 +56,3 @@ struct SupplementsHero: View {
         .accessibilityIdentifier("supplements.hero")
     }
 }
-
-extension DoseSummary {
-    var total: Int { open + taken + skipped }
-
-    /// With nothing left to take, folded into a line: "All 3 taken", or "3 taken, 1 skipped".
-    var markedLabel: String { skipped == 0 ? "All \(taken) taken" : "\(taken) taken, \(skipped) skipped" }
-
-    /// Whether the day's doses are all marked, so the hero counts what was taken rather than a 0 left.
-    var allMarked: Bool { total > 0 && open == 0 }
-
-    /// The hero's number: what's left to take, and once that's none, what was taken.
-    var heroCount: Int { allMarked ? taken : open }
-
-    /// What the hero's number counts, before "today".
-    var heroUnit: String { allMarked ? "taken" : "to take" }
-
-    /// Beside the number: "1 of 3 taken" while some are left; then "All done", or what was skipped,
-    /// since the number says what was taken (and Today's line under it says both).
-    var progressLabel: String {
-        if total == 0 { return "None due" }
-        if open > 0 { return "\(taken) of \(total) taken" }
-        return skipped == 0 ? "All done" : "\(skipped) skipped"
-    }
-
-    /// The rulers for VoiceOver: "Morning done, Evening 1 of 2 done, Bedtime to take".
-    var timesLabel: String {
-        times.map { time in
-            switch time.done {
-            case time.total: "\(time.time.label) done"
-            case 0: "\(time.time.label) to take"
-            default: "\(time.time.label) \(time.done) of \(time.total) done"
-            }
-        }
-        .joined(separator: ", ")
-    }
-}

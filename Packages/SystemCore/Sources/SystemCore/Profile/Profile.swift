@@ -356,11 +356,22 @@ extension SharedProfile {
     }
 
     /// This shared profile where an app takes it up in place of its `own`: once set up, and only when this is the newer, in whole
-    /// milliseconds, the precision both are stored at. Nil when its own stands. Setup reads the shared one itself.
+    /// milliseconds, the precision both are stored at. Two edits of the same millisecond are settled for the file's, or the two apps would
+    /// each keep their own for good. Nil when its own stands. Setup reads the shared one itself.
     public func adopted(over own: SharedProfile?, onboarded: Bool) -> SharedProfile? {
         func milliseconds(_ date: Date) -> Double { (date.timeIntervalSince1970 * 1000).rounded() }
-        guard onboarded, let own, milliseconds(updatedAt) > milliseconds(own.updatedAt) else { return nil }
+        guard onboarded, let own else { return nil }
+        let (shared, kept) = (milliseconds(updatedAt), milliseconds(own.updatedAt))
+        guard shared > kept || (shared == kept && !saysTheSame(as: own)) else { return nil }
         return self
+    }
+
+    /// Whether the two say the same of the person, whatever their dates: one that was made between two milliseconds comes back from the
+    /// store on one of them, and that's no other profile.
+    private func saysTheSame(as other: SharedProfile) -> Bool {
+        var other = other
+        (other.createdAt, other.updatedAt) = (createdAt, updatedAt)
+        return self == other
     }
 
     /// The newer of an app's `own` profile and the shared one, to make an edit from: one made in the other app isn't written over with an

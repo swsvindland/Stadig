@@ -109,6 +109,40 @@ struct FastingAppTests {
         #expect(model.analysis?.fast?.fast.goalHours == 24)
     }
 
+    @Test func theTrendsWeightDecidesWhatsOffered() throws {
+        func model(_ kg: Double, thenToday today: Double) throws -> AppModel {
+            let model = TestEnvironment().model()
+            model.onboard(weightKg: nil)
+            for days in (1...20).reversed() { model.weighIn(kg: kg, date: model.today.adding(days: -days).at(hour: 7, minute: 0)) }
+            model.weighIn(kg: today, date: Date())
+            #expect(model.latestWeighIn?.kg == today)
+            return model
+        }
+        // At 180 cm a BMI of 18.5 is 59.9 kg.
+        #expect(try model(61, thenToday: 59.5).fastingBlock == nil)
+        guard case .underweight(let bmi) = try model(58.5, thenToday: 60.2).fastingBlock else {
+            Issue.record("one higher reading isn't somebody's weight")
+            return
+        }
+        #expect(bmi < 18.5 && bmi > 18)
+    }
+
+    @Test func durationsReadAsTheyDid() {
+        let hour = 3600.0
+        let read: [(TimeInterval, String)] = [
+            (0, "0 m"), (59, "0 m"), (45 * 60, "45 m"), (3 * hour, "3 h"), (3 * hour + 600, "3 h 10 m"), (24 * hour + 40 * 60, "24 h"),
+            (48 * hour - 60, "47 h"), (48 * hour, "2 d"), (52 * hour, "2 d 4 h"), (72 * hour, "3 d"), (-600, "0 m"),
+        ]
+        for (interval, words) in read { #expect(Format.duration(interval) == words) }
+    }
+
+    @Test func goalsInHoursAndDays() {
+        let read: [(Double, String)] = [
+            (12, "12 h"), (16.4, "16 h"), (24, "24 h"), (36, "36 h"), (47, "47 h"), (48, "2 days"), (60, "60 h"), (72, "3 days"), (168, "7 days"),
+        ]
+        for (hours, words) in read { #expect(Format.goal(hours) == words) }
+    }
+
     @Test func notificationsAtEachPhaseToTheGoalWhileAlertsAreOn() throws {
         let (model, _, _) = try model()
         model.acknowledgeFastingScreen()

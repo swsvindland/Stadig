@@ -3,13 +3,6 @@ import MealPlanner
 import NutritionEngine
 import SystemCore
 
-/// A tile on Today, for something the person tracks.
-enum Glance: String, Identifiable {
-    case weight, water, supplements, lastMeal
-
-    var id: String { rawValue }
-}
-
 /// Today as a dashboard: what's waiting (Up next) and the tiles for what's tracked. What's waiting
 /// and what fits are NutritionEngine's rules (`UpNext`, `WhatFits`); this hands them the store's.
 extension AppModel {
@@ -80,15 +73,11 @@ extension AppModel {
 
     // MARK: Glances
 
-    /// Today's tiles, in their order, each only while what it measures is tracked: weight as
-    /// `WeightGlance.isShown` has it, supplements only on a day with doses due.
+    /// Today's tiles, in their order, each only while what it measures is tracked.
     var glances: [Glance] {
-        var glances: [Glance] = []
-        if weightGlance.isShown(mode: analysis?.targets.mode) { glances.append(.weight) }
-        if tracksDrinks { glances.append(.water) }
-        if tracksSupplements, !doses(on: today).isEmpty { glances.append(.supplements) }
-        if tracksMealTiming { glances.append(.lastMeal) }
-        return glances
+        Glance.shown(
+            weight: weightGlance.isShown(mode: analysis?.targets.mode), drinks: tracksDrinks,
+            doses: tracksSupplements && !doses(on: today).isEmpty, mealTiming: tracksMealTiming)
     }
 
     var weightGlance: WeightGlance { WeightGlance(weighIns, today: today, weeklyChange: analysis?.weeklyChange) }

@@ -141,11 +141,8 @@ extension PlanView {
 
     /// What the targets, the phase and maintenance rest on.
     private var sources: some View {
-        SourcesLink(
-            [MacroSources.calories, MacroSources.lossRate, MacroSources.macros, MacroSources.gaining, MacroSources.waist, MacroSources.scale],
-            screen: "plan"
-        )
-        .padding(.horizontal, 4)
+        SourcesLink(.plan)
+            .padding(.horizontal, 4)
     }
 
     /// And maintenance, meal prep and supplements beside it.
@@ -880,7 +877,7 @@ struct PhaseChooser: View {
                         .accessibilityIdentifier("phaseChooser.\(kind.rawValue)")
                     }
                 } footer: {
-                    SourcesLink([MacroSources.lossRate, MacroSources.gaining, MacroSources.waist], screen: "phaseChooser")
+                    SourcesLink(.phaseChooser)
                 }
                 .inkRows()
             }

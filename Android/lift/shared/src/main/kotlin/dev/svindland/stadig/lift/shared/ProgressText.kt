@@ -3,6 +3,9 @@ package dev.svindland.stadig.lift.shared
 import dev.svindland.stadig.design.Strings
 import java.util.Locale
 
+/** The scores Stadig Lift has when it knows all of its own: only the sixth is left to say. */
+private const val ALL_BUT_VITALITY = 5
+
 /**
  * The sentences of Progress, Your shape and the pages behind them, assembled from the facts Swift decides, in iOS's words
  * (ProgressTab.swift). A word that stands alone is only a resource, for the screens to look up. How a score stands and moves is
@@ -66,11 +69,19 @@ object ProgressText {
 
     // Your shape.
 
-    /** Over the figure. */
+    /** Over the figure: what it is, or how many of the six there are so far. */
     fun intro(
         shape: ShapeScreen,
         strings: Strings,
-    ): String = strings.get(if (shape.waiting) R.string.shape_intro_waiting else R.string.shape_intro)
+    ): String {
+        val known = shape.known
+        return when {
+            known == null -> strings.get(R.string.shape_intro)
+            !shape.waiting -> strings.get(R.string.shape_intro_some, known)
+            known == ALL_BUT_VITALITY -> strings.get(R.string.shape_intro_waiting)
+            else -> strings.get(R.string.shape_intro_waiting_some, known)
+        }
+    }
 
     /** The line under a score's name, on what moves it. */
     fun caption(

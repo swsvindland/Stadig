@@ -1,0 +1,16 @@
+{
+  "liftTrack" : [
+    "core\/profile.json",
+    "core\/life-modes.json",
+    "core\/calendar.json",
+    "apps\/liftTrack\/summary.json",
+    "apps\/liftTrack\/scores.json"
+  ],
+  "macroTrack" : [
+    "core\/profile.json",
+    "core\/life-modes.json",
+    "apps\/macroTrack\/nutrition.json",
+    "apps\/macroTrack\/summary.json",
+    "apps\/macroTrack\/scores.json"
+  ]
+}

@@ -24,7 +24,7 @@ extension AppModel {
 
     /// Whether a goal this long needs the safety screen first: over a day, until it's been read once.
     func needsFastingScreen(goalHours: Double) -> Bool {
-        goalHours > FastSafety.screenHours && settings.fastingScreenSeen == nil
+        FastSafety.needsScreen(goalHours: goalHours, seen: settings.fastingScreenSeen)
     }
 
     func acknowledgeFastingScreen(now: Date = Date()) {
@@ -34,15 +34,12 @@ extension AppModel {
     /// Why fasts over a day aren't offered to this person (under 18, underweight); nil when they are.
     var fastingBlock: FastSafety.Block? {
         guard let profile else { return nil }
-        let weight = analysis?.trend.latest?.trend ?? latestWeighIn?.kg
-        return FastSafety.block(profile: profile, weightKg: weight, today: today)
+        return FastSafety.block(profile: profile, trend: analysis?.trend.latest, latest: latestWeighIn, today: today)
     }
 
     /// The longest goal this person can set now: a day until the safety notes are read (or for
     /// someone fasts over a day aren't offered to), else a week.
-    var longestFast: Double {
-        settings.fastingScreenSeen == nil ? min(FastSafety.screenHours, FastSafety.longest(fastingBlock)) : FastSafety.longest(fastingBlock)
-    }
+    var longestFast: Double { FastSafety.longest(fastingBlock, seen: settings.fastingScreenSeen) }
 
     /// Where a fast started now begins: the end of the last meal in the last day, else now.
     func suggestedFastStart(now: Date = Date()) -> Date {
@@ -51,10 +48,11 @@ extension AppModel {
 
     /// The earliest a fast running now can have started: the end of the last meal logged before
     /// now (a start before it would be ended by it at once), and at most a week back.
-    func earliestFastStart(now: Date = Date()) -> Date {
-        let week = now.addingTimeInterval(-7 * 86_400)
-        let recent = DayRange(Day(week), Day(now)).days.flatMap { entries(on: $0) }
-        return max(week, MealTiming.lastMeal(before: now, entries: recent)?.end ?? week)
+    func earliestFastStart(now: Date = Date()) -> Date { Fasting.earliestStart(entries: lastWeeksEntries(now), now: now) }
+
+    /// What a fast's start is held by.
+    private func lastWeeksEntries(_ now: Date) -> [FoodEntry] {
+        DayRange(Day(now.addingTimeInterval(-7 * 86_400)), Day(now)).days.flatMap { entries(on: $0) }
     }
 
     /// Starts a fast toward a goal, from `start` (the last meal's end by default), with Undo.
@@ -62,12 +60,13 @@ extension AppModel {
     @discardableResult
     func startFast(goalHours: Double, start: Date? = nil, now: Date = Date()) -> Bool {
         guard analysis?.fast == nil else { return false }
-        let goal = min(max(1, goalHours), longestFast)
-        let from = min(max(start ?? suggestedFastStart(now: now), earliestFastStart(now: now)), now)
-        let fast = Fast(start: from, goalHours: goal)
+        var fast = FastEdits.started(
+            id: UUID(), goalHours: goalHours, from: start ?? suggestedFastStart(now: now), entries: lastWeeksEntries(now), longest: longestFast,
+            now: now)
+        fast.updatedAt = Date()
         store.save(fast)
         reload()
-        toast = Toast(message: "Fasting from \(Format.moment(fast.start, now: now)) · goal \(Format.goal(goal))", fast: .started(fast.id))
+        toast = Toast(message: "Fasting from \(Format.moment(fast.start, now: now)) · goal \(Format.goal(fast.goalHours))", fast: .started(fast.id))
         if fastAlerts, usesSystemServices { Task { _ = await SupplementReminders.requestPermission() } }
         return true
     }
@@ -81,8 +80,7 @@ extension AppModel {
 
     @discardableResult
     private func saveEnd(of running: Fast, at end: Date) -> Fast {
-        var fast = running
-        fast.end = max(fast.start, end)
+        var fast = FastEdits.ended(running, at: end)
         fast.updatedAt = Date()
         store.save(fast)
         reload()
@@ -95,8 +93,7 @@ extension AppModel {
         case .started(let id):
             store.delete(Fast.self, id: id)
         case .ended(let before):
-            var running = before
-            running.end = nil
+            var running = FastEdits.running(before)
             running.updatedAt = Date()
             store.save(running)
         }
@@ -106,9 +103,9 @@ extension AppModel {
     /// A different goal or start for the running fast. The start can't go back past the last meal
     /// logged before now: that meal would end the fast at once.
     func updateFast(goalHours: Double? = nil, start: Date? = nil, now: Date = Date()) {
-        guard var fast = analysis?.fast?.fast else { return }
-        if let goalHours { fast.goalHours = min(max(1, goalHours), longestFast) }
-        if let start { fast.start = min(max(start, earliestFastStart(now: now)), now) }
+        guard let running = analysis?.fast?.fast else { return }
+        var fast = FastEdits.changed(
+            running, goalHours: goalHours, start: start, entries: lastWeeksEntries(now), longest: longestFast, now: now)
         fast.updatedAt = Date()
         store.save(fast)
         reload()
@@ -128,7 +125,7 @@ extension AppModel {
         guard known.contains(day) else { return nil }
         let nearby = DayRange(day.adding(days: -3), day.adding(days: 1)).days.flatMap { entries(on: $0) }
         let state = MacroState(profile: profile, settings: settings, today: today)
-        return MealTiming.days(nearby, in: DayRange(day, day), known: known, bedtime: { state.bedtime(on: $0) }, proteinPerMeal: nil).first
+        return MealTiming.day(day, entries: nearby, known: known, bedtime: { state.bedtime(on: $0) })
     }
 
     /// Past fasts, newest first.
