@@ -9,21 +9,25 @@ public enum FoodBasis: String, Codable, Sendable {
 /// A household measure: "1 cup, sliced" is 150 g. `amount` is in the food's basis units.
 public struct Portion: Hashable, Codable, Sendable {
     public var label: String
+    /// 0 for one that says nothing, which isn't offered.
     public var amount: Double
 
+    /// With an amount no portion has, it says nothing: a food's units are divided by it, and its calories come from it.
     public init(label: String, amount: Double) {
         self.label = label
-        self.amount = amount
+        self.amount = Self.amounts.contains(amount) ? amount : 0
     }
+
+    /// From a thousandth of a gram, a millilitre or a serving to a million. Some packaged foods' entries have another in grams (a barcode's
+    /// digits, or "120 µg"), and a damaged backup can have any.
+    private static let amounts = 0.001...1_000_000.0
 }
 
 extension Portion {
-    /// As it was written, but for an amount no portion has, which is from a damaged backup: within a million grams, millilitres or
-    /// servings, and under a thousandth of one none (`Nutrients.heldAmount`), which isn't offered. A food's units are divided by it.
+    /// Made as any other is, so one a backup holds and one a catalog's row holds are held alike.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        label = try c.decode(String.self, forKey: .label)
-        amount = max(0, Nutrients.heldAmount(try c.decode(Double.self, forKey: .amount)))
+        self.init(label: try c.decode(String.self, forKey: .label), amount: try c.decode(Double.self, forKey: .amount))
     }
 }
 

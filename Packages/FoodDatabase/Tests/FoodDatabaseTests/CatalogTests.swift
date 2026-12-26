@@ -42,6 +42,42 @@ struct CatalogTests {
         #expect(RowData(data: "[\"cups\",[1,2,3,4]]", order: Self.order) == nil, "an unknown basis isn't guessed")
     }
 
+    /// Open Food Facts has a dozen: a barcode's digits typed as the serving's grams, and a supplement's micrograms.
+    @Test(
+        "a serving nobody has isn't offered, whichever way the row is written, and the food starts at 100 g",
+        arguments: ["5.458e+31", "2147000000", "1001000", "0.0004", "0.0001", "0", "-28"])
+    func aServingNobodyHas(amount: String) throws {
+        let rows = [
+            try #require(RowData(data: #"["g",[384.6,5.128,87.18,3.846],[["30 pieces (\#(amount)g)",\#(amount)]]]"#, order: Self.order)),
+            try #require(
+                RowData(
+                    data: #"{"basis":"g","nutrients":{"calories":384.6},"portions":[{"label":"30 pieces (\#(amount)g)","amount":\#(amount)}]}"#,
+                    order: nil)),
+        ]
+        for row in rows {
+            let food = Food(
+                id: "off:00038000256974", name: "Cereal", basis: row.basis, nutrients: row.nutrients, portions: row.portions, source: .off)
+            #expect(row.portions.map(\.amount) == [0])
+            #expect(FoodUnits.units(for: food).map(\.id) == ["g", "oz", "lb", "kcal"])
+            let start = FoodUnits.suggested(for: food)
+            #expect(start.unit.id == "g" && start.count == 100)
+            #expect(abs(FoodUnits.nutrients(food, count: start.count, unit: start.unit).kcal - 384.6) < 1e-9)
+        }
+        // A drink starts at 100 ml, and a food by the serving at one.
+        for (basis, count) in [(FoodBasis.ml, 100), (.serving, 1)] as [(FoodBasis, Double)] {
+            let food = Food(id: "off:1", name: "Drink", basis: basis, nutrients: .zero, portions: rows[0].portions, source: .off)
+            let start = FoodUnits.suggested(for: food)
+            #expect(start.unit.id == basis.rawValue && start.count == count)
+        }
+    }
+
+    @Test("the least and the most a serving can be are kept", arguments: ["0.001", "0.5", "28.35", "1000000"])
+    func aServingThereCanBe(amount: String) throws {
+        let row = try #require(RowData(data: #"["g",[1,1,1,1],[["1 jar",\#(amount)]]]"#, order: Self.order))
+        #expect(row.portions == [Portion(label: "1 jar", amount: try #require(Double(amount)))])
+        #expect(row.portions.first?.amount == Double(amount))
+    }
+
     @Test("numbers parse exactly as JSON writes them")
     func numbers() {
         #expect(

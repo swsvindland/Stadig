@@ -92,6 +92,31 @@ struct FoodNumbersTests {
         #expect(abs(food.nutrients.protein - 2) < 1e-9, "0.1 g in 5 g, where it was 0.05")
     }
 
+    /// Every field reads and the food still can't be saved: the page has something to say, and only then.
+    @Test func moreThanAnyFoodHasIsSaid() throws {
+        func said(_ count: Double, _ change: (inout FoodNumbers.Fields) -> Void) throws -> String? {
+            let numbers = try numbers(Foods.banana, count)
+            var typed = numbers.opened(Self.text)
+            change(&typed)
+            let said = numbers.tooMuch(typed, number: FoodUnits.parseCount)
+            // Whatever can't be saved has a field to point at, a blank to fill or this to say.
+            let saves = numbers.corrected(typed, number: FoodUnits.parseCount) != nil
+            #expect(!(saves && said != nil))
+            #expect(
+                saves || said != nil || typed.name.isEmpty || typed.kcal.isEmpty || !numbers.refused(typed, number: FoodUnits.parseCount).isEmpty)
+            return said
+        }
+        let words = "No food has that much in so little. Choose a larger amount, then type its numbers."
+        #expect(try said(0.01) { $0.kcal = "500" } == words)
+        #expect(try said(0.01) { $0.fat = "500" } == words)
+        #expect(try said(100) { $0.kcal = "1000000" } == nil, "a million for 100 g is saved")
+        #expect(try said(99) { $0.kcal = "1000000" } == words)
+        #expect(try said(150) { _ in } == nil)
+        for typed in ["", "many", "1000001"] { #expect(try said(0.01) { $0.kcal = typed } == nil, "\(typed)") }
+        #expect(try said(0.01) { ($0.name, $0.kcal) = ("", "500") } == nil)
+        #expect(try said(0.01) { ($0.kcal, $0.protein) = ("500", "x") } == nil)
+    }
+
     @Test func whatIsntANumberIsPointedOut() throws {
         let numbers = try numbers()
         var typed = numbers.opened(Self.text)

@@ -50,6 +50,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - A dose you ticked and then took off the plan keeps its place in the day's list. It could move each time the app opened.
 - Two supplements with the same name are in the same order everywhere. Editing one moved it.
 - A supplement's serving that's almost nothing, or isn't a number, is saved as 1. A dose could count for thousands of times what the label says, or the supplement wasn't saved at all.
+- A few packaged foods whose entry has an impossible serving, such as a barcode's digits in grams, start at 100 g instead of that. One of them could stop the app wherever it was listed, such as in your Favorites after a scan.
 - What you type on Today no longer goes into your device's own log. When it matched no food, up to 60 characters of it used to be written there.
 - A backup with a number far too big to be real no longer stops the app from opening once it's restored. A number like that is brought back to what could be, or left out.
 

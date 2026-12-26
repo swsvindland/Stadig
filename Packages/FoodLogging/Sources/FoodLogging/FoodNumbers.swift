@@ -54,8 +54,9 @@ public struct FoodNumbers: Sendable, Equatable {
         }
     }
 
-    /// The food with what's typed; nil without a name or calories, or with a number that isn't one. `number` gives nil for the same as in
-    /// `refused`: from one that gives 0, "abc" under Calories would be saved as none.
+    /// The food with what's typed; nil without a name or calories, or with a number that isn't one. Nil too, with nothing in `refused`,
+    /// when the amount is so small that a number comes to more than a million for 100 g: `tooMuch` says so. `number` gives nil for the
+    /// same as in `refused`: from one that gives 0, "abc" under Calories would be saved as none.
     public func corrected(_ typed: Fields, number: (String) -> Double?) -> Food? {
         let name = typed.name.trimmingCharacters(in: .whitespaces)
         let brand = typed.brand.trimmingCharacters(in: .whitespaces)
@@ -67,6 +68,15 @@ public struct FoodNumbers: Sendable, Equatable {
         edited.name = name
         edited.brand = brand.isEmpty ? nil : brand
         return edited
+    }
+
+    /// What to say when every field reads and the food still can't be saved: no food has that much in this amount. Nil for anything else
+    /// there is to put right, which the fields show themselves.
+    public func tooMuch(_ typed: Fields, number: (String) -> Double?) -> String? {
+        guard refused(typed, number: number).isEmpty, !Self.isBlank(typed.name), !Self.isBlank(typed.kcal),
+            corrected(typed, number: number) == nil
+        else { return nil }
+        return "No food has that much in so little. Choose a larger amount, then type its numbers."
     }
 
     private static func isBlank(_ text: String) -> Bool { text.trimmingCharacters(in: .whitespaces).isEmpty }

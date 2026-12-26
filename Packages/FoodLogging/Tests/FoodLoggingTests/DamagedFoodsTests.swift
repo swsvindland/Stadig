@@ -44,10 +44,9 @@ struct DamagedFoodsTests {
 
     // MARK: What there isn't
 
-    @Test(arguments: [(1e300, 1_000_000), (1e-300, 0), (0.0009, 0), (-1e300, 0), (-28, 0)]) func aPortionPastAnyIsHeld(damaged: Double, held: Double)
-        throws
-    {
-        #expect(try read(cup, "amount", damaged).amount == held)
+    /// It says nothing, as in a catalog's row: held at a million grams it would be offered.
+    @Test(arguments: [1e300, 5e18, 1_000_001, 1e-300, 0.0009, -1e300, -28]) func aPortionPastAnySaysNothing(damaged: Double) throws {
+        #expect(try read(cup, "amount", damaged).amount == 0)
     }
 
     @Test(arguments: [(1e300, 1_000_000), (-1e300, -1_000_000)]) func aVitaminPastAnyIsHeld(damaged: Double, held: Double) throws {
@@ -71,13 +70,16 @@ struct DamagedFoodsTests {
     }
 
     @Test func aPortionOfNothingIsntOffered() throws {
-        for damaged in [0, 1e-300, -1e300, -240] {
+        for damaged in [0, 1e-300, -1e300, -240, 1e300] {
             var written = try json(oats)
             written["portions"] = [["label": "1 cup", "amount": damaged], ["label": "1 bowl", "amount": 50]]
             let food = try SystemJSON.decoder().decode(Food.self, from: JSONSerialization.data(withJSONObject: written))
             let units = FoodUnits.units(for: food)
             #expect(!units.contains { $0.label == "cup" } && units.contains { $0.label == "bowl" && $0.amount == 50 }, "\(damaged)")
             #expect(units.allSatisfy { $0.amount.isFinite && $0.amount > 0 })
+            // It starts at the first that says something.
+            let start = FoodUnits.suggested(for: food)
+            #expect(start.unit.label == "bowl" && start.count == 1)
         }
     }
 
@@ -219,8 +221,9 @@ struct DamagedFoodsTests {
         let offered = FoodUnits.suggested(for: own.food)
         var entries: [FoodEntry] = []
         for unit in units {
+            // There's always an amount to start from, in every unit.
             let count = FoodUnits.convert(offered.count, from: offered.unit, to: unit)
-            guard count.isFinite else { continue }
+            #expect(count.isFinite && count > 0, "\(offered.count) \(offered.unit.id) in \(unit.id)")
             for count in AmountChoices.quick(base: count, unit: unit) {
                 said += [count, FoodUnits.amount(count, unit)]
                 _ = [FoodUnits.entryLabel(for: own.food, count: count, unit: unit), AmountChoices.label(count, unit: unit)]
