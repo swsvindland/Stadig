@@ -409,6 +409,59 @@ class MacroAmountViewModelTest {
         assertTrue(amount.now.done)
     }
 
+    /** A Save of 7 whose sheet was closed fails after the key 4 did in the sheet opened since, with Save pressed on it. */
+    private fun withAnOlderSaveFailingLast(): MacroAmountViewModel {
+        val amount = editing()
+        val older = CompletableDeferred<Unit>().also { keypad.hold = it }
+        amount.type("7")
+        amount.save()
+        amount.close()
+        keypad.hold = null
+        amount.openLogged(ROW)
+        val newer = CompletableDeferred<Unit>().also { keypad.hold = it }
+        amount.type("4")
+        amount.save()
+        keypad.fails = BridgeProblem.Storage
+        newer.complete(Unit)
+        keypad.hold = null
+        fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED))
+        older.complete(Unit)
+        assertEquals(listOf("7"), saves.map { it.request.state?.text })
+        assertFalse(amount.now.showsAllThatsSet)
+        assertNull(model.problem.value, "The root is behind the sheet")
+        return amount
+    }
+
+    /** The older one's failure takes the place of this one's, and the root says neither while this is open. */
+    @Test
+    fun anOlderSheetsSaveThatFailsAfterThisOnesIsSaidHere() {
+        val amount = withAnOlderSaveFailingLast()
+        amount.tryAgain(assertNotNull(amount.now.problem, "Save is off, and it says why"))
+        assertEquals("4", amount.text)
+        assertTrue(amount.now.showsAllThatsSet)
+        assertEquals(1, saves.size)
+        amount.tryAgain(assertNotNull(amount.now.problem, "It's still not saved"))
+        assertEquals(
+            listOf("7", "4"),
+            saves.map { it.request.state?.text },
+            "What this sheet shows, and not the older one's",
+        )
+        assertTrue(amount.now.done)
+    }
+
+    /** That lets go of both: the older amount is never sent, and Save is back for this one's. */
+    @Test
+    fun anOlderSheetsFailureThatsDismissedHereGivesSaveBack() {
+        val amount = withAnOlderSaveFailingLast()
+        amount.dismiss(assertNotNull(amount.now.problem))
+        assertNull(amount.now.problem)
+        assertTrue(amount.now.showsAllThatsSet)
+        amount.save()
+        assertTrue(amount.now.done)
+        assertEquals(2, saves.size)
+        assertNull(model.problem.value)
+    }
+
     /** Once it has gone, it's the very same save: Swift knows it by its action if it was in after all. */
     @Test
     fun aSheetThatHasGoneSendsTheSameSaveAgain() {

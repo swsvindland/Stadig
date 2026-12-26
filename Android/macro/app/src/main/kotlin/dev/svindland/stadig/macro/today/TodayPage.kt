@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,6 +33,7 @@ import dev.svindland.stadig.macro.PageHeading
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.composer.ClearOfTheComposer
 import dev.svindland.stadig.macro.composer.LocalFootRoom
+import dev.svindland.stadig.macro.scrollsOnce
 import dev.svindland.stadig.macro.shared.MacroTodayPlace
 import dev.svindland.stadig.macro.shared.MacroTodayState
 import dev.svindland.stadig.macro.shared.MacroTodayText
@@ -76,7 +75,7 @@ fun TodayContent(
                     .widthIn(max = MAX_CONTENT_WIDTH)
                     .fillMaxSize()
                     .testTag("today.screen")
-                    .verticalScroll(rememberScrollState())
+                    .scrollsOnce(answered = state.screen != null || state.problem != null)
                     .padding(LocalFootRoom.current)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
