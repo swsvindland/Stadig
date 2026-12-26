@@ -40,14 +40,17 @@ extension MacroCoreSuites {
     @Suite("What's next on Macro's Today")
     struct MacroTodayMoreTests {
         /// Someone on a coach's 2,100 kcal and 180 g of protein who had chicken with rice three evenings before the Monday, nothing on the
-        /// Sunday, and a lunch at noon that Monday which leaves 600 kcal.
+        /// Sunday, and a lunch at noon that Monday which leaves 600 kcal. The week's check-in is put away: while a cut asks how the week
+        /// felt it has the last place, which is What fits' here.
         private static func hungry(foods: [FoodEntry] = [], lunch: Double = 1_500) throws -> MacroApp {
             let app = try HandPlan.cutting(own: true)
+            #expect(try HandPlan.change(app, "gotIt", of: HandPlan.checkInID()).result == "saved")
             try app.database.save(
                 foods + [
                     HandLog.food("Chicken", 290, at: HandLog.at(19, daysAgo: 3)), HandLog.food("Rice", 275, at: HandLog.at(19, 1, daysAgo: 3)),
                     HandLog.food("Lunch", lunch, at: HandLog.at(12)),
                 ])
+            app.records = nil
             return app
         }
 
@@ -194,11 +197,11 @@ extension MacroCoreSuites {
         @Test func aCompleteDayHasNothingToCatchUp() throws {
             let app = try HandLog.app(MacroLogTests.usualWeek())
             #expect(try !HandLog.offered(app).isEmpty)
-            #expect(try HandLog.more(app).upNext.map(\.kind) == ["catchUp"])
+            #expect(try HandLog.more(app).upNext.map(\.kind) == ["catchUp", "plan"])
             try HandLog.mark(app, "fasting")
             #expect(try HandLog.offered(app).isEmpty)
             #expect(try HandLog.settle(app).analysis == app.analyses)
-            #expect(try HandLog.more(app).upNext.isEmpty)
+            #expect(try HandLog.more(app).upNext.map(\.kind) == ["plan"])
         }
 
         @Test func markingIsOneRecordWhateverTwoDevicesMade() throws {

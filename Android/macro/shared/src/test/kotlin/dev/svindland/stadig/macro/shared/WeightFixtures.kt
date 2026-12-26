@@ -22,25 +22,34 @@ object WeightFixtures {
     /** A tile with today's reading has no day of an earlier one; this one does, so that the file names every field. */
     val MORE =
         MacroTodayMore(
+            revision = 12,
             upNext =
                 listOf(
                     MacroUpNextItem(
                         id = "yesterday-2026-12-13",
                         kind = MacroUpNextKinds.CATCH_UP,
+                        actions = listOf(MacroUpNextActions.CATCH_UP),
                         title = "Yesterday is empty",
                         detail = "An unlogged day is unknown, not a miss, but the estimate learns from every full day.",
+                        of = null,
                         day = "2026-12-13",
+                        said = null,
                         foods = emptyList(),
                         kcal = null,
                         leaves = null,
+                        change = null,
+                        questions = null,
                         onTarget = false,
                     ),
                     MacroUpNextItem(
                         id = "1",
                         kind = MacroUpNextKinds.WHAT_FITS,
+                        actions = listOf(MacroUpNextActions.LOG),
                         title = null,
                         detail = null,
+                        of = null,
                         day = null,
+                        said = null,
                         foods =
                             listOf(
                                 MacroUpNextFood(title = "Greek yogurt", short = "Greek yogurt, nonfat"),
@@ -48,7 +57,54 @@ object WeightFixtures {
                             ),
                         kcal = 225,
                         leaves = 1_035,
+                        change = null,
+                        questions = null,
                         onTarget = true,
+                    ),
+                    MacroUpNextItem(
+                        id = "decision.2026-12-14",
+                        kind = MacroUpNextKinds.DECISION,
+                        actions = listOf(MacroUpNextActions.CHANGE_GOAL, MacroUpNextActions.NOT_NOW),
+                        title = "You're there",
+                        detail = "Your waist is at the finish line.",
+                        of = id(3),
+                        day = null,
+                        said = null,
+                        foods = emptyList(),
+                        kcal = null,
+                        leaves = null,
+                        change = null,
+                        questions = null,
+                        onTarget = false,
+                    ),
+                    MacroUpNextItem(
+                        id = "checkIn.${id(4)}",
+                        kind = MacroUpNextKinds.CHECK_IN,
+                        actions = listOf(MacroUpNextActions.GOT_IT),
+                        title = null,
+                        detail = "You're losing slower than planned, so calories come down a little.",
+                        of = id(4),
+                        day = "2026-12-14",
+                        said = MacroCheckInDays.TODAY,
+                        foods = emptyList(),
+                        kcal = 2_340,
+                        leaves = null,
+                        change = -100,
+                        questions =
+                            MacroWeekQuestions(
+                                checkIn = id(4),
+                                questions =
+                                    listOf(
+                                        MacroWeekQuestion(
+                                            id = "hunger",
+                                            text = "How hungry were you?",
+                                            spoken = "How hungry",
+                                            choices = listOf(MacroChoice("some", "Some"), MacroChoice("aLot", "A lot")),
+                                            chosen = "aLot",
+                                        ),
+                                    ),
+                            ),
+                        onTarget = false,
                     ),
                 ),
             weight =

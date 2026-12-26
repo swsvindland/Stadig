@@ -20,6 +20,8 @@ struct MacroPutAway: Codable, Equatable {
 /// What's waiting on Today, its Weight tile, and whether the day's logging is done. What's waiting changes with the clock as well as
 /// with what's written: What fits tonight comes at five.
 struct MacroTodayMore: Codable, Equatable {
+    /// What the store's writes had come to (`MacroAppStatus`) when this was made.
+    var revision: Int
     /// Two at most, the most important first, and only what a button on Android can see to (`MacroUpNextKind.offered`).
     var upNext: [MacroUpNextItem]
     /// Nil while the person is away and hasn't weighed in.
@@ -34,15 +36,27 @@ struct MacroUpNextItem: Codable, Equatable {
     var id: String
     /// A `MacroUpNextKind` raw value.
     var kind: String
-    /// The engine's own words, for "catchUp" and "protein".
+    /// `MacroUpNextAction` raw values: one, or two at the finish line. The first is the one the row is for.
+    var actions: [String]
+    /// The engine's own words, whole or the second line of them. "checkIn" has the week's reason, and none has a title that says only what
+    /// kind it is.
     var title: String?
     var detail: String?
-    /// The day "catchUp" is about, which its button shows.
+    /// What a button that changes the plan is tapped on (`MacroPlanChange.of`): the plan's id for "decision", the check-in's for "checkIn".
+    var of: String?
+    /// The day "catchUp" is about, which its button shows, or "checkIn" is dated.
     var day: String?
+    /// How that's said of a check-in: a `CheckInNote.When` raw value.
+    var said: String?
     /// What a tap logs of "whatFits", what they come to, and what's left of the day after them.
     var foods: [MacroUpNextFood]
+    /// Or the calories a day the week's check-in came to.
     var kcal: Int?
     var leaves: Int?
+    /// How many more those are than the week before's, fewer under 0. Nil when they hold.
+    var change: Int?
+    /// On a check-in while a cut asks how the week felt.
+    var questions: MacroWeekQuestions?
     /// Whether that's close enough to the target to call it there.
     var onTarget: Bool
 }
@@ -56,15 +70,43 @@ struct MacroUpNextFood: Codable, Equatable {
 
 /// What waits in Up next. Kotlin's names for them are `MacroUpNextKinds`, and `macro-up-next-kinds.json` holds the two to one list.
 enum MacroUpNextKind: String, CaseIterable {
+    /// The week's check-in found a change to the plan.
+    case planCheck
+    /// What a managed plan's deload week decided.
+    case decision
+    /// The goals aren't those the plan was made for.
+    case goalsChanged
     /// Nothing is logged for yesterday. The button shows it in the Log tab.
     case catchUp
+    /// A plan is ready to look at, or has run out.
+    case plan
     /// Food to finish the day with, which the button logs.
     case whatFits
+    /// The week's check-in, with what it did to the calories.
+    case checkIn
     /// The day is behind on protein. The button opens the logger.
     case protein
 
     /// Those whose button does something on Android by now. The rest are left out before Up next is cut to two.
-    static let offered: Set<MacroUpNextKind> = [.catchUp, .whatFits]
+    static let offered: Set<MacroUpNextKind> = [.planCheck, .decision, .goalsChanged, .catchUp, .plan, .whatFits, .checkIn]
+}
+
+/// What a row's buttons do. Kotlin's names for them are `MacroUpNextActions`, and `macro-up-next-actions.json` holds the two to one list.
+/// "keepCutting", "notNow", "changeGoal" and "gotIt" are the `MacroPlanChangeKind`s of those names, on the row's `of`.
+enum MacroUpNextAction: String, CaseIterable {
+    /// To the Plan tab: `review` for the change that was found there, `seePlan` for the rest.
+    case review, seePlan
+    case keepCutting
+    /// For a plan with the new goal, which Replan then shows, and the way out of it.
+    case changeGoal, notNow
+    /// Opens Replan.
+    case replan
+    /// Shows the row's `day` in the Log tab.
+    case catchUp
+    /// Logs the row's `foods`; for "protein", opens the logger.
+    case log
+    /// Puts the check-in away.
+    case gotIt
 }
 
 /// Today's Weight tile (`WeightGlance`).

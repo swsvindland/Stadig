@@ -20,7 +20,7 @@ extension MacroApp {
         let (records, analysed) = try analysed(at: moment)
         return BridgeJSON.string(
             MacroTodayMore(
-                upNext: upNext(MacroUpNextKind.offered, records, analysed.analysis, moment),
+                revision: status(moment).revision, upNext: upNext(MacroUpNextKind.offered, records, analysed.analysis, moment),
                 weight: MacroWeightTile(records, analysed.analysis, moment), dayState: records.dayState(of: moment.today, moment)))
     }
 
@@ -75,29 +75,61 @@ extension MacroApp {
             ranking(records, moment).logAgain.map(\.template), targets: analysis?.targets, today: moment.today, foods: { days[$0] ?? [] },
             doses: records.supplementLogs.filter { $0.day == moment.today }, now: moment.now, calendar: moment.calendar)
         let items = UpNext.items(
-            overLimit: [], weekCheckIn: nil, actions: analysis?.actions ?? [], planMeals: [], whatFits: fits, now: moment.now,
+            overLimit: [], weekCheckIn: analysis?.weekCheckIn, decision: analysis?.decision, goalsChange: analysis?.goalsChange,
+            asksHowItFelt: analysis?.asksHowItFelt ?? false, actions: analysis?.actions ?? [], planMeals: [], whatFits: fits, now: moment.now,
             offers: { MacroUpNextKind($0).map(kinds.contains) ?? false })
-        return items.compactMap { row($0, moment) }
+        return items.compactMap { row($0, records, analysis, moment) }
     }
 
-    private func row(_ item: UpNext.Item, _ moment: Moment) -> MacroUpNextItem? {
+    private func row(_ item: UpNext.Item, _ records: MacroRecords, _ analysis: MacroAnalysis?, _ moment: Moment) -> MacroUpNextItem? {
         guard let kind = MacroUpNextKind(item) else { return nil }
-        switch item {
-        case .catchUp(let action):
-            return MacroUpNextItem(
-                id: item.id, kind: kind.rawValue, title: action.title, detail: action.detail, day: moment.today.adding(days: -1).iso, foods: [],
-                onTarget: false)
-        case .protein(let action):
-            return MacroUpNextItem(id: item.id, kind: kind.rawValue, title: action.title, detail: action.detail, foods: [], onTarget: false)
-        case .whatFits(let option):
-            // By its foods as they were logged, so one offered with other amounts is another.
-            let id = fitsOffers.offer(option, as: option.items.map(MacroTile.id).joined(separator: "+"))
-            return MacroUpNextItem(
-                id: id, kind: kind.rawValue,
-                foods: option.items.map { MacroUpNextFood(title: FoodLabel.title($0.name), short: FoodLabel.short($0.name)) },
-                kcal: Int(whole: option.nutrients.kcal), leaves: Int(whole: option.leaves), onTarget: option.onTarget)
-        default: return nil
+        func row(_ actions: MacroUpNextAction..., title: String? = nil, detail: String? = nil) -> MacroUpNextItem {
+            MacroUpNextItem(
+                id: item.id, kind: kind.rawValue, actions: actions.map(\.rawValue), title: title, detail: detail, foods: [], onTarget: false)
         }
+        var made: MacroUpNextItem
+        switch item {
+        case .planCheck(let plan):
+            made = row(.review, detail: plan.headline)
+        case .decision(let decision):
+            made =
+                switch DecisionOffer(decision) {
+                case .keepCutting: row(.keepCutting, title: decision.title, detail: decision.detail)
+                case .changeGoal: row(.changeGoal, .notNow, title: decision.title, detail: decision.detail)
+                case .seePlan: row(.seePlan, title: decision.title, detail: decision.detail)
+                }
+            made.of = records.plan?.id.uuidString
+        case .goalsChanged(let change):
+            made = row(.replan, detail: change.text)
+        case .catchUp(let action):
+            made = row(.catchUp, title: action.title, detail: action.detail)
+            made.day = moment.today.adding(days: -1).iso
+        case .plan(let action):
+            made = row(.seePlan, title: action.title, detail: action.detail)
+        case .whatFits(let option):
+            made = row(.log)
+            // By its foods as they were logged, so one offered with other amounts is another.
+            made.id = fitsOffers.offer(option, as: option.items.map(MacroTile.id).joined(separator: "+"))
+            made.foods = option.items.map { MacroUpNextFood(title: FoodLabel.title($0.name), short: FoodLabel.short($0.name)) }
+            made.kcal = Int(whole: option.nutrients.kcal)
+            made.leaves = Int(whole: option.leaves)
+            made.onTarget = option.onTarget
+        case .checkIn(let checkIn, let previous):
+            let note = CheckInNote(checkIn, previous: previous, today: moment.today)
+            let asked = CheckIns.answerable(records.checkIns, asksHowItFelt: analysis?.asksHowItFelt == true, today: moment.today)
+            made = row(.gotIt, detail: checkIn.reason)
+            made.of = checkIn.id.uuidString
+            made.day = note.day.iso
+            made.said = note.when.rawValue
+            made.kcal = Int(whole: checkIn.kcal)
+            made.change = note.change.map { Int(whole: $0) }
+            made.questions = asked?.id == checkIn.id ? MacroWeekQuestions(on: checkIn) : nil
+        case .protein(let action):
+            made = row(.log, title: action.title, detail: action.detail)
+        case .overLimit, .connectHealth, .planMeal:
+            return nil
+        }
+        return made
     }
 
     // MARK: - The weigh-in
@@ -201,10 +233,15 @@ extension MacroUpNextKind {
     /// Nil for what Android has no row for yet.
     init?(_ item: UpNext.Item) {
         switch item {
+        case .planCheck: self = .planCheck
+        case .decision: self = .decision
+        case .goalsChanged: self = .goalsChanged
         case .catchUp: self = .catchUp
+        case .plan: self = .plan
         case .whatFits: self = .whatFits
+        case .checkIn: self = .checkIn
         case .protein: self = .protein
-        case .overLimit, .connectHealth, .planCheck, .decision, .goalsChanged, .plan, .planMeal, .checkIn: return nil
+        case .overLimit, .connectHealth, .planMeal: return nil
         }
     }
 }

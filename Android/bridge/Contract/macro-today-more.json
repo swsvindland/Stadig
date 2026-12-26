@@ -13,8 +13,12 @@
     "chosen" : "partial",
     "day" : "2026-12-14"
   },
+  "revision" : 12,
   "upNext" : [
     {
+      "actions" : [
+        "catchUp"
+      ],
       "day" : "2026-12-13",
       "detail" : "An unlogged day is unknown, not a miss, but the estimate learns from every full day.",
       "foods" : [
@@ -26,6 +30,9 @@
       "title" : "Yesterday is empty"
     },
     {
+      "actions" : [
+        "log"
+      ],
       "foods" : [
         {
           "short" : "Greek yogurt, nonfat",
@@ -41,6 +48,59 @@
       "kind" : "whatFits",
       "leaves" : 1035,
       "onTarget" : true
+    },
+    {
+      "actions" : [
+        "changeGoal",
+        "notNow"
+      ],
+      "detail" : "Your waist is at the finish line.",
+      "foods" : [
+
+      ],
+      "id" : "decision.2026-12-14",
+      "kind" : "decision",
+      "of" : "00000000-0000-0000-0000-000000000003",
+      "onTarget" : false,
+      "title" : "You're there"
+    },
+    {
+      "actions" : [
+        "gotIt"
+      ],
+      "change" : -100,
+      "day" : "2026-12-14",
+      "detail" : "You're losing slower than planned, so calories come down a little.",
+      "foods" : [
+
+      ],
+      "id" : "checkIn.00000000-0000-0000-0000-000000000004",
+      "kcal" : 2340,
+      "kind" : "checkIn",
+      "of" : "00000000-0000-0000-0000-000000000004",
+      "onTarget" : false,
+      "questions" : {
+        "checkIn" : "00000000-0000-0000-0000-000000000004",
+        "questions" : [
+          {
+            "choices" : [
+              {
+                "id" : "some",
+                "label" : "Some"
+              },
+              {
+                "id" : "aLot",
+                "label" : "A lot"
+              }
+            ],
+            "chosen" : "aLot",
+            "id" : "hunger",
+            "spoken" : "How hungry",
+            "text" : "How hungry were you?"
+          }
+        ]
+      },
+      "said" : "today"
     }
   ],
   "weight" : {

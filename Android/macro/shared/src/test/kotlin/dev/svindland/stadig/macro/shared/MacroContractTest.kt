@@ -131,8 +131,8 @@ class MacroContractTest {
         assertMatches("macro-fits-request.json", WeightFixtures.FITS)
         assertMatches("macro-day-state-request.json", WeightFixtures.PARTIAL)
         // Away, on a day with nothing in it.
-        val nothing = MacroTodayMore(upNext = emptyList(), weight = null, dayState = null)
-        assertEquals(nothing, BridgeJson.decodeFromString("""{"upNext":[]}"""))
+        val nothing = MacroTodayMore(revision = 1, upNext = emptyList(), weight = null, dayState = null)
+        assertEquals(nothing, BridgeJson.decodeFromString("""{"revision":1,"upNext":[]}"""))
     }
 
     @Test
@@ -145,7 +145,7 @@ class MacroContractTest {
     /**
      * Every kind Swift has, by the names [MacroReceipts], [MacroAgain], [MacroRelativeDays], [MacroNamedDays], [MacroPlacedDays],
      * [MacroPlaceIntents], [MacroMealStates], [MacroMealChanges], [MacroAmountKeys] and the logger's [MacroLoggerTimes],
-     * [MacroLoggerGroups] and [MacroLoggerRows], and [MacroUpNextKinds] and [MacroWeighIns] have for them, and no name Swift hasn't.
+     * [MacroLoggerGroups] and [MacroLoggerRows], and [MacroUpNextKinds], [MacroUpNextActions] and [MacroWeighIns] have for them, and no name Swift hasn't.
      */
     @Test
     fun theKindsMatch() {
@@ -174,6 +174,8 @@ class MacroContractTest {
         assertEquals(rows.toSet(), names(MacroLoggerRows::class.java))
         val next = BridgeJson.decodeFromString<List<String>>(resource("macro-up-next-kinds.json"))
         assertEquals(next.toSet(), names(MacroUpNextKinds::class.java))
+        val actions = BridgeJson.decodeFromString<List<String>>(resource("macro-up-next-actions.json"))
+        assertEquals(actions.toSet(), names(MacroUpNextActions::class.java))
         val weighIns = BridgeJson.decodeFromString<List<String>>(resource("macro-weigh-in-kinds.json"))
         assertEquals(weighIns.toSet(), names(MacroWeighIns::class.java))
     }

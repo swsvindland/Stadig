@@ -25,6 +25,8 @@ data class MacroPutAway(
  */
 @Serializable
 data class MacroTodayMore(
+    /** What the store's writes had come to ([MacroAppStatus]) when this was made. */
+    val revision: Long,
     /** Two at most, the most important first, and only what a button on Android can see to. */
     val upNext: List<MacroUpNextItem>,
     /** Null while the person is away and hasn't weighed in. */
@@ -40,15 +42,32 @@ data class MacroUpNextItem(
     val id: String,
     /** One of [MacroUpNextKinds]. */
     val kind: String,
-    /** Swift's own words, for [MacroUpNextKinds.CATCH_UP] and [MacroUpNextKinds.PROTEIN]. */
+    /** [MacroUpNextActions]: one, or two at the finish line. The first is the one the row is for. */
+    val actions: List<String>,
+    /**
+     * Swift's own words, whole or the second line of them. [MacroUpNextKinds.CHECK_IN] has the week's reason, and none has a title that
+     * says only what kind it is.
+     */
     val title: String?,
     val detail: String?,
-    /** The day [MacroUpNextKinds.CATCH_UP] is about, which its button shows. */
+    /**
+     * What a button that changes the plan is tapped on ([MacroPlanChange.of]): the plan's id for [MacroUpNextKinds.DECISION], the
+     * check-in's for [MacroUpNextKinds.CHECK_IN].
+     */
+    val of: String?,
+    /** The day [MacroUpNextKinds.CATCH_UP] is about, which its button shows, or [MacroUpNextKinds.CHECK_IN] is dated. */
     val day: String?,
+    /** How that's said of a check-in: one of [MacroCheckInDays]. */
+    val said: String?,
     /** What a tap logs of [MacroUpNextKinds.WHAT_FITS], what they come to, and what's left of the day after them. */
     val foods: List<MacroUpNextFood>,
+    /** Or the calories a day the week's check-in came to. */
     val kcal: Int?,
     val leaves: Int?,
+    /** How many more those are than the week before's, fewer under 0. Null when they hold. */
+    val change: Int?,
+    /** On a check-in while a cut asks how the week felt. */
+    val questions: MacroWeekQuestions?,
     /** Whether that's close enough to the target to call it there. */
     val onTarget: Boolean,
 )
@@ -63,14 +82,67 @@ data class MacroUpNextFood(
 
 /** What waits in Up next. */
 object MacroUpNextKinds {
+    /** The week's check-in found a change to the plan. */
+    const val PLAN_CHECK = "planCheck"
+
+    /** What a managed plan's deload week decided. */
+    const val DECISION = "decision"
+
+    /** The goals aren't those the plan was made for. */
+    const val GOALS_CHANGED = "goalsChanged"
+
     /** Nothing is logged for yesterday. The button shows it in the Log tab. */
     const val CATCH_UP = "catchUp"
+
+    /** A plan is ready to look at, or has run out. */
+    const val PLAN = "plan"
 
     /** Food to finish the day with, which the button logs. */
     const val WHAT_FITS = "whatFits"
 
+    /** The week's check-in, with what it did to the calories. */
+    const val CHECK_IN = "checkIn"
+
     /** The day is behind on protein. The button opens the logger. */
     const val PROTEIN = "protein"
+}
+
+/**
+ * What a row's buttons do. [KEEP_CUTTING], [NOT_NOW], [CHANGE_GOAL] and [GOT_IT] are the [MacroPlanChanges] of those names, on the row's
+ * [MacroUpNextItem.of].
+ */
+object MacroUpNextActions {
+    /** To the Plan tab: for the change that was found there, and for the rest. */
+    const val REVIEW = "review"
+    const val SEE_PLAN = "seePlan"
+
+    const val KEEP_CUTTING = MacroPlanChanges.KEEP_CUTTING
+
+    /** For a plan with the new goal, which Replan then shows, and the way out of it. */
+    const val CHANGE_GOAL = MacroPlanChanges.CHANGE_GOAL
+    const val NOT_NOW = MacroPlanChanges.NOT_NOW
+
+    /** Opens Replan. */
+    const val REPLAN = "replan"
+
+    /** Shows the row's [MacroUpNextItem.day] in the Log tab. */
+    const val CATCH_UP = "catchUp"
+
+    /** Logs the row's [MacroUpNextItem.foods]; for [MacroUpNextKinds.PROTEIN], opens the logger. */
+    const val LOG = "log"
+
+    /** Puts the check-in away. */
+    const val GOT_IT = MacroPlanChanges.GOT_IT
+}
+
+/** Which week a check-in is for, by the day it's dated. */
+object MacroCheckInDays {
+    /** The one made on Sunday for the week ahead, until its Monday. */
+    const val NEXT_WEEK = "nextWeek"
+    const val TODAY = "today"
+
+    /** An earlier day's, which is said by its weekday. */
+    const val PAST = "past"
 }
 
 /** Today's Weight tile. */

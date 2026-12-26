@@ -153,7 +153,7 @@ extension MacroCoreSuites {
             try check(MacroDayStateRequest.contractPartial, against: "macro-day-state-request.json")
             let more = MacroTodayMore.contractEveryField
             try check(more, against: "macro-today-more.json")
-            // A row has what its kind has, so the two together name every field.
+            // A row has what its kind has, so they name every field between them.
             let rows = try #require(try keys("macro-today-more.json")["upNext"] as? [[String: Any]])
             #expect(Set(rows.flatMap(\.keys)) == Set(Mirror(reflecting: more.upNext[0]).children.compactMap(\.label)))
             for child in [more.weight as Any, more.dayState as Any].flatMap({ Mirror(reflecting: $0).children }).flatMap({
@@ -162,7 +162,10 @@ extension MacroCoreSuites {
                 #expect(!"\(child.value)".hasPrefix("nil"), "\(child.label ?? "")")
             }
             // Away, on a day with nothing in it.
-            #expect(BridgeJSON.string(MacroTodayMore(upNext: [])) == #"{"upNext":[]}"#)
+            #expect(BridgeJSON.string(MacroTodayMore(revision: 1, upNext: [])) == #"{"revision":1,"upNext":[]}"#)
+            // What changes the plan goes by the change's own name.
+            let changes = MacroUpNextAction.allCases.map(\.rawValue).filter { MacroPlanChangeKind(rawValue: $0) != nil }
+            #expect(changes == ["keepCutting", "changeGoal", "notNow", "gotIt"])
         }
 
         @Test func theWeighInMatchesTheContract() throws {
@@ -416,7 +419,7 @@ extension MacroCoreSuites {
 
         /// Every kind there is, under the names Kotlin reads and sends them by: its MacroContractTest holds the same files to
         /// `MacroReceipts`, `MacroAgain`, `MacroRelativeDays`, `MacroNamedDays`, `MacroPlacedDays`, `MacroPlaceIntents`, `MacroMealStates`,
-        /// `MacroMealChanges`, `MacroAmountKeys`, `MacroLoggerTimes`, `MacroLoggerGroups`, `MacroLoggerRows`, `MacroUpNextKinds` and
+        /// `MacroMealChanges`, `MacroAmountKeys`, `MacroLoggerTimes`, `MacroLoggerGroups`, `MacroLoggerRows`, `MacroUpNextKinds`, `MacroUpNextActions` and
         /// `MacroWeighIns`.
         @Test func theKindsMatchTheContract() throws {
             try check(RelativeDay.allCases.map(\.rawValue), against: "macro-relative-days.json")
@@ -433,6 +436,7 @@ extension MacroCoreSuites {
             try check(MacroLoggerGroupKind.allCases.map(\.rawValue), against: "macro-logger-groups.json")
             try check(MacroLoggerRowKind.allCases.map(\.rawValue), against: "macro-logger-rows.json")
             try check(MacroUpNextKind.allCases.map(\.rawValue), against: "macro-up-next-kinds.json")
+            try check(MacroUpNextAction.allCases.map(\.rawValue), against: "macro-up-next-actions.json")
             try check(MacroWeighInKind.allCases.map(\.rawValue), against: "macro-weigh-in-kinds.json")
         }
 
@@ -497,17 +501,32 @@ extension MacroTodayMore {
     /// `macro-today-more.json`, and Kotlin's fixture too. A tile with today's reading has no day of an earlier one; this one does, so that
     /// the file names every field.
     static let contractEveryField = MacroTodayMore(
+        revision: 12,
         upNext: [
             MacroUpNextItem(
-                id: "yesterday-2026-12-13", kind: "catchUp", title: "Yesterday is empty",
+                id: "yesterday-2026-12-13", kind: "catchUp", actions: ["catchUp"], title: "Yesterday is empty",
                 detail: "An unlogged day is unknown, not a miss, but the estimate learns from every full day.", day: "2026-12-13", foods: [],
                 onTarget: false),
             MacroUpNextItem(
-                id: "1", kind: "whatFits",
+                id: "1", kind: "whatFits", actions: ["log"],
                 foods: [
                     MacroUpNextFood(title: "Greek yogurt", short: "Greek yogurt, nonfat"),
                     MacroUpNextFood(title: "Blueberries", short: "Blueberries"),
                 ], kcal: 225, leaves: 1_035, onTarget: true),
+            MacroUpNextItem(
+                id: "decision.2026-12-14", kind: "decision", actions: ["changeGoal", "notNow"], title: "You're there",
+                detail: "Your waist is at the finish line.", of: contractID(3).uuidString, foods: [], onTarget: false),
+            MacroUpNextItem(
+                id: "checkIn.\(contractID(4).uuidString)", kind: "checkIn", actions: ["gotIt"],
+                detail: "You're losing slower than planned, so calories come down a little.", of: contractID(4).uuidString, day: "2026-12-14",
+                said: "today", foods: [], kcal: 2_340, change: -100,
+                questions: MacroWeekQuestions(
+                    checkIn: contractID(4).uuidString,
+                    questions: [
+                        MacroWeekQuestion(
+                            id: "hunger", text: "How hungry were you?", spoken: "How hungry",
+                            choices: [MacroChoice(id: "some", label: "Some"), MacroChoice(id: "aLot", label: "A lot")], chosen: "aLot")
+                    ]), onTarget: false),
         ],
         weight: MacroWeightTile(
             kind: "weighed", weight: MacroWeight(text: "81.4", unit: "kg"), day: MacroRelativeDay(day: "2026-12-12", said: "date"),
