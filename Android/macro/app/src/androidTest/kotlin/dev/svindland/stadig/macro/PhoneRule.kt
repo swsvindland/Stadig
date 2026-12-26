@@ -72,10 +72,7 @@ class PhoneRule : TestWatcher() {
         }
         description.getAnnotation(OnItsSide::class.java)?.let { turn(it.across, it.down) }
         description.getAnnotation(Upright::class.java)?.let {
-            resize(it.across, it.down)
-            waitFor("The phone is ${it.across} by ${it.down}") {
-                screenWidthDp == it.across && screenHeightDp in it.down - BARS..it.down
-            }
+            turnUpright(it.across, it.down)
         }
         if (description.getAnnotation(InASplitScreen::class.java) != null) {
             resize(360, 390)
@@ -100,6 +97,17 @@ class PhoneRule : TestWatcher() {
         }
     }
 
+    /** Upright as a test goes on, [across] by [down] dp. */
+    fun turnUpright(
+        across: Int,
+        down: Int,
+    ) {
+        resize(across, down)
+        waitFor("The phone is $across by $down") {
+            screenWidthDp == across && screenHeightDp in down - BARS..down
+        }
+    }
+
     /** Upright again, as it is by itself. */
     fun turnBack() {
         val height = usualHeight ?: return
@@ -112,7 +120,7 @@ class PhoneRule : TestWatcher() {
         width: Int,
         height: Int,
     ) {
-        usualHeight = context.resources.configuration.screenHeightDp
+        if (usualHeight == null) usualHeight = context.resources.configuration.screenHeightDp
         val density = context.resources.displayMetrics.density
         shell("wm size ${(width * density).roundToInt()}x${(height * density).roundToInt()}")
     }

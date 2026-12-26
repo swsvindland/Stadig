@@ -1111,6 +1111,37 @@ class LoggerTest {
         assertEquals("and has gone", 0, nodes("toast.undo").size)
     }
 
+    /**
+     * Upright too, where there's no room for both with the keyboard all the way up. It isn't lost, and its time doesn't run out: it's there
+     * once the keyboard has gone, and with nothing typed, and brings the food back.
+     */
+    @Test
+    @Upright(320, 640)
+    fun onASmallPhoneTheUndoWaitsForRoom() {
+        open()
+        val before = foods()
+        type("banana")
+        rule.onNodeWithTag("logger.search").performImeAction()
+        waitFor("toast.undo")
+        waitUntil { typed() == "" }
+        type("egg")
+        waitForNo("toast")
+        rule.mainClock.advanceTimeBy(11_000)
+        assertEquals("There's no room for it yet", 0, nodes("toast").size)
+        back()
+        waitUntilTheKeyboardIsDown()
+        waitFor("toast.undo")
+        assertEquals("egg", typed())
+
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("logger.search").performClick()
+        waitForNo("toast")
+        press("logger.clearSearch")
+        waitFor("toast.undo")
+        press("toast.undo")
+        waitUntil { foods() == before }
+    }
+
     /** So does the next page's, where the logger's sheet has gone with words in its field. */
     @Test
     @OnItsSide(640, 320)
