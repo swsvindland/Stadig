@@ -27,6 +27,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** Settings, its Focus page and its sources over the real Swift, by the ways to them. */
 class SettingsPageTest {
@@ -309,11 +310,17 @@ class SettingsPageTest {
         return laidOut.single()
     }
 
-    /** What isn't on Android isn't promised: the heart rate and the floor mode, Health, and iCloud. */
+    /** What isn't on Android isn't promised: the heart rate and the floor mode, Health, and iCloud. An iPhone is only what restores a backup. */
     @Test
     fun nothingNamesTheWatchHealthOrICloud() {
         settings()
-        val words = rule.drawn("settings.screen")
+        val data =
+            InstrumentationRegistry.getInstrumentation().targetContext.getString(
+                SharedR.string.settings_data_detail,
+            )
+        val all = rule.drawn("settings.screen")
+        val words = all.replace(data, "")
+        assertTrue("Your data says what a backup's for: $all", words != all)
         for (name in listOf("Watch", "Health", "iCloud", "Heart", "Floor", "Apple", "iPhone")) {
             assertFalse("$name is in: $words", Regex("\\b$name\\b", RegexOption.IGNORE_CASE).containsMatchIn(words))
         }

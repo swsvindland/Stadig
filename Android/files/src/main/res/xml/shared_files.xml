@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What another app can be given to read: the files made to be shared, and nothing else of the cache or of the app's own. -->
+<paths>
+    <cache-path
+        name="share"
+        path="share/" />
+</paths>

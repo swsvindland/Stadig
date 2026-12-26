@@ -21,6 +21,9 @@ typealias SettingsState = PageState<SettingsScreen>
 class SettingsViewModel(
     private val model: LiftAppModel,
 ) : ViewModel() {
+    /** The person's files. */
+    val data: DataWork get() = model.data
+
     /** Something tapped that no answer has yet: what it does to the screen. */
     private class Tapped(
         val change: (SettingsScreen) -> SettingsScreen,
