@@ -44,6 +44,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
@@ -59,7 +60,7 @@ import dev.svindland.stadig.macro.shared.MacroComposerPart
 import kotlinx.coroutines.delay
 
 /** iOS's composer: 54 high, with round ends. In larger type it's as tall as its words. */
-private val HEIGHT = 54.dp
+internal val FIELD = 54.dp
 
 /**
  * The one field: what was eaten, typed or said to the keyboard. Return logs it ([onLog], with the words there are) and leaves the
@@ -115,7 +116,7 @@ internal fun SendKey(
 /**
  * A round-ended field for a food's words, the composer's and the logger's: [placeholder] says what it's for, and [keys] stand in its end.
  * Return is [onReturn] with what's typed, or [onEmpty] without anything; the second of two is neither ([ComposerFocus.presses]). [inUse]
- * has the accent's line around it.
+ * has the accent's line around it. It's [least] high, or as high as larger text has it.
  */
 @Composable
 internal fun WordsField(
@@ -127,6 +128,7 @@ internal fun WordsField(
     onEmpty: () -> Unit,
     modifier: Modifier = Modifier,
     inUse: Boolean = held.isInField,
+    least: Dp = FIELD,
     keys: @Composable () -> Unit,
 ) {
     val twice = LocalViewConfiguration.current.doubleTapTimeoutMillis
@@ -139,7 +141,7 @@ internal fun WordsField(
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = HEIGHT)
+            .heightIn(min = least)
             .background(Ink.surface.resolve(), CircleShape)
             .border(if (inUse) 1.5.dp else 1.dp, line.resolve(), CircleShape)
             .padding(end = 3.dp),
@@ -183,7 +185,7 @@ internal fun WordsField(
             decorator = { inner ->
                 // All of it, to its ends, is where a finger puts the caret.
                 Box(
-                    Modifier.heightIn(min = HEIGHT).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    Modifier.heightIn(min = least).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (field.text.isEmpty()) {

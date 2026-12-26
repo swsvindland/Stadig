@@ -59,6 +59,7 @@ internal fun LoggerRow(
     onAdd: () -> Unit,
     onOpen: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    tight: Boolean = false,
 ) {
     val said = LoggerText.spoken(row, format.strings, format.numbers, format.clock)
     val add = LoggerText.spokenAdd(row, format.strings, format.numbers)
@@ -81,6 +82,7 @@ internal fun LoggerRow(
             key = key,
             best = row.best,
             modifier = it,
+            tight = tight,
         )
     }
     if (onOpen == null && !row.best) {

@@ -27,12 +27,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.Eyebrow
+import dev.svindland.stadig.design.HANDLE_ROW
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSmallButton
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.composer.ComposerFocus
+import dev.svindland.stadig.macro.composer.FIELD
 import dev.svindland.stadig.macro.composer.RoundKey
 import dev.svindland.stadig.macro.composer.ScrollsByItself
 import dev.svindland.stadig.macro.composer.SendKey
@@ -75,25 +77,18 @@ internal fun LoggerHead(
     TypingHeader(screen.header)
 }
 
-/**
- * Between the rows and the field: what couldn't be saved or read, the meal so far, or with something typed what that may be going on to be,
- * and the time.
- */
+/** What couldn't be saved or read, over the field. Nothing when all of it could. */
 @Composable
-internal fun LoggerFoot(
+internal fun LoggerProblems(
     state: MacroLoggerState,
     app: MacroAppModel,
-    typed: Boolean,
     format: LoggerFormat,
     model: MacroLoggerViewModel,
-    onClock: () -> Unit,
-    onComplete: (String) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val screen = state.screen
     val failed by app.problem.collectAsStateWithLifecycle()
+    if (failed == null && state.problem == null) return
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // The root's own message is behind the sheet.
@@ -114,6 +109,25 @@ internal fun LoggerFoot(
                 onDismiss = null,
             )
         }
+    }
+}
+
+/** With the field: the meal so far, or with something typed what that may be going on to be, and the time. */
+@Composable
+internal fun LoggerFoot(
+    state: MacroLoggerState,
+    typed: Boolean,
+    format: LoggerFormat,
+    model: MacroLoggerViewModel,
+    onClock: () -> Unit,
+    onComplete: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val screen = state.screen
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         if (screen != null) {
             val meal = screen.tray
             if (!typed && meal != null) MealTray(meal, format)
@@ -173,7 +187,7 @@ internal fun LoggerField(
     field: TextFieldState,
     held: ComposerFocus,
     onLog: (String) -> Unit,
-    modifier: Modifier = Modifier,
+    isLow: Boolean,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val typed = field.text.isNotEmpty()
@@ -185,7 +199,7 @@ internal fun LoggerField(
         onReturn = onLog,
         // The way out of the keyboard. The focus stays: the first thing in the window would have it, which closes the sheet.
         onEmpty = { keyboard?.hide() },
-        modifier,
+        least = if (isLow) HANDLE_ROW else FIELD,
     ) {
         Row(Modifier.ignoringSecondTap(typed, fromTheFirst = false).onFocusChanged { held.isBeside(it.hasFocus) }) {
             if (typed) {

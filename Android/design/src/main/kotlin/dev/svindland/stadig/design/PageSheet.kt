@@ -204,11 +204,14 @@ fun Modifier.standsAtTheFoot(closing: SheetClosing): Modifier =
         layout(sheet.width, sheet.height) { sheet.place(0, 0) }
     }
 
-/** As tall as Material has it: the handle in the middle, and a fingertip's height to take it by. */
-private val HANDLE_ROW = 48.dp
+/**
+ * As tall as Material has it: the handle in the middle, and a fingertip's height to take it by. A body that has hardly any room can put
+ * something of its own up there, beside the handle at the end, as the bar's word is at the start.
+ */
+val HANDLE_ROW = 48.dp
 
 /** The handle, and what a finger that's after it takes beside it. */
-private val HANDLE_WIDTH = 48.dp
+val HANDLE_WIDTH = 48.dp
 
 /** The widest a sheet's column gets, centred in a wide window, as iOS reads its sheets at 620 points. */
 private val SHEET_MAX_WIDTH = 620.dp

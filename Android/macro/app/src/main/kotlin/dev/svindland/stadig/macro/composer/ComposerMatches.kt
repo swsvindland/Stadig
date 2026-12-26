@@ -154,7 +154,7 @@ private fun Match(
 
 /**
  * What a food that could be meant is: its [marker], its [title] with the [rest] of its name, and what would be logged ([detail]). The
- * [best] one is on a card, and says which [key] logs it.
+ * [best] one is on a card, and says which [key] logs it. A [tight] one is no higher than a fingertip.
  */
 @Composable
 internal fun MatchRow(
@@ -165,12 +165,13 @@ internal fun MatchRow(
     key: String?,
     best: Boolean,
     modifier: Modifier = Modifier,
+    tight: Boolean = false,
 ) {
     val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
     Row(
         modifier
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .heightIn(min = if (tight) 48.dp else 56.dp)
+            .padding(horizontal = 10.dp, vertical = if (tight) 4.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

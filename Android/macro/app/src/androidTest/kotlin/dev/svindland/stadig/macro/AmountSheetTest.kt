@@ -5,7 +5,10 @@ import android.os.Build
 import android.os.LocaleList
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalConfiguration
@@ -54,6 +57,7 @@ import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.MacroQuickAdd
+import dev.svindland.stadig.macro.shared.MacroQuickAddSave
 import dev.svindland.stadig.macro.shared.MacroQuickAddScreen
 import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.amount
@@ -62,6 +66,7 @@ import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.macro.shared.undo
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -75,6 +80,7 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** The real bridge, with a save, a key or a number of a quick add that fails when a test asks for one. */
 private class Amounts(
@@ -84,6 +90,12 @@ private class Amounts(
     val failsAKey = AtomicBoolean(false)
     val failsANumber = AtomicBoolean(false)
     val saves = CopyOnWriteArrayList<MacroAmountSave>()
+
+    /** What quick add had each time it was read. */
+    val read = CopyOnWriteArrayList<MacroQuickAdd>()
+
+    /** With one, the next quick add is out until it's done, and fails then. */
+    val failsAnAddLate = AtomicReference<CompletableDeferred<Unit>?>(null)
 
     override suspend fun amount(
         request: MacroAmountRequest,
@@ -100,7 +112,18 @@ private class Amounts(
         zoneId: String,
     ): BridgeResult<MacroQuickAddScreen> {
         if (failsANumber.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
+        read += typed
         return real.quickAdd(typed, nowMillis, zoneId)
+    }
+
+    override suspend fun saveQuickAdd(
+        save: MacroQuickAddSave,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroReceipt> {
+        val late = failsAnAddLate.getAndSet(null) ?: return real.saveQuickAdd(save, nowMillis, zoneId)
+        late.await()
+        return BridgeResult.Failed(BridgeProblem.Storage)
     }
 
     override suspend fun saveAmount(
@@ -140,12 +163,16 @@ class AmountSheetTest {
         rule.letADoubleTapPass()
     }
 
+    /** The phone's language once it has been changed with the app open. */
+    private var phonesOwn by mutableStateOf<Locale?>(null)
+
     private fun show(
         locale: Locale = Locale.US,
         content: @Composable () -> Unit,
     ) = rule.setContent {
         val base = LocalConfiguration.current
-        val phones = remember(base) { Configuration(base).apply { setLocales(LocaleList(locale)) } }
+        val now = phonesOwn ?: locale
+        val phones = remember(base, now) { Configuration(base).apply { setLocales(LocaleList(now)) } }
         CompositionLocalProvider(LocalConfiguration provides phones) { MacroTheme { content() } }
     }
 
@@ -713,6 +740,45 @@ class AmountSheetTest {
         press("quickAdd.add")
         waitUntilGone("quickAdd.sheet")
         assertEquals(listOf(300), foods().filter { it.fullName == "Airport lunch" }.map { it.kcal })
+    }
+
+    /** Quick add with 300 kcal typed and its Add out, which fails once what's given back is done. */
+    private fun anAddThatFailsLate(): CompletableDeferred<Unit> {
+        open("-tab", "log", "-log", "quickAdd", shows = "quickAdd.kcal")
+        rule.onNodeWithTag("quickAdd.kcal").performTextInput("300")
+        waitUntil { runCatching { rule.onNodeWithTag("quickAdd.add").assertIsEnabled() }.isSuccess }
+        val late = CompletableDeferred<Unit>()
+        bridge.failsAnAddLate.set(late)
+        press("quickAdd.add")
+        waitUntil { runCatching { rule.onNodeWithTag("quickAdd.kcal").assertIsNotEnabled() }.isSuccess }
+        return late
+    }
+
+    /** Nothing typed is taken while the Add is out, so nobody can type then. Once it has failed what's there can be typed on. */
+    @Test
+    fun anAddThatFailsLeavesWhatsTypedToGoOnWith() {
+        val late = anAddThatFailsLate()
+        rule.onNodeWithTag("quickAdd.name").assertIsNotEnabled()
+        late.complete(Unit)
+        waitFor("quickAdd.problem")
+        val field = rule.onNodeWithTag("quickAdd.kcal")
+        waitUntil { runCatching { field.assertIsEnabled() }.isSuccess }
+        field.performTextInput("5")
+        val more = hasTestTag("quickAdd.add") and hasText("Add 3,005 kcal")
+        waitUntil { rule.onAllNodes(more).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(more).assertIsEnabled()
+    }
+
+    /** The phone's decimal mark changed while the Add was out: what's typed is read by it once that has failed. */
+    @Test
+    fun anotherMarkMeanwhileIsReadOnceTheAddHasFailed() {
+        val late = anAddThatFailsLate()
+        rule.runOnUiThread { phonesOwn = Locale.GERMANY }
+        rule.waitForIdle()
+        assertEquals(".", bridge.read.last().mark)
+        late.complete(Unit)
+        waitUntil { bridge.read.last().mark == "," }
+        rule.onNodeWithTag("quickAdd.problem").assertExists()
     }
 
     /** The button says "Add 4 kcal" until 42 has been read. */

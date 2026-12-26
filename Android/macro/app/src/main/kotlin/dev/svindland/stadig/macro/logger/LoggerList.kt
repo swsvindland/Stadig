@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,7 +46,8 @@ import dev.svindland.stadig.macro.shared.MacroLoggerScreen
 
 /**
  * What there is to log, rising from the field: the likeliest group nearest it and the likeliest row first in each, each under its title.
- * [under] is what stands between the field and the rows where there's no room to keep it in sight, and [over] what's above them all.
+ * [under] is what's said next to the field, and [over] what's above them all, each a stop of its own, where there's no room to keep them in
+ * sight. With [isLow] there's room for the best match alone.
  *
  * It's at its foot for every new text: the best match is what the person typed for. It is too as something comes to be [said] there, or a tap
  * on a row further up would have failed unseen. At its foot it stays there, whatever comes in: the person's own foods are listed at once and
@@ -61,7 +63,8 @@ internal fun LoggerList(
     onQuickAdd: () -> Unit,
     said: Any?,
     under: (@Composable () -> Unit)?,
-    over: (@Composable () -> Unit)?,
+    over: List<@Composable () -> Unit>,
+    isLow: Boolean,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(screen.text) { list.scrollToItem(0) }
@@ -76,14 +79,14 @@ internal fun LoggerList(
             modifier.fillMaxSize().testTag("logger.results"),
             state = list,
             reverseLayout = true,
-            contentPadding = overTheUndo(),
+            contentPadding = overTheUndo(if (isLow) 2.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom),
         ) {
             if (under != null) item("under") { under() }
             if (screen.noMatches) item("none") { NoMatches(onQuickAdd) }
             for ((at, group) in screen.groups.withIndex()) {
                 items(group.rows, key = { it.key }) { row ->
-                    LoggerRow(row, format, { onAdd(row) }, onOpen(row), Modifier.padding(horizontal = 12.dp))
+                    LoggerRow(row, format, { onAdd(row) }, onOpen(row), Modifier.padding(horizontal = 12.dp), isLow)
                 }
                 val title = LoggerText.title(group, screen.time, format.strings, format.clock)
                 if (title != null) {
@@ -106,28 +109,28 @@ internal fun LoggerList(
                     }
                 }
             }
-            if (over != null) item("over") { over() }
+            for ((at, piece) in over.withIndex()) item("over.$at") { piece() }
         }
     }
 }
 
 /**
  * The rows end over the message of what was just logged, as iOS's do: the next food is typed while it's there, and what Return logs is seen.
- * How high that is, is asked as the list is laid out.
+ * How high that is, is asked as the list is laid out. [edge] is what's round them without it.
  */
 @Composable
-private fun overTheUndo(): PaddingValues {
+private fun overTheUndo(edge: Dp): PaddingValues {
     val message = LocalUndoHeight.current
     val density = LocalDensity.current
-    return remember(message, density) {
+    return remember(message, density, edge) {
         object : PaddingValues {
             override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp
 
             override fun calculateRightPadding(layoutDirection: LayoutDirection) = 0.dp
 
-            override fun calculateTopPadding() = 8.dp
+            override fun calculateTopPadding() = edge
 
-            override fun calculateBottomPadding() = with(density) { message().toDp() } + 8.dp
+            override fun calculateBottomPadding() = with(density) { message().toDp() } + edge
         }
     }
 }

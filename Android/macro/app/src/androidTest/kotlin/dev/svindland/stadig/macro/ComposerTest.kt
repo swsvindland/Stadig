@@ -616,6 +616,8 @@ class ComposerTest {
         assertEquals("", typed())
         rule.onNodeWithTag("today.screen").assertIsDisplayed()
 
+        // What a sheet was over takes no second tap as it goes.
+        rule.letADoubleTapPass()
         startTyping()
         type("zorblat", best = "Find “zorblat”")
         press("today.match.0")
