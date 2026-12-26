@@ -17,8 +17,9 @@
 #   android_gradle <task>...  any Gradle tasks, with the JDK and SDK found here (gradle_run, its other name, too):
 #                         android_gradle :lift:app:signingReport, or ktlintFormat
 #   android_connected [module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
-#   android_connected_counts [module...]  the device tests each module's last connected run ran, failing when one ran none
 #                         (default :sharing :swift :macro:swift :lift:app :macro:app) with Gradle's connectedDebugAndroidTest on it
+#   android_connected_counts [module...]  the device tests each module's last connected run ran, and each that failed by its name
+#                         and the first line of why; fails when one failed, or a module ran none
 #   android_shot <name> [launch arg...]  launch an app's debug build (APP=lift, the default, or macro) on the phone
 #                         emulator with the arguments (and -inMemoryStore) and save a screenshot as $SHOT_DIR/<name>.png;
 #                         FONT_SCALE, NIGHT=yes|no, LOCALE (a language tag) and SCROLL (swipes up before the shot) set the
@@ -561,11 +562,12 @@ android_lint() {
 # Android/<module path>/build/outputs/androidTest-results/connected/ (AGP nests them by variant and device), summing
 # each <testsuite>'s tests minus its skipped. Prints ":swift: 12 device tests" for each module. Returns 1 when a
 # module has no results file or ran none, naming the module and saying its test APK may not have installed, and when
-# the results have a failure in them: Gradle passes a run with 0 tests, and one whose process crashed too (its results
-# hold one "testRunFailed"), so a green Gradle run alone proves nothing. Arguments: module paths, as
-# android_connected takes them (:lift:app is Android/lift/app, as settings.gradle.kts gives every module its folder).
+# the results have a failure or a crash in them: Gradle has passed a run with 0 tests, and one whose process crashed too, so a
+# green Gradle run alone proves nothing. A crash is a suite of its own there, "android-test", which is no test of ours. Each
+# test that failed is named (android_connected_failed). Arguments: module paths, as android_connected takes them (:lift:app is
+# Android/lift/app, as settings.gradle.kts gives every module its folder).
 android_connected_counts() {
-  local module dir file suite ran skipped failures errors total failed rc=0
+  local module dir file suite ran skipped failures errors total failed crashed rc=0
   local -a files
   (( $# )) || set -- :sharing :swift :macro:swift :lift:app :macro:app
   for module in "$@"; do
@@ -573,13 +575,14 @@ android_connected_counts() {
     files=("${(@f)$(find $dir -name 'TEST-*.xml' 2>/dev/null)}")
     files=(${files:#})
     if (( ! ${#files} )); then
-      print -u2 "$module left no device-test results in $dir: its test APK may not have installed."
+      print -u2 "$module left no device-test results in $dir: it didn't build, or its test APK didn't install."
       rc=1; continue
     fi
-    total=0 failed=0
+    total=0 failed=0 crashed=
     for file in $files; do
       # <testsuite ...> only: the <testsuites> wrapper above them repeats their sum.
       while IFS= read -r suite; do
+        [[ $suite == *' name="android-test"'* ]] && { crashed=1; continue }
         ran=${${suite##* tests=\"}%%\"*}
         skipped=${${suite##* skipped=\"}%%\"*}
         total=$(( total + ran - skipped ))
@@ -588,8 +591,9 @@ android_connected_counts() {
         failed=$(( failed + failures + errors ))
       done < <(grep -o '<testsuite [^>]*>' $file)
     done
-    if (( failed > 0 )); then
-      print -u2 "$module: $failed of its device tests failed, or its process crashed, which Gradle passes: see $dir"
+    if (( failed > 0 )) || [[ -n $crashed ]]; then
+      print -u2 "$module: $failed of the $total device tests it ran failed${crashed:+, and its process crashed}: see $dir"
+      android_connected_failed $module $files >&2
       rc=1
     elif (( total > 0 )); then
       print "$module: $total device tests"
@@ -601,12 +605,48 @@ android_connected_counts() {
   return $rc
 }
 
+# A line for each test that failed in these results: the module, the class, the test and the first line of why, up to 200 characters.
+# After a crash, one more: the test the process was in, since none after that ran (they're listed in the order they ran). Gradle says
+# only that tests failed, and names them in a report that a CI runner keeps to itself. Python reads them, since what a failure says
+# goes over many lines, with entities in it. Only the results are read, never the phone's log. Arguments: a module path, then its
+# TEST-*.xml files.
+android_connected_failed() {
+  python3 -I - "$@" <<'PYTHON'
+import sys
+import xml.etree.ElementTree as tree
+
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+module, files = sys.argv[1], sys.argv[2:]
+for file in files:
+    try:
+        cases = list(tree.parse(file).getroot().iter("testcase"))
+    except (OSError, tree.ParseError) as problem:
+        print(f"  {module} {file} can't be read: {problem}")
+        continue
+    last = where = None
+    for case in cases:
+        name = f"{case.get('classname', '').split('.')[-1]}.{case.get('name')}"
+        failure = next((part for part in case if part.tag in ("failure", "error")), None)
+        if case.get("classname") == "android-test":
+            name = f"crashed {where} {last}, and ran nothing more" if last else "crashed before its first test"
+        else:
+            last, where = name, "after" if failure is None else "in"
+        if failure is None:
+            continue
+        said = (failure.text or failure.get("message") or "").strip() or "no reason given"
+        why = said.splitlines()[0].strip()
+        why = why if len(why) <= 200 else why[:197] + "..."
+        print(f"  {module} {name}: {why}")
+PYTHON
+}
+
 # The device tests of the modules named (default :sharing, :swift, :macro:swift, :lift:app and :macro:app) on this checkout's phone
 # emulator, which is booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
 # device or emulator on the machine never runs them. Each module's old results are removed first and counted after
-# (android_connected_counts), so a run that ran nothing fails instead of passing.
+# (android_connected_counts), so a run that ran nothing fails instead of passing, and one with failures names them. With --continue
+# a module's failures don't keep the next from running: without it, the next runs only if it had begun by then.
 android_connected() {
-  local serial module
+  local serial module code=0
   serial=$(android_serial phone) || return 1
   local -a modules=("$@")
   (( ${#modules} )) || modules=(:sharing :swift :macro:swift :lift:app :macro:app)
@@ -616,10 +656,11 @@ android_connected() {
     rm -rf "Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected"
   done
   # The foldable's screen, once, here: the tests that fold the phone read it from their instrumentation arguments.
-  ANDROID_SERIAL=$serial gradle_run $tasks \
+  ANDROID_SERIAL=$serial gradle_run --continue $tasks \
     -Pandroid.testInstrumentationRunnerArguments.foldableSize=$FOLDABLE_SIZE \
-    -Pandroid.testInstrumentationRunnerArguments.foldableDensity=$FOLDABLE_DENSITY || return $?
-  android_connected_counts $modules
+    -Pandroid.testInstrumentationRunnerArguments.foldableDensity=$FOLDABLE_DENSITY || code=$?
+  android_connected_counts $modules || (( code )) || code=1
+  return $code
 }
 
 # Any Gradle tasks, run as the commands above run them (the JDK and SDK found here, the wrapper's pinned Gradle), for
