@@ -12,9 +12,11 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -22,6 +24,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
@@ -82,7 +87,7 @@ internal class LoggerProblem(
     val onRetry: (() -> Unit)?,
     val onDismiss: (() -> Unit)?,
 ) {
-    /** How high it is: another that has the same moves nothing. */
+    /** How high it is. With the list at its foot another that has the same moves nothing. */
     val shape get() = listOf(words, onRetry != null, onDismiss != null)
 }
 
@@ -123,15 +128,43 @@ internal fun loggerProblems(
         },
     )
 
-/** Next to the field, which keeps the focus and the keyboard, unlike a form's. */
+/** What's round what's said, between its words and its buttons, and how high those are. */
+private val ROUND = 10.dp
+private val SIDE = 16.dp
+private val BETWEEN = 4.dp
+private val BUTTONS = 48.dp
+
+private val WORDS = TextStyle(fontSize = 15.sp, lineHeight = 21.sp)
+
+/** Next to the field, which keeps the focus and the keyboard, unlike a form's. With [isLow] each has a row's room, and is no higher. */
 @Composable
-internal fun LoggerProblems(problems: List<LoggerProblem>) =
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        for (problem in problems) Problem(problem)
+internal fun LoggerProblems(
+    problems: List<LoggerProblem>,
+    isLow: Boolean,
+) = Column(
+    Modifier.fillMaxWidth().padding(horizontal = SIDE).padding(top = if (isLow) 0.dp else ROUND),
+    verticalArrangement = Arrangement.spacedBy(ROUND),
+) {
+    for (problem in problems) Problem(problem, isLow)
+}
+
+/** About how high they are on a sheet [across] wide, by how many lines their words are on. */
+@Composable
+internal fun heightOf(
+    problems: List<LoggerProblem>,
+    across: Dp,
+): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val said = problems.map { it.words }
+    return remember(said, across, measurer, density) {
+        with(density) {
+            val room = Constraints(maxWidth = (across - SIDE * 2).roundToPx())
+            val words = said.sumOf { measurer.measure(it, WORDS, constraints = room).size.height }
+            words.toDp() + (ROUND + BETWEEN + BUTTONS) * said.size
+        }
     }
+}
 
 /** With the field: the meal so far, or with something typed what that may be going on to be, and the time. */
 @Composable
@@ -166,14 +199,20 @@ internal fun LoggerFoot(
     }
 }
 
+/** Its words, and its buttons under them, or beside them with [isLow]: the words would be out of sight there. */
 @Composable
-private fun Problem(it: LoggerProblem) =
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun Problem(
+    it: LoggerProblem,
+    isLow: Boolean,
+) {
+    val words: @Composable (Modifier) -> Unit = { modifier ->
         BasicText(
             it.words,
-            Modifier.testTag(it.tag).semantics { liveRegion = LiveRegionMode.Polite },
-            style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
+            modifier.testTag(it.tag).semantics { liveRegion = LiveRegionMode.Polite },
+            style = WORDS.copy(color = Ink.bad.resolve()),
         )
+    }
+    val buttons: @Composable () -> Unit = {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             it.onRetry?.let { again ->
                 InkSmallButton(stringResource(R.string.try_again), "${it.tag}.tryAgain", again)
@@ -183,6 +222,22 @@ private fun Problem(it: LoggerProblem) =
             }
         }
     }
+    if (isLow) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            words(Modifier.weight(1f))
+            buttons()
+        }
+    } else {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BETWEEN)) {
+            words(Modifier)
+            buttons()
+        }
+    }
+}
 
 /** Where a search is heading, a tap each, best first. */
 @Composable
