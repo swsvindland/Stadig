@@ -1,8 +1,6 @@
 package dev.svindland.stadig.macro
 
 import android.content.Intent
-import android.os.ParcelFileDescriptor
-import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -15,14 +13,12 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
-import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Rule
 import org.junit.Test
-import kotlin.math.roundToInt
 
 /** The logger in the app's own activity, which takes a turn of the phone itself. */
 class LoggerTurnTest {
@@ -81,7 +77,7 @@ class LoggerTurnTest {
             rule.onNodeWithTag("logger.search").performTextInput("egg")
             waitUntil { !there("toast") }
             phone.turnUpright(across = 360, down = 780)
-            waitUntil { isKeyboardUp() && theSheetEndsAtTheKeyboard() }
+            waitUntil { rule.loggerStandsOnTheKeyboard() }
             waitUntil { there("toast.undo") }
             rule.onNodeWithTag("toast.undo").assertIsDisplayed()
             assertEquals("egg", fields().single().config[SemanticsProperties.EditableText].text)
@@ -107,32 +103,9 @@ class LoggerTurnTest {
         assertEquals(TextRange(CARET), field[SemanticsProperties.TextSelectionRange])
     }
 
-    private fun theSheetEndsAtTheKeyboard(): Boolean {
-        val sheet = rule.onAllNodesWithTag("logger").fetchSemanticsNodes().singleOrNull() ?: return false
-        val window = (sheet.root as ViewRootForTest).view.rootView
-        var keyboard = 0
-        rule.runOnUiThread {
-            keyboard =
-                WindowInsetsCompat
-                    .toWindowInsetsCompat(window.rootWindowInsets)
-                    .getInsets(WindowInsetsCompat.Type.ime())
-                    .bottom
-        }
-        return keyboard > 0 && sheet.boundsInWindow.bottom.roundToInt() == window.height - keyboard
-    }
-
     private fun fields() = rule.onAllNodesWithTag("logger.search").fetchSemanticsNodes()
 
     private fun waitUntil(condition: () -> Boolean) = rule.waitUntil(timeoutMillis = 60_000, condition)
-
-    /** By the phone's own word, for whichever window has it. */
-    private fun isKeyboardUp(): Boolean {
-        val said =
-            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys input_method")
-        return ParcelFileDescriptor.AutoCloseInputStream(said).bufferedReader().use {
-            "mInputShown=true" in it.readText()
-        }
-    }
 
     private companion object {
         /** After "chic". */

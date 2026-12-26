@@ -61,6 +61,8 @@ class NumbersInTextTest {
             "LogText.spokenMeal" to listOf(LogText.spokenMeal(meal, "8:00 AM", strings, locale)),
             "LogText.grams" to listOf(LogText.grams(MacroKinds.CARBS, 1040, strings, locale)),
             "LogText.spokenRow" to listOf(LogText.spokenRow(food, strings, locale)),
+            "LogText.spokenMealFood" to listOf(LogText.spokenMealFood(food, strings, locale)),
+            "LogText.lead" to listOf(LogText.lead(food, strings, locale)),
             "LogText.foodCalories" to listOf(LogText.foodCalories(food, strings, locale)),
             "LogText.spokenCalories" to listOf(LogText.spokenCalories(food, strings, locale)),
             "ReceiptText.line" to
@@ -101,7 +103,8 @@ class NumbersInTextTest {
             "MacroNumbers.whole" to listOf(MacroNumbers.whole(2670, locale)),
             "MacroNumbers.marked" to
                 listOf(MacroNumbers.marked("1200.5", locale), MacroNumbers.marked("1200", locale, grouped = true)),
-        ) + plansWords() + todaysWords() + composersWords() + loggersWords() + targetsWords() + lifeWords()
+        ) + plansWords() + todaysWords() + composersWords() + loggersWords() + mealsWords() + targetsWords() +
+            lifeWords()
     }
 
     /** Plan's, by the same rule: its days and months are in the text's language, and so are their digits. */
@@ -206,6 +209,23 @@ class NumbersInTextTest {
         )
     }
 
+    /** What's said of foods picked out and of saved meals: a count is written as the phone's numbers are, and a plural by its text. */
+    private fun mealsWords(): Map<String, List<Any?>> {
+        val clock = LoggerClock(time = { "9:00" }, date = { "$it" }, weekday = { "Sat" })
+        val picked = MacroSelection((1..12).map { "$it" }.toSet())
+        val soFar = checkNotNull(MealFixtures.SO_FAR.meal).copy(name = null)
+        val saved = checkNotNull(MealFixtures.SAVED.meal).copy(kcal = 1280)
+        val whole = saved.copy(kept = saved.foods.size, time = LoggerFixtures.SUGGESTED.time)
+        return mapOf(
+            "SelectionText.spokenClear" to listOf(SelectionText.spokenClear(picked, strings, locale)),
+            "SelectionText.datesEyebrow" to listOf(SelectionText.datesEyebrow(picked, strings, locale)),
+            "SelectionText.datesDone" to listOf(SelectionText.datesDone(12, strings)),
+            "MealText.title" to listOf(MealText.title(soFar, strings, locale, clock)),
+            "MealText.log" to listOf(saved, whole).map { MealText.log(it, strings, locale, clock) },
+            "MealText.nameNote" to listOf(MealText.nameNote(12, strings)),
+        )
+    }
+
     /** What waits on Today, the weight and the day's mark. A weight comes as Swift wrote it. */
     private fun todaysWords(): Map<String, List<Any?>> {
         val more = WeightFixtures.MORE
@@ -272,6 +292,9 @@ class NumbersInTextTest {
             "LoggerText.addTo",
             "LoggerText.title",
             "LoggerText.mealsFoods",
+            "SelectionText.intent",
+            "SelectionText.here",
+            "SelectionText.datesTitle",
             "TargetsText.reference",
             "TargetsText.about",
             "TargetsText.back",
@@ -350,6 +373,8 @@ class NumbersInTextTest {
                 TodayMoreText,
                 ComposerText,
                 LoggerText,
+                SelectionText,
+                MealText,
                 TargetsText,
                 LifeText,
             ).flatMap { sentences ->

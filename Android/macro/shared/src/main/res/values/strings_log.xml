@@ -111,6 +111,8 @@
 
     <!-- What a screen reader says of them. A meal is its name, its time, its calories and "26 g protein". -->
     <string name="log_grams_protein">%1$d g protein</string>
+    <!-- %2$s is the macro a food is most of, "Protein". -->
+    <string name="log_grams_spoken">%1$s g %2$s</string>
     <string name="log_calories_spoken">%1$s calories</string>
     <string name="log_calories_about_spoken">about %1$s calories</string>
     <!-- %1$s is a meal, "Lunch". -->

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Foods picked out on the Log tab, and saved meals (SelectionBar.swift, MealCards.swift, MealViews.swift; SelectionText, MealText). -->
+<resources>
+    <!-- What's done with the foods picked out. %1$s is a time, "9:00". -->
+    <string name="selection_move">Move</string>
+    <string name="selection_copy">Copy</string>
+    <string name="selection_move_here">Move here, %1$s</string>
+    <string name="selection_copy_here">Copy here, %1$s</string>
+    <!-- %1$s is how many are picked out. -->
+    <string name="selection_clear_spoken">%1$s selected. Clear</string>
+    <string name="selection_intent_hint">Switches between moving and copying</string>
+    <!-- Where to. "Tmrw" is short for tomorrow, on a bar with little room, and has a longer one for a screen reader. -->
+    <string name="selection_now">Now</string>
+    <string name="selection_today">Today</string>
+    <string name="selection_tomorrow">Tmrw</string>
+    <string name="selection_to_now_spoken">To Now</string>
+    <string name="selection_to_today_spoken">To Today</string>
+    <string name="selection_to_tomorrow_spoken">To Tomorrow</string>
+    <string name="selection_where_to">Where to</string>
+    <string name="selection_to_dates">To Dates</string>
+    <string name="selection_delete">Delete</string>
+    <!-- A card's menu, and a row's actions for a screen reader. -->
+    <string name="selection_select_meal">Select to Move or Copy</string>
+    <string name="selection_select">Select</string>
+    <string name="selection_deselect">Deselect</string>
+    <!-- The month to pick days from. %1$s is how many foods are picked out. -->
+    <string name="selection_picked">Log · %1$s picked</string>
+    <string name="selection_move_to">Move to</string>
+    <string name="selection_copy_to">Copy to</string>
+    <string name="selection_previous_month">Previous Month</string>
+    <string name="selection_next_month">Next Month</string>
+    <string name="selection_done">Done</string>
+    <string name="selection_cancel">Cancel</string>
+
+    <!-- The meal so far. -->
+    <string name="meal_eyebrow">Logging · this meal</string>
+    <string name="meal_note">Tap a food to change its amount; swipe to take it out.</string>
+    <string name="meal_none">Nothing in this meal</string>
+    <string name="meal_none_note">Foods you add show here.</string>
+    <string name="meal_alone">Add another food to save these as a meal.</string>
+    <string name="meal_save">Save as Meal</string>
+    <string name="meal_save_menu">Save as Meal…</string>
+    <string name="meal_save_new">Save as New</string>
+    <!-- %1$s is a saved meal, "Lunch". -->
+    <string name="meal_update">Update %1$s</string>
+    <string name="meal_saved_as">Saved as %1$s</string>
+    <!-- Asking for a meal's name. -->
+    <plurals name="meal_name_note">
+        <item quantity="one">A name for this %1$d food, to log it again next time.</item>
+        <item quantity="other">A name for these %1$d foods, to log them together next time.</item>
+    </plurals>
+    <string name="meal_name">Name</string>
+    <string name="meal_name_save">Save</string>
+
+    <!-- A saved meal's page. %1$s is the meal or a food. -->
+    <string name="saved_meal_eyebrow">Saved meal</string>
+    <string name="saved_meal_foods">Foods</string>
+    <string name="saved_meal_note">Untick a food to leave it out this time. Tap one to change its amount for good.</string>
+    <string name="saved_meal_leave_out">Leave out %1$s</string>
+    <string name="saved_meal_include">Include %1$s</string>
+    <string name="saved_meal_remove">Remove from Meal</string>
+    <string name="saved_meal_rename">Rename…</string>
+    <string name="saved_meal_rename_title">Rename Meal</string>
+    <string name="saved_meal_delete">Delete Meal</string>
+    <string name="saved_meal_delete_title">Delete %1$s?</string>
+    <string name="saved_meal_delete_note">Foods already logged from it stay in your log.</string>
+    <string name="saved_meal_none">No meal</string>
+    <string name="saved_meal_none_note">This meal was deleted.</string>
+    <!-- The button that logs it: "Log 5 foods · 405 kcal", "Log 4 of 5 at Sat 7:30 PM · 300 kcal". -->
+    <string name="saved_meal_log">Log %1$s · %2$s</string>
+    <string name="saved_meal_log_at">Log %1$s at %2$s · %3$s</string>
+    <string name="saved_meal_some">%1$s of %2$s</string>
+</resources>

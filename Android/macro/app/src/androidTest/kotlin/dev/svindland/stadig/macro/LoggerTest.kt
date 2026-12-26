@@ -1,6 +1,5 @@
 package dev.svindland.stadig.macro
 
-import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -69,6 +68,7 @@ import dev.svindland.stadig.macro.shared.MacroLoggerRequest
 import dev.svindland.stadig.macro.shared.MacroLoggerScreen
 import dev.svindland.stadig.macro.shared.MacroLoggerTime
 import dev.svindland.stadig.macro.shared.MacroLoggerViewModel
+import dev.svindland.stadig.macro.shared.MacroMealViewModel
 import dev.svindland.stadig.macro.shared.MacroPickedTime
 import dev.svindland.stadig.macro.shared.MacroQuickAddSave
 import dev.svindland.stadig.macro.shared.MacroQuickAddViewModel
@@ -244,19 +244,9 @@ class LoggerTest {
         waitForTheLogger()
     }
 
-    /**
-     * With the keyboard all the way up: what's over and under the rows may go in among them as it comes, and from under a tap. The one that's
-     * up at first can be the last test's, before this sheet has heard of any.
-     */
     private fun waitForTheLogger() {
         waitFor("logger.search")
-        waitUntil { isKeyboardUp() && keyboardHeight() > 0 }
-        waitUntil {
-            nodes("logger")
-                .single()
-                .boundsInWindow.bottom
-                .roundToInt() == windowHeight() - keyboardHeight()
-        }
+        waitUntil { rule.loggerStandsOnTheKeyboard() }
         waitForRows()
     }
 
@@ -769,16 +759,6 @@ class LoggerTest {
         rule.waitForIdle()
     }
 
-    /** By the phone's own word: the sheet is a window of its own, whose room isn't the activity's to ask for. */
-    private fun isKeyboardUp(): Boolean {
-        val said =
-            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys input_method")
-        return ParcelFileDescriptor.AutoCloseInputStream(said).bufferedReader().use {
-            "mInputShown=true" in
-                it.readText()
-        }
-    }
-
     @Test
     fun nothingFoundIsSaid() {
         open()
@@ -937,7 +917,8 @@ class LoggerTest {
         }
         val amounts = MacroAmountViewModel(app.model, saved)
         val quickAdd = MacroQuickAddViewModel(app.model, SavedStateHandle())
-        rule.setContent { MacroTheme { LoggerSheet(logger, amounts, quickAdd, app.model) } }
+        val meals = MacroMealViewModel(app.model, SavedStateHandle())
+        rule.setContent { MacroTheme { LoggerSheet(logger, amounts, quickAdd, meals, app.model) } }
         waitFor("amount.summary")
         press("portion.add")
         waitForTheSearch()

@@ -40,7 +40,7 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.shared.MacroHours
-import dev.svindland.stadig.design.R as DesignR
+import dev.svindland.stadig.macro.shared.MacroSelection
 
 /** How many hours share a row once they're all shown, and how many at the large text sizes, where four would be cut short. */
 private const val ACROSS = 4
@@ -49,12 +49,14 @@ private const val ACROSS_LARGE = 2
 private val GAP = 6.dp
 
 /**
- * Open hours, one tap each from logging at them. A run of them is one quiet row: "Add at" and the few most likely wanted, with More for
- * the rest. Opened, every hour is there, those outside the hours the Log tab shows behind Earlier and Later.
+ * Open hours, one tap each from logging at them, or from taking what's picked out there ([selection]). A run of them is one quiet row:
+ * "Add at" and the few most likely wanted, with More for the rest. Opened, every hour is there, those outside the hours the Log tab shows
+ * behind Earlier and Later.
  */
 @Composable
 internal fun HourSlots(
     hours: MacroHours,
+    selection: MacroSelection,
     format: LogFormat,
     onAdd: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -62,7 +64,7 @@ internal fun HourSlots(
     var unfolded by rememberSaveable { mutableStateOf(false) }
     val large = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
     if (unfolded || large || hours.offered.isEmpty()) {
-        Grid(hours, if (large) ACROSS_LARGE else ACROSS, format, onAdd, modifier)
+        Grid(hours, if (large) ACROSS_LARGE else ACROSS, selection, format, onAdd, modifier)
         return
     }
     Row(
@@ -72,7 +74,7 @@ internal fun HourSlots(
     ) {
         // Each hour says "Log at" for itself.
         Eyebrow(stringResource(R.string.log_add_at), Modifier.clearAndSetSemantics {})
-        for (hour in hours.offered) Slot(hour, format, onAdd, Modifier.weight(1f))
+        for (hour in hours.offered) Slot(hour, selection, format, onAdd, Modifier.weight(1f))
         if (hours.more) {
             val more = stringResource(R.string.log_more_hours)
             Words(stringResource(R.string.log_more), "log.moreHours", { unfolded = true }, Modifier.weight(1f), more)
@@ -85,13 +87,14 @@ internal fun HourSlots(
 private fun Grid(
     hours: MacroHours,
     across: Int,
+    selection: MacroSelection,
     format: LogFormat,
     onAdd: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var early by rememberSaveable { mutableStateOf(false) }
     var late by rememberSaveable { mutableStateOf(false) }
-    val slot: (Long) -> @Composable (Modifier) -> Unit = { hour -> { Slot(hour, format, onAdd, it) } }
+    val slot: (Long) -> @Composable (Modifier) -> Unit = { hour -> { Slot(hour, selection, format, onAdd, it) } }
     val cells =
         buildList<@Composable (Modifier) -> Unit> {
             if (early) {
@@ -120,11 +123,12 @@ private fun Grid(
 @Composable
 private fun Slot(
     hour: Long,
+    selection: MacroSelection,
     format: LogFormat,
     onAdd: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val at = stringResource(R.string.log_at, format.time(hour))
+    val at = selection.placeWords(format.time(hour), format)
     Box(
         modifier
             .heightIn(min = 48.dp)
@@ -143,7 +147,7 @@ private fun Slot(
             horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
         ) {
             Image(
-                painterResource(DesignR.drawable.ic_plus),
+                painterResource(selection.placeMark),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(LocalAccent.current.resolve()),
                 modifier = Modifier.size(12.dp),

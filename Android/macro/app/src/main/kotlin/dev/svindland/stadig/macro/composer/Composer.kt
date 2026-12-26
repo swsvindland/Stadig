@@ -159,7 +159,8 @@ private val WHOLE = object : BringIntoViewSpec {}
  *
  * [tag] is where it is, for its test tags: "today" on Today and "tab" on the others. [onFind] opens the logger with words that nothing
  * was found for, by Return or by a tap on them: they go there, and the page is in sight again when that closes. It says whether it did:
- * with the logger open already they stay here.
+ * with the logger open already they stay here. A [bar] takes the composer's place for as long as there is one, and leaves the words that
+ * are in the field.
  */
 @Composable
 internal fun WithComposer(
@@ -168,6 +169,7 @@ internal fun WithComposer(
     placeholder: String,
     tag: String,
     modifier: Modifier = Modifier,
+    bar: (@Composable () -> Unit)? = null,
     onFind: (String) -> Boolean,
     page: @Composable () -> Unit,
 ) {
@@ -208,7 +210,8 @@ internal fun WithComposer(
     }
     BackHandler(enabled = typing, onBack = close)
 
-    val typed = field.text.isNotBlank()
+    // Nothing's typed that a bar stands over: the matches come back with the field.
+    val typed = field.text.isNotBlank() && bar == null
     val density = LocalDensity.current
     val room = remember(density) { ComposerRoom(density) }
     val bars = WindowInsets.safeDrawing
@@ -255,14 +258,20 @@ internal fun WithComposer(
                 },
                 {
                     ComposerFoot(if (typed) state.screen?.earlier.orEmpty() else emptyList()) {
-                        ComposerField(
-                            field,
-                            placeholder,
-                            tag,
-                            held,
-                            onLog = model::log,
-                            onClose = close,
-                        )
+                        Box(Modifier.ignoringSecondTap(bar == null, fromTheFirst = false)) {
+                            if (bar != null) {
+                                bar()
+                            } else {
+                                ComposerField(
+                                    field,
+                                    placeholder,
+                                    tag,
+                                    held,
+                                    onLog = model::log,
+                                    onClose = close,
+                                )
+                            }
+                        }
                     }
                 },
                 { Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) },
