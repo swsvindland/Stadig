@@ -104,6 +104,13 @@ extension LiftCoreSuites {
         /// The bytes of every file in Stadig Lift's folder.
         static func bytes(_ phone: Phone) -> [String: Data] { phone.files.allFiles() }
 
+        private struct Header: Decodable { var writtenAt: Int64 }
+
+        /// When a shared file says it was written, in milliseconds.
+        private static func writtenAt(_ file: Data?) throws -> Int64 {
+            try JSONDecoder().decode(Header.self, from: try #require(file)).writtenAt
+        }
+
         // MARK: iOS's own, by name
 
         /// With sessions, whose tiredness is counted by region of the body.
@@ -314,8 +321,6 @@ extension LiftCoreSuites {
                     try app.save([ProfileRecord(profile)])
                     _ = try phone.status(app, at: millis)
                 }
-                struct Header: Decodable { var writtenAt: Int64 }
-                func writtenAt(_ file: Data?) throws -> Int64 { try JSONDecoder().decode(Header.self, from: #require(file)).writtenAt }
                 let (late, back) = (try Today.decemberAt(17, 0, 30), try Today.decemberAt(16, 23))
                 try change(17, end: 25, reach: 2, minutes: 75, at: late)
                 try phone.handBack(at: late)
@@ -330,7 +335,7 @@ extension LiftCoreSuites {
                     #expect(files[path] != nil && files[path] != before[path], "\(path) has something new")
                     #expect(phone.macro.allFiles()[path] == files[path], "and Stadig Macro has it: \(path)")
                     // Life modes get across whatever their file's date, period by period, and it's later all the same.
-                    let (then, since) = (try writtenAt(before[path]), try writtenAt(files[path]))
+                    let (then, since) = (try Self.writtenAt(before[path]), try Self.writtenAt(files[path]))
                     #expect(since > then, "\(path) says it's later")
                 }
             }
