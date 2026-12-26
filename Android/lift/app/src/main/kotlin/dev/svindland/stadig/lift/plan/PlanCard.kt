@@ -46,14 +46,14 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
  * The page every one of Plan's is: its column on the ground, as wide as Today's, scrolling, clear of the system's bars. What's in [bar] stays
- * over it as it scrolls: a page over another has its way back there ([BackBar]).
+ * over it as it scrolls: a page over another has its way back there ([BackBar]), and a tab's own page says it has none.
  */
 @Composable
 internal fun PlanColumn(
     tag: String,
     problem: Boolean,
+    bar: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
-    bar: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(modifier.fillMaxSize().background(Ink.ground.resolve()), contentAlignment = Alignment.TopCenter) {
@@ -105,7 +105,7 @@ internal fun PlanSubpage(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PlanColumn(tag, problem, modifier, bar = { BackBar("plan.back", onBack) }) {
+    PlanColumn(tag, problem, bar = { BackBar("plan.back", onBack) }, modifier) {
         if (title != null) PageHeading(eyebrow, title)
         if (problem) PlanProblem(onRetry)
         content()

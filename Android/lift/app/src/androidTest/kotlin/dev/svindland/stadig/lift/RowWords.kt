@@ -6,12 +6,16 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.em
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
 
 /**
  * What a screen reader has to say of a row: its [words], a description and then each text, which are all read; what it is; the
@@ -77,11 +81,24 @@ internal fun ComposeTestRule.fieldGiven(): Pair<List<String>, String> {
 }
 
 /** The text that says [words], as it's laid out. */
-internal fun ComposeTestRule.layoutOf(words: String): TextLayoutResult {
+internal fun ComposeTestRule.layoutOf(words: String): TextLayoutResult =
+    layoutOf(onNodeWithText(words, useUnmergedTree = true))
+
+private fun ComposeTestRule.layoutOf(node: SemanticsNodeInteraction): TextLayoutResult {
     val results = mutableListOf<TextLayoutResult>()
-    val text = onNodeWithText(words, useUnmergedTree = true).fetchSemanticsNode()
+    val text = node.fetchSemanticsNode()
     runOnUiThread { text.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results) }
     return results.single()
+}
+
+/** What's tagged [tag] is set as iOS's `PageTitle` of [size] points, with the device's text at its default size. */
+internal fun ComposeTestRule.assertTitle(
+    tag: String,
+    size: Int,
+) {
+    val style = layoutOf(onNodeWithTag(tag, useUnmergedTree = true)).layoutInput.style
+    assertEquals(size.toFloat(), style.fontSize.value, 0.1f)
+    assertEquals((-0.035).em, style.letterSpacing)
 }
 
 /** The texts drawn in the node with [tag], in order: a row that says a description in their place still shows them. */

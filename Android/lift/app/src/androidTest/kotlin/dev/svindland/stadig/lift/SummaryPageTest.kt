@@ -180,6 +180,7 @@ class SummaryPageTest {
         }
         waitFor("summary.lessons")
         assertTrue("The title says what it is", words("summary.title").isNotBlank())
+        rule.assertTitle("summary.title", 32)
         assertTrue(
             "The minutes are the screen's: ${words("summary.minutes")}",
             words("summary.minutes").startsWith("${expected.minutes} "),

@@ -286,6 +286,10 @@ public final class LiftApp {
             guard let millis else { return now }
             return min(now, max(last, Date(timeIntervalSince1970: TimeInterval(millis) / 1000)))
         }
+
+        /// When what `request` logs or corrects in `live` was done, however much later it's saved. The session has got as far as that then, and
+        /// a set or a Finish sent again behind it can't be from before that.
+        func done(_ request: SessionRequest, in live: LiveSession) -> Date { end(tapped: request.tappedMillis, after: live.updatedAt) }
     }
 
     func status(_ moment: Moment) -> AppStatus {

@@ -56,7 +56,7 @@ fun AssessmentPage(
     val over = screen != null && screen.assessment == null
     LaunchedEffect(over) { if (over) onBack() }
     val problem = state.problem != null
-    PlanColumn("today.assessmentPage", problem, modifier, bar = { BackBar("today.assessmentBack", onBack) }) {
+    PlanColumn("today.assessmentPage", problem, bar = { BackBar("today.assessmentBack", onBack) }, modifier) {
         PageHeading(stringResource(R.string.today_title), stringResource(SharedR.string.today_assessment))
         if (problem) TodayProblem(model::retry)
         screen?.assessment?.let { AssessmentCard(it) }

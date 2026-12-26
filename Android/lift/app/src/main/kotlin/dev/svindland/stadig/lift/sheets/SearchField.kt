@@ -18,9 +18,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -55,6 +62,7 @@ internal fun SearchField(
     onChange: (String) -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    val field = remember { FocusRequester() }
     BasicTextField(
         value = query,
         onValueChange = onChange,
@@ -62,6 +70,7 @@ internal fun SearchField(
             Modifier
                 .fillMaxWidth()
                 .testTag(tag)
+                .focusRequester(field)
                 .semantics { contentDescription = prompt },
         singleLine = true,
         textStyle = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()),
@@ -92,26 +101,34 @@ internal fun SearchField(
                     inner()
                 }
                 // The field ends here with nothing to clear, as far in as it begins.
-                if (query.isEmpty()) Spacer(Modifier.width(6.dp)) else Clear("$tag.clear") { onChange("") }
+                if (query.isEmpty()) Spacer(Modifier.width(6.dp)) else Clear("$tag.clear", field) { onChange("") }
             }
         },
     )
 }
 
-/** Takes what's typed away. The mark is small, in a fingertip to hit. */
+/**
+ * Takes what's typed away, and goes with it. Pressed with a key it has the focus, which would go to the top of the sheet: it's the [field]'s,
+ * to type in anew. The mark is small, in a fingertip to hit.
+ */
 @Composable
 private fun Clear(
     tag: String,
+    field: FocusRequester,
     onClear: () -> Unit,
 ) {
     val name = stringResource(R.string.search_clear)
+    var focused by remember { mutableStateOf(false) }
     Box(
         Modifier
             .size(48.dp)
             .clip(CircleShape)
             .testTag(tag)
-            .clickable(role = Role.Button, onClick = onClear)
-            .semantics { contentDescription = name },
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(role = Role.Button) {
+                if (focused) field.requestFocus()
+                onClear()
+            }.semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) { Mark(DesignR.drawable.ic_clear, Ink.text3.resolve(), 20.sp) }
 }

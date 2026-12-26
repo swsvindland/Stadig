@@ -49,8 +49,8 @@ data class SessionRequest(
      */
     val look: String?,
     /**
-     * log and logTimed: when it was tapped, by the phone's clock. One that couldn't be saved is sent again later, and the set still ended
-     * at the tap. The ViewModel fills it in ([SessionAct]).
+     * What logs or corrects something ([SessionActions.LOGGING]): when it was tapped, by the phone's clock. One that couldn't be saved is
+     * sent again later, and was still done at the tap. The ViewModel fills it in ([SessionAct]).
      */
     val tappedMillis: Long?,
 ) {
@@ -163,12 +163,9 @@ object SessionActions {
      */
     internal val LOGGING = setOf(LOG, LOG_TIMED, EDIT_SAVE, CARDIO_RATE, CARDIO_LOG, HEAT_RATE, TEST_SAVE)
 
-    /** Of those, the ones the tap itself ends ([SessionRequest.tappedMillis]). The rest carry what was timed or measured before it. */
-    internal val ENDED_BY_THE_TAP = setOf(LOG, LOG_TIMED)
-
     /**
      * What else the person does that Swift keeps with the session. None of it is sent again: Undo and Skip go by what's in front of them,
-     * which can have moved on.
+     * which can have moved on, and a cardio piece's clock by the moment it's asked.
      */
     internal val CHANGING =
         setOf(
@@ -185,6 +182,9 @@ object SessionActions {
             STRAIGHTEN,
             SWAP,
             RETAKE_TEST,
+            CONDITIONING_START,
+            CONDITIONING_DONE,
+            CARDIO_KEEP_GOING,
         )
 
     /** [SessionRequest.draft]'s two values. */

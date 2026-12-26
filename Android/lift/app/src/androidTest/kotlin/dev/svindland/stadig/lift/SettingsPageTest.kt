@@ -231,7 +231,7 @@ class SettingsPageTest {
         settings()
         rule.letADoubleTapPass()
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithTag("settings.back").performScrollTo().performClick()
+        rule.onNodeWithTag("settings.back").performClick()
         rule.mainClock.advanceTimeBy(FADING)
         follow(creditText().let { it.getLinkAnnotations(0, it.length).first() })
         rule.mainClock.autoAdvance = true

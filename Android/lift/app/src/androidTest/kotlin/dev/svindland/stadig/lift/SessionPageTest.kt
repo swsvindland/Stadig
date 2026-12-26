@@ -258,6 +258,7 @@ class SessionPageTest {
         rule.onNodeWithTag("session.screen").assertExists()
         assertTrue("The session has a title", words("session.title").isNotBlank())
         assertTrue("The first exercise has a name", words("session.exerciseName").isNotBlank())
+        rule.assertTitle("session.exerciseName", 32)
         assertTrue("The eyebrow names what it is", words("session.eyebrow").isNotBlank())
         rule.onNodeWithTag("session.strip").assertExists()
         // A running clock in minutes and seconds, and the place in the session.
@@ -531,6 +532,14 @@ class SessionPageTest {
         hostMain(sessionAt = "rest")
         val done = progress()
         assertTrue("A set logged moves the strip, not $done", done > 0f && done <= 1f)
+    }
+
+    /** The dock is tall then. */
+    @Test
+    fun theNameIsSmallerWhileResting() {
+        hostMain(sessionAt = "rest")
+        waitFor("session.exerciseName")
+        rule.assertTitle("session.exerciseName", 28)
     }
 
     @Test

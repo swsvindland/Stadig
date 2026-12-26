@@ -60,7 +60,7 @@ fun numeralStyle(
 }
 
 /** What a page's or a sheet's title is set in at the default font scale. */
-private const val TITLE_SIZE = 32f
+const val TITLE_SIZE = 32f
 
 /** What setup's titles are set in, a step's and the welcome's. */
 const val SETUP_TITLE_SIZE = 36f

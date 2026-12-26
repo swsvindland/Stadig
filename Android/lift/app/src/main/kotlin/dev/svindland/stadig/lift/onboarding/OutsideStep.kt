@@ -3,7 +3,7 @@ package dev.svindland.stadig.lift.onboarding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,12 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.CardRow
-import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.Mark
@@ -30,6 +27,8 @@ import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.activities.activityMark
+import dev.svindland.stadig.lift.plan.RowCard
+import dev.svindland.stadig.lift.plan.RowName
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.OnboardingState
 import dev.svindland.stadig.lift.shared.OnboardingText
@@ -50,11 +49,12 @@ fun OutsideStep(
     var editing by rememberSaveable(stateSaver = EditingSaver) { mutableStateOf<RecurringAnswer?>(null) }
     StepHeading(stringResource(R.string.onboarding_outside_title), stringResource(R.string.onboarding_outside_detail))
     val recurring = screen.answers.recurring
-    if (recurring.isNotEmpty()) {
-        Block(stringResource(R.string.outside_every_week), null) {
-            val locale = textLocale()
-            val strings = strings()
-            for (item in recurring) {
+    val locale = textLocale()
+    val strings = strings()
+    RowCard(
+        stringResource(R.string.outside_every_week),
+        recurring.map { item ->
+            {
                 val label = screen.activities.firstOrNull { it.id == item.activity }?.label ?: item.activity
                 val time = screen.timesOfDay.firstOrNull { it.id == item.timeOfDay }?.label ?: item.timeOfDay
                 val caption = OnboardingText.recurringCaption(item.weekdays, item.minutes, time, strings, locale)
@@ -64,22 +64,14 @@ fun OutsideStep(
                 ) {
                     Mark(activityMark(item.activity), LocalAccent.current.resolve(), 22.sp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        BasicText(
-                            label,
-                            style =
-                                TextStyle(
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Ink.text.resolve(),
-                                ),
-                        )
+                        RowName(label)
                         Caption(caption)
                     }
                     OpensMark()
                 }
             }
-        }
-    }
+        },
+    )
     InkSecondaryButton(
         stringResource(R.string.outside_add),
         testTag = "outside.add",
@@ -89,7 +81,7 @@ fun OutsideStep(
         enabled = screen.newActivity.id !in state.draftActivityIds,
         onClick = { editing = screen.newActivity },
     )
-    if (recurring.isEmpty()) Caption(stringResource(R.string.outside_none))
+    if (recurring.isEmpty()) Caption(stringResource(R.string.outside_none), Modifier.padding(horizontal = 4.dp))
     editing?.let { item ->
         RecurringSheet(
             screen = screen,

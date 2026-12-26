@@ -54,6 +54,7 @@ import dev.svindland.stadig.design.numeralStyle
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
+import dev.svindland.stadig.design.titleStyle
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.dayPatterns
 import dev.svindland.stadig.lift.shared.LessonTone
@@ -159,14 +160,7 @@ private fun SummaryContent(screen: SummaryScreen) {
         BasicText(
             stringResource(R.string.summary_title),
             modifier = Modifier.testTag("summary.title").semantics { heading() },
-            style =
-                TextStyle(
-                    fontSize = 32.sp,
-                    lineHeight = 36.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp,
-                    color = Ink.text.resolve(),
-                ),
+            style = titleStyle(),
         )
     }
     Numbers(screen)

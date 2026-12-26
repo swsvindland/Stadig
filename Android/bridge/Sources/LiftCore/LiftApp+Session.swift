@@ -370,7 +370,7 @@ extension LiftApp {
             let (reps, load, parts) = draft.logArguments(for: set, basis: exercise.loadBasis)
             live.log(
                 item: position.item, set: position.set, reps: reps, loadKg: load, rating: rating, parts: parts,
-                environment: context.environment, now: moment.end(tapped: request.tappedMillis, after: live.updatedAt))
+                environment: context.environment, now: moment.done(request, in: live))
             work.draft = draft
             work.dockState = DockState()
             work.live = live
@@ -451,7 +451,7 @@ extension LiftApp {
             // As of when Done was tapped, however long the numbers took; nothing measures heart rate on Android (P57).
             live.logConditioning(
                 item: position.item, minutes: logged.minutes, averageHeartRate: nil, zoneMinutes: [:], result: logged.result, doneAt: logged.to,
-                now: moment.now)
+                now: moment.done(request, in: live))
             work.dockState = DockState()
         }
         work.draft.cardio = cardio
@@ -573,13 +573,13 @@ extension LiftApp {
         case .editSave where edit.refusals.hold(now: moment.now, cardio: edit.draft.cardio):
             work.edit = edit
         case .editSave where edit.draft.cardio != nil:
-            Self.saveCardioCorrection(edit, &work, moment)
+            Self.saveCardioCorrection(edit, request, &work, moment)
         case .editSave:
             let exercise = context.snapshot.catalog.resolve(logged.exerciseID)
             let saved = edit.draft.correctionArguments(basis: exercise.loadBasis)
             live.edit(
                 item: index, set: setIndex, reps: saved.reps, loadKg: saved.loadKg, rating: edit.rating, parts: saved.parts,
-                environment: context.environment, now: moment.now)
+                environment: context.environment, now: moment.done(request, in: live))
             work.live = live
             work.edit = nil
             work.changed = true
@@ -719,8 +719,8 @@ extension LiftApp {
             guard let raw = request.rating else { throw .invalidRequest("How it felt names a rating") }
             guard let rating = SetRating(rawValue: raw) else { throw .unknownRating(raw) }
             guard !work.dockState.refusals.hold(now: moment.now) else { return }
-            // Logged as of when Done was tapped; without the timer, the minutes it aimed for.
-            let end = heat.finished ?? moment.now
+            // Logged as of when Done was tapped; without the timer, as of the rating, with the minutes it aimed for.
+            let end = heat.finished ?? moment.done(request, in: live)
             let spent = HeatEntry.minutesSpent(started: heat.started, ended: end, aimed: plan.minutes(at: reading, room: item.exerciseID))
             live.logHeat(item: position.item, minutes: spent, temperatureC: reading, rating: rating, now: end)
             work.live = live

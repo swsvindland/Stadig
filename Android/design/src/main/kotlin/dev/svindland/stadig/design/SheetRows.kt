@@ -97,19 +97,23 @@ fun SheetCard(
 
 /**
  * A row to tap, by [tapped], out to the edges of the card that has [room] for it: laid out that much wider than it's given, with what's
- * in it padded back in.
+ * in it padded back in. One that [stopsShort] has something of its own beside it, and is wider at its start only.
  */
 private fun Modifier.across(
     room: CardRoom,
     tapped: Modifier,
-) = this
-    .fillMaxWidth()
-    .layout { measurable, constraints ->
-        val out = room.beside.roundToPx()
-        val row = measurable.measure(constraints.offset(horizontal = 2 * out))
-        layout(row.width - 2 * out, row.height) { row.place(-out, 0) }
-    }.then(tapped)
-    .padding(horizontal = room.beside)
+    stopsShort: Boolean = false,
+): Modifier {
+    val end = if (stopsShort) 0.dp else room.beside
+    return fillMaxWidth()
+        .layout { measurable, constraints ->
+            val before = room.beside.roundToPx()
+            val wider = before + end.roundToPx()
+            val row = measurable.measure(constraints.offset(horizontal = wider))
+            layout(row.width - wider, row.height) { row.placeRelative(-before, 0) }
+        }.then(tapped)
+        .padding(start = room.beside, end = end)
+}
 
 /** A form's row, that takes the room over and under it too. */
 private fun Modifier.row(
@@ -140,14 +144,19 @@ fun TightCard(
     )
 }
 
-/** A row of a card, of its own height and more. What [modifier] makes of it, a button or a thing to a screen reader, it is out to the card's edges. */
+/**
+ * A row of a card, of its own height and more. What [modifier] makes of it, a button or a thing to a screen reader, it is out to the card's
+ * edges. One that [stopsShort] ends where it's laid out: what's beside it there is a button of its own, and a tap at that one's side would
+ * be the row's.
+ */
 @Composable
 fun CardRow(
     modifier: Modifier = Modifier,
     minHeight: Dp = 52.dp,
+    stopsShort: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) = Row(
-    Modifier.across(LocalCardRoom.current, modifier).heightIn(min = minHeight).padding(vertical = 8.dp),
+    Modifier.across(LocalCardRoom.current, modifier, stopsShort).heightIn(min = minHeight).padding(vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     content = content,

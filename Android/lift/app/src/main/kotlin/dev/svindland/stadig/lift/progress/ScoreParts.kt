@@ -179,7 +179,7 @@ internal fun ProgressSubpage(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PlanColumn(tag, problem, modifier, bar = { BackBar("progress.back", onBack) }) {
+    PlanColumn(tag, problem, bar = { BackBar("progress.back", onBack) }, modifier) {
         if (title != null) PageHeading(eyebrow, title)
         if (problem) ProgressProblem(onRetry)
         content()

@@ -71,12 +71,14 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.LocalIncreasedContrast
 import dev.svindland.stadig.design.OpensMark
+import dev.svindland.stadig.design.TITLE_SIZE
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.tellsOfEnter
+import dev.svindland.stadig.design.titleStyle
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.exercise.GuideDrawing
 import dev.svindland.stadig.lift.shared.DockKind
@@ -151,6 +153,9 @@ private fun FocusedExercise(
     }
 }
 
+/** What the exercise's name is set in while resting, at the default font scale. */
+private const val RESTING_TITLE_SIZE = 28f
+
 /** Which exercise it is, and what to know of it today: its block, its name, what it's instead of and the advice. */
 @Composable
 private fun WhatItIs(
@@ -171,14 +176,7 @@ private fun WhatItIs(
         BasicText(
             focus.name,
             modifier = Modifier.testTag("session.exerciseName").semantics { heading() },
-            style =
-                TextStyle(
-                    fontSize = if (resting) 28.sp else 32.sp,
-                    lineHeight = if (resting) 32.sp else 36.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp,
-                    color = Ink.text.resolve(),
-                ),
+            style = titleStyle(if (resting) RESTING_TITLE_SIZE else TITLE_SIZE),
         )
         focus.insteadOf?.let {
             BasicText(

@@ -142,7 +142,7 @@ internal fun PlanContent(
     sheet: TodaySheet? = null,
 ) {
     val screen = state.screen
-    PlanColumn("plan.screen", problem = state.problem != null, modifier) {
+    PlanColumn("plan.screen", problem = state.problem != null, bar = null, modifier) {
         // Nothing before the first answer: the title would move down as what goes over it came.
         if (screen != null || state.problem != null) {
             PageHeading(

@@ -134,6 +134,7 @@ private fun SlotRow(
             slot.amount?.let { PlanText.amount(it, strings) },
             onOpen,
             Modifier.weight(1f),
+            stopsShort = slot.swaps,
         ) {
             PlanText.strengthLine(slot, strings)?.let { Caption(it) }
             slot.line?.let { Caption(it, Modifier.testTag("plan.styleLine"), Ink.text2.resolve()) }
@@ -181,6 +182,7 @@ private fun AmountRow(
     amount: String?,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    stopsShort: Boolean = false,
     lines: @Composable () -> Unit,
 ) {
     val value: @Composable (Modifier) -> Unit = { modifier ->
@@ -200,7 +202,7 @@ private fun AmountRow(
         }
     }
     val stacked = stacksForLargeText()
-    CardRow(modifier.testTag(tag).clickable(role = Role.Button, onClick = onOpen), minHeight = 48.dp) {
+    CardRow(modifier.testTag(tag).clickable(role = Role.Button, onClick = onOpen), minHeight = 48.dp, stopsShort) {
         // In a row of their own: lined up with each other, they'd otherwise sit at the top of one that's taller than they are.
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f).alignByBaseline(), verticalArrangement = Arrangement.spacedBy(2.dp)) {

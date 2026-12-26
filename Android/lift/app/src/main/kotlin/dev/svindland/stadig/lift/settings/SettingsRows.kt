@@ -46,7 +46,7 @@ internal fun SettingsColumn(
     problemWords: String = stringResource(SharedR.string.settings_problem),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PlanColumn(tag, problem, modifier, bar = { BackBar("settings.back", onBack) }) {
+    PlanColumn(tag, problem, bar = { BackBar("settings.back", onBack) }, modifier) {
         PageHeading(eyebrow, title)
         if (detail != null) {
             BasicText(

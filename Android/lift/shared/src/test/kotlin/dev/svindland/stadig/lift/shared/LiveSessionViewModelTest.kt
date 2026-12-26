@@ -580,6 +580,127 @@ class LiveSessionViewModelTest {
             assertEquals(List(2) { START + 20_000 }, fake.finishCalls.map { it.tappedMillis })
         }
 
+    /** A set or a Finish sent again behind any of these goes by when that was done, so it's said of each. */
+    @Test
+    fun whateverTheyLogSaysWhenItWasTapped() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            val viewModel = viewModel()
+            runCurrent()
+            val logging =
+                listOf(
+                    SessionActions.LOG,
+                    SessionActions.LOG_TIMED,
+                    SessionActions.EDIT_SAVE,
+                    SessionActions.CARDIO_RATE,
+                    SessionActions.CARDIO_LOG,
+                    SessionActions.HEAT_RATE,
+                    SessionActions.TEST_SAVE,
+                )
+            for ((place, action) in logging.withIndex()) {
+                fake.sessionAnswers += saved(revision = 2L + place)
+                viewModel.send(SessionRequest.of(action, itemID = "item-1", setID = "set-1"))
+                runCurrent()
+                advanceTimeBy(1_000)
+            }
+            assertEquals(
+                logging.mapIndexed { place, action -> action to START + place * 1_000L },
+                fake.sessionCalls.filter { it.action in logging }.map { it.action to it.tappedMillis },
+            )
+        }
+
+    /** Whoever taps the rating again in place of Try again was as done with the set the first time. */
+    @Test
+    fun theSameTappedAgainByHandIsOfTheFirstTap() =
+        runTest {
+            val first = now()
+            val viewModel = failedOnItsPage(model())
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.sessionAnswers += List(3) { saved(revision = 2) }
+            repeat(2) {
+                advanceTimeBy(20_000)
+                viewModel.send(SET)
+                runCurrent()
+            }
+            assertEquals(listOf(0L, 0L, 0L), taps(first))
+            // It's in now, and taken back: rated the same once more, that's another set they've done.
+            advanceTimeBy(20_000)
+            viewModel.send(SessionRequest.of(SessionActions.UNDO, setID = "set-1"))
+            viewModel.send(SET)
+            runCurrent()
+            assertEquals(60_000L, taps(first).last())
+        }
+
+    @Test
+    fun withAnythingChangedTheLaterTapCounts() =
+        runTest {
+            val step = SessionRequest.of(SessionActions.LOAD, itemID = "item-1", setID = "set-1", step = 1)
+            for ((between, again) in listOf(
+                step to SET,
+                step.copy(action = SessionActions.TYPE_REPS, step = null, text = "9") to SET,
+                SessionRequest.of(SessionActions.DO_NOW, itemID = "item-2") to SET,
+                null to SET.copy(rating = "orange"),
+            )) {
+                val first = now()
+                val viewModel = failedOnItsPage(model())
+                fake.sessionAnswers += List(2) { saved(revision = 2) }
+                advanceTimeBy(20_000)
+                between?.let(viewModel::send)
+                viewModel.send(again)
+                runCurrent()
+                assertEquals(listOf(0L, 20_000L), taps(first), "${between?.action}, ${again.rating}")
+                fake.sessionAnswers.clear()
+                fake.sessionCalls.clear()
+            }
+        }
+
+    /** The number moved while the set was still out, so by the time it fails it's not what they'd log again. */
+    @Test
+    fun whatChangedBeforeItFailedCountsToo() =
+        runTest {
+            fake.yieldInSession = true
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.sessionAnswers += List(2) { LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2)) }
+            val viewModel = viewModel()
+            runCurrent()
+            val first = now()
+            viewModel.send(SET)
+            viewModel.send(SessionRequest.of(SessionActions.LOAD, itemID = "item-1", setID = "set-1", step = 1))
+            runCurrent()
+            advanceTimeBy(20_000)
+            viewModel.send(SET)
+            runCurrent()
+            assertEquals(listOf(0L, 20_000L), taps(first))
+        }
+
+    /** Missed asks how many on the way to the same answer. Another answer is another set. */
+    @Test
+    fun aMissedSetPickedAgainIsOfTheFirstTapWithTheSameReps() =
+        runTest {
+            val missed = SET.copy(rating = "red")
+            for ((picked, tapped) in listOf(8 to 0L, 7 to 20_000L)) {
+                val first = now()
+                val viewModel = failedOnItsPage(model(), missed.copy(reps = 8))
+                fake.sessionAnswers += inFront("set-1", saved = false, asksMissed = true)
+                fake.sessionAnswers += inFront("set-1")
+                fake.sessionAnswers += saved(revision = 2)
+                advanceTimeBy(20_000)
+                viewModel.send(missed)
+                viewModel.send(SessionRequest.of(SessionActions.MISSED_CLOSE, itemID = "item-1", setID = "set-1"))
+                viewModel.send(missed.copy(reps = picked))
+                runCurrent()
+                assertEquals(listOf(0L, 20_000L, tapped), taps(first), "$picked reps")
+                fake.sessionCalls.clear()
+            }
+        }
+
+    /** How long after [first] each set they rated is said to have been tapped. */
+    private fun taps(first: Long) =
+        fake.sessionCalls.filter { it.action == SessionActions.LOG }.map { it.tappedMillis?.minus(first) }
+
     /**
      * Undo, Skip, a swap and the like go by what's in front of them, so they aren't sent again. Said as a read, and with Try again under it
      * that only reads, they'd look to be put right.
@@ -597,6 +718,9 @@ class LiveSessionViewModelTest {
                 SessionActions.SKIP_ITEM,
                 SessionActions.SWAP,
                 SessionActions.ADD_SET,
+                SessionActions.CONDITIONING_START,
+                SessionActions.CONDITIONING_DONE,
+                SessionActions.CARDIO_KEEP_GOING,
             )) {
                 fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
                 viewModel.send(SessionRequest.of(action, itemID = "item-1"))

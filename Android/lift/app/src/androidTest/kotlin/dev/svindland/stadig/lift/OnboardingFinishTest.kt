@@ -122,6 +122,9 @@ class OnboardingFinishTest {
             rule.onAllNodesWithTag("outside.activity").fetchSemanticsNodes().size ==
                 1
         }
+        // The step's card and its button are as wide as each other.
+        val (row, add) = listOf("outside.activity", "outside.add").map { tag(it).fetchSemanticsNode().boundsInRoot }
+        assertEquals("The whole of its card is the row's to tap", add.left to add.right, row.left to row.right)
     }
 
     /** The sheet's parts are found by their headings, as a page's are, and a day's chip is two letters that are read as the day. */
