@@ -1703,6 +1703,63 @@ class TodaySheetsViewModelTest {
             assertNull(sheets().taken.benchmarkValue)
         }
 
+    /** The tape's own sheet, over the check-in, with a size typed in it. */
+    private fun tapeTyped(): MeasurementViewModel {
+        val golden = golden<MeasurementScreen>("measurement-screen.json")
+        fake.measurementNow = { BridgeResult.Ok(golden.copy(done = if (it.save) saved("the tape") else null)) }
+        return MeasurementViewModel(model, SavedStateHandle()).also {
+            it.open(null)
+            it.type("waistCm", "82.5")
+        }
+    }
+
+    /**
+     * The check-in says when the tape was last taken. The tape's sheet can be swiped down before its Save is answered, so it's asked for
+     * again once something has been saved, and not as that sheet goes. What was tapped before that stays.
+     */
+    @Test
+    fun theTapeTakenAsksTheCheckInAgain() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            sheets.hurt("toeTouch", true)
+            val tape = tapeTyped()
+            val saving = hold()
+            tape.save()
+            tape.close()
+            val asked = fake.checkInCalls.size
+            fake.checkInNow = { BridgeResult.Ok(checkInAnswer(it).copy(measured = "2026-12-16")) }
+            saving.complete(Unit)
+            assertEquals(asked + 1, fake.checkInCalls.size)
+            val last = fake.checkInCalls.last()
+            assertEquals(null to false, last.changed to last.save)
+            val screen = checkNotNull(sheets.checkIn.value?.screen)
+            assertEquals("2026-12-16", screen.measured)
+            assertTrue(screen.draft.entry("toeTouch").painful)
+            sheets.close()
+            revision += 1
+            model.refresh()
+            assertEquals(asked + 1, fake.checkInCalls.size, "Nothing is open")
+        }
+
+    @Test
+    fun aTapeSavedOnASecondTryAsksTheCheckInAgain() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            val tape = tapeTyped()
+            tape.leave("waistCm")
+            fake.measurementAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            tape.save()
+            tape.close()
+            fake.checkInNow = { BridgeResult.Ok(checkInAnswer(it).copy(measured = "2026-12-16")) }
+            model.tryAgain()
+            assertEquals(
+                "2026-12-16",
+                sheets.checkIn.value
+                    ?.screen
+                    ?.measured,
+            )
+        }
+
     /** Open past midnight, a sheet is asked for again as it stands: what Swift offers and says of it goes by the day. */
     @Test
     fun aSheetIsAskedForAgainOnANewDay() =

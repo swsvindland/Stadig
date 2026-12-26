@@ -39,7 +39,7 @@ internal fun SettingsPage(
         "settings.screen",
         eyebrow = stringResource(R.string.app_name),
         title = stringResource(SharedR.string.settings_title),
-        problem = state.problem != null,
+        state = state,
         onBack = onSettings.back,
         onRetry = model::retry,
         modifier = modifier,

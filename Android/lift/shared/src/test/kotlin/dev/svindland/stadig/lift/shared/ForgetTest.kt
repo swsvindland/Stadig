@@ -66,6 +66,23 @@ class ForgetTest {
             assertEquals(sent, fake.planTapCalls.size)
         }
 
+    /** The backup can have it changed since it was deleted here. One whose delete is still out is away for as long as that is. */
+    @Test
+    fun aListLeavesNothingOutAfterARestore() =
+        runTest {
+            open()
+            assertEquals(setOf("a"), model.away.value)
+            val hold = CompletableDeferred<Unit>()
+            fake.recordHold = hold
+            model.delete("session", "b")
+            fake.restoreAnswers += restored()
+            model.restoreBackup("/cache/restore/picked")
+            assertEquals(setOf("b"), model.away.value)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(setOf("b"), model.away.value)
+        }
+
     /** A sheet that couldn't be saved keeps what was in it, to save it when it's tried again: it's told that it won't be. */
     @Test
     fun whoeverSaidItFailedIsTold() =

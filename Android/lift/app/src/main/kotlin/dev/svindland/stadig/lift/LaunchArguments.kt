@@ -47,15 +47,15 @@ data class LaunchArguments(
     /** `-askRecovery`: the gym is one from before setup asked about a sauna, so Today does. */
     val askRecovery: Boolean = false,
     /**
-     * `-sheet <sheet>`: open that sheet over Today (`checkIn`, `logActivity`, see [todaySheet]), or over any tab (`nextBlock`, `replan`,
-     * see [nextBlockReplans]).
+     * `-sheet <sheet>`: open that sheet over Today (`checkIn`, `logActivity`; see [todaySheet]), with `-tab body` over Body
+     * (`measurements`), or over any tab (`nextBlock`, `replan`; see [nextBlockReplans]).
      */
     val sheet: String? = null,
     /** `-todayPage <page>`: open that page over Today (`assessment`), which Today reads. */
     val todayPage: String? = null,
     /** `-lifeMode <kind>`: open a new life mode of that kind (`vacation`, `crunch`, `injury`, `illness`) over Plan; see [planSheet]. */
     val lifeMode: String? = null,
-    /** `-tab <tab>`: open on that tab, by iOS's names; see [opensPlan] and [opensProgress]. */
+    /** `-tab <tab>`: open on that tab, by iOS's names; see [opensPlan], [opensProgress] and [opensBody]. */
     val tab: String? = null,
     /** `-planPage <page>`: open that page of Plan's (`why`, `days`, the next `day`, or `swap`: its first lift's swap over it), which Plan reads. */
     val planPage: String? = null,
@@ -65,6 +65,12 @@ data class LaunchArguments(
     val progressRange: ProgressRange? = null,
     /** `-yourShape`: with `-tab progress`, open Your shape over it. */
     val yourShape: Boolean = false,
+    /** `-history`: with `-tab progress`, open History over it. */
+    val history: Boolean = false,
+    /** `-sessionDetail`: with `-tab progress`, open the newest session in full, over History. */
+    val sessionDetail: Boolean = false,
+    /** `-proportions`: with `-tab body`, open Proportions over it. */
+    val proportions: Boolean = false,
     /** `-openSettings`: open Settings, over Today. */
     val openSettings: Boolean = false,
     /** `-settingsPage <page>`: with `-openSettings`, open that page over it (`focus`, `sources`). */
@@ -116,6 +122,13 @@ data class LaunchArguments(
     /** Whether to open on Progress, which reaches the history too. */
     val opensProgress: Boolean
         get() = !opensPlan && tab in PROGRESS_TABS
+
+    val opensBody: Boolean
+        get() = !opensPlan && tab == "body"
+
+    /** Whether to open the tape's sheet over Body, on a new check-in. */
+    val measures: Boolean
+        get() = sheet == "measurements"
 
     /**
      * Whether the next block's sheet that `-sheet` opens is a replan's (`replan`, not `nextBlock`), as `NextBlockViewModel.open` takes
@@ -177,6 +190,9 @@ data class LaunchArguments(
                 progressRange =
                     valueAfter("-progressRange", args)?.let { name -> ProgressRange.entries.find { it.token == name } },
                 yourShape = "-yourShape" in args,
+                history = "-history" in args,
+                sessionDetail = "-sessionDetail" in args,
+                proportions = "-proportions" in args,
                 openSettings = "-openSettings" in args,
                 settingsPage = valueAfter("-settingsPage", args),
             )

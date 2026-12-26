@@ -30,8 +30,13 @@ import dev.svindland.stadig.design.LocalCovers
 import dev.svindland.stadig.design.TabPage
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.lift.body.BodyPage
+import dev.svindland.stadig.lift.body.MeasurementSheet
+import dev.svindland.stadig.lift.body.ProportionsPage
 import dev.svindland.stadig.lift.exercise.ExerciseEntry
 import dev.svindland.stadig.lift.exercise.ExerciseKey
+import dev.svindland.stadig.lift.history.HistoryPage
+import dev.svindland.stadig.lift.history.SessionDetailPage
 import dev.svindland.stadig.lift.plan.BlockDaysPage
 import dev.svindland.stadig.lift.plan.BlockWhyPage
 import dev.svindland.stadig.lift.plan.NextBlockSheet
@@ -49,16 +54,20 @@ import dev.svindland.stadig.lift.settings.FocusKey
 import dev.svindland.stadig.lift.settings.SettingsKey
 import dev.svindland.stadig.lift.settings.settingsEntries
 import dev.svindland.stadig.lift.shared.AppState
+import dev.svindland.stadig.lift.shared.BodyViewModel
 import dev.svindland.stadig.lift.shared.Ended
+import dev.svindland.stadig.lift.shared.HistoryViewModel
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiveBarViewModel
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
+import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.NextBlockViewModel
 import dev.svindland.stadig.lift.shared.PlanDayViewModel
 import dev.svindland.stadig.lift.shared.PlanViewModel
 import dev.svindland.stadig.lift.shared.ProgressRange
 import dev.svindland.stadig.lift.shared.ProgressViewModel
 import dev.svindland.stadig.lift.shared.ScoreViewModel
+import dev.svindland.stadig.lift.shared.SessionDetailViewModel
 import dev.svindland.stadig.lift.shared.SessionNews
 import dev.svindland.stadig.lift.shared.ShapeViewModel
 import dev.svindland.stadig.lift.shared.SummaryViewModel
@@ -148,6 +157,12 @@ fun MainScreen(
         viewModel {
             ProgressViewModel(model, createSavedStateHandle(), arguments.progressRange ?: ProgressRange.MONTH)
         }
+    // `-sessionDetail` opens once, when the history knows which session is the newest.
+    var detailLaunched by rememberSaveable { mutableStateOf(false) }
+    // Body, and Proportions over it, which is drawn from the same screen.
+    val body = viewModel { BodyViewModel(model) }
+    // And the tape's sheet over either. It's one: Proportions can go, and a Save that failed there is still to be tried again.
+    val tape = viewModel { MeasurementViewModel(model, createSavedStateHandle()) }
     // `-planPage day` opens once too, when Plan knows which day is next, and `-planPage swap` its first lift's swap after it.
     var dayLaunched by rememberSaveable { mutableStateOf(false) }
     var swapLaunched by rememberSaveable { mutableStateOf(false) }
@@ -225,9 +240,11 @@ fun MainScreen(
                         TodayPage(
                             today,
                             viewModel { TodaySheetsViewModel(model, createSavedStateHandle()) },
+                            viewModel { MeasurementViewModel(model, createSavedStateHandle()) },
                             onOpenSession = { if (stacks.top == TodayKey) openSession() },
                             onOpenAssessment = { stacks.open(AssessmentKey, from = TodayKey) },
                             onOpenProgress = { if (stacks.top == TodayKey) stacks.select(MainTab.PROGRESS) },
+                            onOpenBody = { if (stacks.top == TodayKey) stacks.select(MainTab.BODY) },
                             onReplan = { planNextBlock(replan = true, today.read) },
                             onSettings = { stacks.open(SettingsKey, from = TodayKey) },
                             arguments = arguments,
@@ -258,6 +275,7 @@ fun MainScreen(
                             onEveryDay = { stacks.open(PlanDaysKey, from = PlanKey) },
                             onDay = { block, day -> stacks.open(PlanDayKey(block, day), from = PlanKey) },
                             onNextBlock = { planNextBlock(it, plan.read) },
+                            onSession = { stacks.open(SessionDetailKey(it, DetailFrom.HISTORY), from = PlanKey) },
                             onFocus = { stacks.open(FocusKey(fromPlan = true), from = PlanKey) },
                             onSettings = { stacks.open(SettingsKey, from = PlanKey) },
                             launchDay = arguments.planPage in listOf("day", "swap") && !dayLaunched,
@@ -295,6 +313,7 @@ fun MainScreen(
                             onLift = { stacks.open(ExerciseKey(it), from = ProgressKey) },
                             onShape = { stacks.open(ShapeKey, from = ProgressKey) },
                             onRatings = { stacks.open(RatingsKey, from = ProgressKey) },
+                            onHistory = { stacks.open(HistoryKey, from = ProgressKey) },
                             onRetry = {
                                 progress.retry()
                                 bar.refresh()
@@ -307,12 +326,53 @@ fun MainScreen(
                         viewModel { ShapeViewModel(model, progress.range) },
                         onBack = { stacks.close(ShapeKey) },
                         onScore = { stacks.open(ScoreKey(it), from = ShapeKey) },
+                        onBody = { if (stacks.top == ShapeKey) stacks.select(MainTab.BODY) },
                     )
                 }
                 entry<ScoreKey> { key ->
                     ScorePage(viewModel { ScoreViewModel(model, key.stat) }, onBack = { stacks.close(key) })
                 }
                 entry<RatingsKey> { RatingsPage(progress, onBack = { stacks.close(RatingsKey) }) }
+                entry<HistoryKey> {
+                    HistoryPage(
+                        viewModel { HistoryViewModel(model, createSavedStateHandle()) },
+                        onSession = { stacks.open(SessionDetailKey(it, DetailFrom.HISTORY), from = HistoryKey) },
+                        onBack = { stacks.close(HistoryKey) },
+                        launchNewest = arguments.sessionDetail && !detailLaunched,
+                        onLaunched = { detailLaunched = true },
+                    )
+                }
+                entry<SessionDetailKey> { key ->
+                    SessionDetailPage(
+                        viewModel { SessionDetailViewModel(model, key.sessionID) },
+                        key.from,
+                        onBack = { stacks.close(key) },
+                    )
+                }
+                entry<BodyKey>(metadata = AT_ONCE) {
+                    LaunchedEffect(Unit) {
+                        if (arguments.measures && !sheetLaunched) tape.open(null)
+                        sheetLaunched = true
+                    }
+                    TabPage {
+                        BodyPage(
+                            body,
+                            onProportions = { stacks.open(ProportionsKey, from = BodyKey) },
+                            onMeasure = { if (stacks.top == BodyKey) tape.open(it) },
+                            onRetry = {
+                                body.retry()
+                                bar.refresh()
+                            },
+                        )
+                    }
+                }
+                entry<ProportionsKey> {
+                    ProportionsPage(
+                        body,
+                        onBack = { stacks.close(ProportionsKey) },
+                        onMeasure = { if (stacks.top == ProportionsKey) tape.open(null) },
+                    )
+                }
                 settingsEntries(model, stacks)
                 entry<ExerciseKey> { ExerciseEntry(model, stacks, it) }
                 entry<SessionKey> {
@@ -339,6 +399,7 @@ fun MainScreen(
                     SummaryPage(
                         viewModel { SummaryViewModel(model, key.id) },
                         onDone = { stacks.close(key) },
+                        onEverySet = { stacks.open(SessionDetailKey(key.id, DetailFrom.SUMMARY), from = key) },
                     )
                 }
             },
@@ -350,6 +411,7 @@ fun MainScreen(
                 MainTab.TODAY -> today.read
                 MainTab.PLAN -> plan.read
                 MainTab.PROGRESS -> progress.read
+                MainTab.BODY -> body.read
             }
         LaunchedEffect(bar, read) { read.collect(bar::pageRead) }
     }
@@ -364,6 +426,7 @@ fun MainScreen(
         CompositionLocalProvider(LocalCovers provides covers) {
             NavDisplay(entries, onBack = stacks::back)
             NextBlockSheet(nextBlock)
+            MeasurementSheet(tape)
         }
     }
     Said(ranOut, tag = "session.holdRanOut")

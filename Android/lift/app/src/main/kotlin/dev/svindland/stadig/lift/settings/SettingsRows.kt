@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.BackBar
 import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Footnote
@@ -26,19 +27,19 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.SheetCard
 import dev.svindland.stadig.design.resolve
-import dev.svindland.stadig.lift.plan.BackBar
 import dev.svindland.stadig.lift.plan.Caption
 import dev.svindland.stadig.lift.plan.PlanColumn
+import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.lift.shared.R as SharedR
 
-/** Settings, or a page of it: Back over it, and its [title] under [eyebrow], which says what app or page it's in. [detail] is what it's for. */
+/** Settings, or a page of it, for [state]: Back over it, and its [title] under [eyebrow], the app or page it's in. [detail] is what it's for. */
 @Composable
 internal fun SettingsColumn(
     tag: String,
     eyebrow: String,
     title: String,
-    problem: Boolean,
+    state: PageState<*>,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -46,7 +47,7 @@ internal fun SettingsColumn(
     problemWords: String = stringResource(SharedR.string.settings_problem),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PlanColumn(tag, problem, bar = { BackBar("settings.back", onBack) }, modifier) {
+    PlanColumn(tag, state, bar = { BackBar("settings.back", onBack) }, modifier) {
         PageHeading(eyebrow, title)
         if (detail != null) {
             BasicText(
@@ -55,7 +56,7 @@ internal fun SettingsColumn(
                 style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.text2.resolve()),
             )
         }
-        if (problem) {
+        if (state.problem != null) {
             BasicText(
                 problemWords,
                 modifier = Modifier.testTag("settings.problem").semantics { liveRegion = LiveRegionMode.Polite },

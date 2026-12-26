@@ -16,10 +16,12 @@ import androidx.compose.ui.unit.Density
 import androidx.navigation3.runtime.NavKey
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.settings.SettingsKey
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,21 +63,26 @@ class BackStaysTest {
         scope.cancel()
     }
 
-    /** The last of [pages], tagged [page], is read to its end; Back is still there, and goes to the one under it. */
+    /**
+     * The last of [pages], tagged [page], is read to its end; Back is still there, and goes to the one under it. [last] is over them, for a
+     * page that has to be found among the sample's.
+     */
     private fun staysOn(
         page: String,
         back: String,
         vararg pages: NavKey,
+        last: (() -> NavKey)? = null,
     ) {
         val arguments = LaunchArguments.parse(listOf("-seedSampleData"), debug = true)
         runBlocking { model.debugSession(checkNotNull(arguments.debugSession)) }
+        val open = pages.toList() + listOfNotNull(last?.invoke())
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
                 StadigTheme(accent = Ink.lift) {
                     MainScreen(
                         model,
                         LaunchArguments.NONE.copy(uiTesting = true),
-                        initial = pages.toList(),
+                        initial = open,
                         clock = clock::get,
                     )
                 }
@@ -128,6 +135,23 @@ class BackStaysTest {
 
     @Test
     fun onTheRatings() = staysOn("progress.ratingsPage", "progress.back", ProgressKey, RatingsKey)
+
+    @Test
+    fun onHistory() = staysOn("history.screen", "history.back", ProgressKey, HistoryKey)
+
+    @Test
+    fun onASession() =
+        staysOn("sessionDetail.screen", "sessionDetail.back", ProgressKey, HistoryKey) {
+            val history = (runBlocking { model.history(60) } as BridgeResult.Ok).value
+            val session = history.months.flatMap { it.rows }.first { it.kind == "session" }
+            SessionDetailKey(session.id, DetailFrom.HISTORY)
+        }
+
+    @Test
+    fun onTheProportions() = staysOn("body.proportionsPage", "body.back", BodyKey, ProportionsKey)
+
+    @Test
+    fun onAnExercise() = staysOn("library.detail", "library.back", PlanKey, ExerciseKey("barbell-bench-press"))
 
     @Test
     fun onSettings() = staysOn("settings.screen", "settings.back", TodayKey, SettingsKey)

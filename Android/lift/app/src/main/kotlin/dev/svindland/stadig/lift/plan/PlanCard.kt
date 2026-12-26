@@ -1,16 +1,12 @@
 package dev.svindland.stadig.lift.plan
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -29,68 +25,60 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.BackBar
 import dev.svindland.stadig.design.CardLine
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
-import dev.svindland.stadig.design.RoundButton
+import dev.svindland.stadig.design.PageFrame
 import dev.svindland.stadig.design.TightCard
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
-import dev.svindland.stadig.lift.today.MAX_CONTENT_WIDTH
+import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.today.PageHeading
-import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
- * The page every one of Plan's is: its column on the ground, as wide as Today's, scrolling, clear of the system's bars. What's in [bar] stays
- * over it as it scrolls: a page over another has its way back there ([BackBar]), and a tab's own page says it has none.
+ * The page every one of Plan's is: a [PageFrame] whose column scrolls. There's a [problem] when it couldn't be read, and it's [answered] once
+ * it has been or couldn't be.
  */
 @Composable
 internal fun PlanColumn(
     tag: String,
     problem: Boolean,
+    answered: Boolean,
+    bar: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) = PageFrame(tag, bar, modifier) {
+    // A page drawn shorter than the place it was left at moves to its end for good. Of one made again that would be the top, so it has its
+    // place back with the first answer.
+    val scrolls = if (answered) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    Column(
+        Modifier
+            .fillMaxSize()
+            // Read at last, what's on the page takes the place of Try again, and the second tap of two would open it.
+            .ignoringSecondTap(problem, fromTheFirst = false)
+            .then(scrolls)
+            .padding(start = 16.dp, top = if (bar == null) 8.dp else 4.dp, end = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
+}
+
+/** The same for a page that [state] is read for. */
+@Composable
+internal fun PlanColumn(
+    tag: String,
+    state: PageState<*>,
     bar: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(modifier.fillMaxSize().background(Ink.ground.resolve()), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier
-                .safeDrawingPadding()
-                .widthIn(max = MAX_CONTENT_WIDTH)
-                .fillMaxSize()
-                .testTag(tag),
-        ) {
-            bar?.invoke()
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    // Read at last, what's on the page takes the place of Try again, and the second tap of two would open it.
-                    .ignoringSecondTap(problem, fromTheFirst = false)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, top = if (bar == null) 8.dp else 4.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                content = content,
-            )
-        }
-    }
-}
-
-/** Back, for a [PlanColumn]'s bar: it's in reach however far down the page they've read, as in iOS's navigation bar. */
-@Composable
-internal fun BackBar(
-    tag: String,
-    onBack: () -> Unit,
-) = Box(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 8.dp)) {
-    RoundButton(
-        icon = DesignR.drawable.ic_chevron_left,
-        description = stringResource(R.string.session_back),
-        tag = tag,
-        onClick = onBack,
-    )
+    val problem = state.problem != null
+    PlanColumn(tag, problem, answered = problem || state.screen != null, bar, modifier, content)
 }
 
 /** A page over Plan: Back over it, and its title under [eyebrow] once there is something to say. */
@@ -99,15 +87,15 @@ internal fun PlanSubpage(
     tag: String,
     eyebrow: String,
     title: String?,
-    problem: Boolean,
+    state: PageState<*>,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PlanColumn(tag, problem, bar = { BackBar("plan.back", onBack) }, modifier) {
+    PlanColumn(tag, state, bar = { BackBar("plan.back", onBack) }, modifier) {
         if (title != null) PageHeading(eyebrow, title)
-        if (problem) PlanProblem(onRetry)
+        if (state.problem != null) PlanProblem(onRetry)
         content()
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.BackBar
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
@@ -34,7 +35,6 @@ import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
-import dev.svindland.stadig.lift.plan.BackBar
 import dev.svindland.stadig.lift.plan.PlanColumn
 import dev.svindland.stadig.lift.shared.AssessmentView
 import dev.svindland.stadig.lift.shared.TodayText
@@ -56,7 +56,8 @@ fun AssessmentPage(
     val over = screen != null && screen.assessment == null
     LaunchedEffect(over) { if (over) onBack() }
     val problem = state.problem != null
-    PlanColumn("today.assessmentPage", problem, bar = { BackBar("today.assessmentBack", onBack) }, modifier) {
+    val back: @Composable () -> Unit = { BackBar("today.assessmentBack", onBack) }
+    PlanColumn("today.assessmentPage", problem, answered = problem || screen != null, back, modifier) {
         PageHeading(stringResource(R.string.today_title), stringResource(SharedR.string.today_assessment))
         if (problem) TodayProblem(model::retry)
         screen?.assessment?.let { AssessmentCard(it) }

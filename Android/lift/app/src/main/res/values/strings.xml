@@ -162,6 +162,9 @@
     <!-- A set that can't be tried again from outside the session: a number in it was refused, or it isn't in front any more. -->
     <string name="root_session_problem">That wasn\'t saved. Check the session.</string>
     <string name="root_dismiss">Dismiss</string>
+    <!-- A record deleted from a list, whichever kind, and the way back. -->
+    <string name="root_deleted">Deleted</string>
+    <string name="root_undo">Undo</string>
 
     <!-- The session page (SessionScreen.swift, SessionFocus.swift). -->
     <string name="session_minimize">Minimize</string>
@@ -186,7 +189,6 @@
     <!-- An exercise's page (LibraryView.swift). What it says of an exercise is in :lift:shared, in strings_plan.xml. Close is for the page
          over a session, and the words for one that can't be read are Android's own. -->
     <string name="session_about">About this exercise</string>
-    <string name="exercise_close">Close</string>
     <string name="exercise_problem">Couldn\'t load this exercise.</string>
     <!-- Under the score's ruler, which is as wide as a phone: iOS's short names for the levels. -->
     <string name="exercise_level_beginner">Beginner</string>

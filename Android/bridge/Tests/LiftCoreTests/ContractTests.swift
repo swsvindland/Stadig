@@ -749,7 +749,7 @@ extension TodayScreen {
                 action: "Mobility tests and measurements.", actionable: true),
             ActionView(
                 id: "measure", kind: "measure", title: "Measurements due", detail: "No tape measurements yet.",
-                action: "Two minutes with a tape.", actionable: false),
+                action: "Two minutes with a tape.", actionable: true),
         ],
         replan: TodayReplanView(waiting: false, reason: "Planned for 4 days a week; you now train 5."),
         recovery: RecoveryQuestionView(
@@ -1627,7 +1627,8 @@ extension BodyScreen {
 
 extension MeasurementDraftView {
     fileprivate static let contractArm = MeasurementDraftView(
-        id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", day: "2026-12-10", values: ["armCm": 36.5, "waistCm": 85.55, "weightKg": 80.25])
+        id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", day: "2026-12-10", values: ["armCm": 36.5, "waistCm": 85.55, "weightKg": 80.25],
+        opened: MeasurementOpenedView(day: "2026-12-09", values: ["armCm": 36.5, "waistCm": 86]))
 }
 
 extension MeasurementRequest {

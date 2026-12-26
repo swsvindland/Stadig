@@ -28,7 +28,7 @@ internal fun FocusPage(
         "settings.focusPage",
         eyebrow = stringResource(if (fromPlan) SharedR.string.plan_title else SharedR.string.settings_title),
         title = stringResource(SharedR.string.settings_focus),
-        problem = state.problem != null,
+        state = state,
         onBack = onBack,
         onRetry = model::retry,
         modifier = modifier,

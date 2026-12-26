@@ -342,8 +342,7 @@ extension ActionView {
     init(_ action: NextAction) {
         self.init(
             id: action.id, kind: action.kind.rawValue, title: action.title, detail: action.detail, action: action.action,
-            // Measuring opens Body, which Android hasn't until M2e (P127): until then its row says it and isn't a tap.
-            actionable: TodayRows.actionable(action.kind) && action.kind != .measure)
+            actionable: TodayRows.actionable(action.kind))
     }
 }
 

@@ -8,6 +8,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -79,6 +82,10 @@ internal fun ComposeTestRule.fieldGiven(): Pair<List<String>, String> {
     val names = parts(checkNotNull(field)) { !it.isClickable }.mapNotNull { it.contentDescription?.toString() }
     return names to field?.text?.toString().orEmpty()
 }
+
+/** The list in the page tagged [page], to scroll to a row it hasn't made yet. */
+internal fun SemanticsNodeInteractionsProvider.listIn(page: String): SemanticsNodeInteraction =
+    onNode(hasScrollToNodeAction() and hasAnyAncestor(hasTestTag(page)))
 
 /** The text that says [words], as it's laid out. */
 internal fun ComposeTestRule.layoutOf(words: String): TextLayoutResult =

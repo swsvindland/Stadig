@@ -53,7 +53,7 @@ internal fun BlockDaysPage(
         "plan.daysPage",
         eyebrow = stringResource(SharedR.string.plan_title),
         title = stringResource(SharedR.string.plan_days),
-        problem = state.problem != null,
+        state = state,
         onBack = onBack,
         onRetry = model::retry,
         modifier = modifier,

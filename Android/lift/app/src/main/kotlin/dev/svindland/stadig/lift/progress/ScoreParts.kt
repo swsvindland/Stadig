@@ -26,6 +26,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.BackBar
 import dev.svindland.stadig.design.ChangeDirection
 import dev.svindland.stadig.design.ChangeLabel
 import dev.svindland.stadig.design.Ink
@@ -36,9 +37,9 @@ import dev.svindland.stadig.design.ThinRuler
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
-import dev.svindland.stadig.lift.plan.BackBar
 import dev.svindland.stadig.lift.plan.Caption
 import dev.svindland.stadig.lift.plan.PlanColumn
+import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.shared.ScoreChangeView
 import dev.svindland.stadig.lift.shared.ScoreText
 import dev.svindland.stadig.lift.today.PageHeading
@@ -173,15 +174,15 @@ internal fun ProgressSubpage(
     tag: String,
     eyebrow: String,
     title: String?,
-    problem: Boolean,
+    state: PageState<*>,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PlanColumn(tag, problem, bar = { BackBar("progress.back", onBack) }, modifier) {
+    PlanColumn(tag, state, bar = { BackBar("progress.back", onBack) }, modifier) {
         if (title != null) PageHeading(eyebrow, title)
-        if (problem) ProgressProblem(onRetry)
+        if (state.problem != null) ProgressProblem(onRetry)
         content()
     }
 }

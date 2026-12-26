@@ -23,7 +23,7 @@ internal fun SourcesPage(
         "sources.page",
         eyebrow = stringResource(SharedR.string.settings_title),
         title = stringResource(DesignR.string.sources_title),
-        problem = state.problem != null,
+        state = state,
         onBack = onBack,
         onRetry = model::retry,
         modifier = modifier,

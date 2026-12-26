@@ -46,6 +46,7 @@ import dev.svindland.stadig.lift.shared.LifeModeRequest
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LoggedView
+import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.QuestView
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
@@ -299,9 +300,11 @@ class TodayPageTest {
     ) = TodayPage(
         today,
         sheets,
+        remember { MeasurementViewModel(checkNotNull(model), SavedStateHandle()) },
         onOpenSession = onOpenSession,
         onOpenAssessment = {},
         onOpenProgress = {},
+        onOpenBody = {},
         onReplan = {},
         onSettings = {},
         arguments = LaunchArguments.NONE.copy(uiTesting = true),

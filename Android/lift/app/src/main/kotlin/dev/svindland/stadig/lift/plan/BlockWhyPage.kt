@@ -46,7 +46,7 @@ internal fun BlockWhyPage(
         "plan.whyPage",
         eyebrow = stringResource(SharedR.string.plan_title),
         title = stringResource(SharedR.string.plan_why),
-        problem = state.problem != null,
+        state = state,
         onBack = onBack,
         onRetry = model::retry,
         modifier = modifier,
