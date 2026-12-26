@@ -3,6 +3,7 @@ package dev.svindland.stadig.macro
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -41,24 +42,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
-/** The app's own bridge, whose next change of a meal a test can fail. */
+/** The app's own bridge, which counts what's sent to change a meal, and whose next change a test can fail. */
 private class FailingMeals(
     private val real: MacroAppBridge,
 ) : MacroAppBridge by real {
     val failsAChange = AtomicBoolean(false)
+    val changes = AtomicInteger()
 
     override suspend fun changeMeal(
         change: MacroMealChange,
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<MacroReceipt> =
-        if (failsAChange.getAndSet(false)) {
-            BridgeResult.Failed(BridgeProblem.Storage)
-        } else {
-            real.changeMeal(change, nowMillis, zoneId)
-        }
+    ): BridgeResult<MacroReceipt> {
+        changes.incrementAndGet()
+        if (failsAChange.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
+        return real.changeMeal(change, nowMillis, zoneId)
+    }
 }
 
 /** Saved meals and the meal so far, in the logger and from the Log tab, over the real Swift core with the sample person's two meals. */
@@ -87,6 +89,7 @@ class SavedMealTest {
         show("-log", "search")
         waitFor("logger.when")
         waitFor("logger.savedMeal")
+        waitUntil { rule.loggerStandsOnTheKeyboard() }
         rule.letADoubleTapPass()
     }
 
@@ -174,6 +177,7 @@ class SavedMealTest {
         openMeal()
         val before = foods()
         val food = saidOf("savedMeal.food")
+        assertTrue(food, food.matches(Regex(".* calories, \\d+ g (Protein|Carbs|Fat)")))
         press("savedMeal.food")
         waitFor("amount.summary")
         for (tag in listOf("entryEditor.eaten", "entryEditor.delete", "entryEditor.move")) {
@@ -280,6 +284,8 @@ class SavedMealTest {
     fun theMealSoFarIsSaved() {
         openLogger()
         logTwo()
+        val opens = "Shows the foods, to change them or save them as a meal"
+        assertTrue(nodes("logger.meal").single().says(opens))
         press("logger.meal")
         waitFor("mealSheet.saveMeal")
         press("mealSheet.saveMeal")
@@ -311,7 +317,10 @@ class SavedMealTest {
         assertEquals(2, foods().size)
     }
 
-    /** From a card's menu on the Log tab, where a blank name takes the one it's asked with. */
+    /**
+     * From a card's menu on the Log tab, where a blank name takes the one it's asked with. Until the frame it goes in the dialog can hear
+     * another tap, which saves nothing.
+     */
     @Test
     fun aCardsMealIsSaved() {
         show("-tab", "log", "-daysAgo", "1", "-sampleNoMeals")
@@ -321,8 +330,12 @@ class SavedMealTest {
         waitFor("log.saveMeal")
         press("log.saveMeal")
         waitFor("saveMeal.name")
-        press("saveMeal.save")
+        val save = checkNotNull(nodes("saveMeal.save").single().config[SemanticsActions.OnClick].action)
+        rule.letADoubleTapPass()
+        rule.runOnUiThread { repeat(2) { val _ = save() } }
         waitForWords("Saved ")
+        waitForNo("saveMeal.save")
+        assertEquals(1, bridge.changes.get())
         press("log.mealMenu")
         waitFor("log.selectMeal")
         assertEquals("It's one of the saved meals now", emptyList<SemanticsNode>(), nodes("log.saveMeal"))

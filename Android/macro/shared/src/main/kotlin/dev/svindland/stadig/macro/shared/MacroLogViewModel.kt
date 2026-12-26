@@ -37,8 +37,10 @@ data class MacroLogState(
     val deleted: Map<String, Long> = emptyMap(),
     /** The foods picked out to go elsewhere. */
     val selection: MacroSelection = MacroSelection(),
-    /** The food that was picked out from its amount, where it may have been given a time on another day. */
+    /** The food that was picked out from its amount, where it may have been given a time on another day, until it's let go of. */
     private val fromItsAmount: String? = null,
+    /** How many moves and copies have been answered. A copy leaves everything where it was, and the second of two taps would be another. */
+    val placed: Int = 0,
     /** The [MacroDayItem.id]s of cards that go by another than their own ([key]). */
     private val cards: Map<String, String> = emptyMap(),
 ) {
@@ -99,6 +101,10 @@ data class MacroLogState(
             selection = selection.without(gone - setOfNotNull(fromItsAmount)),
         )
     }
+
+    /** This with [selection] picked out. A food from its amount that isn't among them is as any other from then on. */
+    internal fun with(selection: MacroSelection): MacroLogState =
+        copy(selection = selection, fromItsAmount = fromItsAmount?.takeIf { it in selection.ids })
 
     private fun MacroLogDay.foods() = items.flatMap { it.meal?.foods.orEmpty() }.map { it.id }
 
@@ -348,15 +354,22 @@ class MacroLogViewModel(
     /** The same for a meal's foods. */
     fun delete(meal: MacroMealCard) = delete(meal.title, meal.foods.map { it.id })
 
+    private val records = NewMealRecords(saved)
+
     /**
-     * Saves a meal's foods as one to log again, under [name] as it's typed; a blank one takes the name that's suggested. [record] is the
-     * new meal's id, made as its name was asked for.
+     * Saves a meal's foods as one to log again, under [name] as it's typed; a blank one takes the name that's suggested. Saved again after
+     * it failed, it's the same meal ([NewMealRecords]).
      */
     fun save(
         meal: MacroMealCard,
         name: String,
-        record: String,
-    ) = change(MacroMealChanges.SAVE, meal, name.ifBlank { meal.save.suggestedName }, name = name, record = record)
+    ) = change(
+        MacroMealChanges.SAVE,
+        meal,
+        name.ifBlank { meal.save.suggestedName },
+        name = name,
+        record = records.of(meal.foods.map { it.id }),
+    )
 
     /** Has the saved meal that these foods are take their amounts. */
     fun update(meal: MacroMealCard) = change(MacroMealChanges.UPDATE, meal, meal.save.name, saved = meal.save.meal)
@@ -382,7 +395,9 @@ class MacroLogViewModel(
                 pickedMillis = null,
                 amount = null,
             )
-        viewModelScope.launch { model.changeMeal(change, said) }
+        viewModelScope.launch {
+            model.changeMeal(change, said) { if (it.canRetry == null) record?.let(records::isIn) }
+        }
     }
 
     /** It's for the day the tap was made on, which is the one shown and not yet another that has been chosen. */
@@ -498,6 +513,7 @@ class MacroLogViewModel(
                     if (moved || gone) select { it.without(selection.ids - receipt.left.orEmpty().toSet()) }
                 }
             placing = false
+            mutableState.update { it.copy(placed = it.placed + 1) }
         }
     }
 
@@ -513,7 +529,7 @@ class MacroLogViewModel(
     }
 
     private fun select(change: (MacroSelection) -> MacroSelection) {
-        mutableState.update { it.copy(selection = change(it.selection)) }
+        mutableState.update { it.with(change(it.selection)) }
         save(mutableState.value.selection)
     }
 

@@ -39,10 +39,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkColor
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.MenuItem
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.nameAndHint
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
@@ -73,11 +75,15 @@ private class Target(
  * What can be done with the foods picked out, where the composer was: how many they are, whether they're moving or copying, and where to.
  * Where there isn't room for the places side by side, or the text is larger, they're in a menu. Back lets go of the foods, as the bar's
  * first button does.
+ *
+ * A copy leaves the bar as it was, with its foods. [placed] is how many have been answered ([MacroLogState.placed]), and has it take no
+ * second tap of a double tap, which would copy them twice.
  */
 @Composable
 internal fun SelectionBar(
     selection: MacroSelection,
     today: String,
+    placed: Int,
     model: MacroLogViewModel,
     modifier: Modifier = Modifier,
 ) {
@@ -100,7 +106,7 @@ internal fun SelectionBar(
             ),
         )
     BackHandler(onBack = model::clearSelection)
-    BoxWithConstraints(modifier.fillMaxWidth().height(HEIGHT)) {
+    BoxWithConstraints(modifier.ignoringSecondTap(placed, fromTheFirst = false).fillMaxWidth().height(HEIGHT)) {
         val folds = maxWidth < ROOM * LocalDensity.current.fontScale
         Row(
             Modifier
@@ -213,6 +219,7 @@ private fun Places(
     Box {
         val whereTo = stringResource(SharedR.string.selection_where_to)
         Mark(DesignR.drawable.ic_more, whereTo, "selection.targets") { open = true }
+        if (open) CoversThePage()
         ScrollsByItself {
             DropdownMenu(open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
                 for (target in targets) {

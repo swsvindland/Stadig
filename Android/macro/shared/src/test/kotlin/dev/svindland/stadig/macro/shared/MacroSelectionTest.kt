@@ -199,6 +199,39 @@ class MacroSelectionTest {
             assertEquals(setOf(dinner.id), log.picked)
         }
 
+    /** Let go of, it's as any other food: gone from the day it was picked on by hand, it isn't counted any more. */
+    @Test
+    fun aFoodFromItsAmountThatWasLetGoOfIsLikeAnyOther() =
+        runTest {
+            val others = LogFixtures.TODAY.items.filter { dinner !in it.meal?.foods.orEmpty() }
+            val log = log(LogFixtures.TODAY.copy(items = others))
+            log.pick(dinner.id, MacroPlaceIntents.MOVE)
+            log.clearSelection()
+            log.toggle(dinner)
+            assertEquals(setOf(dinner.id), log.picked)
+            fake.statusAnswers += BridgeResult.Ok(LogFixtures.STATUS.copy(revision = LogFixtures.STATUS.revision + 1))
+            model.refresh()
+            assertEquals(
+                others,
+                log.state.value.screen
+                    ?.items,
+            )
+            assertEquals(emptySet(), log.picked)
+        }
+
+    /** The next food is picked out to be copied too: the bar has only gone because there was nothing to take. */
+    @Test
+    fun aCopyStaysACopyWhenTheLastFoodIsLetGoOf() =
+        runTest {
+            val log = log()
+            log.toggle(dinner)
+            log.switchIntent()
+            log.toggle(dinner)
+            assertEquals(MacroSelection(intent = MacroPlaceIntents.COPY), log.selection)
+            log.toggle(meal)
+            assertEquals(MacroSelection(breakfast.toSet(), MacroPlaceIntents.COPY), log.selection)
+        }
+
     // Where they go
 
     @Test
@@ -272,6 +305,24 @@ class MacroSelectionTest {
             out.complete(Unit)
             log.placeNow()
             assertEquals(2, sent.size)
+        }
+
+    /** By which the page knows the second of two taps, however quickly the first was answered: a copy changes nothing else there. */
+    @Test
+    fun eachThatsAnsweredIsCounted() =
+        runTest {
+            val log = log()
+            log.toggle(meal)
+            log.switchIntent()
+            val out = CompletableDeferred<Unit>().also { fake.writeHold = it }
+            fake.receipts += receipt(MacroReceipts.COPIED)
+            log.placeNow()
+            assertEquals(0, log.state.value.placed)
+            out.complete(Unit)
+            assertEquals(1, log.state.value.placed)
+            fake.receipts += BridgeResult.Failed(BridgeProblem.Storage)
+            log.placeNow()
+            assertEquals(2, log.state.value.placed)
         }
 
     @Test

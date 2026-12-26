@@ -54,7 +54,6 @@ import dev.svindland.stadig.macro.shared.MacroLogState
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.MealText
 import dev.svindland.stadig.macro.today.DayState
-import java.util.UUID
 import dev.svindland.stadig.macro.shared.R as SharedR
 
 /** With less height than this (a phone on its side), the week and the day's line would leave the day itself next to none. */
@@ -81,10 +80,8 @@ fun LogPage(
     val state by model.state.collectAsStateWithLifecycle()
     var choosing by rememberSaveable { mutableStateOf(false) }
     val opened by amount.sheet.collectAsStateWithLifecycle()
-    // The meal that's being given a name, by its card's key: what's typed stays while its first food goes. Its record's id is made as it's
-    // asked for, so that Save is one meal.
+    // The meal that's being given a name, by its card's key: what's typed stays while its first food goes.
     var naming by rememberSaveable { mutableStateOf<String?>(null) }
-    var record by rememberSaveable { mutableStateOf("") }
     val named =
         state.screen
             ?.items
@@ -123,10 +120,8 @@ fun LogPage(
                 format,
                 onOpen = amount::openLogged,
                 onAdd = { if (state.selection.isEmpty) onAdd(it) else model.placeAt(it) },
-                onName = {
-                    record = UUID.randomUUID().toString()
-                    naming = state.key(it)
-                },
+                onElse = onAdd,
+                onName = { naming = state.key(it) },
                 over = week.takeUnless { pinned },
             )
         }
@@ -148,9 +143,12 @@ fun LogPage(
             name = "",
             suggested = named.save.suggestedName,
             onClose = { naming = null },
+            // Once: until the frame it goes in, the dialog can hear another tap.
             onSave = {
-                naming = null
-                model.save(named, it, record)
+                if (naming != null) {
+                    naming = null
+                    model.save(named, it)
+                }
             },
         )
     }
@@ -192,7 +190,8 @@ private fun WeekAndLine(
 
 /**
  * The day's meals, and what's waiting between them, opened at the hour the day opens on, with a past day's mark under them. [over] is
- * what goes with the list where it has no room to stand over it.
+ * what goes with the list where it has no room to stand over it. [onAdd] is a + of the page's, and [onElse] opens the logger whatever is
+ * picked out.
  */
 @Composable
 private fun DayList(
@@ -201,6 +200,7 @@ private fun DayList(
     format: LogFormat,
     onOpen: (MacroFoodRow) -> Unit,
     onAdd: (Long) -> Unit,
+    onElse: (Long) -> Unit,
     onName: (MacroDayItem) -> Unit,
     over: (@Composable (Modifier) -> Unit)?,
 ) {
@@ -225,11 +225,13 @@ private fun DayList(
         }
     }
     // What a tap can take from under the finger, or put there. Before the first day there's nothing for one to have been on.
-    // The tick that comes before a food leaves everything where it was, but what a tap does is another thing.
+    // The tick that comes before a food leaves everything where it was, but what a tap does is another thing. A copy to a + that's answered
+    // leaves the + too, until the day is read again.
     val mark = screen?.dayState
     val step =
-        remember(items, mark, state.selection.isEmpty) {
-            items.flatMap { it.pieces() } + listOfNotNull(mark?.chosen) + "${state.selection.isEmpty}"
+        remember(items, mark, state.selection.isEmpty, state.placed) {
+            items.flatMap { it.pieces() } + listOfNotNull(mark?.chosen) + "${state.selection.isEmpty}" +
+                "${state.placed}"
         }
     val steady = if (screen == null) Modifier else Modifier.ignoringSecondTap(step, fromTheFirst = false)
     ClearOfTheComposer {
@@ -250,7 +252,7 @@ private fun DayList(
         ) {
             if (over != null) item("over") { over(Modifier) }
             items(items, key = state::key, contentType = { it.kind }) { item ->
-                Piece(item, state, model, format, onOpen, onAdd, onName)
+                Piece(item, state, model, format, onOpen, onAdd, onElse, onName)
             }
             if (mark != null) {
                 item("dayState") { DayState(mark, isToday = false, onChoose = { model.mark(mark, it) }) }
@@ -268,6 +270,7 @@ private fun Piece(
     format: LogFormat,
     onOpen: (MacroFoodRow) -> Unit,
     onAdd: (Long) -> Unit,
+    onElse: (Long) -> Unit,
     onName: (MacroDayItem) -> Unit,
 ) {
     item.meal?.let {
@@ -285,7 +288,7 @@ private fun Piece(
     }
     if (item.usual.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (usual in item.usual) UsualMealCard(usual, format, onLog = { model.log(usual) }, onAdd = onAdd)
+            for (usual in item.usual) UsualMealCard(usual, format, onLog = { model.log(usual) }, onElse)
         }
     }
     if (item.kind == MacroDayItems.NOW) NowRow(item, state.selection, format, onChip = model::log, onAdd = onAdd)

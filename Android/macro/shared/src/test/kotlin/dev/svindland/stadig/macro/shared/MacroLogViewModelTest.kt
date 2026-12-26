@@ -21,6 +21,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -752,6 +753,36 @@ class MacroLogViewModelTest {
             assertEquals(MacroTap(MacroDoing.SAVE, usual.fullName), said { viewModel.log(usual) })
             assertEquals(MacroTap(MacroDoing.SAVE, null), said { viewModel.log(allUsual) })
             assertNull(viewModel.state.value.problem, "the day is there")
+        }
+
+    /**
+     * From its card, as from its own page ([MacroMealViewModelTest]). The dialog has gone with the first Save, and the activity may have been
+     * made again before the second.
+     */
+    @Test
+    fun aCardsMealSavedAgainAfterItFailedIsTheSameMeal() =
+        runTest {
+            val model = model()
+            val saved = SavedStateHandle()
+
+            fun save(
+                foods: MacroMealCard,
+                answer: BridgeResult<MacroReceipt>,
+            ): String {
+                fake.receipts += answer
+                MacroLogViewModel(model, saved).save(foods, "Lunch")
+                return checkNotNull((fake.writes.last().first as MacroMealChange).record)
+            }
+            val receipt =
+                LogFixtures.DELETED.copy(kind = MacroReceipts.MEAL_SAVED, undo = null, status = status().value)
+            val refused = BridgeResult.Ok(receipt.copy(kind = MacroReceipts.NOT_SAVED, canRetry = true))
+            repeat(2) { fake.settleAnswers += status() }
+            val record = save(meal, STORAGE)
+            assertEquals(record, save(meal, refused))
+            assertEquals(record, save(meal, BridgeResult.Ok(receipt)))
+            assertNull(model.problem.value, "It's put right")
+            assertNotEquals(record, save(meal, STORAGE), "The first is in")
+            assertNotEquals(record, save(meal.copy(foods = meal.foods.drop(1)), STORAGE))
         }
 
     /**

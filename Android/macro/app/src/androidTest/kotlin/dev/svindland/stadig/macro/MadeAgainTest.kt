@@ -41,7 +41,7 @@ class MadeAgainTest {
     @Test
     fun aSavedMealsPageStaysWithWhatWasLeftOut() =
         within("-log", "search") { scenario ->
-            waitUntil { nodes("logger.savedMeal").isNotEmpty() }
+            waitUntil { nodes("logger.savedMeal").isNotEmpty() && rule.loggerStandsOnTheKeyboard() }
             one("logger.savedMeal", 0).performClick()
             waitUntil { nodes("savedMeal.include").size > 1 }
             val some = "of ${nodes("savedMeal.include").size}"

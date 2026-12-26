@@ -32,22 +32,57 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogRequest
+import dev.svindland.stadig.macro.shared.MacroPlaceRequest
+import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
+
+/** The app's own bridge, which counts what's sent to be placed, and whose days a test can hold. */
+private class HeldDays(
+    private val real: MacroAppBridge,
+) : MacroAppBridge by real {
+    val placements = AtomicInteger()
+
+    /** With one, every day waits for it. */
+    @Volatile var hold: CompletableDeferred<Unit>? = null
+
+    override suspend fun logDay(
+        request: MacroLogRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroLogDay> {
+        hold?.await()
+        return real.logDay(request, nowMillis, zoneId)
+    }
+
+    override suspend fun placeFoods(
+        request: MacroPlaceRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroReceipt> {
+        placements.incrementAndGet()
+        return real.placeFoods(request, nowMillis, zoneId)
+    }
+}
 
 /** Foods picked out on the Log tab and taken elsewhere, over the real Swift core, on Wednesday 16 December 2026. */
 class SelectionTest {
+    private lateinit var bridge: HeldDays
+
     @get:Rule(order = 0)
-    val app = ModelRule { it }
+    val app = ModelRule { real -> HeldDays(real).also { bridge = it } }
 
     @get:Rule(order = 1)
     val phone = PhoneRule()
@@ -175,6 +210,81 @@ class SelectionTest {
         waitUntil { foods(TUESDAY).size == before.size + 1 }
         assertEquals(2, foods(TUESDAY).count { it.fullName == picked.fullName && it.caption == picked.caption })
         assertEquals("1 selected. Clear", spoken("selection.clear"))
+    }
+
+    /** Copied, the foods stay picked out and the bar stays under the finger, where the second tap would be another copy. */
+    @Upright(411, 823)
+    @Test
+    fun aDoubleTapOnTheBarMakesOneCopy() {
+        open()
+        val ahead = foods(THURSDAY).size
+        pick(1)
+        press("selection.intent")
+        waitUntil { spoken("selection.intent").startsWith("Copy") }
+        tapTwice { rule.onNodeWithTag("selection.to.tomorrow") }
+        assertEquals(1, bridge.placements.get())
+        // Meant, it's another.
+        press("selection.to.tomorrow")
+        waitUntil { foods(THURSDAY).size == ahead + 2 }
+        assertEquals(2, bridge.placements.get())
+    }
+
+    /** So does the +, until the day has been read with the copy on it. */
+    @Test
+    fun aDoubleTapOnThePageMakesOneCopy() {
+        open()
+        val before = foods(TUESDAY).size
+        pick(1)
+        press("selection.intent")
+        waitUntil { spoken("selection.intent").startsWith("Copy") }
+        val here = hasContentDescription("Copy here, ", substring = true)
+        rule.onNodeWithTag("log.list").performScrollToNode(here)
+        val hold = CompletableDeferred<Unit>().also { bridge.hold = it }
+        tapTwice { rule.onAllNodes(here).onFirst() }
+        assertEquals(1, bridge.placements.get())
+        rule.letADoubleTapPass()
+        rule.onAllNodes(here).onFirst().performClick()
+        waitUntil { bridge.placements.get() == 2 }
+        hold.complete(Unit)
+        waitUntil { foods(TUESDAY).size == before + 2 }
+    }
+
+    /** The second tap as soon as the first is answered. The page's clock stands still for that long, so it's within a double tap's time. */
+    private fun tapTwice(what: () -> SemanticsNodeInteraction) {
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        what().performClick()
+        waitUntil { app.model.news.value != null }
+        rule.runOnUiThread { }
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        what().performClick()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+    }
+
+    /** What's under the menu holds back the second tap of the one that sent it away. */
+    @Test
+    fun aDoubleTapInTheBarsMenuPressesNothingBehindIt() {
+        open()
+        pick(1)
+        press("selection.targets")
+        waitFor("selection.to.tomorrow")
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("selection.to.tomorrow").performClick()
+        var frames = 0
+        while (nodes("selection.to.tomorrow").isNotEmpty()) {
+            assertTrue("The menu stays", frames++ < 100)
+            rule.mainClock.advanceTimeByFrame()
+        }
+        rule.onNodeWithTag("tab.plan").performClick()
+        rule.mainClock.advanceTimeBy(80)
+        rule.onNodeWithTag("tab.plan").assertIsNotSelected()
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = true
+        press("tab.plan")
+        rule.waitForIdle()
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
     }
 
     /** From its amount, with what was set there saved before it's picked out. */

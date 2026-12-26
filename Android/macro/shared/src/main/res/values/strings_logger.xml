@@ -36,4 +36,6 @@
     <string name="logger_log_meal_spoken">Log %1$s, %2$s, %3$s</string>
     <!-- The meal so far: its name or time, its foods and their calories. -->
     <string name="logger_meal_spoken">%1$s: %2$s, %3$s</string>
+    <!-- What a tap on it does, said after it by a screen reader. -->
+    <string name="logger_meal_hint">Shows the foods, to change them or save them as a meal</string>
 </resources>

@@ -10,9 +10,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
@@ -30,6 +32,7 @@ class MacroMealViewModelTest {
     private val fake = FakeMacroAppBridge()
     private val dispatcher = UnconfinedTestDispatcher()
     private val saved = SavedStateHandle()
+    private lateinit var model: MacroAppModel
 
     @BeforeTest
     fun setMain() {
@@ -43,7 +46,7 @@ class MacroMealViewModelTest {
     private fun meals(vararg answers: MacroMealScreen): MacroMealViewModel {
         fake.statusAnswers += BridgeResult.Ok(LogFixtures.STATUS)
         fake.mealAnswers += answers.map { BridgeResult.Ok(it) }
-        val model = MacroAppModel(fake, { 7L }, MutableStateFlow("Europe/Oslo"), {}, CoroutineScope(dispatcher))
+        model = MacroAppModel(fake, { 7L }, MutableStateFlow("Europe/Oslo"), {}, CoroutineScope(dispatcher))
         return MacroMealViewModel(model, saved)
     }
 
@@ -111,6 +114,25 @@ class MacroMealViewModelTest {
             viewModel.open(sandwich, null, null)
             assertTrue(viewModel.state.value.read)
             assertNull(viewModel.state.value.meal)
+        }
+
+    /** Closed as the answer comes in, before the read hears of it. What's opened next would have that meal on its page. */
+    @Test
+    fun aReadThatLandsAfterItsMealWasClosedIsDropped() =
+        runTest(dispatcher) {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val viewModel = meals(MealFixtures.SAVED, MealFixtures.SO_FAR)
+            val _ = show(viewModel)
+            for ((index, meal) in listOf(sandwich, null).withIndex()) {
+                viewModel.open(meal, null, null)
+                val hold = CompletableDeferred<Unit>().also { fake.mealHold = it }
+                runCurrent()
+                assertEquals(index + 1, asked.size)
+                hold.complete(Unit)
+                viewModel.close()
+                runCurrent()
+                assertEquals(MacroMealState(), viewModel.state.value)
+            }
         }
 
     @Test
@@ -193,7 +215,147 @@ class MacroMealViewModelTest {
             viewModel.log { error("It wasn't logged") }
         }
 
-    /** The meal has the id made as its name was asked for, so that Save tapped again after a lost answer is the same meal. */
+    /**
+     * Of a page that's open by the time a Log or a Delete is in only the one it was tapped on has anything to do with it: another meal's, or
+     * the same one's opened again, stays, and so do the words typed since.
+     */
+    @Test
+    fun aChangeThatsInAfterItsPageClosedLeavesWhatsOpenAlone() =
+        runTest {
+            val viewModel = meals(*Array(4) { MealFixtures.SAVED })
+            val _ = show(viewModel)
+            for (change in listOf<(() -> Unit) -> Unit>(viewModel::log, viewModel::delete)) {
+                viewModel.open(sandwich, null, null)
+                val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+                fake.receipts += receipt(MacroReceipts.LOGGED_MEAL)
+                change { error("That page has gone") }
+                viewModel.close()
+                viewModel.open(sandwich, null, null)
+                hold.complete(Unit)
+                assertTrue(viewModel.state.value.open)
+                viewModel.close()
+            }
+        }
+
+    /** The root's Try again gets it in, and with the page left as it was another tap on Log would log the meal twice. */
+    @Test
+    fun aLogThatsInByTryingItAgainIsDoneToo() =
+        runTest {
+            val viewModel = meals(MealFixtures.SAVED, MealFixtures.SAVED)
+            val _ = show(viewModel)
+            var closed = 0
+            for (opensAgain in listOf(false, true)) {
+                viewModel.open(sandwich, null, null)
+                fake.receipts += listOf(BridgeResult.Failed(BridgeProblem.Storage), receipt(MacroReceipts.LOGGED_MEAL))
+                viewModel.log {
+                    closed += 1
+                    viewModel.close()
+                }
+                if (opensAgain) viewModel.close()
+                checkNotNull(model.problem.value?.again)()
+                assertNull(model.problem.value)
+                assertEquals(1, closed, "Only while it's the page that was tapped on")
+            }
+        }
+
+    /**
+     * The store refused it, or the answer was lost. What's named again is that meal, also once the activity has been made again: with another
+     * record there would be two of it, and the first would still be said to have failed. Once it's in, by whichever way, these foods can be
+     * saved as another.
+     */
+    @Test
+    fun aMealSavedAgainAfterItFailedIsTheSameMeal() =
+        runTest {
+            val fails =
+                listOf(BridgeResult.Failed(BridgeProblem.Storage), receipt(MacroReceipts.NOT_SAVED, canRetry = true))
+            for ((index, failure) in fails.withIndex()) {
+                val before = meals(MealFixtures.SO_FAR)
+                val seen = show(before)
+                before.open(null, null, null)
+                fake.receipts += failure
+                before.askName()
+                before.name("Lunch")
+                assertEquals(
+                    "Lunch",
+                    model.problem.value
+                        ?.tap
+                        ?.name,
+                )
+                seen.cancel()
+
+                val same = model
+                val after = if (index == 0) before else MacroMealViewModel(same, saved)
+                fake.mealAnswers += List(2) { BridgeResult.Ok(MealFixtures.SO_FAR) }
+                val _ = show(after)
+                fake.receipts += receipt(MacroReceipts.MEAL_SAVED)
+                after.askName()
+                after.name("Dinner")
+                assertNull(same.problem.value, "It's put right")
+                fake.receipts += receipt(MacroReceipts.MEAL_SAVED)
+                after.askName()
+                after.name("Supper")
+                val records = sent.takeLast(3).map { it.record }
+                assertEquals(records[0], records[1])
+                assertNotEquals(records[1], records[2], "The first is in")
+                after.close()
+            }
+        }
+
+    /** The first failed, and is still to be tried again: that one has the first foods. */
+    @Test
+    fun otherFoodsAreAnotherMeal() =
+        runTest {
+            val meal = checkNotNull(MealFixtures.SO_FAR.meal)
+            val turned = MacroMealScreen(meal.copy(foods = meal.foods.reversed()))
+            val fewer = MacroMealScreen(meal.copy(foods = meal.foods.drop(1)))
+            val viewModel = meals(MealFixtures.SO_FAR, fewer, turned)
+            val _ = show(viewModel)
+            viewModel.open(null, null, null)
+            repeat(3) {
+                fake.receipts += BridgeResult.Failed(BridgeProblem.Storage)
+                viewModel.askName()
+                viewModel.name("Lunch")
+                if (it < 2) viewModel.retry()
+            }
+            val (first, other, again) = sent.map { it.record }
+            assertNotEquals(first, other)
+            assertEquals(first, again, "The same foods, in whichever order")
+        }
+
+    /** A Save that the root's Try again got in has made its meal too. */
+    @Test
+    fun aMealThatsInByTryingItAgainIsntSavedOver() =
+        runTest {
+            val viewModel = meals(MealFixtures.SO_FAR)
+            val _ = show(viewModel)
+            viewModel.open(null, null, null)
+            fake.receipts += listOf(BridgeResult.Failed(BridgeProblem.Storage), receipt(MacroReceipts.MEAL_SAVED))
+            viewModel.askName()
+            viewModel.name("Lunch")
+            checkNotNull(model.problem.value?.again)()
+            fake.receipts += receipt(MacroReceipts.MEAL_SAVED)
+            viewModel.askName()
+            viewModel.name("Dinner")
+            assertEquals(sent[0].record, sent[1].record)
+            assertNotEquals(sent[1].record, sent[2].record)
+        }
+
+    /** A blank name takes the one it was asked with, and it's by that one that it's said when it fails. */
+    @Test
+    fun aBlankNameIsSaidByTheSuggestedOne() =
+        runTest {
+            val viewModel = meals(MealFixtures.SO_FAR)
+            val _ = show(viewModel)
+            viewModel.open(null, null, null)
+            fake.receipts += BridgeResult.Failed(BridgeProblem.Storage)
+            viewModel.askName()
+            viewModel.name("  ")
+            val suggested = checkNotNull(MealFixtures.SO_FAR.meal?.save).suggestedName
+            assertEquals(MacroTap(MacroDoing.SAVE, suggested), model.problem.value?.tap)
+            assertEquals("  ", sent.single().name, "Swift gives it the name itself")
+        }
+
+    /** It's given once: a tap that the dialog hears on its way out saves nothing. */
     @Test
     fun aNameSavesOneMealOrRenamesIt() =
         runTest {
@@ -254,7 +416,8 @@ class MacroMealViewModelTest {
     fun aFoodIsTakenOutOfTheMealSoFar() =
         runTest {
             val without = checkNotNull(MealFixtures.SO_FAR.meal).let { it.copy(foods = it.foods.drop(1)) }
-            val viewModel = meals(MealFixtures.SO_FAR, MacroMealScreen(without), MealFixtures.SO_FAR)
+            val viewModel =
+                meals(MealFixtures.SO_FAR, MealFixtures.SO_FAR, MacroMealScreen(without), MealFixtures.SO_FAR)
             val _ = show(viewModel)
             viewModel.open(null, null, null)
             val hold = CompletableDeferred<Unit>()
@@ -263,6 +426,13 @@ class MacroMealViewModelTest {
             viewModel.remove(turkey)
             assertEquals(turkey.food.id, viewModel.state.value.going)
             viewModel.remove(bread)
+            assertEquals(
+                turkey.food.id,
+                viewModel.state.value.going,
+                "It's the first that's out, and its row would be back",
+            )
+            viewModel.retry()
+            assertEquals(turkey.food.id, viewModel.state.value.going, "The meal is read with it still in")
             hold.complete(Unit)
             assertNull(viewModel.state.value.going)
             assertEquals(1, fake.writes.size)

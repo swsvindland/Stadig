@@ -94,11 +94,12 @@ suspend fun MacroAppModel.placeFoods(
 /**
  * Makes, changes, deletes or logs a saved meal. [name] is what it's said by when it fails: the meal's, or the food's in it. The same change
  * made again settles one that failed, and one to another food of the meal doesn't. A meal logged is another each time, as with a chip
- * ([logAgain]). A food's new amount is its sheet's to save ([replaceInMeal]).
+ * ([logAgain]). A food's new amount is its sheet's to save ([replaceInMeal]). [answered] hears what it came to, also when it's tried again.
  */
 suspend fun MacroAppModel.changeMeal(
     change: MacroMealChange,
     name: String?,
+    answered: (MacroReceipt) -> Unit = {},
 ): BridgeResult<MacroReceipt> {
     val doing = if (change.kind == MacroMealChanges.DELETE) MacroDoing.DELETE else MacroDoing.SAVE
     val about =
@@ -108,7 +109,7 @@ suspend fun MacroAppModel.changeMeal(
             else -> MealOf(change.meal ?: change.record, change.kind, food = null)
         }
     return receipt(about, MacroTap(doing, name), change.action) { nowMillis, zoneId ->
-        changeMeal(change, nowMillis, zoneId)
+        changeMeal(change, nowMillis, zoneId).also { if (it is BridgeResult.Ok) answered(it.value) }
     }
 }
 

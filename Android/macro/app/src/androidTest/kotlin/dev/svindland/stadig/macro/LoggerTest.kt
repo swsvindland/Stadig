@@ -1,6 +1,5 @@
 package dev.svindland.stadig.macro
 
-import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -245,19 +244,9 @@ class LoggerTest {
         waitForTheLogger()
     }
 
-    /**
-     * With the keyboard all the way up: what's over and under the rows may go in among them as it comes, and from under a tap. The one that's
-     * up at first can be the last test's, before this sheet has heard of any.
-     */
     private fun waitForTheLogger() {
         waitFor("logger.search")
-        waitUntil { isKeyboardUp() && keyboardHeight() > 0 }
-        waitUntil {
-            nodes("logger")
-                .single()
-                .boundsInWindow.bottom
-                .roundToInt() == windowHeight() - keyboardHeight()
-        }
+        waitUntil { rule.loggerStandsOnTheKeyboard() }
         waitForRows()
     }
 
@@ -768,16 +757,6 @@ class LoggerTest {
             InstrumentationRegistry.getInstrumentation().sendKeySync(key)
         }
         rule.waitForIdle()
-    }
-
-    /** By the phone's own word: the sheet is a window of its own, whose room isn't the activity's to ask for. */
-    private fun isKeyboardUp(): Boolean {
-        val said =
-            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys input_method")
-        return ParcelFileDescriptor.AutoCloseInputStream(said).bufferedReader().use {
-            "mInputShown=true" in
-                it.readText()
-        }
     }
 
     @Test

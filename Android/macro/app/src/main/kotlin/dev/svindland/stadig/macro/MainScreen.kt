@@ -249,7 +249,7 @@ private fun selectionBar(
 ): (@Composable () -> Unit)? {
     val today = state.strip?.today
     if (state.selection.isEmpty || today == null) return null
-    return { SelectionBar(state.selection, today, log) }
+    return { SelectionBar(state.selection, today, state.placed, log) }
 }
 
 /**

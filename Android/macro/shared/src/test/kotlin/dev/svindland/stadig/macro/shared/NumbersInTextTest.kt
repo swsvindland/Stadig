@@ -61,6 +61,8 @@ class NumbersInTextTest {
             "LogText.spokenMeal" to listOf(LogText.spokenMeal(meal, "8:00 AM", strings, locale)),
             "LogText.grams" to listOf(LogText.grams(MacroKinds.CARBS, 1040, strings, locale)),
             "LogText.spokenRow" to listOf(LogText.spokenRow(food, strings, locale)),
+            "LogText.spokenMealFood" to listOf(LogText.spokenMealFood(food, strings, locale)),
+            "LogText.lead" to listOf(LogText.lead(food, strings, locale)),
             "LogText.foodCalories" to listOf(LogText.foodCalories(food, strings, locale)),
             "LogText.spokenCalories" to listOf(LogText.spokenCalories(food, strings, locale)),
             "ReceiptText.line" to

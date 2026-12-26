@@ -978,7 +978,7 @@ class MacroAppModelTest {
             for (kind in listOf(MacroMealChanges.RENAME, MacroMealChanges.UPDATE, MacroMealChanges.DELETE)) {
                 again { model.changeMeal(MealFixtures.CHANGE.copy(action = it, kind = kind, name = it), "Sandwich") }
             }
-            // The record is what stays the same from one Save to the next.
+            // The same foods keep their record from one Save to the next, until one is in (NewMealRecords).
             val save = MealFixtures.CHANGE.copy(kind = MacroMealChanges.SAVE, meal = null)
             again { model.changeMeal(save.copy(action = it, name = it), "Sandwich") }
             val remove = MealFixtures.CHANGE.copy(kind = MacroMealChanges.REMOVE, amount = null)

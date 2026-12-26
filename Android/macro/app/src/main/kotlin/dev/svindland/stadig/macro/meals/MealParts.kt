@@ -50,11 +50,13 @@ import dev.svindland.stadig.macro.Measure
 import dev.svindland.stadig.macro.composer.Marker
 import dev.svindland.stadig.macro.log.LogFormat
 import dev.svindland.stadig.macro.shared.LogText
+import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroKinds
 import dev.svindland.stadig.macro.shared.MacroMeal
 import dev.svindland.stadig.macro.shared.MacroMealFood
 import dev.svindland.stadig.macro.shared.MacroNumbers
 import dev.svindland.stadig.macro.shared.MacroTodayText
+import dev.svindland.stadig.macro.today.macroColor
 import dev.svindland.stadig.macro.shared.R as SharedR
 
 /** How far back a food that's left out this time stands, as on iOS. */
@@ -133,7 +135,7 @@ internal fun MealFoods(
 ) = Column(Modifier.fillMaxWidth().inkCard().clip(CARD)) { for (food in foods) row(food) }
 
 /**
- * A food of a meal: its marker, its name, its amount and its calories. A tap opens its amount ([onOpen]). Swiped
+ * A food of a meal: its marker, its name, its amount, and its calories over the macro it's most of. A tap opens its amount ([onOpen]). Swiped
  * towards the start it's taken out, which [remove] says to a reader too. [before] is what stands before it.
  */
 @Composable
@@ -152,7 +154,7 @@ internal fun MealFoodRow(
     towardsEnd = null,
     away = going,
 ) {
-    val spoken = LogText.spokenRow(food.food, format.strings, format.numbers)
+    val spoken = LogText.spokenMealFood(food.food, format.strings, format.numbers)
     Row(Modifier.fillMaxWidth().background(Ink.surface.resolve()), verticalAlignment = Alignment.CenterVertically) {
         before()
         Row(
@@ -191,10 +193,18 @@ internal fun MealFoodRow(
                 // By itself, it says of what it is.
                 if (stacked) {
                     val kcal = stringResource(SharedR.string.log_kcal)
-                    Calories(stringResource(SharedR.string.number_with_unit, calories, kcal))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Calories(stringResource(SharedR.string.number_with_unit, calories, kcal))
+                        Lead(food.food, format, Modifier.align(Alignment.CenterVertically))
+                    }
                 }
             }
-            if (!stacked) Calories(calories)
+            if (!stacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.End) {
+                    Calories(calories)
+                    Lead(food.food, format)
+                }
+            }
         }
     }
 }
@@ -212,6 +222,28 @@ private fun Calories(words: String) =
                 color = Ink.text.resolve(),
             ),
     )
+
+/** The macro a [food] is most of, in its colour: "22 P". Nothing for one with none. */
+@Composable
+private fun Lead(
+    food: MacroFoodRow,
+    format: LogFormat,
+    modifier: Modifier = Modifier,
+) {
+    val words = LogText.lead(food, format.strings, format.numbers) ?: return
+    BasicText(
+        words,
+        modifier = modifier,
+        style =
+            TextStyle(
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+                fontFeatureSettings = "tnum",
+                color = Ink.words(macroColor(food.leadMacro.orEmpty())).resolve(),
+            ),
+    )
+}
 
 /** What a page of a meal that isn't there says instead of one. */
 @Composable

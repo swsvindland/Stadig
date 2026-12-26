@@ -51,6 +51,11 @@ class MacroMealViewModel(
     /** The change that's out: one at a time, so that a second tap isn't another. */
     private var changing = false
 
+    /** How many times a meal has been closed: by the time a change is in there can be another one open, or none. */
+    private var closed = 0
+
+    private val records = NewMealRecords(saved)
+
     init {
         if (saved.get<Boolean>(OPEN) == true) {
             val skipping = saved.get<ArrayList<String>>(SKIPPING).orEmpty()
@@ -84,6 +89,7 @@ class MacroMealViewModel(
     }
 
     fun close() {
+        closed += 1
         mutableState.value = MacroMealState()
         asked.value = null
         for (key in listOf(OPEN, MEAL, DAY, PICKED, SKIPPING, NAMING)) saved.remove<Any>(key)
@@ -135,7 +141,10 @@ class MacroMealViewModel(
 
     // Changes
 
-    /** Logs the saved meal without what's left out. [done] once it's in. */
+    /**
+     * Logs the saved meal without what's left out. [done] once it's in, also by trying it again, if it's still open then: what's on screen
+     * after that has nothing to do with it.
+     */
     fun log(done: () -> Unit) {
         val request = asked.value?.first ?: return
         val meal = mutableState.value.meal ?: return
@@ -149,7 +158,7 @@ class MacroMealViewModel(
         )
     }
 
-    /** Deletes the saved meal, which its page has asked about. [done] once it's gone. */
+    /** Deletes the saved meal, which its page has asked about. [done] once it's gone, as with [log]. */
     fun delete(done: () -> Unit) = change(MacroMealChanges.DELETE, mutableState.value.meal?.name, then = done)
 
     /** Takes a food out of the saved meal for good, or with the meal so far out of the log. */
@@ -184,7 +193,8 @@ class MacroMealViewModel(
 
     /**
      * The name is given: [typed], as it is. The dialog goes with it, and what fails is said by the root, with Try again. It's given once: a
-     * dialog on its way out can hear another tap, which would be another meal.
+     * dialog on its way out can hear another tap, which would be another meal. Saved again after it failed, it's the same meal
+     * ([NewMealRecords]).
      */
     fun name(typed: String) {
         val state = mutableState.value
@@ -193,12 +203,13 @@ class MacroMealViewModel(
         if (state.saved != null) return change(MacroMealChanges.RENAME, state.meal?.name, name = typed)
         val meal = state.meal ?: return
         val name = typed.ifBlank { meal.save?.suggestedName }
+        val foods = meal.foods.map { it.food.id }
         change(
             MacroMealChanges.SAVE,
             name,
             meal = null,
-            record = UUID.randomUUID().toString(),
-            foods = meal.foods.map { it.food.id },
+            record = records.of(foods),
+            foods = foods,
             name = typed,
         )
     }
@@ -216,13 +227,17 @@ class MacroMealViewModel(
     ) {
         val action = UUID.randomUUID().toString()
         val change = MacroMealChange(action, kind, meal, record, foods, name, day, pickedMillis, amount = null)
-        once(then) { model.changeMeal(change, said) }
+        val before = closed
+        once {
+            model.changeMeal(change, said) {
+                if (it.canRetry != null) return@changeMeal
+                record?.let(records::isIn)
+                if (closed == before) then()
+            }
+        }
     }
 
-    private fun once(
-        then: () -> Unit = {},
-        write: suspend () -> BridgeResult<MacroReceipt>,
-    ) {
+    private fun once(write: suspend () -> BridgeResult<MacroReceipt>) {
         if (changing) return
         changing = true
         viewModelScope.launch {
@@ -231,7 +246,6 @@ class MacroMealViewModel(
             val isIn = answer is BridgeResult.Ok && answer.value.canRetry == null
             // It's out of the way until it's gone, and an Undo that brings it back finds it in its place.
             mutableState.update { it.copy(going = it.going.takeIf { id -> isIn && it.has(id) }) }
-            if (isIn) then()
         }
     }
 

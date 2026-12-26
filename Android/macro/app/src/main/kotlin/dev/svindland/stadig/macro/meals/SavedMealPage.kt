@@ -2,6 +2,7 @@ package dev.svindland.stadig.macro.meals
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -47,7 +48,7 @@ internal fun SavedMealPage(
     if (meal != null) {
         SheetHeading(stringResource(SharedR.string.saved_meal_eyebrow), meal.name.orEmpty())
         MealSummary(meal, format.log)
-        Eyebrow(stringResource(SharedR.string.saved_meal_foods))
+        Eyebrow(stringResource(SharedR.string.saved_meal_foods), Modifier.padding(horizontal = 4.dp))
         MealFoods(meal.foods) { food ->
             MealFoodRow(
                 food,
