@@ -302,13 +302,19 @@ extension NutritionSummary {
     static let longestFastHours = 192.0
 
     /// The plan as far as it still says something about now: nil once Stadig Macro last changed it more than `StatsBoard.staleDays` ago, when the
-    /// app may be gone, and without its fast when that began over eight days ago or at no real date.
+    /// app may be gone, and without its fast when that began over eight days ago or at no real date. Its phase is the last that has begun:
+    /// Stadig Macro publishes the next one when it's opened, and until then `phase` is the one before, whose end has passed.
     ///
     /// For Android, which will ask it. The iPhone goes by a plan, and warns of a fast, for as long as the file is there.
     public func inForce(today: Day, now: Date, timeZone: TimeZone) -> NutritionSummary? {
         guard Day(updated, timeZone: timeZone).days(until: today) <= StatsBoard.staleDays else { return nil }
         var summary = self
         if let fast, fast.start.storedMilliseconds == nil || now.timeIntervalSince(fast.start) > Self.longestFastHours * 3600 { summary.fast = nil }
+        // By their days, as `BlockScheduler` takes a plan: they're in order in a file Stadig Macro wrote, and needn't be in a damaged one.
+        func hasBegun(_ phase: NutritionPhase) -> Bool { phase.start.map { $0 <= today } ?? false }
+        if let last = plan.filter(hasBegun).max(by: { ($0.start ?? today) < ($1.start ?? today) }) {
+            (summary.phase, summary.upcoming) = (last, upcoming?.filter { !hasBegun($0) })
+        }
         return summary
     }
 }

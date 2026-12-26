@@ -88,6 +88,9 @@ public final class LiftApp {
         /// The measurements there were before its first try. Each try goes over these: what an earlier one gave and this one doesn't
         /// was taken back.
         var measurements: [BodyMeasurements]
+        /// The shared profile there was at its first try, or at the first there was one, for each try's answers to go over: by the next the
+        /// file has this one's. Nil again when setup is begun again, which goes on from what's in the file then.
+        var shared: SharedProfile?
         /// Whether the gym and the settings that mark the person onboarded are saved, and not yet the block: what makes the block
         /// follow, whatever the store says now (the settings are in it).
         var savedSettings = false
@@ -187,9 +190,10 @@ public final class LiftApp {
         if let answers = request.answers {
             records = try OnboardingRecords(answers, over: reusedProfile, today: moment.today, now: moment.now)
         } else {
-            // It begins, and goes on to its end with what there was now: questions that come and go under somebody are worse than one
-            // that's asked twice.
+            // It begins, and shows what there was now to its end: questions that come and go under somebody are worse than one that's
+            // asked twice. What's typed in Stadig Macro meanwhile counts when it ends (`OnboardingRecords.end`).
             reusedProfile = state.reusableProfile
+            setup?.shared = nil
             records = OnboardingRecords(reusing: reusedProfile, locale: locale, now: moment.now)
         }
         var typedInvalid = false
@@ -224,7 +228,7 @@ public final class LiftApp {
     public func completeOnboarding(answersJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let answers: OnboardingAnswers = try Self.decode(answersJSON)
-        let records = try OnboardingRecords(answers, over: reusedProfile, today: moment.today, now: moment.now)
+        var records = try OnboardingRecords(answers, over: reusedProfile, today: moment.today, now: moment.now)
         // A setup that was cut off has left copies this goes over. One that was finished hasn't: this is the same finish arriving again,
         // on a handle that didn't see the first or has made its block, and the profile may have been changed since.
         let before = try current(moment)
@@ -232,7 +236,9 @@ public final class LiftApp {
         if !setup.savedSettings, LiftReading.onboarded(profile: before.profile, settings: before.settings) {
             return BridgeJSON.string(status(moment))
         }
+        setup.shared = setup.shared ?? before.reusableProfile
         self.setup = setup
+        records.end(over: setup.shared, begunWith: reusedProfile)
         try save(profile: records.profile, moment)
         try save(measured: records, over: setup.measurements, before, moment)
         try reload(moment)
@@ -357,6 +363,8 @@ public final class LiftApp {
         /// What the files shared with Stadig Macro say, and its plan of them while that says something about now, which goes by the day.
         var shared = SharedState()
         var nutrition: NutritionSummary?
+        /// The hours Today's word on its fast goes by, as they were when `analysis` was made (`FastingTraining.hoursSaid`).
+        var fastHours: Int?
         /// The scores of each day there are any for, as the store has them (`ScoreHistory`).
         var scoreDays: [ScoreDayRecord]
         var analysis: LiftAnalysis?
@@ -378,13 +386,15 @@ public final class LiftApp {
 
     let catalog = ExerciseCatalog()
 
-    /// The first read, and the analysis again once the zone or the day in it has moved on, or the day's scores can be kept
-    /// (`scoresStandUntil`). A zone that keeps the day moves the revision, as nothing else in the status would say that the screens are out
-    /// of date. (Read again after a write, they already know.) With nothing to analyse, scores that couldn't be saved are tried again, alone.
+    /// The first read, and the analysis again once the zone or the day in it has moved on, a long fast is an hour longer, or the day's scores
+    /// can be kept (`scoresStandUntil`). A zone that keeps the day moves the revision, and so does the fast, as nothing else in the status
+    /// would say that the screens are out of date. (Read again after a write, they already know.) With nothing to analyse, scores that
+    /// couldn't be saved are tried again, alone.
     func refresh(_ moment: Moment) throws(LiftCoreError) {
         guard let read, !stale else { return try reload(moment) }
         let scoresAreDue = scoresStandUntil.map { moment.now >= $0 } ?? false
-        guard read.analysedOn != moment.today || read.analysedIn != moment.zone || scoresAreDue else {
+        let fastIsLonger = FastingTraining.hoursSaid(read.nutrition?.fast, now: moment.now) != read.fastHours
+        guard read.analysedOn != moment.today || read.analysedIn != moment.zone || scoresAreDue || fastIsLonger else {
             guard !unsavedScores.isEmpty else { return }
             var days = read.scoreDays
             keepScores(&days)
@@ -392,7 +402,7 @@ public final class LiftApp {
             return
         }
         try recompute(moment)
-        if read.analysedIn != moment.zone { revision += 1 }
+        if read.analysedIn != moment.zone || fastIsLonger { revision += 1 }
     }
 
     /// What the store held as of the last read, analysed for the moment's day.
@@ -486,6 +496,7 @@ public final class LiftApp {
         state.analysedOn = moment.today
         state.analysedIn = moment.zone
         state.nutrition = state.shared.plan?.inForce(today: moment.today, now: moment.now, timeZone: moment.zone)
+        state.fastHours = FastingTraining.hoursSaid(state.nutrition?.fast, now: moment.now)
         defer { read = state }
         guard let profile = state.profile else {
             state.analysis = nil

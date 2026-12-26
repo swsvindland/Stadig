@@ -39,20 +39,20 @@ extension LiftCoreSuites {
             try phone.hand(to: app, at: millis)
         }
 
-        static func onboarding(_ app: LiftApp, _ step: String = "welcome", move: Int = 0, _ answers: OnboardingAnswers? = nil) throws
-            -> OnboardingScreen
-        {
+        static func onboarding(
+            _ app: LiftApp, _ step: String = "welcome", move: Int = 0, _ answers: OnboardingAnswers? = nil, at millis: Int64 = now
+        ) throws -> OnboardingScreen {
             let request = OnboardingRequest(step: step, move: move, answers: answers, typed: nil, healthAvailable: false, localeID: "en-US")
-            return try decoded(app.onboardingJSON(requestJSON: BridgeJSON.string(request), nowMillis: now, zoneID: Today.oslo))
+            return try decoded(app.onboardingJSON(requestJSON: BridgeJSON.string(request), nowMillis: millis, zoneID: Today.oslo))
         }
 
         /// Setup's steps from its first request to its end, each reached by Continue, and the last screen.
-        static func walk(_ app: LiftApp) throws -> (steps: [String], last: OnboardingScreen) {
-            var screen = try onboarding(app)
+        static func walk(_ app: LiftApp, at millis: Int64 = now) throws -> (steps: [String], last: OnboardingScreen) {
+            var screen = try onboarding(app, at: millis)
             var steps = [screen.step]
             while !screen.isLast, steps.count < 20 {
                 if screen.answers.goals.isEmpty { screen.answers.goals = ["stronger"] }
-                screen = try onboarding(app, screen.step, move: 1, screen.answers)
+                screen = try onboarding(app, screen.step, move: 1, screen.answers, at: millis)
                 #expect(screen.position == steps.count)
                 steps.append(screen.step)
             }
@@ -68,6 +68,16 @@ extension LiftCoreSuites {
                 goals: [.leaner, .stronger], schedule: TrainingSchedule(daysPerWeek: 3, minutesPerSession: 60), experience: .intermediate,
                 sex: .female, birthYear: 1992, heightCm: 168, units: UnitPreference(weight: .kg, length: .cm), createdBy: .macroTrack,
                 createdAt: made.date(timeZone: zone), updatedAt: made.date(timeZone: zone))
+        }
+
+        /// A finish that has saved its profile, and fails at the read after it.
+        static func failToFinish(_ app: LiftApp, _ answers: OnboardingAnswers) throws {
+            app.beforeSave = { kind in
+                if kind == ProfileRecord.self { app.beforeRead = { .storage("gone") } }
+            }
+            #expect(throws: LiftCoreError.storage("gone")) { try LiftAppTests.finish(app, answers, nowMillis: now) }
+            (app.beforeSave, app.beforeRead) = (nil, nil)
+            #expect(try app.database.all(ProfileRecord.self).count == 1)
         }
 
         /// How many sets the block planned next has, over all its weeks.
@@ -101,6 +111,16 @@ extension LiftCoreSuites {
                 try Self.share(phone, app, Self.cut)
                 let (steps, _) = try Self.walk(app)
                 #expect(steps == ["welcome", "goals", "focus", "schedule", "equipment", "experience", "outside", "body", "ready"])
+            }
+        }
+
+        /// Its phase isn't the answer by then, so the question is asked.
+        @Test func setupAsksWhatAnOldPlanDoesNotSay() throws {
+            try Shared.phone { phone in
+                let app = try phone.open()
+                try Self.share(phone, app, Self.cut)
+                #expect(try !Self.walk(app, at: Self.now + 28 * Self.day).steps.contains("phase"))
+                #expect(try Self.walk(app, at: Self.now + 29 * Self.day).steps.contains("phase"))
             }
         }
 
@@ -155,6 +175,102 @@ extension LiftCoreSuites {
                 // What was answered here is the later word on the person, wherever the profile began.
                 _ = try LiftAppTests.finish(app, Today.answers, nowMillis: Self.now)
                 #expect(try ProfileEditTests.stored(app).heightCm == 180 && phone.files.read(.profile)?.heightCm == 180)
+            }
+        }
+
+        /// Setup goes by what it began with, and at its end only what the answers changed of that goes over the profile as it is by then.
+        @Test func whatIsTypedInMacroMeanwhileIsKept() throws {
+            try Shared.phone { phone in
+                let app = try phone.open()
+                let began = try Self.profile()
+                try phone.write(began, .profile)
+                try phone.hand(to: app)
+                let answers = Self.with(try Self.walk(app).last.answers) { ($0.equipment, $0.daysPerWeek) = ("homeGym", 4) }
+                let since = Self.with(began) { ($0.heightCm, $0.goals, $0.updatedAt) = (171, [.stronger], Self.date(Self.now)) }
+                try phone.write(since, .profile)
+                try phone.hand(to: app)
+                #expect(try LiftAppTests.finish(app, answers, nowMillis: Self.soon).onboarded)
+                for profile in [try ProfileEditTests.stored(app), try #require(phone.files.read(.profile))] {
+                    #expect(profile.heightCm == 171 && profile.goals == [.stronger], "typed there")
+                    #expect(profile.schedule.daysPerWeek == 4 && profile.equipment.rawValue == "homeGym", "answered here")
+                    #expect(profile.createdBy == .macroTrack && profile.createdAt == began.createdAt && profile.updatedAt == Self.date(Self.soon))
+                }
+            }
+        }
+
+        /// Stadig Macro is set up while Stadig Lift's setup is past its welcome, with every question ahead of it.
+        @Test func whatSetupLeavesBlankIsMacros() throws {
+            try Shared.phone { phone in
+                let app = try phone.open()
+                _ = try Self.onboarding(app)
+                let made = try Self.profile()
+                try phone.write(made, .profile)
+                try phone.hand(to: app)
+                let blank = Self.with(Today.answers) { ($0.heightCm, $0.birthYear, $0.sex) = (nil, nil, "unspecified") }
+                #expect(try LiftAppTests.finish(app, blank, nowMillis: Self.soon).onboarded)
+                for profile in [try ProfileEditTests.stored(app), try #require(phone.files.read(.profile))] {
+                    #expect(profile.heightCm == 168 && profile.birthYear == 1992 && profile.sex == .female)
+                    #expect(profile.createdBy == .macroTrack && profile.createdAt == made.createdAt)
+                    #expect(profile.goals.map(\.rawValue) == Today.answers.goals && profile.schedule.daysPerWeek == 4)
+                }
+            }
+        }
+
+        /// The first try left its own answers in the file: the next goes over what was there before it.
+        @Test func aSecondTryTakesBackWhatTheFirstGave() throws {
+            try Shared.phone { phone in
+                let app = try phone.open()
+                _ = try Self.onboarding(app)
+                try phone.write(Self.profile(), .profile)
+                try phone.hand(to: app)
+                try Self.failToFinish(app, Today.answers)
+                _ = try phone.status(app)
+                #expect(phone.files.read(.profile)?.heightCm == 180)
+                #expect(try LiftAppTests.finish(app, Self.with(Today.answers) { $0.heightCm = nil }, nowMillis: Self.soon).onboarded)
+                #expect(try ProfileEditTests.stored(app).heightCm == 168 && phone.files.read(.profile)?.heightCm == 168)
+            }
+        }
+
+        /// The welcome opened again, in an app that was left there after a try that failed, reuses what that try gave.
+        @Test func begunAgainSetupKeepsWhatATryGave() throws {
+            try Shared.phone { phone in
+                let app = try phone.open()
+                _ = try Self.onboarding(app)
+                try phone.write(Self.profile(), .profile)
+                try phone.hand(to: app)
+                try Self.failToFinish(app, Today.answers)
+                let last = try Self.walk(app).last
+                #expect(last.reusedProfile && last.answers.heightCm == 180)
+                #expect(try LiftAppTests.finish(app, last.answers, nowMillis: Self.soon).onboarded)
+                let saved = try ProfileEditTests.stored(app)
+                #expect(saved.heightCm == 180 && saved.goals.map(\.rawValue) == Today.answers.goals && saved.schedule.daysPerWeek == 4)
+            }
+        }
+
+        /// The one that went on from Stadig Macro's profile, when the app was closed on it: that's still somebody else's making.
+        @Test func aSetupCutOffOnMacrosProfileReusesItAgain() throws {
+            try Shared.phone { phone in
+                let app = try phone.open()
+                try phone.write(Self.profile(), .profile)
+                try phone.hand(to: app)
+                try Self.failToFinish(app, Self.walk(app).last.answers)
+                let first = try Self.onboarding(phone.open())
+                #expect(first.reusedProfile && first.count == 4)
+            }
+        }
+
+        /// No days, by Stadig Macro's stepper, and a class of fifty minutes, from an iPhone: no control here sets either.
+        @Test func aStepLeavesWhatNoControlHereCouldSet() throws {
+            try Shared.phone { phone in
+                let app = try phone.open()
+                let odd = Self.with(try Self.profile()) {
+                    $0.schedule.daysPerWeek = 0
+                    $0.recurring = [RecurringActivity(activity: .bjj, weekdays: [.tuesday], minutes: 50, intensity: 7, timeOfDay: .evening)]
+                }
+                try phone.write(odd, .profile)
+                try phone.hand(to: app)
+                let answers = try Self.walk(app).last.answers
+                #expect(answers.daysPerWeek == 0 && answers.recurring.map(\.minutes) == [50])
             }
         }
 
@@ -280,6 +396,28 @@ extension LiftCoreSuites {
             }
         }
 
+        /// A cut to the 20th with maintenance after it, and Stadig Macro not opened since the 16th.
+        @Test func pastAPhasesEndThePagesAgree() throws {
+            try Shared.phone { phone in
+                let app = try phone.setUp(Self.with(Today.answers) { $0.phase = "cutting" })
+                try Plan.addTrainingBlock(app, from: Today.december(16))
+                let short = Self.phase(.cut, from: Day(year: 2026, month: 11, day: 30), weeks: 3)
+                try Self.share(phone, app, short, then: [Self.phase(.maintenance, from: Today.december(21), weeks: 16)])
+                #expect(short.end == Today.december(20))
+                for (day, kind, volume) in [(20, "Cut", 0.85), (21, "Maintenance", 1), (28, "Maintenance", 1)] as [(Int, String, Double)] {
+                    let at = try Today.decemberAt(day)
+                    #expect(try SettingsScreenTests.settings(app, at: at).macroPhase == kind, "\(day)")
+                    #expect(app.read?.analysis?.phase.effects.volumeTolerance == volume, "\(day)")
+                    let next = try Next.ask(app, at: at)
+                    #expect(next.reason == "Stadig Macro has set your phase: \(kind.lowercased()).", "\(day)")
+                    #expect(app.preview?.block.phase.kind == .maintenance, "\(day)")
+                    // The block has four days of the cut, so it should have been planned for what comes after it.
+                    let said = try Plan.plan(app, at: at).replan?.reasons
+                    #expect(said == ["Planned for a cut; Stadig Macro has you on maintenance now."], "\(day)")
+                }
+            }
+        }
+
         // MARK: A plan that no longer counts
 
         @Test func withNoPlanThePersonsAnswerCounts() throws {
@@ -334,6 +472,17 @@ extension LiftCoreSuites {
             }
         }
 
+        /// The block isn't what the plan says, and that's said for as long as the plan counts.
+        @Test func anOldPlanPutsNoBlockOutOfStep() throws {
+            try Shared.phone { phone in
+                let app = try phone.setUp(Self.with(Today.answers) { $0.phase = "maintaining" })
+                try Plan.addTrainingBlock(app, from: Today.december(16))
+                try Self.share(phone, app, Self.cut)
+                #expect(try Plan.plan(app, at: Self.now + 28 * Self.day).replan?.reasons.count == 1)
+                #expect(try Plan.plan(app, at: Self.now + 29 * Self.day).replan == nil && Plan.block(app).phase.kind == .maintenance)
+            }
+        }
+
         @Test func anOldCutDoesNotHoldVolume() throws {
             try Shared.phone { phone in
                 let app = try phone.setUp(Self.with(Today.answers) { $0.phase = "maintaining" })
@@ -375,6 +524,18 @@ extension LiftCoreSuites {
             }
         }
 
+        /// Its weeks are said, in the block's why: a thousand are the most there are.
+        @Test func aPhaseOfAMillionWeeksIsHeld() throws {
+            try Shared.phone { phone in
+                let app = try phone.setUp()
+                try Self.share(phone, app, Self.phase(.cut, from: Day(year: 2026, month: 11, day: 30), weeks: 1_000_000))
+                #expect(app.read?.nutrition?.phase?.plannedWeeks == 1_000)
+                _ = try Next.ask(app)
+                let reasons = try #require(app.preview).block.rationale.reasons
+                #expect(reasons.contains { $0.hasPrefix("Stadig Macro's cut runs 99") } && !reasons.contains { $0.contains("9999") })
+            }
+        }
+
         // MARK: A fast
 
         /// At noon on Thursday the 17th, a day the answers train on.
@@ -397,6 +558,57 @@ extension LiftCoreSuites {
                 let word = try #require(try Self.word(app))
                 #expect(word.title == "Lifting on a long fast")
                 #expect(word.detail.hasPrefix("You're 30 hours into a fast (Stadig Macro)."))
+            }
+        }
+
+        /// Opened at eight, thirteen hours into one, and not closed since: the word comes when it's due, and its hours go on. Each status is
+        /// a minute's, or a return to the app, and its revision is what has Today asked for again.
+        @Test func aFastIsSaidAsItsHoursPass() throws {
+            try Shared.phone { phone in
+                let app = try phone.setUp()
+                let morning = try Today.decemberAt(17, 8)
+                try Self.share(phone, app, nil, fast: Self.fast(hours: 13, goal: 24, at: morning), at: morning)
+                #expect(try Self.word(app, at: morning) == nil)
+                var (revision, said) = (try phone.status(app, at: morning).revision, Int?.none)
+                for (hour, minute, hours) in [(18, 59, nil), (19, 0, 24), (19, 59, 24), (20, 0, 25), (22, 30, 27)] as [(Int, Int, Int?)] {
+                    let at = try Today.decemberAt(17, hour, minute)
+                    let status = try phone.status(app, at: at)
+                    #expect(status.revision == revision + (hours == said ? 0 : 1), "\(hour):\(minute)")
+                    let word = try Self.word(app, at: at)
+                    #expect((word == nil) == (hours == nil), "\(hour):\(minute)")
+                    if let word, let hours { #expect(word.detail.hasPrefix("You're \(hours) hours into a fast"), "\(hour):\(minute)") }
+                    (revision, said) = (status.revision, hours)
+                }
+            }
+        }
+
+        /// The status is asked for each minute, and years of records aren't gone through for it.
+        @Test func whileNoWordChangesNothingIsAnalysedAgain() throws {
+            try Shared.phone { phone in
+                let app = try phone.setUp()
+                let morning = try Today.decemberAt(17, 8)
+                func isAnalysed(after minutes: Int64) throws -> Bool {
+                    app.read?.standings = nil
+                    _ = try phone.status(app, at: morning + minutes * Self.minute)
+                    return app.read?.standings != nil
+                }
+                try Self.share(phone, app, nil, at: morning)
+                #expect(try !isAnalysed(after: 15 * 60), "no fast")
+                try Self.share(phone, app, nil, fast: Self.fast(hours: 8, at: morning), at: morning)
+                #expect(try !isAnalysed(after: 15 * 60 + 59), "one a minute short of a day")
+                try Self.share(phone, app, nil, fast: Self.fast(hours: 30, at: morning), at: morning)
+                #expect(try !isAnalysed(after: 59), "the same hour of a long one")
+                #expect(try isAnalysed(after: 60))
+            }
+        }
+
+        /// Left running in Stadig Macro, it goes within the hour here, with the app open.
+        @Test func aFastPastEightDaysGoesWithTheAppOpen() throws {
+            try Shared.phone { phone in
+                let app = try phone.setUp()
+                try Self.share(phone, app, nil, fast: Self.fast(hours: 191, goal: 168), at: Self.thursday)
+                #expect(try Self.word(app, at: Self.thursday + 60 * Self.minute) != nil)
+                #expect(try Self.word(app, at: Self.thursday + 120 * Self.minute) == nil && app.read?.nutrition != nil)
             }
         }
 

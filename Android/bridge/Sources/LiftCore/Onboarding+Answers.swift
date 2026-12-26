@@ -83,6 +83,24 @@ struct OnboardingRecords {
         shouldersCm = BodyMeasurements.plausibleSize(answers.shouldersCm)
     }
 
+    /// Puts the answers' profile over the `shared` one as it is now that setup ends, so that what was typed in Stadig Macro while it was open
+    /// isn't lost. Over the one it `began` with, what they changed of that. Where it began with none they stand, and what they left blank
+    /// is the other's, with who made it and when.
+    mutating func end(over shared: SharedProfile?, begunWith began: SharedProfile?) {
+        guard let shared else { return }
+        guard let began else {
+            if profile.sex == .unspecified { profile.sex = shared.sex }
+            profile.birthYear = profile.birthYear ?? shared.birthYear
+            profile.heightCm = profile.heightCm ?? shared.heightCm
+            (profile.createdBy, profile.createdAt) = (shared.createdBy, shared.createdAt)
+            return
+        }
+        // Asked of everybody, so it's an answer as it stands: the gym is made from it.
+        let equipment = profile.equipment
+        profile = shared.applying(profile, from: began)
+        profile.equipment = equipment
+    }
+
     /// Applies the text just typed in one field. Whether it was refused: empty text clears the field and is fine; text
     /// that isn't wholly a number (any script's decimal digits and at most one '.', ',' or '٫' as the decimal mark, which may trail), or a birth year or a height nobody could have, leaves the field
     /// empty and is refused, so what the screen shows never disagrees with what is kept.

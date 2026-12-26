@@ -277,7 +277,7 @@ class LaunchArgumentsTest {
                 listOf("-tab", "plan", "-planPage", "swap", "-exercise", "barbell-bench-press", "-strengthBlock") +
                 listOf("-sessionSheet", "about", "-outOfStep", "-progressRange", "year", "-yourShape") +
                 listOf("-history", "-sessionDetail") +
-                listOf("-openSettings", "-settingsPage", "focus")
+                listOf("-openSettings", "-settingsPage", "focus", "-macro", "cut", "-sharedProfile")
         val parsed = LaunchArguments.parse(args, debug = false)
         assertEquals(LaunchArguments.NONE, parsed)
         assertNull(parsed.debugSession)
