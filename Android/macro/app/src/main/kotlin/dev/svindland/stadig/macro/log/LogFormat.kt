@@ -38,6 +38,9 @@ internal class LogFormat(
     /** "Dec 14, 2026, 12:30 PM": a day and its time, for a row that picks both. */
     fun moment(millis: Long): String = whole(moment.format(here(millis)))
 
+    /** "Mon, Dec 14". */
+    fun day(millis: Long): String = shortDate(here(millis).toLocalDate().toString(), words)
+
     /** The hour itself, 0 to 23, which is what iOS names its buttons by. */
     fun hourOfDay(millis: Long): Int = here(millis).hour
 

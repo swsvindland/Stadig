@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -60,6 +61,12 @@ class ReadersWayTest {
         atLeast: Int,
     ) {
         val there = { rule.onAllNodes(hasWords and hasAnyAncestor(hasTestTag(page))).fetchSemanticsNodes() }
+        val top = {
+            rule
+                .onNodeWithTag(composer)
+                .fetchSemanticsNode()
+                .positionInWindow.y
+        }
         // A list gives the place of a row that's gone to the next one.
         val seen = mutableSetOf<Pair<Int, String?>>()
         val under = mutableListOf<String>()
@@ -74,16 +81,14 @@ class ReadersWayTest {
             val _ = reader.bringsInSight(next)
             rule.waitForIdle()
             val node = there().find { it.id == next.id } ?: continue
-            val top =
-                rule
-                    .onNodeWithTag(composer)
-                    .fetchSemanticsNode()
-                    .positionInWindow.y
-            val foot = node.positionInWindow.y + node.size.height
-            if (foot > top) under += "${node.words()} ends ${foot - top} under"
+            val over = node.positionInWindow.y + node.size.height - top()
+            if (over > 0) under += "${node.words()} ends $over under"
         }
         assertEquals(emptyList<String>(), under)
         assertTrue("${seen.size} things", seen.size >= atLeast)
+        val last = there().maxOf { it.positionInWindow.y + it.size.height }
+        val left = with(rule.density) { (top() - last).toDp() }
+        assertTrue("With nothing faded the page goes down to the composer: $left is left", left < 40.dp)
     }
 
     @Test

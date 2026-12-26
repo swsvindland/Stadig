@@ -73,6 +73,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,6 +85,7 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.LocalRoomForTheField
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.RoomForTheField
+import dev.svindland.stadig.macro.isReaderOn
 import dev.svindland.stadig.macro.shared.MacroComposerPart
 import dev.svindland.stadig.macro.shared.MacroComposerState
 import dev.svindland.stadig.macro.shared.MacroComposerViewModel
@@ -91,7 +93,10 @@ import dev.svindland.stadig.macro.shared.MacroWordsLeft
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 
-/** How far over the composer the page fades out, so that what scrolls under it isn't sliced at a label. */
+/**
+ * How far over the composer the page fades out, so that what scrolls under it isn't sliced at a label. Not at all with a screen reader: it
+ * brings what it comes to as far as the page's foot, and whoever sees some of the screen is to be able to read it there.
+ */
 private val FADE = 40.dp
 
 /** What a page is to have over the composer: its heading, clear of the bars and of the fade. */
@@ -441,33 +446,37 @@ private fun Page(
     aside: FocusAside,
     onClose: () -> Unit,
     page: @Composable () -> Unit,
-) = Layout(
-    content = {
-        // It hears nothing of the keyboard: its room is what it was before that came.
-        Box(Modifier.consumeWindowInsets(WindowInsets.ime)) {
-            CompositionLocalProvider(LocalFootRoom provides room.atTheFoot, content = page)
-        }
-        if (covered) TypingCover(state, onClose)
-    },
-    // The second tap of a double tap that sent the keyboard away isn't for the page that's back.
-    modifier =
-        Modifier
-            .ignoringSecondTap(covered, fromTheFirst = false)
-            .then(aside.place)
-            .then(if (covered) Modifier else Modifier.fadingOutAtTheFoot()),
-    measurePolicy = remember(room) { PageLayout(room) },
-)
+) {
+    val fade = if (isReaderOn()) 0.dp else FADE
+    val foot = remember(room, fade) { FootRoom(room.composer, PaddingValues(bottom = fade)) }
+    Layout(
+        content = {
+            // It hears nothing of the keyboard: its room is what it was before that came.
+            Box(Modifier.consumeWindowInsets(WindowInsets.ime)) {
+                CompositionLocalProvider(LocalFootRoom provides foot, content = page)
+            }
+            if (covered) TypingCover(state, onClose)
+        },
+        // The second tap of a double tap that sent the keyboard away isn't for the page that's back.
+        modifier =
+            Modifier
+                .ignoringSecondTap(covered, fromTheFirst = false)
+                .then(aside.place)
+                .then(if (covered || fade == 0.dp) Modifier else Modifier.fadingOutAtTheFoot(fade)),
+        measurePolicy = remember(room) { PageLayout(room) },
+    )
+}
 
 /**
  * What's on the page goes into the ground over the last of its way under the composer. The page does it and not the [Ground] over it: the
  * Undo message stands between the two, on the same foot, and would fade as well.
  */
 @Composable
-private fun Modifier.fadingOutAtTheFoot(): Modifier {
+private fun Modifier.fadingOutAtTheFoot(over: Dp): Modifier {
     val ground = Ink.ground.resolve()
     return drawWithContent {
         drawContent()
-        val fade = FADE.toPx()
+        val fade = over.toPx()
         val colors = listOf(ground.copy(alpha = 0f), ground.copy(alpha = 0.85f), ground)
         drawRect(
             Brush.verticalGradient(colors, startY = size.height - fade, endY = size.height),
@@ -547,21 +556,17 @@ private class ComposerRoom(
     var height by mutableIntStateOf(0)
     var covered by mutableIntStateOf(0)
 
-    /** The composer's is read as the page is laid out, so that it's in step with it. */
-    val atTheFoot =
-        FootRoom(
-            composer =
-                object : PaddingValues {
-                    override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp
+    /** The composer's own. It's read as the page is laid out, so that it's in step with it. */
+    val composer =
+        object : PaddingValues {
+            override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp
 
-                    override fun calculateTopPadding() = 0.dp
+            override fun calculateTopPadding() = 0.dp
 
-                    override fun calculateRightPadding(layoutDirection: LayoutDirection) = 0.dp
+            override fun calculateRightPadding(layoutDirection: LayoutDirection) = 0.dp
 
-                    override fun calculateBottomPadding() = with(density) { covered.toDp() }
-                },
-            fade = PaddingValues(bottom = FADE),
-        )
+            override fun calculateBottomPadding() = with(density) { covered.toDp() }
+        }
 }
 
 /**

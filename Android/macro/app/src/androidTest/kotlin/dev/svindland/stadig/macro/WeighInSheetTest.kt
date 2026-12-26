@@ -344,6 +344,23 @@ class WeighInSheetTest {
         assertFalse(exists("root.problem"))
     }
 
+    /** Once the sheet has closed the page says it, and which one it is: there can be another morning's. */
+    @Test
+    fun oneThatCouldntBeSavedIsSaidByItsDayAndWeight() {
+        open()
+        type("81.5")
+        saveComesOn()
+        waitForTheKeyboard()
+        bridge.failsASave.set(true)
+        rule.onNodeWithTag("weighIn.save").performClick()
+        waitFor("weighIn.problem")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("weighIn.cancel").performClick()
+        waitUntilGone("weighIn.sheet")
+        waitFor("root.problem")
+        rule.onNodeWithText("Couldn't save Wed, Dec 16, 81.5 kg", substring = true).assertExists()
+    }
+
     /** What's beside "When" goes with it, however long the sheet has been open. */
     @Test
     fun itsSavedAtTheMomentItShows() {

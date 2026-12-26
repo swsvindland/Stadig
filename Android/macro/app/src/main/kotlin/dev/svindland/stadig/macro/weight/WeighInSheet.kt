@@ -87,6 +87,7 @@ import dev.svindland.stadig.macro.shared.MacroProblem
 import dev.svindland.stadig.macro.shared.MacroWeighInDraft
 import dev.svindland.stadig.macro.shared.MacroWeighInRow
 import dev.svindland.stadig.macro.shared.MacroWeighInScreen
+import dev.svindland.stadig.macro.shared.MacroWeighInShown
 import dev.svindland.stadig.macro.shared.MacroWeighInViewModel
 import dev.svindland.stadig.macro.shared.MacroWeight
 import dev.svindland.stadig.macro.shared.TodayMoreText
@@ -115,13 +116,9 @@ internal fun WeighInSheet(
     val canSave = comesTo?.canSave == true && state.showsAllThatsSet && !state.saving
     // With the keyboard up there's little left on a phone on its side, so there Save comes last in what scrolls.
     val short = isWindowShort()
+    val onSave = { model.save(screen.name(format)) }
     val save: @Composable () -> Unit = {
-        SheetSave(
-            stringResource(R.string.weigh_in_save),
-            "weighIn.save",
-            enabled = canSave,
-            onSave = model::save,
-        )
+        SheetSave(stringResource(R.string.weigh_in_save), "weighIn.save", enabled = canSave, onSave = onSave)
     }
     PageSheet(
         tag = "weighIn.sheet",
@@ -144,7 +141,7 @@ internal fun WeighInSheet(
                 "weighIn",
                 state.saving,
                 format,
-                onTryAgain = { model.tryAgain(problem) },
+                onTryAgain = { model.tryAgain(problem, screen.name(format)) },
                 // Before there's anything else on the sheet, that's what there is to let go of.
                 onDismiss = { if (comesTo == null) close(model::close) else model.dismiss(problem) },
             )
@@ -168,7 +165,7 @@ internal fun WeighInSheet(
                 state.saving,
                 answered = !state.waiting,
                 model,
-                onSave = if (canSave) model::save else null,
+                onSave = onSave.takeIf { canSave },
             )
         }
         SheetCard(ofRows = true) {
@@ -198,6 +195,17 @@ internal fun WeighInSheet(
         if (comesTo.recent.isNotEmpty()) Recent(comesTo, format, model)
         if (short) save()
     }
+}
+
+/** "Wed, Dec 16, 81 kg", as the recent ones are read: what it says of the one it's for, if that can't be saved. */
+private fun MacroWeighInShown.name(format: LogFormat): String {
+    val comesTo = comesTo ?: return ""
+    val weight = MacroWeight(draft.text.orEmpty(), comesTo.unit)
+    return format.strings.get(
+        R.string.weigh_in_reading,
+        format.day(draft.pickedMillis ?: comesTo.dateMillis),
+        TodayMoreText.weight(weight, format.strings, format.numbers),
+    )
 }
 
 /** What went wrong, with what the sheet is for or with one of the recent ones. [of] is which, for the test tags: they can both be there. */

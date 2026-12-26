@@ -2,18 +2,24 @@ package dev.svindland.stadig.macro
 
 import android.view.View
 import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityManager.TouchExplorationStateChangeListener
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -91,6 +97,19 @@ internal class ReadersReturn(
         /** In milliseconds: for what's there to be drawn again. */
         const val RETURNS = 1_000L
     }
+}
+
+/** Whether there's a screen reader, which a finger moves over what's on the screen. It comes and goes while the app is open. */
+@Composable
+internal fun isReaderOn(): Boolean {
+    val reader = LocalContext.current.getSystemService(AccessibilityManager::class.java)
+    var isOn by remember(reader) { mutableStateOf(reader.isTouchExplorationEnabled) }
+    DisposableEffect(reader) {
+        val listener = TouchExplorationStateChangeListener { isOn = it }
+        reader.addTouchExplorationStateChangeListener(listener)
+        onDispose { reader.removeTouchExplorationStateChangeListener(listener) }
+    }
+    return isOn
 }
 
 /** With [clearOf] under it, it comes back in sight clear of a message that says what was done. */

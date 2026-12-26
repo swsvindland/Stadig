@@ -44,42 +44,35 @@ data class MacroWeighInShown(
     val isIn: Boolean,
 )
 
-/** What a weigh-in is about: the one its sheet was opened for, as the [nth] of this screen's, while it was [today]. */
-private data class WeighInOf(
-    val record: String,
-    val nth: Int,
-    val today: String?,
-)
-
 /** What's done to a weigh-in that's kept is about that one, and the next thing done to it settles one that failed. */
 private data class ReadingOf(
     val id: String,
 )
 
-/**
- * What was beside the [text] as Save was pressed. That's what's saved with it, whenever it gets to Swift: tried again the next morning it's
- * still this morning's.
- */
+/** What the sheet said as Save was pressed. That's what's saved, whenever it gets to Swift: tried again the next morning it's this morning's. */
 private data class PressedOn(
     val text: String?,
-    val unit: String?,
-    val dateMillis: Long?,
+    val unit: String,
+    val dateMillis: Long,
 )
 
-/** One opening of the sheet. */
+/** One opening of the sheet, the [nth] of this screen's, for the weigh-in that has the id [record]. It's what that one's save is about. */
 private class WeighInOpening(
-    val about: WeighInOf,
+    val record: String,
+    val nth: Int,
 ) {
     lateinit var sheet: MacroSheet<WeighInAsk, MacroWeighInDraft, MacroWeighInShown>
+
+    /** What's said of it if it can't be saved: there can be another day's that couldn't either. */
+    var name: String? = null
 
     var pressed: PressedOn? = null
         private set
 
-    /** Save is pressed on what the sheet has [shown]. The same number again is in what it was in, though the unit beside it is another now. */
+    /** Save is pressed on what the sheet has [shown]. */
     fun press(shown: MacroWeighInShown?) {
-        val text = shown?.draft?.text
-        val unit = pressed?.takeIf { it.text == text }?.unit ?: shown?.comesTo?.unit
-        pressed = PressedOn(text, unit, shown?.comesTo?.dateMillis)
+        val comesTo = shown?.comesTo ?: return
+        pressed = PressedOn(shown.draft.text, comesTo.unit, shown.draft.pickedMillis ?: comesTo.dateMillis)
     }
 }
 
@@ -94,7 +87,7 @@ private sealed interface WeighInAsk {
 
     data class Save(
         override val draft: MacroWeighInDraft,
-        val pressed: PressedOn?,
+        val pressed: PressedOn,
         val action: String,
     ) : WeighInAsk
 }
@@ -162,19 +155,19 @@ class MacroWeighInViewModel(
         before: MacroWeighInShown,
     ) {
         openings += 1
-        val opening = WeighInOpening(WeighInOf(record, openings, model.today))
+        val opening = WeighInOpening(record, openings)
         opening.sheet =
             MacroSheet(
                 sheets,
-                opening.about,
-                name = { null },
+                opening,
+                name = { opening.name },
                 SheetCalls(
                     ask = { ask(it, opening) },
                     draft = MacroWeighInShown::draft,
                     with = { screen, draft -> screen.copy(draft = draft) },
                     done = MacroWeighInShown::isIn,
                     show = { WeighInAsk.Show(it) },
-                    about = { opening.about },
+                    about = { opening },
                 ),
                 opening = WeighInAsk.Show(before.draft),
                 before,
@@ -217,21 +210,24 @@ class MacroWeighInViewModel(
             }
 
             is WeighInAsk.Save -> {
+                val pressed = what.pressed
+                // The steps that were waiting then are in it. Read in another unit they're from another weight, or the same digits.
+                val isStillOfThat = draft.unit == null || draft.unit == pressed.unit
                 val save =
                     MacroWeighInSave(
                         what.action,
                         MacroWeighIns.SAVE,
-                        opening.about.record,
+                        opening.record,
                         draft.day,
-                        draft.text,
-                        draft.pickedMillis ?: what.pressed?.dateMillis,
-                        draft.unit ?: what.pressed?.unit,
+                        if (isStillOfThat) draft.text else pressed.text,
+                        pressed.dateMillis,
+                        pressed.unit,
                         id = null,
                     )
-                val answer = model.saveWeighIn(save, opening.about)
+                val answer = model.saveWeighIn(save, opening)
                 opening.sheet
                     .outcome(answer) { MacroWeighInShown(draft, shown.value?.screen?.comesTo, isIn = true) }
-                    .also { if (it is BridgeResult.Ok) letGoOfTheEarlier(opening.about) }
+                    .also { if (it is BridgeResult.Ok) letGoOfTheEarlier(opening, pressed) }
             }
         }
     }
@@ -251,14 +247,18 @@ class MacroWeighInViewModel(
     }
 
     /**
-     * [saved] is in, so nobody wants what an earlier opening of the same day couldn't save: tried again it would be a second, of a weight
-     * they've entered since. Yesterday's is still all there is of yesterday.
+     * [saved] is in as it was [pressed], so nobody wants what an earlier opening couldn't save for the same day: tried again it would be a
+     * second, of a weight they've entered since. Which day that is goes by the two weigh-ins, whenever they were entered. Another day's is
+     * still all there is of that day.
      */
-    private fun letGoOfTheEarlier(saved: WeighInOf) =
-        model.letGo { problem ->
-            val other = problem.about as? WeighInOf
-            other != null && other.today == saved.today && other.nth < saved.nth
-        }
+    private fun letGoOfTheEarlier(
+        saved: WeighInOpening,
+        pressed: PressedOn,
+    ) = model.letGo { problem ->
+        val other = problem.about as? WeighInOpening
+        val then = other?.pressed
+        then != null && other.nth < saved.nth && model.areOnOneDay(then.dateMillis, pressed.dateMillis)
+    }
 
     /** What's in the field now. Of a run of typing only the last waits for Swift. */
     fun type(text: String) {
@@ -278,11 +278,16 @@ class MacroWeighInViewModel(
         open?.sheet?.change({ it.copy(pickedMillis = millis) }, replaces = TIME) { WeighInAsk.Show(it) }
     }
 
-    /** Saves what the sheet shows, at the moment it shows, as iOS does: open since seven, it's a weigh-in at seven. */
-    fun save() {
+    /**
+     * Saves what the sheet shows, at the moment and in the unit it shows, as iOS does: open since seven, it's a weigh-in at seven. [name] is
+     * what it's called if that fails.
+     */
+    fun save(name: String) {
         val opening = open ?: return
+        if (shown.value?.screen?.comesTo == null) return
+        opening.name = name
         opening.sheet.finish(MacroDoing.SAVE, press = { opening.press(shown.value?.screen) }) { draft, action ->
-            WeighInAsk.Save(draft, opening.pressed, action)
+            WeighInAsk.Save(draft, checkNotNull(opening.pressed), action)
         }
     }
 
@@ -306,8 +311,15 @@ class MacroWeighInViewModel(
         viewModelScope.launch { model.changeReading(MacroWeighIns.DELETE, row, name) }
     }
 
-    /** Try again, for the sheet's own [problem]. */
-    fun tryAgain(problem: MacroProblem) = open?.sheet?.tryAgain(problem) ?: model.tryAgain(problem)
+    /** Try again, for the sheet's own [problem]. A save goes as the sheet is by now, which [name] is of. */
+    fun tryAgain(
+        problem: MacroProblem,
+        name: String,
+    ) {
+        val opening = open ?: return model.tryAgain(problem)
+        opening.name = name
+        opening.sheet.tryAgain(problem)
+    }
 
     /** The same for a [readingProblem], which has nothing to do with what's set on the sheet. */
     fun tryAgainWithTheReading(problem: MacroProblem) = model.tryAgain(problem)
@@ -341,9 +353,6 @@ class MacroWeighInViewModel(
         const val SHOWN = "weighIn.shown"
         const val TEXT = "text"
         const val TIME = "time"
-
-        /** The day it is, by Swift's status. */
-        val MacroAppModel.today get() = (state.value as? MacroAppState.Ready)?.status?.today
 
         /** Another tap is another action, and the model says what goes wrong: to the sheet while it's open, and then to the root. */
         suspend fun MacroAppModel.changeReading(

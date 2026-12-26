@@ -20,7 +20,8 @@ import kotlin.test.assertTrue
 
 /**
  * The weigh-in with everything in any order: typed, stepped, picked and saved, closed and opened again, over answers that are slow or don't
- * come, past midnight and with the unit changed. What's saved is what the sheet had as the button was pressed, however late it goes.
+ * come, past midnight and with the unit changed. What's saved is what the sheet said as the button was pressed, however late it goes, and
+ * one that couldn't be saved is there to try again until its day has another.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MacroWeighInAnyOrderTest {
@@ -45,7 +46,7 @@ class MacroWeighInAnyOrderTest {
         val moment: Long,
         val text: String?,
         val unit: String,
-        /** A step was still on its way: what it comes to is what's saved. */
+        /** A step was still on its way: what it comes to is what's saved, unless it was read in another unit. */
         val steps: Boolean,
     )
 
@@ -64,11 +65,25 @@ class MacroWeighInAnyOrderTest {
                 it.statusOf = { status() }
                 it.weighInOf = ::read
             }
-        private val model = MacroAppModel(fake, { clock }, MutableStateFlow("UTC"), {}, CoroutineScope(dispatcher))
+
+        /** The records whose saves were answered, in order, and whether they were in. */
+        private val answers = mutableListOf<Pair<String, Boolean>>()
+        private val bridge =
+            object : MacroAppBridge by fake {
+                override suspend fun saveWeighIn(
+                    save: MacroWeighInSave,
+                    nowMillis: Long,
+                    zoneId: String,
+                ) = fake.saveWeighIn(save, nowMillis, zoneId).also {
+                    answers += checkNotNull(save.record) to (it is BridgeResult.Ok)
+                }
+            }
+        private val model = MacroAppModel(bridge, { clock }, MutableStateFlow("UTC"), {}, CoroutineScope(dispatcher))
         private val sheet = MacroWeighInViewModel(model, handle)
 
         /** By the record, as each opening has one of its own. */
         private val seen = mutableMapOf<String, Seen>()
+        private val opened = mutableListOf<String>()
         private var record = ""
         private var checked = 0
         private var steps = false
@@ -89,7 +104,7 @@ class MacroWeighInAnyOrderTest {
         fun live(steps: Int): String? {
             repeat(steps) {
                 act()
-                wrong()?.let { return "$it after ${story.joinToString()}" }
+                (wrong() ?: lost())?.let { return "$it after ${story.joinToString()}" }
             }
             return null
         }
@@ -204,6 +219,7 @@ class MacroWeighInAnyOrderTest {
             told("opened") {
                 sheet.open()
                 record = checkNotNull(handle.get<String>("weighIn.record"))
+                opened += record
             }
 
         private fun types() = told("typed") { sheet.type("typed-${random.nextInt(3)}") }
@@ -211,7 +227,7 @@ class MacroWeighInAnyOrderTest {
         private fun saves(shown: MacroSheetState<MacroWeighInShown>) {
             if (shown.saving || !shown.showsAllThatsSet || shown.screen?.comesTo == null) return
             sees(shown)
-            told("saved") { sheet.save() }
+            told("saved") { sheet.save("it") }
         }
 
         /** Try again is the button of what's on the sheet then, unless there's something behind it to be read first. */
@@ -220,17 +236,14 @@ class MacroWeighInAnyOrderTest {
             problem: MacroProblem,
         ) {
             if (problem.tap != null && !shown.waiting && !shown.saving) sees(shown)
-            told("again on the sheet") { sheet.tryAgain(problem) }
+            told("again on the sheet") { sheet.tryAgain(problem, "it") }
         }
 
         private fun sees(shown: MacroSheetState<MacroWeighInShown>) {
             val screen = checkNotNull(shown.screen)
             val comesTo = checkNotNull(screen.comesTo)
-            val text = screen.draft.text
-            val before = seen[record]
-            // Tried again, a number is in what it was in.
-            val unit = before?.takeIf { it.text == text }?.unit ?: comesTo.unit
-            seen[record] = Seen(screen.draft.pickedMillis ?: comesTo.dateMillis, text, unit, shown.waiting)
+            val moment = screen.draft.pickedMillis ?: comesTo.dateMillis
+            seen[record] = Seen(moment, screen.draft.text, comesTo.unit, shown.waiting)
         }
 
         /** What's wrong with what has been sent since. */
@@ -239,16 +252,42 @@ class MacroWeighInAnyOrderTest {
             checked = fake.writes.size
             return sent.firstNotNullOfOrNull { save ->
                 val was = checkNotNull(seen[save.record]) { "Nobody pressed Save" }
-                val text = save.text.orEmpty()
+                val more = save.text.orEmpty().removePrefix(was.text.orEmpty())
                 when {
                     save.dateMillis != was.moment -> "${save.dateMillis} for ${was.moment}"
-                    text.startsWith("last-") && !text.startsWith("last-${save.unit}") -> "$text in ${save.unit}"
-                    was.steps -> null
-                    text != was.text -> "$text for ${was.text}"
-                    save.unit != was.unit -> "$text in ${save.unit} for ${was.unit}"
+                    save.unit != was.unit -> "${save.text} in ${save.unit} for ${was.text} in ${was.unit}"
+                    more.any { it != '+' } || (more.isNotEmpty() && !was.steps) -> "${save.text} for ${was.text}"
                     else -> null
                 }
             }
+        }
+
+        /** Whether one that couldn't be saved is gone with nothing of its day in, or is still there to be a second. */
+        private fun lost(): String? {
+            if (holds.isNotEmpty() || sheet.state.value != null) return null
+            var left = 0
+            model.letGo { false.also { left += 1 } }
+            val unsaved = seen.keys.filter { one -> answers.none { it.first == one && it.second } }
+            val toDo = unsaved.count { othersIn(it).isEmpty() }
+            val over = unsaved.count(::isOver)
+            return when {
+                left < toDo -> "$left left of $toDo"
+                left > unsaved.size - over -> "$left left with $over of ${unsaved.size} over"
+                else -> null
+            }
+        }
+
+        /** Another is in since it failed. One that failed after that has been said since, and one that never went has no answer to go by. */
+        private fun isOver(one: String): Boolean {
+            val last = answers.indexOfLast { it.first == one }
+            return last >= 0 && othersIn(one).any { it > last }
+        }
+
+        /** Where among the [answers] those are that later openings had of the same day. */
+        private fun othersIn(one: String): List<Int> {
+            val day = checkNotNull(seen[one]).moment / DAY
+            val later = opened.drop(opened.indexOf(one) + 1).filter { seen[it]?.moment?.div(DAY) == day }
+            return answers.indices.filter { answers[it].second && answers[it].first in later }
         }
     }
 

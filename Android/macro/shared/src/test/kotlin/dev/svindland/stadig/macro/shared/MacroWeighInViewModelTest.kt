@@ -33,7 +33,7 @@ class MacroWeighInViewModelTest {
     }
 
     /** Seven in the morning, as far as these go. */
-    private var clock = 7L
+    private var clock = 7 * HOUR
 
     @BeforeTest
     fun setMain() {
@@ -68,6 +68,11 @@ class MacroWeighInViewModelTest {
     private fun weighing(handle: SavedStateHandle = SavedStateHandle()) =
         MacroWeighInViewModel(model, handle).also { it.open() }
 
+    /** As the sheet does it, which says what the weigh-in is called. */
+    private fun MacroWeighInViewModel.save() = save("that one")
+
+    private fun MacroWeighInViewModel.tryAgain(problem: MacroProblem) = tryAgain(problem, "that one")
+
     private val MacroWeighInViewModel.now get() = checkNotNull(state.value)
     private val MacroWeighInViewModel.draft get() = checkNotNull(now.screen).draft
     private val asked get() = fake.weighInCalls.map { it.first }
@@ -93,10 +98,10 @@ class MacroWeighInViewModelTest {
             MacroWeighInDraft(day = null, "82,5", isTyped = true, unit = null, pickedMillis = null),
             sheet.draft,
         )
-        sheet.pick(5)
-        assertEquals(MacroWeighInRequest(day = null, "82,5", nudge = 0, dateMillis = 5), asked.last())
+        sheet.pick(5 * HOUR)
+        assertEquals(MacroWeighInRequest(day = null, "82,5", nudge = 0, dateMillis = 5 * HOUR), asked.last())
         assertEquals(
-            5,
+            5 * HOUR,
             sheet.now.screen
                 ?.comesTo
                 ?.dateMillis,
@@ -139,7 +144,7 @@ class MacroWeighInViewModelTest {
         hold.complete(Unit)
         val save = saves.single()
         assertEquals(listOf(MacroWeighIns.SAVE, "81", null), listOf(save.kind, save.text, save.day))
-        assertEquals(7L to "kg", save.dateMillis to save.unit)
+        assertEquals(7 * HOUR to "kg", save.dateMillis to save.unit)
         assertTrue(sheet.now.done)
         assertEquals(
             MacroReceipts.WEIGHED_IN,
@@ -165,10 +170,10 @@ class MacroWeighInViewModelTest {
     @Test
     fun itsSavedAtTheMomentOnTheSheet() {
         val sheet = weighing()
-        clock = 9
+        clock = 9 * HOUR
         fake.receipts += receipt(MacroReceipts.WEIGHED_IN)
         sheet.save()
-        assertEquals(7, saves.single().dateMillis)
+        assertEquals(7 * HOUR, saves.single().dateMillis)
     }
 
     /** Tried again the next morning it's still yesterday's, or yesterday would have none and today another's. */
@@ -178,9 +183,9 @@ class MacroWeighInViewModelTest {
         fake.receipts += listOf(storage, receipt(MacroReceipts.WEIGHED_IN))
         sheet.save()
         sheet.close()
-        itIsNow(31, "2026-12-17")
+        itIsNow(31 * HOUR, "2026-12-17")
         model.tryAgain(assertNotNull(model.problem.value))
-        assertEquals(listOf<Long?>(7, 7), saves.map { it.dateMillis })
+        assertEquals(listOf<Long?>(7 * HOUR, 7 * HOUR), saves.map { it.dateMillis })
         assertEquals(saves[0], saves[1])
         assertNull(model.problem.value)
     }
@@ -191,18 +196,18 @@ class MacroWeighInViewModelTest {
         val sheet = weighing()
         fake.receipts += listOf(storage, storage, receipt(MacroReceipts.WEIGHED_IN))
         sheet.save()
-        itIsNow(31, "2026-12-17")
+        itIsNow(31 * HOUR, "2026-12-17")
         assertEquals(
-            31,
+            31 * HOUR,
             sheet.now.screen
                 ?.comesTo
                 ?.dateMillis,
         )
         sheet.tryAgain(assertNotNull(sheet.now.problem))
-        clock = 33
+        clock = 33 * HOUR
         sheet.close()
         model.tryAgain(assertNotNull(model.problem.value))
-        assertEquals(listOf<Long?>(7, 31, 31), saves.map { it.dateMillis })
+        assertEquals(listOf<Long?>(7 * HOUR, 31 * HOUR, 31 * HOUR), saves.map { it.dateMillis })
     }
 
     /** A key's answer is still on its way as Save is pressed, and comes past midnight, with another moment. */
@@ -212,11 +217,11 @@ class MacroWeighInViewModelTest {
         val hold = CompletableDeferred<Unit>().also { fake.weighInHold = it }
         fake.receipts += listOf(storage, receipt(MacroReceipts.WEIGHED_IN))
         sheet.type("81")
-        fake.weighInOf = { read(it).copy(dateMillis = 31) }
+        fake.weighInOf = { read(it).copy(dateMillis = 31 * HOUR) }
         sheet.nudge(1)
         sheet.save()
         hold.complete(Unit)
-        assertEquals("81+" to 7L, saves.single().let { it.text to it.dateMillis })
+        assertEquals("81+" to 7 * HOUR, saves.single().let { it.text to it.dateMillis })
         sheet.close()
         model.tryAgain(assertNotNull(model.problem.value))
         assertEquals(saves[0], saves[1])
@@ -227,9 +232,9 @@ class MacroWeighInViewModelTest {
     fun aMomentThatsPickedIsTheOne() {
         val sheet = weighing()
         fake.receipts += receipt(MacroReceipts.WEIGHED_IN)
-        sheet.pick(5)
+        sheet.pick(5 * HOUR)
         sheet.save()
-        assertEquals(5, saves.single().dateMillis)
+        assertEquals(5 * HOUR, saves.single().dateMillis)
     }
 
     private fun theUnitIsPounds() {
@@ -283,6 +288,29 @@ class MacroWeighInViewModelTest {
         assertNull(model.problem.value)
     }
 
+    /** The first one's answer comes late, after another weight couldn't be saved. That one is what they entered last. */
+    @Test
+    fun oneThatsInLateIsntTheEndOfOneEnteredSince() {
+        val sheet = weighing()
+        fake.receipts += listOf(storage, receipt(MacroReceipts.WEIGHED_IN), storage)
+        sheet.save()
+        sheet.close()
+        val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+        model.tryAgain(assertNotNull(model.problem.value))
+        sheet.open()
+        sheet.type("81")
+        sheet.save("the last one")
+        sheet.close()
+        hold.complete(Unit)
+        assertEquals(listOf("82.3", "82.3", "81"), saves.map { it.text })
+        assertEquals(
+            "the last one",
+            model.problem.value
+                ?.tap
+                ?.name,
+        )
+    }
+
     /** It's all there is of that day. */
     @Test
     fun yesterdaysCanStillBeSavedOnceTodaysIsIn() {
@@ -290,26 +318,147 @@ class MacroWeighInViewModelTest {
         fake.receipts += listOf(storage, receipt(MacroReceipts.WEIGHED_IN), receipt(MacroReceipts.WEIGHED_IN))
         sheet.save()
         sheet.close()
-        itIsNow(31, "2026-12-17")
+        itIsNow(31 * HOUR, "2026-12-17")
         sheet.open()
         sheet.save()
         sheet.close()
         model.tryAgain(assertNotNull(model.problem.value))
-        assertEquals(listOf<Long?>(7, 31, 7), saves.map { it.dateMillis })
+        assertEquals(listOf<Long?>(7 * HOUR, 31 * HOUR, 7 * HOUR), saves.map { it.dateMillis })
     }
 
-    /** Stadig Lift has changed the person's since: trying again is still the number that was saved, in what it was in. */
+    /** The day the weigh-in is for, and not the one it was entered on: today's isn't instead of yesterday's, which was entered today too. */
     @Test
-    fun theUnitIsTheOneSaveWasPressedWith() {
+    fun yesterdaysThatWasEnteredTodayIsKeptToo() {
+        clock = 31 * HOUR
+        val sheet = weighing()
+        fake.receipts += listOf(storage, receipt(MacroReceipts.WEIGHED_IN), receipt(MacroReceipts.WEIGHED_IN))
+        sheet.pick(7 * HOUR)
+        sheet.save()
+        sheet.close()
+        sheet.open()
+        sheet.save()
+        sheet.close()
+        model.tryAgain(assertNotNull(model.problem.value))
+        assertEquals(listOf<Long?>(7 * HOUR, 31 * HOUR, 7 * HOUR), saves.map { it.dateMillis })
+    }
+
+    @Test
+    fun todaysIsKeptOnceYesterdaysIsIn() {
+        clock = 31 * HOUR
+        val sheet = weighing()
+        fake.receipts += listOf(storage, receipt(MacroReceipts.WEIGHED_IN), receipt(MacroReceipts.WEIGHED_IN))
+        sheet.save()
+        sheet.close()
+        sheet.open()
+        sheet.pick(7 * HOUR)
+        sheet.save()
+        sheet.close()
+        model.tryAgain(assertNotNull(model.problem.value))
+        assertEquals(listOf<Long?>(31 * HOUR, 7 * HOUR, 31 * HOUR), saves.map { it.dateMillis })
+    }
+
+    /** Opened again before midnight and saved after it, that's the next day's. */
+    @Test
+    fun lastNightsIsKeptOnceTheNextDaysIsIn() {
+        clock = 22 * HOUR + HOUR / 2
+        val sheet = weighing()
+        fake.receipts += listOf(storage, receipt(MacroReceipts.WEIGHED_IN))
+        sheet.save()
+        sheet.close()
+        sheet.open()
+        itIsNow(23 * HOUR + HOUR / 2, "2026-12-17")
+        sheet.save()
+        sheet.close()
+        assertEquals(listOf<Long?>(22 * HOUR + HOUR / 2, 23 * HOUR + HOUR / 2), saves.map { it.dateMillis })
+        assertNotNull(model.problem.value)
+    }
+
+    /** Opened before midnight and saved after it, it's of the day it was saved on, and that has another by then. */
+    @Test
+    fun oneThatWasOpenPastMidnightIsOfTheNewDay() {
+        clock = 22 * HOUR + HOUR / 2
+        val sheet = weighing()
+        itIsNow(23 * HOUR + HOUR / 2, "2026-12-17")
+        fake.receipts += listOf(storage, receipt(MacroReceipts.WEIGHED_IN))
+        sheet.save()
+        sheet.close()
+        assertNotNull(model.problem.value)
+        clock = 30 * HOUR
+        sheet.open()
+        sheet.save()
+        sheet.close()
+        assertNull(model.problem.value)
+    }
+
+    /** Stadig Lift has changed the person's since, and the sheet says pounds: that's what Try again on it saves. */
+    @Test
+    fun triedAgainOnTheSheetItsInTheUnitBesideIt() {
         val sheet = weighing()
         fake.receipts += listOf(storage, receipt(MacroReceipts.WEIGHED_IN))
         sheet.type("80.4")
         sheet.save()
-        fake.weighInOf = { read(it).copy(unit = "lb") }
-        fake.statusAnswers += BridgeResult.Ok(status(revision = 2))
-        model.refresh()
+        theUnitIsPounds()
+        assertEquals("80.4", sheet.draft.text)
         sheet.tryAgain(assertNotNull(sheet.now.problem))
+        assertEquals(listOf("80.4" to "kg", "80.4" to "lb"), saves.map { it.text to it.unit })
+    }
+
+    /** With no sheet to say otherwise it's what the sheet said then. */
+    @Test
+    fun onceItHasClosedItsInTheUnitItWasPressedWith() {
+        val sheet = weighing()
+        fake.receipts += listOf(storage, receipt(MacroReceipts.WEIGHED_IN))
+        sheet.type("80.4")
+        sheet.save()
+        sheet.close()
+        theUnitIsPounds()
+        model.tryAgain(assertNotNull(model.problem.value))
         assertEquals(listOf("80.4" to "kg", "80.4" to "kg"), saves.map { it.text to it.unit })
+    }
+
+    /** A step that's read in pounds is from 80.4 lb, which the sheet never said. */
+    @Test
+    fun aStepThatsReadInAnotherUnitIsntSaved() {
+        val sheet = weighing()
+        fake.receipts += receipt(MacroReceipts.WEIGHED_IN)
+        sheet.type("80.4")
+        val hold = CompletableDeferred<Unit>().also { fake.weighInHold = it }
+        fake.weighInOf = { read(it).copy(unit = "lb") }
+        sheet.nudge(1)
+        sheet.save()
+        hold.complete(Unit)
+        assertEquals("80.4" to "kg", saves.single().let { it.text to it.unit })
+    }
+
+    /** Two mornings that couldn't be saved are told from each other, and one that's changed since goes by what it is now. */
+    @Test
+    fun oneThatCouldntBeSavedSaysWhichItIs() {
+        val sheet = weighing()
+        fake.receipts += List(3) { storage }
+        sheet.save("Wed, Dec 16, 82.3 kg")
+        assertEquals(MacroTap(MacroDoing.SAVE, "Wed, Dec 16, 82.3 kg"), sheet.now.problem?.tap)
+        sheet.type("81")
+        sheet.tryAgain(assertNotNull(sheet.now.problem), "Wed, Dec 16, 81 kg")
+        sheet.close()
+        assertEquals(
+            "Wed, Dec 16, 81 kg",
+            model.problem.value
+                ?.tap
+                ?.name,
+        )
+        itIsNow(31 * HOUR, "2026-12-17")
+        sheet.open()
+        sheet.save("Thu, Dec 17, 82.3 kg")
+        sheet.close()
+        val newest = assertNotNull(model.problem.value)
+        assertEquals("Thu, Dec 17, 82.3 kg", newest.tap?.name)
+        model.dismiss(newest)
+        assertEquals(
+            "Wed, Dec 16, 81 kg",
+            model.problem.value
+                ?.tap
+                ?.name,
+        )
     }
 
     /** An answer that was lost, and Save again with another weight: it takes the first one's place. */
@@ -319,7 +468,7 @@ class MacroWeighInViewModelTest {
         fake.receipts +=
             listOf(storage, receipt(MacroReceipts.WEIGHED_IN), receipt(MacroReceipts.WEIGHED_IN, revision = 3))
         sheet.save()
-        assertEquals(MacroTap(MacroDoing.SAVE, null), sheet.now.problem?.tap)
+        assertEquals(MacroTap(MacroDoing.SAVE, "that one"), sheet.now.problem?.tap)
         assertNull(model.problem.value, "The root is behind the sheet")
         sheet.type("81")
         sheet.save()
@@ -416,7 +565,7 @@ class MacroWeighInViewModelTest {
         val handle = SavedStateHandle()
         val before = weighing(handle)
         before.type("81,2")
-        before.pick(5)
+        before.pick(5 * HOUR)
         val after = MacroWeighInViewModel(model, SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) }))
         assertEquals(before.draft, after.draft)
         fake.receipts += listOf(receipt(MacroReceipts.WEIGHED_IN), receipt(MacroReceipts.WEIGHED_IN, revision = 3))
@@ -424,5 +573,10 @@ class MacroWeighInViewModelTest {
         before.save()
         assertEquals(1, saves.map { it.record }.distinct().size)
         assertEquals(emptySet(), handle.keys())
+    }
+
+    private companion object {
+        /** In milliseconds. The first day there is begins an hour before the first of them, in Oslo. */
+        const val HOUR = 3_600_000L
     }
 }

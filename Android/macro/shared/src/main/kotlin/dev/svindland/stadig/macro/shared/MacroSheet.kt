@@ -155,8 +155,8 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
      * open sheet, which saves what the sheet has by then. Once the sheet has closed it's sent again as it was, with the id it had. So the
      * id is kept here, with the save it's of, and not where a newer opening's would take its place.
      *
-     * [press] is for what goes with it of the sheet as it is then. By the time it's sent, or sent again, the sheet can show something else,
-     * or have closed.
+     * [press] is for what goes with it of the sheet as it is then, and what it's called is asked after that. By the time it's sent, or sent
+     * again, the sheet can show something else, or have closed.
      */
     fun finish(
         doing: MacroDoing,
@@ -164,9 +164,11 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
         request: (Draft, action: String) -> Request,
     ) {
         if (isDone || latest?.saving == true) return
-        sheets.problems.asked(about, MacroTap(doing, name()))
-        this.press = press
-        press()
+        this.press = {
+            press()
+            sheets.problems.asked(about, MacroTap(doing, name()))
+        }
+        this.press()
         var action = ""
         editor.finish { draft, again ->
             if (!again) action = newID()
