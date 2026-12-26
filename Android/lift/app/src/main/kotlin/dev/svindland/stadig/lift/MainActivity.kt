@@ -18,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.ProvideWindow
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.asOnAPhoneIn
 import dev.svindland.stadig.design.inTextLocale
@@ -63,11 +64,13 @@ class MainActivity : ComponentActivity() {
             }
         }
         val screens: @Composable () -> Unit = {
-            StadigTheme(accent = Ink.lift) {
-                if (waiting) {
-                    Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
-                } else {
-                    RootScreen(app, arguments)
+            ProvideWindow {
+                StadigTheme(accent = Ink.lift) {
+                    if (waiting) {
+                        Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
+                    } else {
+                        RootScreen(app, arguments)
+                    }
                 }
             }
         }

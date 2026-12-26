@@ -79,22 +79,30 @@ android_triple() {
   esac
 }
 
-# The screens a shot or a test puts the phone emulator on with `wm size` and `wm density`: the Pixel 9's, the Pixel 9 Pro
-# Fold's inner screen and the Pixel Tablet's, in pixels and dpi. The AVD this checkout makes is a 320 by 640 dp rectangle,
-# smaller than any phone people carry, so a shot of "the phone" says SIZE=phone. Read once from the device definitions
-# Android Studio's sdklib.jar carries (com/android/sdklib/devices/nexus.xml; `avdmanager list device -c` names them pixel_9,
-# pixel_9_pro_fold and pixel_tablet): x-dimension by y-dimension, and pixel-density (420dpi, 390dpi; xhdpi is 320). Nothing
-# else in the repo says them.
+# The screens a shot or a test puts the phone emulator on with `wm size` and `wm density`, in pixels and dpi. The AVD this
+# checkout makes is a 320 by 640 dp rectangle, smaller than any phone people carry, so a shot of "the phone" says SIZE=phone.
+# That one and the fold are the Pixel 9's and the Pixel 9 Pro Fold's inner screen, read once from the device definitions
+# Android Studio's sdklib.jar carries (com/android/sdklib/devices/nexus.xml; `avdmanager list device -c` names them pixel_9
+# and pixel_9_pro_fold): x-dimension by y-dimension, and pixel-density (420dpi, 390dpi). Nothing else in the repo says them.
 # What comes out is not always what is asked: Android's WindowManager holds a forced size to three times the display's longer
 # side, each axis on its own, and this AVD's screen is 320 by 640 px (config.ini), so 1920 px is the most either side gets.
 # The Pixel 9's 1080x2424 comes out 1080x1920, a 411 by 731 dp screen (the Pixel 9's own is 411 by 923, so this is the
-# shorter, harder case for height); the fold's 2076x2152 and the tablet's 2560x1600 come out 1920x1920 and 1920x1600.
+# shorter, harder case for height); the fold's 2076x2152 comes out 1920x1920, 788 by 788 dp.
+# The rest are made to come out as they are, each in the density that gives it its size in dp: a phone on its side 914 by 411,
+# the smallest one 640 by 360, a tablet 1280 by 800 and the same upright, and a Chromebook's window 1600 by 900.
 PHONE_SIZE=1080x2424
 PHONE_DENSITY=420
 FOLDABLE_SIZE=2076x2152
 FOLDABLE_DENSITY=390
-TABLET_SIZE=2560x1600
-TABLET_DENSITY=320
+SIDE_SIZE=1920x864
+SIDE_DENSITY=336
+SIDE_SMALL_SIZE=1280x720
+SIDE_SMALL_DENSITY=320
+TABLET_SIZE=1920x1200
+TABLET_UPRIGHT_SIZE=1200x1920
+TABLET_DENSITY=240
+CHROMEBOOK_SIZE=1920x1080
+CHROMEBOOK_DENSITY=192
 
 # This checkout's id, as Scripts/build.sh computes CHECKOUT.
 checkout_id() { print -r -- $PWD | shasum | cut -c1-6 }
@@ -648,20 +656,31 @@ android_gradle() {
 #   LOCALE      the app's language tag, such as nb-NO (default: the device's)
 #   SCROLL      swipes up before the shot, to see the bottom of a long screen (default 0)
 #   WAIT        seconds from the launch to the shot (default 3): a store being filled, or a busy Mac, takes longer than that
-#   SIZE        phone, foldable or tablet: the Pixel 9's screen, the Pixel 9 Pro Fold's inner screen or the Pixel Tablet's
-#               (default: the emulator's own, a 320 by 640 dp rectangle)
+#   SIZE        phone, side, side-small, fold (or foldable), tablet, tablet-upright or chromebook: the screens at the top of this
+#               file (default: the emulator's own, a 320 by 640 dp rectangle)
 # The font scale, night mode, screen size and app locale the device had are read first and put back afterwards, even when the
 # shot fails.
 android_shot() {
   local name=${1:-}
   [[ -n $name ]] || { print -u2 "Usage: android_shot <name> [launch arg...]"; return 2 }
   shift
-  local serial adb=$ANDROID_HOME/platform-tools/adb pkg
+  local serial adb=$ANDROID_HOME/platform-tools/adb pkg screen density
   case ${APP:-lift} in
     lift|macro) pkg=dev.svindland.stadig.${APP:-lift} ;;
     *) print -u2 "APP is lift or macro, not '$APP'"; return 2 ;;
   esac
-  # Told before anything on the device is changed: sleep would only say so afterwards.
+  # Told before anything on the device is changed, as these two are: a size nobody has, and a wait that sleep would only refuse afterwards.
+  case ${SIZE:-} in
+    phone) screen=$PHONE_SIZE density=$PHONE_DENSITY ;;
+    side) screen=$SIDE_SIZE density=$SIDE_DENSITY ;;
+    side-small) screen=$SIDE_SMALL_SIZE density=$SIDE_SMALL_DENSITY ;;
+    fold|foldable) screen=$FOLDABLE_SIZE density=$FOLDABLE_DENSITY ;;
+    tablet) screen=$TABLET_SIZE density=$TABLET_DENSITY ;;
+    tablet-upright) screen=$TABLET_UPRIGHT_SIZE density=$TABLET_DENSITY ;;
+    chromebook) screen=$CHROMEBOOK_SIZE density=$CHROMEBOOK_DENSITY ;;
+    "") ;;
+    *) print -u2 "SIZE is phone, side, side-small, fold, tablet, tablet-upright or chromebook, not '$SIZE'"; return 2 ;;
+  esac
   local wait=${WAIT:-3}
   [[ $wait == <-> ]] || { print -u2 "WAIT is a whole number of seconds, not '$wait'"; return 2 }
   serial=$(android_serial phone) || return 1
@@ -676,14 +695,14 @@ android_shot() {
   was_night=$($adb -s $serial shell cmd uimode night | tr -d '\r' | sed -n 's/.*: *//p' | head -1)
   was_locale=$($adb -s $serial shell cmd locale get-app-locales $pkg 2>/dev/null | tr -d '\r' | sed -n 's/.*are \[\(.*\)\].*/\1/p' | head -1)
   local rc=0
+  # Ctrl-C and kill would end the run without what's below under `always`, and the next shot would take this one's size for the device's own.
+  setopt localoptions localtraps
+  trap 'return 130' INT
+  trap 'return 143' TERM
   {
-    case ${SIZE:-} in
-      phone) $adb -s $serial shell wm size $PHONE_SIZE && $adb -s $serial shell wm density $PHONE_DENSITY || return 1 ;;
-      foldable) $adb -s $serial shell wm size $FOLDABLE_SIZE && $adb -s $serial shell wm density $FOLDABLE_DENSITY || return 1 ;;
-      tablet) $adb -s $serial shell wm size $TABLET_SIZE && $adb -s $serial shell wm density $TABLET_DENSITY || return 1 ;;
-      "") ;;
-      *) print -u2 "SIZE is phone, foldable or tablet, not '$SIZE'"; return 2 ;;
-    esac
+    if [[ -n $screen ]]; then
+      $adb -s $serial shell wm size $screen && $adb -s $serial shell wm density $density || return 1
+    fi
     $adb -s $serial shell settings put system font_scale ${FONT_SCALE:-1.0} || return 1
     $adb -s $serial shell cmd uimode night ${NIGHT:-no} >/dev/null || return 1
     [[ -n ${LOCALE:-} ]] && { $adb -s $serial shell cmd locale set-app-locales $pkg --locales $LOCALE || return 1 }

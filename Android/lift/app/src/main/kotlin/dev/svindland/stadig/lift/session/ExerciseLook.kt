@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.LocalWindow
 import dev.svindland.stadig.design.nameAndHint
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
@@ -64,8 +64,8 @@ private val SHORT_PAGE = 740.dp
 internal fun tooShort(): Boolean {
     val density = LocalDensity.current
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-    val height = LocalWindowInfo.current.containerSize.height - bars.getTop(density) - bars.getBottom(density)
-    return with(density) { (height - LocalMessageHeight.current).toDp() } < SHORT_PAGE
+    val taken = bars.getTop(density) + bars.getBottom(density) + LocalMessageHeight.current
+    return LocalWindow.current.height - with(density) { taken.toDp() } < SHORT_PAGE
 }
 
 /**
