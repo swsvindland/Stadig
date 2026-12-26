@@ -16,7 +16,8 @@ import kotlinx.serialization.SerializationException
 
 /**
  * The tape's sheet: a check-in with a tape measure, a new one or one that's kept. Body has one of these, with Proportions over it, and
- * the check-in's sheet has another, since it opens over either (P226). [SheetEditor] has the rules: one request at a time, and a Save behind every change before it.
+ * the check-in's sheet has another, since it opens over either (P226). [SheetEditor] has the rules: one request at a time, and a Save
+ * behind every change before it.
  *
  * What's typed goes to Swift when its field is left and ahead of a Save, as text: Swift reads it. Until it has, [typed] has it for the
  * field to show. What's open, what it shows and what's typed are in [handle], so a check-in half taken is still there when the process

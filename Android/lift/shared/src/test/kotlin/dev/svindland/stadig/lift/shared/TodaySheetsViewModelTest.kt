@@ -841,6 +841,86 @@ class TodaySheetsViewModelTest {
             sheets.goesDown()
         }
 
+    /** It would be shown, and dropped with the sheet as the Save lands. */
+    @Test
+    fun nothingInTheCheckInChangesWhileItsSaveIsOut() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            sheets.rate("toeTouch", 3)
+            sheets.typeBenchmark("80", benchmark = "stairs10min")
+            val before = sheets.taken
+            val saving = hold()
+            fake.checkInAnswers += failed
+            sheets.saveCheckIn()
+            sheets.rate("toeTouch", 1)
+            sheets.hurt("toeTouch", true)
+            sheets.startHold("deepSquatHold")
+            sheets.typeBenchmark("90", benchmark = "stairs10min")
+            sheets.recordIt(false)
+            sheets.pickBenchmark(TIMED)
+            assertEquals(before, sheets.taken)
+            saving.complete(Unit)
+            assertEquals(before, sheets.taken)
+            sheets.rate("toeTouch", 2)
+            sheets.saveCheckIn()
+            assertEquals(before.changing("toeTouch") { it.copy(rating = 2) }, kept.single())
+        }
+
+    /** Swift hasn't read it as Save is tapped, so it's in no draft: what was tapped too late leaves it to a process that's made again. */
+    @Test
+    fun aNumberAheadOfASaveIsKeptWhateverIsTappedAfter() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            hold()
+            sheets.typeBenchmark("80", benchmark = "stairs10min")
+            sheets.saveCheckIn()
+            sheets.typeBenchmark("90", benchmark = "stairs10min")
+            sheets.recordIt(false)
+            assertEquals(80.0, sheets().taken.benchmarkValue)
+        }
+
+    @Test
+    fun nothingInALifeModeChangesWhileItsSaveIsOut() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.openInjuryList()
+            val before = sheets.period
+            val saving = hold()
+            fake.lifeModeAnswers += failed
+            sheets.saveLifeMode()
+            sheets.editLifeMode(note("Too late"))
+            sheets.moveStart("2026-12-20")
+            sheets.tap("db-curl")
+            assertEquals(before, sheets.period)
+            saving.complete(Unit)
+            assertEquals(before, sheets.period)
+            sheets.editLifeMode(note("Now"))
+            sheets.saveLifeMode()
+            assertEquals("save" to note("Now")(before), kept.single())
+            assertEquals(emptyList(), taps)
+        }
+
+    @Test
+    fun nothingInAnActivityChangesWhileItsSaveIsOut() =
+        runTest {
+            val sheets = opened(TodaySheet.LogActivity(null, null))
+            val before = checkNotNull(sheets.activity.value?.screen).draft
+            val saving = hold()
+            fake.activityAnswers += failed
+            sheets.saveActivity()
+            sheets.editActivity { it.copy(note = "Too late") }
+            assertEquals(
+                before,
+                sheets.activity.value
+                    ?.screen
+                    ?.draft,
+            )
+            saving.complete(Unit)
+            sheets.editActivity { it.copy(minutes = 45) }
+            sheets.saveActivity()
+            assertEquals(before.copy(minutes = 45), kept.single())
+        }
+
     @Test
     fun deleteIsADelete() =
         runTest {

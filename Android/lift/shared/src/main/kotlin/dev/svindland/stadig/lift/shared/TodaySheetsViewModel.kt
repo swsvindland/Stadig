@@ -147,6 +147,12 @@ class TodaySheetsViewModel(
         start(sheet)
     }
 
+    /**
+     * Whether a save, an end or a delete of the sheet is out. Nothing is changed any more then: it would be shown, and go with the sheet
+     * without being in what's saved.
+     */
+    private val StateFlow<SheetState<*>?>.isSaving get() = value?.saving == true
+
     /** Closes the sheet without saving it. A save, an end or a delete that was asked for already still goes. */
     fun close() {
         lifeModeEditor?.close()
@@ -199,6 +205,7 @@ class TodaySheetsViewModel(
         moved: String?,
         change: (LifeModeDraftView) -> LifeModeDraftView,
     ) {
+        if (lifeMode.isSaving) return
         lifeModeEditor?.change(change) { lifeModeRequest("show", it, moved = moved) }
     }
 
@@ -252,6 +259,7 @@ class TodaySheetsViewModel(
     }
 
     private fun tap(change: InjuryChangeView) {
+        if (lifeMode.isSaving) return
         lifeModeEditor?.tap(change) { lifeModeRequest("show", it, change = change) }
     }
 
@@ -279,6 +287,7 @@ class TodaySheetsViewModel(
     // An activity.
 
     fun editActivity(change: (ActivityDraftView) -> ActivityDraftView) {
+        if (activity.isSaving) return
         activityEditor?.change(change) { activityRequest(save = false, draft = it) }
     }
 
@@ -310,6 +319,7 @@ class TodaySheetsViewModel(
 
     /** "Record it". Off, a number that's still to be read is left out with the rest: read again, it would switch it on. */
     fun recordIt(on: Boolean) {
+        if (checkIn.isSaving) return
         if (!on) handle.remove<String>(TYPED_KEY)
         editCheckIn { it.copy(recordTime = on) }
     }
@@ -328,7 +338,7 @@ class TodaySheetsViewModel(
         text: String,
         benchmark: String,
     ) {
-        if (checkInEditor == null) return
+        if (checkInEditor == null || checkIn.isSaving) return
         handle[TYPED_KEY] = BridgeJson.encodeToString(TypedValue(text, benchmark))
         changeCheckIn(CHECK_IN.copy(changed = "value", text = text, benchmark = benchmark))
     }
@@ -344,6 +354,7 @@ class TodaySheetsViewModel(
         keeps: Boolean = true,
         change: (CheckInDraftView) -> CheckInDraftView = { it },
     ) {
+        if (checkIn.isSaving) return
         checkInEditor?.change(change, keeps) { request.copy(draft = it) }
     }
 
