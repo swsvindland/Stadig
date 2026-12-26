@@ -143,7 +143,12 @@ private fun Footer(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(Modifier.widthIn(max = MAX_CONTENT_WIDTH), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            // The next step's buttons come up where this one's was: the weight's way on can end setup, and on the last step it's the way to
+            // the person's own targets that is there.
+            Modifier.widthIn(max = MAX_CONTENT_WIDTH).ignoringSecondTap(screen.step),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             if (state.problem != null) {
                 Problem(onRetry)
             }
@@ -159,8 +164,6 @@ private fun Footer(
                 enabled = screen.canContinue && !(screen.step == START && state.busy),
                 testTag = tag,
                 onClick = onNext,
-                // The next step's button comes up in this one's place, and on the weight it can end setup.
-                modifier = Modifier.ignoringSecondTap(screen.step),
             )
             // A coach's or a dietitian's numbers instead: the assessment still learns maintenance.
             if (screen.step == START) SetTargets(enabled = !state.busy, onSetTargets)

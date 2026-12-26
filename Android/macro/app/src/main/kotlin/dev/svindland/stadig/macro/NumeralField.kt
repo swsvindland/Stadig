@@ -144,6 +144,19 @@ internal fun NumberField(
     )
 }
 
+/**
+ * This style, smaller where [text] wouldn't fit in [room] pixels on a line. A field scrolls what doesn't, and of a number that's to end on
+ * its right nothing is left in sight.
+ */
+@Composable
+internal fun TextStyle.fitting(
+    text: String,
+    room: Int,
+): TextStyle {
+    val takes = rememberTextMeasurer().measure(text, this, softWrap = false, maxLines = 1).size.width
+    return copy(fontSize = fontSize * (room.toFloat() / takes).coerceIn(SMALLEST, 1f))
+}
+
 /** A [NumberField] as large as a page's numeral: only as wide as the number, so that the [unit] is beside it, and smaller where that doesn't fit. */
 @Composable
 internal fun NumeralField(
@@ -168,15 +181,14 @@ internal fun NumeralField(
         val shown = (typing.text ?: value).ifEmpty { nothing }
         // Between them are the gap, the caret's room and the caret.
         val beside = measurer.measure(unit, unitStyle).size.width + with(LocalDensity.current) { 12.dp.roundToPx() }
-        val takes = measurer.measure(shown, whole, softWrap = false, maxLines = 1).size.width
-        val fits = ((constraints.maxWidth - beside).toFloat() / takes).coerceIn(SMALLEST, 1f)
+        val style = whole.fitting(shown, constraints.maxWidth - beside)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             NumberField(
                 value,
                 nothing,
                 label,
                 tag,
-                whole.copy(fontSize = whole.fontSize * fits),
+                style,
                 keyboard,
                 enabled,
                 typing,

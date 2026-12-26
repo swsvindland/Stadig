@@ -155,7 +155,7 @@ extension MacroCoreSuites {
             #expect(page.targets?.kcal == 2_100 && page.targets?.own?.kcal == plans.kcal)
             let stored = try PlanStored(app)
             #expect(stored.checkIns(on: HandPlan.day(0)).map(\.kcal) == [2_100] && stored.settings?.checkInPutAway == HandPlan.day(0))
-            #expect(stored.checkIns.last?.updatedAt == MacroAppTests.date(HandLog.now) || (stored.checkIns.last?.isOwn ?? false))
+            #expect(try own(app).map(\.updatedAt) == [MacroAppTests.date(HandLog.now)])
             let sheet = try HandTargets.sheet(app)
             #expect(sheet.canGoBack && sheet.draft.numbers == HandTargets.coach && sheet.reference == plans && sheet.source == "plan")
         }
@@ -272,6 +272,18 @@ extension MacroCoreSuites {
             let other = MacroTargetNumbers(kcal: 2_460, protein: 180, carbs: 300, fat: 60)
             #expect(try MacroAppTests.finish(app, MacroAppTests.answers, HandLog.now + 60_000, own: other).onboarded)
             #expect(try own(app).map(\.kcal) == [2_460])
+        }
+
+        /// The answers are in and the targets aren't. The same tap finishes, and so does the page's own button, which sends none.
+        @Test(arguments: [HandTargets.coach, nil]) func aFinishThatFailedAtTheTargetsIsTriedAgain(own again: MacroTargetNumbers?) throws {
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+            app.breakWrites(of: CheckIn.self)
+            #expect(throws: MacroCoreError.self) { try MacroAppTests.finish(app, own: HandTargets.coach) }
+            #expect(try own(app).isEmpty && app.database.all(ProfileRecord.self).count == 1)
+            app.mend()
+            #expect(try MacroAppTests.finish(app, MacroAppTests.answers, HandLog.now + 60_000, own: again).onboarded)
+            #expect(try own(app).map(\.kcal) == (again == nil ? [] : [2_100]))
+            #expect(try HandPlan.plan(app).targets?.kcal == (again == nil ? nil : 2_100) && app.database.all(WeighIn.self).count == 1)
         }
 
         /// They backed out of the sheet and tapped the page's own button.

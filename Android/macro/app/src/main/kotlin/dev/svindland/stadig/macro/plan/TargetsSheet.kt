@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -46,7 +45,6 @@ import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.SheetProblem
 import dev.svindland.stadig.design.SheetSave
 import dev.svindland.stadig.design.Strings
-import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.numeralStyle
 import dev.svindland.stadig.design.rememberLeavingAField
@@ -58,7 +56,9 @@ import dev.svindland.stadig.macro.NumberField
 import dev.svindland.stadig.macro.NumeralField
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.RoundStep
+import dev.svindland.stadig.macro.Typing
 import dev.svindland.stadig.macro.amount.isWindowShort
+import dev.svindland.stadig.macro.fitting
 import dev.svindland.stadig.macro.rememberTyping
 import dev.svindland.stadig.macro.savesOnEnter
 import dev.svindland.stadig.macro.shared.MacroNumbers
@@ -83,8 +83,21 @@ private class Sheet(
     val locale: Locale,
     val model: MacroTargetsViewModel,
     /** Null while there's nothing that can be saved. */
-    val onSave: (() -> Unit)?,
+    private val onSave: (() -> Unit)?,
 ) {
+    /**
+     * Enter in the field with this [typing]: Save, with the field's number the model's to say from there, as it is once the button's tap has
+     * left the field. The focus stays until the save is out: let go of after a key it goes to the first thing in the window
+     * (`rememberLeavingAField`), which is Cancel, and a second Enter would press that.
+     */
+    fun onEnter(typing: Typing): (() -> Unit)? =
+        onSave?.let { save ->
+            {
+                typing.letGo()
+                save()
+            }
+        }
+
     fun percent(field: MacroTargetsField): String = MacroOnboardingText.percent(field.percent ?: 0, locale)
 }
 
@@ -136,23 +149,16 @@ internal fun TargetsSheet(model: MacroTargetsViewModel) {
         val sheet = Sheet(screen, state.saving, strings(), numberLocale(), model, onSave)
         Calories(sheet)
         Grams(sheet)
-        Column(
-            // The way to start from the plan's comes with the first change and goes as it's pressed, and what's under it moves. Not a hold
-            // on the whole sheet: the second of two quick steps would be lost.
-            Modifier.fillMaxWidth().ignoringSecondTap(screen.canStartFrom, fromTheFirst = false),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Reference(sheet)
-            if (screen.canGoBack) {
-                InkSecondaryButton(
-                    TargetsText.back(screen.source, sheet.strings),
-                    testTag = "targets.usePlans",
-                    enabled = !state.saving,
-                    onClick = model::goBack,
-                )
-            }
-            if (short) save()
+        Reference(sheet)
+        if (screen.canGoBack) {
+            InkSecondaryButton(
+                TargetsText.back(screen.source, sheet.strings),
+                testTag = "targets.usePlans",
+                enabled = !state.saving,
+                onClick = model::goBack,
+            )
         }
+        if (short) save()
     }
 }
 
@@ -226,7 +232,7 @@ private fun Calories(sheet: Sheet) {
             typing,
             onType = { sheet.model.type(kcal.id, it) },
             modifier,
-            field = Modifier.savesOnEnter(sheet.onSave),
+            field = Modifier.savesOnEnter(sheet.onEnter(typing)),
             onFocus = { sheet.model.focus(kcal.id, it) },
         )
     }
@@ -358,28 +364,32 @@ private fun GramsField(
     field: MacroTargetsField,
     sheet: Sheet,
 ) = Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-    val spoken = TargetsText.spoken(field, sheet.strings, sheet.locale)
+    val typing = rememberTyping()
     val style = numeralStyle(24.sp, FontWeight.Bold)
-    // Room for four digits as large as they're drawn, so that nothing beside them moves as they're typed.
-    val room = with(LocalDensity.current) { style.fontSize.toDp() } * 2.4f
+    // Room for three digits as large as they're drawn, and more are smaller, so that nothing beside them moves as they're typed.
+    val density = LocalDensity.current
+    val room = with(density) { style.fontSize.toDp() } * 2.4f
+    val number = written(field, sheet.screen.draft, sheet.locale)
+    val shown = (typing.text ?: number).ifEmpty { "0" }
+    // Without what the caret takes.
+    val sized = style.fitting(shown, with(density) { (room - 6.dp).roundToPx() })
     Step(sheet, field.id, by = -1)
     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         NumberField(
-            written(field, sheet.screen.draft, sheet.locale),
+            number,
             nothing = "0",
             label = TargetsText.label(field.id, sheet.strings),
             tag = "targets.${field.id}",
-            style.copy(color = Ink.text.resolve(), textAlign = TextAlign.End),
+            sized.copy(color = Ink.text.resolve(), textAlign = TextAlign.End),
             KeyboardType.Number,
             enabled = !sheet.saving,
-            rememberTyping(),
+            typing,
             onType = { sheet.model.type(field.id, it) },
             Modifier
                 .width(room)
                 .heightIn(min = TOUCH_TARGET)
                 .alignByBaseline()
-                .savesOnEnter(sheet.onSave)
-                .semantics { stateDescription = spoken },
+                .savesOnEnter(sheet.onEnter(typing)),
             onFocus = { sheet.model.focus(field.id, it) },
         )
         BasicText(

@@ -163,8 +163,9 @@ public final class MacroApp {
     /// stopped with the answers it's given now: the profile is saved again, and a weigh-in it had saved takes the new weight (and
     /// stays as it is when there's none now). Its own targets are saved again too, or go when the person has none by then.
     ///
-    /// An app that's ended between two of these saves has a person who's set up without the later ones. It's one call, so that's within
-    /// milliseconds of the tap, and iOS has the same.
+    /// An app that's ended between two of these saves has a person who's set up without the later ones. It's one call, so while nothing
+    /// fails that's within milliseconds of the tap, and iOS has the same. Somebody whose finish failed after the settings, and who closes
+    /// the app on "That didn't work.", opens it set up too, without what wasn't saved: the weigh-in, or their own targets.
     public func completeOnboarding(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroOnboardingFinish = try Self.decode(requestJSON)

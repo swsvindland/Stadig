@@ -1,5 +1,7 @@
 package dev.svindland.stadig.macro
 
+import android.os.SystemClock
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -11,10 +13,14 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroPlanResult
 import dev.svindland.stadig.macro.shared.MacroPlanScreen
@@ -298,6 +304,62 @@ class TargetsSheetTest {
         assertFalse(exists("root.problem"))
     }
 
+    /** On a keyboard with keys Enter is Save, and leaves the field as its button does: what's in it after a failure is what would be saved. */
+    @Test
+    fun enterLeavesTheFieldAndSaves() {
+        open("-seedPlan", shows = "plan.adjust")
+        onPlan("plan.adjust")
+        waitFor("targets.kcal")
+        val before = typed("kcal")
+        rule.letADoubleTapPass()
+        type("kcal", "900")
+        saveIs(on = false)
+        rule.onNodeWithTag("targets.kcal").performKeyInput { pressKey(Key.Enter) }
+        rule.waitForIdle()
+        assertEquals("With nothing that can be saved", 0, bridge.saves.size)
+        press("targets.startFromReference")
+        waitUntil { typed("kcal") == before }
+
+        rule.letADoubleTapPass()
+        type("kcal", "")
+        saveIs(on = true)
+        bridge.failsASave.set(true)
+        rule.onNodeWithTag("targets.kcal").performKeyInput { pressKey(Key.Enter) }
+        waitFor("targets.problem")
+        waitUntil { typed("kcal") == before }
+        rule.letADoubleTapPass()
+        press("targets.dismiss")
+        waitUntilGone("targets.problem")
+
+        rule.letADoubleTapPass()
+        type("kcal", "2200")
+        saveIs(on = true)
+        rule.onNodeWithTag("targets.kcal").performKeyInput { pressKey(Key.Enter) }
+        waitUntilGone("targets.sheet")
+        assertEquals(2_200, plan().targets?.kcal)
+    }
+
+    /** It can fail before a frame has shown it on its way: the field is never off then, and somebody is in it still. */
+    @Test
+    fun enterThatFailsAtOnceLeavesTheFieldToo() {
+        open("-seedPlan", shows = "plan.adjust")
+        onPlan("plan.adjust")
+        waitFor("targets.kcal")
+        val before = typed("kcal")
+        rule.letADoubleTapPass()
+        type("kcal", "")
+        saveIs(on = true)
+        bridge.failsASave.set(true)
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("targets.kcal").performKeyInput { pressKey(Key.Enter) }
+        rule.waitUntil(READY_MILLIS) { bridge.saves.size == 1 }
+        // What comes of it is on the main thread by the next frame. If it's late, the field is off for a while, as in the test before.
+        SystemClock.sleep(SETTLES)
+        rule.mainClock.autoAdvance = true
+        waitFor("targets.problem")
+        assertEquals(before, typed("kcal"))
+    }
+
     // In setup
 
     private fun goOn(shows: String) {
@@ -307,12 +369,25 @@ class TargetsSheetTest {
         waitFor(shows)
     }
 
+    /**
+     * Gives the weight, and has the keyboard gone again. Continue rides up over it as it comes and back as it goes, away from a tap that's
+     * been aimed at it.
+     */
+    private fun weigh() {
+        val place = { rule.onNodeWithTag("onboarding.continue").fetchSemanticsNode().boundsInWindow }
+        val before = place()
+        rule.onNodeWithTag("onboarding.weight").performTextReplacement("180")
+        rule.waitForTheKeyboard("onboarding.continue", gap = 12.dp)
+        Espresso.closeSoftKeyboard()
+        waitUntil { place() == before }
+    }
+
     /** The sheet over setup's last step, which finishes for somebody with a goal: `-onboardingStep start` has none. */
     private fun openInSetup() {
         show(listOf("-onboardingStep", "about"), shows = "onboarding.goal.leaner")
         press("onboarding.goal.leaner")
         goOn(shows = "onboarding.weight")
-        rule.onNodeWithTag("onboarding.weight").performTextReplacement("180")
+        weigh()
         goOn(shows = "onboarding.ownTargets")
         rule.letADoubleTapPass()
         rule.onNodeWithTag("onboarding.ownTargets").performClick()
@@ -361,6 +436,15 @@ class TargetsSheetTest {
         }
     }
 
+    /** As they are, and with a thousand grams and more, which too many calories come to before they're refused. */
+    private fun assertTheNumbersFitWhateverTheyAre() {
+        assertTheNumbersFit()
+        rule.letADoubleTapPass()
+        type("kcal", "9000")
+        waitUntil { "," in typed("carbs") }
+        assertTheNumbersFit()
+    }
+
     /** On a narrow phone the calories have less room between their steps than at the largest text, where they're over them. */
     @Test
     fun atTheUsualSizeTheFieldsAreWhole() {
@@ -368,7 +452,7 @@ class TargetsSheetTest {
         onPlan("plan.adjust")
         waitFor("targets.kcal")
         rule.assertNothingIsCut(atLeast = 20, sheet = "targets.sheet", size = 1f)
-        assertTheNumbersFit()
+        assertTheNumbersFitWhateverTheyAre()
     }
 
     @Test
@@ -378,7 +462,7 @@ class TargetsSheetTest {
         onPlan("plan.adjust")
         waitFor("targets.kcal")
         rule.assertNothingIsCut(atLeast = 20, sheet = "targets.sheet")
-        assertTheNumbersFit()
+        assertTheNumbersFitWhateverTheyAre()
     }
 
     /** With the keyboard up the field is in sight, and Save can be scrolled to. */
@@ -400,5 +484,10 @@ class TargetsSheetTest {
             .performClick()
         waitUntilGone("targets.sheet")
         waitFor("plan.ownTargets")
+    }
+
+    private companion object {
+        /** Time for what a call has answered to reach the sheet's state. */
+        const val SETTLES = 300L
     }
 }

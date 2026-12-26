@@ -41,7 +41,7 @@ class MacroTargetsViewModelTest {
     @AfterTest
     fun resetMain() = Dispatchers.resetMain()
 
-    /** Swift as far as these tests go: a number that's typed is the calories, and a step is 50 of them. */
+    /** Swift as far as these tests go: a number that's typed is the calories, at least 1,000 to be saved, and a step is 50 of them. */
     private fun read(request: MacroTargetsRequest): MacroTargetsScreen {
         val opening = TargetsFixtures.OPENED
         val draft = request.draft ?: opening.draft
@@ -58,6 +58,8 @@ class MacroTargetsViewModelTest {
         return opening.copy(
             draft = draft.copy(numbers = draft.numbers.copy(kcal = kcal), field = field, text = text),
             fields = opening.fields.map { if (it.id == MacroTargetFields.KCAL) it.copy(amount = kcal.toInt()) else it },
+            problem = TargetsFixtures.REFUSED.problem.takeIf { kcal < 1_000 },
+            canSave = kcal >= 1_000,
         )
     }
 
@@ -218,6 +220,53 @@ class MacroTargetsViewModelTest {
         assertFalse(targets.now.done)
     }
 
+    /** Save was on as it was pressed, with a key on its way that Swift won't have: that's said under the number, and nothing is sent. */
+    @Test
+    fun aSaveBehindARefusedKeyStaysOnTheSheet() {
+        val targets = onPlan()
+        val hold = held()
+        targets.type(MacroTargetFields.KCAL, "900")
+        assertTrue(targets.screen.canSave)
+        targets.save()
+        hold.complete(Unit)
+        assertFalse(targets.now.done || targets.now.saving || targets.screen.canSave)
+        assertEquals(TargetsFixtures.REFUSED.problem, targets.screen.problem)
+        assertNull(targets.now.problem)
+        assertEquals(emptyList(), saves)
+        fake.changeAnswers += result(MacroPlanResults.SAVED)
+        targets.type(MacroTargetFields.KCAL, "2200")
+        targets.save()
+        assertEquals(listOf(2_200.0), saves.map { it.numbers?.kcal })
+        assertTrue(targets.now.done)
+    }
+
+    /** Going back sends no numbers, so it doesn't matter what's in the field. */
+    @Test
+    fun goingBackBehindARefusedKeyGoesBack() {
+        val targets = onPlan()
+        fake.changeAnswers += result(MacroPlanResults.SAVED)
+        targets.type(MacroTargetFields.KCAL, "900")
+        targets.goBack()
+        assertEquals(listOf(null), saves.map { it.numbers })
+        assertTrue(targets.now.done)
+    }
+
+    /** Enter saves from the field. If that fails, the number is there as Swift writes it, and not as it was typed or rubbed out. */
+    @Test
+    fun aSaveLeavesTheField() {
+        val targets = onPlan()
+        fake.changeAnswers += storage
+        targets.focus(MacroTargetFields.KCAL, hasIt = true)
+        targets.type(MacroTargetFields.KCAL, "2200")
+        targets.save()
+        assertNotNull(targets.now.problem)
+        assertEquals(null to null, targets.screen.draft.let { it.field to it.text })
+        // The field tells of it too, once it's off.
+        targets.focus(MacroTargetFields.KCAL, hasIt = false)
+        assertEquals(1, edits.count { it.kind == MacroTargetsEdits.LEAVE })
+        assertEquals(listOf(2_200.0), saves.map { it.numbers?.kcal })
+    }
+
     /** What was typed is there again when Android has ended the app behind it, and is asked for as it was. */
     @Test
     fun aRecreateKeepsTheDraft() {
@@ -267,6 +316,39 @@ class MacroTargetsViewModelTest {
         assertEquals(emptyList(), own)
         hold.complete(Unit)
         assertEquals(listOf(2_200.0), own.map { it.kcal })
+    }
+
+    /** Refused with the answers they'd be sent again for ever, with nobody told why. */
+    @Test
+    fun setupsRefusedNumbersDontGoOn() {
+        val targets = inSetup()
+        targets.type(MacroTargetFields.KCAL, "2100")
+        val hold = held()
+        targets.type(MacroTargetFields.KCAL, "900")
+        targets.save()
+        hold.complete(Unit)
+        assertFalse(targets.now.done || targets.now.saving)
+        assertEquals(TargetsFixtures.REFUSED.problem, targets.screen.problem)
+        targets.type(MacroTargetFields.KCAL, "2200")
+        targets.save()
+        targets.close()
+        assertEquals(listOf(2_200.0), own.map { it.kcal })
+    }
+
+    /** The sheet was pulled down before Swift had said so. Setup's last step is there still, with its own button. */
+    @Test
+    fun setupsRefusedNumbersDontGoOnFromAClosedSheet() {
+        val targets = inSetup()
+        val hold = held()
+        targets.type(MacroTargetFields.KCAL, "900")
+        targets.save()
+        targets.close()
+        hold.complete(Unit)
+        assertEquals(emptyList(), own)
+        assertNull(targets.state.value)
+        assertNull(model.problem.value)
+        targets.open(OnboardingFixtures.ANSWERS, own::add)
+        assertFalse(targets.now.saving)
     }
 
     @Test

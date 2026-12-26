@@ -64,8 +64,8 @@ data object MacroSettingTargets
  * Sets the person's own targets, or goes back to the plan's. The answer is for whoever asked, to close a sheet by. Without a [tap] nothing
  * is said of what goes wrong: the sheet does that itself.
  *
- * It can fail with the targets in and the week's check-in still up, so the status is read again. The rest is saved by trying again, or by
- * the next change to the plan before its own.
+ * It can fail with the targets in and the week's check-in still up, so the status is read again. Trying again puts that away, and so does
+ * whatever else would, Got it for one. No later change to the plan does it for this one, as it does for a start.
  */
 suspend fun MacroAppModel.saveTargets(
     save: MacroTargetsSave,

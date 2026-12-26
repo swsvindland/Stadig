@@ -149,9 +149,15 @@ class MacroTargetsViewModel(
         opening: MacroSheet<TargetsAsk, MacroTargetsDraft, MacroTargetsShown>,
     ): BridgeResult<MacroTargetsShown> {
         val saved = MacroTargetsShown(last.copy(draft = what.draft), isIn = true)
+        val hasClosed = open !== opening
+        if (!what.isBack && !last.canSave) {
+            // A key was on its way as Save was pressed, and Swift won't have what it came to: the sheet stays, with why under the number. In
+            // setup one that has closed is let go: the numbers would be refused with the answers, however often they were sent.
+            return BridgeResult.Ok(saved.copy(isIn = setup != null && hasClosed))
+        }
         if (setup != null) {
             // They go on as the sheet closes ([close]), and it may have closed with them waiting behind a key.
-            if (open !== opening) setup.finish(what.draft.numbers)
+            if (hasClosed) setup.finish(what.draft.numbers)
             return BridgeResult.Ok(saved)
         }
         val numbers = what.draft.numbers.takeIf { !what.isBack }
@@ -173,7 +179,11 @@ class MacroTargetsViewModel(
         }
     }
 
-    /** What's in the [field] now. Of a run of typing only the last waits for Swift. */
+    /**
+     * What's in the [field] now. Of a run of typing only the last waits for Swift, which comes to the same as sending each of them for as
+     * long as it can be read. A run that ends in nothing readable, a number that's rubbed out, leaves the last one that was sent: which that
+     * is goes by how fast Swift answered. iOS keeps the last digit's.
+     */
     fun type(
         field: String,
         text: String,
@@ -201,8 +211,16 @@ class MacroTargetsViewModel(
         open?.change(change) { TargetsAsk.Show(it, MacroTargetsEdit(kind, field, text = null, direction)) }
     }
 
-    /** Uses these from today. */
-    fun save() = finish(isBack = false)
+    /** Uses these from today. Whoever is in a field is out of it first: Enter saves from there, and Save's button has left it already. */
+    fun save() {
+        shown.value
+            ?.screen
+            ?.screen
+            ?.draft
+            ?.field
+            ?.let { focus(it, hasIt = false) }
+        finish(isBack = false)
+    }
 
     /** Back to the plan's, or to eating as usual in the assessment. */
     fun goBack() = finish(isBack = true)
