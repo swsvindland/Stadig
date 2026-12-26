@@ -109,8 +109,10 @@ suspend fun MacroAppModel.todayMore(): BridgeResult<MacroTodayMore> =
     ask { nowMillis, zoneId -> todayMore(MacroTodayMoreRequest(hidden = emptyList()), nowMillis, zoneId) }
 
 /**
- * Logs what a What fits [row] offered. It's the evening's one dinner, so unlike a chip's, taps on the same row are one [action]: with
- * another it would be logged twice, and Undo would take back only the last.
+ * Logs what a What fits [row] offered. It's the evening's one dinner, so unlike a chip's, taps on the same row are one [action] until
+ * Swift has answered it: with another it would be logged twice, and Undo would take back only the last. From then on the row is to take
+ * no tap until the page has been read again ([MacroTodayMore.revision]), and one after that is another action. The same foods have the
+ * same id when they're offered again, after an Undo or the next evening, and under the old action they'd be said to be logged and not be.
  */
 suspend fun MacroAppModel.logFits(
     action: String,

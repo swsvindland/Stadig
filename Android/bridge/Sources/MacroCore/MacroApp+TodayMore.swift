@@ -20,7 +20,7 @@ extension MacroApp {
         let (records, analysed) = try analysed(at: moment)
         return BridgeJSON.string(
             MacroTodayMore(
-                revision: status(moment).revision, upNext: upNext(MacroUpNextKind.offered, records, analysed.analysis, moment),
+                revision: status(moment).revision, upNext: upNext(records, analysed.analysis, moment),
                 weight: MacroWeightTile(records, analysed.analysis, moment), dayState: records.dayState(of: moment.today, moment)))
     }
 
@@ -65,20 +65,24 @@ extension MacroApp {
         return BridgeJSON.string(receipt(.saved, [], moment))
     }
 
-    /// What's waiting, of these kinds.
-    func upNext(
-        _ kinds: Set<MacroUpNextKind>, _ records: MacroRecords, _ analysis: MacroAnalysis?, _ moment: Moment
-    ) -> [MacroUpNextItem] {
+    private func upNext(_ records: MacroRecords, _ analysis: MacroAnalysis?, _ moment: Moment) -> [MacroUpNextItem] {
         // The log is gone through once for the eight weeks, and only when they're asked for, which is from five on.
         lazy var days = Dictionary(grouping: records.entries(on: moment.today.adding(days: -WhatFits.historyDays)...moment.today), by: \.day)
         let fits = WhatFits.tonight(
             ranking(records, moment).logAgain.map(\.template), targets: analysis?.targets, today: moment.today, foods: { days[$0] ?? [] },
             doses: records.supplementLogs.filter { $0.day == moment.today }, now: moment.now, calendar: moment.calendar)
         let items = UpNext.items(
-            overLimit: [], weekCheckIn: analysis?.weekCheckIn, decision: analysis?.decision, goalsChange: analysis?.goalsChange,
+            overLimit: [], weekCheckIn: Self.weekCheckIn(records, analysis), decision: analysis?.decision, goalsChange: analysis?.goalsChange,
             asksHowItFelt: analysis?.asksHowItFelt ?? false, actions: analysis?.actions ?? [], planMeals: [], whatFits: fits, now: moment.now,
-            offers: { MacroUpNextKind($0).map(kinds.contains) ?? false })
+            offers: { MacroUpNextKind($0) != nil })
         return items.compactMap { row($0, records, analysis, moment) }
+    }
+
+    /// The week's check-in, once the store has it as it's shown. One that waits to be saved, for a start's first targets, is made from
+    /// numbers those take the place of, and the one that's saved then has its id: Got it would put away numbers nobody has seen.
+    private static func weekCheckIn(_ records: MacroRecords, _ analysis: MacroAnalysis?) -> WeekCheckIn? {
+        if case .targets(let checkIn, _) = analysis?.weekCheckIn, !records.checkIns.contains(checkIn) { return nil }
+        return analysis?.weekCheckIn
     }
 
     private func row(_ item: UpNext.Item, _ records: MacroRecords, _ analysis: MacroAnalysis?, _ moment: Moment) -> MacroUpNextItem? {

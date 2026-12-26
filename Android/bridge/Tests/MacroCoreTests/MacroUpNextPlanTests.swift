@@ -52,6 +52,33 @@ extension MacroCoreSuites {
             #expect(sunday.said == "nextWeek" && sunday.day == HandPlan.day(7).iso && sunday.of == HandPlan.checkInID(7))
         }
 
+        /// A start's first targets couldn't be saved, and next week's check-in waits for them (`MacroPlanWritesTests`): what the analysis has
+        /// of it is made from the numbers before. The one that's saved once the disk works has the same id.
+        @Test func aCheckInTheStoreDoesntHaveIsLeftOut() throws {
+            let app = try HandPlan.cutting(own: true)
+            _ = try HandPlan.plan(app)
+            let tapped = HandLog.at(18, daysAgo: -1)
+            let offer = try #require(try HandPlan.replan(app, at: tapped)).id
+            app.breakWrites(of: CheckIn.self)
+            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, offer, "maintenance", at: tapped) }
+
+            let sunday = HandLog.at(20, daysAgo: -6)
+            #expect(try row(app, "checkIn", at: sunday) == nil)
+            let (records, analysed) = try app.analysed(at: HandLog.moment(sunday))
+            guard case .targets(let unsaved, _) = analysed.analysis?.weekCheckIn else {
+                Issue.record("nothing was left out")
+                return
+            }
+            #expect(unsaved.day == HandPlan.day(7) && !records.checkIns.contains { $0.id == unsaved.id })
+
+            app.mend()
+            _ = try MacroAppTests.status(app, sunday + 60_000)
+            let shown = try #require(try row(app, "checkIn", at: sunday + 60_000))
+            let saved = try #require(try PlanStored(app).checkIns(on: HandPlan.day(7)).last)
+            #expect(shown.of == saved.id.uuidString && shown.kcal == Int(saved.kcal.rounded()) && shown.detail == saved.reason)
+            #expect(saved.id == unsaved.id && saved != unsaved)
+        }
+
         @Test func aWeekThatHoldsHasNoChange() throws {
             let app = try HandPlan.cutting()
             _ = try HandLog.more(app)
@@ -172,11 +199,6 @@ extension MacroCoreSuites {
             _ = try HandPlan.change(app, "gotIt", of: HandPlan.checkInID(), at: HandLog.at(18))
             let fits = try #require(try HandLog.more(app, at: HandLog.at(18)).fits)
             #expect(fits.actions == ["log"] && fits.of == nil && fits.questions == nil && fits.said == nil)
-        }
-
-        /// Protein has no button until the logger opens from Today, so it's left out before the two are chosen.
-        @Test func everyKindButProteinIsOffered() {
-            #expect(MacroUpNextKind.offered == Set(MacroUpNextKind.allCases).subtracting([.protein]))
         }
     }
 }

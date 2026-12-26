@@ -177,6 +177,8 @@ class MacroContractTest {
         assertEquals(next.toSet(), names(MacroUpNextKinds::class.java))
         val actions = BridgeJson.decodeFromString<List<String>>(resource("macro-up-next-actions.json"))
         assertEquals(actions.toSet(), names(MacroUpNextActions::class.java))
+        val checkInDays = BridgeJson.decodeFromString<List<String>>(resource("macro-check-in-days.json"))
+        assertEquals(checkInDays.toSet(), names(MacroCheckInDays::class.java))
         val tiles = BridgeJson.decodeFromString<List<String>>(resource("macro-weight-tiles.json"))
         assertEquals(tiles.toSet(), names(MacroWeightTiles::class.java))
         val weighIns = BridgeJson.decodeFromString<List<String>>(resource("macro-weigh-in-kinds.json"))

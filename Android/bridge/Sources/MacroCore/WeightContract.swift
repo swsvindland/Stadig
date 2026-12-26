@@ -22,7 +22,7 @@ struct MacroPutAway: Codable, Equatable {
 struct MacroTodayMore: Codable, Equatable {
     /// What the store's writes had come to (`MacroAppStatus`) when this was made.
     var revision: Int
-    /// Two at most, the most important first, and only what a button on Android can see to (`MacroUpNextKind.offered`).
+    /// Two at most, the most important first, and only what a button on Android can see to (`MacroUpNextKind`).
     var upNext: [MacroUpNextItem]
     /// Nil while the person is away and hasn't weighed in.
     var weight: MacroWeightTile?
@@ -70,7 +70,8 @@ struct MacroUpNextFood: Codable, Equatable {
     var fullName: String
 }
 
-/// What waits in Up next. Kotlin's names for them are `MacroUpNextKinds`, and `macro-up-next-kinds.json` holds the two to one list.
+/// What waits in Up next: those whose button does something on Android by now. The rest are left out before Up next is cut to two.
+/// Kotlin's names for them are `MacroUpNextKinds`, and `macro-up-next-kinds.json` holds the two to one list.
 enum MacroUpNextKind: String, CaseIterable {
     /// The week's check-in found a change to the plan.
     case planCheck
@@ -88,9 +89,6 @@ enum MacroUpNextKind: String, CaseIterable {
     case checkIn
     /// The day is behind on protein. The button opens the logger.
     case protein
-
-    /// Those whose button does something on Android by now. The rest are left out before Up next is cut to two.
-    static let offered: Set<MacroUpNextKind> = [.planCheck, .decision, .goalsChanged, .catchUp, .plan, .whatFits, .checkIn]
 }
 
 /// What a row's buttons do. Kotlin's names for them are `MacroUpNextActions`, and `macro-up-next-actions.json` holds the two to one list.

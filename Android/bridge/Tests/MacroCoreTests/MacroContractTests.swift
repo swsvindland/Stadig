@@ -437,6 +437,7 @@ extension MacroCoreSuites {
             try check(MacroLoggerRowKind.allCases.map(\.rawValue), against: "macro-logger-rows.json")
             try check(MacroUpNextKind.allCases.map(\.rawValue), against: "macro-up-next-kinds.json")
             try check(MacroUpNextAction.allCases.map(\.rawValue), against: "macro-up-next-actions.json")
+            try check(CheckInNote.When.allCases.map(\.rawValue), against: "macro-check-in-days.json")
             try check(MacroWeightTileKind.allCases.map(\.rawValue), against: "macro-weight-tiles.json")
             try check(MacroWeighInKind.allCases.map(\.rawValue), against: "macro-weigh-in-kinds.json")
         }

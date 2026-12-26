@@ -56,7 +56,7 @@ extension MacroCoreSuites {
 
         // MARK: What's next
 
-        @Test func upNextOffersOnlyWhatCanBeDone() throws {
+        @Test func upNextSaysWhatsWaiting() throws {
             let app = try Self.hungry()
             let evening = HandLog.at(18)
             let next = try HandLog.more(app, at: evening).upNext
@@ -64,13 +64,35 @@ extension MacroCoreSuites {
             let empty = try #require(next.first)
             #expect(empty.title == "Yesterday is empty" && empty.detail?.isEmpty == false && empty.day == HandLog.yesterday)
             #expect(empty.foods.isEmpty && empty.kcal == nil && empty.leaves == nil && !empty.onTarget)
+        }
 
-            // The day is behind on protein too, and there's no button for that yet: it's left out, though there's a place for it.
-            let moment = try HandLog.moment(evening)
-            let (records, analysed) = try app.analysed(at: moment)
-            #expect(app.upNext(MacroUpNextKind.offered.subtracting([.whatFits]), records, analysed.analysis, moment).map(\.kind) == ["catchUp"])
-            let protein = try #require(app.upNext([.protein], records, analysed.analysis, moment).first)
-            #expect(protein.kind == "protein" && protein.title == "120 g protein to go" && protein.detail?.isEmpty == false && protein.day == nil)
+        /// Lunch is logged at noon and Today is opened in the afternoon: the hour alone brings it.
+        @Test func proteinComesAtThreeWithNothingWritten() throws {
+            let app = try Self.hungry()
+            let noon = try HandLog.settle(app, at: HandLog.at(12, 1))
+            #expect(try HandLog.more(app, at: HandLog.at(12, 1)).upNext.map(\.kind) == ["catchUp"])
+            #expect(try HandLog.settle(app, at: HandLog.at(14, 59)).analysis == noon.analysis)
+
+            let three = try HandLog.settle(app, at: HandLog.at(15))
+            #expect(three.analysis == noon.analysis + 1 && three.revision == noon.revision)
+            let next = try HandLog.more(app, at: HandLog.at(15)).upNext
+            #expect(next.map(\.kind) == ["catchUp", "protein"])
+            let protein = try #require(next.last)
+            #expect(protein.title == "120 g protein to go" && protein.detail?.isEmpty == false && protein.actions == ["log"])
+            #expect(protein.foods.isEmpty && protein.day == nil && protein.of == nil)
+
+            #expect(try HandLog.settle(app, at: HandLog.at(18)).analysis == three.analysis, "once is enough")
+            #expect(try HandLog.more(app, at: HandLog.at(18)).upNext.map(\.kind) == ["catchUp", "whatFits"], "two at most")
+        }
+
+        /// Three in the afternoon in New York is ten in the morning in Honolulu.
+        @Test func proteinGoesByTheZonesOwnHour() throws {
+            let app = try Self.hungry()
+            let honolulu = "Pacific/Honolulu"
+            let morning = try HandLog.settle(app, at: HandLog.at(12, 1), zone: honolulu)
+            #expect(try HandLog.settle(app, at: HandLog.at(15), zone: honolulu).analysis == morning.analysis)
+            #expect(try HandLog.settle(app, at: HandLog.at(20), zone: honolulu).analysis == morning.analysis + 1)
+            #expect(try HandLog.more(app, at: HandLog.at(20), zone: honolulu).upNext.contains { $0.kind == "protein" })
         }
 
         @Test func whatFitsComesAtFiveWithNothingWritten() throws {
@@ -143,7 +165,13 @@ extension MacroCoreSuites {
             #expect(try HandLog.stored(app).count == 5)
             #expect(try HandLog.undo(app, receipt.undo, at: evening + 7_000).kind == "undone")
             #expect(try HandLog.stored(app).count == 3)
+
+            // Offered again it's the same row, and another dinner: by the old action there's nothing more to log.
             #expect(try HandLog.more(app, at: evening + 8_000).fits?.id == fits.id)
+            let late = try HandLog.fits(app, fits.id, action: action, at: evening + 9_000)
+            #expect(try late.repeated && HandLog.stored(app).count == 3)
+            let again = try HandLog.fits(app, fits.id, at: evening + 10_000)
+            #expect(try again.kind == "logged" && !again.repeated && HandLog.stored(app).count == 5)
         }
 
         /// What fits is worked out from the log as it is, so by the tap it can be something else than the row said.

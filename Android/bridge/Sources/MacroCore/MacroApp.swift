@@ -241,10 +241,11 @@ public final class MacroApp {
 
     // MARK: Reading the store
 
-    /// The last analysis, the day and the zone it's for, and what was worth logging again then.
+    /// The last analysis, when it was made, the day and the zone it's for, and what was worth logging again then.
     struct Analysed {
         /// Nil without a profile.
         var analysis: MacroAnalysis?
+        var at: Date
         var day: Day
         var zone: TimeZone
         var ranking: Ranking
@@ -272,10 +273,10 @@ public final class MacroApp {
     /// What the last analysis is worth now.
     enum AnalysisDue {
         case no
-        /// Only food, a saved meal or a day's mark has changed since, or food for later has come due. The records say what's eaten and
-        /// how a day is marked, so the screens are right about that already, and the rest can wait for `settle`. Or a start's first
-        /// targets failed again, which `settle` and the status try once more; a page that did would find something new each time it
-        /// asked.
+        /// Only food, a saved meal or a day's mark has changed since, food for later has come due, or it's late enough to speak of
+        /// protein. The records say what's eaten and how a day is marked, so the screens are right about that already, and the rest can
+        /// wait for `settle`. Or a start's first targets failed again, which `settle` and the status try once more; a page that did would
+        /// find something new each time it asked.
         case settle
         /// There is none yet, or it's from before something it can't be shown without: a weigh-in or a check-in, which the targets
         /// hang on, the plan or the profile.
@@ -303,6 +304,8 @@ public final class MacroApp {
             }
             held.foodLog = split
         }
+        // iOS analyses again when somebody's back after a while, which is how the protein still to go comes there with nothing written.
+        if due == .no, let analysed, MacroAnalyst.isDueByTheHour(since: analysed.at, at: moment.now, calendar: moment.calendar) { due = .settle }
         records = held
         return held
     }
@@ -367,7 +370,7 @@ public final class MacroApp {
             analysis = self.analysis(of: state, moment)
         }
         if !waits, let found = analysis, try saveDue(found, &state, moment) { analysis = self.analysis(of: state, moment) }
-        let made = Analysed(analysis: analysis, day: moment.today, zone: moment.zone, ranking: Ranking(state, moment))
+        let made = Analysed(analysis: analysis, at: moment.now, day: moment.today, zone: moment.zone, ranking: Ranking(state, moment))
         records = state
         analysed = made
         stale = false
