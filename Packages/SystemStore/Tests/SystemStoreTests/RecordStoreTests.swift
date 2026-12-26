@@ -718,7 +718,7 @@ struct RecordStoreCacheTests {
         let stale = store.all(Lift.self)
         #expect(stale.isEmpty)
         let lift = Lift(name: "Bench", updatedAt: t0)
-        // "core" as a file and as a folder: valid paths, but the second can't be written.
+        // "odd" as a file and as a folder: valid paths, but the second can't be written.
         let damaged = BackupFile(
             app: .liftTrack,
             records: [
@@ -726,7 +726,7 @@ struct RecordStoreCacheTests {
                     kind: Lift.kind, uuid: lift.id, updatedAt: t0, schemaVersion: 2,
                     payload: try payload(lift), deleted: false)
             ],
-            shared: ["core": Data("{}".utf8), "core/x.json": Data("{}".utf8)])
+            shared: ["odd": Data("{}".utf8), "odd/x.json": Data("{}".utf8)])
         let revision = store.revision
         #expect(throws: (any Error).self) {
             try store.importBackup(SystemJSON.encoder().encode(damaged), app: .liftTrack, shared: temporarySharedContainer())

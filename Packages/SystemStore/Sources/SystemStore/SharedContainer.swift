@@ -141,7 +141,8 @@ public struct SharedContainer: Sendable {
     /// Restores files from a backup, merging: a file whose copy on disk is newer (a later
     /// `writtenAt`, or a newer schema version) is left alone; everything else is written. One that says a damaged date is
     /// older than any real one (`Date.asStamp`), so it's replaced, and never replaces. Throws,
-    /// writing nothing, if any path is empty, absolute or climbs out of the container.
+    /// writing nothing, if any path is empty, absolute, climbs out of the container or could never be written (`SharedFiles.validate`). A
+    /// file that fails holds up none of the others, and the first failure is thrown at the end.
     public func restore(_ files: [String: Data]) throws {
         try merge(files)
     }
@@ -150,7 +151,7 @@ public struct SharedContainer: Sendable {
     @discardableResult
     func merge(_ files: [String: Data]) throws -> Int {
         var written = 0
-        // Announced even when a later file fails, so the files already written aren't missed.
+        // Announced even when a file fails, so the ones that were written aren't missed.
         defer { if written > 0 { Self.postChange() } }
         try self.files.merge(files, written: &written)
         return written

@@ -48,14 +48,19 @@ internal class ReadersFocus(
     /**
      * Sends it to the [place] by that name, which can be further down than what's drawn yet, and keeps that clear of the message. Asked for
      * from a menu, that goes first: as a window closes TalkBack looks for a place of its own on the page, unless there's one by then. With
-     * nobody to read to there's no such focus, and nothing happens.
+     * another app beside this one that can take long, and somebody who has gone on meanwhile from what they [left] stays where they are.
+     * With nobody to read to there's no such focus, and nothing happens.
      */
-    fun goTo(place: String) {
+    fun goTo(
+        place: String,
+        left: String,
+    ) {
         if (!isThere()) return
         going?.cancel()
         going =
             scope.launch {
-                snapshotFlow { window.isWindowFocused }.first { it }
+                val waited = waitForThePage()
+                if (waited && isApartFrom(left, place)) return@launch
                 put(place)
             }
     }
@@ -66,6 +71,7 @@ internal class ReadersFocus(
         going?.cancel()
         going =
             scope.launch {
+                val _ = waitForThePage()
                 // Until the page is drawn without it, Compose still has what has gone.
                 withFrameNanos {}
                 withFrameNanos {}
@@ -80,6 +86,13 @@ internal class ReadersFocus(
     ): Boolean {
         if (!isThere() || !window.isWindowFocused || !isOnThePage()) return false
         return listOf(place, other).none { name -> find(name)?.let(::isOn) == true }
+    }
+
+    /** Until nothing is in front of the page, no menu and nothing of the phone's own. Whether there was. */
+    private suspend fun waitForThePage(): Boolean {
+        if (window.isWindowFocused) return false
+        snapshotFlow { window.isWindowFocused }.first { it }
+        return true
     }
 
     private fun isThere() = view.context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled

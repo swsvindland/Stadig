@@ -207,6 +207,8 @@ class LaunchArgumentsTest {
                 startSession = false,
                 sessionAt = null,
                 gymSauna = false,
+                macro = null,
+                sharedProfile = false,
             )
         assertEquals(nothing.copy(seedSampleData = true), session("-seedSampleData"))
         assertEquals(nothing.copy(outOfStep = true), session("-outOfStep"))
@@ -216,6 +218,8 @@ class LaunchArgumentsTest {
         assertEquals(nothing.copy(startSession = true), session("-startSession"))
         assertEquals(nothing.copy(sessionAt = "rest"), session("-sessionAt", "rest"))
         assertEquals(nothing.copy(gymSauna = true), session("-gymSauna"))
+        assertEquals(nothing.copy(macro = "cut"), session("-macro", "cut"))
+        assertEquals(nothing.copy(sharedProfile = true), session("-sharedProfile"))
         assertNull(session("-inMemoryStore", "-skipOnboarding", "-sheet", "checkIn"))
     }
 
@@ -273,7 +277,7 @@ class LaunchArgumentsTest {
                 listOf("-tab", "plan", "-planPage", "swap", "-exercise", "barbell-bench-press", "-strengthBlock") +
                 listOf("-sessionSheet", "about", "-outOfStep", "-progressRange", "year", "-yourShape") +
                 listOf("-history", "-sessionDetail") +
-                listOf("-openSettings", "-settingsPage", "focus")
+                listOf("-openSettings", "-settingsPage", "focus", "-macro", "cut", "-sharedProfile")
         val parsed = LaunchArguments.parse(args, debug = false)
         assertEquals(LaunchArguments.NONE, parsed)
         assertNull(parsed.debugSession)

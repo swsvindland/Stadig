@@ -10,8 +10,8 @@ import SystemRecords
 // with counts and sizes and never a file's name.
 
 extension LiftApp {
-    /// Writes a backup of everything into `folder`, which is made if it isn't there, as `BridgeJSON` of a `BackupMade`. It's in its place
-    /// whole or not at all: a failure is `.storage`, and leaves what was there before.
+    /// Writes a backup of everything, the shared files too, into `folder`, which is made if it isn't there, as `BridgeJSON` of a
+    /// `BackupMade`. It's in its place whole or not at all: a failure is `.storage`, and leaves what was there before.
     public func makeBackupJSON(folder: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         try restoreLive(moment)
@@ -21,7 +21,7 @@ extension LiftApp {
         try Self.files("make a backup") { try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true) }
         let receipt: BackupReceipt
         do {
-            receipt = try database.exportBackup(app: .liftTrack, created: moment.now, to: url)
+            receipt = try database.exportBackup(app: .liftTrack, created: moment.now, to: url, shared: sharedFiles)
         } catch {
             throw LiftCoreError(error)
         }
@@ -32,27 +32,41 @@ extension LiftApp {
                 photos: receipt.kinds[ProgressPhoto.kind] ?? 0))
     }
 
-    /// Merges the backup at `path` into the store, as `BridgeJSON` of a `RestoreAnswer`: the newest copy of each record wins, and the
-    /// session in progress goes on. A file that isn't a backup, or not one for here, is an answer that says so. Anything else that goes
-    /// wrong is `.storage`, with the store as it was. Once the records are in it's no failure any more, also when they can't be read again
-    /// (`RestoreAnswer.status`).
+    /// Merges the backup at `path` into the store and the shared files, as `BridgeJSON` of a `RestoreAnswer`: the newest copy of each record
+    /// and of each file wins, and the session in progress goes on. A file that isn't a backup, or not one for here, is an answer that says
+    /// so. Anything else that goes wrong is `.storage`, with the store as it was. Once the records are in it's no failure any more, also when
+    /// a shared file can't be written after them or they can't be read again (`RestoreAnswer.status`).
     public func restoreBackupJSON(path: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         try restoreLive(moment)
         let began = ContinuousClock.now
         let data = try Self.files("read the backup") { try Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) }
+        try keepTaken(moment)
+        let before = servedFiles()
         let summary: BackupSummary
+        var isWhole = true
         do {
-            summary = try database.importBackup(data, app: .liftTrack)
+            summary = try database.importBackup(data, app: .liftTrack, shared: sharedFiles)
         } catch {
             switch error {
-            case .notABackup, .backupFromNewerVersion, .backupFromOtherApp:
+            case .notABackup, .backupFromNewerVersion, .backupFromOtherApp, .invalidPath:
                 try refresh(moment)
-                return BridgeJSON.string(RestoreAnswer(refused: error.errorDescription, records: 0, status: status(moment)))
+                // A path out of the folder is no backup of ours, and the words for it would be somebody else's file's.
+                var refusal = error
+                if case .invalidPath = error { refusal = .notABackup }
+                return BridgeJSON.string(RestoreAnswer(refused: refusal.errorDescription, records: 0, status: status(moment)))
+            case .sharedFilesNotRestored(let restored, let reason):
+                Self.log.error("A backup's records are in and its shared files aren't all: \(reason, privacy: .public)")
+                summary = restored
+                isWhole = false
             default: throw LiftCoreError(error)
             }
         }
-        Self.log.notice("Restored a backup: \(summary.records) records of \(data.count) bytes, \(Self.milliseconds(since: began)) ms")
+        let took = Self.milliseconds(since: began)
+        Self.log.notice(
+            "Restored a backup: \(summary.records) records and \(summary.sharedFiles) shared files of \(data.count) bytes, \(took) ms")
+        // Stadig Macro reads this app's among them. The rest are its own.
+        publishing.writes += Int64(servedFiles().count { before[$0.key] != $0.value })
         forgetRecords()
         do {
             // Before the status is made: a new phone is set up by it.
@@ -61,7 +75,7 @@ extension LiftApp {
             Self.log.error("Couldn't read again after a restore: \(String(describing: error), privacy: .public)")
             return BridgeJSON.string(RestoreAnswer(refused: nil, records: summary.records, status: nil))
         }
-        return BridgeJSON.string(RestoreAnswer(refused: nil, records: summary.records, status: status(moment)))
+        return BridgeJSON.string(RestoreAnswer(refused: nil, records: summary.records, status: isWhole ? status(moment) : nil))
     }
 
     /// Writes the records as CSV files into a folder of the day's own in `folder`, as `BridgeJSON` of a `CSVMade`. One made earlier that

@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 
 /**
  * The focus on rows that can be deleted, a keyboard's and a screen reader's. Android gives the focus of what has gone to the first thing
@@ -61,7 +62,7 @@ class RowsFocus internal constructor(
         val next = rows.getOrNull(at + 1) ?: rows.getOrNull(at - 1) ?: IN_THEIR_PLACE
         place = next
         left = id
-        if (!reader.isApartFrom(id, next)) reader.goTo(next)
+        if (!reader.isApartFrom(id, next)) reader.goTo(next, left = id)
         if (row != id) return
         gone = rows.size == 1
         if (gone) return
@@ -74,9 +75,14 @@ class RowsFocus internal constructor(
         page.moveFocus(if (id == rows.last()) back else on)
     }
 
-    /** The message has been answered by a button of its own, which had the reader's focus and goes with it. Undo and Dismiss both do that. */
-    internal fun answered() {
-        place?.let(reader::goTo)
+    /**
+     * A message about [row] has been answered by a button of its own, which had the reader's focus and goes with it. Undo and Dismiss both do
+     * that. The place is only for the row that went last from here: a message can be about something else, deleted in a sheet or on another
+     * page, and has none.
+     */
+    internal fun answered(row: String?) {
+        val gone = left ?: return
+        if (row == gone) place?.let { reader.goTo(it, gone) }
     }
 
     /** What was in the rows' place has gone from the page, as the last of them has come back: it wasn't deleted, or not for good. */
@@ -120,7 +126,9 @@ fun rememberRowsFocus(): RowsFocus {
     val places = LocalUndoPlaces.current
     val focus = remember(page, view, window) { RowsFocus(page, ReadersFocus(view, window, scope)) }
     if (places != null) {
-        LaunchedEffect(focus, places) { snapshotFlow { places.presses }.drop(1).collect { focus.answered() } }
+        LaunchedEffect(focus, places) {
+            snapshotFlow { places.press }.drop(1).filterNotNull().collect { focus.answered(it.row) }
+        }
     }
     return focus
 }

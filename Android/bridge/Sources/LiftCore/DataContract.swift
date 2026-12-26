@@ -18,8 +18,8 @@ struct RestoreAnswer: Codable, Equatable {
     var refused: String?
     /// How many records it put in or made newer. None when what's here was as new already.
     var records: Int
-    /// Nil when the records are in and couldn't be read again. The person is told that, and not that nothing was restored: the same file
-    /// restored once more does no harm, and reads them.
+    /// Nil when the records are in and couldn't be read again, or a file shared with Stadig Macro couldn't be written after them. The person
+    /// is told that, and not that nothing was restored: the same file restored once more does no harm, and finishes it.
     var status: AppStatus?
 }
 

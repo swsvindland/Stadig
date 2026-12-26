@@ -19,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkColor
+import dev.svindland.stadig.design.ProvideWindow
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.asOnAPhoneIn
 import dev.svindland.stadig.design.inTextLocale
@@ -70,11 +71,13 @@ class MainActivity : ComponentActivity() {
         }
         followTheClock(app)
         val screens: @Composable () -> Unit = {
-            MacroTheme {
-                if (waiting) {
-                    Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
-                } else {
-                    RootScreen(app, arguments, lastTab)
+            ProvideWindow {
+                MacroTheme {
+                    if (waiting) {
+                        Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
+                    } else {
+                        RootScreen(app, arguments, lastTab)
+                    }
                 }
             }
         }

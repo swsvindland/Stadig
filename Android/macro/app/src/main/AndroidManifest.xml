@@ -26,9 +26,13 @@
              after the new field has asked for it. Another language or the night still has it made again. -->
         <activity
             android:name=".MainActivity"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|navigation"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|touchscreen|colorMode|keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
+            <!-- A desktop's window, as it opens, with no least size, as Stadig Lift's. -->
+            <layout
+                android:defaultWidth="1240dp"
+                android:defaultHeight="820dp" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

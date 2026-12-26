@@ -41,6 +41,9 @@ import android.view.accessibility.AccessibilityManager as AndroidAccessibilityMa
  * [onUndo] is called at the tap; what it does is the app's to run, and nothing here stops it. [onGone] is called when it has been
  * answered or its time is up, and not when the app itself says something newer, or nothing. It's for the app to let go of [about], if
  * that is still what it keeps.
+ *
+ * [row] is the id of the row that went from a list, where that's what was done: the one [RowsFocus.leave] was told of. A screen reader's
+ * focus goes back to the list from the message's buttons by it.
  */
 class UndoMessage(
     val about: Any,
@@ -49,6 +52,7 @@ class UndoMessage(
     val dismiss: String,
     val onUndo: () -> Unit,
     val onGone: () -> Unit,
+    val row: String? = null,
 )
 
 /** A message that's up: as it was last made, and whether it [waits] to be answered. Once it's no longer [open], a press is too late. */
@@ -152,7 +156,7 @@ internal fun UndoSnackbarHost(
             val up = showing.latest.value
 
             fun press(act: (UndoMessage) -> Unit) {
-                if (answer(data, act)) places.presses++
+                if (answer(data, act)) places.press = UndoPress(up.row)
             }
             val dismiss = MessageButton(up.dismiss, "toast.dismiss") { press {} }
             val undo = up.undo?.let { label -> MessageButton(label, "toast.undo") { press { it.onUndo() } } }

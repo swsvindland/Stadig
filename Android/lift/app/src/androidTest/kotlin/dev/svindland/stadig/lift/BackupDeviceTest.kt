@@ -66,18 +66,27 @@ class BackupDeviceTest {
 
     /**
      * The bytes the iPhone's tests restore, whichever phone wrote what was restored here. The app keeps a day's scores as it reads the
-     * records, so its own has the scores of the day it's made too, which LiftEngine leaves to the apps. They're added once.
+     * records, and shares what it makes of them with Stadig Macro, so its own has the scores of the day it's made and those files too,
+     * which LiftEngine leaves to the apps. They're added once.
      */
     @Test
-    fun androidsBackupIsTheGoldenAndTheDaysScores() {
+    fun androidsBackupIsTheGoldenAndWhatTheAppMakes() {
         for (name in listOf("ios.liftbackup", "android.liftbackup")) {
             val one = bridge("one-$name").also { it.restore(kept(name)) }
             val made = one.backup("made-$name")
             val own = File(made.path).readText()
             val golden = kept("android.liftbackup").readText()
             assertEquals(name, listOf("score-day 2026-11-06"), (records(own) - records(golden).keys).values.toList())
-            val same = golden.commonPrefixWith(own)
-            assertEquals("$name: the rest of it", golden, same + own.takeLast(golden.length - same.length))
+            val (goldenRecords, goldenFiles) = parts(golden)
+            val (ownRecords, ownFiles) = parts(own)
+            val same = goldenRecords.commonPrefixWith(ownRecords)
+            assertEquals(
+                "$name: the rest of its records",
+                goldenRecords,
+                same + ownRecords.takeLast(goldenRecords.length - same.length),
+            )
+            assertEquals("$name: the files that came", goldenFiles, ownFiles.filterKeys(goldenFiles::containsKey))
+            assertEquals("$name: its own files", MADE_HERE, ownFiles.keys - goldenFiles.keys)
             assertEquals(1, made.photos)
             val other = bridge("other-$name")
             assertEquals(made.records, other.restore(File(made.path)).records)
@@ -96,6 +105,14 @@ class BackupDeviceTest {
         return (0 until all.length()).map(all::getJSONObject).associate {
             it.getString("uuid") to "${it.getString("kind")} ${it.optJSONObject("payload")?.optString("day")}"
         }
+    }
+
+    /** A backup's text up to the files the apps share, and each of those by its path. */
+    private fun parts(backup: String): Pair<String, Map<String, String>> {
+        val files = JSONObject(backup).getJSONObject("shared")
+        val records = backup.substringBefore("\n  \"shared\" : {", missingDelimiterValue = "")
+        assertTrue("It has its files last", records.isNotEmpty())
+        return records to files.keys().asSequence().associateWith { files.getJSONObject(it).toString() }
     }
 
     /** Each is refused in Swift's words, and nobody is set up by it. */
@@ -123,5 +140,8 @@ class BackupDeviceTest {
         /** When LiftEngine's tests write the one that's kept. */
         const val MOMENT = 1_794_000_000_000L
         const val OSLO = "Europe/Oslo"
+
+        /** What Stadig Lift publishes for Stadig Macro, beside the profile and the trips both apps write. */
+        val MADE_HERE = setOf("apps/liftTrack/scores.json", "apps/liftTrack/summary.json", "core/calendar.json")
     }
 }

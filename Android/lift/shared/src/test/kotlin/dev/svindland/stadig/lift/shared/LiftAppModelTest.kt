@@ -1639,6 +1639,8 @@ class LiftAppModelTest {
                 startSession = false,
                 sessionAt = null,
                 gymSauna = false,
+                macro = null,
+                sharedProfile = false,
             )
 
         val PUT_AWAY =

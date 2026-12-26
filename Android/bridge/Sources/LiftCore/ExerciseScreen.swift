@@ -20,7 +20,7 @@ extension LiftApp {
             state.snapshot
             ?? LiftSnapshot(
                 profile: state.profile ?? SharedProfile(createdBy: .liftTrack), settings: state.settings, gym: state.gym, catalog: catalog,
-                mesocycles: state.mesocycles, nutrition: nil, analysis: nil, bodyweightKg: nil, today: moment.today)
+                mesocycles: state.mesocycles, nutrition: state.nutrition, analysis: nil, bodyweightKg: nil, today: moment.today)
         let page = ExercisePage(exercise, snapshot: snapshot, timeZone: moment.zone)
         let standing = ExerciseStanding(
             exercise, block: state.analysis?.mesocycle, settings: state.settings, lifeModes: state.lifeModes, today: moment.today)

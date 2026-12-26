@@ -25,8 +25,9 @@
 #   android-gradle <task>...  any Gradle tasks in Android/, with the JDK and SDK the other android-* commands use
 #                  (android-gradle :lift:app:signingReport; android-gradle ktlintFormat fixes Kotlin's formatting)
 #   android-shot <name> [launch arg...]  a screenshot of an app's debug build on the phone emulator, into SHOT_DIR
-#                  (APP=lift, the default, or macro; FONT_SCALE, NIGHT=yes|no, LOCALE and SCROLL set the conditions, and
-#                  WAIT=<seconds>, 3 by default, when the shot is taken;
+#                  (APP=lift, the default, or macro; FONT_SCALE, NIGHT=yes|no, LOCALE and SCROLL set the conditions,
+#                  SIZE=phone|side|side-small|fold|tablet|tablet-upright|chromebook the window, and WAIT=<seconds>, 3 by
+#                  default, when the shot is taken;
 #                  install first with android-gradle :lift:app:installDebug or :macro:app:installDebug)
 #   android-size   build Stadig Lift's release bundles and print, per ABI, the phone and Wear download sizes and
 #                  the Swift's share (bundletool; slow the first time, not in CI)

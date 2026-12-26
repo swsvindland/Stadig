@@ -137,6 +137,8 @@ class SummaryPageTest {
                     startSession = true,
                     sessionAt = "summary",
                     gymSauna = false,
+                    macro = null,
+                    sharedProfile = false,
                 ),
             )
         }

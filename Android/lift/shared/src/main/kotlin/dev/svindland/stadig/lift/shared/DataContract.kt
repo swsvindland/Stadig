@@ -26,7 +26,10 @@ data class RestoreAnswer(
     val refused: String?,
     /** How many records it put in or made newer. None when what's here was as new already. */
     val records: Int,
-    /** Null when the records are in and couldn't be read again: the same file restored once more does no harm, and reads them. */
+    /**
+     * Null when the records are in and couldn't be read again, or a file shared with Stadig Macro couldn't be written after them: the same
+     * file restored once more does no harm, and finishes it.
+     */
     val status: AppStatus?,
 )
 
