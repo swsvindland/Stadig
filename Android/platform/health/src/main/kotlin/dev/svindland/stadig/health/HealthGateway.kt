@@ -180,6 +180,6 @@ data class HealthWrite(
 /** What became of the writes, by their numbers. One that's in neither is to be tried again another time. */
 data class HealthWritten(
     val done: List<Int>,
-    /** Not allowed, or not a record Health Connect takes. Trying again wouldn't change it. */
+    /** Not allowed, or not a record Health Connect takes. Trying again changes nothing until the person allows it, and never for the other. */
     val refused: List<Int>,
 )

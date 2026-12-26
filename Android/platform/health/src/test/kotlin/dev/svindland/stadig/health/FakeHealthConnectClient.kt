@@ -6,7 +6,9 @@ import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.aggregate.AggregationResult
 import androidx.health.connect.client.aggregate.AggregationResultGroupedByDuration
 import androidx.health.connect.client.aggregate.AggregationResultGroupedByPeriod
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.request.AggregateGroupByDurationRequest
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.AggregateRequest
@@ -17,6 +19,7 @@ import androidx.health.connect.client.response.InsertRecordsResponse
 import androidx.health.connect.client.response.ReadRecordResponse
 import androidx.health.connect.client.response.ReadRecordsResponse
 import androidx.health.connect.client.time.TimeRangeFilter
+import java.time.Instant
 import java.time.LocalDateTime
 import kotlin.reflect.KClass
 
@@ -37,6 +40,9 @@ internal class FakeHealthConnectClient(
     var total: (AggregateRequest) -> AggregationResult = { result() }
     var daily: (AggregateGroupByPeriodRequest) -> List<AggregationResultGroupedByPeriod> = { emptyList() }
 
+    /** When there's a record the library won't build, by its type: a page with one on it throws. */
+    var unbuildable: Map<KClass<out Record>, List<Instant>> = emptyMap()
+
     /** Called before anything is answered, with what's asked: to throw what Health Connect throws. */
     var before: (Any) -> Unit = {}
 
@@ -51,10 +57,24 @@ internal class FakeHealthConnectClient(
     override suspend fun <T : Record> readRecords(request: ReadRecordsRequest<T>): ReadRecordsResponse<T> {
         reads += request
         before(request.recordType)
-        return ReadRecordsResponse(
-            records[request.recordType].orEmpty().take(request.pageSize) as List<T>,
-            token(request),
-        )
+        require(unbuildable[request.recordType].orEmpty().none { request.timeRangeFilter.holds(it) }) { "No length" }
+        val inRange =
+            records[request.recordType].orEmpty().filter { request.timeRangeFilter.holds(it.start) }
+        return ReadRecordsResponse(inRange.take(request.pageSize) as List<T>, token(request))
+    }
+
+    /** Null for what no test asks for by its time. */
+    private val Record.start: Instant? get() =
+        when (this) {
+            is ExerciseSessionRecord -> startTime
+            is SleepSessionRecord -> startTime
+            else -> null
+        }
+
+    /** Both ends count, as in Android's own. */
+    private fun TimeRangeFilter.holds(time: Instant?): Boolean {
+        if (time == null) return true
+        return (startTime?.let { time >= it } ?: true) && (endTime?.let { time <= it } ?: true)
     }
 
     override suspend fun aggregate(request: AggregateRequest): AggregationResult {

@@ -44,9 +44,13 @@ class HealthRecordsTest {
 
     // The day after the clocks went forward there.
     private var now = ZonedDateTime.of(2026, 3, 9, 21, 0, 0, 0, zone)
+    private var connections = 0
     private val records =
         HealthRecords(
-            client = { client },
+            client = {
+                connections += 1
+                client
+            },
             ownPackage = OWN,
             appName = { source ->
                 named += source
@@ -135,7 +139,84 @@ class HealthRecordsTest {
             )
         }
 
+    // What the library won't build
+
+    private fun night(
+        id: String,
+        start: Instant,
+    ) = SleepSessionRecord(start, null, start.plusSeconds(1_800), null, saved(id))
+
+    private fun nights(reading: HealthReading) = reading.sleep.map { Instant.ofEpochMilli(it.fromMillis) }
+
+    /** Android takes a night that ends as it begins, from any app, and it's in every reading for weeks. */
+    @Test
+    fun aNightWithNoLengthIsReadAround() =
+        runTest {
+            client.unbuildable = mapOf(SleepSessionRecord::class to listOf(at(0)))
+            val good = listOf(3_000L, 2, -2, -3_000)
+            client.records = mapOf(SleepSessionRecord::class to good.map { night("$it", at(it)) })
+            val reading = records.read(nothing.copy(sleepFromMillis = at(-20_000).toEpochMilli()))
+            assertEquals(good.map(::at), nights(reading))
+            assertEquals(emptySet(), reading.failed)
+            assertTrue(client.reads.size < 45, "${client.reads.size} questions")
+        }
+
+    @Test
+    fun aWorkoutWithNoLengthIsReadAround() =
+        runTest {
+            client.unbuildable = mapOf(ExerciseSessionRecord::class to listOf(at(0), at(700)))
+            client.records =
+                mapOf(ExerciseSessionRecord::class to listOf(900L, 300, -300).map { workout("$it", minute = it) })
+            val reading = records.read(workouts.copy(workoutsFromMillis = at(-20_000).toEpochMilli()))
+            assertEquals(listOf("900", "300", "-300"), reading.workouts.map { it.id })
+            assertEquals(emptySet(), reading.failed)
+        }
+
+    /** Where a stretch is halved both halves have it. */
+    @Test
+    fun oneThatIsReadTwiceComesOnce() =
+        runTest {
+            val from = at(-20_000).toEpochMilli()
+            val end = now.plusDays(1).toInstant().toEpochMilli()
+            val middle = Instant.ofEpochMilli(from + (end - from) / 2)
+            client.unbuildable = mapOf(SleepSessionRecord::class to listOf(at(-19_000)))
+            client.records = mapOf(SleepSessionRecord::class to listOf(night("middle", middle)))
+            assertEquals(listOf(middle), nights(records.read(nothing.copy(sleepFromMillis = from))))
+        }
+
+    /** The newest are the ones that matter, and it's no failure: the same would happen the next time. */
+    @Test
+    fun thereIsAnEndToTheQuestions() =
+        runTest {
+            client.unbuildable = mapOf(SleepSessionRecord::class to (0..99L).map { at(-100 * it) })
+            client.records = mapOf(SleepSessionRecord::class to listOf(night("new", at(50)), night("old", at(-10_050))))
+            val reading = records.read(nothing.copy(sleepFromMillis = at(-20_000).toEpochMilli()))
+            assertEquals(listOf(at(50)), nights(reading))
+            assertEquals(emptySet(), reading.failed)
+            assertEquals(201, client.reads.size)
+        }
+
+    @Test
+    fun aQuestionThatIsRefusedWhateverItsStretchIsAFailure() =
+        runTest {
+            client.before = { if (it == SleepSessionRecord::class) throw IllegalArgumentException() }
+            val reading = records.read(nothing.copy(sleepFromMillis = at(-20_000).toEpochMilli()))
+            assertEquals(setOf(HealthKind.SLEEP), reading.failed)
+            assertTrue(client.reads.size <= 201)
+        }
+
     // Which kinds
+
+    /** Up to two hundred questions, each on the one it has. */
+    @Test
+    fun aReadingConnectsOnce() =
+        runTest {
+            client.records = mapOf(ExerciseSessionRecord::class to listOf(workout("a"), workout("b", minute = 60)))
+            records.read(everything)
+            assertEquals(1, connections)
+            records.write(listOf(session, fat, gone))
+            assertEquals(2, connections)
+        }
 
     @Test
     fun aKindThatThrowsIsFailedAndTheOthersCome() =
@@ -319,13 +400,40 @@ class HealthRecordsTest {
             )
         }
 
+    /** The clocks went back on 1 November: that day has 25 hours, and the next begins five after midnight in Greenwich. */
+    @Test
+    fun daysAreThePersonsOwnInAutumnToo() =
+        runTest {
+            now = ZonedDateTime.of(2026, 11, 2, 23, 30, 0, 0, zone)
+            val first = LocalDate.of(2026, 11, 1)
+            client.daily = {
+                listOf(0L, 1L).map { later ->
+                    FakeHealthConnectClient.day(
+                        first.plusDays(later).atStartOfDay(),
+                        RestingHeartRateRecord.BPM_AVG to 50L + later,
+                    )
+                }
+            }
+            // Half past one the second time round, which is still the first.
+            val reading =
+                records.read(
+                    nothing.copy(daysFromMillis = Instant.parse("2026-11-01T06:30:00Z").toEpochMilli()),
+                )
+            assertEquals(listOf(days(RestingHeartRateRecord.BPM_AVG, first, LocalDate.of(2026, 11, 3))), client.days)
+            assertEquals(
+                listOf("2026-11-01T04:00:00Z", "2026-11-02T05:00:00Z"),
+                reading.restingDays.map { Instant.ofEpochMilli(it.atMillis).toString() },
+            )
+        }
+
     /** From [day] to the end of today, a day at a time. */
     private fun days(
         metric: AggregateMetric<*>,
         day: LocalDate,
+        end: LocalDate = LocalDate.of(2026, 3, 10),
     ) = AggregateGroupByPeriodRequest(
         setOf(metric),
-        TimeRangeFilter.between(day.atStartOfDay(), LocalDate.of(2026, 3, 10).atStartOfDay()),
+        TimeRangeFilter.between(day.atStartOfDay(), end.atStartOfDay()),
         Period.ofDays(1),
     )
 
@@ -423,10 +531,28 @@ class HealthRecordsTest {
             client.before = { if (it == ofItsOwn(60)) throw IOException() }
             client.total = { result(HeartRateRecord.BPM_AVG to 140L) }
             val reading = records.read(workouts.copy(known = setOf("known")))
-            assertEquals(listOf("a", "known"), reading.workouts.map { it.id })
+            // One that always fails keeps out itself alone.
+            assertEquals(listOf("a", "c", "known"), reading.workouts.map { it.id })
             assertEquals(setOf(HealthKind.HEART_RATE, HealthKind.DISTANCE), reading.failed)
-            // The next one would have failed for the same reason, and asking makes it no better.
-            assertEquals(listOf(ofItsOwn(0), ofItsOwn(60)), client.totals)
+        }
+
+    /** Then it's the service, and asking on makes it no better. One that works in between starts the count again. */
+    @Test
+    fun twoInARowThatFailAreEnough() =
+        runTest {
+            client.allowed = setOf(HealthKind.WORKOUTS.permission, HealthKind.DISTANCE.permission)
+            val ids = listOf("a", "b", "c", "d", "e", "f", "known")
+            client.records =
+                mapOf(ExerciseSessionRecord::class to ids.mapIndexed { i, id -> workout(id, minute = -60L * i) })
+            val failing =
+                listOf(0L, -120, -180).map {
+                    val time = TimeRangeFilter.between(at(it), at(it + 30))
+                    AggregateRequest(setOf(DistanceRecord.DISTANCE_TOTAL), time, setOf(DataOrigin(RUNNER)))
+                }
+            client.before = { if (it in failing) throw IOException() }
+            val reading = records.read(workouts.copy(known = setOf("known")))
+            assertEquals(listOf("b", "known"), reading.workouts.map { it.id })
+            assertEquals(4, client.totals.size)
         }
 
     /** Or it would keep the ones before it out for good. */
@@ -542,6 +668,9 @@ class HealthRecordsTest {
             val backwards = session.copy(toMillis = at(-1).toEpochMilli())
             assertEquals(HealthWritten(listOf(3), listOf(1)), records.write(listOf(backwards, fat)))
             assertEquals(HealthWritten(emptyList(), listOf(1)), records.write(listOf(session.copy(toMillis = null))))
+            // Nineteen hours from Greenwich, where no zone is.
+            val nowhere = session.copy(toOffsetSeconds = 19 * 3_600)
+            assertEquals(HealthWritten(listOf(3), listOf(1)), records.write(listOf(nowhere, fat)))
         }
 
     /** The one after it may delete what this one saves. */

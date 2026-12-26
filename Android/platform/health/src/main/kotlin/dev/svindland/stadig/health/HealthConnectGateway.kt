@@ -3,6 +3,7 @@ package dev.svindland.stadig.health
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
@@ -24,7 +25,15 @@ class HealthConnectGateway(
         )
 
     override suspend fun availability(): HealthAvailability =
-        withContext(Dispatchers.IO) { availabilityOf(HealthConnectClient.getSdkStatus(context)) }
+        withContext(Dispatchers.IO) {
+            try {
+                availabilityOf(HealthConnectClient.getSdkStatus(context))
+            } catch (e: Exception) {
+                // It asks the package manager, which can be gone for a moment. With no Health Connect to be sure of there's none.
+                Log.w("Health", "Availability: ${e.javaClass.simpleName}")
+                HealthAvailability.UNAVAILABLE
+            }
+        }
 
     override suspend fun granted(): Set<HealthKind>? = withContext(Dispatchers.IO) { records.granted() }
 

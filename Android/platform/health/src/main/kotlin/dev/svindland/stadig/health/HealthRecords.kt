@@ -25,6 +25,7 @@ import androidx.health.connect.client.units.Percentage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -38,15 +39,25 @@ import kotlin.reflect.KClass
  * the log has a kind and an error's class, never its message, which can have a value in it.
  */
 internal class HealthRecords(
-    /** Asked for at each call: it throws while Health Connect isn't there, and the library keeps the one it made. */
+    /** Asked for once a call: it throws while Health Connect isn't there. */
     private val client: () -> HealthConnectClient,
     private val ownPackage: String,
     private val appName: (String) -> String?,
     private val now: () -> ZonedDateTime,
 ) {
-    suspend fun granted(): Set<HealthKind>? =
+    private suspend fun connected(): HealthConnectClient? =
         try {
-            val allowed = client().permissionController.getGrantedPermissions()
+            client()
+        } catch (e: Exception) {
+            note("Health Connect", e)
+            null
+        }
+
+    suspend fun granted(): Set<HealthKind>? = connected()?.let { granted(it) }
+
+    private suspend fun granted(client: HealthConnectClient): Set<HealthKind>? =
+        try {
+            val allowed = client.permissionController.getGrantedPermissions()
             HealthKind.entries.filterTo(mutableSetOf()) { it.permission in allowed }
         } catch (e: Exception) {
             note("What's allowed", e)
@@ -54,42 +65,47 @@ internal class HealthRecords(
         }
 
     suspend fun read(plan: HealthPlan): HealthReading {
-        val allowed = granted() ?: return HealthReading(failed = plan.kinds)
-        return Round(plan, allowed).read()
+        val client = connected()
+        val allowed = client?.let { granted(it) } ?: return HealthReading(failed = plan.kinds)
+        return Round(client, plan, allowed).read()
     }
 
     suspend fun write(writes: List<HealthWrite>): HealthWritten {
         val done = mutableListOf<Int>()
         val refused = mutableListOf<Int>()
+        val client = connected() ?: return HealthWritten(done, refused)
         for (write in writes) {
             try {
-                send(write)
+                client.send(write)
                 done += write.number
             } catch (e: Exception) {
                 note(write.kind.key, e)
-                // The person took the permission back, or it's no record: a session that ends before it began.
-                if (e is SecurityException || e is IllegalArgumentException) refused += write.number else break
+                if (isRefusal(e)) refused += write.number else break
             }
         }
         return HealthWritten(done, refused)
     }
 
-    private suspend fun send(write: HealthWrite) {
+    /** The person took the permission back, or it's no record: a session that ends before it began, or in a zone there isn't. */
+    private fun isRefusal(e: Exception) =
+        e is SecurityException || e is IllegalArgumentException || e is DateTimeException
+
+    private suspend fun HealthConnectClient.send(write: HealthWrite) {
         when (write.kind) {
             HealthWrite.Kind.SAVE_SESSION -> {
-                client().insertRecords(listOf(session(write)))
+                insertRecords(listOf(session(write)))
             }
 
             HealthWrite.Kind.SAVE_BODY_FAT -> {
-                client().insertRecords(listOf(bodyFat(write)))
+                insertRecords(listOf(bodyFat(write)))
             }
 
             HealthWrite.Kind.DELETE_SESSION -> {
-                client().deleteRecords(ExerciseSessionRecord::class, emptyList(), listOf(write.id))
+                deleteRecords(ExerciseSessionRecord::class, emptyList(), listOf(write.id))
             }
 
             HealthWrite.Kind.DELETE_BODY_FAT -> {
-                client().deleteRecords(BodyFatRecord::class, emptyList(), listOf(write.id))
+                deleteRecords(BodyFatRecord::class, emptyList(), listOf(write.id))
             }
         }
     }
@@ -115,6 +131,7 @@ internal class HealthRecords(
 
     /** One reading. Each kind is asked for by itself, one after the other, so one that fails leaves the others as they are. */
     private inner class Round(
+        private val client: HealthConnectClient,
         private val plan: HealthPlan,
         private val allowed: Set<HealthKind>,
     ) {
@@ -188,26 +205,75 @@ internal class HealthRecords(
             of(kind, kind.takeIf { it in plan.newest }, null) {
                 val request =
                     ReadRecordsRequest(type, TimeRangeFilter.after(Instant.EPOCH), ascendingOrder = false, pageSize = 1)
-                client()
+                client
                     .readRecords(request)
                     .records
                     .firstOrNull()
                     ?.let(sample)
             }
 
-        /** All there are since [from], the newest first, so that it's the oldest that are left out when there are more than anybody has. */
+        /**
+         * All there are since [from], the newest first, so that it's the oldest that are left out when there are more than anybody has.
+         *
+         * Android takes a session or a night that ends as it begins, from any app, and the library won't build one: it throws, and the page
+         * the record is on is lost with it.
+         */
         private suspend fun <T : Record> all(
             type: KClass<T>,
             from: Long,
+        ): List<T> =
+            try {
+                pages(type, TimeRangeFilter.after(Instant.ofEpochMilli(from)))
+            } catch (e: IllegalArgumentException) {
+                around(type, from, e)
+            }
+
+        /**
+         * [all] but for the ones that can't be read: a stretch with one in it is halved, the newer half first, down to [SHORTEST], and that's
+         * left out. It takes some forty questions a record, so there's a most of those, and what's older than they reach is left out too.
+         */
+        private suspend fun <T : Record> around(
+            type: KClass<T>,
+            from: Long,
+            error: IllegalArgumentException,
+        ): List<T> {
+            // One that begins where two stretches meet can be in both.
+            val found = linkedMapOf<String, T>()
+            val stretches = ArrayDeque(listOf(from to now().plusDays(1).toInstant().toEpochMilli()))
+            var questions = 0
+            var anyRead = false
+            while (stretches.isNotEmpty() && questions < MOST_QUESTIONS) {
+                val (start, end) = stretches.removeLast()
+                questions += 1
+                try {
+                    val range = TimeRangeFilter.between(Instant.ofEpochMilli(start), Instant.ofEpochMilli(end))
+                    pages(type, range).forEach { found.putIfAbsent(it.metadata.id, it) }
+                    anyRead = true
+                } catch (_: IllegalArgumentException) {
+                    if (end - start <= SHORTEST) continue
+                    val middle = start + (end - start) / 2
+                    stretches.addLast(start to middle)
+                    stretches.addLast(middle to end)
+                }
+            }
+            // Then it wasn't a record, but the question.
+            if (!anyRead) throw error
+            Log.w(TAG, "${type.simpleName}: read around what can't be, in $questions questions")
+            return found.values.toList()
+        }
+
+        private suspend fun <T : Record> pages(
+            type: KClass<T>,
+            range: TimeRangeFilter,
         ): List<T> {
             val found = mutableListOf<T>()
             var token: String? = null
             repeat(MOST_PAGES) {
                 val page =
-                    client().readRecords(
+                    client.readRecords(
                         ReadRecordsRequest(
                             recordType = type,
-                            timeRangeFilter = TimeRangeFilter.after(Instant.ofEpochMilli(from)),
+                            timeRangeFilter = range,
                             ascendingOrder = false,
                             pageSize = PAGE,
                             pageToken = token,
@@ -256,7 +322,7 @@ internal class HealthRecords(
                     timeRangeFilter = TimeRangeFilter.between(from.atStartOfDay(), end.atStartOfDay()),
                     timeRangeSlicer = Period.ofDays(1),
                 )
-            return client().aggregateGroupByPeriod(request).mapNotNull { day ->
+            return client.aggregateGroupByPeriod(request).mapNotNull { day ->
                 val total = day.result[metric] ?: return@mapNotNull null
                 day.startTime to total
             }
@@ -264,19 +330,21 @@ internal class HealthRecords(
 
         /**
          * The workouts since [from]. One that's neither known nor the app's own gets its heart rate and distance, which are a question or two
-         * each, so there's a most of those in one reading: the ones beyond it aren't handed over, and are new the next time. Nor are those
-         * whose totals couldn't be read, since Swift takes a workout in once.
+         * each, so there's a most of those in one reading: the ones beyond it aren't handed over, and are new the next time. Nor is one
+         * whose totals couldn't be read, since Swift takes a workout in once. The one before it is still asked about, or one that always fails
+         * would keep every older one out, but after two in a row it's the service, too many questions among it.
          */
         private suspend fun workouts(from: Long): List<HealthWorkout> {
             var left = MOST_NEW
+            var missed = 0
             return all(ExerciseSessionRecord::class, from).mapNotNull { session ->
                 if (session.metadata.id in plan.known || session.metadata.dataOrigin.packageName == ownPackage) {
                     return@mapNotNull workout(session, Totals())
                 }
-                if (left == 0) return@mapNotNull null
+                if (left == 0 || missed == 2) return@mapNotNull null
                 val totals = totals(session)
-                // Whatever stopped this one, too many questions among it, would stop the next.
-                left = if (totals == null) 0 else left - 1
+                left -= 1
+                missed = if (totals == null) missed + 1 else 0
                 totals?.let { workout(session, it) }
             }
         }
@@ -313,10 +381,10 @@ internal class HealthRecords(
             if (asked.isEmpty()) return Totals()
             val time = TimeRangeFilter.between(session.startTime, session.endTime)
             return try {
-                val own = client().aggregate(AggregateRequest(asked, time, setOf(session.metadata.dataOrigin)))
+                val own = client.aggregate(AggregateRequest(asked, time, setOf(session.metadata.dataOrigin)))
                 Totals(
                     averageHeartRate =
-                        rate?.let { own[it] ?: client().aggregate(AggregateRequest(setOf(it), time))[it] }?.toDouble(),
+                        rate?.let { own[it] ?: client.aggregate(AggregateRequest(setOf(it), time))[it] }?.toDouble(),
                     meters = distance?.let { own[it] }?.inMeters,
                 )
             } catch (e: IllegalArgumentException) {
@@ -353,5 +421,9 @@ internal class HealthRecords(
         const val PAGE = 1000
         const val MOST_PAGES = 20
         const val MOST_NEW = 100
+
+        /** Of [Round.around]: a minute, which a few weeks come down to in some twenty halvings. */
+        const val SHORTEST = 60_000L
+        const val MOST_QUESTIONS = 200
     }
 }

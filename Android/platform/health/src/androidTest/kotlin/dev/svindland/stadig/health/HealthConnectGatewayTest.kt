@@ -2,7 +2,13 @@ package dev.svindland.stadig.health
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.health.connect.HealthConnectException
+import android.health.connect.HealthConnectManager
+import android.health.connect.InsertRecordsResponse
+import android.health.connect.datatypes.ExerciseSessionType
 import android.os.Build
+import android.os.OutcomeReceiver
+import androidx.annotation.RequiresApi
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.DistanceRecord
@@ -20,6 +26,7 @@ import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Length
 import androidx.health.connect.client.units.Mass
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -36,7 +43,14 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.reflect.KClass
+import android.health.connect.datatypes.ExerciseSessionRecord as AndroidExercise
+import android.health.connect.datatypes.Metadata as AndroidMetadata
+import android.health.connect.datatypes.Record as AndroidRecord
+import android.health.connect.datatypes.SleepSessionRecord as AndroidSleep
 
 /**
  * The phone's own Health Connect, from Android 14, where it's part of Android. What these look for is made up here, under an id of this
@@ -102,7 +116,7 @@ class HealthConnectGatewayTest {
 
     private fun assumeItsThere() = assumeTrue("Health Connect is part of this Android", isAndroids)
 
-    private fun takeOut() = runBlocking { types.forEach { client.deleteRecords(it, emptyList(), listOf(ID)) } }
+    private fun takeOut() = runBlocking { types.forEach { client.deleteRecords(it, emptyList(), IDS) } }
 
     private fun mine(version: Long = 0) = Metadata.manualEntry(ID, version)
 
@@ -229,6 +243,72 @@ class HealthConnectGatewayTest {
         assertOneOf(40, "With a lower one too")
     }
 
+    /**
+     * The library builds none that ends as it begins, but Android takes one, so it's put in through Android's own. It's between two good ones,
+     * and nothing but itself is missing.
+     */
+    @Test
+    @SdkSuppress(minSdkVersion = 34)
+    fun oneWithNoLengthTakesNoOtherAway() {
+        val (before, after) = IDS.drop(1).map { Metadata.manualEntry(it, 0) }
+        runBlocking {
+            client.insertRecords(
+                listOf<Record>(
+                    SleepSessionRecord(at(-600), null, at(-560), null, before),
+                    SleepSessionRecord(at(-540), null, at(-500), null, after),
+                    ExerciseSessionRecord(
+                        at(-60),
+                        null,
+                        at(-30),
+                        null,
+                        before,
+                        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+                    ),
+                    ExerciseSessionRecord(
+                        at(30),
+                        null,
+                        at(60),
+                        null,
+                        after,
+                        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+                    ),
+                ),
+            )
+        }
+        val none = AndroidMetadata.Builder().setClientRecordId(ID).build()
+        insertAsAndroid(
+            AndroidSleep.Builder(none, at(-550), at(-550)).build(),
+            AndroidExercise.Builder(none, at(0), at(0), ExerciseSessionType.EXERCISE_SESSION_TYPE_RUNNING).build(),
+        )
+        val from = at(-1_000).toEpochMilli()
+        val reading = read(nothing.copy(sleepFromMillis = from, workoutsFromMillis = from))
+        val nights = reading.sleep.map { it.fromMillis }
+        assertTrue("Both nights", nights.containsAll(listOf(-600L, -540).map { at(it).toEpochMilli() }))
+        assertTrue("Not the one without a length", at(-550).toEpochMilli() !in nights)
+        val mine = reading.workouts.filter { it.source == context.packageName }.map { it.fromMillis }
+        assertTrue("Both workouts and no other", mine == listOf(30L, -60).map { at(it).toEpochMilli() })
+    }
+
+    @RequiresApi(34)
+    private fun insertAsAndroid(vararg records: AndroidRecord) {
+        val error = AtomicReference<Exception>()
+        val answered = CountDownLatch(1)
+        context.getSystemService(HealthConnectManager::class.java).insertRecords(
+            records.toList(),
+            Runnable::run,
+            object : OutcomeReceiver<InsertRecordsResponse, HealthConnectException> {
+                override fun onResult(result: InsertRecordsResponse) = answered.countDown()
+
+                override fun onError(e: HealthConnectException) {
+                    error.set(e)
+                    answered.countDown()
+                }
+            },
+        )
+        assertTrue("Android answers", answered.await(10, TimeUnit.SECONDS))
+        assertNull("Android takes it", error.get()?.javaClass)
+    }
+
     @Test
     fun everyKindComesBack() {
         assumeItsThere()
@@ -267,18 +347,21 @@ class HealthConnectGatewayTest {
                     known = emptySet(),
                 ),
             )
-        assertTrue("The weight", reading.weight == HealthSample(at(0).toEpochMilli(), 70.0))
+
+        // A phone can have more of its own, and newer.
+        fun isNewest(
+            sample: HealthSample?,
+            ours: HealthSample,
+        ) = sample == ours || (sample != null && sample.atMillis > ours.atMillis)
+        assertTrue("The weight", isNewest(reading.weight, HealthSample(at(0).toEpochMilli(), 70.0)))
         assertTrue(
             "The newest resting heart rate",
-            reading.restingHeartRate == HealthSample(at(2).toEpochMilli(), 50.0),
+            isNewest(reading.restingHeartRate, HealthSample(at(2).toEpochMilli(), 50.0)),
         )
-        assertTrue("The day's", reading.restingDays == listOf(HealthSample(from, 50.0)))
-        assertTrue("VO2 max", reading.vo2Max == HealthSample(at(3).toEpochMilli(), 40.0))
-        assertTrue("Heart rate variability", reading.hrv == listOf(HealthSample(at(1).toEpochMilli(), 40.0)))
-        assertTrue(
-            "The night",
-            reading.sleep == listOf(HealthSleep(at(-600).toEpochMilli(), at(-400).toEpochMilli(), "light")),
-        )
+        assertTrue("The day's", reading.restingDays.any { it.atMillis == from })
+        assertTrue("VO2 max", isNewest(reading.vo2Max, HealthSample(at(3).toEpochMilli(), 40.0)))
+        assertTrue("Heart rate variability", HealthSample(at(1).toEpochMilli(), 40.0) in reading.hrv)
+        assertTrue("The night", HealthSleep(at(-600).toEpochMilli(), at(-400).toEpochMilli(), "light") in reading.sleep)
         assertTrue("The day's steps", reading.steps.isEmpty() || reading.steps == listOf(HealthSteps(day, 1_000)))
     }
 
@@ -331,6 +414,7 @@ class HealthConnectGatewayTest {
 
     private companion object {
         const val ID = "stadig-health-test"
+        val IDS = listOf(ID, "$ID-before", "$ID-after")
         const val GET_PERMISSIONS = PackageManager.GET_PERMISSIONS.toLong()
     }
 }
