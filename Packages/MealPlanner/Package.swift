@@ -8,10 +8,12 @@ let package = Package(
     name: "MealPlanner",
     platforms: [.iOS(.v26), .macOS(.v26), .visionOS(.v26)],
     products: [.library(name: "MealPlanner", targets: ["MealPlanner"])],
-    dependencies: [.package(path: "../SystemCore"), .package(path: "../NutritionEngine"), .package(path: "../FoodDatabase")],
+    dependencies: [
+        .package(path: "../SystemCore"), .package(path: "../SystemRecords"), .package(path: "../NutritionEngine"), .package(path: "../FoodDatabase"),
+    ],
     targets: [
-        .target(name: "MealPlanner", dependencies: ["SystemCore", "NutritionEngine", "FoodDatabase"]),
-        .testTarget(name: "MealPlannerTests", dependencies: ["MealPlanner", "NutritionEngine", "FoodDatabase", "SystemCore"]),
+        .target(name: "MealPlanner", dependencies: ["SystemCore", "SystemRecords", "NutritionEngine", "FoodDatabase"]),
+        .testTarget(name: "MealPlannerTests", dependencies: ["MealPlanner", "NutritionEngine", "FoodDatabase", "SystemCore", "SystemRecords"]),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -32,6 +32,7 @@ flowchart TB
   LiftEngine --> SystemRecords
   NutritionEngine --> SystemRecords
   FoodLogging --> SystemRecords
+  MealPlanner --> SystemRecords
   Lift --> training
   Lift --> shared
   Macro --> nutrition
@@ -53,7 +54,7 @@ flowchart TB
 | `FoodDatabase` | The offline food catalogs (USDA, Open Food Facts), search, portions, barcodes, label parsing, and the NIH supplement label catalog with its Supplement Facts parser |
 | `FoodLogging` | What Stadig Macro makes of the log and the catalog together: an entry from a food and an amount (`FoodEntries`), the foods a person eats and how much of each (`PersonalFoods`), the records of their own foods, favourites and corrections with the rules around them (`OwnFoods`, `FoodNumbers`), the amount being set (`AmountDraft`), a quick add, what the composer reads in what's typed (`ComposerReading`), what Return logs of it (`ComposerSubmission`), the one-tap tiles (`ComposerTiles`), the drinks a tap logs (`QuickDrink`, `UsualDrinks`), the logger's words and list (`LoggerWords`, `LoggerList`), the one-tap food for a short nutrient or a week without anything fermented (`MicroFix`, `FermentedFix`), and a portion's vitamins and minerals (`PortionNutrients`). Not built for the Watch, which doesn't carry the catalog; what needs only the log is `NutritionEngine`'s |
 | `FoodIntelligence` | Meal photos, descriptions and label photos through Apple's models; nutrients from the catalog |
-| `MealPlanner` | A week of prep-friendly meals sized to the targets, the grocery list and a timed prep day |
+| `MealPlanner` | A week of prep-friendly meals sized to the targets, the grocery list, a timed prep day, and the plan's stored record |
 
 ## Where code goes
 
