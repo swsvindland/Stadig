@@ -153,6 +153,9 @@ class BackStaysTest {
     fun onTheProportions() = staysOn("body.proportionsPage", "body.back", BodyKey, ProportionsKey)
 
     @Test
+    fun onThePhotos() = staysOn("body.photosPage", "body.back", BodyKey, PhotosKey)
+
+    @Test
     fun onAnExercise() = staysOn("library.detail", "library.back", PlanKey, ExerciseKey("barbell-bench-press"))
 
     @Test

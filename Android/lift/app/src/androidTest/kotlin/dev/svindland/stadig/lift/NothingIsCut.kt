@@ -140,6 +140,18 @@ internal fun assertInside(
     assertTrue("$tag at $inner is outside the screen $outer", inside)
 }
 
+private fun isNode(id: Int) = SemanticsMatcher("is node $id") { it.id == id }
+
+/** Brings node [id] into view, from the outermost thing it scrolls in: `performScrollTo` moves the nearest, a page's row but not its page. */
+private fun ComposeTestRule.scrollTo(id: Int) {
+    val scrolls =
+        generateSequence(onNode(isNode(id), useUnmergedTree = true).fetchSemanticsNode().parent) { it.parent }
+            .filter { it.config.contains(SemanticsActions.ScrollBy) }
+            .map { it.id }
+            .toList()
+    for (at in scrolls.dropLast(1).reversed() + id) onNode(isNode(at), useUnmergedTree = true).performScrollTo()
+}
+
 /**
  * [assertUncut] for something taller than the screen, as a card is at large text: each text in it is brought into view by itself, laid
  * out whole, with no word broken, and shown whole.
@@ -157,8 +169,8 @@ internal fun ComposeTestRule.assertTextsUncut(
     walk(onAllNodesWithTag(tag, useUnmergedTree = true)[index].fetchSemanticsNode())
     assertTrue("$tag holds text to check", texts.isNotEmpty())
     for (id in texts) {
-        val text = onNode(SemanticsMatcher("is node $id") { it.id == id }, useUnmergedTree = true)
-        if (isScrolled(text.fetchSemanticsNode())) text.performScrollTo()
+        val text = onNode(isNode(id), useUnmergedTree = true)
+        if (isScrolled(text.fetchSemanticsNode())) scrollTo(id)
         val node = text.fetchSemanticsNode()
         val results = mutableListOf<TextLayoutResult>()
         val read = node.config[SemanticsActions.GetTextLayoutResult].action

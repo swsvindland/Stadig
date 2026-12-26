@@ -71,6 +71,8 @@ data class LaunchArguments(
     val sessionDetail: Boolean = false,
     /** `-proportions`: with `-tab body`, open Proportions over it. */
     val proportions: Boolean = false,
+    /** `-photos`: with `-tab body`, open the progress photos over it. */
+    val photos: Boolean = false,
     /** `-openSettings`: open Settings, over Today. */
     val openSettings: Boolean = false,
     /** `-settingsPage <page>`: with `-openSettings`, open that page over it (`profile`, `outside`, `gym`, `focus`, `sources`). */
@@ -195,6 +197,7 @@ data class LaunchArguments(
                 history = "-history" in args,
                 sessionDetail = "-sessionDetail" in args,
                 proportions = "-proportions" in args,
+                photos = "-photos" in args,
                 openSettings = "-openSettings" in args,
                 settingsPage = valueAfter("-settingsPage", args),
                 addActivity = "-addActivity" in args,

@@ -162,6 +162,13 @@ object BodyText {
         return joined(listOfNotNull(named ?: strings.get(R.string.body_targets_off), lagging, gaps), strings)
     }
 
+    /** Under the photos' row: "3 photos", or what they're for with none yet. */
+    fun photos(
+        count: Int,
+        strings: Strings,
+    ): String =
+        if (count == 0) strings.get(R.string.photos_line_none) else strings.plural(R.plurals.photos_line, count, count)
+
     /** Under a check-in's day: "waist 95.5 cm · shoulders 113 cm · 82.5 kg", of what it has. Empty with none of them. */
     fun checkIn(
         row: CheckInRowView,

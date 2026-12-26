@@ -1,7 +1,8 @@
 package dev.svindland.stadig.lift
 
-import android.accessibilityservice.AccessibilityServiceInfo
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -11,8 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
@@ -26,13 +30,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.LocalUndoAction
 import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.UndoMessage
-import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -42,6 +46,9 @@ import org.junit.Test
  * say, from an app that keeps it until it's told that it has gone.
  */
 class UndoSnackbarTest {
+    @get:Rule
+    val reader = ReaderRule()
+
     @get:Rule
     val rule = createComposeRule()
 
@@ -59,8 +66,6 @@ class UndoSnackbarTest {
 
     /** What the app was told, in order. */
     private val told = mutableListOf<String>()
-    private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private var exploring = false
 
     @Composable
     private fun App(
@@ -88,7 +93,10 @@ class UndoSnackbarTest {
                             },
                         )
                     }
-                RootPage(problem = null, message, Modifier.requiredWidth(320.dp)) {}
+                RootPage(problem = null, message, Modifier.requiredWidth(320.dp)) {
+                    val undo = LocalUndoAction.current
+                    Box(Modifier.size(48.dp).testTag("row").semantics { customActions = listOfNotNull(undo()) })
+                }
             }
         }
     }
@@ -140,6 +148,33 @@ class UndoSnackbarTest {
         letItFade()
         assertEquals(0, shown(FIRST.words))
         assertEquals(listOf("undo 1", "gone 1"), told)
+    }
+
+    /**
+     * What a row can offer a reader, who has the message after everything on the page. It's the Undo of the message that's up: one kept from
+     * the message before it does nothing, and it's gone with the message.
+     */
+    @Test
+    fun aRowCanHaveTheUndoToo() {
+        host()
+
+        fun actions() = rule.onNodeWithTag("row").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals("Nothing to undo yet", 0, actions().size)
+        say(FIRST)
+        val old = actions().single()
+        say(SECOND)
+        val undo = actions().single()
+        assertEquals("Undo", undo.label)
+        rule.runOnUiThread {
+            assertFalse("The one before has gone", old.action())
+            assertTrue("It's pressed", undo.action())
+            assertFalse("And once", undo.action())
+        }
+        letItFade()
+        assertEquals(listOf("undo 2", "gone 2"), told)
+        assertEquals("Nothing to undo any more", 0, actions().size)
+        say(Receipt(3, "Weighed in", undo = null))
+        assertEquals("Nothing to take back", 0, actions().size)
     }
 
     /** The app has it at the press itself, with nothing in between: what it says next, on the heels of that, comes too late to stop it. */
@@ -260,7 +295,7 @@ class UndoSnackbarTest {
 
     @Test
     fun norWithDismissBesideIt() {
-        exploreByTouch(true)
+        reader.turn(on = true)
         host(fontScale = 2f)
         for (what in listOf(SECOND, FIRST)) assertAllShown(what, "toast.undo", "toast.dismiss")
     }
@@ -289,7 +324,7 @@ class UndoSnackbarTest {
     /** A screen reader's user has to hear the words, find the button and press it, and TalkBack asks Android for no more than ten seconds. */
     @Test
     fun withAScreenReaderItWaitsToBeAnswered() {
-        exploreByTouch(true)
+        reader.turn(on = true)
         host()
         say(FIRST)
         rule.mainClock.advanceTimeBy(300_000)
@@ -302,7 +337,7 @@ class UndoSnackbarTest {
     /** What waits to be answered can be sent away without taking anything back. */
     @Test
     fun withAScreenReaderItCanBeDismissed() {
-        exploreByTouch(true)
+        reader.turn(on = true)
         host()
         say(FIRST)
         assertEquals(RowWords(listOf("Dismiss")), rule.rowWords("toast.dismiss"))
@@ -316,10 +351,10 @@ class UndoSnackbarTest {
     /** Whether it waits, and whether it can be dismissed, are settled together as it comes: it still can be when the reader has gone. */
     @Test
     fun withTheReaderTurnedOffItCanStillBeDismissed() {
-        exploreByTouch(true)
+        reader.turn(on = true)
         host()
         say(FIRST)
-        exploreByTouch(false)
+        reader.turn(on = false)
         rule.runOnUiThread { drawn = 1 }
         rule.mainClock.advanceTimeBy(300_000)
         assertEquals(1, shown(FIRST.words))
@@ -327,22 +362,6 @@ class UndoSnackbarTest {
         letItFade()
         assertEquals(0, shown(FIRST.words))
         assertEquals(listOf("gone 1"), told)
-    }
-
-    /** Has the test's own accessibility service ask for what TalkBack does: that a touch says what's under it, and doesn't press it. */
-    private fun exploreByTouch(on: Boolean) {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        val flag = AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE
-        automation.serviceInfo =
-            automation.serviceInfo.apply { flags = if (on) flags or flag else flags and flag.inv() }
-        val manager = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
-        rule.waitUntil(timeoutMillis = 10_000) { manager.isTouchExplorationEnabled == on }
-        exploring = on
-    }
-
-    @After
-    fun stopExploring() {
-        if (exploring) exploreByTouch(false)
     }
 
     /** Android's answer for how long something stays, and what it was asked about. */
@@ -401,7 +420,7 @@ class UndoSnackbarTest {
     /** A weight that was saved has nothing to take back. There's nothing to press, so with a reader on it goes by itself too. */
     @Test
     fun withNothingToTakeBackItOnlySaysSo() {
-        exploreByTouch(true)
+        reader.turn(on = true)
         host()
         say(Receipt(3, "Weighed in", undo = null))
         rule.assertUncut("toast.message")

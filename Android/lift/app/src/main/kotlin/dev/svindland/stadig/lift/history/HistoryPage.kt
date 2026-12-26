@@ -1,13 +1,8 @@
 package dev.svindland.stadig.lift.history
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,20 +34,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -73,16 +55,22 @@ import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.LocalUndoAction
 import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.PageFrame
+import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.SwipeAction
 import dev.svindland.stadig.design.SwipedRow
 import dev.svindland.stadig.design.TIGHT_CARD_RADIUS
 import dev.svindland.stadig.design.clockHas24Hours
+import dev.svindland.stadig.design.followedBy
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.inTheRowsPlace
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.rememberRowsFocus
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.roomForTheMessage
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.tellsOfEnter
@@ -185,6 +173,7 @@ internal fun HistoryContent(
     val problem = state.problem != null
     val list = rememberLazyListState()
     val focus = rememberRowsFocus()
+    val room = roomForTheMessage()
     // Another row is under the finger once one goes or comes back. More of them under the last move nothing.
     val step = listOf(problem, away, screen?.sessions, screen?.activities)
     PageFrame("history.screen", bar = { BackBar("history.back", onHistory.back) }, modifier) {
@@ -194,7 +183,7 @@ internal fun HistoryContent(
         LazyColumn(
             Modifier.fillMaxSize().ignoringSecondTap(step, fromTheFirst = false),
             state = list,
-            contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 24.dp + room),
         ) {
             item("heading") { Heading(screen) }
             if (problem) item("problem") { HistoryProblem(onHistory.retry, Modifier.padding(top = 12.dp)) }
@@ -258,7 +247,7 @@ private fun LazyListScope.months(
         }
         itemsIndexed(month.rows, key = { _, row -> row.id }, contentType = { _, row -> row.kind }) { index, row ->
             InItsCard(first = index == 0, last = index == month.rows.lastIndex) {
-                HistoryRow(row, patterns, onHistory.session, { delete(row) }, Modifier.followedBy(focus, row.id))
+                HistoryRow(row, patterns, focus, onHistory.session, onDelete = { delete(row) })
             }
         }
     }
@@ -295,9 +284,9 @@ internal fun LazyItemScope.InItsCard(
 private fun HistoryRow(
     row: HistoryRowView,
     patterns: HistoryPatterns,
+    focus: RowsFocus,
     onSession: (id: String) -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val swipe =
         SwipeAction(
@@ -308,9 +297,10 @@ private fun HistoryRow(
             onDelete,
         )
     // The list is without it from the swipe on, and one that comes back is a new row: it's never seen away.
-    SwipedRow(towardsStart = swipe, towardsEnd = null, away = false, modifier) {
+    SwipedRow(towardsStart = swipe, towardsEnd = null, away = false) {
         var menu by remember { mutableStateOf(false) }
-        Entry(row, patterns, onOpen = { onSession(row.id) }, onMenu = { menu = true }, onDelete)
+        val followed = Modifier.followedBy(focus, row.id)
+        Entry(row, patterns, onOpen = { onSession(row.id) }, onMenu = { menu = true }, onDelete, followed)
         if (menu) CoversThePage()
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, Modifier.tellsOfEnter()) {
             MenuItem(SharedR.string.history_delete, "history.menu.delete", destructive = true) {
@@ -328,35 +318,27 @@ private fun Entry(
     onOpen: () -> Unit,
     onMenu: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val strings = strings()
     val locale = textLocale()
     val isSession = row.kind == SESSION
-    val menu by rememberUpdatedState(onMenu)
-    val touch = LocalHapticFeedback.current
     val pressed =
         if (isSession) {
             Modifier.combinedClickable(role = Role.Button, onLongClick = onMenu, onClick = onOpen)
         } else {
-            // No button, which it would be said to be with a press that does nothing.
-            Modifier.pressedByEnter(onMenu).pointerInput(Unit) {
-                detectTapGestures(
-                    onLongPress = {
-                        touch.performHapticFeedback(HapticFeedbackType.LongPress)
-                        menu()
-                    },
-                )
-            }
+            Modifier.opensOnlyAMenu(onMenu)
         }
     val delete = stringResource(SharedR.string.history_delete)
+    val undo = LocalUndoAction.current
     val base =
-        Modifier
+        modifier
             .fillMaxWidth()
             .background(Ink.surface.resolve())
             .testTag(if (isSession) "history.session" else "history.activity")
             .then(pressed)
             .spokenAs(HistoryText.rowSpoken(row, patterns, strings, locale)) {
-                customActions = listOf(CustomAccessibilityAction(delete) { true.also { onDelete() } })
+                customActions = listOfNotNull(CustomAccessibilityAction(delete) { true.also { onDelete() } }, undo())
             }.heightIn(min = 52.dp)
             .padding(horizontal = 14.dp, vertical = 10.dp)
     val words: @Composable (Modifier) -> Unit = {
@@ -392,25 +374,6 @@ private fun Entry(
     }
 }
 
-/** [onEnter] for a row that's no button: as Enter is let go of, as a button is pressed. */
-@Composable
-private fun Modifier.pressedByEnter(onEnter: () -> Unit): Modifier =
-    onKeyEvent { event ->
-        val enter = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.DirectionCenter
-        if (enter && event.type == KeyEventType.KeyUp) onEnter()
-        enter
-    }.takesAKeyboardsFocus()
-
-/** For what's no button. Like a button's, its focus is a keyboard's alone. */
-@Composable
-private fun Modifier.takesAKeyboardsFocus(): Modifier {
-    val source = remember { MutableInteractionSource() }
-    val modes = LocalInputModeManager.current
-    return indication(source, LocalIndication.current)
-        .focusProperties { canFocus = modes.inputMode == InputMode.Keyboard }
-        .focusable(interactionSource = source)
-}
-
 private const val SESSION = "session"
 
 private fun HistoryScreen.newestSession() =
@@ -422,13 +385,11 @@ private fun NothingYet(
     focus: RowsFocus,
     modifier: Modifier = Modifier,
 ) {
-    val here = remember { FocusRequester() }
-    LaunchedEffect(focus) { if (focus.isFree()) here.requestFocus() }
     Column(
         modifier
             .fillMaxWidth()
             .inkCard()
-            .focusRequester(here)
+            .inTheRowsPlace(focus)
             .takesAKeyboardsFocus()
             .padding(24.dp)
             .testTag("history.empty")

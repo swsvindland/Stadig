@@ -25,6 +25,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.body.BodyContent
 import dev.svindland.stadig.lift.body.OnBody
+import dev.svindland.stadig.lift.body.PhotosPage
 import dev.svindland.stadig.lift.exercise.ExercisePage
 import dev.svindland.stadig.lift.history.HistoryContent
 import dev.svindland.stadig.lift.history.OnHistory
@@ -50,6 +51,8 @@ import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.PageState
+import dev.svindland.stadig.lift.shared.PhotosScreen
+import dev.svindland.stadig.lift.shared.PhotosViewModel
 import dev.svindland.stadig.lift.shared.ProfileEditRequest
 import dev.svindland.stadig.lift.shared.ProfileEditScreen
 import dev.svindland.stadig.lift.shared.ProfileEditViewModel
@@ -113,6 +116,14 @@ private class Withheld(
     ): BridgeResult<SettingsScreen> {
         answers.first { it }
         return real.settings(nowMillis, zoneId)
+    }
+
+    override suspend fun photos(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PhotosScreen> {
+        answers.first { it }
+        return real.photos(nowMillis, zoneId)
     }
 
     override suspend fun profileEdit(
@@ -284,6 +295,13 @@ class RestoredPageTest {
         assertKeepsItsPlace("library.detail") {
             val exercise = remember { ExerciseViewModel(model, BENCH) }
             ExercisePage(exercise, closes = false, onBack = {}, onExercise = {})
+        }
+
+    /** At twice the text: it's short. */
+    @Test
+    fun thePhotosKeepTheirPlace() =
+        assertKeepsItsPlace("body.photosPage", fontScale = 2f) {
+            PhotosPage(remember { PhotosViewModel(model, SavedStateHandle()) }, onBack = {})
         }
 
     @Test
