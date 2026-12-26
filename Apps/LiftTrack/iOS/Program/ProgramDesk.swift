@@ -210,18 +210,16 @@ struct DeskContent {
         let weeks = ProgramLayout.weeks(of: block)
         let loads = ProgramLayout.weekLoads(mesocycle)
         let nowWeek = current ? block.week(of: today) : nil
+        let reached = block.weeks
         let heaviest = loads.indices.filter { !weeks[$0].isDeload }.max { loads[$0] < loads[$1] }
         let style = Date.FormatStyle.dateTime.day()
         let monthStyle = Date.FormatStyle.dateTime.day().month(.abbreviated)
         self.weeks = weeks.enumerated().map { index, week in
-            let range: DayRange =
-                if week.isDeload, let deload = block.deloadRange {
-                    deload
-                } else {
-                    DayRange(
-                        block.start.adding(weeks: index),
-                        min(block.start.adding(weeks: index).adding(days: 6), block.effectiveDeloadStart.adding(days: -1)))
-                }
+            let first = block.start.adding(weeks: index)
+            // A week the block never got to, its deload having come early, still has its column.
+            let range =
+                reached.first { $0.week == week }?.range
+                ?? DayRange(first, min(first.adding(days: 6), block.effectiveDeloadStart.adding(days: -1)))
             let isNow = week == nowWeek
             let isDone = current && range.end < today
             let state =

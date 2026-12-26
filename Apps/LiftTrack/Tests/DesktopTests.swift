@@ -117,6 +117,21 @@ struct DesktopTests {
         #expect(model.activeInjuries.count == 1)
     }
 
+    @Test("The desk dates a block's last loading week to its last day, with the days the block gained")
+    func deskDatesFromAFriday() throws {
+        let model = TestApp().onboarded()
+        // Five weeks of loading from a Friday: the last runs from December 4 to Sunday the 13th.
+        var mesocycle = model.generate(kind: .standard, start: Day(year: 2026, month: 11, day: 6))
+        mesocycle.block = BlockScheduler.aligned(TrainingBlock(kind: .standard, start: mesocycle.block.start, loadingWeeks: 5))
+        let weeks = DeskContent(mesocycle: mesocycle, current: false, model: model).weeks
+        #expect(weeks.map(\.title) == ["Week 1", "Week 2", "Week 3", "Week 4", "Week 5", "Deload"])
+        func dates(_ start: Int, _ end: Int) -> String {
+            let first = Format.day(Day(year: 2026, month: 12, day: start), style: .dateTime.day())
+            return "\(first) – \(Format.day(Day(year: 2026, month: 12, day: end), style: .dateTime.day().month(.abbreviated)))"
+        }
+        #expect(weeks.suffix(2).map(\.dates) == [dates(4, 13), dates(14, 20)])
+    }
+
     @Test("The next block is offered once the block is over, and not while one is waiting")
     func nextBlockOffered() throws {
         let app = TestApp()

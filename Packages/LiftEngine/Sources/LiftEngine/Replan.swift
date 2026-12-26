@@ -181,7 +181,7 @@ public enum Replan {
             }
         }
         if let change = BlockScheduler.phaseChange(in: block, phases: phases) {
-            drift.append(.phaseEnds(phase: change.phase.kind, week: block.start.days(until: change.end) / 7 + 1, weeks: block.weeksTotal))
+            drift.append(.phaseEnds(phase: change.phase.kind, week: block.weekNumber(on: change.end), weeks: block.weeksTotal))
         }
         return drift
     }
