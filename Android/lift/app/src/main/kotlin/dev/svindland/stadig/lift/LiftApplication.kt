@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift
 
 import android.app.Application
+import dev.svindland.stadig.files.AppFiles
 import dev.svindland.stadig.lift.rest.AlarmManagerClock
 import dev.svindland.stadig.lift.rest.AlarmManagerRestAlarm
 import dev.svindland.stadig.lift.rest.AppForeground
@@ -15,7 +16,9 @@ import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.LiftSwift
 import dev.svindland.stadig.swift.SwiftProcess
 import dev.svindland.stadig.swift.liftStorePath
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 
 class LiftApplication : Application() {
     // The application's own scope: the models live as long as the process, so nothing cancels it. A debug launch's
@@ -51,6 +54,8 @@ class LiftApplication : Application() {
         // this process may have been started only to serve the other app a file (SharedFilesProvider).
         SwiftProcess.start(this, LiftSwift)
         RestChannel.create(this)
+        // What was made to be shared holds all the person has in the app: it isn't kept past a day.
+        scope.launch(Dispatchers.IO) { AppFiles(cacheDir).tidy(System.currentTimeMillis()) }
     }
 
     /**

@@ -47,4 +47,29 @@ class DataTextTest {
         val words = "The backup couldn't be restored, and nothing here was changed. Try again."
         assertEquals(words, DataText.restored(STORAGE, strings))
     }
+
+    @Test
+    fun whatBecameOfAFileIsSaid() {
+        fun said(message: DataMessage) = DataText.said(message, strings)
+        assertEquals("Restored 412 records.", said(DataMessage.Restored(BridgeResult.Ok(answer))))
+        // Swift's own words for it, which it never saw.
+        assertEquals(
+            said(DataMessage.Restored(BridgeResult.Ok(golden("restore-refused.json")))),
+            said(DataMessage.NoBackup),
+        )
+        assertEquals("Backup saved.", said(DataMessage.Saved(Made.BACKUP)))
+        assertEquals("CSV files saved.", said(DataMessage.Saved(Made.TABLES)))
+        assertEquals("The backup couldn't be made. Try again.", said(DataMessage.NotMade(Made.BACKUP)))
+        assertEquals("The CSV files couldn't be made. Try again.", said(DataMessage.NotMade(Made.TABLES)))
+        assertEquals("The backup wasn't saved.", said(DataMessage.NotSaved(Made.BACKUP, partLeft = false)))
+        assertEquals("The CSV files weren't saved.", said(DataMessage.NotSaved(Made.TABLES, partLeft = false)))
+        assertEquals(
+            "The backup wasn't saved. The file that's there isn't complete: delete it.",
+            said(DataMessage.NotSaved(Made.BACKUP, partLeft = true)),
+        )
+        assertEquals(
+            "The CSV files weren't saved. What's there of them isn't complete: delete it.",
+            said(DataMessage.NotSaved(Made.TABLES, partLeft = true)),
+        )
+    }
 }

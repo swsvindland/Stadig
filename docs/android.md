@@ -38,6 +38,7 @@ Android/              one Gradle build (Kotlin DSL)
   swiftkit-core/      :swiftkit-core, the Java those generated classes call, compiled from the pinned swift-java's source
   design/             Stadig's components in Compose (Ink, the numerals, the ruler, the card), for both apps
   lift/shared         what Stadig Lift's phone and Wear apps share: the ViewModel, the bridge's Kotlin side, strings
+  files/              saving, sharing and taking in files, for both phone apps: no Swift, no words
   lift/app, lift/wear Stadig Lift on a phone, and on a watch
   build-logic/        the convention plugins and the allowed-groups check, with their tests
 ```
@@ -325,7 +326,7 @@ Permissions: `POST_NOTIFICATIONS` is asked once, at the first Start on API 33 an
 
 ## Settings
 
-`:lift:app`'s `settings/`: a page over the tab it was opened from, by the gear on Today or from Plan's menu, where iOS has a sheet with Done. Back leaves it, and there's nothing to confirm, since each setting is saved as it's tapped. It has iOS's sections in iOS's order, less what Android doesn't have yet: backups and the licences come with the rest of M2f, and iCloud, the family's shared numbers, Health and heart rate with their milestones. No row stands in for one that's missing.
+`:lift:app`'s `settings/`: a page over the tab it was opened from, by the gear on Today or from Plan's menu, where iOS has a sheet with Done. Back leaves it, and there's nothing to confirm, since each setting is saved as it's tapped. It has iOS's sections in iOS's order, less what Android doesn't have yet: the licences come with the rest of M2f, and iCloud, the family's shared numbers, Health and heart rate with their milestones. No row stands in for one that's missing.
 
 - **A tap shows at once** and is saved by `LiftAppModel.set`, one at a time for each setting (`Taps`, as Plan's own answers go), so leaving the page at once loses nothing. `SettingsViewModel` draws Swift's last answer with what's been tapped since on top, and lets go of a tap when an answer that was asked for after it was saved is in. One that fails goes back to what it was, and the root says so with Try again. "Prioritise automatically" is the same answer as in Plan's menu.
 - **Focus** (`FocusKey`) has the same cards as setup (`FocusCards`) and opens from Settings and from Plan's menu, whose row says what's picked; its eyebrow says which of the two it will go back to. With two picked the rest can't be, and say why.
@@ -333,7 +334,17 @@ Permissions: `POST_NOTIFICATIONS` is asked once, at the first Start on API 33 an
 - **A refused number is said to a screen reader** as well as shown: a field's error says nothing by itself there. A dialog or a sheet says it with each Save it holds (`RefusalNews`). A page without one (Stadig Lift's `MeasureField` and Stadig Macro's `NumberRow`, both through `:design`'s `RefusalSaid`) says it when the field is left or the keyboard is put away, since a reader's move to the next thing leaves the field its focus. Never by the clock: with a reader a key can take any time, and nobody is to be told in the middle of a number. Put right, the words go: a reader that finds them beside a number that's taken would read them out.
 - **The gym** (`GymKey`, `GymEditViewModel`) is saved as About you is, as it's left. Every tap goes to Swift, which has the rules (a kind brings its equipment, pounds bring pound plates) and says where each stepper ends. The loads are one card, since they're in the gym's unit.
 - **Weight steps**, one machine's own, are asked for from an exercise's menu in a session (`WeightStepDialog`), and the gym's page lists them, each with a button that takes it out. A number that can't be one is said in the dialog, which stays open, where iOS closes on it. Only its buttons and Back close it.
+- **Your data** (`DataSection`) makes a backup or the CSV files, saves or shares what was made, and restores a backup; [below](#files) has how. The work is `LiftAppModel`'s (`DataWork`), one piece at a time, so it goes on with Settings closed, and what became of it is said when Settings is open again. What was made is offered until the records change: then the row is back to making one, so nobody saves yesterday's for today's. Setup's welcome has "Restore from a backup" too. Debug builds have "Erase everything".
 - **Every source** (`SourcesKey`) is the whole list at once, from `sourcesJSON("settings")`. It's the app's own text, so it's asked for once and never again.
+
+### Files
+
+`:files` has what both phone apps need to give a file away and take one in, with no Swift in it and no words. Each app has the rows and what they say.
+
+- **What the apps make is in the cache** (`AppFiles`): `share/` for what can be saved or shared, `restore/` for the copy of a file that's being restored. The copy goes as soon as Swift has answered. A restore or an erase takes everything there, and the app's start takes what was half made and what's over a day old.
+- **Nothing is said to be saved unless it is** (`DocumentWriter`). The person picks the place with the system's picker, so there's no storage permission to ask for. The file is written there, flushed, closed, opened again and read to its end against what was made, byte for byte. Anything else isn't saved, and the part that's there is deleted. Whether it went is looked at too, since that's another app's answer; if it's still there, or can't be asked for, the person is told to delete it. The CSV files go to a folder all or none.
+- **Sharing** goes through a `FileProvider` that serves `share/` and nothing else, to the app the person picks, and only to read.
+- **A file being restored** is copied to the cache first, up to 512 MB: what's bigger is no backup, and is said to be none. Before the file is picked, a restore that would give up something not saved says so, and while one runs the root offers no Try again, since what failed before it is about to be let go of.
 
 ## Plan
 

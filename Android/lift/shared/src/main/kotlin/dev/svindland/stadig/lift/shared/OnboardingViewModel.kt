@@ -58,6 +58,10 @@ class OnboardingViewModel(
     private val healthAvailable: Boolean = false,
 ) : ViewModel() {
     private val firstStep = firstStep ?: WELCOME
+
+    /** For the welcome, which can restore a backup in place of setting up. */
+    val data: DataWork get() = model.data
+
     private val mutableState = MutableStateFlow(OnboardingState(screen = null, busy = true, problem = null))
     val state: StateFlow<OnboardingState> = mutableState.asStateFlow()
 

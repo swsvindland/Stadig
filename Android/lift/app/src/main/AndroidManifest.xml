@@ -37,6 +37,17 @@
             </intent-filter>
         </activity>
 
+        <!-- What's shared is read through it, and nothing else can be (shared_files). It runs before Application.onCreate, and calls no Swift. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
+
         <receiver
             android:name=".rest.RestAlarmReceiver"
             android:exported="false" />

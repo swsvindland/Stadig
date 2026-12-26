@@ -101,6 +101,7 @@ Stadig Lift and Stadig Macro are coming to Android as Compose screens over the s
 | `Android/swiftkit-core` | The Java the generated classes call (arenas, errors), compiled from the pinned swift-java's source |
 | `Android/design` | Stadig's components in Compose: `Ink`, the numerals, the ruler, the card |
 | `Android/lift/shared` | What Stadig Lift's phone and Wear apps share: `LiftAppModel` over the bridge's Swift handle, the ViewModels, the contract's types, the strings |
+| `Android/files` | Saving, sharing and taking in files, for both phone apps: no Swift in it, and no words |
 | `Android/lift/app`, `Android/lift/wear` | Stadig Lift on a phone (onboarding, and Today, Plan and Progress as tabs with the session over them, on Navigation 3) and on a watch (the sample screen, for now) |
 | `Android/macro/shared` | The same for Stadig Macro: `MacroAppModel`, the ViewModels, the contract's types, the strings |
 | `Android/macro/app` | Stadig Macro on a phone |

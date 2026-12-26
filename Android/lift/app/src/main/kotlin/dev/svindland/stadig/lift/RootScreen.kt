@@ -83,6 +83,7 @@ private fun RootContent(
     state: AppState,
 ) {
     val problem by model.problem.collectAsStateWithLifecycle()
+    val restoring by model.data.restoring.collectAsStateWithLifecycle()
     val said =
         problem?.let {
             val again = MessageButton(stringResource(SharedR.string.try_again), "root.tryAgain", model::tryAgain)
@@ -91,7 +92,7 @@ private fun RootContent(
                 stringResource(it.wordsRes()),
                 testTag = "root.problem",
                 dismiss = MessageButton(stringResource(R.string.root_dismiss), "root.dismiss", model::dismiss),
-                tryAgain = if (it.canTryAgain) again else null,
+                tryAgain = if (it.canTryAgain && !restoring) again else null,
             )
         }
     val deleted by model.deleted.collectAsStateWithLifecycle()

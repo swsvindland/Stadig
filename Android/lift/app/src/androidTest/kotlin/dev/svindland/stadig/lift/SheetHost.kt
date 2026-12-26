@@ -52,6 +52,7 @@ import dev.svindland.stadig.lift.shared.ProgramSwapRequest
 import dev.svindland.stadig.lift.shared.ProgramSwapScreen
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.lift.shared.RestoreAnswer
 import dev.svindland.stadig.lift.shared.SettingRequest
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodaySheet
@@ -180,6 +181,12 @@ internal class SheetsBridge(
         zoneId: String,
     ): BridgeResult<GymEditScreen> = answer(request) { real.gymEdit(request, nowMillis, zoneId) }
 
+    override suspend fun restoreBackup(
+        path: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RestoreAnswer> = answer(path) { real.restoreBackup(path, nowMillis, zoneId) }
+
     override suspend fun checkIn(
         request: CheckInRequest,
         nowMillis: Long,
@@ -303,6 +310,7 @@ internal class SheetHost(
         vararg args: String,
         twiceTheText: Boolean = false,
         language: String? = null,
+        seeded: Boolean = true,
         first: String = "today.scores",
     ) {
         if (language != null) {
@@ -314,7 +322,8 @@ internal class SheetHost(
             largeText = true
             shell("settings put system font_scale 2.0")
         }
-        val all = arrayOf("-inMemoryStore", "-uiTesting", "-seedSampleData", *args)
+        val lifter = if (seeded) arrayOf("-seedSampleData") else emptyArray()
+        val all = arrayOf("-inMemoryStore", "-uiTesting", *lifter, *args)
         val intent = Intent(instrumentation.targetContext, MainActivity::class.java).putExtra("args", all)
         scenario = ActivityScenario.launch<MainActivity>(intent)
         waitFor(first, timeout = 30_000)
