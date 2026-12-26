@@ -886,6 +886,51 @@ extension LiftCoreSuites {
                 #expect(app.read?.profile?.sex == .female)
             }
         }
+
+        // MARK: A backup
+
+        /// What comes in with a backup is Stadig Macro's to read as well, and goes out with the restore's own analysis.
+        @Test func whatABackupBringsIsShared() throws {
+            try Self.phone { phone in
+                let app = try phone.open()
+                _ = try DataTests.status(app)
+                #expect(phone.files.read(.profile) == nil && app.sharedWrites() == 0)
+                try DataTests.restore(app)
+                let profile = try #require(phone.files.read(.profile))
+                #expect(profile == app.read?.profile && profile.heightCm == 171.5)
+                let trips = try #require(phone.files.read(.lifeModes))
+                #expect(trips.map(\.id) == app.read?.allLifeModes.map(\.id) && !trips.isEmpty)
+                #expect(phone.files.read(.calendar)?.currentBlock?.start == Day(year: 2026, month: 10, day: 5))
+                #expect(phone.files.read(.summary(.liftTrack)) != nil && phone.files.read(.scores(.liftTrack))?.isEmpty == false)
+                #expect(app.sharedWrites() >= 5)
+                // The same again brings nothing, so there's nothing to write.
+                let (before, writes) = (Self.bytes(phone), app.sharedWrites())
+                try DataTests.restore(app)
+                let after = Self.bytes(phone)
+                #expect(after.keys.filter { after[$0] != before[$0] } == [] && app.sharedWrites() == writes)
+            }
+        }
+
+        /// A new phone, where Stadig Macro was first. What was changed or deleted there since the backup was made is the later of the two.
+        @Test func aBackupGivesWayToWhatMacroDidSince() throws {
+            let old = try LiftApp(path: "", inMemory: true)
+            try DataTests.restore(old)
+            let (trip, profile) = (try #require(old.read?.allLifeModes.first), try #require(old.read?.profile))
+            try Self.phone { phone in
+                let app = try phone.open()
+                try phone.write([trip.deleted(at: Self.date(Self.now))], .lifeModes)
+                try phone.write(Self.inMacro(profile) { ($0.heightCm, $0.schedule.daysPerWeek) = (172, 2) }, .profile)
+                try phone.hand(to: app)
+                #expect(try DataTests.restore(app, at: Self.now + Self.minute).status?.onboarded == true)
+                #expect(app.read?.allLifeModes.map(\.isDeleted) == [true] && phone.files.read(.lifeModes)?.map(\.isDeleted) == [true])
+                #expect(try Self.periods(app).map(\.isDeleted) == [true])
+                for profile in [app.read?.profile, try ProfileEditTests.stored(app), phone.files.read(.profile)] {
+                    #expect(profile?.heightCm == 172)
+                }
+                // But for the training days, which only this app edits: the backup has the last ones there were.
+                #expect(app.read?.profile?.schedule == profile.schedule && phone.files.read(.profile)?.schedule == profile.schedule)
+            }
+        }
     }
 }
 

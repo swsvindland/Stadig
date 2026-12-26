@@ -111,6 +111,9 @@ class LiftAppModel(
     private val deletes = Deletes(scope, this)
     private val photoAdds = PhotoAdds(scope, this)
 
+    /** The person's files, made, saved and restored: here, so it goes on when the page that asked for it is left. */
+    val data = DataWork(scope, this)
+
     /**
      * What was deleted last and can be put back, for the root to say with an Undo, wherever the person is. It's here until it's answered
      * ([undo]), its time is up ([gone]) or another delete takes its place. One that fails leaves it: it can still be put back.

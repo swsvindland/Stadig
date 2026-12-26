@@ -47,4 +47,47 @@ class DataTextTest {
         val words = "The backup couldn't be restored, and nothing here was changed. Try again."
         assertEquals(words, DataText.restored(STORAGE, strings))
     }
+
+    @Test
+    fun whatBecameOfAFileIsSaid() {
+        fun said(message: DataMessage) = DataText.said(message, strings)
+        assertEquals("Restored 412 records.", said(DataMessage.Restored(BridgeResult.Ok(answer))))
+        // Swift's own words for it, which it never saw.
+        assertEquals(
+            said(DataMessage.Restored(BridgeResult.Ok(golden("restore-refused.json")))),
+            said(DataMessage.NoBackup),
+        )
+        assertEquals("Backup saved.", said(DataMessage.Saved(Made.BACKUP)))
+        assertEquals("CSV files saved.", said(DataMessage.Saved(Made.TABLES)))
+        assertEquals("The backup couldn't be made. Try again.", said(DataMessage.NotMade(Made.BACKUP)))
+        assertEquals("The CSV files couldn't be made. Try again.", said(DataMessage.NotMade(Made.TABLES)))
+        assertEquals("The backup wasn't saved.", said(DataMessage.NotSaved(Made.BACKUP, partLeft = false)))
+        assertEquals("The CSV files weren't saved.", said(DataMessage.NotSaved(Made.TABLES, partLeft = false)))
+        assertEquals(
+            "The backup wasn't saved. The file that's there may not be complete: delete it.",
+            said(DataMessage.NotSaved(Made.BACKUP, partLeft = true)),
+        )
+        assertEquals(
+            "The CSV files weren't saved. What's there of them may not be complete: delete it.",
+            said(DataMessage.NotSaved(Made.TABLES, partLeft = true)),
+        )
+        val replaced = DataMessage.NotSaved(Made.BACKUP, partLeft = false, oldGone = true)
+        assertEquals("The backup wasn't saved. The file it was to replace is gone.", said(replaced))
+        // A part that's there has to go, whatever it was written over.
+        assertEquals(said(replaced.copy(partLeft = true, oldGone = false)), said(replaced.copy(partLeft = true)))
+        assertEquals("No app on this phone can open or save files.", said(DataMessage.NoFilesApp))
+    }
+
+    /** The file may be a whole one, last week's too, so nobody is told to delete it. */
+    @Test
+    fun whatWasCutOffIsntSaidToBeBad() {
+        assertEquals(
+            "Stadig Lift was closed while it was saving a backup. The file may not be complete: save the backup again.",
+            DataText.said(DataMessage.CutOff(Made.BACKUP), strings),
+        )
+        assertEquals(
+            "Stadig Lift was closed while it was saving the CSV files. They may not be complete: save them again.",
+            DataText.said(DataMessage.CutOff(Made.TABLES), strings),
+        )
+    }
 }

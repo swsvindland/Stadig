@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift.shared
 import androidx.lifecycle.SavedStateHandle
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -135,6 +136,33 @@ class WeightStepViewModelTest {
                 assertEquals(25.0, own, "After a $first")
                 dialog.close()
             }
+        }
+
+    /** It would be shown, and go with the dialog without being saved. After a failure what was typed before is still there. */
+    @Test
+    fun nothingIsTypedWhileItsSaveIsOut() =
+        runTest(dispatcher) {
+            val dialog = open()
+            advanceUntilIdle()
+            for (fails in listOf(true, false)) {
+                dialog.type("40")
+                advanceUntilIdle()
+                val hold = CompletableDeferred<Unit>()
+                fake.sheetHold = hold
+                fake.weightStepNow = { if (fails) FAILED else BridgeResult.Ok(answer(it)) }
+                dialog.save("40")
+                advanceUntilIdle()
+                dialog.type("25")
+                advanceUntilIdle()
+                assertEquals("40", assertNotNull(dialog.state.value?.screen).typed)
+                assertEquals("40", handle["stepsTyped"])
+                hold.complete(Unit)
+                advanceUntilIdle()
+                assertEquals("40", assertNotNull(dialog.state.value?.screen).typed)
+                fake.weightStepNow = { BridgeResult.Ok(answer(it)) }
+            }
+            assertEquals(40.0, own)
+            assertTrue(assertNotNull(dialog.state.value).done)
         }
 
     /** With nothing typed since, it's the same again. */
