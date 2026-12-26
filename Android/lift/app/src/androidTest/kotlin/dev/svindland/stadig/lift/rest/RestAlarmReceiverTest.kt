@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift.rest
 
 import android.app.Notification
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.svindland.stadig.alerts.AppForeground
 import dev.svindland.stadig.lift.shared.RestAlarmRequest
 import org.junit.After
 import org.junit.Assert.assertEquals

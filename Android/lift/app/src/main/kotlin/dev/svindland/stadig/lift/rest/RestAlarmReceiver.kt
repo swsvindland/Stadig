@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import dev.svindland.stadig.alerts.AppForeground
 import dev.svindland.stadig.lift.MainActivity
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.RestAlarmRequest

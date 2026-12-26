@@ -1,10 +1,10 @@
 package dev.svindland.stadig.lift
 
 import android.app.Application
+import dev.svindland.stadig.alerts.AppForeground
 import dev.svindland.stadig.files.AppFiles
 import dev.svindland.stadig.lift.rest.AlarmManagerClock
 import dev.svindland.stadig.lift.rest.AlarmManagerRestAlarm
-import dev.svindland.stadig.lift.rest.AppForeground
 import dev.svindland.stadig.lift.rest.PreferencesRestRecord
 import dev.svindland.stadig.lift.rest.RestChannel
 import dev.svindland.stadig.lift.shared.LiftAppModel

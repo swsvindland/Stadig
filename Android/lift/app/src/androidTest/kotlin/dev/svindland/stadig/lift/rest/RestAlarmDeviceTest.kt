@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.svindland.stadig.alerts.AppForeground
 import dev.svindland.stadig.lift.MainActivity
 import dev.svindland.stadig.lift.shared.DockKind
 import dev.svindland.stadig.lift.shared.FinishRequest

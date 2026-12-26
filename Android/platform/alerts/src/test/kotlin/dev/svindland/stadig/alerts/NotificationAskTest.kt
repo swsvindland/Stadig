@@ -1,4 +1,4 @@
-package dev.svindland.stadig.lift.rest
+package dev.svindland.stadig.alerts
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

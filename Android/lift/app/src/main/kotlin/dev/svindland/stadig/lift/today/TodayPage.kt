@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.alerts.rememberNotificationAsk
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
@@ -65,7 +66,6 @@ import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.LaunchArguments
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.plan.NoBlockCard
-import dev.svindland.stadig.lift.rest.rememberNotificationAsk
 import dev.svindland.stadig.lift.shared.DayText
 import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.TodayEvent
@@ -127,7 +127,7 @@ fun TodayPage(
     onRetry: () -> Unit = model::retry,
 ) {
     // The first Start asks for notifications, so "Rest's up" can come (P71); the session starts either way.
-    val askForNotifications = rememberNotificationAsk(arguments)
+    val askForNotifications = rememberNotificationAsk(arguments.uiTesting)
     val state by model.state.collectAsStateWithLifecycle()
     val sheet by sheets.sheet.collectAsStateWithLifecycle()
     // Each event is delivered once, to whoever is collecting: a Start answered as a rotation has the page away waits for it.

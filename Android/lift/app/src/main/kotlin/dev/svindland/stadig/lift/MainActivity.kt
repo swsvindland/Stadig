@@ -17,12 +17,12 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import dev.svindland.stadig.alerts.AppForeground
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.asOnAPhoneIn
 import dev.svindland.stadig.design.inTextLocale
 import dev.svindland.stadig.design.resolve
-import dev.svindland.stadig.lift.rest.AppForeground
 import dev.svindland.stadig.lift.rest.RestAlarmReceiver
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftStoreChoice

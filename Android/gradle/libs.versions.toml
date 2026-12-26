@@ -21,6 +21,8 @@ activityOfMaterial = "1.8.2"
 coroutines = "1.10.2"
 # FileProvider, which a shared file is read through: the version the app's other libraries already bring, so nothing new ships.
 core = "1.18.0"
+# What Compose brings to both apps. `:alerts` raises it, to meet no other on its way there (its build.gradle.kts says why).
+collection = "1.5.0"
 # Kotlin's JSON, for the screen state Swift sends across the bridge: 1.13.0, the newest stable (Maven Central metadata,
 # 2026-12-11), built on Kotlin 2.4.10, which Kotlin 2.5.0's compiler and serialization plugin read. 1.12.0 wrapped
 # serializers' exceptions in its own; 1.13.0 took that back.
@@ -49,6 +51,9 @@ androidx-activity-compose = { module = "androidx.activity:activity-compose", ver
 androidx-activity-material = { module = "androidx.activity:activity", version.ref = "activityOfMaterial" }
 androidx-activity-compose-material = { module = "androidx.activity:activity-compose", version.ref = "activityOfMaterial" }
 androidx-core = { module = "androidx.core:core", version.ref = "core" }
+androidx-collection = { module = "androidx.collection:collection", version.ref = "collection" }
+androidx-lifecycle-common = { module = "androidx.lifecycle:lifecycle-common", version.ref = "lifecycle" }
+androidx-lifecycle-viewmodel-ktx = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-savedstate = { module = "androidx.lifecycle:lifecycle-viewmodel-savedstate", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }

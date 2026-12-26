@@ -1,4 +1,4 @@
-package dev.svindland.stadig.lift.rest
+package dev.svindland.stadig.alerts
 
 import android.Manifest
 import android.content.Context
@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
-import dev.svindland.stadig.lift.LaunchArguments
 
 /** When notifications are asked for (P71). */
 object NotificationAsk {
@@ -38,10 +37,10 @@ object NotificationAsk {
  * change what Start does: without it the rest still runs, and "Rest's up" simply isn't shown.
  */
 @Composable
-fun rememberNotificationAsk(arguments: LaunchArguments): () -> Unit {
+fun rememberNotificationAsk(uiTesting: Boolean): () -> Unit {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    return remember(context, launcher, arguments.uiTesting) {
+    return remember(context, launcher, uiTesting) {
         {
             // The permission exists from API 33; NotificationAsk.needed says it again for the tests' sake.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -50,7 +49,7 @@ fun rememberNotificationAsk(arguments: LaunchArguments): () -> Unit {
                         PackageManager.PERMISSION_GRANTED
                 if (NotificationAsk.needed(
                         Build.VERSION.SDK_INT,
-                        arguments.uiTesting,
+                        uiTesting,
                         NotificationAsk.asked(context),
                         granted,
                     )
