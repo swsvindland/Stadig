@@ -779,6 +779,28 @@ class MacroAppModelTest {
             assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 4).value), model.state.value)
         }
 
+    /** One food by its name in full and several by their number, as iOS says it. Trying again is the same tap. */
+    @Test
+    fun whatFitsThatFailedIsSaidByItsFoods() =
+        runTest {
+            val model = readyModel()
+            val row = WeightFixtures.MORE.upNext.single { it.kind == MacroUpNextKinds.WHAT_FITS }
+            fake.receipts += listOf(STORAGE, receipt(revision = 4), STORAGE)
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            model.logFits("the dinner", row)
+            assertEquals("Couldn't save 2 foods", said(model))
+            model.tryAgain()
+            runCurrent()
+            assertNull(model.problem.value)
+            model.logFits("the snack", row.copy(foods = row.foods.take(1)))
+            assertEquals("Couldn't save Yogurt, Greek, plain, nonfat", said(model))
+            val sent = listOf("the dinner", "the dinner", "the snack").map { MacroFitsRequest(it, row.id) }
+            assertEquals<List<Any>>(sent, fake.writes.map { it.first })
+        }
+
+    private fun said(model: MacroAppModel) =
+        ReceiptText.failed(assertNotNull(model.problem.value), planShows = true, XmlStrings())
+
     @Test
     fun deletingAndUndoingAreTriedAgainAsTheyWere() =
         runTest {

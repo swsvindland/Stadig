@@ -35,10 +35,12 @@
       ],
       "foods" : [
         {
+          "fullName" : "Yogurt, Greek, plain, nonfat",
           "short" : "Greek yogurt, nonfat",
           "title" : "Greek yogurt"
         },
         {
+          "fullName" : "Blueberries, raw",
           "short" : "Blueberries",
           "title" : "Blueberries"
         }

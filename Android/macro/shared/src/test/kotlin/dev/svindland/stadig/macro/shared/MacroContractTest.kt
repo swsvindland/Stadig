@@ -145,7 +145,8 @@ class MacroContractTest {
     /**
      * Every kind Swift has, by the names [MacroReceipts], [MacroAgain], [MacroRelativeDays], [MacroNamedDays], [MacroPlacedDays],
      * [MacroPlaceIntents], [MacroMealStates], [MacroMealChanges], [MacroAmountKeys] and the logger's [MacroLoggerTimes],
-     * [MacroLoggerGroups] and [MacroLoggerRows], and [MacroUpNextKinds], [MacroUpNextActions] and [MacroWeighIns] have for them, and no name Swift hasn't.
+     * [MacroLoggerGroups] and [MacroLoggerRows], and [MacroUpNextKinds], [MacroUpNextActions], [MacroWeightTiles] and [MacroWeighIns]
+     * have for them, and no name Swift hasn't.
      */
     @Test
     fun theKindsMatch() {
@@ -176,6 +177,8 @@ class MacroContractTest {
         assertEquals(next.toSet(), names(MacroUpNextKinds::class.java))
         val actions = BridgeJson.decodeFromString<List<String>>(resource("macro-up-next-actions.json"))
         assertEquals(actions.toSet(), names(MacroUpNextActions::class.java))
+        val tiles = BridgeJson.decodeFromString<List<String>>(resource("macro-weight-tiles.json"))
+        assertEquals(tiles.toSet(), names(MacroWeightTiles::class.java))
         val weighIns = BridgeJson.decodeFromString<List<String>>(resource("macro-weigh-in-kinds.json"))
         assertEquals(weighIns.toSet(), names(MacroWeighIns::class.java))
     }

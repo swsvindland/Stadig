@@ -78,6 +78,8 @@ data class MacroUpNextFood(
     val title: String,
     /** "Greek yogurt, nonfat", for what's said of the row aloud. */
     val short: String,
+    /** "Yogurt, Greek, plain, nonfat", as it's logged: what says that it couldn't be. */
+    val fullName: String,
 )
 
 /** What waits in Up next. */
@@ -258,6 +260,11 @@ data class MacroWeighInSave(
     val day: String?,
     val text: String?,
     val dateMillis: Long?,
+    /**
+     * For [MacroWeighIns.SAVE]: the [MacroWeighInScreen.unit] that was beside the text, which is what the number is in. The person's can
+     * have changed since.
+     */
+    val unit: String?,
     /** For the rest: the row's. */
     val id: String?,
 )

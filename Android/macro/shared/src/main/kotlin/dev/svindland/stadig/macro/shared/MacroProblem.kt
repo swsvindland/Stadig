@@ -65,6 +65,8 @@ data class MacroTap(
     val doing: MacroDoing,
     /** The food's or the meal's name; null for what has none, such as a whole day's meals. */
     val name: String?,
+    /** How many foods it is, for several that are said by their number. */
+    val foods: Int? = null,
 )
 
 /**

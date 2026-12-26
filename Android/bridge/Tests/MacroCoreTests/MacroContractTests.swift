@@ -419,8 +419,8 @@ extension MacroCoreSuites {
 
         /// Every kind there is, under the names Kotlin reads and sends them by: its MacroContractTest holds the same files to
         /// `MacroReceipts`, `MacroAgain`, `MacroRelativeDays`, `MacroNamedDays`, `MacroPlacedDays`, `MacroPlaceIntents`, `MacroMealStates`,
-        /// `MacroMealChanges`, `MacroAmountKeys`, `MacroLoggerTimes`, `MacroLoggerGroups`, `MacroLoggerRows`, `MacroUpNextKinds`, `MacroUpNextActions` and
-        /// `MacroWeighIns`.
+        /// `MacroMealChanges`, `MacroAmountKeys`, `MacroLoggerTimes`, `MacroLoggerGroups`, `MacroLoggerRows`, `MacroUpNextKinds`,
+        /// `MacroUpNextActions`, `MacroWeightTiles` and `MacroWeighIns`.
         @Test func theKindsMatchTheContract() throws {
             try check(RelativeDay.allCases.map(\.rawValue), against: "macro-relative-days.json")
             try check(NearDay.allCases.map(\.rawValue), against: "macro-named-days.json")
@@ -437,6 +437,7 @@ extension MacroCoreSuites {
             try check(MacroLoggerRowKind.allCases.map(\.rawValue), against: "macro-logger-rows.json")
             try check(MacroUpNextKind.allCases.map(\.rawValue), against: "macro-up-next-kinds.json")
             try check(MacroUpNextAction.allCases.map(\.rawValue), against: "macro-up-next-actions.json")
+            try check(MacroWeightTileKind.allCases.map(\.rawValue), against: "macro-weight-tiles.json")
             try check(MacroWeighInKind.allCases.map(\.rawValue), against: "macro-weigh-in-kinds.json")
         }
 
@@ -510,8 +511,8 @@ extension MacroTodayMore {
             MacroUpNextItem(
                 id: "1", kind: "whatFits", actions: ["log"],
                 foods: [
-                    MacroUpNextFood(title: "Greek yogurt", short: "Greek yogurt, nonfat"),
-                    MacroUpNextFood(title: "Blueberries", short: "Blueberries"),
+                    MacroUpNextFood(title: "Greek yogurt", short: "Greek yogurt, nonfat", fullName: "Yogurt, Greek, plain, nonfat"),
+                    MacroUpNextFood(title: "Blueberries", short: "Blueberries", fullName: "Blueberries, raw"),
                 ], kcal: 225, leaves: 1_035, onTarget: true),
             MacroUpNextItem(
                 id: "decision.2026-12-14", kind: "decision", actions: ["changeGoal", "notNow"], title: "You're there",
@@ -559,7 +560,7 @@ extension MacroWeighInSave {
     /// `macro-weigh-in-save.json`, and Kotlin's fixture too. A save has no `id` and the others have only that; this one has them all.
     static let contractEveryField = MacroWeighInSave(
         action: "5C0A8E26-91D3-4B7F-A6E4-3F18D25B70C9", kind: "save", record: "E47B1C93-2F60-4D8A-B5C1-08A9F6D3E712", day: "2026-12-13",
-        text: "82,3", dateMillis: HandLog.at(7, daysAgo: 1), id: contractID(1).uuidString)
+        text: "82,3", dateMillis: HandLog.at(7, daysAgo: 1), unit: "kg", id: contractID(1).uuidString)
 }
 
 extension MacroReceipt {

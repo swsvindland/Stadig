@@ -62,12 +62,11 @@ object ReceiptText {
     private fun failed(
         tap: MacroTap,
         strings: Strings,
-    ): String {
-        val name = tap.name
-        return when (tap.doing) {
-            MacroDoing.SAVE -> strings.named(name, R.string.receipt_not_saved, R.string.receipt_not_saved_any)
+    ): String =
+        when (tap.doing) {
+            MacroDoing.SAVE -> notSaved(tap, strings)
 
-            MacroDoing.DELETE -> strings.named(name, R.string.receipt_not_deleted, R.string.receipt_not_deleted_any)
+            MacroDoing.DELETE -> strings.named(tap.name, R.string.receipt_not_deleted, R.string.receipt_not_deleted_any)
 
             // What was taken back has gone from the page, and its name with it.
             MacroDoing.UNDO -> strings.get(R.string.receipt_not_undone)
@@ -81,7 +80,13 @@ object ReceiptText {
 
             MacroDoing.MARK -> strings.get(R.string.receipt_day_not_marked)
         }
-    }
+
+    private fun notSaved(
+        tap: MacroTap,
+        strings: Strings,
+    ): String =
+        tap.foods?.let { strings.plural(R.plurals.receipt_not_saved_foods, it, it) }
+            ?: strings.named(tap.name, R.string.receipt_not_saved, R.string.receipt_not_saved_any)
 
     private fun Strings.named(
         name: String?,

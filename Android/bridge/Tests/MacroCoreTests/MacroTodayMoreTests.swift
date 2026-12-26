@@ -42,12 +42,12 @@ extension MacroCoreSuites {
         /// Someone on a coach's 2,100 kcal and 180 g of protein who had chicken with rice three evenings before the Monday, nothing on the
         /// Sunday, and a lunch at noon that Monday which leaves 600 kcal. The week's check-in is put away: while a cut asks how the week
         /// felt it has the last place, which is What fits' here.
-        private static func hungry(foods: [FoodEntry] = [], lunch: Double = 1_500) throws -> MacroApp {
+        private static func hungry(rice: String = "Rice", lunch: Double = 1_500) throws -> MacroApp {
             let app = try HandPlan.cutting(own: true)
             #expect(try HandPlan.change(app, "gotIt", of: HandPlan.checkInID()).result == "saved")
             try app.database.save(
-                foods + [
-                    HandLog.food("Chicken", 290, at: HandLog.at(19, daysAgo: 3)), HandLog.food("Rice", 275, at: HandLog.at(19, 1, daysAgo: 3)),
+                [
+                    HandLog.food("Chicken", 290, at: HandLog.at(19, daysAgo: 3)), HandLog.food(rice, 275, at: HandLog.at(19, 1, daysAgo: 3)),
                     HandLog.food("Lunch", lunch, at: HandLog.at(12)),
                 ])
             app.records = nil
@@ -97,6 +97,27 @@ extension MacroCoreSuites {
             let app = try Self.hungry()
             #expect(try HandLog.more(app, at: HandLog.at(18), zone: "Pacific/Honolulu").fits == nil)
             #expect(try HandLog.more(app, at: HandLog.at(18), zone: "Europe/London").fits != nil)
+        }
+
+        /// One taken is eaten, as a soup of as much would be.
+        @Test func aSupplementsCaloriesAreOffWhatsLeft() throws {
+            let app = try Self.hungry()
+            let three = MacroAppTests.date(HandLog.at(15))
+            let whey = Supplement(
+                facts: SupplementFacts(id: "whey", name: "Whey", servingCount: 1, unit: "scoop", ingredients: [], source: .dsld), updatedAt: three)
+            var shake = SupplementLog(supplement: whey, doseID: nil, date: three, day: HandPlan.day(0), count: 1, updatedAt: three)
+            shake.nutrients = Nutrients(kcal: 200, protein: 40, carbs: 5, fat: 2)
+            try app.database.save([shake])
+            app.records = nil
+            let fits = try #require(try HandLog.more(app, at: HandLog.at(18)).fits)
+            #expect(fits.foods.map(\.title) == ["Chicken"] && fits.leaves == 110)
+        }
+
+        /// The row has room for a short one, and what couldn't be saved is said by the name it has in the log.
+        @Test func aFoodThatFitsHasItsNameInFullToo() throws {
+            let fits = try #require(try HandLog.more(try Self.hungry(rice: "Rice, white, long-grain, cooked"), at: HandLog.at(18)).fits)
+            #expect(fits.foods.map(\.fullName) == ["Chicken", "Rice, white, long-grain, cooked"])
+            #expect(fits.foods.last?.title != fits.foods.last?.fullName && fits.foods.last?.short != fits.foods.last?.fullName)
         }
 
         @Test func withNoCaloriesToFillNothingFits() throws {
@@ -231,9 +252,22 @@ extension MacroCoreSuites {
             try app.put([theirs], try HandLog.moment())
             app.breakWrites(of: DayStatus.self, deleting: true)
             #expect(throws: MacroCoreError.self) { try HandLog.mark(app, "partial") }
+            let halfWay = try app.database.all(DayStatus.self)
+            #expect(halfWay.count == 2 && halfWay.max { $0.updatedAt < $1.updatedAt }?.state == .partial, "the new one is in first, and it counts")
             app.mend()
             #expect(try HandLog.mark(app, "partial").kind == "saved")
             #expect(try app.database.all(DayStatus.self).map(\.state) == [.partial])
+        }
+
+        /// Taken out before the new one is in, it would be gone with nothing in its place.
+        @Test func aMarkThatCantBeSavedLeavesTheOneThere() throws {
+            let app = try HandLog.app([HandLog.food("Soup", 300, at: HandLog.at(12, daysAgo: 1))])
+            try HandLog.mark(app, "complete")
+            app.breakWrites(of: DayStatus.self)
+            #expect(throws: MacroCoreError.self) { try HandLog.mark(app, "partial") }
+            app.mend()
+            #expect(try app.database.all(DayStatus.self).map(\.state) == [.complete])
+            #expect(try HandLog.day(app, HandLog.yesterday).dayState?.chosen == "complete")
         }
 
         @Test func aMarkANewerVersionHoldsIsntSaved() throws {

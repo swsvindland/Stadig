@@ -20,10 +20,11 @@ extension HandLog {
 
     @discardableResult
     static func weighIn(
-        _ app: MacroApp, _ text: String, on day: String? = nil, picked: Int64? = nil, record: String = UUID().uuidString,
+        _ app: MacroApp, _ text: String, _ unit: String? = "kg", on day: String? = nil, picked: Int64? = nil, record: String = UUID().uuidString,
         action: String = UUID().uuidString, at millis: Int64 = now, zone: String = newYork
     ) throws -> MacroReceipt {
-        try send(app, MacroWeighInSave(action: action, kind: "save", record: record, day: day, text: text, dateMillis: picked), millis, zone)
+        let save = MacroWeighInSave(action: action, kind: "save", record: record, day: day, text: text, dateMillis: picked, unit: unit)
+        return try send(app, save, millis, zone)
     }
 
     /// Ignore, Use or Delete on a row.
@@ -50,6 +51,15 @@ extension MacroCoreSuites {
         private static func weighedDaily() throws -> MacroApp { try HandPlan.app(through: -1) }
         /// Setup's weight, and those 28 mornings'.
         private static let kept = 29
+
+        /// The person goes over to pounds.
+        private static func changeToPounds(_ app: MacroApp) throws {
+            var profile = try #require(try app.database.all(ProfileRecord.self).first).profile
+            profile.units.weight = .lb
+            profile.updatedAt = MacroAppTests.date(HandLog.now)
+            try app.database.save([ProfileRecord(profile)])
+            app.records = nil
+        }
 
         // MARK: The tile
 
@@ -157,18 +167,29 @@ extension MacroCoreSuites {
 
         @Test func poundsAreKeptAsKilograms() throws {
             let app = try Self.weighedDaily()
-            var profile = try #require(try app.database.all(ProfileRecord.self).first).profile
-            profile.units.weight = .lb
-            profile.updatedAt = MacroAppTests.date(HandLog.now)
-            try app.database.save([ProfileRecord(profile)])
-            app.records = nil
+            try Self.changeToPounds(app)
+            #expect(try HandLog.more(app).weight?.weight == MacroWeight(text: "177.4", unit: "lb"))
             let sheet = try HandLog.sheet(app)
             #expect(sheet.text == "177.4" && sheet.unit == "lb")
             #expect(try HandLog.sheet(app, "181.4", nudge: 1).text == "181.6")
-            let receipt = try HandLog.weighIn(app, "181.6")
+            let receipt = try HandLog.weighIn(app, "181.6", "lb")
             #expect(receipt.weight == MacroWeight(text: "181.6", unit: "lb"))
+            let tile = try #require(try HandLog.more(app).weight)
+            #expect(tile.weight == MacroWeight(text: "181.6", unit: "lb") && tile.weekly?.unit == "lb")
             #expect(abs(try #require(try HandLog.weights(app).last).kg - 82.3724) < 0.001)
             #expect(try HandLog.sheet(app).recent.first?.weight == MacroWeight(text: "181.6", unit: "lb"))
+        }
+
+        /// The unit is the person's in Stadig Lift too, and can change there while the sheet is open here.
+        @Test func aWeightIsInTheUnitItWasTypedIn() throws {
+            let app = try Self.weighedDaily()
+            let sheet = try HandLog.sheet(app, "80.4")
+            try Self.changeToPounds(app)
+            let receipt = try HandLog.weighIn(app, "80.4", sheet.unit)
+            #expect(receipt.kind == "weighedIn" && receipt.weight == MacroWeight(text: "80.4", unit: "kg"))
+            #expect(try HandLog.weights(app).last?.kg == 80.4)
+            #expect(try HandLog.sheet(app).recent.first?.weight == MacroWeight(text: "177.3", unit: "lb"))
+            for unit in [nil, "st"] { #expect(throws: MacroCoreError.self) { try HandLog.weighIn(app, "80.4", unit) } }
         }
 
         @Test func yesterdaysWeighInIsAtSeven() throws {
@@ -219,6 +240,16 @@ extension MacroCoreSuites {
             try HandLog.weighIn(app, "80.2", record: record)
             let stored = try HandLog.weights(app)
             #expect(stored.count == Self.kept + 1 && stored.last?.kg == 80.2 && stored.last?.id.uuidString == record)
+        }
+
+        /// By the clock the second is the older of the two, and the store would pass over it.
+        @Test func oneSavedAgainAfterTheClockWasSetBackIsIn() throws {
+            let app = try Self.weighedDaily()
+            let record = UUID().uuidString
+            try HandLog.weighIn(app, "80.4", record: record)
+            #expect(try HandLog.weighIn(app, "80.2", record: record, at: HandLog.at(8)).kind == "weighedIn")
+            let stored = try HandLog.weights(app)
+            #expect(stored.count == Self.kept + 1 && stored.last?.kg == 80.2)
         }
 
         @Test func aWeighInThatFailedGoesInWhenItsTriedAgain() throws {

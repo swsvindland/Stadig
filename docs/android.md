@@ -233,11 +233,11 @@ To change a screen's shape, change the Swift types and the fixtures in `Contract
 - **The week's check-in has its questions with it** while a cut asks how the week felt, and only when it's the one that can be answered now (`CheckIns.answerable`).
 - **The answer has the `revision` it was made at**, as Plan's page has, so that a button that's been tapped can be held until there's an answer from after its change.
 - **It changes with the clock as well as with a write**: What fits tonight comes at five, and only then is the log gone through for its eight weeks.
-- **What fits logs what its row said**, whatever fits by then: the last 32 offers are kept (`fitsOffers`), by their foods with their amounts. An older one is `tooLate`.
-- **What's typed for a weight goes to Swift as it's typed**, and stays that way on screen: `text` in the answer is null then. A step is of what's shown and comes back rounded, 0.1 kg or 0.2 lb. A time to come turns Save off, and says so (`later`).
+- **What fits logs what its row said**, whatever fits by then: the last 32 offers are kept (`fitsOffers`), by their foods with their amounts. An older one is `tooLate`. Taps on one row are one action, since another would log the dinner twice. One that fails is said by its food's full name, or by how many foods it is, as on iOS.
+- **What's typed for a weight goes to Swift as it's typed**, and stays that way on screen: `text` in the answer is null then. A step is of what's shown and comes back rounded, 0.1 kg or 0.2 lb. A time to come turns Save off, and says so (`later`). The save has the `unit` that was beside the number, and it's read in that one: Stadig Lift can have changed the person's while the sheet was open, and iOS reads it in the new one.
 - **A weigh-in has its record's id from Kotlin**, made as the sheet opens, so Save pressed again after an answer that was lost is one weigh-in. It has no Undo, as on iOS, and its line (`weighedIn`) takes the place of the one on screen. Ignoring one, using it again, deleting it and marking a day are `saved`: their row shows them, and the Undo on screen goes on working.
 - **A reading from the phone's health data can only be ignored.** Deleted, it would come back from there, so a delete sent for one ignores it.
-- **A mark can be two writes**, the day's own and the deletion of one that another device made, so when it throws the mark may be in. The same sent again finishes it. A past day's mark comes with its log (`MacroLogDay.dayState`); a day to come has none.
+- **A mark can be two writes**, the day's own and then the deletion of one that another device made, so when it throws the mark may be in. iOS deletes first: a save that fails after that has lost the mark that was there. The same sent again finishes it. A past day's mark comes with its log (`MacroLogDay.dayState`); a day to come has none.
 
 ## Running the package tests
 

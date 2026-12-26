@@ -110,7 +110,9 @@ extension MacroApp {
             made = row(.log)
             // By its foods as they were logged, so one offered with other amounts is another.
             made.id = fitsOffers.offer(option, as: option.items.map(MacroTile.id).joined(separator: "+"))
-            made.foods = option.items.map { MacroUpNextFood(title: FoodLabel.title($0.name), short: FoodLabel.short($0.name)) }
+            made.foods = option.items.map {
+                MacroUpNextFood(title: FoodLabel.title($0.name), short: FoodLabel.short($0.name), fullName: $0.name)
+            }
             made.kcal = Int(whole: option.nutrients.kcal)
             made.leaves = Int(whole: option.leaves)
             made.onTarget = option.onTarget
@@ -172,7 +174,10 @@ extension MacroApp {
 
     private func weighIn(_ request: MacroWeighInSave, _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
         let id = try Self.recordID(request.record)
-        let unit = records.weightUnit
+        // Not the person's as it is now: "80.4" typed as kilograms would be kept as pounds.
+        guard let unit = WeightUnit.allCases.first(where: { $0.symbol == request.unit }) else {
+            throw .invalidRequest("A weight is in kg or lb, not '\(request.unit ?? "missing")'")
+        }
         let atOpening = try Self.start(request.day, records, moment).date
         let date = request.dateMillis.map { Date(wholeMilliseconds: $0) } ?? atOpening
         guard let kg = WeighInForm.kg(request.text.flatMap(Self.typed), in: unit),
@@ -213,7 +218,8 @@ extension MacroApp {
             calendar: moment.calendar)
     }
 
-    /// The number typed, as iOS reads it: "82.5", "82,5" or "82½", in any script's digits.
+    /// The number typed, as iOS reads it: "82.5", "82,5" or "82 ½", in any script's digits. An amount's thousands are read by the phone's
+    /// marks (`TypedNumber`) and a weight has none: "1,000" is nobody's, whichever way it's read.
     private static func typed(_ text: String) -> Double? { FoodUnits.parseCount(text) }
 
     private static func recordID(_ id: String?) throws(MacroCoreError) -> UUID {
@@ -262,13 +268,14 @@ extension MacroWeightTile {
         switch glance {
         case .weighIn(let last):
             self.init(
-                kind: "weighIn", weight: last.map { MacroWeight($0.kg, in: unit) },
+                kind: MacroWeightTileKind.weighIn.rawValue, weight: last.map { MacroWeight($0.kg, in: unit) },
                 day: last.map { MacroRelativeDay(day: $0.day.iso, said: RelativeDay($0.day, today: moment.today).rawValue) })
         case .weighed(let reading, let weekly):
             let pace = weekly == nil ? nil : analysis?.pace
             self.init(
-                kind: "weighed", weight: MacroWeight(reading.kg, in: unit), weekly: weekly.map { MacroWeight(weekly: $0, in: unit) },
-                verdict: pace?.rawValue, pace: pace?.asEnding, paceShort: pace?.asWord)
+                kind: MacroWeightTileKind.weighed.rawValue, weight: MacroWeight(reading.kg, in: unit),
+                weekly: weekly.map { MacroWeight(weekly: $0, in: unit) }, verdict: pace?.rawValue, pace: pace?.asEnding,
+                paceShort: pace?.asWord)
         }
     }
 }

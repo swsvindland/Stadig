@@ -66,6 +66,8 @@ struct MacroUpNextFood: Codable, Equatable {
     var title: String
     /// "Greek yogurt, nonfat", for what's said of the row aloud.
     var short: String
+    /// "Yogurt, Greek, plain, nonfat", as it's logged: what says that it couldn't be.
+    var fullName: String
 }
 
 /// What waits in Up next. Kotlin's names for them are `MacroUpNextKinds`, and `macro-up-next-kinds.json` holds the two to one list.
@@ -111,7 +113,7 @@ enum MacroUpNextAction: String, CaseIterable {
 
 /// Today's Weight tile (`WeightGlance`).
 struct MacroWeightTile: Codable, Equatable {
-    /// "weighIn", with the last reading to go by if there is one, or "weighed", with today's.
+    /// A `MacroWeightTileKind` raw value.
     var kind: String
     var weight: MacroWeight?
     /// The day of the last reading.
@@ -123,6 +125,14 @@ struct MacroWeightTile: Codable, Equatable {
     var verdict: String?
     var pace: String?
     var paceShort: String?
+}
+
+/// Which of the two the tile is. Kotlin's names for them are `MacroWeightTiles`, and `macro-weight-tiles.json` holds the two to one list.
+enum MacroWeightTileKind: String, CaseIterable {
+    /// It asks for today's weight, with the last reading to go by if there is one.
+    case weighIn
+    /// Today's reading.
+    case weighed
 }
 
 /// Whether a day's log is finished.
@@ -203,6 +213,8 @@ struct MacroWeighInSave: Codable, Equatable {
     var day: String?
     var text: String?
     var dateMillis: Int64?
+    /// For "save": the `unit` that was beside the text, which is what the number is in. The person's can have changed since.
+    var unit: String?
     /// For the rest: the row's.
     var id: String?
 }

@@ -52,8 +52,16 @@ object WeightFixtures {
                         said = null,
                         foods =
                             listOf(
-                                MacroUpNextFood(title = "Greek yogurt", short = "Greek yogurt, nonfat"),
-                                MacroUpNextFood(title = "Blueberries", short = "Blueberries"),
+                                MacroUpNextFood(
+                                    title = "Greek yogurt",
+                                    short = "Greek yogurt, nonfat",
+                                    fullName = "Yogurt, Greek, plain, nonfat",
+                                ),
+                                MacroUpNextFood(
+                                    title = "Blueberries",
+                                    short = "Blueberries",
+                                    fullName = "Blueberries, raw",
+                                ),
                             ),
                         kcal = 225,
                         leaves = 1_035,
@@ -174,6 +182,7 @@ object WeightFixtures {
             day = "2026-12-13",
             text = "82,3",
             dateMillis = YESTERDAY_AT_SEVEN,
+            unit = "kg",
             id = id(1),
         )
 }

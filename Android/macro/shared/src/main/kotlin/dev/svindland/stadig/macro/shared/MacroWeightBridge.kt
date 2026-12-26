@@ -108,15 +108,18 @@ internal class RealMacroWeightBridge(
 suspend fun MacroAppModel.todayMore(): BridgeResult<MacroTodayMore> =
     ask { nowMillis, zoneId -> todayMore(MacroTodayMoreRequest(hidden = emptyList()), nowMillis, zoneId) }
 
-/** Logs what a What fits row offered, by the row's [id]. Each tap is another, as with a chip ([logAgain]). */
+/**
+ * Logs what a What fits [row] offered. It's the evening's one dinner, so unlike a chip's, taps on the same row are one [action]: with
+ * another it would be logged twice, and Undo would take back only the last.
+ */
 suspend fun MacroAppModel.logFits(
     action: String,
-    id: String,
+    row: MacroUpNextItem,
 ): BridgeResult<MacroReceipt> {
-    val request = MacroFitsRequest(action, id)
-    return receipt(action, MacroTap(MacroDoing.SAVE, null), action) { nowMillis, zoneId ->
-        logFits(request, nowMillis, zoneId)
-    }
+    val request = MacroFitsRequest(action, row.id)
+    val one = row.foods.singleOrNull()
+    val tap = MacroTap(MacroDoing.SAVE, one?.fullName, foods = row.foods.size.takeIf { one == null })
+    return receipt(action, tap, action) { nowMillis, zoneId -> logFits(request, nowMillis, zoneId) }
 }
 
 /**
