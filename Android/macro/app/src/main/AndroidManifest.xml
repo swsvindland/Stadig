@@ -29,6 +29,12 @@
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
+            <!-- A desktop's window, as it opens and at its least, as Stadig Lift's. -->
+            <layout
+                android:defaultWidth="1240dp"
+                android:defaultHeight="820dp"
+                android:minWidth="360dp"
+                android:minHeight="320dp" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

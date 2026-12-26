@@ -56,7 +56,7 @@ Scripts/build.sh android-bridge-test            # the bridge's Swift tests, on t
 Scripts/build.sh android-build                  # Gradle: allowed groups, the debug build, the JVM tests, Lint
 Scripts/build.sh android-lint                   # Lint and the Kotlin formatter's check (android-gradle ktlintFormat fixes)
 Scripts/build.sh android-gradle <task>...       # any Gradle task, with the SDK and JDK the commands above use (connected*, install* and uninstall* tasks run on this checkout's phone emulator unless ANDROID_SERIAL names one)
-Scripts/build.sh android-shot <name> [arg...]   # a screenshot of the debug build on the phone emulator (SHOT_DIR, FONT_SCALE, NIGHT, LOCALE, SCROLL, SIZE=phone|foldable|tablet, WAIT=<seconds before the shot, 3>)
+Scripts/build.sh android-shot <name> [arg...]   # a screenshot of the debug build on the phone emulator (SHOT_DIR, FONT_SCALE, NIGHT, LOCALE, SCROLL, SIZE=phone|side|side-small|fold|tablet|tablet-upright|chromebook, WAIT=<seconds before the shot, 3>)
 Scripts/build.sh android-size                   # the release bundles' download size per ABI, and the Swift's share
 ```
 
@@ -88,6 +88,18 @@ Scripts/build.sh android-gradle --write-verification-metadata sha256 checkAllowe
 ```
 
 Read the diff before committing it: a new checksum for a version that didn't change is a warning, not something to accept. Some artifacts differ by OS, and a Mac resolves only its own. AGP's `aapt2` has an `osx` jar in the file, and CI on Linux needs the `linux` one, which Gradle doesn't write. Add it by hand as a second `<artifact name="aapt2-<version>-linux.jar">` under the aapt2 component, with `origin="Google Maven, linux classifier"`: download it from `https://dl.google.com/dl/android/maven2/com/android/tools/build/aapt2/<version>/`, take its `shasum -a 256` (never run it), and do it again whenever AGP's version moves. Regenerating can drop that entry, so look for it in the diff. If CI reports another artifact missing that the Mac never resolves, treat it the same way: Linux reads some BOMs and parents as a `.module` or `.pom` where the Mac read the other (groovy-bom, junit-bom, bc-jdk18on-bom, guava-parent, kotlin-gradle-plugins-bom), so those entries carry the origin "Maven Central, resolved on Linux only", with the hash of the file from repo1.maven.org.
+
+One version is held outright: `annotation-experimental`, at the 1.4.1 that Compose brings (`annotationExperimental` in `libs.versions.toml`, forced for every Android module in build-logic's `AndroidModule.kt`). `androidx.window` 1.5.1 names an old core, and that names 1.1.0 of it, which is never chosen, but whose description an online build would fetch and then refuse, since it isn't in the file. The line can go once `androidx.window` names a newer core, and its version has to follow when anything asks for a newer one: `Scripts/build.sh android-gradle :design:dependencyInsight --dependency annotation-experimental --configuration debugRuntimeClasspath` says who asks for what.
+
+To see beforehand whether an online build would fetch anything, `--offline` isn't enough: Gradle says nothing there of a description it skips, even with `--info`. Send every request to a proxy that isn't there instead, which fetches nothing, and read the names. None means that all it wants is in the cache:
+
+```sh
+Scripts/build.sh android-gradle --debug -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=1 -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=1 \
+  checkAllowedGroups buildLogicTest assembleDebug testDebugUnitTest lint ktlintCheck assembleDebugAndroidTest 2>&1 \
+  | grep -oE 'Constructing external resource: .*|BUILD [A-Z]+' | sort | uniq -c
+```
+
+`android-build`, `android-lint` and the test APKs were clear of it on 2026-12-26, with `androidx.window` in. The release bundles haven't been through it: run it with `android-size`'s tasks (`bundleRelease`) before the next `android-size`.
 
 To check that verification bites, change one digit of one sha256 and run `Scripts/build.sh android-gradle assembleDebug`: it must fail with "Dependency verification failed". `help` is no check, since it resolves nothing. Put the digit back afterwards.
 
@@ -246,7 +258,7 @@ To change a screen's shape, change the Swift types and the fixtures in `Contract
 - **A drag of the list puts the keyboard away**, as on iOS. The field stays in use.
 - **At its foot the list stays there**, whatever comes in under the row it was at: the person's own foods are listed at once and the catalog's a beat later, with a better match. Read further up, the rows stay where they are.
 - **On a phone on its side with the keyboard up there's a row's room under the handle**, 52 dp at 640x320 and 59 at 731x411. The field goes up beside the handle there and the best match has the rest (`RowsAndField`). It's the same field in both places, so it keeps the focus and the keyboard. It has the day's place there, so when it's empty it names the day unless that's today: "Add to yesterday". What couldn't be done takes that row's room while it's said, with its buttons beside its words. With words typed the Undo of the food before waits (`UndoPlace`'s `shows`): it has its whole time once the field is empty, the phone is upright with room for it, or the logger is closed, and a screen reader is told of what was logged meanwhile.
-- **Stadig Macro's `MainActivity` takes a turn of the phone itself** (`configChanges`), as it does another size of its window and a keyboard put on or taken off: every page is laid out by the size it has, so nothing needs the activity made again. Another language or the night still has it made again, so what a screen keeps is tested with `recreate()`, which a turn no longer proves. Made again for a turn, it lost the phone's keyboard on its side. Android's goes full screen there while no field has the focus yet, and hides once it finds no text, just after the new field has asked for it.
+- **A turn of the phone keeps the keyboard**, since [the activity isn't made again](#the-phone-app) for one. Made again, it lost the keyboard on its side: Android's goes full screen there while no field has the focus yet, and hides once it finds no text, just after the new field has asked for it.
 - **A tap on the field and on its arrow always counts.** The rows, and what's said and the foot under them, hold a tap back for a moment when an answer, a log or a failure has changed them, or the second tap of a double tap would log another food. The field stands outside of that, and so do Done and Quick add.
 - **The rows end over the Undo of what was just logged** (`LocalUndoHeight`), as iOS's do: the next food is typed while it's there, and what Return would log is in sight.
 - **When what a key was on goes by itself, the field has the focus again**, as in the composer (`ComposerFocus.isOwed`). Undo is one: it goes once it has faded. Android would give the focus to the first thing in the window, and in a sheet that's the handle, where Enter closes it.
@@ -491,6 +503,25 @@ The apps ship English only (`localeFilters` keeps library strings English too), 
 `PhoneLanguageTest` (in both apps) and `WatchLanguageTest` have the app on a phone in Arabic, French, Norwegian and Brazilian, on a page and in a sheet, by setting the app's own language, which it reads as the phone's.
 
 `:design`'s controls take what sits on an accent fill (a button's words, a check's tick, a picked day) from the theme's `onPrimary`, which is the `onAccent` each app gives `StadigTheme`, never from `Ink.onAccent`, which is Stadig Lift's. A switch is `InkSwitch`, inside a row that is the control. A control whose words for a screen reader aren't the texts in it (a rating, a stepper's number, a weekday) takes them from `spokenAs` (`Spoken.kt`), after its `clickable`: TalkBack says a description and then every text, so a `contentDescription` beside them says the control twice. A field somebody types in with no label drawn in it is named by its `contentDescription`, which TalkBack says after what's typed (`InkTextField` is named by its label). It can't be a state: Compose writes one of its own over a text field's before Android gets it. What iOS gives as a hint goes after the name (`nameAndHint`). Compose has no hint: a state is said before the name, and an `onClickLabel` as "double tap to …", which suits only what the press does ("type a value"). The activity says `android:windowSoftInputMode="adjustResize"`: the pages make their own room for the keyboard (`safeDrawing`), and left to choose, Android also slid the whole window up for a field low on the page.
+
+**The window is read in one place** (`:design`'s `WindowShape.kt`), and every layout goes by that: never by what the device is or which way it's held, since a window changes while the app runs. `OneReadingOfTheWindowTest` fails when another source of `:design` or of the two apps names the size, the orientation or the model.
+
+- **`LocalWindow`** is the app's window: its width and height in dp, its shape and its fold. `ProvideWindow` in each `MainActivity` gives it, so a sheet or a dialog, whose own window says nothing of the app's, hears the same. A page shown alone in a test needs none around it.
+- **The shape goes by the size alone**: *Low* under 480 dp of height (nearly every phone on its side, and half of an upright one), else *Narrow* under 600 dp of width, else *Wide* (an unfolded phone, a tablet, a desktop's window). `sideBar` says that a low window's tabs go down its side (from 600 dp across), and `sidebarFits` that a wide one has room for a sidebar (from 840 dp).
+- **`LocalPaneWidth`** is what a page has across, for columns (`lookAtLeast`). It's divided by the text's scale, if that's over 1, since larger words need more room.
+- **The fold** has a posture while it's half open, like a laptop (`Tabletop`) or a book (`Book`), and one with a gap between two screens has it lying flat too. It comes from `androidx.window`, the one library Android says it through. `WindowShapeTest` hands `ProvideWindow` folds of its own, so what no test holds is that Android's reach the page. To see that, an emulator made from the device `pixel_9_pro_fold` folds with `adb emu posture 1` (shut), `2` (half open) and `3` (open). Shut, it goes to sleep, so wake it. Seen so on 2026-12-26: a book half open, no posture lying flat, and a narrow window with no fold on the outer screen, with the one activity all the while.
+- **Neither `MainActivity` is made again for another size, a turn, a fold or a keyboard put on or taken off** (`configChanges`), which only lay the pages out again: made again, Stadig Lift's lost the phone's keyboard at each turn, and a window's edge that's dragged would have it made again at every step. Another language, text size or density, and the night, still do it. So what a page keeps is tested with `recreate()`, which a turn doesn't prove.
+- **A desktop's window opens at 1240 by 820 dp and is at least 360 by 320** (`<layout>` in both manifests).
+
+What there is of a phone on its side, measured on the emulator (Android 17, its own keyboard, 2026-12-26):
+
+| | 914 by 411 dp (`SIZE=side`) | 640 by 360 dp (`SIZE=side-small`) |
+|---|---|---|
+| Status bar, gesture bar | 24 dp each | 24 dp each |
+| The keyboard, for letters and for numbers | 280 dp, and 252 with the gesture bar in it | 200 dp, and 211 with the gesture bar in it |
+| Left between the status bar and the keyboard | 107 to 135 dp | 125 to 136 dp |
+
+The two heights are two emulators', a phone's without a gesture bar and a foldable's with one: the keyboard picks its own for each. With a field in use it never took the whole screen. The status bar is higher where the camera's hole is in it, 52 dp on that foldable. So a page can count on about 100 dp over the keyboard, and less under such a hole.
 
 What an app's window holds is `:design`'s too. An app's root is one `RootPage`, which is given what there is to say as state (null is nothing) and has the page in it. It sees to the insets, and to the second tap of a double tap, which would land on whatever comes under the finger as a message goes: a tab, the session's dock, a row.
 

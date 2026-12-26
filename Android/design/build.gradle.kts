@@ -7,11 +7,20 @@ android {
     namespace = "dev.svindland.stadig.design"
 }
 
+// OneReadingOfTheWindowTest reads these: with a change in an app alone, Gradle would take the last run's word for it.
+tasks.withType<Test>().configureEach {
+    val read = listOf("design", "lift/app", "macro/app").map { rootDir.resolve("$it/src/main/kotlin") }
+    inputs.files(read).withPropertyName("windowReaders").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.ui)
     api(libs.androidx.compose.foundation)
     api(libs.androidx.compose.material3)
+    // The fold, in WindowShape.kt, whose tests hand it folds of their own.
+    api(libs.androidx.window)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     // Back, in a sheet with more pages than one, and Escape, which goes where Back does. Material 3 brings these two at runtime for its own
     // sheet, so nothing that uses `:design` lacks them. This only compiles against those versions, without what they depend on, and so
     // resolves no library that wasn't here.

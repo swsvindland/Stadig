@@ -4,6 +4,7 @@ import com.android.build.api.dsl.CommonExtension
 import org.gradle.api.GradleException
 import org.gradle.api.JavaVersion
 import org.gradle.api.Project
+import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidExtension
 
@@ -16,6 +17,8 @@ private val strippingRelease = Regex("strip.*ReleaseDebugSymbols")
  * plugins (`stadig.android-library`, `stadig.android-application`) call this after applying their Android plugin.
  */
 fun Project.configureAndroidModule(android: CommonExtension) {
+    holdAnnotationExperimental()
+
     android.compileSdk {
         version = release(37) { minorApiLevel = 0 }
     }
@@ -57,5 +60,21 @@ fun Project.configureAndroidModule(android: CommonExtension) {
             jvmTarget.set(JvmTarget.JVM_17)
             allWarningsAsErrors.set(true)
         }
+    }
+}
+
+/**
+ * Has every request for `annotation-experimental` ask for the version that's chosen anyway. `androidx.window` 1.5.1 names a core from 2022,
+ * and that names 1.1.0 of this: Gradle would fetch and read the older one's description on its way to the newer, and that isn't among the
+ * files it verifies.
+ *
+ * This holds a newer request back as well. It can go once `androidx.window` names a core that doesn't ask for 1.1.0, and the version is to
+ * be raised as soon as Compose or anything else asks for a newer one: `dependencyInsight` says who asks for what.
+ */
+private fun Project.holdAnnotationExperimental() {
+    val catalog = extensions.getByType(VersionCatalogsExtension::class.java).named("libs")
+    val version = catalog.findVersion("annotationExperimental").get().requiredVersion
+    configurations.matching { it.isCanBeResolved }.configureEach {
+        resolutionStrategy.force("androidx.annotation:annotation-experimental:$version")
     }
 }

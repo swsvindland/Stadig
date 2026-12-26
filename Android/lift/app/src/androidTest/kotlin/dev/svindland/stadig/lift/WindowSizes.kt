@@ -1,0 +1,72 @@
+package dev.svindland.stadig.lift
+
+import android.os.ParcelFileDescriptor
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertTrue
+import org.junit.rules.ExternalResource
+import kotlin.math.roundToInt
+
+/** The windows every page is tried in, in dp, by the names `android-shot` has for them (`SIZE`, Scripts/android.sh). */
+enum class WindowSize(
+    val across: Int,
+    val down: Int,
+) {
+    /** A phone on its side, and the smallest one. */
+    Side(914, 411),
+    SideSmall(640, 360),
+
+    /** A phone unfolded, as wide as it's tall. */
+    Fold(788, 788),
+
+    Tablet(1280, 800),
+    TabletUpright(800, 1280),
+}
+
+/**
+ * Gives the phone another size while a test runs, as a turn or a fold does, and its own back after. The density stays, since another one
+ * has the activity made again. Android holds a size to a multiple of the screen there is: this checkout's emulator gives all of these, and
+ * the one at Android 12 not the wide ones.
+ *
+ * If a run is killed meanwhile: `adb shell wm size reset`.
+ */
+class WindowSizes : ExternalResource() {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val resources = instrumentation.targetContext.resources
+    private var usual: Pair<Int, Int>? = null
+
+    fun resize(size: WindowSize) {
+        if (usual == null) usual = now()
+        val density = resources.displayMetrics.density
+        shell("wm size ${(size.across * density).roundToInt()}x${(size.down * density).roundToInt()}")
+        waitFor("$size") { (across, down) -> across == size.across && down in size.down - BARS..size.down }
+    }
+
+    override fun after() {
+        val before = usual ?: return
+        shell("wm size reset")
+        waitFor("The phone's own size") { it == before }
+    }
+
+    private fun now() = resources.configuration.run { screenWidthDp to screenHeightDp }
+
+    private fun waitFor(
+        what: String,
+        isIt: (Pair<Int, Int>) -> Boolean,
+    ) {
+        val end = System.nanoTime() + 15_000_000_000
+        while (!isIt(now())) {
+            assertTrue("$what within 15 seconds, not ${now()}", System.nanoTime() < end)
+            Thread.sleep(50)
+        }
+    }
+
+    private fun shell(command: String) {
+        val output = instrumentation.uiAutomation.executeShellCommand(command)
+        ParcelFileDescriptor.AutoCloseInputStream(output).use { val _ = it.readBytes() }
+    }
+
+    private companion object {
+        /** More than the bars take of the height, where the system leaves them out of it. */
+        const val BARS = 100
+    }
+}

@@ -27,10 +27,20 @@
         tools:targetApi="33">
         <!-- adjustResize: the page makes its own room for the keyboard (safeDrawing), and left to choose, Android slid the whole window
              up as well for a field low on the page, taking the bar off the top. -->
+        <!-- It takes a turn, another size, a fold and a keyboard put on or taken off itself: Compose lays all of it out again. Made again for
+             each it would lose the phone's keyboard, and at every step of a window's edge that's dragged. Another language, text size or
+             density, and the night, still have it made again. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
+            <!-- A desktop's window, as it opens and at its least: as wide as the smallest phone, and about as high as that is on its side. -->
+            <layout
+                android:defaultWidth="1240dp"
+                android:defaultHeight="820dp"
+                android:minWidth="360dp"
+                android:minHeight="320dp" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
