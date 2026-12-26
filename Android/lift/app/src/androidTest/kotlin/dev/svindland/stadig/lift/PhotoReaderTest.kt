@@ -29,7 +29,7 @@ import java.io.File
 class PhotoReaderTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val made = mutableListOf<File>()
-    private val reader = PhotoReader(context.contentResolver, RealLiftAppBridge("", inMemory = true)::photoSize)
+    private val reader = PhotoReader(context.contentResolver, RealLiftAppBridge("", "", inMemory = true)::photoSize)
 
     @After
     fun cleanUp() = made.forEach { it.delete() }

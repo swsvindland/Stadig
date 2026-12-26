@@ -71,9 +71,8 @@ extension LiftApp {
         let read = edit.value
         edit.catchUp(to: latest, applying: latest.applying(_:from:))
         if request.save, edit.isPending {
-            var profile = latest.applying(edit.value, from: edit.original)
-            profile.updatedAt = moment.now
-            try save([ProfileRecord(profile)])
+            let profile = latest.applying(edit.value, from: edit.original)
+            try save(profile: profile, moment)
             edit.saved(profile)
         }
         typing.follow(edit.value, read: read, refused: refused)

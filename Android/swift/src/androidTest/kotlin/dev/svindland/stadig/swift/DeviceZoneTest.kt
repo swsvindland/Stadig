@@ -81,7 +81,7 @@ class DeviceZoneTest {
             val foundations = DeviceZone.apply("Mars/Olympus")
             assertNotEquals("Mars/Olympus", foundations)
             assertEquals(foundations, DeviceZone.zone.value)
-            val app = SwiftHandle(open = { arena -> LiftApp.init("", true, arena) })
+            val app = SwiftHandle(open = { arena -> LiftApp.init("", "", true, arena) })
             try {
                 val status = swiftCall("DeviceZoneTest") { app.use { it.statusJSON(NOW, foundations) } }
                 assertTrue("$foundations: $status", status is BridgeResult.Ok)

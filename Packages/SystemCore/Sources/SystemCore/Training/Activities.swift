@@ -187,6 +187,20 @@ public struct FatigueLoad: Hashable, Codable, Sendable {
     public var totalLocal: Double { local.values.reduce(0, +) }
 }
 
+extension FatigueLoad {
+    /// As the compiler would write it, the regions a list of name and cost by turns, but always in the same order. A dictionary's own is
+    /// another at every launch, and a shared file whose bytes differ is written again and carried to the person's other devices.
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(systemic, forKey: .systemic)
+        var regions = c.nestedUnkeyedContainer(forKey: .local)
+        for (region, cost) in local.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+            try regions.encode(region)
+            try regions.encode(cost)
+        }
+    }
+}
+
 public enum ActivitySource: Codable, Hashable, Sendable {
     /// Imported from Apple Health, by the sample's UUID so it's never imported twice.
     case health(UUID, sourceName: String)

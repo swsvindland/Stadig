@@ -69,8 +69,17 @@ class ProgressTextTest {
     fun theFigureIsIntroduced() {
         val six = "Six scores, one figure. It grows where you do the work."
         val five = "Five scores so far. The sixth is measured by Stadig Macro."
-        assertEquals(six, ProgressText.intro(shape.copy(waiting = false), strings))
-        assertEquals(five, ProgressText.intro(shape.copy(waiting = true), strings))
+        assertEquals(six, ProgressText.intro(shape.copy(waiting = false, known = null), strings))
+        assertEquals(six, ProgressText.intro(shape.copy(waiting = true, known = null), strings))
+        assertEquals(five, ProgressText.intro(shape.copy(waiting = true, known = 5), strings))
+        assertEquals(
+            "2 of six scores so far. Stadig Macro measures Vitality, and the rest fill in as you train.",
+            ProgressText.intro(shape.copy(waiting = true, known = 2), strings),
+        )
+        assertEquals(
+            "3 of six scores so far. The rest fill in as you log and train.",
+            ProgressText.intro(shape.copy(waiting = false, known = 3), strings),
+        )
     }
 
     @Test

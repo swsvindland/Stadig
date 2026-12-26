@@ -113,7 +113,7 @@ class SummaryPageTest {
 
     /** An onboarded model whose session was finished at its end: the summary waits in the status. */
     private fun built(moved: Boolean = false): LiftAppModel {
-        val real = RealLiftAppBridge("", inMemory = true)
+        val real = RealLiftAppBridge("", "", inMemory = true)
         val made =
             LiftAppModel(
                 if (moved) MovedSummary(real) else real,

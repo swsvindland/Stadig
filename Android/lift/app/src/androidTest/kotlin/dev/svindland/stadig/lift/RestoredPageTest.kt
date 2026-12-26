@@ -154,7 +154,7 @@ class RestoredPageTest {
     val rule = createComposeRule()
 
     private val restoring = StateRestorationTester(rule)
-    private val swift = Withheld(RealLiftAppBridge("", inMemory = true))
+    private val swift = Withheld(RealLiftAppBridge("", "", inMemory = true))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val model =
         LiftAppModel(

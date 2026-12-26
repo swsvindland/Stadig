@@ -287,6 +287,13 @@ extension LiftCoreSuites {
                 ]))
         }
 
+        /// What each app hands to the other, which Kotlin's lists of paths are held to (`ServedPathsTest`, in `:sharing`).
+        @Test func theSharedFilesMatchTheContract() throws {
+            let apps: [AppID] = [.liftTrack, .macroTrack]
+            try check(
+                Dictionary(uniqueKeysWithValues: apps.map { ($0.rawValue, SharedExchange.served(by: $0)) }), against: "shared-files.json")
+        }
+
         /// Between them the files have every optional, so Kotlin's mirror has to name each of them.
         @Test func progresssScreensMatchTheContract() throws {
             let files = [

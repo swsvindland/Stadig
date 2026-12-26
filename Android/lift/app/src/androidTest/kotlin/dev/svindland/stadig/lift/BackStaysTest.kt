@@ -50,7 +50,7 @@ class BackStaysTest {
     private val clock = AtomicLong(Instant.parse("2026-12-16T11:00:00Z").toEpochMilli())
     private val model =
         LiftAppModel(
-            RealLiftAppBridge("", inMemory = true),
+            RealLiftAppBridge("", "", inMemory = true),
             { clock.addAndGet(1_000) },
             MutableStateFlow("Europe/Oslo"),
             {},

@@ -131,7 +131,7 @@ class PhotosPageTest {
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val bridge = PhotosFail(RealLiftAppBridge("", inMemory = true))
+    private val bridge = PhotosFail(RealLiftAppBridge("", "", inMemory = true))
     private val clock = AtomicLong(NOON)
     private val model =
         LiftAppModel(

@@ -134,7 +134,7 @@ class SessionPageTest {
 
     /** An onboarded model with a session started (`-skipOnboarding -startSession`, `-sessionAt` as given), over the real bridge. */
     private fun built(sessionAt: String? = null): LiftAppModel {
-        val wrapped = FailsNextSession(RealLiftAppBridge("", inMemory = true))
+        val wrapped = FailsNextSession(RealLiftAppBridge("", "", inMemory = true))
         bridge = wrapped
         val made =
             LiftAppModel(

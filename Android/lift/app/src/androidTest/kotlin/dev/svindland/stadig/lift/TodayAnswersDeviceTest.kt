@@ -50,7 +50,7 @@ class TodayAnswersDeviceTest {
 
     private val model =
         LiftAppModel(
-            RealLiftAppBridge("", inMemory = true),
+            RealLiftAppBridge("", "", inMemory = true),
             { clock.addAndGet(SECOND) },
             MutableStateFlow("Europe/Oslo"),
             {},
