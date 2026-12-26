@@ -579,9 +579,11 @@ public final class LiftApp {
                 days.append(record)
             }
         } catch {
-            refusal = String(describing: error)
+            refusal = LogWords.of(error)
         }
-        if let refusal, !unsavedScoresLogged { Self.log.error("Couldn't save the day's scores, and will try again: \(refusal)") }
+        if let refusal, !unsavedScoresLogged {
+            Self.log.error("Couldn't save the day's scores, and will try again: \(refusal, privacy: .public)")
+        }
         unsavedScoresLogged = refusal != nil
     }
 

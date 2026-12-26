@@ -1,6 +1,7 @@
 import BridgeSupport
 import Foundation
 import LiftEngine
+import Synchronization
 import SystemCore
 import SystemRecords
 import Testing
@@ -27,6 +28,14 @@ extension LiftCoreSuites {
             var shared: URL { folder.appending(path: "shared") }
             /// Stadig Lift's folder, read as a stranger to the handle would.
             var files: SharedFiles { LiftApp.files(at: shared) }
+
+            /// Stadig Lift taken off the phone and put on it again: its store and its folder are gone. What else there is stays.
+            func installAgain() throws -> LiftApp {
+                for file in try FileManager.default.contentsOfDirectory(atPath: folder.path) where file != "macro" && file != "backup" {
+                    try FileManager.default.removeItem(at: folder.appending(path: file))
+                }
+                return try open()
+            }
 
             func open() throws -> LiftApp {
                 try LiftApp(path: folder.appending(path: "lift.sqlite").path, sharedPath: shared.path, inMemory: false)
@@ -97,15 +106,24 @@ extension LiftCoreSuites {
 
         // MARK: iOS's own, by name
 
+        /// With sessions, whose tiredness is counted by region of the body.
         @Test func publishesTheSummaryAndTheCalendarOnce() throws {
             try Self.phone { phone in
-                let app = try phone.setUp()
+                let app = try phone.open()
+                _ = try LiftAppTests.finish(app, Today.answers, nowMillis: Self.now)
+                try app.save([try Today.session(14, "Upper A"), try Today.session(15, "Upper B")])
+                try app.save([try Today.log(.rowing, 14, 7), try Today.log(.swimming, 15, 7)])
+                _ = try phone.status(app)
                 let summary = try #require(phone.files.envelope(.summary(.liftTrack)))
                 #expect(summary.writtenBy == .liftTrack && summary.payload.app == .liftTrack && summary.payload.updated == Self.date(Self.now))
                 let calendar = try #require(phone.files.envelope(.calendar))
                 #expect(calendar.payload.publishedBy == .liftTrack && calendar.payload.currentBlock?.start == Today.december(16))
-                // Analysed again for a write that changes neither, and by the next launch.
+                #expect(summary.payload.sessions.contains { $0.fatigue.local.count > 1 })
+                // Nothing by the next launch.
                 let before = Self.bytes(phone)
+                _ = try phone.status(try phone.open(), at: Self.now + Self.minute)
+                #expect(Self.bytes(phone) == before)
+                // Analysed again for a write that changes neither the calendar nor the profile, and by the launch after that.
                 try app.save([MeasurementRecord(BodyMeasurements(day: Today.december(16), neckCm: 38), updatedAt: Self.date(Self.now))])
                 _ = try phone.status(app, at: Self.now + Self.minute)
                 _ = try phone.status(try phone.open(), at: Self.now + 2 * Self.minute)
@@ -209,7 +227,7 @@ extension LiftCoreSuites {
         }
 
         /// Stadig Macro's period is only in what was read, the store having refused it, and the phone's clock has been set back since.
-        @Test func anEditGoesPastACopyTheStoreDoesntHave() throws {
+        @Test(arguments: ["save", "delete"]) func anEditGoesPastACopyTheStoreDoesntHave(action: String) throws {
             try Self.phone { phone in
                 let app = try phone.setUp()
                 let trip = Self.trip(at: Self.now + 90 * Self.minute)
@@ -219,9 +237,9 @@ extension LiftCoreSuites {
                 #expect(try Self.periods(app).isEmpty)
                 let sheet = try LifeModeSheetTests.lifeMode(app, period: trip.id.uuidString)
                 let edited = Self.with(sheet.draft) { $0.end = "2026-12-24" }
-                #expect(try LifeModeSheetTests.lifeMode(app, "save", draft: edited).done != nil)
+                #expect(try LifeModeSheetTests.lifeMode(app, action, draft: edited).done != nil)
                 try phone.hand(to: app)
-                #expect(app.read?.lifeModes.map(\.end) == [Today.december(24)])
+                #expect(app.read?.lifeModes.map(\.end) == (action == "save" ? [Today.december(24)] : []))
             }
         }
 
@@ -282,6 +300,42 @@ extension LiftCoreSuites {
             }
         }
 
+        /// Stadig Macro takes a file that's later than its copy. So each of the five is dated past the one there was, though the phone's clock
+        /// has been set back since: here from half past midnight to eleven the evening before.
+        @Test func aClockSetBackHoldsNoFileBack() throws {
+            try Self.phone { phone in
+                let app = try phone.setUp()
+                let trip = Self.trip(by: .liftTrack)
+                func change(_ day: Int, end: Int, reach: Double, minutes: Int, at millis: Int64) throws {
+                    let now = Self.date(millis)
+                    try app.save([LifeModeRecord(Self.with(trip) { ($0.end, $0.updatedAt) = (Today.december(end), now) })])
+                    try app.save([MobilityRecord(MobilityResult(test: .toeTouch, day: Today.december(day), value: reach), updatedAt: now)])
+                    let profile = Self.with(try ProfileEditTests.stored(app)) { ($0.schedule.minutesPerSession, $0.updatedAt) = (minutes, now) }
+                    try app.save([ProfileRecord(profile)])
+                    _ = try phone.status(app, at: millis)
+                }
+                struct Header: Decodable { var writtenAt: Int64 }
+                func writtenAt(_ file: Data?) throws -> Int64 { try JSONDecoder().decode(Header.self, from: #require(file)).writtenAt }
+                let (late, back) = (try Today.decemberAt(17, 0, 30), try Today.decemberAt(16, 23))
+                try change(17, end: 25, reach: 2, minutes: 75, at: late)
+                try phone.handBack(at: late)
+                let before = Self.bytes(phone)
+                #expect(phone.macro.allFiles() == before)
+                // The calendar is the block and its deloads.
+                try PlanScreenTests.addTrainingBlock(app, from: Today.december(16))
+                try change(16, end: 27, reach: 9, minutes: 90, at: back)
+                try phone.handBack(at: back)
+                let files = Self.bytes(phone)
+                for path in SharedExchange.served(by: .liftTrack) {
+                    #expect(files[path] != nil && files[path] != before[path], "\(path) has something new")
+                    #expect(phone.macro.allFiles()[path] == files[path], "and Stadig Macro has it: \(path)")
+                    // Life modes get across whatever their file's date, period by period, and it's later all the same.
+                    let (then, since) = (try writtenAt(before[path]), try writtenAt(files[path]))
+                    #expect(since > then, "\(path) says it's later")
+                }
+            }
+        }
+
         /// A file where the app's own folder of them should be: neither its scores nor its summary can be written.
         private static func block(_ phone: Phone) throws -> URL {
             let folder = phone.shared.appending(path: "apps/liftTrack")
@@ -332,6 +386,18 @@ extension LiftCoreSuites {
                 let second = try phone.hand(to: app)
                 #expect(second.changed == 0 && second.status == first.status)
                 #expect(Self.bytes(phone) == files && app.sharedWrites() == writes)
+            }
+        }
+
+        /// The first thing a launch asks can be this. A session left past its window is closed by it as by any other call.
+        @Test func aSessionLeftOpenIsClosedByAReadingToo() throws {
+            try Self.phone { phone in
+                let app = try phone.setUp()
+                try TodayAnswersTests.debug(app) { ($0.startSession, $0.sessionAt) = (true, "rest") }
+                try #require(app.live != nil)
+                let next = try phone.open()
+                let status = try phone.hand(to: next, at: Self.now + 7 * 60 * Self.minute).status
+                #expect(status.summary != nil && next.read?.sessions.count == 1)
             }
         }
 
@@ -403,16 +469,39 @@ extension LiftCoreSuites {
                     #expect(app.sharedFiles.read(.profile) != nil && folder.path.hasPrefix(FileManager.default.temporaryDirectory.path))
                     let other = try LiftApp(path: "", sharedPath: "", inMemory: true)
                     #expect(other.sharedFiles.directory != folder)
+                    #expect(FileManager.default.fileExists(atPath: folder.path), "this process runs still")
                 }
                 #expect(!FileManager.default.fileExists(atPath: folder.path), "gone with its handle")
                 #expect(!FileManager.default.fileExists(atPath: phone.shared.path))
                 // What a launch that was killed left: no process has this number.
-                let left = folder.deletingLastPathComponent().appending(path: "\(Int32.max)-left")
-                try FileManager.default.createDirectory(at: left, withIntermediateDirectories: true)
+                let all = folder.deletingLastPathComponent()
+                // And one that runs, though it's nobody's to ask about: the first there is.
+                let (left, running) = (all.appending(path: "\(Int32.max)-left"), all.appending(path: "1-\(UUID().uuidString)"))
+                defer { try? FileManager.default.removeItem(at: running) }
+                for folder in [left, running] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
                 _ = try LiftApp(path: "", sharedPath: "", inMemory: true)
-                #expect(!FileManager.default.fileExists(atPath: left.path))
+                #expect(!FileManager.default.fileExists(atPath: left.path) && FileManager.default.fileExists(atPath: running.path))
             }
         }
+
+        /// Every analysis reads the files, and finds the same.
+        @Test func theLogHearsOfAFileOnce() throws {
+            try Self.phone { phone in
+                try phone.write(Self.summary(vitality: 70), .summary(.macroTrack))
+                try phone.write([Self.trip()], .lifeModes)
+                let files = phone.macro.directory
+                try Data("{".utf8).write(to: files.appending(path: SharedKey.lifeModes.path))
+                let summary = files.appending(path: SharedKey.summary(.macroTrack).path)
+                let newer = try String(contentsOf: summary, encoding: .utf8).replacing("\"schemaVersion\":1", with: "\"schemaVersion\":99")
+                try Data(newer.utf8).write(to: summary)
+                let told = ToldOf()
+                let heard = LiftApp.files(at: files) { problem in told.problems.withLock { $0.append(problem) } }
+                for _ in 0..<3 { #expect(heard.read(.lifeModes) == nil && heard.read(.summary(.macroTrack)) == nil) }
+                #expect(told.problems.withLock(\.count) == 2)
+            }
+        }
+
+        private final class ToldOf: Sendable { let problems = Mutex<[SharedFileProblem]>([]) }
 
         @Test func cutOffBetweenTheStoreAndTheFileIsFinishedNextTime() throws {
             try Self.phone { phone in
@@ -588,23 +677,70 @@ extension LiftCoreSuites {
         /// Only Stadig Lift's page edits the training days, so a copy with others in it doesn't change them, here or in the file.
         @Test func aHeightChangedInMacroIsTakenUpAndTheTrainingDaysArent() throws {
             try Self.phone { phone in
-                let app = try phone.setUp()
+                let app = try phone.setUp(Today.withBJJ)
                 let own = try #require(app.read?.profile)
+                try #require(!own.recurring.isEmpty)
                 var theirs = own
                 theirs.heightCm = 171
                 theirs.schedule.daysPerWeek = 2
+                theirs.recurring = []
                 theirs.updatedAt = Self.date(Self.now + Self.minute)
                 try phone.write(theirs, .profile, at: Self.now + Self.minute)
                 let read = try phone.hand(to: app, at: Self.now + 2 * Self.minute)
-                #expect(app.read?.profile?.heightCm == 171 && app.read?.profile?.schedule == own.schedule)
+                #expect(app.read?.profile?.heightCm == 171)
+                #expect(app.read?.profile?.schedule == own.schedule && app.read?.profile?.recurring == own.recurring)
                 let shared = try #require(phone.files.read(.profile))
-                #expect(shared.heightCm == 171 && shared.schedule == own.schedule)
+                #expect(shared.heightCm == 171 && shared.schedule == own.schedule && shared.recurring == own.recurring)
                 // Kept, and settled: neither app has anything left to say.
                 #expect(try app.database.all(ProfileRecord.self).map(\.profile.heightCm) == [171])
                 try phone.handBack(at: Self.now + 3 * Self.minute)
                 let writes = app.sharedWrites()
                 #expect(try phone.hand(to: app, at: Self.now + 4 * Self.minute).status == read.status && app.sharedWrites() == writes)
                 #expect(phone.macro.read(.profile)?.schedule == own.schedule)
+            }
+        }
+
+        /// The days made five, Stadig Lift installed again, and a backup from before that restored: the later profile is Stadig Lift's own,
+        /// which Stadig Macro kept, so its days stand, whether something else came with them or not.
+        @Test(arguments: [nil, 171]) func itsOwnLaterDaysOutliveAnOldBackup(height: Double?) throws {
+            try Self.phone { phone in
+                var app = try phone.setUp()
+                let made = try DataTests.backup(app, in: phone.folder.appending(path: "backup"))
+                let later = Self.with(try ProfileEditTests.stored(app)) {
+                    $0.schedule.daysPerWeek = 5
+                    if let height { $0.heightCm = height }
+                    $0.updatedAt = Self.date(Self.now + Self.minute)
+                }
+                try #require(try ProfileEditTests.stored(app).schedule.daysPerWeek != 5)
+                try app.save([ProfileRecord(later)])
+                _ = try phone.status(app, at: Self.now + Self.minute)
+                try phone.handBack(at: Self.now + Self.minute)
+                try #require(phone.macro.envelope(.profile)?.writtenBy == .liftTrack)
+
+                app = try phone.installAgain()
+                try phone.hand(to: app, at: Self.now + 2 * Self.minute)
+                try DataTests.restore(app, URL(fileURLWithPath: made.path), at: Self.now + 3 * Self.minute)
+                try phone.hand(to: app, at: Self.now + 4 * Self.minute)
+                try phone.handBack(at: Self.now + 5 * Self.minute)
+                let profiles = [app.read?.profile, try ProfileEditTests.stored(app), phone.files.read(.profile), phone.macro.read(.profile)]
+                for profile in profiles { #expect(profile?.schedule.daysPerWeek == 5 && profile?.heightCm == later.heightCm) }
+            }
+        }
+
+        /// Each app has made an edit in the same millisecond: they end up with one of them, and not each with its own.
+        @Test func twoEditsOfTheSameMomentEndAsOne() throws {
+            try Self.phone { phone in
+                let app = try phone.setUp()
+                let own = try #require(app.read?.profile)
+                try phone.write(Self.with(own) { ($0.heightCm, $0.sex) = (171, .female) }, .profile, at: Self.now + Self.minute)
+                try phone.hand(to: app, at: Self.now + 2 * Self.minute)
+                #expect(try app.read?.profile?.heightCm == 171 && ProfileEditTests.stored(app).sex == .female)
+                // And that's that: it isn't taken up again, nor sent back.
+                let writes = app.sharedWrites()
+                app.database.nextCommitFailure = .database(code: 13, message: "disk full")
+                try phone.hand(to: app, at: Self.now + 3 * Self.minute)
+                #expect(app.database.nextCommitFailure != nil && app.sharedWrites() == writes)
+                app.database.nextCommitFailure = nil
             }
         }
 
