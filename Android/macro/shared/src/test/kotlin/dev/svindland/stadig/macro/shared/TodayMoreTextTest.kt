@@ -145,5 +145,15 @@ class TodayMoreTextTest {
         assertEquals("Couldn't load your weigh-ins.", TodayMoreText.failed(said(null), strings))
         assertEquals("Couldn't save that", TodayMoreText.failed(said(MacroTap(MacroDoing.SAVE, null)), strings))
         assertEquals("Couldn't delete that", TodayMoreText.failed(said(MacroTap(MacroDoing.DELETE, null)), strings))
+        // One of the recent ones, beside what the sheet itself couldn't do.
+        val row = "Sat, Dec 12, 81.4 kg"
+        assertEquals("Couldn't save $row", TodayMoreText.failed(said(MacroTap(MacroDoing.SAVE, row)), strings))
+        assertEquals("Couldn't delete $row", TodayMoreText.failed(said(MacroTap(MacroDoing.DELETE, row)), strings))
+    }
+
+    /** Setup's words without the field being one that can be left empty. */
+    @Test
+    fun whyAWeightIsRefused() {
+        assertEquals("That doesn't look like a weight in lb. Check the number.", TodayMoreText.refused("lb", strings))
     }
 }

@@ -47,6 +47,9 @@ internal class LogFormat(
     /** "14". */
     fun dayOfMonth(day: String): String = dayNumber(LocalDate.parse(day), words)
 
+    /** "Mon, Dec 14". */
+    fun day(millis: Long): String = shortDate(here(millis).toLocalDate().toString(), words)
+
     /** The hour itself, 0 to 23, which is what iOS names its buttons by. */
     fun hourOfDay(millis: Long): Int = here(millis).hour
 

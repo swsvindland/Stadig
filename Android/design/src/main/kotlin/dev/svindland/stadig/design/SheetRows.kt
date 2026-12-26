@@ -172,12 +172,14 @@ fun OpensMark(modifier: Modifier = Modifier) = Mark(R.drawable.ic_chevron_right,
 
 /** What a card does, in small under it. */
 @Composable
-fun Footnote(text: String) =
-    BasicText(
-        text,
-        modifier = Modifier.padding(horizontal = 4.dp),
-        style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = Ink.text3.resolve()),
-    )
+fun Footnote(
+    text: String,
+    modifier: Modifier = Modifier,
+) = BasicText(
+    text,
+    modifier = modifier.padding(horizontal = 4.dp),
+    style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = Ink.text3.resolve()),
+)
 
 /** How a test or a kind is, beside its control. */
 @Composable

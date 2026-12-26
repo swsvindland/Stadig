@@ -50,7 +50,7 @@
     <string name="receipt_meal_updated">Updated %1$s</string>
     <!-- %1$s is the weight, "82.3 kg". -->
     <string name="receipt_weighed_in">Weighed in · %1$s</string>
-    <!-- The write itself failed, and nothing was done. %1$s is the food or the meal that was tapped; the others have no name to say. -->
+    <!-- The write itself failed, and nothing was done. %1$s is the food, the meal or the weigh-in that was tapped; the others have no name to say. -->
     <string name="receipt_not_saved_any">Couldn\'t save that</string>
     <string name="receipt_not_deleted">Couldn\'t delete %1$s</string>
     <string name="receipt_not_deleted_any">Couldn\'t delete that</string>

@@ -24,11 +24,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -78,6 +84,18 @@ internal class Typing {
 
 @Composable
 internal fun rememberTyping() = remember { Typing() }
+
+/**
+ * On a sheet's field: Enter on a keyboard with keys is its Save, as iOS's default button is. Null while there's nothing to save, and Enter
+ * does what it does in any field.
+ */
+internal fun Modifier.savesOnEnter(save: (() -> Unit)?) =
+    onPreviewKeyEvent { event ->
+        val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
+        // The release, as a button's: the press is over before the sheet goes.
+        if (isEnter && event.type == KeyEventType.KeyUp) save?.invoke()
+        isEnter && save != null
+    }
 
 /**
  * A number that's typed, in the [style] its page has for it, and [nothing] while it's empty. Not [enabled], nobody can be in it: a field
@@ -170,11 +188,15 @@ internal fun NumeralField(
     }
 }
 
-/** A step down ([by] -1) or up (1) from a number, and on for as long as it's held. [size] is its disc's, in a finger's room at least. */
+/**
+ * A step down ([by] -1) or up (1) from a number, and on for as long as it's held. [size] is its disc's, in a finger's room at least. What
+ * the number is [now] is said with it, and again after each step.
+ */
 @Composable
 internal fun RoundStep(
     by: Int,
     spoken: String,
+    now: String,
     tag: String,
     size: Dp = LARGE_STEP,
     onStep: () -> Unit,
@@ -184,7 +206,10 @@ internal fun RoundStep(
         .clip(CircleShape)
         .testTag(tag)
         .repeatingClickable(onStep)
-        .clearAndSetSemantics { contentDescription = spoken },
+        .clearAndSetSemantics {
+            contentDescription = spoken
+            stateDescription = now
+        },
     contentAlignment = Alignment.Center,
 ) {
     Box(Modifier.size(size).background(Ink.raised.resolve(), CircleShape), contentAlignment = Alignment.Center) {

@@ -546,7 +546,7 @@ extension MacroWeighInRequest {
 extension MacroWeighInScreen {
     /// `macro-weigh-in-screen.json`, and Kotlin's fixture too.
     static let contractEveryField = MacroWeighInScreen(
-        text: "82.3", unit: "kg", dateMillis: HandLog.at(7, daysAgo: 1), canSave: true, later: false,
+        text: "82.3", unit: "kg", dateMillis: HandLog.at(7, daysAgo: 1), canSave: true, later: false, refused: false,
         recent: [
             MacroWeighInRow(
                 id: contractID(1).uuidString, day: "2026-12-12", weight: MacroWeight(text: "81.4", unit: "kg"), health: false, ignored: false,

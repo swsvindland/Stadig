@@ -259,6 +259,7 @@ class NumbersInTextTest {
             "ChooserText.detail",
             "TodayMoreText.dayStateTitle",
             "TodayMoreText.failed",
+            "TodayMoreText.refused",
             "ComposerText.tiles",
             "LoggerText.eatenAt",
             "LoggerText.whichDay",
