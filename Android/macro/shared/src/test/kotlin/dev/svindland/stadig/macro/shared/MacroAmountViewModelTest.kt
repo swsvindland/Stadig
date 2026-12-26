@@ -206,6 +206,19 @@ class MacroAmountViewModelTest {
         assertEquals("150", amount.text)
     }
 
+    /** Eaten says it from the moment it's picked, whatever becomes of it on the way. */
+    @Test
+    fun aTimeThatCouldntBeReadStaysAsItsDismissed() {
+        val amount = editing()
+        keypad.fails = BridgeProblem.Storage
+        amount.setTime(LATER)
+        amount.dismiss(assertNotNull(amount.now.problem))
+        assertEquals(LATER, amount.now.screen?.toMillis)
+        fake.receipts += receipt(MacroReceipts.SAVED)
+        amount.save()
+        assertEquals(LATER, saves.single().toMillis)
+    }
+
     @Test
     fun theKeysOfASaveThatCouldntGoAreLetGoWithIt() {
         val amount = editing()
@@ -323,6 +336,76 @@ class MacroAmountViewModelTest {
         amount.tryAgain(assertNotNull(amount.now.problem))
         assertEquals("4", saves[1].request.state?.text)
         assertNotEquals(saves[0].action, saves[1].action)
+        assertTrue(amount.now.done)
+    }
+
+    /** The sheet doesn't show the key yet, so what it would save nobody has seen. */
+    @Test
+    fun tryAgainWithAKeyOnItsWayLeavesSavingToSave() {
+        val amount = editing()
+        fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED))
+        amount.save()
+        val hold = CompletableDeferred<Unit>().also { keypad.hold = it }
+        amount.type("4")
+        amount.tryAgain(assertNotNull(amount.now.problem))
+        hold.complete(Unit)
+        assertEquals(1, saves.size)
+        assertEquals("4", amount.text)
+        amount.tryAgain(assertNotNull(amount.now.problem, "It's still not saved"))
+        assertEquals(listOf("1½", "4"), saves.map { it.request.state?.text })
+    }
+
+    /** What's said is the save, and what failed is the key before it. */
+    @Test
+    fun tryAgainSendsTheKeyThatFailedBeforeASave() {
+        val amount = editing()
+        val hold = CompletableDeferred<Unit>().also { keypad.hold = it }
+        keypad.fails = BridgeProblem.Storage
+        amount.type("4")
+        amount.save()
+        hold.complete(Unit)
+        assertFalse(amount.now.showsAllThatsSet)
+        amount.tryAgain(assertNotNull(amount.now.problem))
+        assertEquals("4", amount.text)
+        assertTrue(amount.now.showsAllThatsSet)
+        assertTrue(saves.isEmpty())
+        fake.receipts += receipt(MacroReceipts.SAVED)
+        amount.save()
+        assertEquals(
+            "4",
+            saves
+                .single()
+                .request.state
+                ?.text,
+        )
+    }
+
+    /** It stores nothing, so there's nothing to see first. */
+    @Test
+    fun aDeleteTriedAgainGoesWithAKeyOnItsWay() {
+        val amount = editing()
+        fake.receipts += listOf(storage, receipt(MacroReceipts.DELETED))
+        amount.delete()
+        val hold = CompletableDeferred<Unit>().also { keypad.hold = it }
+        amount.type("4")
+        amount.tryAgain(assertNotNull(amount.now.problem))
+        hold.complete(Unit)
+        assertTrue(amount.now.done)
+    }
+
+    /** As with nothing said: 1, 5, 0 and Save is 150 however slow Swift is. */
+    @Test
+    fun saveTakesATapWithAKeyOnItsWayAfterOneThatFailed() {
+        val amount = editing()
+        fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED))
+        amount.save()
+        val hold = CompletableDeferred<Unit>().also { keypad.hold = it }
+        amount.type("4")
+        assertNotNull(amount.now.problem)
+        assertTrue(amount.now.showsAllThatsSet)
+        amount.save()
+        hold.complete(Unit)
+        assertEquals(listOf("1½", "4"), saves.map { it.request.state?.text })
         assertTrue(amount.now.done)
     }
 
@@ -688,6 +771,44 @@ class MacroAmountViewModelTest {
         assertEquals(MacroTap(MacroDoing.SAVE, ROW.fullName), problem.tap)
         assertEquals(MacroReceipts.TOO_LATE, (problem.refusal as MacroReceipt).kind)
         assertNull(problem.again)
+    }
+
+    /** The key's answer is that the food is another's by now, and there's no sheet left to say so. What was asked for still goes. */
+    @Test
+    fun aSaveBehindAKeyThatsTooLateIsSaidOnceItsSheetHasGone() {
+        val amount = editing()
+        val hold = CompletableDeferred<Unit>().also { keypad.hold = it }
+        fake.receipts += receipt(MacroReceipts.TOO_LATE, canRetry = false)
+        amount.type("79")
+        amount.save()
+        amount.close()
+        keypad.food = changed
+        hold.complete(Unit)
+        assertEquals(
+            opened.state.copy,
+            saves
+                .single()
+                .request.state
+                ?.copy,
+            "Swift can tell what it was set on",
+        )
+        val problem = assertNotNull(model.problem.value)
+        assertEquals(MacroTap(MacroDoing.SAVE, ROW.fullName), problem.tap)
+        assertEquals(MacroReceipts.TOO_LATE, (problem.refusal as MacroReceipt).kind)
+    }
+
+    @Test
+    fun aDeleteBehindAKeyThatsTooLateGoesOnceItsSheetHasGone() {
+        val amount = editing()
+        val hold = CompletableDeferred<Unit>().also { keypad.hold = it }
+        fake.receipts += receipt(MacroReceipts.DELETED)
+        amount.type("7")
+        amount.delete()
+        amount.close()
+        keypad.food = changed
+        hold.complete(Unit)
+        assertEquals(listOf(listOf(ROW.id)), fake.writes.map { (it.first as MacroFoodsRequest).ids })
+        assertNull(model.problem.value)
     }
 
     @Test

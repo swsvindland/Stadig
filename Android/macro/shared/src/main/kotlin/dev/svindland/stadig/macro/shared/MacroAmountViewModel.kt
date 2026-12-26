@@ -227,14 +227,20 @@ class MacroAmountViewModel(
     ): BridgeResult<MacroAmountShown> =
         when (val answer = model.amount(MacroAmountRequest(sheet.entry, sheet.food, meal = null, draft.state, key))) {
             is BridgeResult.Ok -> {
+                val now = answer.value.amount
                 BridgeResult.Ok(
-                    if (answer.value.letGo) {
+                    if (!answer.value.letGo) {
+                        MacroAmountShown(now, draft.toMillis, isIn = false, draft.hasChanged)
+                    } else if (opening.isOpen) {
                         val isSet = draft.isAnother || draft.toMillis != sheet.toMillis || key != null
                         val pressed = opening.letGoOfTheRest()
                         // With nothing set on it there's nothing lost, and the sheet only shows what's there now.
-                        opened(answer.value.amount, sheet, hasChanged = draft.hasChanged || isSet || pressed)
+                        opened(now, sheet, hasChanged = draft.hasChanged || isSet || pressed)
                     } else {
-                        MacroAmountShown(answer.value.amount, draft.toMillis, isIn = false, draft.hasChanged)
+                        // Nobody sees what's there now. A save that was asked for goes with what was set on the food as it was, which Swift
+                        // refuses and the root says, and a delete goes too.
+                        val asSet = now?.copy(state = draft.state ?: now.state)
+                        MacroAmountShown(asSet, draft.toMillis, isIn = false, draft.hasChanged)
                     },
                 )
             }
@@ -318,7 +324,7 @@ class MacroAmountViewModel(
         open?.finish(MacroDoing.DELETE) { _, action -> AmountAsk.Delete(action) }
     }
 
-    fun tryAgain(problem: MacroProblem) = model.tryAgain(problem)
+    fun tryAgain(problem: MacroProblem) = open?.tryAgain(problem) ?: model.tryAgain(problem)
 
     /** With the keys that couldn't be read: the sheet doesn't show them, so the next one isn't pressed on top of them. */
     fun dismiss(problem: MacroProblem) {

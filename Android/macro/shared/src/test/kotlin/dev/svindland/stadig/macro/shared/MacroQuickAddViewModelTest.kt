@@ -193,6 +193,43 @@ class MacroQuickAddViewModelTest {
         assertFalse(quick.now.waiting)
     }
 
+    /** Of the sheet as it opened, or the day that turned: nothing was typed, and there's nothing else that would ask again. */
+    @Test
+    fun aReadThatsDismissedIsAskedForAgain() {
+        val quick = MacroQuickAddViewModel(model, SavedStateHandle())
+        fake.quickAddAnswers.addFirst(storage)
+        quick.open(mark = ".", kcal = "250")
+        assertNull(quick.now.screen?.comesTo)
+        assertFalse(quick.now.showsAllThatsSet)
+        quick.dismiss(assertNotNull(quick.now.problem))
+        assertNotNull(quick.now.screen?.comesTo)
+        assertTrue(quick.now.showsAllThatsSet)
+        fake.quickAddAnswers.addFirst(storage)
+        fake.statusAnswers += BridgeResult.Ok(status(revision = 1, today = "2026-12-17"))
+        model.refresh()
+        assertTrue(quick.now.showsAllThatsSet, "It has the number still")
+        quick.dismiss(assertNotNull(quick.now.problem))
+        assertEquals(List(4) { "250" }, asked.map { it.kcal })
+        assertNull(quick.now.problem)
+    }
+
+    /** The process was ended with a number typed that Swift hadn't read, so the button has the one before it. */
+    @Test
+    fun oneThatComesBackHoldsAddBackUntilItsRead() {
+        val handle = SavedStateHandle()
+        val before = adding(handle)
+        before.type(MacroQuickAddField.KCAL, "2")
+        fake.quickAddAnswers.addFirst(storage)
+        before.type(MacroQuickAddField.KCAL, "250")
+        fake.quickAddAnswers.addFirst(storage)
+        val after = MacroQuickAddViewModel(model, SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) }))
+        assertEquals("250", after.typed.kcal)
+        assertFalse(after.now.showsAllThatsSet)
+        after.tryAgain(assertNotNull(after.now.problem))
+        assertTrue(after.now.showsAllThatsSet)
+        assertNull(after.now.problem)
+    }
+
     /** "toward today" is yesterday's word by then. */
     @Test
     fun midnightAsksAgain() {

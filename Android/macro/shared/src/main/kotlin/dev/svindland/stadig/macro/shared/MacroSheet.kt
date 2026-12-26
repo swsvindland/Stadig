@@ -28,12 +28,14 @@ data class MacroSheetState<out Screen>(
     val done: Boolean,
     /** Something changed here has yet to reach Swift, or couldn't: [screen] doesn't have what comes of it. */
     val waiting: Boolean = false,
+    /** It couldn't, and isn't on its way again. */
+    val stuck: Boolean = false,
 ) {
     /**
-     * Whether what's set is what's shown. What couldn't be read waits unseen behind what's said of it, until it's tried again or let go of:
-     * a save would have it, and nobody would know.
+     * Whether what's set is what's shown, or will be. What couldn't be read waits unseen behind what's said of it, until it's tried again or
+     * let go of: a save would have it, and nobody would know.
      */
-    val showsAllThatsSet get() = problem == null || !waiting
+    val showsAllThatsSet get() = !stuck
 }
 
 /**
@@ -98,7 +100,8 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
                 sheets.scope.launch { sheets.model.sheetProblem(what).collect { publish() } }
             }
         editor.open()
-        if (before != null) editor.ask()
+        // Until it's read, nobody knows whether what it had then is still what comes of it.
+        if (before != null) editor.ask(keeps = true)
     }
 
     /** As [SheetEditor.change]. */
@@ -116,6 +119,18 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
 
     /** As [SheetEditor.letGoOfWaiting]. */
     fun letGoOfWaiting() = editor.letGoOfWaiting()
+
+    /**
+     * Try again, on the sheet. A save goes again as the sheet shows it, so not with something behind it that it doesn't show yet: that goes,
+     * and the save is left to its button.
+     */
+    fun tryAgain(problem: MacroProblem) {
+        if (problem.tap?.doing == MacroDoing.SAVE && latest?.waiting == true) {
+            editor.sendAgain()
+        } else {
+            sheets.model.tryAgain(problem)
+        }
+    }
 
     /**
      * What the sheet is for, or its Delete. [request] is given the id of the action: a new one for each tap, also for Try again on the
@@ -164,7 +179,14 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
         val screen = state.screen
         if (!isDone && screen != null && isGone(screen)) close()
         show(
-            MacroSheetState(screen, sheets.problems.said(state.problem), state.saving || isDone, isDone, state.waiting),
+            MacroSheetState(
+                screen,
+                sheets.problems.said(state.problem),
+                state.saving || isDone,
+                isDone,
+                state.waiting,
+                state.stuck,
+            ),
         )
     }
 }

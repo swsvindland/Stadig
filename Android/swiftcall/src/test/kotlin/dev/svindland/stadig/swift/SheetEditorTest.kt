@@ -117,6 +117,10 @@ class SheetEditorTest {
     private fun SheetEditor<Request, String, Screen, Tap>.add(text: String) =
         change({ it + text }) { Request("add", it) }
 
+    /** Only Swift knows what it comes to: the draft doesn't show it. */
+    private fun SheetEditor<Request, String, Screen, Tap>.press(key: String) =
+        change({ it }) { Request("key $key", it) }
+
     private fun SheetEditor<Request, String, Screen, Tap>.save() =
         finish { draft, again -> Request("save", draft, again) }
 
@@ -232,21 +236,100 @@ class SheetEditorTest {
             assertEquals(3, asked.size)
         }
 
+    /** What only Swift could have made of them never comes. What the sheet has shown since they were made is still there. */
     @Test
-    fun whatsLetGoOfIsntUnderTheNextChange() =
+    fun whatsLetGoOfIsntSentUnderTheNextChange() =
         runTest {
             val editor = editor()
+            editor.press("7")
+            runCurrent()
             editor.add("a")
-            runCurrent()
-            editor.add("b")
+            editor.press("8")
             fails()
-            assertTrue(checkNotNull(shown).waiting)
+            assertTrue(checkNotNull(shown).stuck)
             editor.letGoOfWaiting()
+            assertFalse(checkNotNull(shown).stuck)
             assertFalse(checkNotNull(shown).waiting)
-            assertEquals("", shown?.screen?.draft)
-            editor.add("c")
+            assertEquals("a", shown?.screen?.draft)
+            editor.press("9")
             runCurrent()
-            assertEquals(Request("add", "c"), asked.last())
+            assertEquals(listOf(Request("key 7", ""), Request("key 9", "a")), asked)
+        }
+
+    /** Waiting is one thing, and waiting for the person another. */
+    @Test
+    fun whatFailedIsStuckUntilItsOnItsWayAgain() =
+        runTest {
+            val editor = editor()
+
+            fun assertStuck(isStuck: Boolean) {
+                assertTrue(checkNotNull(shown).waiting)
+                assertEquals(isStuck, shown?.stuck)
+            }
+            editor.press("7")
+            assertStuck(false)
+            runCurrent()
+            fails()
+            assertStuck(true)
+            editor.sendAgain()
+            assertStuck(false)
+            runCurrent()
+            fails()
+            assertStuck(true)
+            editor.press("8")
+            assertStuck(false)
+            runCurrent()
+            takes()
+            takes()
+            assertFalse(checkNotNull(shown).waiting)
+            assertEquals(listOf("key 7", "key 7", "key 7", "key 8"), asked.map { it.what })
+        }
+
+    /** The key failed, and what's said is that it isn't saved. */
+    @Test
+    fun aChangeWithASaveBehindItIsStuckToo() =
+        runTest {
+            val editor = editor()
+            editor.press("7")
+            editor.save()
+            runCurrent()
+            fails()
+            assertTrue(checkNotNull(shown?.problem).write)
+            assertTrue(checkNotNull(shown).stuck)
+        }
+
+    /** A day turned while a save was out: that's no change of anyone's to bring it back later. */
+    @Test
+    fun whatHasMovedBehindASaveThatFailsIsAskedFor() =
+        runTest {
+            val editor = editor()
+            editor.save()
+            runCurrent()
+            editor.ask()
+            fails()
+            assertEquals(listOf("save", "show"), asked.map { it.what })
+            answers(BridgeResult.Ok(Screen("", says = "toward Tuesday")))
+            assertEquals("toward Tuesday", shown?.screen?.says)
+            assertTrue(checkNotNull(shown?.problem).write, "It's still not saved")
+            assertFalse(checkNotNull(shown).waiting)
+        }
+
+    @Test
+    fun onlyAnAskThatKeepsIsStuck() =
+        runTest {
+            for (keeps in listOf(false, true)) {
+                asked.clear()
+                val editor = editor()
+                editor.ask(keeps)
+                runCurrent()
+                fails()
+                assertEquals(keeps, shown?.stuck)
+                editor.sendAgain()
+                runCurrent()
+                assertEquals(if (keeps) 2 else 1, asked.size)
+                if (keeps) takes()
+                editor.close()
+            }
         }
 
     /** It's shown when it's answered, as what's behind it is. */

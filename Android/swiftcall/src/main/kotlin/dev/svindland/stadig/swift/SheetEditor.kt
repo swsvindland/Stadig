@@ -18,6 +18,8 @@ data class SheetState<out Screen>(
     val done: Boolean = false,
     /** A change is on its way to Swift, or failed and is still to go: [screen] doesn't have what Swift makes of it yet. */
     val waiting: Boolean = false,
+    /** That failed, and nothing sends it until the person tries it again, changes something more or lets go of it. */
+    val stuck: Boolean = false,
     /**
      * What the person asked to save couldn't be any more, so nothing was, and [screen] has what took its place. The sheet says so, and
      * a second tap there is of the button that was under it before. It's over once they ask for this one. If that can't be saved either
@@ -77,6 +79,8 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
         val tap: Tap? = null,
         /** What kind of change it is, where a newer one of the kind says all that it does. */
         val kind: Any? = null,
+        /** It changes nothing: what Swift says of the sheet has moved. */
+        val asks: Boolean = false,
         /** Whether it's been sent already with no answer, and is again just as it was. */
         var again: Boolean = false,
         val request: (Draft, again: Boolean) -> Request,
@@ -95,6 +99,9 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
     /** What is still to be answered, oldest first. The first is the one that's out, while one is. */
     private val steps = ArrayDeque<Step<Request, Draft, Tap>>()
     private var sending = false
+
+    /** What's first in [steps] failed, and hasn't been sent again. */
+    private var isStuck = false
 
     /** An answer that never came, to anything but a save. It's this sheet's own, so it's said about the editor itself. */
     private var unread: AppProblem? = null
@@ -154,11 +161,17 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
     /**
      * Asks for the sheet as it stands: what Swift says of the same draft has moved, or what's asked for with it. What still waits to be
      * sent brings that back itself. The one that's out was asked before.
+     *
+     * One that fails is let go, since the sheet still has what Swift last said of it. [keeps] is for a sheet that hasn't: it waits then, as
+     * a change does.
      */
-    fun ask() {
+    fun ask(keeps: Boolean = false) {
         val waiting = if (sending) steps.drop(1) else steps
-        if (waiting.isEmpty()) add(asItStands()) else run()
+        if (waiting.isEmpty()) add(asItStands(keeps)) else run()
     }
+
+    /** What was changed and couldn't be sent goes again. */
+    fun sendAgain() = run()
 
     /**
      * What Swift is being asked about has gone, so what the person did to it since goes too, a save they asked for with it: it was all for
@@ -175,11 +188,12 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
     }
 
     /**
-     * The person has let go of what failed: what was changed and hasn't reached Swift goes, since nothing on the sheet shows it. Once
-     * it's on its way again it stays.
+     * The person has let go of what failed: what only Swift could have shown of the changes that haven't reached it is never made. What the
+     * sheet shows of them already, such as a time that was picked, stays. Once they're on their way again they all do.
      */
     fun letGoOfWaiting() {
         if (sending || steps.isEmpty()) return
+        answered = shown()
         steps.clear()
         publish()
     }
@@ -209,6 +223,10 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
     private fun run() {
         if (sending || over) return
         sending = true
+        if (isStuck) {
+            isStuck = false
+            publish()
+        }
         scope.launch {
             try {
                 sendAll()
@@ -235,9 +253,11 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
             if (steps.firstOrNull() !== step) continue
             when (answer) {
                 is BridgeResult.Failed -> {
-                    failed(answer.problem)
                     // What was changed while a save was out isn't what failed, and the sheet has to show it before the next one.
-                    if (closed || !step.finishes) return
+                    val goesOn = step.finishes && !closed
+                    isStuck = !goesOn
+                    failed(answer.problem)
+                    if (!goesOn) return
                 }
 
                 is BridgeResult.Ok -> {
@@ -269,7 +289,8 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
     /**
      * What failed is still first in line and goes again. With a save behind it, it's the save the person is told of. A change
      * Swift has no meaning for is let go: it would fail the next time too, with everything behind it, and the save can go without it. So
-     * is any that would be wrong by the next time ([Step.keeps]), here or further back.
+     * is any that would be wrong by the next time ([Step.keeps]), here or further back. What has moved while a save was out is still asked
+     * for: that isn't what failed either.
      */
     private fun failed(what: BridgeProblem) {
         if (over) return
@@ -277,7 +298,7 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
         val finish = steps.firstOrNull { it.finishes }
         val refused = first !== finish && what == BridgeProblem.InvalidInput
         if (refused) steps.removeFirst()
-        steps.removeAll { !it.keeps }
+        steps.removeAll { !it.keeps && !(it.asks && first === finish) }
         if (finish == null) return wasntRead(what)
         wasntSaved(finish, if (refused) BridgeProblem.Unexpected else what)
     }
@@ -296,8 +317,14 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
         run()
     }
 
-    private fun asItStands(): Step<Request, Draft, Tap> =
-        Step({ it }, finishes = false, keeps = false) { draft, _ -> calls.show(draft) }
+    private fun asItStands(keeps: Boolean = false): Step<Request, Draft, Tap> =
+        Step({ it }, finishes = false, keeps, asks = true) { draft, _ -> calls.show(draft) }
+
+    /** The last answer, with the changes that are waiting made to it. */
+    private fun shown(): Screen? =
+        answered?.let { screen ->
+            calls.with(screen, steps.fold(calls.draft(screen)) { it, step -> step.change(it) })
+        }
 
     /** [finish] is let go, so a change made from here on doesn't save by itself. */
     private fun wasntSaved(
@@ -382,12 +409,10 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
 
     private fun publish() {
         if (closed) return
-        val shown =
-            answered?.let { screen ->
-                calls.with(screen, steps.fold(calls.draft(screen)) { it, step -> step.change(it) })
-            }
+        val problem = unread ?: unsaved?.problem
         val saving = steps.any { it.finishes }
-        val state = SheetState(shown, unread ?: unsaved?.problem, saving, waiting = steps.isNotEmpty())
+        val waits = steps.isNotEmpty()
+        val state = SheetState(shown(), problem, saving, waiting = waits, stuck = waits && isStuck)
         show(state, steps.mapNotNull { it.tap })
     }
 }
