@@ -2,6 +2,7 @@ import ExerciseLibrary
 import Foundation
 import LiftEngine
 import SystemCore
+import SystemRecords
 
 // The session screen, built from LiftEngine's facts: `SetListFacts`, `FocusFacts`, `StripFacts`, `ItemLine`, `ItemProgress`,
 // `ItemOptions`, `LoggerHeader`, `NextSetFacts`, `JustLoggedFacts`, `MobilityQuestion` and `SessionDraft`. This file decides what
@@ -78,7 +79,8 @@ struct LiveSessionBuilder {
             joints: Joint.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label) })
     }
 
-    static func millis(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }
+    /// A damaged file's date can be past what they hold: it's the furthest there is, where counting them stopped the app at every launch.
+    static func millis(_ date: Date) -> Int64 { date.wholeMilliseconds }
 
     // MARK: The page
 

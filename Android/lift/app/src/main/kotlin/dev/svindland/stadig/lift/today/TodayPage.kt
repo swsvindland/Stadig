@@ -65,6 +65,7 @@ import dev.svindland.stadig.lift.LaunchArguments
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.plan.NoBlockCard
 import dev.svindland.stadig.lift.rest.rememberNotificationAsk
+import dev.svindland.stadig.lift.shared.DayText
 import dev.svindland.stadig.lift.shared.TodayEvent
 import dev.svindland.stadig.lift.shared.TodayLive
 import dev.svindland.stadig.lift.shared.TodayScreen
@@ -74,7 +75,6 @@ import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayText
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.shared.WeekDayView
-import java.time.LocalDate
 import java.util.Locale
 import dev.svindland.stadig.lift.shared.R as SharedR
 import java.time.format.TextStyle as DayStyle
@@ -334,7 +334,7 @@ private fun DayCell(
     locale: Locale,
     modifier: Modifier,
 ) {
-    val date = remember(day.day) { LocalDate.parse(day.day) }
+    val date = remember(day.day) { DayText.read(day.day) }
     val name = remember(date, locale) { date.dayOfWeek.getDisplayName(DayStyle.NARROW, locale) }
     val dot =
         when {

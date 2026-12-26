@@ -1005,6 +1005,20 @@ extension LiftCoreSuites {
             }
         }
 
+        /// The file reads, with a date in it that's no time there is.
+        @Test(arguments: ["1e300", "-1e300"]) func aDateNobodyCouldHaveDoesntStopTheAppOpening(damaged: String) throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (_, _, file) = try Self.logged(in: folder)
+            let text = try #require(String(data: file, encoding: .utf8))
+            let started = try #require(text.firstMatch(of: /"startedAt"\s*:\s*(-?[0-9.]+)/))
+            try Data(text.replacingCharacters(in: started.output.1.startIndex..<started.output.1.endIndex, with: damaged).utf8)
+                .write(to: Self.liveFile(folder))
+            let reopened = try Self.openApp(folder)
+            _ = try LiftAppTests.status(reopened.statusJSON(nowMillis: Self.at(20), zoneID: Self.oslo))
+            _ = try Self.send(reopened, Self.request("show"), at: Self.at(20))
+        }
+
         @Test func anUnreadableLiveFileIsSetAside() throws {
             let folder = try TodayScreenTests.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }

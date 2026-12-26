@@ -37,6 +37,10 @@ struct HeldValuesTests {
         #expect(try read(log, "minutes", minutes).minutes == minutes)
     }
 
+    @Test func anActivitysEffortIsKept() throws {
+        for effort in 1...10 { #expect(try read(log, "intensity", effort).intensity == effort) }
+    }
+
     @Test(arguments: [0, 38.5, 139.9, 220, 1_000]) func aHeartRateIsKept(beats: Double) throws {
         #expect(try read(log, "averageHeartRate", beats).averageHeartRate == beats)
     }
@@ -209,6 +213,7 @@ struct HeldValuesTests {
         #expect(try read(bjj, "minutes", damaged).minutes == [0, 1_440][end])
         #expect(try read(bjj, "intensity", damaged).intensity == [1, 10][end])
         #expect(try read(log, "minutes", damaged).minutes == [0, 1_000_000][end])
+        #expect(try read(log, "intensity", damaged).intensity == [1, 10][end])
         #expect(try read(RepRange(8, 12), "lower", damaged).lower == [0, 1_000][end])
         #expect(try read(RepRange(8, 12), "upper", damaged).upper == [0, 1_000][end])
     }
