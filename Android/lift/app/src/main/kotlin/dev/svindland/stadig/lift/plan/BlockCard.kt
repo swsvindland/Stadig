@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.NumeralText
@@ -188,7 +189,7 @@ internal fun PrioritiesCard(priorities: List<PriorityView>) {
     val rows =
         priorities.map<PriorityView, @Composable () -> Unit> { priority ->
             {
-                PlanRow(Modifier.testTag("plan.priority").semantics(mergeDescendants = true) {}, minHeight = 42.dp) {
+                CardRow(Modifier.testTag("plan.priority").semantics(mergeDescendants = true) {}, minHeight = 42.dp) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         RowName(priority.label)
                         Caption(PlanText.priorityReason(priority, strings))
@@ -204,7 +205,7 @@ internal fun PrioritiesCard(priorities: List<PriorityView>) {
             }
         }
     val balanced: @Composable () -> Unit = {
-        PlanRow(minHeight = 42.dp) { CardText(stringResource(SharedR.string.plan_balanced)) }
+        CardRow(minHeight = 42.dp) { CardText(stringResource(SharedR.string.plan_balanced)) }
     }
     RowCard(
         stringResource(SharedR.string.plan_priorities),

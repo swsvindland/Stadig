@@ -42,6 +42,10 @@ extension LiftCoreSuites {
 
         static func stored(_ app: LiftApp) throws -> [ActivityRecord] { try app.database.all(ActivityRecord.self) }
 
+        static func history(_ app: LiftApp) throws -> HistoryScreen {
+            try decoded(app.historyJSON(limit: 60, nowMillis: now, zoneID: Today.oslo))
+        }
+
         static func another() -> ActivityRecord {
             ActivityRecord(log: ActivityLog(type: .running, start: date(now - 7_200_000), minutes: 30), updatedAt: anHourAgo)
         }
@@ -199,14 +203,25 @@ extension LiftCoreSuites {
             for one in [last, others[0]] + others[2...] { #expect(try Self.ask(app, "undo", "activity", one.id).done) }
         }
 
+        /// The revision moves all the same: whoever asked has it on a list, which is read again.
         @Test func whatIsntThereIsntDeleted() throws {
             let app = try Self.climbed()
             try Self.ask(app, "delete", "activity", Self.climb.id)
             let revision = app.revision
-            #expect(try !Self.ask(app, "delete", "activity", UUID()).done)
-            #expect(try !Self.ask(app, "delete", "photo", Self.climb.id).done)
-            #expect(app.revision == revision)
+            for (step, kind) in [(1, "activity"), (2, "photo")] {
+                let answer = try Self.ask(app, "delete", kind, kind == "photo" ? Self.climb.id : UUID())
+                #expect(!answer.done && answer.status.revision == revision + step)
+            }
             #expect(try Self.ask(app, "undo", "activity", Self.climb.id).done, "the last delete's Undo stands")
+        }
+
+        /// Gone from the store by another way than this, and still on the list that was read before that.
+        @Test func oneThatsGoneAlreadyLeavesTheList() throws {
+            let app = try Self.climbed()
+            #expect(try Self.history(app).activities == 1)
+            try app.database.delete(ActivityRecord.self, ids: [Self.climb.id], now: Self.date(Self.now))
+            #expect(try !Self.ask(app, "delete", "activity", Self.climb.id).done)
+            #expect(try Self.history(app).activities == 0)
         }
 
         // MARK: Writing
@@ -346,7 +361,7 @@ extension LiftCoreSuites {
                 payload: Data(payload.utf8), deleted: false)
             try Self.bring(damaged, to: app)
             let revision = app.revision
-            #expect(try !Self.ask(app, "delete", "photo", Self.photo.id).done && app.revision == revision)
+            #expect(try !Self.ask(app, "delete", "photo", Self.photo.id).done && app.revision == revision + 1)
             let row = try #require(try app.database.row(kind: ProgressPhoto.kind, id: Self.photo.id))
             #expect(!row.deleted && row.payload == damaged.payload)
         }

@@ -359,13 +359,13 @@ class ExercisePageTest {
         rule.onNodeWithTag("library.close").performClick()
         rule.mainClock.advanceTimeBy(FADING)
         assertEquals(listOf(TodayKey, SessionKey), host.stack.toList())
-        assertTrue("The page is still fading", exists("library.setAside") && exists("library.injuryOverride"))
+        assertTrue("The page is still fading", exists("page.leaving"))
         for (place in places) {
             rule.onNodeWithTag("host").performTouchInput { click(place) }
             rule.mainClock.advanceTimeByFrame()
         }
         rule.mainClock.autoAdvance = true
-        rule.waitUntil("the page goes", 15_000) { !exists("library.detail") }
+        rule.waitUntil("the page goes", 15_000) { !exists("page.leaving") }
         // Both would have been sent by now, one after the other.
         runBlocking { model.exercise(SQUAT) }
         rule.waitForIdle()

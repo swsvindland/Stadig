@@ -38,7 +38,7 @@ class SheetCalls<Request, Draft, Screen>(
     /** Whether it's saved, ended or deleted. */
     internal val done: (Screen) -> Boolean,
     /** Asks for the sheet as the draft stands. */
-    internal val show: (Draft) -> Request,
+    val show: (Draft) -> Request,
     /**
      * What a save is of. One that failed is out of date once another sheet has saved, ended or deleted the same. Two pages that edit
      * the same thing are each of their own part of it: a save of one says nothing of what the other hasn't saved.
@@ -187,12 +187,13 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
 
     /**
      * Asks for the sheet as it stands: what Swift says of the same draft has moved, or what's asked for with it. What still waits to be
-     * sent brings that back itself. The one that's out was asked before.
+     * sent brings that back itself. The one that's out was asked before. Nobody sees a closed one: it's asked for as it's opened again.
      *
      * One that fails is let go, since the sheet still has what Swift last said of it. [keeps] is for a sheet that hasn't: it waits then, as
      * a change does.
      */
     fun ask(keeps: Boolean = false) {
+        if (closed) return
         val waiting = if (sending) steps.drop(1) else steps
         if (waiting.isEmpty()) add(asItStands(keeps)) else run()
     }
@@ -239,7 +240,8 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
 
     /**
      * The page is opened again: it shows what was changed on it and still waits to be saved, also after a save of it that failed. A new
-     * one would start from what's stored, and its next save would leave that behind. False when nothing waits, for a new one to be made.
+     * one would start from what's stored, and its next save would leave that behind. It's asked for, since what's stored can have moved
+     * while nobody saw it. False when nothing waits, for a new one to be made.
      */
     fun reopen(): Boolean {
         if (over || answered == null) return false
@@ -251,6 +253,7 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
                 steps += it.changes
             }
         }
+        if (steps.isEmpty()) steps += asItStands()
         publish()
         run()
         return true
@@ -300,10 +303,10 @@ class SheetEditor<Request, Draft, Screen, Tap : Any>(
             when (answer) {
                 is BridgeResult.Failed -> {
                     // What was changed while a save was out isn't what failed, and the sheet has to show it before the next one.
-                    val goesOn = step.finishes && !closed
-                    isStuck = !goesOn
+                    val sendsTheRest = step.finishes && !closed
+                    isStuck = !sendsTheRest
                     failed(answer.problem)
-                    if (!goesOn) return
+                    if (!sendsTheRest) return
                 }
 
                 is BridgeResult.Ok -> {

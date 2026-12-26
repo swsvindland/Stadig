@@ -841,6 +841,86 @@ class TodaySheetsViewModelTest {
             sheets.goesDown()
         }
 
+    /** It would be shown, and dropped with the sheet as the Save lands. */
+    @Test
+    fun nothingInTheCheckInChangesWhileItsSaveIsOut() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            sheets.rate("toeTouch", 3)
+            sheets.typeBenchmark("80", benchmark = "stairs10min")
+            val before = sheets.taken
+            val saving = hold()
+            fake.checkInAnswers += failed
+            sheets.saveCheckIn()
+            sheets.rate("toeTouch", 1)
+            sheets.hurt("toeTouch", true)
+            sheets.startHold("deepSquatHold")
+            sheets.typeBenchmark("90", benchmark = "stairs10min")
+            sheets.recordIt(false)
+            sheets.pickBenchmark(TIMED)
+            assertEquals(before, sheets.taken)
+            saving.complete(Unit)
+            assertEquals(before, sheets.taken)
+            sheets.rate("toeTouch", 2)
+            sheets.saveCheckIn()
+            assertEquals(before.changing("toeTouch") { it.copy(rating = 2) }, kept.single())
+        }
+
+    /** Swift hasn't read it as Save is tapped, so it's in no draft: what was tapped too late leaves it to a process that's made again. */
+    @Test
+    fun aNumberAheadOfASaveIsKeptWhateverIsTappedAfter() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            hold()
+            sheets.typeBenchmark("80", benchmark = "stairs10min")
+            sheets.saveCheckIn()
+            sheets.typeBenchmark("90", benchmark = "stairs10min")
+            sheets.recordIt(false)
+            assertEquals(80.0, sheets().taken.benchmarkValue)
+        }
+
+    @Test
+    fun nothingInALifeModeChangesWhileItsSaveIsOut() =
+        runTest {
+            val sheets = opened(BANNER)
+            sheets.openInjuryList()
+            val before = sheets.period
+            val saving = hold()
+            fake.lifeModeAnswers += failed
+            sheets.saveLifeMode()
+            sheets.editLifeMode(note("Too late"))
+            sheets.moveStart("2026-12-20")
+            sheets.tap("db-curl")
+            assertEquals(before, sheets.period)
+            saving.complete(Unit)
+            assertEquals(before, sheets.period)
+            sheets.editLifeMode(note("Now"))
+            sheets.saveLifeMode()
+            assertEquals("save" to note("Now")(before), kept.single())
+            assertEquals(emptyList(), taps)
+        }
+
+    @Test
+    fun nothingInAnActivityChangesWhileItsSaveIsOut() =
+        runTest {
+            val sheets = opened(TodaySheet.LogActivity(null, null))
+            val before = checkNotNull(sheets.activity.value?.screen).draft
+            val saving = hold()
+            fake.activityAnswers += failed
+            sheets.saveActivity()
+            sheets.editActivity { it.copy(note = "Too late") }
+            assertEquals(
+                before,
+                sheets.activity.value
+                    ?.screen
+                    ?.draft,
+            )
+            saving.complete(Unit)
+            sheets.editActivity { it.copy(minutes = 45) }
+            sheets.saveActivity()
+            assertEquals(before.copy(minutes = 45), kept.single())
+        }
+
     @Test
     fun deleteIsADelete() =
         runTest {
@@ -1701,6 +1781,63 @@ class TodaySheetsViewModelTest {
             before.close()
             before.open(TodaySheet.CheckIn)
             assertNull(sheets().taken.benchmarkValue)
+        }
+
+    /** The tape's own sheet, over the check-in, with a size typed in it. */
+    private fun tapeTyped(): MeasurementViewModel {
+        val golden = golden<MeasurementScreen>("measurement-screen.json")
+        fake.measurementNow = { BridgeResult.Ok(golden.copy(done = if (it.save) saved("the tape") else null)) }
+        return MeasurementViewModel(model, SavedStateHandle()).also {
+            it.open(null)
+            it.type("waistCm", "82.5")
+        }
+    }
+
+    /**
+     * The check-in says when the tape was last taken. The tape's sheet can be swiped down before its Save is answered, so it's asked for
+     * again once something has been saved, and not as that sheet goes. What was tapped before that stays.
+     */
+    @Test
+    fun theTapeTakenAsksTheCheckInAgain() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            sheets.hurt("toeTouch", true)
+            val tape = tapeTyped()
+            val saving = hold()
+            tape.save()
+            tape.close()
+            val asked = fake.checkInCalls.size
+            fake.checkInNow = { BridgeResult.Ok(checkInAnswer(it).copy(measured = "2026-12-16")) }
+            saving.complete(Unit)
+            assertEquals(asked + 1, fake.checkInCalls.size)
+            val last = fake.checkInCalls.last()
+            assertEquals(null to false, last.changed to last.save)
+            val screen = checkNotNull(sheets.checkIn.value?.screen)
+            assertEquals("2026-12-16", screen.measured)
+            assertTrue(screen.draft.entry("toeTouch").painful)
+            sheets.close()
+            revision += 1
+            model.refresh()
+            assertEquals(asked + 1, fake.checkInCalls.size, "Nothing is open")
+        }
+
+    @Test
+    fun aTapeSavedOnASecondTryAsksTheCheckInAgain() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+            val tape = tapeTyped()
+            tape.leave("waistCm")
+            fake.measurementAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            tape.save()
+            tape.close()
+            fake.checkInNow = { BridgeResult.Ok(checkInAnswer(it).copy(measured = "2026-12-16")) }
+            model.tryAgain()
+            assertEquals(
+                "2026-12-16",
+                sheets.checkIn.value
+                    ?.screen
+                    ?.measured,
+            )
         }
 
     /** Open past midnight, a sheet is asked for again as it stands: what Swift offers and says of it goes by the day. */

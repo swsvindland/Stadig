@@ -36,12 +36,12 @@ extension LiftApp {
 
     /// Saves the open correction of a piece. Left as it was, nothing is written: the session's time would move, and with it the file, for
     /// a correction of nothing. With no rating yet it stays open, as iOS's Save waits for one.
-    static func saveCardioCorrection(_ edit: EditState, _ work: inout Working, _ moment: Moment) {
+    static func saveCardioCorrection(_ edit: EditState, _ request: SessionRequest, _ work: inout Working, _ moment: Moment) {
         guard var cardio = edit.draft.cardio, var live = work.live, let index = live.item(edit.itemID), let rating = edit.rating,
             let logged = cardio.rate(rating, now: moment.now)
         else { return }
         let before = live.items
-        live.correctConditioning(item: index, minutes: logged.minutes, result: logged.result, now: moment.now)
+        live.correctConditioning(item: index, minutes: logged.minutes, result: logged.result, now: moment.done(request, in: live))
         work.edit = nil
         guard live.items != before else { return }
         work.live = live

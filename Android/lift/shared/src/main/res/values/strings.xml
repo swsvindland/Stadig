@@ -191,9 +191,9 @@
     <string name="today_questions_done">Done</string>
     <string name="today_questions_done_spoken">Stops asking about this week.</string>
     <string name="today_answer_spoken">%1$s: %2$s</string>
-    <!-- The sauna question (RecoveryQuestion.swift). iOS's pop-up also says where to change it later, which waits for Settings. -->
+    <!-- The sauna question (RecoveryQuestion.swift). -->
     <string name="today_recovery">A sauna or steam room at your gym?</string>
-    <string name="today_recovery_detail">Sessions can end with one, its minutes set by the thermometer.</string>
+    <string name="today_recovery_detail">Sessions can end with one, its minutes set by the thermometer. Settings → Gym changes it later.</string>
     <string name="today_recovery_neither">Neither</string>
     <!-- The Add menu. -->
     <string name="today_add">Add</string>
@@ -276,6 +276,11 @@
     <!-- The check-in (CheckInView.swift). A hold's words and "It hurt" are the session's mobility test's, in the app. -->
     <string name="check_in_eyebrow">Body · end of the block</string>
     <string name="check_in_title">Check-in</string>
+    <string name="check_in_tape">Tape</string>
+    <!-- "Measured Thu 12 Nov". -->
+    <string name="check_in_tape_measured">Measured %1$s</string>
+    <string name="check_in_tape_add">Add tape measurements</string>
+    <string name="check_in_tape_footer">The full set once a block: the next block\'s physique priorities and the left and right check come from it.</string>
     <string name="check_in_detail">Take them fresh, the same way every time. Pain during a test means a physio, not more stretching.</string>
     <string name="check_in_reach">Reach</string>
     <string name="check_in_result">Result</string>

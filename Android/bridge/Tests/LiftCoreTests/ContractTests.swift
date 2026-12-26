@@ -129,7 +129,7 @@ extension LiftCoreSuites {
                 "timerStartedMillis", "empty", "lastTime", "number", "count", "filler", "logged", "message", "upNext", "repOutReps", "bar",
                 "exercise", "edit", "conditioningDone", "averageHeartRate", "heat", "startedMillis", "endsAtMillis", "shown", "change", "today",
                 "noteForTheEnd", "missingNumbers", "symbol", "look", "doNow", "instructions", "test", "testBest", "cardio", "howTo", "fillerID",
-                "saved",
+                "saved", "undoes",
             ]
             for key in optionals { #expect(keys.contains(key), "No golden carries \(key)") }
         }
@@ -749,7 +749,7 @@ extension TodayScreen {
                 action: "Mobility tests and measurements.", actionable: true),
             ActionView(
                 id: "measure", kind: "measure", title: "Measurements due", detail: "No tape measurements yet.",
-                action: "Two minutes with a tape.", actionable: false),
+                action: "Two minutes with a tape.", actionable: true),
         ],
         replan: TodayReplanView(waiting: false, reason: "Planned for 4 days a week; you now train 5."),
         recovery: RecoveryQuestionView(
@@ -853,13 +853,14 @@ extension SessionRequest {
     static let contractTyped = SessionRequest(
         action: "typeLoad", itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", setID: "32A4EB31-5FD7-41BE-A614-048F496AE840",
         sessionID: "A09E7345-4F85-4730-A1D8-07CC4DE03565", minutes: 30, rating: "orange", reps: 5, step: 1, text: "82,5",
-        draft: "edit", part: 1, exerciseID: "barbell-row", field: "amount", place: 2, painful: true, look: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5")
+        draft: "edit", part: 1, exerciseID: "barbell-row", field: "amount", place: 2, painful: true, look: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5",
+        tappedMillis: 1_792_404_645_000)
 }
 
 extension FinishRequest {
     /// A tired finish with two joints named: `finish-request.json`.
     static let contractTired = FinishRequest(
-        sessionID: "A09E7345-4F85-4730-A1D8-07CC4DE03565", energy: 2, soreness: 4, joints: ["knee", "shoulder"])
+        sessionID: "A09E7345-4F85-4730-A1D8-07CC4DE03565", energy: 2, soreness: 4, joints: ["knee", "shoulder"], tappedMillis: 1_792_407_600_000)
 }
 
 extension FinishResult {
@@ -949,7 +950,7 @@ extension LiveSessionScreen {
                 rest: RestView(
                     startedMillis: 1_792_404_600_000, endsAtMillis: 1_792_404_690_000, filler: "Wall Slides", fillerID: "wall-slides",
                     logged: JustLoggedView(
-                        warmup: false, fast: false, number: 2, rating: "red", ratingLabel: "Too heavy", repOutReps: 9, undoable: true),
+                        warmup: false, fast: false, number: 2, rating: "red", ratingLabel: "Too heavy", repOutReps: 9, undoes: contractSetID),
                     message: "Take your time.",
                     next: NextSetView(
                         warmup: false, fast: false, number: 3, count: 3, style: "restPause", exercise: "Barbell Row", repOut: true,
@@ -1020,7 +1021,7 @@ extension LiveSessionScreen {
             dock: DockView(
                 kind: "done", logger: nil, rest: nil, mobility: nil,
                 undo: JustLoggedView(
-                    warmup: false, fast: false, number: 2, rating: "orange", ratingLabel: "Just right", repOutReps: nil, undoable: true),
+                    warmup: false, fast: false, number: 2, rating: "orange", ratingLabel: "Just right", repOutReps: nil, undoes: contractSetID),
                 logged: contractSetID),
             options: nil, joints: []),
         ended: nil, edit: nil)
@@ -1626,7 +1627,8 @@ extension BodyScreen {
 
 extension MeasurementDraftView {
     fileprivate static let contractArm = MeasurementDraftView(
-        id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", day: "2026-12-10", values: ["armCm": 36.5, "waistCm": 85.55, "weightKg": 80.25])
+        id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", day: "2026-12-10", values: ["armCm": 36.5, "waistCm": 85.55, "weightKg": 80.25],
+        opened: MeasurementOpenedView(day: "2026-12-09", values: ["armCm": 36.5, "waistCm": 86]))
 }
 
 extension MeasurementRequest {

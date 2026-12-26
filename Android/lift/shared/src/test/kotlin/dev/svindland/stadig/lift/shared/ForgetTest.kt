@@ -66,6 +66,23 @@ class ForgetTest {
             assertEquals(sent, fake.planTapCalls.size)
         }
 
+    /** The backup can have it changed since it was deleted here. One whose delete is still out is away for as long as that is. */
+    @Test
+    fun aListLeavesNothingOutAfterARestore() =
+        runTest {
+            open()
+            assertEquals(setOf("a"), model.away.value)
+            val hold = CompletableDeferred<Unit>()
+            fake.recordHold = hold
+            model.delete("session", "b")
+            fake.restoreAnswers += restored()
+            model.restoreBackup("/cache/restore/picked")
+            assertEquals(setOf("b"), model.away.value)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(setOf("b"), model.away.value)
+        }
+
     /** A sheet that couldn't be saved keeps what was in it, to save it when it's tried again: it's told that it won't be. */
     @Test
     fun whoeverSaidItFailedIsTold() =
@@ -108,7 +125,8 @@ class ForgetTest {
     /** A set that isn't in, which the root says as the session's page isn't up. */
     private fun loseASet(): AppProblem {
         model.unsaved.sessionIs("a session")
-        val set = checkNotNull(model.unsaved.does(SessionRequest.of(SessionActions.LOG, itemID = "i", setID = "s")))
+        val set =
+            checkNotNull(model.unsaved.does(SessionRequest.of(SessionActions.LOG, itemID = "i", setID = "s"), now = 0))
         model.unsaved.answered(set, STORAGE)
         return checkNotNull(set.problem)
     }
@@ -268,7 +286,7 @@ class ForgetTest {
             assertEquals(emptyList(), model.sessionNews.value)
             fake.log.clear()
             fake.finishAnswers += STORAGE
-            model.finish(FinishRequest("session-1", 3, 3, emptyList()))
+            model.finish(FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0))
             assertEquals(listOf("alarm.cancel", "finish"), fake.log)
         }
 

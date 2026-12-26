@@ -154,11 +154,11 @@ class ShapePageTest {
         assertTrue(get.pressed)
     }
 
-    /** Strength is the page under this one, and Physique's has no tab yet. */
+    /** Strength is the page under this one. Physique's is Body, which [BodyPageTest] opens. */
     @Test
-    fun strengthGoesBackAndPhysiqueOpensNothing() {
+    fun strengthGoesBack() {
         host()
-        assertFalse(rule.rowWords("progress.scorePhysique").pressed)
+        assertTrue(rule.rowWords("progress.scorePhysique").pressed)
         tap("progress.scoreStrength")
         waitFor("progress.strength")
         assertFalse(exists("progress.shapePage"))

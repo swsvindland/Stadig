@@ -21,10 +21,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
@@ -33,6 +30,7 @@ import dev.svindland.stadig.design.RoundButton
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.design.textLocale
+import dev.svindland.stadig.design.titleStyle
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.TodaySheet
 import java.time.LocalDate
@@ -82,22 +80,11 @@ internal fun PageHeading(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (eyebrow != null) {
                 Eyebrow(eyebrow, modifier = if (eyebrowTag == null) Modifier else Modifier.testTag(eyebrowTag))
             }
-            BasicText(
-                title,
-                modifier = Modifier.semantics { heading() },
-                style =
-                    TextStyle(
-                        fontSize = 34.sp,
-                        lineHeight = 38.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.8).sp,
-                        color = Ink.text.resolve(),
-                    ),
-            )
+            BasicText(title, modifier = Modifier.semantics { heading() }, style = titleStyle())
         }
         trailing()
     }
@@ -122,9 +109,10 @@ private fun AddMenu(onOpen: (TodaySheet) -> Unit) {
     @Composable
     fun item(
         words: Int,
+        mark: Int,
         tag: String,
         sheet: TodaySheet,
-    ) = MenuItem(words, tag) {
+    ) = MenuItem(words, tag, mark = mark) {
         open = false
         onOpen(sheet)
     }
@@ -132,9 +120,10 @@ private fun AddMenu(onOpen: (TodaySheet) -> Unit) {
     @Composable
     fun lifeMode(
         words: Int,
+        mark: Int,
         tag: String,
         kind: String,
-    ) = item(words, tag, TodaySheet.LifeMode(periodID = null, choice = kind))
+    ) = item(words, mark, tag, TodaySheet.LifeMode(periodID = null, choice = kind))
     Box {
         RoundButton(
             icon = DesignR.drawable.ic_plus,
@@ -146,15 +135,16 @@ private fun AddMenu(onOpen: (TodaySheet) -> Unit) {
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, Modifier.tellsOfEnter()) {
             item(
                 SharedR.string.today_add_activity,
+                DesignR.drawable.ic_plus,
                 "today.logActivity",
                 TodaySheet.LogActivity(declaredID = null, week = null),
             )
-            item(SharedR.string.today_add_check_in, "today.checkIn", TodaySheet.CheckIn)
+            item(SharedR.string.today_add_check_in, R.drawable.ic_checklist, "today.checkIn", TodaySheet.CheckIn)
             HorizontalDivider(color = Ink.hairline.resolve())
-            lifeMode(SharedR.string.today_add_vacation, "today.addVacation", "vacation")
-            lifeMode(SharedR.string.today_add_crunch, "today.addCrunch", "crunch")
-            lifeMode(SharedR.string.today_add_injury, "today.addInjury", "injury")
-            lifeMode(SharedR.string.today_add_illness, "today.addIllness", "illness")
+            lifeMode(SharedR.string.today_add_vacation, DesignR.drawable.ic_airplane, "today.addVacation", "vacation")
+            lifeMode(SharedR.string.today_add_crunch, DesignR.drawable.ic_briefcase, "today.addCrunch", "crunch")
+            lifeMode(SharedR.string.today_add_injury, DesignR.drawable.ic_bandage, "today.addInjury", "injury")
+            lifeMode(SharedR.string.today_add_illness, DesignR.drawable.ic_thermometer, "today.addIllness", "illness")
         }
     }
 }

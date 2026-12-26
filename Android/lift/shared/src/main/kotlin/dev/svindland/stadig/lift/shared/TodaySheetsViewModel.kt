@@ -118,6 +118,9 @@ class TodaySheetsViewModel(
     private var activityEditor: TodayEditor<ActivityRequest, ActivityDraftView, ActivityScreen>? = null
     private var checkInEditor: TodayEditor<CheckInRequest, CheckInDraftView, CheckInScreen>? = null
 
+    /** What was saved last, by [StatusMark.revision]; null until it's known. */
+    private var revision: Long? = null
+
     private val problems = OwnProblems(model)
     private val place = MutableStateFlow(model.zone.value?.let(ZoneId::of) ?: ZoneId.systemDefault())
 
@@ -129,7 +132,7 @@ class TodaySheetsViewModel(
         val typed = saved<TypedValue>(TYPED_KEY)
         saved<TodaySheet>(SHEET_KEY)?.let(::start)
         typed?.let { typeBenchmark(it.text, it.benchmark) }
-        viewModelScope.launch { model.marks.collect { dayIs(it.today) } }
+        viewModelScope.launch { model.marks.collect(::nowAt) }
         viewModelScope.launch { model.zone.filterNotNull().collect { place.value = ZoneId.of(it) } }
     }
 
@@ -143,6 +146,12 @@ class TodaySheetsViewModel(
         handle[SHEET_KEY] = BridgeJson.encodeToString<TodaySheet>(sheet)
         start(sheet)
     }
+
+    /**
+     * Whether a save, an end or a delete of the sheet is out. Nothing is changed any more then: it would be shown, and go with the sheet
+     * without being in what's saved.
+     */
+    private val StateFlow<SheetState<*>?>.isSaving get() = value?.saving == true
 
     /** Closes the sheet without saving it. A save, an end or a delete that was asked for already still goes. */
     fun close() {
@@ -196,6 +205,7 @@ class TodaySheetsViewModel(
         moved: String?,
         change: (LifeModeDraftView) -> LifeModeDraftView,
     ) {
+        if (lifeMode.isSaving) return
         lifeModeEditor?.change(change) { lifeModeRequest("show", it, moved = moved) }
     }
 
@@ -249,6 +259,7 @@ class TodaySheetsViewModel(
     }
 
     private fun tap(change: InjuryChangeView) {
+        if (lifeMode.isSaving) return
         lifeModeEditor?.tap(change) { lifeModeRequest("show", it, change = change) }
     }
 
@@ -276,6 +287,7 @@ class TodaySheetsViewModel(
     // An activity.
 
     fun editActivity(change: (ActivityDraftView) -> ActivityDraftView) {
+        if (activity.isSaving) return
         activityEditor?.change(change) { activityRequest(save = false, draft = it) }
     }
 
@@ -307,6 +319,7 @@ class TodaySheetsViewModel(
 
     /** "Record it". Off, a number that's still to be read is left out with the rest: read again, it would switch it on. */
     fun recordIt(on: Boolean) {
+        if (checkIn.isSaving) return
         if (!on) handle.remove<String>(TYPED_KEY)
         editCheckIn { it.copy(recordTime = on) }
     }
@@ -325,7 +338,7 @@ class TodaySheetsViewModel(
         text: String,
         benchmark: String,
     ) {
-        if (checkInEditor == null) return
+        if (checkInEditor == null || checkIn.isSaving) return
         handle[TYPED_KEY] = BridgeJson.encodeToString(TypedValue(text, benchmark))
         changeCheckIn(CHECK_IN.copy(changed = "value", text = text, benchmark = benchmark))
     }
@@ -341,6 +354,7 @@ class TodaySheetsViewModel(
         keeps: Boolean = true,
         change: (CheckInDraftView) -> CheckInDraftView = { it },
     ) {
+        if (checkIn.isSaving) return
         checkInEditor?.change(change, keeps) { request.copy(draft = it) }
     }
 
@@ -421,15 +435,22 @@ class TodaySheetsViewModel(
         }
     }
 
-    /** What Swift says of a draft goes by the day, so a sheet that's open on another than it was asked for on is asked for again. */
-    private fun dayIs(today: String) {
-        val before = handle.get<String>(DAY_KEY)
-        if (before == today) return
-        handle[DAY_KEY] = today
-        if (before == null) return
-        lifeModeEditor?.ask()
-        activityEditor?.ask()
-        checkInEditor?.ask()
+    /**
+     * What Swift says of a draft goes by the day, so a sheet that's open on another than it was asked for on is asked for again. The
+     * check-in is too when something was saved: it says when the tape was last taken, whose own sheet may be down before its Save is
+     * answered, or tried again.
+     */
+    private fun nowAt(mark: StatusMark) {
+        val day = handle.get<String>(DAY_KEY)
+        val before = revision
+        handle[DAY_KEY] = mark.today
+        revision = mark.revision
+        val anotherDay = day != null && day != mark.today
+        if (anotherDay) {
+            lifeModeEditor?.ask()
+            activityEditor?.ask()
+        }
+        if (anotherDay || (before != null && before != mark.revision)) checkInEditor?.ask()
     }
 
     /** The day a moment falls on; the draft's own day, as Swift logs it. */

@@ -33,7 +33,7 @@ internal fun RatingsPage(
         "progress.ratingsPage",
         eyebrow = stringResource(SharedR.string.progress_title),
         title = title,
-        problem = state.problem != null,
+        state = state,
         onBack = onBack,
         onRetry = model::retry,
         modifier = modifier,

@@ -189,7 +189,7 @@ class LiftAppDeviceTest {
                 val finished =
                     bridge
                         .finishSession(
-                            FinishRequest(id, 3, 3, emptyList()),
+                            FinishRequest(id, 3, 3, emptyList(), TOKYO_START + HOUR),
                             TOKYO_START + HOUR,
                             "Asia/Tokyo",
                         ).ok()
@@ -211,7 +211,13 @@ class LiftAppDeviceTest {
                     val id = startAndLogSome(first, START, OSLO).id
                     assertEquals(
                         id,
-                        first.finishSession(FinishRequest(id, 3, 3, emptyList()), START + HOUR, OSLO).ok().summaryID,
+                        first
+                            .finishSession(
+                                FinishRequest(id, 3, 3, emptyList(), START + HOUR),
+                                START + HOUR,
+                                OSLO,
+                            ).ok()
+                            .summaryID,
                     )
                     id
                 } finally {

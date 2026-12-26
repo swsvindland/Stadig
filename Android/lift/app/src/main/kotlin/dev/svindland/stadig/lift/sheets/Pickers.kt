@@ -28,10 +28,12 @@ internal fun DayRow(
     tag: String,
     first: String? = null,
     last: String? = null,
+    enabled: Boolean = true,
     onPick: (String) -> Unit,
 ) {
     val locale = textLocale()
-    SharedDayRow(label, day, DayText.date(day, dayPatterns(), locale), tag, pickerWords(), locale, first, last, onPick)
+    val written = DayText.date(day, dayPatterns(), locale)
+    SharedDayRow(label, day, written, tag, pickerWords(), locale, first, last, enabled, onPick)
 }
 
 /** A moment to pick, up to [latest], said as the phone writes a time in [zone]. */
@@ -42,11 +44,12 @@ internal fun MomentRow(
     latest: Long,
     zone: ZoneId,
     tag: String,
+    enabled: Boolean,
     onPick: (Long) -> Unit,
 ) {
     val locale = textLocale()
     val hours24 = clockHas24Hours()
     val pattern = remember(locale, hours24) { bestPattern(locale, if (hours24) "yMMMdHm" else "yMMMdhm") }
     val written = DayText.moment(millis, zone, pattern, locale)
-    SharedMomentRow(label, millis, written, zone, tag, pickerWords(), locale, latest, onPick)
+    SharedMomentRow(label, millis, written, zone, tag, pickerWords(), locale, latest, enabled, onPick)
 }

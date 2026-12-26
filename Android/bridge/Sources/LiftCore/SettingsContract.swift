@@ -131,6 +131,8 @@ struct ProfileEditScreen: Codable, Equatable {
     var heights: Bounds
     /// In the unit shown, to one decimal.
     var shownHeight: Double?
+    /// Which that is, "cm" or "inch". Kotlin's draft can have the other already, with this the answer until Swift has read it.
+    var shownUnit: String
     var activities: ActivityChoices
     /// The status after a save, also one that had nothing to write.
     var done: AppStatus?

@@ -18,7 +18,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.InkSegmented
+import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.nameAndHint
@@ -26,11 +28,10 @@ import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.plan.Caption
-import dev.svindland.stadig.lift.plan.OpensMark
 import dev.svindland.stadig.lift.plan.PlanColumn
-import dev.svindland.stadig.lift.plan.PlanRow
 import dev.svindland.stadig.lift.plan.RowCard
 import dev.svindland.stadig.lift.plan.RowName
+import dev.svindland.stadig.lift.shared.HistoryText
 import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.shared.ProgressRange
 import dev.svindland.stadig.lift.shared.ProgressScreen
@@ -48,11 +49,12 @@ internal class OnProgress(
     val lift: (exerciseID: String) -> Unit = {},
     val shape: () -> Unit = {},
     val ratings: () -> Unit = {},
+    val history: () -> Unit = {},
 )
 
 /**
- * Progress, for [model]: Strength large with each lift under it, the other scores in a card that opens Your shape, and Your shape and
- * Your ratings as rows. Month and Year beside the title are what its changes are over. [onRetry] is Try again's.
+ * Progress, for [model]: Strength large with each lift under it, the other scores in a card that opens Your shape, and Your shape,
+ * Your ratings and History as rows. Month and Year beside the title are what its changes are over. [onRetry] is Try again's.
  */
 @Composable
 internal fun ProgressPage(
@@ -60,12 +62,13 @@ internal fun ProgressPage(
     onLift: (exerciseID: String) -> Unit,
     onShape: () -> Unit,
     onRatings: () -> Unit,
+    onHistory: () -> Unit,
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = model::retry,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val range by model.range.collectAsStateWithLifecycle()
-    ProgressContent(state, range, OnProgress(onRetry, model::show, onLift, onShape, onRatings), modifier)
+    ProgressContent(state, range, OnProgress(onRetry, model::show, onLift, onShape, onRatings, onHistory), modifier)
 }
 
 @Composable
@@ -76,7 +79,7 @@ internal fun ProgressContent(
     modifier: Modifier = Modifier,
 ) {
     val screen = state.screen
-    PlanColumn("progress.screen", problem = state.problem != null, modifier) {
+    PlanColumn("progress.screen", state, bar = null, modifier) {
         // Nothing before the first answer: the title would move down as what goes over it came.
         if (screen != null || state.problem != null) Header(screen, range, onProgress.range)
         if (state.problem != null) ProgressProblem(onProgress.retry)
@@ -179,18 +182,26 @@ private fun links(
         ratings?.let {
             { LinkRow(stringResource(SharedR.string.progress_ratings), it, "progress.ratings", onProgress.ratings) }
         },
+        {
+            LinkRow(
+                stringResource(SharedR.string.history_title),
+                HistoryText.counts(screen.sessions, screen.activities, strings()),
+                "progress.history",
+                onProgress.history,
+            )
+        },
     )
 }
 
 /** What a page is called, with a line on what's there. */
 @Composable
-private fun LinkRow(
+internal fun LinkRow(
     title: String,
     caption: String,
     tag: String,
     onOpen: () -> Unit,
 ) {
-    PlanRow(Modifier.testTag(tag).clickable(role = Role.Button, onClick = onOpen)) {
+    CardRow(Modifier.testTag(tag).clickable(role = Role.Button, onClick = onOpen)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             RowName(title)
             Caption(caption)

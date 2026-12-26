@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -54,6 +53,7 @@ import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import kotlinx.coroutines.delay
 import dev.svindland.stadig.design.R as DesignR
+import dev.svindland.stadig.lift.shared.R as SharedR
 
 private const val MILLIS_A_SECOND = 1000L
 
@@ -215,6 +215,7 @@ private fun ItemsMenuButton(
                 ItemMenuItems(
                     options,
                     focus.itemID,
+                    focus.exerciseID,
                     skipWords = R.string.session_skip_exercise,
                     send = send,
                     onSwap = onSwap,
@@ -241,14 +242,16 @@ internal fun AboutItem(onClick: () -> Unit) =
     MenuItem(R.string.session_about, "session.aboutExercise", onClick = onClick)
 
 /**
- * The items an exercise's menu offers by [options], without iOS's weight steps: Do this now (a row's: the page has its own button for the one it shows), Swap exercise
- * (which opens the swap for [itemId] through [onSwap]), Add a set, Do separately, Straight sets instead and Skip. Each other
+ * The items an exercise's menu offers by [options]: Do this now (a row's: the page has its own button for the one it shows), Swap exercise
+ * (which opens the swap for [itemId] through [onSwap]), Add a set, Weight steps (how far the machine of [exerciseID] moves,
+ * which [LocalWeightSteps] asks), Do separately, Straight sets instead and Skip. Each other
  * sends its action for [itemId]; all of them close the menu with [dismiss].
  */
 @Composable
 internal fun ItemMenuItems(
     options: ItemOptionsView,
     itemId: String,
+    exerciseID: String,
     skipWords: Int,
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
@@ -262,19 +265,10 @@ internal fun ItemMenuItems(
         action: String,
     ) {
         if (!offered) return
-        DropdownMenuItem(
-            text = {
-                BasicText(
-                    stringResource(words),
-                    style = TextStyle(fontSize = 16.sp, color = Ink.text.resolve()),
-                )
-            },
-            onClick = {
-                dismiss()
-                send(SessionRequest.of(action, itemID = itemId))
-            },
-            modifier = Modifier.testTag(tag),
-        )
+        MenuItem(words, tag) {
+            dismiss()
+            send(SessionRequest.of(action, itemID = itemId))
+        }
     }
     item(options.doNow, R.string.session_do_now, "session.itemDoNow", SessionActions.DO_NOW)
     if (options.swap) {
@@ -284,6 +278,13 @@ internal fun ItemMenuItems(
         }
     }
     item(options.addSet, R.string.session_add_set, "session.addSet", SessionActions.ADD_SET)
+    if (options.weightSteps) {
+        val ask = LocalWeightSteps.current
+        MenuItem(SharedR.string.session_weight_steps, "session.weightSteps") {
+            dismiss()
+            ask(exerciseID)
+        }
+    }
     item(options.split, R.string.session_split, "session.splitSuperset", SessionActions.SPLIT)
     item(options.straighten, R.string.session_straighten, "session.straightSets", SessionActions.STRAIGHTEN)
     item(options.skip, skipWords, "session.skipExercise", SessionActions.SKIP_ITEM)

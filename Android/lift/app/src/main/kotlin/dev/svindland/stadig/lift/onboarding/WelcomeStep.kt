@@ -19,15 +19,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.Mark
+import dev.svindland.stadig.design.SETUP_TITLE_SIZE
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.titleStyle
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.OnboardingScreen
+import dev.svindland.stadig.design.R as DesignR
 
 /** Day 0: the name, what the app does in one line, and four things to expect, each with its mark. */
 @Composable
@@ -42,13 +45,7 @@ fun WelcomeStep(screen: OnboardingScreen) {
         BasicText(
             stringResource(R.string.app_name),
             modifier = Modifier.semantics { heading() },
-            style =
-                TextStyle(
-                    fontSize = 38.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-1).sp,
-                    color = Ink.text.resolve(),
-                ),
+            style = titleStyle(SETUP_TITLE_SIZE),
         )
         BasicText(
             stringResource(R.string.onboarding_welcome_lead),
@@ -61,11 +58,17 @@ fun WelcomeStep(screen: OnboardingScreen) {
             Line(R.drawable.ic_welcome_open_lock, R.string.onboarding_welcome_free)
         }
         if (screen.reusedProfile) {
-            BasicText(
-                stringResource(R.string.onboarding_welcome_reused),
-                modifier = Modifier.fillMaxWidth().inkCard().padding(16.dp),
-                style = TextStyle(fontSize = 17.sp, color = Ink.good.resolve()),
-            )
+            Row(
+                Modifier.fillMaxWidth().inkCard().padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Mark(DesignR.drawable.ic_seal_check, Ink.good.resolve(), 22.sp)
+                BasicText(
+                    stringResource(R.string.onboarding_welcome_reused),
+                    modifier = Modifier.weight(1f),
+                    style = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, color = Ink.good.resolve()),
+                )
+            }
         }
     }
 }

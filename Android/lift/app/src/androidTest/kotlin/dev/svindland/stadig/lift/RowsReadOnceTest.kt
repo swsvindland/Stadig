@@ -78,6 +78,7 @@ class RowsReadOnceTest {
 
     private fun click(tag: String) {
         waitFor(tag)
+        rule.letADoubleTapPass()
         rule.onNodeWithTag(tag).performClick()
     }
 
@@ -148,7 +149,11 @@ class RowsReadOnceTest {
     fun aHintFollowsTheName() {
         host {
             SourcesButton(testTag = "sources", onClick = {})
-            UndoButton(JustLoggedView(false, false, 2, null, "Just right", null, true), tag = "undo", onClick = {})
+            UndoButton(
+                JustLoggedView(false, false, 2, null, "Just right", null, undoes = "set"),
+                tag = "undo",
+                onClick = {},
+            )
             BackToCurrent(BackView("Pull-Up", BackState.Now), rest = null, onBack = {})
         }
         assertEquals(
@@ -253,5 +258,6 @@ class RowsReadOnceTest {
         assertEquals(listOf("Search exercises") to "", rule.fieldGiven())
         rule.onNodeWithTag("swap.search").performTextInput("curl")
         assertEquals(listOf("Search exercises") to "curl", rule.fieldGiven())
+        assertEquals(listOf("Clear"), rule.rowWords("swap.search.clear").words)
     }
 }

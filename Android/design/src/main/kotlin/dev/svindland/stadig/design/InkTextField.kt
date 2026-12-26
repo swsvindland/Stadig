@@ -44,9 +44,10 @@ import androidx.compose.ui.unit.sp
  * A labelled text field in the Ink look: the label at the start, what is typed at the end (red when [invalid]), then
  * the unit, [suffix]. It holds nothing itself: [value] is what to show and [onValueChange] gets every edit as typed, so
  * the caller decides what a number is (here that is Swift's). [message], when there is one, is the problem, said under
- * the field in red. At large text the label goes over the field instead of beside it. [onFocusChange] says when the
- * field gains or loses focus, so a caller can show what was typed while it has it and its own formatting after. [written] is how
- * a number is written while nobody is in the field, where that's with marks [value] doesn't have ("5,400").
+ * the field in red. At large text the label goes over the field instead of beside it; where there's less than a page's
+ * width it can always be ([stacked]). [onFocusChange] says when the field gains or loses focus, so a caller can show
+ * what was typed while it has it and its own formatting after. [written] is how a number is written while nobody is in
+ * the field, where that's with marks [value] doesn't have ("5,400").
  * Not [enabled], nobody can be in it. A caller that can't take an edit for now says so here: the field doesn't tell of the same text twice
  * running, so a key that was refused does nothing when it's pressed again.
  * TalkBack reads the label with the value, and the problem as the field's error.
@@ -64,6 +65,7 @@ fun InkTextField(
     message: String? = null,
     placeholder: String = "—",
     written: String = value,
+    stacked: Boolean = LocalDensity.current.fontScale >= LARGE_FONT_SCALE,
     enabled: Boolean = true,
     onFocusChange: (Boolean) -> Unit = {},
 ) {
@@ -80,6 +82,7 @@ fun InkTextField(
             testTag,
             suffix,
             placeholder,
+            stacked,
             enabled,
             onFocusChange,
         )
@@ -114,6 +117,7 @@ private fun Field(
     testTag: String,
     suffix: String?,
     placeholder: String,
+    stacked: Boolean,
     enabled: Boolean,
     onFocusChange: (Boolean) -> Unit,
 ) {
@@ -121,7 +125,6 @@ private fun Field(
     var focused by remember { mutableStateOf(false) }
     val room = LocalSheetRoom.current
     LaunchedEffect(room) { if (focused) typed.bringIntoView() }
-    val stacked = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     BasicTextField(
         value = value,
         onValueChange = onValueChange,

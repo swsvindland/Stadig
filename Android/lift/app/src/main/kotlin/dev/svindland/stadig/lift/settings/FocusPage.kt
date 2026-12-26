@@ -1,7 +1,9 @@
 package dev.svindland.stadig.lift.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -28,14 +30,16 @@ internal fun FocusPage(
         "settings.focusPage",
         eyebrow = stringResource(if (fromPlan) SharedR.string.plan_title else SharedR.string.settings_title),
         title = stringResource(SharedR.string.settings_focus),
-        problem = state.problem != null,
+        state = state,
         onBack = onBack,
         onRetry = model::retry,
         modifier = modifier,
         detail = stringResource(SharedR.string.settings_focus_detail),
     ) {
         val screen = state.screen ?: return@SettingsColumn
-        SectionEyebrow(stringResource(SharedR.string.settings_focus_areas), SettingsText.picked(screen, strings()))
+        Box(Modifier.padding(horizontal = 4.dp)) {
+            SectionEyebrow(stringResource(SharedR.string.settings_focus_areas), SettingsText.picked(screen, strings()))
+        }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             FocusCards(
                 screen.focusAreas,

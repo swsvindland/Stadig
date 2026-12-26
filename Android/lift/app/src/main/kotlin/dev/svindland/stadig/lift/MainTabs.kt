@@ -18,19 +18,20 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import dev.svindland.stadig.design.StackPage
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.exercise.closes
 import dev.svindland.stadig.lift.settings.FocusKey
+import dev.svindland.stadig.lift.settings.GymKey
+import dev.svindland.stadig.lift.settings.OutsideKey
+import dev.svindland.stadig.lift.settings.ProfileKey
 import dev.svindland.stadig.lift.settings.SettingsKey
 import dev.svindland.stadig.lift.settings.SourcesKey
 import kotlinx.serialization.Serializable
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
-/**
- * The bar's tabs, in its order: what each is called there, and the first page of its stack. iOS's last, Body, comes with its page: a tab
- * with nothing behind it does nothing.
- */
+/** The bar's tabs, in its order: what each is called there, and the first page of its stack. */
 enum class MainTab(
     internal val root: NavKey,
     @StringRes internal val title: Int,
@@ -40,6 +41,7 @@ enum class MainTab(
     TODAY(TodayKey, R.string.today_title, R.drawable.ic_goal_stronger, "tab.today"),
     PLAN(PlanKey, SharedR.string.plan_title, R.drawable.ic_welcome_calendar, "tab.plan"),
     PROGRESS(ProgressKey, SharedR.string.progress_title, DesignR.drawable.ic_tab_progress, "tab.progress"),
+    BODY(BodyKey, SharedR.string.body_title, DesignR.drawable.ic_tab_body, "tab.body"),
 }
 
 /** Plan's place, the root of its tab. */
@@ -78,6 +80,28 @@ data class ScoreKey(
 /** How far the person's ratings can be believed, over Progress. */
 @Serializable
 data object RatingsKey : NavKey
+
+/** Every session and outside activity, over Progress. */
+@Serializable
+data object HistoryKey : NavKey
+
+/** Where a session's detail was opened from, which its heading says: the history and Plan are one, as on iOS. */
+enum class DetailFrom { HISTORY, SUMMARY }
+
+/** A finished session in full, over the history, Plan or the session's summary. */
+@Serializable
+data class SessionDetailKey(
+    val sessionID: String,
+    val from: DetailFrom,
+) : NavKey
+
+/** Body's place, the root of its tab. */
+@Serializable
+data object BodyKey : NavKey
+
+/** The ratios, the sides and what the program does about them, over Body. */
+@Serializable
+data object ProportionsKey : NavKey
 
 /**
  * The main screen's back stacks: one for each of the [tabs], which keeps its pages while another shows, and one [over] them all for the
@@ -168,6 +192,8 @@ internal class MainStacks(
      * What an entry keeps goes by its content key alone, for the whole activity. A page can be open in two stacks at once, an exercise's
      * say, or twice in one: a lift, its substitute and the lift again. The one closed first would take the other's ViewModel with it, so
      * the stack is in the key, and which of its likes in that stack it is.
+     *
+     * Each is a [StackPage]: a page that has been closed takes nothing more.
      */
     @Composable
     fun entries(page: (NavKey) -> NavEntry<NavKey>): List<NavEntry<NavKey>> {
@@ -186,7 +212,11 @@ internal class MainStacks(
             stack.mapIndexed { index, key ->
                 val entry = page(key)
                 val before = stack.subList(0, index).count { it == key }
-                NavEntry(key, contentKey = "$name $before ${entry.contentKey}", entry.metadata) { entry.Content() }
+                // Told as it's asked, and not by the place it had: a closed page is still drawn, and its like may be further down.
+                val onTop = { showing === stack && stack.lastOrNull() == key && stack.count { it == key } > before }
+                NavEntry(key, contentKey = "$name $before ${entry.contentKey}", entry.metadata) {
+                    StackPage(onTop) { entry.Content() }
+                }
             }
         return rememberDecoratedNavEntries(
             entries,
@@ -216,8 +246,10 @@ internal fun rememberMainStacks(initial: List<NavKey>): MainStacks {
 internal val NavKey.tab: MainTab?
     get() =
         MainTab.entries.firstOrNull { it.root == this } ?: when (this) {
-            is AssessmentKey, is SettingsKey, is FocusKey, is SourcesKey -> MainTab.TODAY
+            is AssessmentKey -> MainTab.TODAY
+            is SettingsKey, is ProfileKey, is OutsideKey, is GymKey, is FocusKey, is SourcesKey -> MainTab.TODAY
             is PlanWhyKey, is PlanDaysKey, is PlanDayKey, is ExerciseKey -> MainTab.PLAN
-            is ShapeKey, is ScoreKey, is RatingsKey -> MainTab.PROGRESS
+            is ShapeKey, is ScoreKey, is RatingsKey, is HistoryKey -> MainTab.PROGRESS
+            is ProportionsKey -> MainTab.BODY
             else -> null
         }

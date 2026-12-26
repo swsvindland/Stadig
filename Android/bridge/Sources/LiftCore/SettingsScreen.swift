@@ -126,11 +126,15 @@ extension ProfileTyping {
 
     /// Lets go of what was typed where the page now has something else than was `read` from it: the profile has moved, and the page with
     /// it. Read again next time, it would be a change that nobody made. A height goes with its unit too, which is what the field says it's
-    /// in. What's `refused` was never in there, and stays to be put right.
+    /// in. What's `refused` was never in there, and stays to be put right: a height in the unit the page has by now, as its limits are.
     mutating func follow(_ profile: SharedProfile, read: SharedProfile, refused: [String]) {
         if profile.birthYear != read.birthYear, !refused.contains("birthYear") { birthYear = nil }
-        let moved = profile.heightCm != read.heightCm || profile.units.length != read.units.length
-        if moved, !refused.contains("height") { (height, heightUnit) = (nil, nil) }
+        let unit = profile.units.length
+        if refused.contains("height") {
+            heightUnit = unit.rawValue
+        } else if profile.heightCm != read.heightCm || unit != read.units.length {
+            (height, heightUnit) = (nil, nil)
+        }
     }
 }
 
@@ -145,6 +149,7 @@ extension ProfileEditScreen {
             sessionLength: SessionLength.summary(minutes: profile.schedule.minutesPerSession, goals: profile.goals, settings: settings),
             experience: ChoiceOption.experience, sexes: ChoiceOption.sexes, birthYears: Bounds.birthYears(on: today),
             heights: Bounds.heights(in: profile.units.length), shownHeight: profile.shownHeight,
+            shownUnit: profile.units.length.rawValue,
             activities: ActivityChoices(
                 activities: ChoiceOption.activities, timesOfDay: ChoiceOption.timesOfDay, newActivity: RecurringAnswer(.starter),
                 minutes: Bounds.activityMinutes, intensity: Bounds.intensity),

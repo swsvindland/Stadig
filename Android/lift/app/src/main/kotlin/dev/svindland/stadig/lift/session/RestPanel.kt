@@ -1,6 +1,5 @@
 package dev.svindland.stadig.lift.session
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,15 +8,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -33,6 +29,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.NumeralText
+import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.Ruler
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
@@ -44,7 +41,6 @@ import dev.svindland.stadig.lift.shared.NextSetView
 import dev.svindland.stadig.lift.shared.RestView
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
-import dev.svindland.stadig.design.R as DesignR
 
 /**
  * The rest, in the dock where the logger was: the countdown large, a ruler draining under it, ±15 s and skip, a drill to use
@@ -74,12 +70,7 @@ internal fun RestPanel(
                     modifier = Modifier.weight(1f).testTag("rest.eyebrow"),
                 )
                 val logged = rest.logged
-                if (logged != null && logged.undoable) {
-                    UndoButton(logged, tag = "rest.undo") {
-                        onUndo(logged)
-                        send(SessionRequest.of(SessionActions.UNDO))
-                    }
-                }
+                if (logged?.undoes != null) UndoButton(logged, tag = "rest.undo") { onUndo(logged) }
             }
             // The phone's page doesn't say what the last rating changed under its set for long: the engine's words are here too.
             rest.message?.let {
@@ -212,12 +203,7 @@ private fun Filler(
             )
         }
         if (onOpen != null) {
-            Image(
-                painterResource(DesignR.drawable.ic_chevron_right),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(Ink.text3.resolve()),
-                modifier = Modifier.size(16.dp),
-            )
+            OpensMark()
         }
     }
 }

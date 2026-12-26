@@ -26,8 +26,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -47,13 +49,14 @@ internal fun ThisWeekCard(
     week: PlanWeekView,
     days: Int,
     onDay: (String) -> Unit,
+    onSession: (String) -> Unit,
     onEveryDay: () -> Unit,
 ) {
     val rows =
         buildList<@Composable () -> Unit> {
-            for (row in week.rows) add { SessionRow(row, onDay) }
+            for (row in week.rows) add { SessionRow(row, onDay, onSession) }
             add {
-                PlanRow(
+                CardRow(
                     Modifier.testTag("plan.allDays").clickable(role = Role.Button, onClick = onEveryDay),
                     minHeight = 48.dp,
                 ) {
@@ -71,14 +74,12 @@ internal fun ThisWeekCard(
     )
 }
 
-/**
- * One of the week's sessions: the weekday, its name, its minutes and whether it's done. One to come opens its day. One that's done opens
- * nothing yet: its record has no page here, so it's words and no button.
- */
+/** One of the week's sessions: the weekday, its name, its minutes and whether it's done. It opens its day, or its record once it's done. */
 @Composable
 private fun SessionRow(
     row: PlanSessionRow,
     onDay: (String) -> Unit,
+    onSession: (String) -> Unit,
 ) {
     val strings = strings()
     val locale = textLocale()
@@ -124,17 +125,16 @@ private fun SessionRow(
         Modifier,
     ) -> Unit = { RowName(row.title, it, if (done) Ink.text2.resolve() else Ink.text.resolve()) }
     val minutes: @Composable () -> Unit = { Caption(PlanText.sessionMinutes(row, strings)) }
-    val dayID = row.dayID
+    val open =
+        row.sessionID?.let { id -> { onSession(id) } }
+            ?: row.dayID?.let { id -> { onDay(id) } }
+            ?: {}
     val press =
-        if (dayID == null) {
-            Modifier.testTag("plan.session").semantics(mergeDescendants = true) { stateDescription = spoken }
-        } else {
-            Modifier
-                .testTag("plan.day")
-                .clickable(role = Role.Button) { onDay(dayID) }
-                .semantics { stateDescription = spoken }
-        }
-    PlanRow(press, minHeight = 48.dp) {
+        Modifier
+            .testTag(if (row.sessionID != null) "plan.session" else "plan.day")
+            .clickable(role = Role.Button, onClick = open)
+            .semantics { stateDescription = spoken }
+    CardRow(press, minHeight = 48.dp) {
         if (stacksForLargeText()) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 name(Modifier)
@@ -169,7 +169,7 @@ internal fun LifeCard(
         stringResource(SharedR.string.plan_life),
         life.map { row ->
             {
-                PlanRow(Modifier.testTag("plan.lifeMode").clickable(role = Role.Button) { onOpen(row.periodID) }) {
+                CardRow(Modifier.testTag("plan.lifeMode").clickable(role = Role.Button) { onOpen(row.periodID) }) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         RowName(PlanText.lifeName(row.kind, strings))
                         Caption(PlanText.lifeDays(row, strings, patterns, locale))

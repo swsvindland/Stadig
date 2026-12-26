@@ -14,10 +14,14 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.observeReads
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** How round a card's corners are, for one whose rows are pressed out to its edges to clip them by. */
 val CARD_RADIUS = 22.dp
+
+/** The corners of a card that's nothing but rows, or of a small one: iOS's `tightCard`. */
+val TIGHT_CARD_RADIUS = 18.dp
 
 /** The card's fill for an appearance and contrast setting: Ink's card colour. */
 internal fun inkCardFill(
@@ -26,28 +30,32 @@ internal fun inkCardFill(
 ): Color = Ink.surface.at(dark, increased)
 
 /**
- * A card on the ink ground: the card fill with 22.dp corners (iOS's `inkCard`, minus its padding). A modifier
+ * A card on the ink ground: the card fill, its corners by [radius] (iOS's `inkCard`, minus its padding). A modifier
  * node, not `composed {}`: the colour is read where it is drawn, so a change of appearance redraws the card
  * and nothing recomposes.
  */
-fun Modifier.inkCard(): Modifier = this then InkCardElement
+fun Modifier.inkCard(radius: Dp = CARD_RADIUS): Modifier = this then InkCardElement(radius)
 
-private object InkCardElement : ModifierNodeElement<InkCardNode>() {
-    override fun create() = InkCardNode()
+private data class InkCardElement(
+    val radius: Dp,
+) : ModifierNodeElement<InkCardNode>() {
+    override fun create() = InkCardNode(radius)
 
-    override fun update(node: InkCardNode) = Unit
-
-    override fun hashCode() = "inkCard".hashCode()
-
-    override fun equals(other: Any?) = other === this
+    override fun update(node: InkCardNode) {
+        if (node.radius == radius) return
+        node.radius = radius
+        node.invalidateDraw()
+    }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "inkCard"
+        properties["radius"] = radius
     }
 }
 
-private class InkCardNode :
-    Modifier.Node(),
+private class InkCardNode(
+    var radius: Dp,
+) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode,
     ObserverModifierNode {
@@ -71,7 +79,7 @@ private class InkCardNode :
     }
 
     override fun ContentDrawScope.draw() {
-        drawRoundRect(fill, cornerRadius = CornerRadius(CARD_RADIUS.toPx()))
+        drawRoundRect(fill, cornerRadius = CornerRadius(radius.toPx()))
         drawContent()
     }
 }
