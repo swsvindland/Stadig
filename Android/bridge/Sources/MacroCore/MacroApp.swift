@@ -71,6 +71,9 @@ public final class MacroApp {
     /// sheet's of the same food (`MacroApp.opened`).
     var sheetSaves = Offers<String>(kept: 32)
 
+    /// What Up next has said fits tonight, by its foods: a tap logs what its row said, whatever fits by then.
+    var fitsOffers = Offers<WhatFits.Option>(kept: 32)
+
     /// The plans Plan and Replan have put before the person.
     var offers = PlansOnOffer()
 

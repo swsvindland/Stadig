@@ -135,7 +135,7 @@ extension MacroCoreSuites {
 
         @Test func aPastDaysLogMatchesTheContract() throws {
             let day = try MacroLogDay.contractYesterday()
-            #expect(day.catchUpAll != nil && day.items.flatMap(\.usual).count == 2)
+            #expect(day.catchUpAll != nil && day.items.flatMap(\.usual).count == 2 && day.dayState != nil)
             try check(day, against: "macro-log-day-past.json")
         }
 
@@ -145,6 +145,39 @@ extension MacroCoreSuites {
             #expect(all.count == Mirror(reflecting: MacroReceipt.contractEveryField).children.count, "every field is in the file")
             try check(MacroReceipt.contractDeleted, against: "macro-receipt-deleted.json")
             #expect(try keys("macro-receipt-deleted.json")["toDay"] == nil, "left out, not null")
+        }
+
+        @Test func todaysRestMatchesTheContract() throws {
+            try check(MacroTodayMoreRequest.contractPutAway, against: "macro-today-more-request.json")
+            try check(MacroFitsRequest.contractRow, against: "macro-fits-request.json")
+            try check(MacroDayStateRequest.contractPartial, against: "macro-day-state-request.json")
+            let more = MacroTodayMore.contractEveryField
+            try check(more, against: "macro-today-more.json")
+            // A row has what its kind has, so the two together name every field.
+            let rows = try #require(try keys("macro-today-more.json")["upNext"] as? [[String: Any]])
+            #expect(Set(rows.flatMap(\.keys)) == Set(Mirror(reflecting: more.upNext[0]).children.compactMap(\.label)))
+            for child in [more.weight as Any, more.dayState as Any].flatMap({ Mirror(reflecting: $0).children }).flatMap({
+                Mirror(reflecting: $0.value).children
+            }) {
+                #expect(!"\(child.value)".hasPrefix("nil"), "\(child.label ?? "")")
+            }
+            // Away, on a day with nothing in it.
+            #expect(BridgeJSON.string(MacroTodayMore(upNext: [])) == #"{"upNext":[]}"#)
+        }
+
+        @Test func theWeighInMatchesTheContract() throws {
+            try check(MacroWeighInRequest.contractStep, against: "macro-weigh-in-request.json")
+            try check(MacroWeighInScreen.contractEveryField, against: "macro-weigh-in-screen.json")
+            try check(MacroWeighInSave.contractEveryField, against: "macro-weigh-in-save.json")
+            for name in ["request", "screen", "save"] {
+                let fixture: Any =
+                    switch name {
+                    case "request": MacroWeighInRequest.contractStep
+                    case "screen": MacroWeighInScreen.contractEveryField
+                    default: MacroWeighInSave.contractEveryField
+                    }
+                #expect(try keys("macro-weigh-in-\(name).json").count == Mirror(reflecting: fixture).children.count, "every field of \(name)")
+            }
         }
 
         @Test func theComposersRequestsMatchTheContract() throws {
@@ -383,7 +416,8 @@ extension MacroCoreSuites {
 
         /// Every kind there is, under the names Kotlin reads and sends them by: its MacroContractTest holds the same files to
         /// `MacroReceipts`, `MacroAgain`, `MacroRelativeDays`, `MacroNamedDays`, `MacroPlacedDays`, `MacroPlaceIntents`, `MacroMealStates`,
-        /// `MacroMealChanges`, `MacroAmountKeys`, `MacroLoggerTimes`, `MacroLoggerGroups` and `MacroLoggerRows`.
+        /// `MacroMealChanges`, `MacroAmountKeys`, `MacroLoggerTimes`, `MacroLoggerGroups`, `MacroLoggerRows`, `MacroUpNextKinds` and
+        /// `MacroWeighIns`.
         @Test func theKindsMatchTheContract() throws {
             try check(RelativeDay.allCases.map(\.rawValue), against: "macro-relative-days.json")
             try check(NearDay.allCases.map(\.rawValue), against: "macro-named-days.json")
@@ -398,6 +432,8 @@ extension MacroCoreSuites {
             try check(MacroLoggerTimeKind.allCases.map(\.rawValue), against: "macro-logger-times.json")
             try check(MacroLoggerGroupKind.allCases.map(\.rawValue), against: "macro-logger-groups.json")
             try check(MacroLoggerRowKind.allCases.map(\.rawValue), against: "macro-logger-rows.json")
+            try check(MacroUpNextKind.allCases.map(\.rawValue), against: "macro-up-next-kinds.json")
+            try check(MacroWeighInKind.allCases.map(\.rawValue), against: "macro-weigh-in-kinds.json")
         }
 
         @Test func theDebugSeedMatchesTheContract() throws {
@@ -439,6 +475,72 @@ extension MacroFoodsRequest {
     /// Two foods to delete: `macro-foods-request.json`, and Kotlin's fixture too.
     static let contractTwo = MacroFoodsRequest(
         action: "3E8D5F10-2B7C-4A94-8E61-C5A90F7D3B28", ids: [contractID(1).uuidString, contractID(2).uuidString])
+}
+
+extension MacroTodayMoreRequest {
+    /// Yesterday's row put away for a week: `macro-today-more-request.json`, and Kotlin's fixture too. Nothing sends one yet.
+    static let contractPutAway = MacroTodayMoreRequest(
+        hidden: [MacroPutAway(key: "yesterday-2026-12-13", untilMillis: HandLog.at(9, daysAgo: -7))])
+}
+
+extension MacroFitsRequest {
+    /// `macro-fits-request.json`, and Kotlin's fixture too.
+    static let contractRow = MacroFitsRequest(action: "B3E1D7C4-0A52-4F6B-9D18-62F5A7C09E34", id: "1")
+}
+
+extension MacroDayStateRequest {
+    /// `macro-day-state-request.json`, and Kotlin's fixture too.
+    static let contractPartial = MacroDayStateRequest(day: "2026-12-13", state: "partial")
+}
+
+extension MacroTodayMore {
+    /// `macro-today-more.json`, and Kotlin's fixture too. A tile with today's reading has no day of an earlier one; this one does, so that
+    /// the file names every field.
+    static let contractEveryField = MacroTodayMore(
+        upNext: [
+            MacroUpNextItem(
+                id: "yesterday-2026-12-13", kind: "catchUp", title: "Yesterday is empty",
+                detail: "An unlogged day is unknown, not a miss, but the estimate learns from every full day.", day: "2026-12-13", foods: [],
+                onTarget: false),
+            MacroUpNextItem(
+                id: "1", kind: "whatFits",
+                foods: [
+                    MacroUpNextFood(title: "Greek yogurt", short: "Greek yogurt, nonfat"),
+                    MacroUpNextFood(title: "Blueberries", short: "Blueberries"),
+                ], kcal: 225, leaves: 1_035, onTarget: true),
+        ],
+        weight: MacroWeightTile(
+            kind: "weighed", weight: MacroWeight(text: "81.4", unit: "kg"), day: MacroRelativeDay(day: "2026-12-12", said: "date"),
+            weekly: MacroWeight(text: "-0.45", unit: "kg"), verdict: "slower", pace: "slower than planned", paceShort: "slower"),
+        dayState: MacroDayState(
+            day: "2026-12-14", chosen: "partial",
+            choices: [MacroChoice(id: "complete", label: "Complete"), MacroChoice(id: "partial", label: "Partly logged")]))
+}
+
+extension MacroWeighInRequest {
+    /// A step down from what's typed, for yesterday: `macro-weigh-in-request.json`, and Kotlin's fixture too.
+    static let contractStep = MacroWeighInRequest(day: "2026-12-13", text: "82,4", nudge: -1, dateMillis: HandLog.at(7, daysAgo: 1))
+}
+
+extension MacroWeighInScreen {
+    /// `macro-weigh-in-screen.json`, and Kotlin's fixture too.
+    static let contractEveryField = MacroWeighInScreen(
+        text: "82.3", unit: "kg", dateMillis: HandLog.at(7, daysAgo: 1), canSave: true, later: false,
+        recent: [
+            MacroWeighInRow(
+                id: contractID(1).uuidString, day: "2026-12-12", weight: MacroWeight(text: "81.4", unit: "kg"), health: false, ignored: false,
+                canDelete: true),
+            MacroWeighInRow(
+                id: contractID(2).uuidString, day: "2026-12-10", weight: MacroWeight(text: "86", unit: "kg"), health: true, ignored: true,
+                canDelete: false),
+        ])
+}
+
+extension MacroWeighInSave {
+    /// `macro-weigh-in-save.json`, and Kotlin's fixture too. A save has no `id` and the others have only that; this one has them all.
+    static let contractEveryField = MacroWeighInSave(
+        action: "5C0A8E26-91D3-4B7F-A6E4-3F18D25B70C9", kind: "save", record: "E47B1C93-2F60-4D8A-B5C1-08A9F6D3E712", day: "2026-12-13",
+        text: "82,3", dateMillis: HandLog.at(7, daysAgo: 1), id: contractID(1).uuidString)
 }
 
 extension MacroReceipt {

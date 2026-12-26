@@ -230,7 +230,7 @@ private func whole(_ value: Double) -> Int { Int(value.rounded()) }
 
 /// `value` with a point for its mark, rounded by the formatter iOS's pages use: it takes a tie (0.175) to the even digit, where
 /// arithmetic on what the double holds takes it either way.
-private func rounded(_ value: Double, decimals: ClosedRange<Int>) -> String {
+func rounded(_ value: Double, decimals: ClosedRange<Int>) -> String {
     value.formatted(.number.precision(.fractionLength(decimals)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
 }
 

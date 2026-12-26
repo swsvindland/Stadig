@@ -1,0 +1,263 @@
+import BridgeSupport
+import Foundation
+import NutritionEngine
+import SystemCore
+import SystemRecords
+import Testing
+
+@testable import MacroCore
+@testable import SQLiteStore
+
+extension HandLog {
+    static func more(_ app: MacroApp, at millis: Int64 = now, zone: String = newYork) throws -> MacroTodayMore {
+        let request = BridgeJSON.string(MacroTodayMoreRequest(hidden: []))
+        return try decode(app.todayMoreJSON(requestJSON: request, nowMillis: millis, zoneID: zone))
+    }
+
+    static func fits(
+        _ app: MacroApp, _ id: String, action: String = UUID().uuidString, at millis: Int64 = now, zone: String = newYork
+    ) throws -> MacroReceipt {
+        let request = BridgeJSON.string(MacroFitsRequest(action: action, id: id))
+        return try decode(app.logFitsJSON(requestJSON: request, nowMillis: millis, zoneID: zone))
+    }
+
+    @discardableResult
+    static func mark(
+        _ app: MacroApp, _ state: String?, on day: String = yesterday, at millis: Int64 = now, zone: String = newYork
+    ) throws -> MacroReceipt {
+        let request = BridgeJSON.string(MacroDayStateRequest(day: day, state: state))
+        return try decode(app.markDayJSON(requestJSON: request, nowMillis: millis, zoneID: zone))
+    }
+}
+
+extension MacroTodayMore {
+    var fits: MacroUpNextItem? { upNext.first { $0.kind == "whatFits" } }
+}
+
+extension MacroCoreSuites {
+    /// What's waiting on Today and the day's mark. What waits, what fits and which days are asked are NutritionEngine's (`UpNextTests`,
+    /// `WhatFitsTests`, `DayStateEditTests`): these are about which records and which moment they're given, and what's written.
+    @Suite("What's next on Macro's Today")
+    struct MacroTodayMoreTests {
+        /// Someone on a coach's 2,100 kcal and 180 g of protein who had chicken with rice three evenings before the Monday, nothing on the
+        /// Sunday, and a lunch at noon that Monday which leaves 600 kcal.
+        private static func hungry(foods: [FoodEntry] = [], lunch: Double = 1_500) throws -> MacroApp {
+            let app = try HandPlan.cutting(own: true)
+            try app.database.save(
+                foods + [
+                    HandLog.food("Chicken", 290, at: HandLog.at(19, daysAgo: 3)), HandLog.food("Rice", 275, at: HandLog.at(19, 1, daysAgo: 3)),
+                    HandLog.food("Lunch", lunch, at: HandLog.at(12)),
+                ])
+            return app
+        }
+
+        // MARK: What's next
+
+        @Test func upNextOffersOnlyWhatCanBeDone() throws {
+            let app = try Self.hungry()
+            let evening = HandLog.at(18)
+            let next = try HandLog.more(app, at: evening).upNext
+            #expect(next.map(\.kind) == ["catchUp", "whatFits"])
+            let empty = try #require(next.first)
+            #expect(empty.title == "Yesterday is empty" && empty.detail?.isEmpty == false && empty.day == HandLog.yesterday)
+            #expect(empty.foods.isEmpty && empty.kcal == nil && empty.leaves == nil && !empty.onTarget)
+
+            // The day is behind on protein too, and there's no button for that yet: it's left out, though there's a place for it.
+            let moment = try HandLog.moment(evening)
+            let (records, analysed) = try app.analysed(at: moment)
+            #expect(app.upNext(MacroUpNextKind.offered.subtracting([.whatFits]), records, analysed.analysis, moment).map(\.kind) == ["catchUp"])
+            let protein = try #require(app.upNext([.protein], records, analysed.analysis, moment).first)
+            #expect(protein.kind == "protein" && protein.title == "120 g protein to go" && protein.detail?.isEmpty == false && protein.day == nil)
+        }
+
+        @Test func whatFitsComesAtFiveWithNothingWritten() throws {
+            let app = try Self.hungry()
+            #expect(try HandLog.more(app, at: HandLog.at(8)).fits == nil)
+            #expect(try HandLog.more(app, at: HandLog.at(16, 59)).fits == nil)
+            let before = app.revision
+            let fits = try #require(try HandLog.more(app, at: HandLog.at(17)).fits)
+            #expect(app.revision == before, "it came with the clock")
+            #expect(fits.foods.map(\.title) == ["Chicken", "Rice"] && fits.foods.map(\.short) == ["Chicken", "Rice"])
+            #expect(fits.kcal == 565 && fits.leaves == 35 && fits.onTarget && fits.title == nil && fits.day == nil)
+
+            // Something small at six is a meal under way until 45 minutes after it, and off what's left.
+            try app.put([HandLog.food("Soup", 200, at: HandLog.at(18))], try HandLog.moment(HandLog.at(18)))
+            #expect(try HandLog.more(app, at: HandLog.at(18, 44)).fits == nil)
+            let late = try #require(try HandLog.more(app, at: HandLog.at(18, 45)).fits)
+            #expect(late.foods.map(\.title) == ["Chicken"] && late.leaves == 110 && !late.onTarget)
+            #expect(try HandLog.more(app, at: HandLog.at(23, 59)).fits != nil)
+            #expect(try HandLog.more(app, at: HandLog.at(24, 1)).fits == nil, "Tuesday has only begun")
+        }
+
+        /// Six in the evening in New York is noon in Honolulu and nearly midnight in London.
+        @Test func theEveningIsTheZonesOwn() throws {
+            let app = try Self.hungry()
+            #expect(try HandLog.more(app, at: HandLog.at(18), zone: "Pacific/Honolulu").fits == nil)
+            #expect(try HandLog.more(app, at: HandLog.at(18), zone: "Europe/London").fits != nil)
+        }
+
+        @Test func withNoCaloriesToFillNothingFits() throws {
+            let eaten = [HandLog.food("Chicken", 290, at: HandLog.at(19, daysAgo: 3)), HandLog.food("Lunch", 1_500, at: HandLog.at(12))]
+            #expect(try HandLog.more(try HandLog.app(eaten), at: HandLog.at(20)).fits == nil, "the assessment has no target")
+            #expect(try HandLog.more(try Self.hungry(lunch: 2_100), at: HandLog.at(20)).fits == nil)
+        }
+
+        @Test func whatFitsLogsItsFoodsInOneGo() throws {
+            let app = try Self.hungry()
+            let evening = HandLog.at(18)
+            let fits = try #require(try HandLog.more(app, at: evening).fits)
+            let action = UUID().uuidString
+            let receipt = try HandLog.fits(app, fits.id, action: action, at: evening)
+            #expect(receipt.kind == "logged" && receipt.foods == 2 && receipt.kcal == 565 && receipt.name == nil)
+            let logged = try HandLog.stored(app).suffix(2)
+            #expect(logged.map(\.name) == ["Chicken", "Rice"])
+            // A second apart, so they keep their order, and none of them later food.
+            #expect(logged.map(\.date.wholeMilliseconds) == [evening - 1_000, evening])
+            #expect(try HandLog.more(app, at: evening + 5_000).fits == nil)
+
+            #expect(try HandLog.fits(app, fits.id, action: action, at: evening + 6_000).repeated)
+            #expect(try HandLog.stored(app).count == 5)
+            #expect(try HandLog.undo(app, receipt.undo, at: evening + 7_000).kind == "undone")
+            #expect(try HandLog.stored(app).count == 3)
+            #expect(try HandLog.more(app, at: evening + 8_000).fits?.id == fits.id)
+        }
+
+        /// What fits is worked out from the log as it is, so by the tap it can be something else than the row said.
+        @Test func anOptionOfferedBeforeIsTheOneLogged() throws {
+            let app = try Self.hungry()
+            let evening = HandLog.at(18)
+            let fits = try #require(try HandLog.more(app, at: evening).fits)
+            // Rice again, twice as much of it, from this same evening.
+            try app.put([HandLog.food("Rice", 550, at: HandLog.at(17, 1), foodID: "test:Rice")], try HandLog.moment(evening))
+            #expect(try HandLog.more(app, at: evening).fits?.id != fits.id)
+            let receipt = try HandLog.fits(app, fits.id, at: evening)
+            #expect(receipt.kind == "logged" && receipt.kcal == 565)
+            #expect(try HandLog.stored(app).suffix(2).map(\.nutrients.kcal) == [290, 275])
+
+            let before = try HandLog.stored(app)
+            #expect(try HandLog.fits(app, "never offered", at: evening).kind == "tooLate")
+            #expect(try HandLog.fits(try Self.hungry(), fits.id, at: evening).kind == "tooLate", "another process hasn't offered it")
+            #expect(try HandLog.stored(app) == before)
+        }
+
+        @Test func whatFitsThatFailedLogsTheSameWhenItsTriedAgain() throws {
+            let app = try Self.hungry()
+            let fits = try #require(try HandLog.more(app, at: HandLog.at(18)).fits)
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.fits(app, fits.id, action: action, at: HandLog.at(18)) }
+            #expect(try HandLog.stored(app).count == 3)
+            #expect(try HandLog.fits(app, fits.id, action: action, at: HandLog.at(18, 5)).kcal == 565)
+            #expect(try HandLog.stored(app).count == 5)
+        }
+
+        // MARK: Marking a day
+
+        @Test func markingYesterdayPartialAndClearingItLeavesNothing() throws {
+            let app = try HandLog.app([HandLog.food("Soup", 300, at: HandLog.at(12, daysAgo: 1))])
+            let choices = [MacroChoice(id: "complete", label: "Complete"), MacroChoice(id: "partial", label: "Partly logged")]
+            func asked() throws -> MacroDayState? { try HandLog.day(app, HandLog.yesterday).dayState }
+            #expect(try asked() == MacroDayState(day: HandLog.yesterday, chosen: nil, choices: choices))
+            let marked = try HandLog.mark(app, "partial")
+            #expect(marked.kind == "saved" && marked.undo == nil && marked.status.revision == app.revision)
+            #expect(try asked()?.chosen == "partial")
+            #expect(try app.database.all(DayStatus.self).map(\.state) == [.partial])
+
+            let before = app.revision
+            #expect(try HandLog.mark(app, "partial").kind == "nothing" && app.revision == before, "the same asked twice comes to the same")
+            #expect(try HandLog.mark(app, nil).kind == "saved")
+            #expect(try asked()?.chosen == nil)
+            #expect(try app.database.all(DayStatus.self).isEmpty)
+            #expect(try HandLog.mark(app, nil).kind == "nothing")
+        }
+
+        @Test func aDayIsAskedOnceItsOverOrHasFoodInIt() throws {
+            let app = try HandLog.app()
+            #expect(try HandLog.more(app).dayState == nil, "an empty today isn't asked yet")
+            let empty = try #require(try HandLog.day(app, HandLog.yesterday).dayState)
+            #expect(empty.choices.map(\.id) == ["fasting", "partial"])
+
+            let tomorrows = HandLog.food("Soup", 300, at: HandLog.at(12, daysAgo: -1))
+            try app.put([HandLog.food("Eggs", 210, at: HandLog.at(8)), tomorrows], try HandLog.moment())
+            #expect(try HandLog.more(app).dayState?.day == HandLog.today)
+            #expect(try HandLog.more(app).dayState?.choices.map(\.id) == ["complete", "partial"])
+            #expect(try HandLog.day(app).dayState == nil, "today's is on Today")
+            #expect(try HandLog.day(app, "2026-12-15").dayState == nil, "food for a day to come doesn't have it asked")
+
+            // Marked as fasted, and then something was logged on it.
+            try HandLog.mark(app, "fasting")
+            try app.put([HandLog.food("Soup", 300, at: HandLog.at(12, daysAgo: 1))], try HandLog.moment())
+            let eaten = try #require(try HandLog.day(app, HandLog.yesterday).dayState)
+            #expect(eaten.chosen == "fasting" && eaten.choices.map(\.id) == ["complete", "partial"])
+        }
+
+        @Test func aCompleteDayHasNothingToCatchUp() throws {
+            let app = try HandLog.app(MacroLogTests.usualWeek())
+            #expect(try !HandLog.offered(app).isEmpty)
+            #expect(try HandLog.more(app).upNext.map(\.kind) == ["catchUp"])
+            try HandLog.mark(app, "fasting")
+            #expect(try HandLog.offered(app).isEmpty)
+            #expect(try HandLog.settle(app).analysis == app.analyses)
+            #expect(try HandLog.more(app).upNext.isEmpty)
+        }
+
+        @Test func markingIsOneRecordWhateverTwoDevicesMade() throws {
+            let app = try HandLog.app([HandLog.food("Soup", 300, at: HandLog.at(12, daysAgo: 1))])
+            let yesterday = HandPlan.day(-1)
+            // One of them from a clock an hour ahead of this one.
+            let theirs = [-60_000, HandLog.hour].map { DayStatus(day: yesterday, state: .partial, updatedAt: MacroAppTests.date(HandLog.now + $0)) }
+            let other = DayStatus(day: HandPlan.day(-2), state: .complete, updatedAt: MacroAppTests.date(HandLog.now))
+            try app.database.save(theirs + [other])
+            app.records = nil
+            #expect(try HandLog.mark(app, "complete").kind == "saved")
+            #expect(try HandLog.day(app, HandLog.yesterday).dayState?.chosen == "complete")
+            let stored = try app.database.all(DayStatus.self)
+            #expect(stored.filter { $0.day == yesterday }.map(\.state) == [.complete] && stored.contains(other) && stored.count == 2)
+        }
+
+        @Test func aMarkThatFailedIsSaid() throws {
+            let app = try HandLog.app([HandLog.food("Soup", 300, at: HandLog.at(12, daysAgo: 1))])
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.mark(app, "complete") }
+            #expect(try app.database.all(DayStatus.self).isEmpty)
+            #expect(try HandLog.mark(app, "complete").kind == "saved")
+
+            // The mark goes in and the other device's can't be taken out: asked again, that's all there is left to do.
+            let mark = try #require(try app.database.all(DayStatus.self).first)
+            let theirs = DayStatus(day: mark.day, state: .complete, updatedAt: mark.updatedAt.addingTimeInterval(-60))
+            try app.put([theirs], try HandLog.moment())
+            app.breakWrites(of: DayStatus.self, deleting: true)
+            #expect(throws: MacroCoreError.self) { try HandLog.mark(app, "partial") }
+            app.mend()
+            #expect(try HandLog.mark(app, "partial").kind == "saved")
+            #expect(try app.database.all(DayStatus.self).map(\.state) == [.partial])
+        }
+
+        @Test func aMarkANewerVersionHoldsIsntSaved() throws {
+            let app = try HandLog.app([HandLog.food("Soup", 300, at: HandLog.at(12, daysAgo: 1))])
+            let mark = DayStatus(day: HandPlan.day(-1), state: .partial, updatedAt: MacroAppTests.date(HandLog.now))
+            try app.put([mark], try HandLog.moment())
+            // The day has been shown with it.
+            #expect(try HandLog.day(app, HandLog.yesterday).dayState?.chosen == "partial")
+            try app.putNewer(mark, DayStatus.kind)
+            let refused = try HandLog.mark(app, "complete")
+            #expect(refused.kind == "notSaved" && refused.canRetry == false && refused.foods == 0 && refused.name == nil)
+        }
+
+        @Test func aDayToComeCantBeMarkedNorAsAnythingElse() throws {
+            let app = try HandLog.app()
+            #expect(throws: MacroCoreError.self) { try HandLog.mark(app, "complete", on: "2026-12-15") }
+            #expect(throws: MacroCoreError.self) { try HandLog.mark(app, "finished") }
+            #expect(throws: MacroCoreError.self) { try HandLog.mark(app, "complete", on: "yesterday") }
+            #expect(try app.database.all(DayStatus.self).isEmpty)
+        }
+
+        @Test func markingADayLeavesTheUndoOnScreen() throws {
+            let app = try HandLog.app([HandLog.food("Soup", 300, at: HandLog.at(12, daysAgo: 1))])
+            let soup = try #require(try HandLog.stored(app).first)
+            let logged = try HandLog.again(app, "food", [soup.id.uuidString])
+            try HandLog.mark(app, "complete")
+            #expect(try HandLog.undo(app, logged.undo).kind == "undone")
+        }
+    }
+}

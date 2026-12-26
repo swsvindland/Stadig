@@ -1726,6 +1726,47 @@ class MacroAppModelTest {
         }
 
     @Test
+    fun todaysRestAndTheWeighInAreForTheMomentAndTheZone() =
+        runTest {
+            val model = readyModel()
+            fake.moreAnswers += BridgeResult.Ok(WeightFixtures.MORE)
+            fake.weighInAnswers += BridgeResult.Ok(WeightFixtures.SHEET)
+            advanceTimeBy(2_000)
+            assertEquals(BridgeResult.Ok(WeightFixtures.MORE), model.todayMore())
+            assertEquals(BridgeResult.Ok(WeightFixtures.SHEET), model.weighIn(WeightFixtures.STEP))
+            val moment = CallMoment(base + 2_000, OSLO)
+            assertEquals(listOf(moment), fake.moreCalls)
+            assertEquals(listOf(WeightFixtures.STEP to moment), fake.weighInCalls)
+        }
+
+    /** The mark can be in with another device's still beside it, so the pages are asked again; and it's the day's, whatever is marked next. */
+    @Test
+    fun aMarkThatFailedIsSaidUntilTheDayIsMarked() =
+        runTest {
+            val model = readyModel()
+            val marked =
+                receipt(
+                    revision = 5,
+                ).value.copy(kind = MacroReceipts.SAVED, name = null, foods = 0, undo = null)
+            fake.receipts += listOf(STORAGE, BridgeResult.Ok(marked))
+            fake.statusAnswers += ok(onboarded = true, revision = 4)
+            model.markDay("2026-12-13", "partial")
+            runCurrent()
+            assertEquals(MacroDoing.MARK, assertNotNull(model.problem.value).tap?.doing)
+            assertEquals(4, (model.state.value as MacroAppState.Ready).status.revision)
+            model.markDay("2026-12-13", null)
+            runCurrent()
+            assertNull(model.problem.value)
+            assertNull(model.news.value, "The mark's own row shows it")
+            assertEquals(
+                listOf(MacroDayStateRequest("2026-12-13", "partial"), MacroDayStateRequest("2026-12-13", null)),
+                fake.writes.map { it.first },
+            )
+            fake.settleAnswers += ok(onboarded = true, revision = 5, analysis = 2)
+            advanceUntilIdle()
+        }
+
+    @Test
     fun plansPagesAreForTheMomentAndTheZone() =
         runTest {
             val model = readyModel()

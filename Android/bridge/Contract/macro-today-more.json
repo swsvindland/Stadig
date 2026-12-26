@@ -1,0 +1,64 @@
+{
+  "dayState" : {
+    "choices" : [
+      {
+        "id" : "complete",
+        "label" : "Complete"
+      },
+      {
+        "id" : "partial",
+        "label" : "Partly logged"
+      }
+    ],
+    "chosen" : "partial",
+    "day" : "2026-12-14"
+  },
+  "upNext" : [
+    {
+      "day" : "2026-12-13",
+      "detail" : "An unlogged day is unknown, not a miss, but the estimate learns from every full day.",
+      "foods" : [
+
+      ],
+      "id" : "yesterday-2026-12-13",
+      "kind" : "catchUp",
+      "onTarget" : false,
+      "title" : "Yesterday is empty"
+    },
+    {
+      "foods" : [
+        {
+          "short" : "Greek yogurt, nonfat",
+          "title" : "Greek yogurt"
+        },
+        {
+          "short" : "Blueberries",
+          "title" : "Blueberries"
+        }
+      ],
+      "id" : "1",
+      "kcal" : 225,
+      "kind" : "whatFits",
+      "leaves" : 1035,
+      "onTarget" : true
+    }
+  ],
+  "weight" : {
+    "day" : {
+      "day" : "2026-12-12",
+      "said" : "date"
+    },
+    "kind" : "weighed",
+    "pace" : "slower than planned",
+    "paceShort" : "slower",
+    "verdict" : "slower",
+    "weekly" : {
+      "text" : "-0.45",
+      "unit" : "kg"
+    },
+    "weight" : {
+      "text" : "81.4",
+      "unit" : "kg"
+    }
+  }
+}

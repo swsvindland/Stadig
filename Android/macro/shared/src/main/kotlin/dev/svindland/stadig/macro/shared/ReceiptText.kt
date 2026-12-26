@@ -31,8 +31,8 @@ object ReceiptText {
         strings: Strings,
     ): String? {
         val refusal = problem.refusal
-        // What the store wouldn't take is known by its name or its number, as iOS says it. For the rest there's what was tapped.
-        if (refusal is MacroReceipt && refusal.kind == MacroReceipts.NOT_SAVED) {
+        // Food the store wouldn't take is known by its name or its number, as iOS says it. For the rest there's what was tapped.
+        if (refusal is MacroReceipt && refusal.kind == MacroReceipts.NOT_SAVED && refusal.foods > 0) {
             return named(refusal, R.string.receipt_not_saved, R.plurals.receipt_not_saved_foods, strings)
         }
         if (refusal is MacroPlanResult) return refused(refusal, problem.tap?.doing, planShows, strings)
@@ -78,6 +78,8 @@ object ReceiptText {
             MacroDoing.CHANGE -> strings.get(R.string.receipt_change_not_finished)
 
             MacroDoing.ANSWER -> strings.get(R.string.receipt_answer_not_finished)
+
+            MacroDoing.MARK -> strings.get(R.string.receipt_day_not_marked)
         }
     }
 
@@ -152,6 +154,13 @@ object ReceiptText {
 
             MacroReceipts.MEAL_DELETED -> {
                 strings.get(R.string.receipt_deleted, receipt.name.orEmpty())
+            }
+
+            MacroReceipts.WEIGHED_IN -> {
+                receipt.weight?.let {
+                    val weight = strings.get(R.string.number_with_unit, MacroNumbers.marked(it.text, locale), it.unit)
+                    strings.get(R.string.receipt_weighed_in, weight)
+                }
             }
 
             else -> {
