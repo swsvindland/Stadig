@@ -3,6 +3,7 @@ package dev.svindland.stadig.health
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 class HealthKindTest {
     /** Every one of these is a line on the sheet, and one Play has to agree to. */
@@ -30,8 +31,9 @@ class HealthKindTest {
     /** A line in a log, or a crash's message, may have one of these in it by mistake. */
     @Test
     fun whatHoldsAValueDoesntSayIt() {
-        val said =
+        val reading =
             HealthReading(
+                wholeFromMillis = mapOf(HealthKind.SLEEP to 1_111),
                 weight = HealthSample(1_111, 1_111.0),
                 sleep = listOf(HealthSleep(1_111, 1_111, "x1111")),
                 steps = listOf(HealthSteps(java.time.LocalDate.of(1111, 1, 1), 1_111)),
@@ -49,7 +51,9 @@ class HealthKindTest {
                             "x1111",
                         ),
                     ),
-            ).toString() +
+            )
+        val said =
+            "$reading ${reading.weight} ${reading.sleep} ${reading.steps} ${reading.workouts}" +
                 HealthWrite(
                     1,
                     HealthWrite.Kind.SAVE_SESSION,
@@ -71,5 +75,12 @@ class HealthKindTest {
         assertEquals(HealthAvailability.UNAVAILABLE, HealthConnectGateway.availabilityOf(1))
         assertEquals(HealthAvailability.MISSING, HealthConnectGateway.availabilityOf(2))
         assertEquals(HealthAvailability.AVAILABLE, HealthConnectGateway.availabilityOf(3))
+    }
+
+    /** Not that the phone can't have it, which would take Health out of the app. */
+    @Test
+    fun aLookThatThrowsSaysNothing() {
+        assertNull(HealthConnectGateway.availability { throw IllegalStateException() })
+        assertEquals(HealthAvailability.UNAVAILABLE, HealthConnectGateway.availability { 1 })
     }
 }

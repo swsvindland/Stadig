@@ -121,14 +121,16 @@ class HealthRecordsTest {
             }
         }
 
+    /** The last one there's room for has another at its time, which is on the page that isn't read. */
     @Test
     fun stopsAfterTwentyPages() =
         runTest {
-            client.records = mapOf(HeartRateVariabilityRmssdRecord::class to listOf(hrv(1)))
-            client.token = { "more" }
+            val minutes = (0..<20_000L).map { 20_000 - it }
+            client.records = mapOf(HeartRateVariabilityRmssdRecord::class to (minutes + listOf(1, 0)).map(::hrv))
             val reading = records.read(nothing.copy(daysFromMillis = 5))
             assertEquals(20, client.reads.size)
-            assertEquals(20, reading.hrv.size)
+            assertEquals(mapOf(HealthKind.HRV to at(1).toEpochMilli() + 1), reading.wholeFromMillis)
+            assertEquals(minutes.dropLast(1).map { at(it).toEpochMilli() }, reading.hrv.map { it.atMillis })
             assertEquals(emptySet(), reading.failed)
             // The newest first, so the oldest are what's left out.
             assertTrue(
@@ -137,6 +139,26 @@ class HealthRecordsTest {
                         it.timeRangeFilter.startTime == Instant.ofEpochMilli(5)
                 },
             )
+        }
+
+    @Test
+    fun asManyAsTwentyPagesHoldIsAllOfThem() =
+        runTest {
+            client.records =
+                mapOf(HeartRateVariabilityRmssdRecord::class to (0..<20_000L).map { hrv(20_000 - it) })
+            val reading = records.read(nothing.copy(daysFromMillis = 5))
+            assertEquals(20, client.reads.size)
+            assertEquals(20_000, reading.hrv.size)
+            assertEquals(emptyMap(), reading.wholeFromMillis)
+        }
+
+    @Test
+    fun pagesWithNothingOnThemSayNothing() =
+        runTest {
+            client.token = { "more" }
+            val reading = records.read(nothing.copy(daysFromMillis = 5))
+            assertEquals(setOf(HealthKind.HRV), reading.failed)
+            assertEquals(emptyMap(), reading.wholeFromMillis)
         }
 
     // What the library won't build
@@ -158,6 +180,7 @@ class HealthRecordsTest {
             val reading = records.read(nothing.copy(sleepFromMillis = at(-20_000).toEpochMilli()))
             assertEquals(good.map(::at), nights(reading))
             assertEquals(emptySet(), reading.failed)
+            assertEquals(emptyMap(), reading.wholeFromMillis)
             assertTrue(client.reads.size < 45, "${client.reads.size} questions")
         }
 
@@ -184,16 +207,40 @@ class HealthRecordsTest {
             assertEquals(listOf(middle), nights(records.read(nothing.copy(sleepFromMillis = from))))
         }
 
-    /** The newest are the ones that matter, and it's no failure: the same would happen the next time. */
+    /**
+     * The newest are the ones that matter, and it's no failure: the same would happen the next time. But the older ones that weren't asked
+     * for aren't gone, so it says from when on it has them all.
+     */
     @Test
     fun thereIsAnEndToTheQuestions() =
         runTest {
             client.unbuildable = mapOf(SleepSessionRecord::class to (0..99L).map { at(-100 * it) })
-            client.records = mapOf(SleepSessionRecord::class to listOf(night("new", at(50)), night("old", at(-10_050))))
+            val good = (-10..1_000L).map { at(-10 * it - 5) }
+            client.records = mapOf(SleepSessionRecord::class to good.map { night("$it", it) })
             val reading = records.read(nothing.copy(sleepFromMillis = at(-20_000).toEpochMilli()))
-            assertEquals(listOf(at(50)), nights(reading))
-            assertEquals(emptySet(), reading.failed)
             assertEquals(201, client.reads.size)
+            assertEquals(emptySet(), reading.failed)
+            val whole = Instant.ofEpochMilli(reading.wholeFromMillis.getValue(HealthKind.SLEEP))
+            assertEquals(good.filter { it >= whole }, nights(reading))
+            assertTrue(whole < good.first() && whole > good.last(), "It has some of them")
+            // No later than it has to be: it's where the last question left off.
+            val last = client.reads.last().timeRangeFilter
+            assertTrue(whole in setOf(last.startTime, last.endTime))
+        }
+
+    /** As when a stretch is halved to the end of the questions, but it's the pages that run out, and nothing older is asked for. */
+    @Test
+    fun aStretchWithTooManyEndsIt() =
+        runTest {
+            client.unbuildable = mapOf(SleepSessionRecord::class to listOf(at(-20_000)))
+            val many = (0..20_000L).map { at(40_000 - it) }
+            client.records = mapOf(SleepSessionRecord::class to (many + at(-25_000)).map { night("$it", it) })
+            val reading = records.read(nothing.copy(sleepFromMillis = at(-30_000).toEpochMilli()))
+            assertEquals(mapOf(HealthKind.SLEEP to at(20_001).toEpochMilli() + 1), reading.wholeFromMillis)
+            assertEquals(many.take(19_999), nights(reading))
+            assertEquals(emptySet(), reading.failed)
+            // Everything from there on, the same as a stretch, and the newer half's twenty pages.
+            assertEquals(22, client.reads.size)
         }
 
     @Test
@@ -202,6 +249,7 @@ class HealthRecordsTest {
             client.before = { if (it == SleepSessionRecord::class) throw IllegalArgumentException() }
             val reading = records.read(nothing.copy(sleepFromMillis = at(-20_000).toEpochMilli()))
             assertEquals(setOf(HealthKind.SLEEP), reading.failed)
+            assertEquals(emptyMap(), reading.wholeFromMillis)
             assertTrue(client.reads.size <= 201)
         }
 

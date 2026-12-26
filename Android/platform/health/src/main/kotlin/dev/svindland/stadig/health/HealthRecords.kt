@@ -136,6 +136,7 @@ internal class HealthRecords(
         private val allowed: Set<HealthKind>,
     ) {
         private val failed = mutableSetOf<HealthKind>()
+        private val wholeFrom = mutableMapOf<HealthKind, Long>()
         private val names = mutableMapOf<String, String?>()
 
         private fun sample(
@@ -154,20 +155,19 @@ internal class HealthRecords(
                 }
             val sleep =
                 of(HealthKind.SLEEP, plan.sleepFromMillis, emptyList()) { from ->
-                    all(SleepSessionRecord::class, from).flatMap(::stages)
+                    all(HealthKind.SLEEP, SleepSessionRecord::class, from) { it.startTime }.flatMap(::stages)
                 }
             val hrv =
                 of(HealthKind.HRV, plan.daysFromMillis, emptyList()) { from ->
-                    all(
-                        HeartRateVariabilityRmssdRecord::class,
-                        from,
-                    ).map { sample(it.time, it.heartRateVariabilityMillis) }
+                    all(HealthKind.HRV, HeartRateVariabilityRmssdRecord::class, from) { it.time }
+                        .map { sample(it.time, it.heartRateVariabilityMillis) }
                 }
             val restingDays = of(HealthKind.RESTING_HEART_RATE, plan.daysFromMillis, emptyList()) { restingDays(it) }
             val steps = of(HealthKind.STEPS, plan.stepsFrom, emptyList()) { steps(it) }
             val workouts = of(HealthKind.WORKOUTS, plan.workoutsFromMillis, emptyList()) { workouts(it) }
             return HealthReading(
                 failed,
+                wholeFrom,
                 weight,
                 bodyFat,
                 vo2Max,
@@ -219,53 +219,73 @@ internal class HealthRecords(
          * the record is on is lost with it.
          */
         private suspend fun <T : Record> all(
+            kind: HealthKind,
             type: KClass<T>,
             from: Long,
-        ): List<T> =
-            try {
-                pages(type, TimeRangeFilter.after(Instant.ofEpochMilli(from)))
-            } catch (e: IllegalArgumentException) {
-                around(type, from, e)
-            }
+            start: (T) -> Instant,
+        ): List<T> {
+            val found =
+                try {
+                    pages(type, TimeRangeFilter.after(Instant.ofEpochMilli(from)), start)
+                } catch (e: IllegalArgumentException) {
+                    around(kind, type, from, start, e)
+                }
+            val whole = found.wholeFrom ?: return found.records
+            Log.w(TAG, "${kind.key}: cut short")
+            wholeFrom[kind] = whole
+            return found.records.filter { start(it).toEpochMilli() >= whole }
+        }
 
         /**
          * [all] but for the ones that can't be read: a stretch with one in it is halved, the newer half first, down to [SHORTEST], and that's
          * left out. It takes some forty questions a record, so there's a most of those, and what's older than they reach is left out too.
          */
         private suspend fun <T : Record> around(
+            kind: HealthKind,
             type: KClass<T>,
             from: Long,
+            start: (T) -> Instant,
             error: IllegalArgumentException,
-        ): List<T> {
+        ): Found<T> {
             // One that begins where two stretches meet can be in both.
             val found = linkedMapOf<String, T>()
             val stretches = ArrayDeque(listOf(from to now().plusDays(1).toInstant().toEpochMilli()))
             var questions = 0
             var anyRead = false
-            while (stretches.isNotEmpty() && questions < MOST_QUESTIONS) {
-                val (start, end) = stretches.removeLast()
+            var wholeFrom: Long? = null
+            // What's older than a stretch that was cut short isn't whole, whatever it has.
+            while (stretches.isNotEmpty() && wholeFrom == null) {
+                // Newer than the one that's next, everything has been asked for.
+                val (older, newer) = stretches.removeLast()
+                if (questions == MOST_QUESTIONS) {
+                    wholeFrom = newer
+                    break
+                }
                 questions += 1
                 try {
-                    val range = TimeRangeFilter.between(Instant.ofEpochMilli(start), Instant.ofEpochMilli(end))
-                    pages(type, range).forEach { found.putIfAbsent(it.metadata.id, it) }
+                    val range = TimeRangeFilter.between(Instant.ofEpochMilli(older), Instant.ofEpochMilli(newer))
+                    val part = pages(type, range, start)
+                    part.records.forEach { found.putIfAbsent(it.metadata.id, it) }
+                    wholeFrom = part.wholeFrom
                     anyRead = true
                 } catch (_: IllegalArgumentException) {
-                    if (end - start <= SHORTEST) continue
-                    val middle = start + (end - start) / 2
-                    stretches.addLast(start to middle)
-                    stretches.addLast(middle to end)
+                    if (newer - older <= SHORTEST) continue
+                    val middle = older + (newer - older) / 2
+                    stretches.addLast(older to middle)
+                    stretches.addLast(middle to newer)
                 }
             }
             // Then it wasn't a record, but the question.
             if (!anyRead) throw error
-            Log.w(TAG, "${type.simpleName}: read around what can't be, in $questions questions")
-            return found.values.toList()
+            Log.w(TAG, "${kind.key}: read around what can't be, in $questions questions")
+            return Found(found.values.toList(), wholeFrom)
         }
 
         private suspend fun <T : Record> pages(
             type: KClass<T>,
             range: TimeRangeFilter,
-        ): List<T> {
+            start: (T) -> Instant,
+        ): Found<T> {
             val found = mutableListOf<T>()
             var token: String? = null
             repeat(MOST_PAGES) {
@@ -281,9 +301,10 @@ internal class HealthRecords(
                     )
                 found += page.records
                 // The last page has none, or an empty one.
-                token = page.pageToken?.takeUnless(String::isEmpty) ?: return found
+                token = page.pageToken?.takeUnless(String::isEmpty) ?: return Found(found)
             }
-            return found
+            // Another that started with the last one can be on the page after it.
+            return Found(found, start(found.last()).toEpochMilli() + 1)
         }
 
         private fun stages(night: SleepSessionRecord): List<HealthSleep> =
@@ -337,7 +358,7 @@ internal class HealthRecords(
         private suspend fun workouts(from: Long): List<HealthWorkout> {
             var left = MOST_NEW
             var missed = 0
-            return all(ExerciseSessionRecord::class, from).mapNotNull { session ->
+            return all(HealthKind.WORKOUTS, ExerciseSessionRecord::class, from) { it.startTime }.mapNotNull { session ->
                 if (session.metadata.id in plan.known || session.metadata.dataOrigin.packageName == ownPackage) {
                     return@mapNotNull workout(session, Totals())
                 }
@@ -399,6 +420,12 @@ internal class HealthRecords(
             }
         }
     }
+
+    /** Records, the newest first, and from what moment on they're all there are, if there are more. */
+    private class Found<T>(
+        val records: List<T>,
+        val wholeFrom: Long? = null,
+    )
 
     private class Totals(
         val averageHeartRate: Double? = null,

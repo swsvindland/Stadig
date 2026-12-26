@@ -13,7 +13,8 @@ import java.time.LocalDate
  * All of it is somebody's health, so none of it goes to a log or a crash's message: the types that hold a value say only their own name.
  */
 interface HealthGateway {
-    suspend fun availability(): HealthAvailability
+    /** Null when that couldn't be told, which isn't the same as a phone that can't have it. */
+    suspend fun availability(): HealthAvailability?
 
     /** What the person allows, or null when that couldn't be told, which isn't the same as nothing. */
     suspend fun granted(): Set<HealthKind>?
@@ -84,6 +85,11 @@ data class HealthPlan(
 data class HealthReading(
     /** What couldn't be read. What it gave before still stands: this isn't news about the person. */
     val failed: Set<HealthKind> = emptySet(),
+    /**
+     * The kinds that were cut short, and from what moment on each of them is whole. None of a record that started before it is here, a night's
+     * stages among it, so what's known from then still stands: it's neither news nor gone.
+     */
+    val wholeFromMillis: Map<HealthKind, Long> = emptyMap(),
     val weight: HealthSample? = null,
     val bodyFat: HealthSample? = null,
     val vo2Max: HealthSample? = null,
@@ -96,7 +102,9 @@ data class HealthReading(
     val steps: List<HealthSteps> = emptyList(),
     /** The newest first. */
     val workouts: List<HealthWorkout> = emptyList(),
-)
+) {
+    override fun toString() = "HealthReading"
+}
 
 /** A weight in kilograms, a share of fat in percent, a VO₂ max in ml/kg/min, a variability in milliseconds or a rate a minute. */
 data class HealthSample(

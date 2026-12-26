@@ -9,8 +9,8 @@ import androidx.activity.result.contract.ActivityResultContract
  * and answers with [allowed] as that is.
  */
 class FakeHealthGateway(
-    var available: HealthAvailability = HealthAvailability.AVAILABLE,
-    /** Null for one that can't tell. */
+    /** Null for one that can't tell, as [allowed] is. */
+    var available: HealthAvailability? = HealthAvailability.AVAILABLE,
     var allowed: Set<HealthKind>? = HealthKind.entries.toSet(),
     var reading: suspend (HealthPlan) -> HealthReading = { HealthReading() },
     var written: suspend (

@@ -24,16 +24,8 @@ class HealthConnectGateway(
             now = ZonedDateTime::now,
         )
 
-    override suspend fun availability(): HealthAvailability =
-        withContext(Dispatchers.IO) {
-            try {
-                availabilityOf(HealthConnectClient.getSdkStatus(context))
-            } catch (e: Exception) {
-                // It asks the package manager, which can be gone for a moment. With no Health Connect to be sure of there's none.
-                Log.w("Health", "Availability: ${e.javaClass.simpleName}")
-                HealthAvailability.UNAVAILABLE
-            }
-        }
+    override suspend fun availability(): HealthAvailability? =
+        withContext(Dispatchers.IO) { availability { HealthConnectClient.getSdkStatus(context) } }
 
     override suspend fun granted(): Set<HealthKind>? = withContext(Dispatchers.IO) { records.granted() }
 
@@ -63,6 +55,15 @@ class HealthConnectGateway(
         }
 
     internal companion object {
+        /** It asks the package manager, which can be gone for a moment. */
+        fun availability(status: () -> Int): HealthAvailability? =
+            try {
+                availabilityOf(status())
+            } catch (e: Exception) {
+                Log.w("Health", "Availability: ${e.javaClass.simpleName}")
+                null
+            }
+
         /** A phone that has it but needs a newer one, and one that could have it, are the same to the library, and to the person. */
         fun availabilityOf(status: Int): HealthAvailability =
             when (status) {

@@ -7,6 +7,7 @@ import androidx.health.connect.client.aggregate.AggregationResult
 import androidx.health.connect.client.aggregate.AggregationResultGroupedByDuration
 import androidx.health.connect.client.aggregate.AggregationResultGroupedByPeriod
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.request.AggregateGroupByDurationRequest
@@ -34,7 +35,7 @@ internal class FakeHealthConnectClient(
     val inserted = mutableListOf<Record>()
     val deleted = mutableListOf<Pair<KClass<out Record>, List<String>>>()
 
-    /** What there is of each type, and the token each page ends with. */
+    /** What there is of each type, the newest first, and the token the last page of them ends with. */
     var records: Map<KClass<out Record>, List<Record>> = emptyMap()
     var token: (ReadRecordsRequest<*>) -> String? = { null }
     var total: (AggregateRequest) -> AggregationResult = { result() }
@@ -60,7 +61,10 @@ internal class FakeHealthConnectClient(
         require(unbuildable[request.recordType].orEmpty().none { request.timeRangeFilter.holds(it) }) { "No length" }
         val inRange =
             records[request.recordType].orEmpty().filter { request.timeRangeFilter.holds(it.start) }
-        return ReadRecordsResponse(inRange.take(request.pageSize) as List<T>, token(request))
+        val from = request.pageToken?.toIntOrNull() ?: 0
+        val to = from + request.pageSize
+        val page = inRange.drop(from).take(request.pageSize) as List<T>
+        return ReadRecordsResponse(page, if (to < inRange.size) "$to" else token(request))
     }
 
     /** Null for what no test asks for by its time. */
@@ -68,6 +72,7 @@ internal class FakeHealthConnectClient(
         when (this) {
             is ExerciseSessionRecord -> startTime
             is SleepSessionRecord -> startTime
+            is HeartRateVariabilityRmssdRecord -> time
             else -> null
         }
 

@@ -22,7 +22,10 @@ import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Length
 import androidx.health.connect.client.units.Mass
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -40,6 +43,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
@@ -276,7 +280,8 @@ class HealthConnectGatewayTest {
             )
         }
         val none = AndroidMetadata.Builder().setClientRecordId(ID).build()
-        insertAsAndroid(
+        AndroidsOwn.insert(
+            context,
             AndroidSleep.Builder(none, at(-550), at(-550)).build(),
             AndroidExercise.Builder(none, at(0), at(0), ExerciseSessionType.EXERCISE_SESSION_TYPE_RUNNING).build(),
         )
@@ -287,26 +292,6 @@ class HealthConnectGatewayTest {
         assertTrue("Not the one without a length", at(-550).toEpochMilli() !in nights)
         val mine = reading.workouts.filter { it.source == context.packageName }.map { it.fromMillis }
         assertTrue("Both workouts and no other", mine == listOf(30L, -60).map { at(it).toEpochMilli() })
-    }
-
-    @RequiresApi(34)
-    private fun insertAsAndroid(vararg records: AndroidRecord) {
-        val error = AtomicReference<Exception>()
-        val answered = CountDownLatch(1)
-        context.getSystemService(HealthConnectManager::class.java).insertRecords(
-            records.toList(),
-            Runnable::run,
-            object : OutcomeReceiver<InsertRecordsResponse, HealthConnectException> {
-                override fun onResult(result: InsertRecordsResponse) = answered.countDown()
-
-                override fun onError(e: HealthConnectException) {
-                    error.set(e)
-                    answered.countDown()
-                }
-            },
-        )
-        assertTrue("Android answers", answered.await(10, TimeUnit.SECONDS))
-        assertNull("Android takes it", error.get()?.javaClass)
     }
 
     @Test
@@ -362,7 +347,19 @@ class HealthConnectGatewayTest {
         assertTrue("VO2 max", isNewest(reading.vo2Max, HealthSample(at(3).toEpochMilli(), 40.0)))
         assertTrue("Heart rate variability", HealthSample(at(1).toEpochMilli(), 40.0) in reading.hrv)
         assertTrue("The night", HealthSleep(at(-600).toEpochMilli(), at(-400).toEpochMilli(), "light") in reading.sleep)
-        assertTrue("The day's steps", reading.steps.isEmpty() || reading.steps == listOf(HealthSteps(day, 1_000)))
+        val steps = reading.steps.firstOrNull { it.day == day }?.count
+        assertTrue("The day's steps are Health Connect's own", steps == stepsOn(day))
+        val ours = stepsOn(day, setOf(DataOrigin(context.packageName)))
+        assertTrue("And this test's among them", ours == null || ours == 1_000L)
+    }
+
+    private fun stepsOn(
+        day: LocalDate,
+        from: Set<DataOrigin> = emptySet(),
+    ): Long? {
+        val range = TimeRangeFilter.between(day.atStartOfDay(), day.plusDays(1).atStartOfDay())
+        val request = AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), range, from)
+        return runBlocking { client.aggregate(request)[StepsRecord.COUNT_TOTAL] }
     }
 
     /** To the gateway this app's own are another's here, so it asks for their totals. */
@@ -416,5 +413,34 @@ class HealthConnectGatewayTest {
         const val ID = "stadig-health-test"
         val IDS = listOf(ID, "$ID-before", "$ID-after")
         const val GET_PERMISSIONS = PackageManager.GET_PERMISSIONS.toLong()
+    }
+}
+
+/**
+ * Android's own Health Connect, without the library. It isn't in the test's class, where no method may name a type that's newer than the
+ * oldest Android the tests run on: JUnit lists a class's methods before it looks at which of them are for this one, and has none if it can't.
+ */
+@RequiresApi(34)
+private object AndroidsOwn {
+    fun insert(
+        context: Context,
+        vararg records: AndroidRecord,
+    ) {
+        val error = AtomicReference<Exception>()
+        val answered = CountDownLatch(1)
+        context.getSystemService(HealthConnectManager::class.java).insertRecords(
+            records.toList(),
+            Runnable::run,
+            object : OutcomeReceiver<InsertRecordsResponse, HealthConnectException> {
+                override fun onResult(result: InsertRecordsResponse) = answered.countDown()
+
+                override fun onError(e: HealthConnectException) {
+                    error.set(e)
+                    answered.countDown()
+                }
+            },
+        )
+        assertTrue("Android answers", answered.await(10, TimeUnit.SECONDS))
+        assertNull("Android takes it", error.get()?.javaClass)
     }
 }
