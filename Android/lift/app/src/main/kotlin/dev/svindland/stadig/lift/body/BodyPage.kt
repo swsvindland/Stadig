@@ -21,15 +21,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -48,16 +45,22 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.LocalUndoAction
 import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.RoundButton
+import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.Ruler
 import dev.svindland.stadig.design.ScaleLabels
 import dev.svindland.stadig.design.UndoPlace
+import dev.svindland.stadig.design.followedBy
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.inTheRowsPlace
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.numberLocale
+import dev.svindland.stadig.design.rememberRowsFocus
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.roomForTheMessage
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.tellsOfEnter
@@ -66,9 +69,6 @@ import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.dayPatterns
 import dev.svindland.stadig.lift.exercise.Hairline
 import dev.svindland.stadig.lift.history.InItsCard
-import dev.svindland.stadig.lift.history.RowsFocus
-import dev.svindland.stadig.lift.history.followedBy
-import dev.svindland.stadig.lift.history.rememberRowsFocus
 import dev.svindland.stadig.lift.plan.Caption
 import dev.svindland.stadig.lift.plan.CardTitle
 import dev.svindland.stadig.lift.plan.OpensMark
@@ -135,10 +135,8 @@ internal fun BodyContent(
     val problem = state.problem != null
     val list = rememberLazyListState()
     val focus = rememberRowsFocus()
-    val add = remember { FocusRequester() }
+    val room = roomForTheMessage()
     val none = screen?.checkIns?.isEmpty() == true
-    // What there is to do on a page with no check-ins is what a keyboard is on once the last of them has gone.
-    LaunchedEffect(none) { if (none && focus.isFree()) add.requestFocus() }
     Column(
         modifier.fillMaxSize().background(Ink.ground.resolve()).safeDrawingPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -155,7 +153,7 @@ internal fun BodyContent(
                     // Another row is under the finger once one goes, comes back or is read at last.
                     .ignoringSecondTap(problem to screen?.checkIns?.map { it.id }, fromTheFirst = false),
                 state = list,
-                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp + room),
                 verticalArrangement = Arrangement.Top,
             ) {
                 item("heading") { Heading(screen, onBody.photos) }
@@ -170,7 +168,8 @@ internal fun BodyContent(
                     enabled = true,
                     testTag = "body.addMeasurements",
                     onClick = { onBody.measure(null) },
-                    modifier = Modifier.focusRequester(add),
+                    // With the last of them gone, it's what there is to do here.
+                    modifier = Modifier.inTheRowsPlace(focus, empty = none),
                     icon = DesignR.drawable.ic_plus,
                 )
             }
@@ -402,14 +401,17 @@ private fun CheckInRow(
         onBody.delete(row.id)
     }
     val deleteWord = stringResource(SharedR.string.body_delete)
-    Box(Modifier.followedBy(focus, row.id)) {
+    val undo = LocalUndoAction.current
+    Box {
         Row(
             Modifier
+                .followedBy(focus, row.id)
                 .fillMaxWidth()
                 .testTag("body.measurement")
                 .combinedClickable(role = Role.Button, onLongClick = { menu = true }, onClick = edit)
                 .semantics(mergeDescendants = true) {
-                    customActions = listOf(CustomAccessibilityAction(deleteWord) { true.also { delete() } })
+                    customActions =
+                        listOfNotNull(CustomAccessibilityAction(deleteWord) { true.also { delete() } }, undo())
                 }.heightIn(min = 48.dp)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

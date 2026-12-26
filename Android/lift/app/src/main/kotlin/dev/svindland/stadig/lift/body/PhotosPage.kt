@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
@@ -40,8 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -64,20 +64,23 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSegmented
+import dev.svindland.stadig.design.LocalUndoAction
 import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.RoundButton
+import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.UndoPlace
+import dev.svindland.stadig.design.followedBy
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.inTheRowsPlace
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.rememberRowsFocus
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.roomForTheMessage
 import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.dayPatterns
-import dev.svindland.stadig.lift.history.RowsFocus
-import dev.svindland.stadig.lift.history.followedBy
 import dev.svindland.stadig.lift.history.opensOnlyAMenu
-import dev.svindland.stadig.lift.history.rememberRowsFocus
 import dev.svindland.stadig.lift.plan.Caption
 import dev.svindland.stadig.lift.plan.PlanColumn
 import dev.svindland.stadig.lift.plan.RowName
@@ -159,10 +162,7 @@ internal fun PhotosContent(
 ) {
     val shown = remember(state.screen, pose, away) { state.screen?.of(pose, away) }
     val focus = rememberRowsFocus()
-    val add = remember { FocusRequester() }
     val none = shown?.isEmpty() == true
-    // As on Body: with the last of them gone, adding one is what there is to do.
-    LaunchedEffect(none) { if (none && focus.isFree()) add.requestFocus() }
     Column(
         modifier.fillMaxSize().background(Ink.ground.resolve()).safeDrawingPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -182,9 +182,13 @@ internal fun PhotosContent(
                 if (shown == null) return@PlanColumn
                 Poses(pose, onPhotos.pose)
                 if (none) NoPhotos(pose) else Photos(shown, pose, pictures, focus, onPhotos.delete)
+                val room = roomForTheMessage()
+                if (room > 0.dp) Spacer(Modifier.height(room))
             }
         }
-        if (shown != null) AddPhoto(pose, enabled = !isReading, Modifier.focusRequester(add), onPhotos.add)
+        // As on Body, it's what there is to do with the last of them gone.
+        val add = Modifier.inTheRowsPlace(focus, empty = none)
+        if (shown != null) AddPhoto(pose, enabled = !isReading, add, onPhotos.add)
     }
 }
 
@@ -292,15 +296,20 @@ private fun InTheStrip(
 ) {
     var menu by remember { mutableStateOf(false) }
     val delete = stringResource(SharedR.string.body_delete)
-    Box(Modifier.followedBy(focus, photo.id)) {
+    val undo = LocalUndoAction.current
+    Box {
         Photo(
             photo,
             pictures,
             Modifier
+                .followedBy(focus, photo.id)
                 .width(if (stacksForLargeText()) LARGE_TEXTS_WIDTH else STRIP_WIDTH)
                 .testTag("photos.photo")
                 .opensOnlyAMenu { menu = true }
-                .semantics { customActions = listOf(CustomAccessibilityAction(delete) { true.also { onDelete() } }) },
+                .semantics {
+                    customActions =
+                        listOfNotNull(CustomAccessibilityAction(delete) { true.also { onDelete() } }, undo())
+                },
         )
         if (menu) CoversThePage()
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, Modifier.tellsOfEnter()) {

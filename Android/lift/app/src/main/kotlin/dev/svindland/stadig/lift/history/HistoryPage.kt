@@ -35,8 +35,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -58,15 +56,21 @@ import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.LocalUndoAction
 import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.RoundButton
+import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.SwipeAction
 import dev.svindland.stadig.design.SwipedRow
 import dev.svindland.stadig.design.clockHas24Hours
+import dev.svindland.stadig.design.followedBy
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.inTheRowsPlace
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.rememberRowsFocus
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.roomForTheMessage
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.tellsOfEnter
@@ -170,6 +174,7 @@ internal fun HistoryContent(
     val problem = state.problem != null
     val list = rememberLazyListState()
     val focus = rememberRowsFocus()
+    val room = roomForTheMessage()
     // Another row is under the finger once one goes or comes back. More of them under the last move nothing.
     val step = listOf(problem, away, screen?.sessions, screen?.activities)
     Box(modifier.fillMaxSize().background(Ink.ground.resolve()), contentAlignment = Alignment.TopCenter) {
@@ -184,7 +189,7 @@ internal fun HistoryContent(
                 .testTag("history.screen")
                 .ignoringSecondTap(step, fromTheFirst = false),
             state = list,
-            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp + room),
         ) {
             item("heading") { Heading(screen, onHistory.back) }
             if (problem) item("problem") { HistoryProblem(onHistory.retry, Modifier.padding(top = 12.dp)) }
@@ -259,7 +264,7 @@ private fun LazyListScope.months(
         }
         itemsIndexed(month.rows, key = { _, row -> row.id }, contentType = { _, row -> row.kind }) { index, row ->
             InItsCard(first = index == 0, last = index == month.rows.lastIndex) {
-                HistoryRow(row, patterns, onHistory.session, { delete(row) }, Modifier.followedBy(focus, row.id))
+                HistoryRow(row, patterns, focus, onHistory.session, onDelete = { delete(row) })
             }
         }
     }
@@ -296,9 +301,9 @@ internal fun LazyItemScope.InItsCard(
 private fun HistoryRow(
     row: HistoryRowView,
     patterns: HistoryPatterns,
+    focus: RowsFocus,
     onSession: (id: String) -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val swipe =
         SwipeAction(
@@ -309,9 +314,10 @@ private fun HistoryRow(
             onDelete,
         )
     // The list is without it from the swipe on, and one that comes back is a new row: it's never seen away.
-    SwipedRow(towardsStart = swipe, towardsEnd = null, away = false, modifier) {
+    SwipedRow(towardsStart = swipe, towardsEnd = null, away = false) {
         var menu by remember { mutableStateOf(false) }
-        Entry(row, patterns, onOpen = { onSession(row.id) }, onMenu = { menu = true }, onDelete)
+        val followed = Modifier.followedBy(focus, row.id)
+        Entry(row, patterns, onOpen = { onSession(row.id) }, onMenu = { menu = true }, onDelete, followed)
         if (menu) CoversThePage()
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, Modifier.tellsOfEnter()) {
             MenuItem(SharedR.string.history_delete, "history.menu.delete", destructive = true) {
@@ -329,6 +335,7 @@ private fun Entry(
     onOpen: () -> Unit,
     onMenu: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val strings = strings()
     val locale = textLocale()
@@ -340,14 +347,15 @@ private fun Entry(
             Modifier.opensOnlyAMenu(onMenu)
         }
     val delete = stringResource(SharedR.string.history_delete)
+    val undo = LocalUndoAction.current
     val base =
-        Modifier
+        modifier
             .fillMaxWidth()
             .background(Ink.surface.resolve())
             .testTag(if (isSession) "history.session" else "history.activity")
             .then(pressed)
             .spokenAs(HistoryText.rowSpoken(row, patterns, strings, locale)) {
-                customActions = listOf(CustomAccessibilityAction(delete) { true.also { onDelete() } })
+                customActions = listOfNotNull(CustomAccessibilityAction(delete) { true.also { onDelete() } }, undo())
             }.heightIn(min = 52.dp)
             .padding(horizontal = 14.dp, vertical = 10.dp)
     val words: @Composable (Modifier) -> Unit = {
@@ -394,13 +402,11 @@ private fun NothingYet(
     focus: RowsFocus,
     modifier: Modifier = Modifier,
 ) {
-    val here = remember { FocusRequester() }
-    LaunchedEffect(focus) { if (focus.isFree()) here.requestFocus() }
     Column(
         modifier
             .fillMaxWidth()
             .inkCard()
-            .focusRequester(here)
+            .inTheRowsPlace(focus)
             .takesAKeyboardsFocus()
             .padding(24.dp)
             .testTag("history.empty")

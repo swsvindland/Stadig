@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -105,6 +106,9 @@ private class HistoryMade(
 class HistoryPageTest {
     @get:Rule
     val keyboard = KeyboardRule()
+
+    @get:Rule
+    val reader = ReaderRule()
 
     @get:Rule
     val rule = createComposeRule()
@@ -245,6 +249,31 @@ class HistoryPageTest {
         rule.runOnUiThread { assertTrue(delete.action()) }
         waitFor("toast")
         assertEquals(before[1], said().first())
+    }
+
+    /**
+     * The message comes after every row there is, so the row that's next has its Undo too, for as long as there's one. It takes back what the
+     * message is about: the second of two that were deleted, while the first stays away.
+     */
+    @Test
+    fun talkBackCanUndoFromTheNextRow() {
+        host()
+        val before = said()
+
+        fun actions() = row(0).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        delete(0)
+        waitFor("toast")
+        val first = model.deleted.value
+        val both = actions()
+        assertEquals(listOf("Delete", "Undo"), both.map { it.label })
+        rule.runOnUiThread { assertTrue(both.first().action()) }
+        rule.waitUntil("The second has gone", 10_000) { model.deleted.value.let { it != null && it != first } }
+        assertEquals(before[2], said().first())
+        val undo = actions().last()
+        rule.runOnUiThread { assertTrue(undo.action()) }
+        rule.waitUntil("It's back", 10_000) { said().first() == before[1] }
+        rule.waitUntil("The message has gone", 10_000) { !exists("toast") }
+        assertEquals(listOf("Delete"), actions().map { it.label })
     }
 
     @Test
@@ -407,15 +436,13 @@ class HistoryPageTest {
         rule.onAllNodesWithTag("history.session")[0].assertIsFocused()
     }
 
-    /** The row after it, from the last the one before it, and from the only one what comes in its place: never Back, which leaves the page. */
-    @Test
-    fun theFocusOfARowThatGoesStaysOnThePage() {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    /** The page alone, with [count] sessions, each of which goes as soon as it's deleted. */
+    private fun alone(count: Int) {
         val seeded = LaunchArguments.parse(listOf("-seedSampleData"), debug = true).debugSession
         val screen =
             runBlocking {
                 model.debugSession(checkNotNull(seeded))
-                many((model.history(60) as BridgeResult.Ok).value, 3)
+                many((model.history(60) as BridgeResult.Ok).value, count)
             }
         var away by mutableStateOf(emptySet<String>())
         rule.setContent {
@@ -428,14 +455,22 @@ class HistoryPageTest {
                 )
             }
         }
+    }
 
-        fun row(index: Int) = rule.onAllNodesWithTag("history.session")[index]
+    private fun row(index: Int) = rule.onAllNodesWithTag("history.session")[index]
 
-        fun delete(index: Int) {
-            val actions = row(index).fetchSemanticsNode().config[SemanticsActions.CustomActions]
-            rule.runOnUiThread { assertTrue(actions.single().action()) }
-            rule.waitForIdle()
-        }
+    /** Deletes the row at [index] as a reader does, by its action. */
+    private fun delete(index: Int) {
+        val actions = row(index).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        rule.runOnUiThread { assertTrue(actions.single().action()) }
+        rule.waitForIdle()
+    }
+
+    /** The row after it, from the last the one before it, and from the only one what comes in its place: never Back, which leaves the page. */
+    @Test
+    fun theFocusOfARowThatGoesStaysOnThePage() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        alone(3)
         row(0).performSemanticsAction(SemanticsActions.RequestFocus)
         delete(0)
         row(0).assertIsFocused()
@@ -444,6 +479,46 @@ class HistoryPageTest {
         row(0).assertIsFocused()
         delete(0)
         rule.onNodeWithTag("history.empty").assertIsFocused()
+    }
+
+    /** A reader's isn't a keyboard's, and has to be sent there itself. */
+    @Test
+    fun aReadersFocusStaysOnThePageToo() {
+        reader.turn(on = true)
+        alone(3)
+        reader.goTo(row(0))
+        delete(0)
+        rule.waitUntil("It's on the next", 5_000) { reader.isOn(row(0)) }
+        reader.goTo(row(1))
+        delete(1)
+        rule.waitUntil("It's on the one before", 5_000) { reader.isOn(row(0)) }
+        delete(0)
+        rule.waitUntil("It's on what's there instead", 5_000) { reader.isOn(rule.onNodeWithTag("history.empty")) }
+    }
+
+    /** The row at the foot is where a reader's swipes have it, all the way down. The next isn't drawn yet, and the message comes over it. */
+    @Test
+    fun aReadersFocusIsClearOfTheMessage() {
+        reader.turn(on = true)
+        host()
+        val rows = rule.onAllNodes(hasTestTag("history.session") or hasTestTag("history.activity"))
+        val foot =
+            rule
+                .onNodeWithTag("history.screen")
+                .fetchSemanticsNode()
+                .boundsInRoot.bottom
+        val last = rows.fetchSemanticsNodes().indexOfLast { it.positionInRoot.y + it.size.height <= foot }
+        reader.goTo(rows[last])
+        val actions = rows[last].fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        rule.runOnUiThread { assertTrue(actions.single().action()) }
+        waitFor("toast")
+        rule.waitUntil("It's on the next", 5_000) { reader.isOn(rows[last]) }
+        val over =
+            rule
+                .onNodeWithTag("toast")
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+        assertTrue("It's over the message", rows[last].fetchSemanticsNode().boundsInRoot.bottom <= over)
     }
 
     /** The message has its Undo still, and the row is still out. */

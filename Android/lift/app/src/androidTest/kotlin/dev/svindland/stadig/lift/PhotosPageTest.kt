@@ -124,6 +124,9 @@ class PhotosPageTest {
     val keyboard = KeyboardRule()
 
     @get:Rule
+    val reader = ReaderRule()
+
+    @get:Rule
     val rule = createComposeRule()
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -409,10 +412,8 @@ class PhotosPageTest {
     @Test
     fun aPictureSmallerThanItsPlaceIsDrawnInItsOwnShape() = drawsItsCircleRound(times = 0.5f)
 
-    /** The next one has it, or from the end the one before, and with none left the button to add one. */
-    @Test
-    fun theFocusOfAPhotoThatGoesStaysOnThePage() {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    /** The page alone, with three photos, each of which goes as soon as it's deleted. */
+    private fun aloneWithThree() {
         var away by mutableStateOf(emptySet<String>())
         val photos = listOf("a" to "2026-12-01", "b" to "2026-12-08", "c" to "2026-12-15")
         content(
@@ -420,14 +421,22 @@ class PhotosPageTest {
             away = { away },
             onPhotos = OnPhotos(delete = { away = away + it }),
         )
+    }
 
-        fun photo(index: Int) = rule.onAllNodesWithTag("photos.photo")[index]
+    private fun photo(index: Int) = rule.onAllNodesWithTag("photos.photo")[index]
 
-        fun delete(index: Int) {
-            val actions = photo(index).fetchSemanticsNode().config[SemanticsActions.CustomActions]
-            rule.runOnUiThread { assertTrue(actions.single().action()) }
-            rule.waitForIdle()
-        }
+    /** Deletes the photo at [index] as a reader does, by its action. */
+    private fun delete(index: Int) {
+        val actions = photo(index).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        rule.runOnUiThread { assertTrue(actions.single().action()) }
+        rule.waitForIdle()
+    }
+
+    /** The next one has it, or from the end the one before, and with none left the button to add one. */
+    @Test
+    fun theFocusOfAPhotoThatGoesStaysOnThePage() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        aloneWithThree()
         photo(2).performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus)
         delete(2)
         photo(1).assertIsFocused()
@@ -436,6 +445,20 @@ class PhotosPageTest {
         photo(0).assertIsFocused()
         delete(0)
         rule.onNodeWithTag("body.addPhoto").assertIsFocused()
+    }
+
+    @Test
+    fun aReadersFocusStaysOnThePageToo() {
+        reader.turn(on = true)
+        aloneWithThree()
+        reader.goTo(photo(2).performScrollTo())
+        delete(2)
+        rule.waitUntil("It's on the one before", 5_000) { reader.isOn(photo(1)) }
+        reader.goTo(photo(0))
+        delete(0)
+        rule.waitUntil("It's on the next", 5_000) { reader.isOn(photo(0)) }
+        delete(0)
+        rule.waitUntil("It's on the button", 5_000) { reader.isOn(rule.onNodeWithTag("body.addPhoto")) }
     }
 
     /** From its button beside Body's title and from its row, which says how many there are. */

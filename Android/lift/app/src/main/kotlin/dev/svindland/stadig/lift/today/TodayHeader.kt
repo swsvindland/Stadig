@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -68,7 +69,10 @@ internal fun TodayHeader(
     }
 }
 
-/** A page's eyebrow over its title, where it has one, and what it has at the end of them. */
+/**
+ * A page's eyebrow over its title, where it has one, and what it has at the end of them. That begins higher than the title, and a screen
+ * reader goes from the top: the two are read as one group, or it would come between them.
+ */
 @Composable
 internal fun PageHeading(
     eyebrow: String?,
@@ -82,7 +86,10 @@ internal fun PageHeading(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            Modifier.weight(1f).semantics { isTraversalGroup = true },
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             if (eyebrow != null) {
                 Eyebrow(eyebrow, modifier = if (eyebrowTag == null) Modifier else Modifier.testTag(eyebrowTag))
             }

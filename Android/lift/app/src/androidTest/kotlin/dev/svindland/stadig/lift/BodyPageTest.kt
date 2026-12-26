@@ -12,12 +12,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onChildren
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -98,6 +101,9 @@ class BodyPageTest {
 
     @get:Rule
     val rule = createComposeRule()
+
+    @get:Rule
+    val reader = ReaderRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val bridge = BodyMade(RealLiftAppBridge("", inMemory = true))
@@ -251,30 +257,95 @@ class BodyPageTest {
         }
     }
 
-    /** The next one has it, and with none left what there is to do here. */
-    @Test
-    fun theFocusOfACheckInThatGoesStaysOnThePage() {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    /** The page alone, with two check-ins, each of which goes as soon as it's deleted. */
+    private fun aloneWithTwo() {
         val screen = sample()
         val two = PageState(screen.copy(checkIns = screen.checkIns.take(2)), null)
         var away by mutableStateOf(emptySet<String>())
         rule.setContent {
             StadigTheme(accent = Ink.lift) { BodyContent(two, away, OnBody(delete = { away = away + it })) }
         }
-
-        fun row() = rule.onAllNodesWithTag("body.measurement")[0]
-
-        fun delete() {
-            val actions = row().fetchSemanticsNode().config[SemanticsActions.CustomActions]
-            rule.runOnUiThread { assertTrue(actions.single().action()) }
-            rule.waitForIdle()
-        }
         reach("body.measurement")
+    }
+
+    private fun row() = rule.onAllNodesWithTag("body.measurement")[0]
+
+    /** Deletes the newest as a reader does, by its action. */
+    private fun delete() {
+        val actions = row().fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        rule.runOnUiThread { assertTrue(actions.single().action()) }
+        rule.waitForIdle()
+    }
+
+    /** The next one has it, and with none left what there is to do here. */
+    @Test
+    fun theFocusOfACheckInThatGoesStaysOnThePage() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        aloneWithTwo()
         row().performSemanticsAction(SemanticsActions.RequestFocus)
         delete()
         row().assertIsFocused()
         delete()
         rule.onNodeWithTag("body.addMeasurements").assertIsFocused()
+    }
+
+    @Test
+    fun aReadersFocusStaysOnThePageToo() {
+        reader.turn(on = true)
+        aloneWithTwo()
+        reader.goTo(row())
+        delete()
+        rule.waitUntil("It's on the next", 5_000) { reader.isOn(row()) }
+        delete()
+        rule.waitUntil("It's on Add check-in", 5_000) { reader.isOn(rule.onNodeWithTag("body.addMeasurements")) }
+    }
+
+    /** A line with its days under it is one thing. Apart, TalkBack had the line before everything else on the page, its title too. */
+    @Test
+    fun aReaderHasTheWaistsLineAsOneThing() {
+        host()
+        reach("body.waist")
+        rule.onNodeWithTag("body.waistLine").onChildren().assertCountEquals(0)
+    }
+
+    /** How far over the foot of what scrolls the oldest check-in ends, with the page at its end. */
+    private fun roomAtTheEnd(): Float {
+        val page = rule.onNodeWithTag("body.screen")
+        page.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> val _ = scroll(0f, 10_000f) }
+        rule.waitForIdle()
+        val oldest = rule.onAllNodesWithTag("body.measurement").onLast().fetchSemanticsNode()
+        return page.fetchSemanticsNode().boundsInRoot.bottom - oldest.boundsInRoot.bottom
+    }
+
+    /** The message stays until it's answered with a reader on, and what's under it is off the page for the reader. */
+    @Test
+    fun aReadersFocusIsClearOfTheMessageAtTheEnd() {
+        reader.turn(on = true)
+        host()
+        roomAtTheEnd()
+        val rows = rule.onAllNodesWithTag("body.measurement")
+        val last = rows.fetchSemanticsNodes().lastIndex
+        reader.goTo(rows[last])
+        val actions = rows[last].fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        rule.runOnUiThread { assertTrue(actions.single().action()) }
+        waitFor("toast")
+        rule.waitUntil("It's on the one before", 5_000) { reader.isOn(rows[last - 1]) }
+        val over =
+            rule
+                .onNodeWithTag("toast")
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+        assertTrue("It's over the message", rows[last - 1].fetchSemanticsNode().boundsInRoot.bottom <= over)
+    }
+
+    @Test
+    fun withoutAReaderThePageHasNoMoreRoom() {
+        host()
+        val room = roomAtTheEnd()
+        reader.turn(on = true)
+        rule.waitUntil("There's more with a reader", 5_000) { roomAtTheEnd() > room + 60 }
+        reader.turn(on = false)
+        rule.waitUntil("And as much as before without", 5_000) { roomAtTheEnd() == room }
     }
 
     /** From its own sheet too, which goes down. */
