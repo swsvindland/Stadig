@@ -451,7 +451,9 @@ class MacroMealViewModelTest {
             fake.receipts += receipt(MacroReceipts.DELETED, canRetry = true)
             viewModel.remove(turkey)
             assertEquals(turkey.food.id, viewModel.state.value.going)
-            viewModel.remove(bread)
+            var goes = false
+            viewModel.remove(bread) { goes = true }
+            assertFalse(goes, "Nothing else is taken while that's out, and no focus goes on from it")
             assertEquals(
                 turkey.food.id,
                 viewModel.state.value.going,
@@ -465,7 +467,8 @@ class MacroMealViewModelTest {
             assertEquals(listOf(turkey.food.id), (fake.writes.single().first as MacroFoodsRequest).ids)
 
             fake.receipts += receipt(MacroReceipts.DELETED)
-            viewModel.remove(turkey)
+            viewModel.remove(turkey) { goes = true }
+            assertTrue(goes)
             assertEquals(turkey.food.id, viewModel.state.value.going, "Until the meal is read without it")
             viewModel.retry()
             assertEquals(without, viewModel.state.value.meal)

@@ -109,6 +109,17 @@ data class MacroLogState(
     internal fun with(selection: MacroSelection): MacroLogState =
         copy(selection = selection, fromItsAmount = fromItsAmount?.takeIf { it in selection.ids })
 
+    /**
+     * The day's foods in their order as [going] are deleted, with the first of those in the place of them all: a focus goes on from there. What's
+     * on its way out already isn't among them.
+     */
+    fun rowsAround(going: List<String>): List<String> {
+        val foods = screen?.items.orEmpty().flatMap { it.meal?.foods.orEmpty() }
+        val first = foods.firstOrNull { it.id in going }
+        val stay = foods.filter { it === first || (it.id !in going && !isGoing(it)) }
+        return stay.map { if (it === first) going.first() else it.id }
+    }
+
     private fun MacroLogDay.foods() = items.flatMap { it.meal?.foods.orEmpty() }.map { it.id }
 
     /**

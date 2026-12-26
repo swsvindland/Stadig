@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -19,7 +20,10 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** The head of a tab's page: [eyebrow] over its [title], in large type. */
+/**
+ * The head of a tab's page: [eyebrow] over its [title], in large type. What a page has beside them begins higher than the title, and a screen
+ * reader goes from the top: the two are read as one group, or it would come between them.
+ */
 @Composable
 internal fun PageHeading(
     eyebrow: String,
@@ -27,7 +31,7 @@ internal fun PageHeading(
     title: String,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.semantics { isTraversalGroup = true }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         // Read as it's written, not in the capitals it's drawn in.
         Eyebrow(eyebrow, Modifier.testTag(eyebrowTag).clearAndSetSemantics { text = AnnotatedString(eyebrow) })
         BasicText(title, modifier = Modifier.semantics { heading() }, style = titleStyle())

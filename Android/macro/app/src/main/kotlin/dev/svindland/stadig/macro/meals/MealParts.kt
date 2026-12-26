@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +21,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -40,15 +42,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.LocalUndoAction
 import dev.svindland.stadig.design.NumeralText
+import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.SwipeAction
 import dev.svindland.stadig.design.SwipedRow
+import dev.svindland.stadig.design.followedBy
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.Measure
 import dev.svindland.stadig.macro.composer.Marker
 import dev.svindland.stadig.macro.log.LogFormat
+import dev.svindland.stadig.macro.roomUnderTheMessage
 import dev.svindland.stadig.macro.shared.LogText
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroKinds
@@ -80,7 +86,8 @@ internal fun MealColumn(
             .fillMaxSize()
             .verticalScroll(scroll)
             .padding(horizontal = 16.dp)
-            .padding(bottom = 12.dp),
+            .padding(bottom = 12.dp)
+            .padding(roomUnderTheMessage() ?: PaddingValues()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )
@@ -132,11 +139,15 @@ internal fun MealSummary(
 internal fun MealFoods(
     foods: List<MacroMealFood>,
     row: @Composable (MacroMealFood) -> Unit,
-) = Column(Modifier.fillMaxWidth().inkCard().clip(CARD)) { for (food in foods) row(food) }
+) = Column(Modifier.fillMaxWidth().inkCard().clip(CARD)) {
+    // By its id: with one gone, the reader's focus would be on whichever came in the place of the row it's on.
+    for (food in foods) key(food.food.id) { row(food) }
+}
 
 /**
  * A food of a meal: its marker, its name, its amount, and its calories over the macro it's most of. A tap opens its amount ([onOpen]). Swiped
- * towards the start it's taken out, which [remove] says to a reader too. [before] is what stands before it.
+ * towards the start it's taken out, which [remove] says to a reader too. A page's [focus] can be on it, by what that has of it, and
+ * [before] is what stands before it.
  */
 @Composable
 internal fun MealFoodRow(
@@ -148,6 +159,7 @@ internal fun MealFoodRow(
     @DrawableRes icon: Int,
     onOpen: () -> Unit,
     onRemove: () -> Unit,
+    focus: RowsFocus,
     before: @Composable RowScope.() -> Unit = {},
 ) = SwipedRow(
     towardsStart = SwipeAction(remove, icon, Ink.bad, "$tag.remove", onRemove),
@@ -155,16 +167,19 @@ internal fun MealFoodRow(
     away = going,
 ) {
     val spoken = LogText.spokenMealFood(food.food, format.strings, format.numbers)
+    val undo = LocalUndoAction.current
     Row(Modifier.fillMaxWidth().background(Ink.surface.resolve()), verticalAlignment = Alignment.CenterVertically) {
         before()
         Row(
             Modifier
                 .weight(1f)
                 .testTag(tag)
+                .followedBy(focus, food.food.id)
                 .clickable(role = Role.Button, onClick = onOpen)
                 .clearAndSetSemantics {
                     text = AnnotatedString(spoken)
-                    customActions = listOf(CustomAccessibilityAction(remove) { true.also { onRemove() } })
+                    customActions =
+                        listOfNotNull(CustomAccessibilityAction(remove) { true.also { onRemove() } }, undo())
                 }.heightIn(min = 56.dp)
                 .alpha(if (food.kept) 1f else LEFT_OUT)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -251,8 +266,9 @@ internal fun NoMeal(
     title: String,
     note: String,
     tag: String,
+    modifier: Modifier = Modifier,
 ) = Column(
-    Modifier
+    modifier
         .fillMaxWidth()
         .padding(vertical = 32.dp)
         .testTag(tag)

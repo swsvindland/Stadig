@@ -46,6 +46,7 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.nameAndHint
+import dev.svindland.stadig.design.readersPlace
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.macro.R
@@ -74,7 +75,7 @@ private class Target(
 /**
  * What can be done with the foods picked out, where the composer was: how many they are, whether they're moving or copying, and where to.
  * Where there isn't room for the places side by side, or the text is larger, they're in a menu. Back lets go of the foods, as the bar's
- * first button does.
+ * first button does. [onDelete] deletes them: whoever has the page they're on knows where to go on from there.
  *
  * A copy leaves the bar as it was, with its foods. [placed] is how many have been tapped ([MacroLogState.placed]), and has it take no
  * second tap of a double tap, which would copy them twice.
@@ -85,6 +86,7 @@ internal fun SelectionBar(
     today: String,
     placed: Int,
     model: MacroLogViewModel,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -140,8 +142,9 @@ internal fun SelectionBar(
                 DesignR.drawable.ic_delete,
                 stringResource(SharedR.string.selection_delete),
                 "selection.delete",
+                Modifier.readersPlace(PICKED_DELETE),
                 Ink.bad,
-                model::deleteSelection,
+                onDelete,
             )
         }
     }
@@ -256,10 +259,11 @@ private fun Mark(
     @DrawableRes icon: Int,
     spoken: String,
     tag: String,
+    modifier: Modifier = Modifier,
     color: InkColor = Ink.text,
     onClick: () -> Unit,
 ) = Box(
-    Modifier
+    modifier
         .size(40.dp, 48.dp)
         .testTag(tag)
         .clickable(role = Role.Button, onClick = onClick)

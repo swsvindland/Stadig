@@ -458,6 +458,7 @@ class MacroAppModel(
         putsRight: (T) -> Boolean = { true },
         halfWay: Boolean = false,
         again: Boolean = false,
+        row: String? = null,
     ): BridgeResult<T> {
         val sent =
             scope.async {
@@ -482,6 +483,7 @@ class MacroAppModel(
                                     putsRight,
                                     halfWay,
                                     again = true,
+                                    row,
                                 )
                             }.invokeOnCompletion { action?.let(outAgain::remove) }
                     }
@@ -508,7 +510,7 @@ class MacroAppModel(
                                         else -> false
                                     }
                                 if (answer != null && !answer.isSilent && (!answer.repeated || saidItFailed)) {
-                                    newest.value = MacroNews(answer)
+                                    newest.value = MacroNews(answer, row)
                                 }
                             }
                         }

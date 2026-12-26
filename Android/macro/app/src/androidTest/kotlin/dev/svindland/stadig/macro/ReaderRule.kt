@@ -2,12 +2,19 @@ package dev.svindland.stadig.macro
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Rect
+import android.view.View
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
@@ -38,9 +45,11 @@ class ReaderRule : ExternalResource() {
         if (isOn) turn(false)
     }
 
-    /** Puts its focus on [node], as a swipe from the one before it does. */
-    fun goTo(node: SemanticsNodeInteraction) =
-        assertTrue("It's on it", node.fetchSemanticsNode().does(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
+    /** Puts its focus on [node], as a swipe from the one before it does. Compose says no to what has it already. */
+    fun goTo(node: SemanticsNodeInteraction) {
+        val isPut = node.fetchSemanticsNode().does(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+        assertTrue("It's on it", isPut || isOn(node))
+    }
 
     /** Whether it comes to [node] from where the page is: what's out of sight, or all under something else, isn't on its way. */
     fun comesTo(node: SemanticsNode): Boolean {
@@ -64,6 +73,38 @@ class ReaderRule : ExternalResource() {
         return apart.all { abs(it) <= 1f }
     }
 
+    /** Goes in what a test shows whose [wordsFrom] it asks for: Compose works the order out as the page changes, and is to tell of it by then. */
+    @Composable
+    fun Listens() {
+        val root = LocalView.current as RootForTest
+        val _ = remember(root) { root.also { it.forceAccessibilityForTesting(true) } }
+    }
+
+    /** The words on the page from those of [first] on, in the order a swipe goes through them, of the [count] things from there. */
+    fun wordsFrom(
+        first: SemanticsNodeInteraction,
+        count: Int,
+    ): List<String> {
+        val start = first.fetchSemanticsNode()
+        val root = start.root as ViewRootForTest
+        val ids = mutableListOf(start.id)
+        instrumentation.runOnMainSync {
+            while (ids.size < count) ids += root.view.after(ids.last()) ?: break
+        }
+        val all = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).associateBy { it.id }
+        return ids.mapNotNull { all[it]?.words() }
+    }
+
+    /** What comes after the node with [id]. Compose hands its order on in the node for the reader, and in its extras for a test. */
+    private fun View.after(id: Int): Int? {
+        val info = accessibilityNodeProvider.createAccessibilityNodeInfo(id)
+        return info?.extras?.getInt(NEXT, -1)?.takeIf { it != -1 }
+    }
+
+    private fun SemanticsNode.words() =
+        config.getOrNull(SemanticsProperties.ContentDescription)?.first()
+            ?: config.getOrNull(SemanticsProperties.Text)?.first()?.text
+
     private fun SemanticsNode.does(action: Int): Boolean {
         var done = false
         withProvider { done = it.performAction(id, action, null) }
@@ -80,5 +121,9 @@ class ReaderRule : ExternalResource() {
             (root as RootForTest).forceAccessibilityForTesting(true)
             ask(view.accessibilityNodeProvider)
         }
+    }
+
+    private companion object {
+        const val NEXT = "android.view.accessibility.extra.EXTRA_DATA_TEST_TRAVERSALBEFORE_VAL"
     }
 }

@@ -51,6 +51,7 @@ class ReadersFocus internal constructor(
     private val view: View,
     private val window: WindowInfo,
     private val scope: CoroutineScope,
+    private val messageCovers: () -> Int = { 0 },
 ) {
     private var going: Job? = null
 
@@ -69,8 +70,6 @@ class ReadersFocus internal constructor(
                 val opened = withTimeoutOrNull(OPENS) { snapshotFlow { window.isWindowFocused }.first { !it } }
                 if (opened == null) return@launch
                 val _ = waitForThePage()
-                // What's on the page can have moved it out of sight, and there it can't have the focus.
-                find(place)?.let { bringInSight(it) }
                 put(place)
             }
     }
@@ -109,6 +108,42 @@ class ReadersFocus internal constructor(
             }
     }
 
+    /**
+     * If it's on the [place], that's brought clear of the message that has come up, which can be higher than what was left for it. Not
+     * before what it's about has [gone] from the page: the place goes up by as much then. It can be out of sight by that, where Compose has
+     * no focus on it, or not drawn any more, and a page that doesn't draw all of its rows has to [bring] it.
+     */
+    internal fun staysInSightOn(
+        place: String,
+        gone: String?,
+        bring: () -> Unit,
+    ) {
+        if (!isThere()) return
+        scope.launch {
+            var isOnIt = false
+
+            // On nothing it was lost, and by the page: whoever has gone on is on something else.
+            fun look() {
+                if (isOnThePage()) isOnIt = find(place)?.let(::isOn) == true
+            }
+            look()
+            withTimeoutOrNull(LONG_ENOUGH) {
+                while (gone != null && find(gone) != null) {
+                    withFrameNanos {}
+                    look()
+                }
+            }
+            // The page has room for the message once it's laid out again.
+            repeat(2) {
+                withFrameNanos {}
+                look()
+            }
+            if (!isOnIt) return@launch
+            bring()
+            put(place)
+        }
+    }
+
     /** Whether it's on something of the page that's neither of the two. While a menu is up it's on that, and nowhere on the page. */
     internal fun isApartFrom(
         place: String,
@@ -117,6 +152,9 @@ class ReadersFocus internal constructor(
         if (!isThere() || !window.isWindowFocused || !isOnThePage()) return false
         return listOf(place, other).none { name -> find(name)?.let(::isOn) == true }
     }
+
+    /** Whether it's on something of the page that's neither the [place] nor in it. */
+    internal fun isOffThe(place: String): Boolean = isThere() && isOnThePage() && find(place)?.first(::isOn) == null
 
     /** Until nothing is in front of the page, no menu and nothing of the phone's own. Whether there was. */
     private suspend fun waitForThePage(): Boolean {
@@ -132,7 +170,11 @@ class ReadersFocus internal constructor(
 
     private suspend fun put(place: String) {
         withTimeoutOrNull(LONG_ENOUGH) {
-            while (!isPut(place)) withFrameNanos {}
+            // Out of sight the phone lets go of what has it. Compose doesn't, and in sight again it would say that it's there already.
+            val isLost = !isOnThePage()
+            // What's drawn can be out of sight, and there it can't have the focus.
+            find(place)?.let { bringInSight(it) }
+            while (!isPut(place, isLost)) withFrameNanos {}
             find(place)?.let { bringInSight(it) }
         }
     }
@@ -145,11 +187,17 @@ class ReadersFocus internal constructor(
         return page?.first { it.config.getOrNull(ReadersPlace) == place }
     }
 
-    /** Compose says no to what has it already. */
-    private fun isPut(place: String): Boolean {
+    /** Compose says no to what has it already. If it [isLost] by the phone, Compose lets go of it first. */
+    private fun isPut(
+        place: String,
+        isLost: Boolean,
+    ): Boolean {
         val there = find(place) ?: return false
-        if (isOn(there)) return true
         val provider = view.accessibilityNodeProvider ?: return false
+        if (isOn(there)) {
+            if (!isLost) return true
+            val _ = provider.performAction(there.id, AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null)
+        }
         return provider.performAction(there.id, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }
 
@@ -161,7 +209,8 @@ class ReadersFocus internal constructor(
     private suspend fun bringInSight(there: SemanticsNode) {
         val around = generateSequence(there.parent) { it.parent }
         val page = around.firstOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config } ?: return
-        val foot = page.positionInRoot.y + page.size.height - with(there.layoutInfo.density) { messageHeight().toPx() }
+        val message = maxOf(with(there.layoutInfo.density) { messageHeight().toPx() }, messageCovers().toFloat())
+        val foot = page.positionInRoot.y + page.size.height - message
         val under = there.positionInRoot.y + there.size.height - foot
         val over = there.positionInRoot.y - page.positionInRoot.y
         val by = if (under > 0) under else minOf(maxOf(over, under), 0f)
@@ -186,7 +235,8 @@ fun rememberReadersFocus(): ReadersFocus {
     val view = LocalView.current
     val window = LocalWindowInfo.current
     val scope = rememberCoroutineScope()
-    return remember(view, window, scope) { ReadersFocus(view, window, scope) }
+    val places = LocalUndoPlaces.current
+    return remember(view, window, scope, places) { ReadersFocus(view, window, scope) { places?.covered ?: 0 } }
 }
 
 /** Whether there's a screen reader, which a finger moves over what's on the screen. It comes and goes while the app is open. */

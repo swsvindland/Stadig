@@ -52,6 +52,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
@@ -236,6 +238,9 @@ internal val LocalSheetRoom = compositionLocalOf { 0 }
  * a page keeps with `rememberSaveable`, its scroll place too, is its own, and is there again when the page over it has gone. A page that was
  * gone back from is forgotten: opened again, it's new.
  *
+ * [title] is what the page that's up is called, which a screen reader is told as the sheet comes up and as another page does: its focus is on
+ * the bar's word then, and what the page is of would only be found by going on. Nothing is told without one.
+ *
  * A keyboard's keys that nothing in the sheet has taken go to [onKey], which says whether it takes them: for one that's typed on
  * without a field.
  *
@@ -254,6 +259,7 @@ fun SheetFrame(
     step: Any = Unit,
     page: String = "",
     onBack: (() -> Unit)? = null,
+    title: String? = null,
     onKey: (KeyEvent) -> Boolean = { false },
     foot: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit = {},
     body: @Composable BoxScope.(close: (() -> Unit) -> Unit) -> Unit,
@@ -289,6 +295,7 @@ fun SheetFrame(
         Column(
             Modifier
                 .testTag(tag)
+                .semantics { if (title != null) paneTitle = title }
                 .fillMaxWidth()
                 .widthIn(max = SHEET_MAX_WIDTH)
                 .align(Alignment.CenterHorizontally)
@@ -417,9 +424,10 @@ fun PageSheet(
     step: Any = Unit,
     page: String = "",
     onBack: (() -> Unit)? = null,
+    title: String? = null,
     onKey: (KeyEvent) -> Boolean = { false },
     foot: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit = {},
     body: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit,
-) = SheetFrame(tag, barLabel, barTag, onBar, onDismiss, done, step, page, onBack, onKey, foot) { close ->
+) = SheetFrame(tag, barLabel, barTag, onBar, onDismiss, done, step, page, onBack, title, onKey, foot) { close ->
     SheetColumn { body(close) }
 }

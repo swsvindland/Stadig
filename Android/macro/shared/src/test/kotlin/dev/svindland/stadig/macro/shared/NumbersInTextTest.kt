@@ -77,6 +77,7 @@ class NumbersInTextTest {
                     deleted.copy(kind = MacroReceipts.COPIED, toDays = 12, kcal = 1410),
                     deleted.copy(kind = MacroReceipts.MEAL_SAVED, name = "Lunch"),
                 ).map { ReceiptText.line(it, strings, locale, moments) },
+            "ReceiptText.undoDeleting" to listOf(ReceiptText.undoDeleting(deleted, strings)),
             "ReceiptText.failed" to listOf(ReceiptText.failed(refused(), planShows = true, strings)),
             "MacroTodayText.eyebrow" to
                 listOf(MacroTodayPlaces.PHASE, MacroTodayPlaces.ASSESSMENT).map {
