@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
+import androidx.annotation.MainThread
 import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
 import kotlin.math.roundToInt
@@ -43,17 +44,20 @@ data class NoticeFace(
 
 /**
  * The one notification for something that goes on, such as a workout: it's drawn again as that moves, without a sound, and stays until
- * it's over or the person swipes it away. Android 16 shows it as a Live Update as well, large on the lock screen and in the status bar,
- * if the person lets it.
+ * it's over or the person swipes it away. Android 16 shows it as a Live Update as well, from its second release (36.1), large on the lock
+ * screen and in the status bar, if the person lets it.
  *
- * The app makes [channel], above IMPORTANCE_MIN for a Live Update, and asks for POST_PROMOTED_NOTIFICATIONS in its manifest.
+ * The app makes [channel], above IMPORTANCE_MIN for a Live Update, and asks for POST_PROMOTED_NOTIFICATIONS in its manifest. For the main
+ * thread alone.
  */
+@MainThread
 class OngoingNotice(
-    private val context: Context,
+    context: Context,
     val id: Int,
     private val channel: String,
     private val category: String = NotificationCompat.CATEGORY_WORKOUT,
 ) {
+    private val context = context.applicationContext
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val dismissals = context.getSharedPreferences("dismissed_notices", Context.MODE_PRIVATE)
     private var shown: NoticeFace? = null
@@ -61,19 +65,29 @@ class OngoingNotice(
     /** Whether the person lets the app say anything. A test can't take that back: Android ends an app that has lost a permission. */
     internal var isAllowed: () -> Boolean = manager::areNotificationsEnabled
 
+    /** Whether it would come up: they can turn off [channel] by itself, and there's none before the app has made it. */
+    internal val isLetThrough: Boolean
+        get() {
+            val importance = manager.getNotificationChannel(channel)?.importance ?: NotificationManager.IMPORTANCE_NONE
+            return isAllowed() && importance != NotificationManager.IMPORTANCE_NONE
+        }
+
     /** Shows [face], if that's something else than what's there and the person hasn't swiped away the one it's about. */
     fun post(face: NoticeFace) {
         // Not taken for shown: the person may be about to allow it, as at the first Start.
-        if (!isAllowed()) {
+        if (!isLetThrough) {
             shown = null
             return
         }
-        if (face == shown || dismissals.getString("$id", null) == face.about) return
+        if (face == shown || isDismissed(face.about)) return
         manager.notify(id, notification(face))
         shown = face
     }
 
-    /** Takes it down: what it was about is over. */
+    /**
+     * Takes it down: what it was about is over. Android keeps up the one a running foreground service has started with, whoever takes it
+     * down, so that goes with the service.
+     */
     fun take() {
         manager.cancel(id)
         shown = null
@@ -86,7 +100,13 @@ class OngoingNotice(
         manager.cancel(id)
     }
 
-    /** [face] as a notification, which a foreground service starts with. */
+    /** Whether the person has swiped away the one [about] this. */
+    fun isDismissed(about: String): Boolean = dismissals.getString("$id", null) == about
+
+    /**
+     * [face] as a notification, which a foreground service starts with. It's made whether or not the person has swiped it away
+     * ([isDismissed]), since a service has to have one, and starting with it puts it up again.
+     */
     fun notification(face: NoticeFace): Notification {
         val builder =
             plain(face, face.title)

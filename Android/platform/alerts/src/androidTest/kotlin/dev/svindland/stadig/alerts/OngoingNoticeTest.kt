@@ -13,6 +13,7 @@ import android.service.notification.StatusBarNotification
 import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.svindland.stadig.alerts.DeviceSupport.context
+import dev.svindland.stadig.alerts.DeviceSupport.onMain
 import dev.svindland.stadig.alerts.DeviceSupport.waitUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -64,7 +65,7 @@ class OngoingNoticeTest {
     @After
     fun tearDown() {
         context.getSharedPreferences("dismissed_notices", Context.MODE_PRIVATE).edit(commit = true) { clear() }
-        notice.take()
+        onMain { notice.take() }
         waitUntil("It's taken down") { posted() == null }
     }
 
@@ -75,7 +76,7 @@ class OngoingNoticeTest {
     private fun Notification.text(key: String) = extras.getCharSequence(key)?.toString()
 
     private fun post(face: NoticeFace): Notification {
-        notice.post(face)
+        onMain { notice.post(face) }
         waitUntil("${face.title} is there") { title() == face.title }
         return checkNotNull(posted()).notification
     }
@@ -91,12 +92,12 @@ class OngoingNoticeTest {
         post(face)
         val first = checkNotNull(posted()).postTime
         Thread.sleep(SETTLED)
-        notice.post(face.copy())
+        onMain { notice.post(face.copy()) }
         Thread.sleep(SETTLED)
         assertEquals("Not again", first, checkNotNull(posted()).postTime)
         post(face.copy(title = "What's next"))
         assertNotEquals("Something else is", first, checkNotNull(posted()).postTime)
-        notice.take()
+        onMain { notice.take() }
         waitUntil("It's over") { posted() == null }
         post(face)
     }
@@ -129,7 +130,12 @@ class OngoingNoticeTest {
     /** With the bar, the countdown and the chip, and with none of them. */
     @Test
     fun aPromotedNoticeHasWhatAndroidAsks() {
-        assumeTrue("Live Updates are Android 16's", Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA)
+        // The request came with Android 16's second release.
+        assumeTrue(
+            "Android has Live Updates to ask for",
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+                Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1,
+        )
         assertTrue("This Android lets it", manager.canPostPromotedNotifications())
         val bare = face.copy(title = "Bare", text = null, subText = null, shareDone = null, countDownTo = null)
         for (each in listOf(face, face.copy(title = "Chip", countDownTo = null, chip = "2 of 3"), bare)) {
@@ -155,14 +161,18 @@ class OngoingNoticeTest {
     /** By what Android sends as it's swiped away. The process can have gone since, and the next to post knows it too. */
     @Test
     fun aDismissedNoticeStaysDown() {
-        post(face).deleteIntent.send()
+        val shown = post(face)
+        assertFalse(notice.isDismissed("one"))
+        shown.deleteIntent.send()
         waitUntil("It's down") { posted() == null }
-        notice.post(face.copy(title = "What's next"))
+        onMain { notice.post(face.copy(title = "What's next")) }
         assertStaysDown("They've said no to this one")
-        OngoingNotice(context, ID, CHANNEL).post(face)
+        assertTrue("A service can ask", notice.isDismissed("one"))
+        assertFalse(notice.isDismissed("another"))
+        onMain { OngoingNotice(context, ID, CHANNEL).post(face) }
         assertStaysDown("Nor by another process")
-        notice.take()
-        notice.post(face)
+        onMain { notice.take() }
+        onMain { notice.post(face) }
         assertStaysDown("Nor once it was taken down as well")
         post(face.copy(about = "another"))
     }
@@ -172,10 +182,28 @@ class OngoingNoticeTest {
     fun oneThatWasntAllowedIsPostedOnceItIs() {
         var allowed = false
         notice.isAllowed = { allowed }
-        notice.post(face)
+        onMain { notice.post(face) }
         assertStaysDown("It isn't allowed")
         allowed = true
         post(face)
+    }
+
+    /** The person can turn off the channel alone, and a face that came to nothing isn't the last one shown. */
+    @Test
+    fun aChannelThatIsOffShowsNothingUntilItsOn() {
+        val quiet = OngoingNotice(context, ID, "quiet")
+        manager.deleteNotificationChannel("quiet")
+        onMain { quiet.post(face) }
+        assertStaysDown("There's no channel yet")
+        manager.createNotificationChannel(NotificationChannel("quiet", "Quiet", NotificationManager.IMPORTANCE_LOW))
+        onMain { quiet.post(face) }
+        waitUntil("It's there with its channel") { title() == face.title }
+        // Only the person can turn it on again, so what they do is done to the one that is off from the start.
+        manager.createNotificationChannel(NotificationChannel("off", "Off", NotificationManager.IMPORTANCE_NONE))
+        assertFalse("It's off", OngoingNotice(context, ID, "off").isLetThrough)
+        assertTrue(quiet.isLetThrough)
+        manager.deleteNotificationChannel("quiet")
+        manager.deleteNotificationChannel("off")
     }
 
     private companion object {

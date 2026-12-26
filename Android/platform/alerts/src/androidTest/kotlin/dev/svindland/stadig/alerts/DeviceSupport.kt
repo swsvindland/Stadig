@@ -15,6 +15,9 @@ internal object DeviceSupport {
         return ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }
     }
 
+    /** Where the apps call the module. */
+    fun onMain(what: () -> Unit) = instrumentation.runOnMainSync(what)
+
     fun grant(permission: String) = instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
 
     /** Android posts and takes down in its own time. */

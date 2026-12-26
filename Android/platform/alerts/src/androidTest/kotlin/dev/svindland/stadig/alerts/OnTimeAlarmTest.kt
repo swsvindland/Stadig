@@ -6,10 +6,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Bundle
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.svindland.stadig.alerts.DeviceSupport.context
+import dev.svindland.stadig.alerts.DeviceSupport.onMain
 import dev.svindland.stadig.alerts.DeviceSupport.shell
 import dev.svindland.stadig.alerts.DeviceSupport.waitUntil
 import org.junit.After
@@ -29,16 +31,9 @@ import java.util.concurrent.atomic.AtomicLong
  */
 @RunWith(AndroidJUnit4::class)
 class OnTimeAlarmTest {
-    private val kinds = listOf(false, true).map { OnTimeAlarm(context, NAME, asBefore17 = it) }
+    private val backup = Intent(BACKUP).setPackage(context.packageName)
+    private val kinds = listOf(false, true).map { OnTimeAlarm(context, NAME, backup, requestCode = 3, asBefore17 = it) }
     private val rung = CopyOnWriteArrayList<String>()
-
-    private val backup =
-        PendingIntent.getBroadcast(
-            context,
-            0,
-            Intent(BACKUP).setPackage(context.packageName),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
 
     private val receiver =
         object : BroadcastReceiver() {
@@ -46,7 +41,7 @@ class OnTimeAlarmTest {
                 context: Context,
                 intent: Intent,
             ) {
-                rung += "backup"
+                rung += "backup ${intent.getStringExtra("rest")}"
             }
         }
 
@@ -62,7 +57,7 @@ class OnTimeAlarmTest {
 
     @After
     fun tearDown() {
-        kinds.forEach(OnTimeAlarm::cancel)
+        onMain { kinds.forEach(OnTimeAlarm::cancel) }
         context.unregisterReceiver(receiver)
     }
 
@@ -84,12 +79,12 @@ class OnTimeAlarmTest {
             val ring = {
                 if (Looper.myLooper() == Looper.getMainLooper()) rang.set(System.currentTimeMillis())
             }
-            alarm.set(due, ring, backup)
+            onMain { alarm.set(due, listener = ring) }
             assertEquals("The backup is set beside it", 1, waiting(BACKUP))
             waitUntil("It rings, on the main thread", AWAY + LATE) { rang.get() != 0L }
             val late = rang.get() - due
             assertTrue("It came $late ms late", late in 0..LATE)
-            alarm.cancel()
+            onMain(alarm::cancel)
             assertEquals("The backup goes when it's told", 0, waiting(BACKUP))
         }
     }
@@ -97,10 +92,27 @@ class OnTimeAlarmTest {
     @Test
     fun cancellingTakesBothBack() {
         for (alarm in kinds) {
-            alarm.set(System.currentTimeMillis() + AWAY, { rung += "listener" }, backup)
+            onMain { alarm.set(System.currentTimeMillis() + AWAY) { rung += "listener" } }
             assertEquals(1, waiting(NAME))
             assertEquals(1, waiting(BACKUP))
-            alarm.cancel()
+            onMain(alarm::cancel)
+            assertEquals(0, waiting(NAME))
+            assertEquals(0, waiting(BACKUP))
+        }
+        Thread.sleep(AWAY + LATE)
+        assertEquals(emptyList<String>(), rung)
+    }
+
+    /** As the app's next process is another, and has to find the backup by what it is. */
+    @Test
+    fun oneTakesBackWhatAnotherSet() {
+        for (alarm in kinds) {
+            onMain { alarm.set(System.currentTimeMillis() + AWAY) { rung += "listener" } }
+            assertEquals(1, waiting(NAME))
+            assertEquals(1, waiting(BACKUP))
+            onMain { OnTimeAlarm(context, "another", backup, requestCode = 4).cancel() }
+            assertEquals("Another request's isn't its", 1, waiting(BACKUP))
+            onMain { OnTimeAlarm(context, NAME, backup, requestCode = 3).cancel() }
             assertEquals(0, waiting(NAME))
             assertEquals(0, waiting(BACKUP))
         }
@@ -112,12 +124,39 @@ class OnTimeAlarmTest {
     fun anotherTimeTakesTheFirstOnesPlace() {
         for (alarm in kinds) {
             rung.clear()
-            alarm.set(System.currentTimeMillis() + AWAY, { rung += "first" }, backup)
-            alarm.set(System.currentTimeMillis() + AWAY + LATE, { rung += "second" }, backup)
+            onMain {
+                alarm.set(System.currentTimeMillis() + AWAY) { rung += "first" }
+                alarm.set(System.currentTimeMillis() + AWAY + LATE) { rung += "second" }
+            }
             assertEquals(1, waiting(NAME))
             assertEquals(1, waiting(BACKUP))
             waitUntil("It rings", AWAY + 2 * LATE) { "second" in rung }
             assertFalse("Only the second", "first" in rung)
+        }
+    }
+
+    private fun rest(which: String) = Bundle().apply { putString("rest", which) }
+
+    /** What Android would send, sent by hand: the real one may be minutes late. */
+    @Test
+    fun theBackupHasWhatItWasGivenLast() {
+        for (alarm in kinds) {
+            onMain {
+                alarm.set(System.currentTimeMillis() + AWAY, rest("one")) {}
+                alarm.set(System.currentTimeMillis() + AWAY, rest("two")) {}
+            }
+            val sent =
+                PendingIntent.getBroadcast(
+                    context,
+                    3,
+                    backup,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE,
+                )
+            checkNotNull(sent).send()
+            waitUntil("It comes") { rung.isNotEmpty() }
+            onMain(alarm::cancel)
+            assertEquals(listOf("backup two"), rung)
+            rung.clear()
         }
     }
 
