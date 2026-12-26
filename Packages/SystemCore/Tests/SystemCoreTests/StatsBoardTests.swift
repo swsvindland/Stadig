@@ -47,6 +47,23 @@ struct StatsBoardTests {
         #expect(StatsBoard.bothApps(lift: lift, macro: macro, today: monday, timeZone: utc))
     }
 
+    /// Its first day has nothing to score yet, and it's there all the same.
+    @Test func anAppIsSetUpWhileItsSummaryIsFresh() {
+        func isSetUp(_ summary: AppSummary?) -> Bool { StatsBoard.isSetUp(summary, today: monday, timeZone: utc) }
+        func macro(daysAgo: Int) -> AppSummary { AppSummary(app: .macroTrack, updated: now.addingTimeInterval(TimeInterval(-86_400 * daysAgo))) }
+        #expect(isSetUp(macro(daysAgo: 0)) && isSetUp(macro(daysAgo: 28)))
+        #expect(!isSetUp(macro(daysAgo: 29)) && !isSetUp(nil))
+        #expect(!lines(macro: macro(daysAgo: 0)).contains { $0.apps.contains(.macroTrack) }, "which no line of the board says")
+    }
+
+    /// The days are the zone's it's given and never the phone's: at one moment it's 28 days ago on Kiritimati and 29 in Pago Pago.
+    @Test func setUpGoesByTheZoneItsGiven() throws {
+        let summary = AppSummary(app: .macroTrack, updated: monday.adding(days: -29).at(hour: 12, minute: 0, timeZone: utc))
+        for (zone, setUp) in [("Pacific/Kiritimati", true), ("Pacific/Pago_Pago", false)] {
+            #expect(StatsBoard.isSetUp(summary, today: monday, timeZone: try #require(TimeZone(identifier: zone))) == setUp, "\(zone)")
+        }
+    }
+
     @Test func aTrendThatKnowsBeatsOneThatDoesnt() {
         #expect(StatsBoard.worst([.notEnoughData, .ahead]) == .ahead)
         #expect(StatsBoard.worst([.notEnoughData]) == .notEnoughData)
@@ -133,5 +150,18 @@ struct StatsBoardTests {
         let recent = [ScoreHistory(app: .liftTrack, stats: [.strength: [ScorePoint(day: Day(year: 2026, month: 11, day: 2), score: 55)]])]
         #expect(StatsBoard.earlier(StatsBoard.lines(lift: lift, macro: nil, histories: recent, today: today, timeZone: utc), today: today) == nil)
         #expect(StatsBoard.earlier(StatsBoard.lines(lift: lift, macro: nil, today: today, timeZone: utc), today: today) == nil)
+    }
+
+    /// One worked out on this device doesn't go through a decoder, which holds what it reads (`StatReading`).
+    @Test(arguments: [1e300, -1e300]) func aScorePastAnyIsStillAWholeNumber(score: Double) throws {
+        let most = score > 0 ? 2_147_483_647 : -2_147_483_648
+        let lift = AppSummary(app: .liftTrack, updated: now, stats: [reading(.strength, score, "")])
+        let july = ScorePoint(day: Day(year: 2026, month: 7, day: 31), score: -score)
+        let lines = StatsBoard.lines(
+            lift: lift, macro: nil, histories: [ScoreHistory(app: .liftTrack, stats: [.strength: [july]])], today: monday, timeZone: utc)
+        let line = try #require(lines.first)
+        #expect(line.score == (score > 0 ? 100 : 0) && line.sources.map(\.score) == [most])
+        #expect(line.change(over: StatsBoard.lookBack(today: monday), today: monday)?.whole == most)
+        #expect(StatsBoard.earlier(lines, today: monday)?.scores == [.strength: score > 0 ? 0 : 100])
     }
 }

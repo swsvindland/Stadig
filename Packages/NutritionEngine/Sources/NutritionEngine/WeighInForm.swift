@@ -7,8 +7,9 @@ public enum WeighInForm {
     /// How many of the last weigh-ins it lists.
     public static let recent = 10
 
-    /// The last weight kept: one ignored is no place to start from. `weighIns` are in order of time.
-    public static func latest(_ weighIns: [WeighIn]) -> WeighIn? { weighIns.last { !$0.excluded } }
+    /// The last weight that counts, as the trend has it: one ignored is no place to start from, nor one nobody could be, as a damaged
+    /// backup's is. `weighIns` are in order of time.
+    public static func latest(_ weighIns: [WeighIn]) -> WeighIn? { weighIns.last(where: Weight.counts) }
 
     /// One step lighter or heavier: 0.1 kg, or 0.2 lb. From nothing when there's no weight yet, and never below it.
     public static func nudged(_ value: Double?, by direction: Double, in unit: WeightUnit) -> Double {

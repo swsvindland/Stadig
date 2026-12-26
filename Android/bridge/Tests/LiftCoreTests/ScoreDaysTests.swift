@@ -157,22 +157,68 @@ extension LiftCoreSuites {
             #expect(second.updatedAt.wholeMilliseconds == first.updatedAt.wholeMilliseconds + 1)
         }
 
-        /// A clock a month slow would have today's scores be that day's, and nothing has moved since then once it's right again.
-        @Test(arguments: [9, 20]) func aClockSetBackAMonthLeavesThatDayAsItWas(hour: Int) throws {
+        /// The scores kept of a day as they were at `hour`, in Oslo.
+        static func kept(_ day: Day, _ hour: Int, _ strength: Double) throws -> ScoreDayRecord {
+            ScoreDayRecord(day: day, scores: [.strength: strength], updatedAt: date(try oslo(day, hour)))
+        }
+
+        static func oslo(_ day: Day, _ hour: Int) throws -> Int64 {
+            day.at(hour: hour, minute: 0, timeZone: try #require(TimeZone(identifier: Today.oslo))).wholeMilliseconds
+        }
+
+        /// A clock a month slow would have today's scores be that day's, and nothing has moved since then once it's right again. It goes by the
+        /// times, as on iOS: later in the day than that day's last reading, it's taken for a later one.
+        @Test(arguments: [(9, false), (20, true)]) func aClockSetBackAMonthGoesByTheTimes(hour: Int, writtenOver: Bool) throws {
             let app = try Self.scored()
             _ = try Today.today(app, Self.now)
-            let strength = try #require(try Self.theDay(app).scores[.strength])
+            let today = try Self.theDay(app)
+            let strength = try #require(today.scores[.strength])
             let then = Day(year: 2026, month: 11, day: 16)
-            let evening = then.at(hour: 18, minute: 0, timeZone: try #require(TimeZone(identifier: Today.oslo)))
-            try app.save([ScoreDayRecord(day: then, scores: [.strength: strength - 4], updatedAt: evening)])
+            let evening = try Self.kept(then, 18, strength - 4)
+            try app.save([evening])
             let moved = ScoreChangeView(points: 4, period: "thisMonth", since: nil, withYear: false)
             #expect(try Today.today(app, Self.now).scores.first?.change == moved)
 
-            let wrong = then.at(hour: hour, minute: 0, timeZone: try #require(TimeZone(identifier: Today.oslo)))
-            #expect(try Today.today(app, wrong.wholeMilliseconds).scores.first?.score != nil)
-            let kept = try #require(try Self.days(app).first)
-            #expect(kept == ScoreDayRecord(day: then, scores: [.strength: strength - 4], updatedAt: evening))
-            #expect(try Today.today(app, Self.now + 60_000).scores.first?.change == moved)
+            let wrong = try Self.oslo(then, hour)
+            #expect(try Today.today(app, wrong).scores.first?.score != nil)
+            let days = try Self.days(app)
+            #expect(days.count == 2 && days.last == today)
+            let after = try #require(days.first)
+            if writtenOver {
+                #expect(after.updatedAt == Self.date(wrong) && after.scores[.strength] != evening.scores[.strength])
+            } else {
+                #expect(after == evening)
+                #expect(try Today.today(app, Self.now + 60_000).scores.first?.change == moved)
+            }
+        }
+
+        /// A clock a month fast, looked at on three days, and put right. The bench press has got better by the time those days come.
+        @Test func aClockThatRanAheadLeavesNoWrongDays() throws {
+            let app = try Self.scored()
+            let january = { Day(year: 2027, month: 1, day: $0) }
+            for day in [15, 18, 22] { _ = try Today.today(app, try Self.oslo(january(day), 12)) }
+            let wrong = try Self.days(app).filter { $0.day >= january(1) }
+            #expect(wrong.map(\.day) == [15, 18, 22].map(january))
+
+            _ = try Today.today(app, Self.now)
+            try app.save([try Exercises.session("barbell-bench-press", 30, 120)])
+            for (day, before) in zip([15, 18], wrong) {
+                // Before the hour of the wrong one it stands, and after it doesn't.
+                _ = try Today.today(app, try Self.oslo(january(day), 9))
+                #expect(try Self.days(app).contains(before))
+                let evening = try Self.oslo(january(day), 18)
+                _ = try Today.today(app, evening)
+                let right = try #require(try Self.days(app).first { $0.day == january(day) })
+                #expect(try right.scores == Self.readings(app, at: evening) && right.updatedAt == Self.date(evening))
+                #expect(try #require(right.scores[.strength]) > (try #require(before.scores[.strength])))
+            }
+            // A month on it's measured from the real one.
+            let later = try Self.oslo(Day(year: 2027, month: 2, day: 15), 12)
+            let change = try #require(try Today.today(app, later).scores.first?.change)
+            let days = try Self.days(app)
+            let (from, to) = (try #require(days.first { $0.day == january(15) }), try #require(days.last))
+            let moved = try #require(to.scores[.strength]) - (try #require(from.scores[.strength]))
+            #expect(change.points == Int(moved.rounded()) && change.period == "thisMonth")
         }
 
         /// A day nothing was kept of has nothing to lose.
@@ -253,6 +299,10 @@ extension LiftCoreSuites {
             #expect(try Today.today(app, Self.now).scores.first?.change?.points == 3)
             // A deleted day is one that's gone.
             try app.delete(ScoreDayRecord.self, ids: [ScoreDayRecord.id(for: Today.december(7))], now: Self.date(Self.now))
+            #expect(try Today.today(app, Self.now).scores.first?.change == nil)
+            // Read again for that, and not for what's written after it.
+            try app.database.save([ScoreDayRecord(day: Today.december(5), scores: [.strength: strength - 3], updatedAt: Self.date(Self.now))])
+            try app.save([try #require(app.read?.settings)])
             #expect(try Today.today(app, Self.now).scores.first?.change == nil)
         }
 

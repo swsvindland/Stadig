@@ -90,6 +90,7 @@ class NumbersInTextTest {
             "MacroTodayText.averageNote" to listOf(MacroTodayText.averageNote(week.average!!, strings)),
             "MacroTodayText.proteinNote" to listOf(MacroTodayText.proteinNote(1180, strings)),
             "MacroOnboardingText.daysAWeek" to listOf(MacroOnboardingText.daysAWeek(4, strings)),
+            "MacroOnboardingText.heightRefused" to listOf(MacroOnboardingText.heightRefused("cm", 50, 300, strings)),
             "MacroOnboardingText.split" to listOf(MacroOnboardingText.split(OnboardingFixtures.START, strings, locale)),
             "MacroOnboardingText.estimate" to listOf(MacroOnboardingText.estimate(21, strings).second),
             "MacroOnboardingText.percent" to listOf(MacroOnboardingText.percent(22, locale)),

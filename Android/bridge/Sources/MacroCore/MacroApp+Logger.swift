@@ -93,12 +93,12 @@ extension MacroApp {
         let picked: Date
         switch (request.hour, request.minute, request.ago) {
         case (let hour?, let minute?, nil):
-            guard (0...23).contains(hour), (0...59).contains(minute) else { throw .invalidRequest("\(hour):\(minute) isn't a time of day") }
+            guard (0...23).contains(hour), (0...59).contains(minute) else { throw .invalidRequest("Not a time of day") }
             let time = day.at(hour: hour, minute: minute, calendar: moment.calendar)
             picked = day == moment.today ? LogTime.nearest(time, now: moment.now, calendar: moment.calendar) : time
         case (nil, nil, let minutes?):
             guard day == moment.today, LogTime.recent.contains(minutes) else {
-                throw .invalidRequest("\(minutes) minutes ago isn't offered for \(day.iso)")
+                throw .invalidRequest("That long ago isn't offered for that day")
             }
             picked = moment.now.addingTimeInterval(-Double(minutes) * 60)
         default: throw .invalidRequest("A time picked is one on the clock or a while ago")

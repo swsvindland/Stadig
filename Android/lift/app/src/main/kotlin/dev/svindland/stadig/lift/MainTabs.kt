@@ -20,12 +20,16 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.exercise.closes
+import dev.svindland.stadig.lift.settings.FocusKey
+import dev.svindland.stadig.lift.settings.SettingsKey
+import dev.svindland.stadig.lift.settings.SourcesKey
 import kotlinx.serialization.Serializable
+import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
- * The bar's tabs, in its order: what each is called there, and the first page of its stack. iOS's other two, Progress and Body, come with
- * their pages: a tab with nothing behind it does nothing.
+ * The bar's tabs, in its order: what each is called there, and the first page of its stack. iOS's last, Body, comes with its page: a tab
+ * with nothing behind it does nothing.
  */
 enum class MainTab(
     internal val root: NavKey,
@@ -35,6 +39,7 @@ enum class MainTab(
 ) {
     TODAY(TodayKey, R.string.today_title, R.drawable.ic_goal_stronger, "tab.today"),
     PLAN(PlanKey, SharedR.string.plan_title, R.drawable.ic_welcome_calendar, "tab.plan"),
+    PROGRESS(ProgressKey, SharedR.string.progress_title, DesignR.drawable.ic_tab_progress, "tab.progress"),
 }
 
 /** Plan's place, the root of its tab. */
@@ -55,6 +60,24 @@ data class PlanDayKey(
     val mesocycleID: String,
     val dayID: String,
 ) : NavKey
+
+/** Progress's place, the root of its tab. */
+@Serializable
+data object ProgressKey : NavKey
+
+/** The six scores as one figure, over Progress. */
+@Serializable
+data object ShapeKey : NavKey
+
+/** One score's own page, over Your shape: "endurance", "agility" or "discipline". */
+@Serializable
+data class ScoreKey(
+    val stat: String,
+) : NavKey
+
+/** How far the person's ratings can be believed, over Progress. */
+@Serializable
+data object RatingsKey : NavKey
 
 /**
  * The main screen's back stacks: one for each of the [tabs], which keeps its pages while another shows, and one [over] them all for the
@@ -112,10 +135,9 @@ internal class MainStacks(
         if (page !in over) over.add(page)
     }
 
-    /** Takes [page] away, wherever it is; the one that shows, if it's open more than once. */
+    /** Closes [page] while it's the one on top. Its likes further down, or in a tab nobody sees, stay for whoever opened them. */
     fun close(page: NavKey) {
-        val stack = (listOf(over, ofTheTab) + tabs.values).firstOrNull { page in it } ?: return
-        stack.removeAt(stack.lastIndexOf(page))
+        if (top == page) back()
     }
 
     /**
@@ -190,11 +212,12 @@ internal fun rememberMainStacks(initial: List<NavKey>): MainStacks {
     return remember(over, shown, *tabs.values.toTypedArray()) { MainStacks(tabs, over, shown) }
 }
 
-/** The tab a page is on when the app opens with it, and none for one that's over them. An exercise's opens from Plan. */
-private val NavKey.tab: MainTab?
+/** The tab a page is on when the app opens with it, and none for one that's over them. An exercise's opens from Plan, Settings from Today. */
+internal val NavKey.tab: MainTab?
     get() =
         MainTab.entries.firstOrNull { it.root == this } ?: when (this) {
-            is AssessmentKey -> MainTab.TODAY
+            is AssessmentKey, is SettingsKey, is FocusKey, is SourcesKey -> MainTab.TODAY
             is PlanWhyKey, is PlanDaysKey, is PlanDayKey, is ExerciseKey -> MainTab.PLAN
+            is ShapeKey, is ScoreKey, is RatingsKey -> MainTab.PROGRESS
             else -> null
         }

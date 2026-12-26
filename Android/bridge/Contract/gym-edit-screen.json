@@ -1,0 +1,256 @@
+{
+  "done" : {
+    "onboarded" : true,
+    "revision" : 5,
+    "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+    "today" : "2026-12-12"
+  },
+  "draft" : {
+    "apparatus" : [
+      "bench",
+      "rack",
+      "pullUpBar",
+      "dipStation",
+      "box",
+      "landmine",
+      "gluteHamBench",
+      "backExtensionBench",
+      "sauna"
+    ],
+    "bar" : 20,
+    "dumbbellMax" : 50,
+    "dumbbellStep" : 2,
+    "equipment" : [
+      "barbell",
+      "ezBar",
+      "trapBar",
+      "smith",
+      "dumbbell",
+      "kettlebell",
+      "cable",
+      "machine",
+      "plateLoaded",
+      "bodyweight",
+      "band",
+      "rower",
+      "bike",
+      "stairClimber",
+      "treadmill"
+    ],
+    "kind" : "fullGym",
+    "machineStep" : 5,
+    "name" : "Full gym",
+    "ownSteps" : [
+      {
+        "exerciseID" : "leg-press",
+        "step" : 20
+      }
+    ],
+    "plates" : [
+      25,
+      20,
+      15,
+      10,
+      5,
+      2.5,
+      1.25
+    ],
+    "recoveryAnswered" : true,
+    "unit" : "kg"
+  },
+  "dumbbellMax" : {
+    "canLower" : true,
+    "canRaise" : true
+  },
+  "dumbbellStep" : {
+    "canLower" : true,
+    "canRaise" : true
+  },
+  "equipment" : [
+    {
+      "id" : "barbell",
+      "label" : "Barbell"
+    },
+    {
+      "id" : "ezBar",
+      "label" : "EZ bar"
+    },
+    {
+      "id" : "trapBar",
+      "label" : "Trap bar"
+    },
+    {
+      "id" : "smith",
+      "label" : "Smith machine"
+    },
+    {
+      "id" : "dumbbell",
+      "label" : "Dumbbells"
+    },
+    {
+      "id" : "kettlebell",
+      "label" : "Kettlebells"
+    },
+    {
+      "id" : "cable",
+      "label" : "Cables"
+    },
+    {
+      "id" : "machine",
+      "label" : "Machines"
+    },
+    {
+      "id" : "plateLoaded",
+      "label" : "Plate-loaded machines"
+    },
+    {
+      "id" : "bodyweight",
+      "label" : "Bodyweight"
+    },
+    {
+      "id" : "band",
+      "label" : "Bands"
+    },
+    {
+      "id" : "rower",
+      "label" : "Rower"
+    },
+    {
+      "id" : "bike",
+      "label" : "Bike"
+    },
+    {
+      "id" : "stairClimber",
+      "label" : "StairMaster"
+    },
+    {
+      "id" : "treadmill",
+      "label" : "Treadmill"
+    }
+  ],
+  "fixtures" : [
+    {
+      "id" : "bench",
+      "label" : "Bench"
+    },
+    {
+      "id" : "rack",
+      "label" : "Rack with safeties"
+    },
+    {
+      "id" : "pullUpBar",
+      "label" : "Pull-up bar"
+    },
+    {
+      "id" : "dipStation",
+      "label" : "Dip station"
+    },
+    {
+      "id" : "box",
+      "label" : "Box or step"
+    },
+    {
+      "id" : "landmine",
+      "label" : "Landmine"
+    },
+    {
+      "id" : "gluteHamBench",
+      "label" : "Glute-ham bench"
+    },
+    {
+      "id" : "backExtensionBench",
+      "label" : "Back extension bench"
+    }
+  ],
+  "kinds" : [
+    {
+      "id" : "fullGym",
+      "label" : "Full gym"
+    },
+    {
+      "id" : "homeGym",
+      "label" : "Home gym"
+    },
+    {
+      "id" : "hotelGym",
+      "label" : "Hotel gym"
+    },
+    {
+      "id" : "bodyweightOnly",
+      "label" : "Bodyweight only"
+    }
+  ],
+  "machineStep" : {
+    "canLower" : true,
+    "canRaise" : true
+  },
+  "original" : {
+    "apparatus" : [
+      "bench",
+      "rack",
+      "pullUpBar",
+      "dipStation",
+      "box",
+      "landmine",
+      "gluteHamBench",
+      "backExtensionBench"
+    ],
+    "bar" : 20,
+    "dumbbellMax" : 50,
+    "dumbbellStep" : 2,
+    "equipment" : [
+      "barbell",
+      "ezBar",
+      "trapBar",
+      "smith",
+      "dumbbell",
+      "kettlebell",
+      "cable",
+      "machine",
+      "plateLoaded",
+      "bodyweight",
+      "band",
+      "rower",
+      "bike",
+      "stairClimber",
+      "treadmill"
+    ],
+    "kind" : "fullGym",
+    "machineStep" : 5,
+    "name" : "Full gym",
+    "ownSteps" : [
+      {
+        "exerciseID" : "leg-press",
+        "step" : 20
+      }
+    ],
+    "plates" : [
+      25,
+      20,
+      15,
+      10,
+      5,
+      2.5,
+      1.25
+    ],
+    "recoveryAnswered" : true,
+    "unit" : "kg"
+  },
+  "ownSteps" : [
+    {
+      "exerciseID" : "leg-press",
+      "name" : "Leg Press",
+      "step" : 20
+    }
+  ],
+  "recovery" : [
+    {
+      "id" : "sauna",
+      "label" : "Sauna"
+    },
+    {
+      "id" : "steamRoom",
+      "label" : "Steam room"
+    }
+  ]
+}

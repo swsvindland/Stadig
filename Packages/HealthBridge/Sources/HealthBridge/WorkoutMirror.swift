@@ -2,6 +2,7 @@
 import Foundation
 import HealthKit
 import Observation
+import SystemRecords
 
 /// The iPhone's side of a workout the Watch runs beside a session led from the phone: the phone
 /// asks the Watch to start one, the Watch mirrors it back, and its readings arrive as data.
@@ -44,7 +45,7 @@ public final class WorkoutMirror: NSObject {
             try await session.sendToRemoteWorkoutSession(data: data)
             return true
         } catch {
-            healthLog.error("Couldn't send to the Watch: \(String(describing: error), privacy: .public)")
+            healthLog.error("Couldn't send to the Watch: \(LogWords.of(error), privacy: .public)")
             return false
         }
     }

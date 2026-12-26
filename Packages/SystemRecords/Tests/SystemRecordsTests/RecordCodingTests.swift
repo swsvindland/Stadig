@@ -17,4 +17,13 @@ struct RecordCodingTests {
             try RecordCoding.decode(Lift.self, payload: payload, schemaVersion: 3, decoder: SystemJSON.decoder())
         }
     }
+
+    /// What's stored is what somebody lifts, eats and weighs, and Swift's own words for an error quote it.
+    @Test func aRecordIsLoggedWithNothingThatsInIt() {
+        let id = UUID()
+        let error = DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Not a weight: 82.5"))
+        let words = RecordCoding.words(Weight.self, id, error)
+        #expect(words == "weight \(id): dataCorrupted")
+        #expect(RecordCoding.words(SecretWeight.self, id, error) == "secretWeight \(id)")
+    }
 }

@@ -51,20 +51,27 @@ struct ScoreDaysTests {
         #expect(evening.record?.id == morning.id)
     }
 
-    /// A clock set back to a day that's past would have today's scores be that day's. Two days behind the latest one kept is as far as time
-    /// zones go: from the first to reach a day to the last is 26 hours.
-    @Test(arguments: [(0, false), (1, false), (2, false), (3, true), (30, true)])
-    func aDayLongPastStandsAsItWasKept(daysBack: Int, stands: Bool) {
+    /// A reading made after its day's copy, by a clock that says it was before: it's the later one all the same. Two days behind the latest
+    /// one kept is as far as time zones go: from the first to reach a day to the last is 26 hours. Further back the clock is wrong, or was,
+    /// and it goes by the times alone.
+    @Test(arguments: [(0, true), (1, true), (2, true), (3, false), (30, false)])
+    func aReadingMadeWithTheClockSetBackIsTheLaterOneForTwoDays(daysBack: Int, saved: Bool) {
         let kept = (0...30).map { ScoreDayRecord(day: monday.adding(days: -$0), scores: [.strength: 60], updatedAt: now) }
-        let day = monday.adding(days: -daysBack)
-        #expect(ScoreDayRecord.stands(day, in: kept) == stands)
-        #expect(ScoreDayRecord.stands(day, in: kept.reversed()) == stands, "in whatever order they come")
-        // With nothing kept of the day, there's nothing to lose.
-        #expect(!ScoreDayRecord.stands(day, in: kept.filter { $0.day != day }))
+        let reading = ScoreDayRecord(day: monday.adding(days: -daysBack), scores: [.strength: 66], updatedAt: now.addingTimeInterval(-3600))
+        var stamped = reading
+        stamped.updatedAt = Date(wholeMilliseconds: now.wholeMilliseconds + 1)
+        #expect(reading.saved(over: kept) == (saved ? stamped : nil))
+        #expect(reading.saved(over: kept.reversed()) == (saved ? stamped : nil), "in whatever order they come")
+        // With nothing kept of the day, there's nothing for it to be later than.
+        #expect(reading.saved(over: kept.filter { $0.day != reading.day }) == reading)
+        #expect(reading.saved(over: []) == reading)
     }
 
-    @Test func noDayStandsAmongNone() {
-        #expect(!ScoreDayRecord.stands(monday, in: []))
+    /// One that's later than the copy is saved as it is, however far back its day: that's how a day comes right after a clock that ran ahead.
+    @Test(arguments: [0, 2, 3, 30]) func aLaterReadingIsSavedAsItIs(daysBack: Int) {
+        let kept = (0...30).map { ScoreDayRecord(day: monday.adding(days: -$0), scores: [.strength: 60], updatedAt: now) }
+        let reading = ScoreDayRecord(day: monday.adding(days: -daysBack), scores: [.strength: 66], updatedAt: now.addingTimeInterval(1))
+        #expect(reading.saved(over: kept) == reading)
     }
 
     /// The bytes iOS stores: the day, an id from it and each stat's score, sorted, in whole milliseconds.
@@ -76,6 +83,20 @@ struct ScoreDaysTests {
         #expect(try SystemJSON.decoder().decode(ScoreDayRecord.self, from: Data(json.utf8)) == record)
         #expect(String(decoding: try SystemJSON.encoder().encode(record), as: UTF8.self) == json)
         #expect(ScoreDayRecord.kind == "score-day" && ScoreDayRecord.schemaVersion == 1)
+    }
+
+    /// The history made from the days is compared with the file it was written to, which is held where it's read: a day that wasn't
+    /// would have the two differ, and the file written again, at every launch.
+    @Test(arguments: [(1e300, 1_000), (-1e300, 0), (-1, 0)]) func aScoreNobodyHasIsHeldAsTheFilesIs(damaged: Double, held: Double) throws {
+        let record = ScoreDayRecord(day: monday, scores: [.strength: 62.4, .discipline: 84], updatedAt: now)
+        let written = String(decoding: try SystemJSON.encoder().encode(record), as: UTF8.self)
+        #expect(try SystemJSON.decoder().decode(ScoreDayRecord.self, from: Data(written.utf8)) == record)
+        let restored = try SystemJSON.decoder().decode(
+            ScoreDayRecord.self, from: Data(written.replacingOccurrences(of: "62.4", with: "\(damaged)").utf8))
+        #expect(restored.scores == [.strength: held, .discipline: 84])
+        #expect(restored.day == monday && restored.id == record.id && restored.updatedAt == record.updatedAt)
+        let history = ScoreHistory(app: .liftTrack, days: [restored], today: monday)
+        #expect(try SystemJSON.decoder().decode(ScoreHistory.self, from: SystemJSON.encoder().encode(history)) == history)
     }
 
     /// A phone and a tablet, each with a reading the other hasn't seen: one row on both once they've met, the

@@ -1,0 +1,111 @@
+{
+  "autoPrioritise" : true,
+  "benchmark" : "stairs10min",
+  "benchmarks" : [
+    {
+      "id" : "row2k",
+      "label" : "2 km row"
+    },
+    {
+      "id" : "bike12min",
+      "label" : "12-minute bike"
+    },
+    {
+      "id" : "stairs10min",
+      "label" : "10-minute StairMaster"
+    },
+    {
+      "id" : "run2_4k",
+      "label" : "2.4 km run"
+    }
+  ],
+  "conditioning" : true,
+  "focus" : [
+
+  ],
+  "focusAreas" : [
+    {
+      "id" : "shoulders",
+      "label" : "Shoulders"
+    },
+    {
+      "id" : "chest",
+      "label" : "Chest"
+    },
+    {
+      "id" : "back",
+      "label" : "Back"
+    },
+    {
+      "id" : "arms",
+      "label" : "Arms"
+    },
+    {
+      "id" : "core",
+      "label" : "Core"
+    },
+    {
+      "id" : "glutes",
+      "label" : "Glutes"
+    },
+    {
+      "id" : "thighs",
+      "label" : "Thighs"
+    },
+    {
+      "id" : "calves",
+      "label" : "Calves"
+    }
+  ],
+  "focusFull" : false,
+  "focusLimit" : 2,
+  "gym" : {
+    "equipment" : 15,
+    "name" : "Full gym",
+    "unit" : "kg"
+  },
+  "mobility" : true,
+  "phases" : [
+    {
+      "id" : "cutting",
+      "label" : "Cutting"
+    },
+    {
+      "id" : "maintaining",
+      "label" : "Maintaining"
+    },
+    {
+      "id" : "bulking",
+      "label" : "Bulking"
+    },
+    {
+      "id" : "notSure",
+      "label" : "Not sure"
+    }
+  ],
+  "proportionTargets" : [
+    {
+      "detail" : "Shoulders, chest and arms against the waist, with thigh to calf.",
+      "id" : "vTaper",
+      "label" : "V-taper"
+    },
+    {
+      "detail" : "Waist against the glutes, shoulders balanced with them, and thigh to calf.",
+      "id" : "hourglass",
+      "label" : "Hourglass"
+    },
+    {
+      "detail" : "No torso ratios: just thigh to calf, with leanness guiding the nutrition phase.",
+      "id" : "leannessOnly",
+      "label" : "Leanness only"
+    },
+    {
+      "detail" : "No ratio targets. Leanness still guides the nutrition phase.",
+      "id" : "off",
+      "label" : "Off"
+    }
+  ],
+  "proportions" : "leannessOnly",
+  "setStyles" : true,
+  "supersets" : true
+}

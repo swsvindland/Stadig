@@ -1,0 +1,134 @@
+{
+  "cardio" : [
+    {
+      "averageBpm" : 142,
+      "howItWent" : "Didn't finish",
+      "name" : "StairMaster",
+      "summary" : "Level 8 · 120 floors · 15 min"
+    },
+    {
+      "name" : "StairMaster",
+      "summary" : "10 min"
+    }
+  ],
+  "day" : "2026-12-15",
+  "device" : "Apple Watch",
+  "exercises" : [
+    {
+      "name" : "Barbell Bench Press",
+      "sets" : [
+        {
+          "badge" : "warmup",
+          "line" : {
+            "kind" : "load",
+            "load" : {
+              "amount" : 60,
+              "kind" : "external",
+              "unit" : "kg"
+            },
+            "parts" : [
+
+            ],
+            "plus" : false,
+            "reps" : 5
+          },
+          "quiet" : true
+        },
+        {
+          "badge" : "number",
+          "line" : {
+            "kind" : "load",
+            "load" : {
+              "amount" : 100,
+              "kind" : "external",
+              "unit" : "kg"
+            },
+            "parts" : [
+
+            ],
+            "plus" : false,
+            "reps" : 5
+          },
+          "number" : 1,
+          "quiet" : false,
+          "rating" : "green",
+          "ratingLabel" : "Easy"
+        },
+        {
+          "badge" : "fast",
+          "kindLabel" : "Fast",
+          "line" : {
+            "kind" : "load",
+            "load" : {
+              "amount" : 60,
+              "kind" : "external",
+              "unit" : "kg"
+            },
+            "parts" : [
+
+            ],
+            "plus" : false,
+            "reps" : 3
+          },
+          "quiet" : true
+        },
+        {
+          "badge" : "number",
+          "line" : {
+            "kind" : "load",
+            "load" : {
+              "amount" : 100,
+              "kind" : "external",
+              "unit" : "kg"
+            },
+            "parts" : [
+              {
+                "amount" : 80,
+                "guess" : false,
+                "reps" : 6
+              }
+            ],
+            "plus" : false,
+            "reps" : 8
+          },
+          "number" : 2,
+          "quiet" : false,
+          "rating" : "orange",
+          "ratingLabel" : "Just right"
+        }
+      ]
+    }
+  ],
+  "feeling" : {
+    "energy" : 3,
+    "jointPain" : [
+      "Shoulder"
+    ],
+    "soreness" : 2
+  },
+  "found" : true,
+  "heat" : [
+    {
+      "fahrenheit" : false,
+      "minutes" : 12.5,
+      "name" : "Sauna",
+      "rating" : "orange",
+      "temperature" : 80
+    },
+    {
+      "fahrenheit" : false,
+      "minutes" : 5,
+      "name" : "Sauna"
+    }
+  ],
+  "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
+  "minutes" : 60,
+  "tests" : [
+    {
+      "name" : "Deep squat hold",
+      "words" : "35 s · it hurt"
+    }
+  ],
+  "title" : "Upper A",
+  "workSets" : 3
+}

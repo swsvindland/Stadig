@@ -283,3 +283,21 @@ public struct ActivityLog: Hashable, Codable, Sendable, Identifiable {
         type.statCredit.mapValues { $0 * Double(minutes) / 60 }
     }
 }
+
+extension ActivityLog {
+    /// As it was written, with a million minutes at most, nearly two years: a month's activities are added up, and one from a
+    /// damaged backup mustn't take the sum past what a whole number holds. A heart rate nobody has is as though it was never read.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        type = try c.decode(ActivityType.self, forKey: .type)
+        start = try c.decode(Date.self, forKey: .start)
+        minutes = clamp(try c.decode(Int.self, forKey: .minutes), 0, 1_000_000)
+        intensity = try c.decode(Int.self, forKey: .intensity)
+        source = try c.decode(ActivitySource.self, forKey: .source)
+        averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate).flatMap { (0...1_000).contains($0) ? $0 : nil }
+        distanceMeters = try c.decodeIfPresent(Double.self, forKey: .distanceMeters)
+        martialArts = try c.decodeIfPresent(MartialArtsDetails.self, forKey: .martialArts)
+        note = try c.decode(String.self, forKey: .note)
+    }
+}

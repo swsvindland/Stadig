@@ -361,6 +361,34 @@ public struct CheckIn: Hashable, Codable, Sendable, Identifiable {
     public static func id(for day: Day) -> UUID { UUID(checkInNamespace, salt: day.ordinal) }
 }
 
+extension CheckIn {
+    /// As it was written, with targets no lower than none and within a million, and a thousand weeks of waiting at most: more is from a
+    /// damaged backup. A tape outside a centimetre and ten metres is none: held to a centimetre, it would be at any finish line.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func amount(_ key: CodingKeys) throws -> Double { clamp(try c.decode(Double.self, forKey: key), 0, 1_000_000) }
+        id = try c.decode(UUID.self, forKey: .id)
+        day = try c.decode(Day.self, forKey: .day)
+        expenditure = try amount(.expenditure)
+        kcal = try amount(.kcal)
+        protein = try amount(.protein)
+        carbs = try amount(.carbs)
+        fat = try amount(.fat)
+        status = try c.decode(Status.self, forKey: .status)
+        reason = try c.decode(String.self, forKey: .reason)
+        plan = try c.decodeIfPresent(MacroTargets.self, forKey: .plan)
+        planCheck = try c.decodeIfPresent(String.self, forKey: .planCheck)
+        answers = try c.decodeIfPresent(WeekAnswers.self, forKey: .answers)
+        waist = try c.decodeIfPresent(TapeReading.self, forKey: .waist).flatMap { (1...1_000).contains($0.cm) ? $0 : nil }
+        madeFor = try c.decodeIfPresent(PhaseStamp.self, forKey: .madeFor)
+        graceWeeks = try c.decodeIfPresent(Int.self, forKey: .graceWeeks).map { clamp($0, 0, 1_000) }
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
+
+    /// Whether an amount is one somebody worked out, and not a damaged one held at either end.
+    static func isReal(_ amount: Double) -> Bool { amount > 0 && amount < 1_000_000 }
+}
+
 /// Which phase a check-in was made for: its kind and the day it starts, which is what tells one phase
 /// from another when a plan is rebuilt (its length and rate change; the id may not survive a sync).
 public struct PhaseStamp: Hashable, Codable, Sendable {
@@ -462,11 +490,13 @@ public enum CheckIns {
         weightKg: Double, referenceKg: Double, fallbackExpenditure: Double, restingKcal: Double,
         strengthTrend: Trajectory?, steps: StepSummary?, longFast: FastRun?
     ) -> CheckIn {
-        let prior = previous?.expenditure ?? fallbackExpenditure
+        // From the estimate again, and at the phase's own calories, where last week's are a damaged backup's: at a week's step they'd
+        // take months to leave.
+        let prior = previous.flatMap { CheckIn.isReal($0.expenditure) ? $0.expenditure : nil } ?? fallbackExpenditure
         let window = DayRange(today.adding(days: -21), today.adding(days: -1))
         let observation = Energy.observe(trend: trend, usable: usable, window: window)
         // The numbers the plan steps from: under the person's own targets, the plan's carried with them.
-        let base = previous?.planned
+        let base = previous?.planned.flatMap { CheckIn.isReal($0.kcal) ? $0 : nil }
         func make(_ expenditure: Double, _ status: CheckIn.Status, _ reason: String) -> CheckIn {
             var kcal = Targets.calories(maintenance: expenditure, phase: phase, weightKg: weightKg, restingKcal: restingKcal)
             let floor = Targets.floor(phase?.kind, restingKcal: restingKcal)

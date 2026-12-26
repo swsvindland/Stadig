@@ -48,14 +48,22 @@ public final class LiftApp {
     var look = SessionLook()
     /// What was refused of the check-in's typed number, for the check-in it was typed in. Its draft is Kotlin's; this is kept here, in
     /// memory, as the dock's is.
-    var checkInRefusals: CheckInRefusals?
+    var checkInRefusals: DraftRefusals?
+    /// The same of the tape's sheet, which opens over the check-in.
+    var measurementRefusals: DraftRefusals?
     /// What each session this handle ended was set against, and what it taught, for its summary.
     var endings: [UUID: SummaryBaseline] = [:]
+    /// Those of them no summary has asked about yet. What they taught goes by the record as it's read again, and that can fail as one ends.
+    var untaught: [UUID: SessionEnding] = [:]
     /// The sessions this handle finished, each with the id of the summary it kept (nil when it kept nothing), so finishing again
     /// saves nothing more and answers the first's.
     var finished: [UUID: Finished] = [:]
     /// The summary Kotlin hasn't opened yet: of the session left past the window and closed when this handle read it, or found over.
     var pendingSummary: String?
+    /// What was deleted lately and can be put back (`recordAnswerJSON`).
+    var lastDeleted = LastDeleted()
+    /// Every progress photo without its picture, by id, once the page has asked for them (`photosJSON`). A restore or an erase forgets it.
+    var photoList: [UUID: ProgressPhoto]?
     /// A closed session's file that couldn't be removed after its record was saved: tried again on the next call.
     var staleFileRemains = false
     /// Whether the live file has been read: on the first call that has a moment (P62).
@@ -86,7 +94,8 @@ public final class LiftApp {
     private var stale = false
     /// Whether what was saved had a day's scores in it, or the store has a day this handle hasn't read. Only then are they read again with the
     /// rest: there's a record for every day the app was opened, and five years of them took 22 ms to read on an emulator, optimized, after
-    /// every write. Whatever puts records in the store some other way than `write` and `delete` (a backup restored) sets both.
+    /// every write. Whatever puts records in the store some other way than `write` and `delete` (a backup restored) clears `read`
+    /// instead (`forgetRecords`), and everything is read again.
     private var scoreDaysAreStale = false
 
     /// When each record this handle has was made, by kind and id: as `read` has it, or as this handle has saved it since. What `save`
@@ -98,9 +107,15 @@ public final class LiftApp {
     private var unsavedScores: [Day: ScoreDayRecord] = [:]
     /// Whether the log has it that they couldn't be: once, not at every screen until they are.
     private var unsavedScoresLogged = false
+    /// The time of the scores kept of today where they stand for now, by a clock that is wrong or was when they were kept
+    /// (`ScoreDayRecord.saved(over:)`): from then on today's own are the later ones. Nothing else would have them worked out again that day.
+    private var scoresStandUntil: Date?
 
     /// Tests: called at the start of every read of the store; an error it returns fails that read.
     var beforeRead: (() -> LiftCoreError?)?
+
+    /// Tests: called with each kind of record just before it's read, and can fail that read.
+    var beforeReadOf: ((any StoredRecord.Type) -> LiftCoreError?)?
 
     /// Tests: called with the type of each batch of records just before it is saved.
     var beforeSave: ((any StoredRecord.Type) -> Void)?
@@ -136,7 +151,7 @@ public final class LiftApp {
     /// in any other call, the day's scores are kept (`recordScores`), which moves nothing: no screen is behind for it.
     public func todayJSON(minutes: Int32, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
-        guard (0...600).contains(minutes) else { throw .invalidRequest("\(minutes) minutes isn't a session") }
+        guard (0...600).contains(minutes) else { throw .invalidRequest("A session isn't that many minutes") }
         try restoreLive(moment)
         let state = try current(moment)
         return BridgeJSON.string(TodayScreen(state, moment: moment, minutes: minutes == 0 ? nil : Int(minutes), live: live))
@@ -160,7 +175,7 @@ public final class LiftApp {
 
         let guide = OnboardingGuide(reusedProfile: false, nutritionPlanned: false, healthAvailable: request.healthAvailable)
         var arrived = step
-        guard (-1...1).contains(request.move) else { throw .invalidRequest("A move is -1, 0 or 1, not \(request.move)") }
+        guard (-1...1).contains(request.move) else { throw .invalidRequest("A move is -1, 0 or 1") }
         // A forward move holds while the step needs an answer; a move past either end stays where it is.
         for _ in 0..<abs(request.move) {
             if request.move > 0 {
@@ -229,8 +244,8 @@ public final class LiftApp {
     private func save(measured records: OnboardingRecords, over earlier: [BodyMeasurements], _ before: ReadState, _ moment: Moment)
         throws(LiftCoreError)
     {
-        let first = earlier.first { $0.day == moment.today }
-        let last = before.measurements.first { $0.day == moment.today }
+        let first = earlier.last { $0.day == moment.today }
+        let last = before.measurements.last { $0.day == moment.today }
         let given = OnboardingCompletion.measurements(
             weightKg: records.bodyweightKg, waistCm: records.waistCm, shouldersCm: records.shouldersCm, on: moment.today, over: first)
         if var measurements = given ?? first {
@@ -279,7 +294,7 @@ public final class LiftApp {
         do {
             return try JSONDecoder().decode(Value.self, from: Data(json.utf8))
         } catch {
-            throw .invalidRequest(String(describing: error))
+            throw .invalidRequest(LogWords.of(error))
         }
     }
 
@@ -316,14 +331,18 @@ public final class LiftApp {
         var analysedIn: TimeZone
     }
 
+    /// What a session done here says it was done on.
+    static let deviceName = "Android"
+
     let catalog = ExerciseCatalog()
 
-    /// The first read, and the analysis again once the zone or the day in it has moved on. A zone that keeps the day moves the
-    /// revision, as nothing else in the status would say that the screens are out of date. (Read again after a write, they
-    /// already know.) With nothing to analyse, scores that couldn't be saved are tried again, alone.
+    /// The first read, and the analysis again once the zone or the day in it has moved on, or the day's scores can be kept
+    /// (`scoresStandUntil`). A zone that keeps the day moves the revision, as nothing else in the status would say that the screens are out
+    /// of date. (Read again after a write, they already know.) With nothing to analyse, scores that couldn't be saved are tried again, alone.
     func refresh(_ moment: Moment) throws(LiftCoreError) {
         guard let read, !stale else { return try reload(moment) }
-        guard read.analysedOn != moment.today || read.analysedIn != moment.zone else {
+        let scoresAreDue = scoresStandUntil.map { moment.now >= $0 } ?? false
+        guard read.analysedOn != moment.today || read.analysedIn != moment.zone || scoresAreDue else {
             guard !unsavedScores.isEmpty else { return }
             var days = read.scoreDays
             keepScores(&days)
@@ -342,8 +361,19 @@ public final class LiftApp {
     }
 
     func all<Record: StoredRecord>(_ type: Record.Type) throws(LiftCoreError) -> [Record] {
+        if let failure = beforeReadOf?(type) { throw failure }
         do {
             return try database.all(type)
+        } catch {
+            throw LiftCoreError(error)
+        }
+    }
+
+    /// One record, for a kind too big to be read with the others.
+    func get<Record: StoredRecord>(_ type: Record.Type, _ id: UUID) throws(LiftCoreError) -> Record? {
+        if let failure = beforeReadOf?(type) { throw failure }
+        do {
+            return try database.get(type, id: id)
         } catch {
             throw LiftCoreError(error)
         }
@@ -418,6 +448,7 @@ public final class LiftApp {
             state.standings = nil
             // Nobody's any more.
             unsavedScores = [:]
+            scoresStandUntil = nil
             unsavedScoresLogged = false
             return
         }
@@ -444,6 +475,24 @@ public final class LiftApp {
             today: moment.today)
     }
 
+    /// Lets go of all this handle has of the records, for a restore or an erase, which puts others in their place: what was deleted,
+    /// planned or typed before can't be put back, started or saved over them. It's one write. The session in progress stays.
+    func forgetRecords() {
+        // With none, the next call reads everything, the days' scores too, whatever was stale, and has other `copies` and analysis of it.
+        read = nil
+        unsavedScores = [:]
+        unsavedScoresLogged = false
+        setup = nil
+        preview = nil
+        photoList = nil
+        lastDeleted = LastDeleted()
+        checkInRefusals = nil
+        measurementRefusals = nil
+        endings = [:]
+        untaught = [:]
+        revision += 1
+    }
+
     // MARK: The scores, day by day
 
     /// The day's scores into the store and the history all the days make, as iOS's `RecordStore.recordScores`: saved only when they change
@@ -452,10 +501,13 @@ public final class LiftApp {
         // What waits to be saved is a day's last reading all the same: measured from, and not made anew while it still holds.
         let known = days.filter { unsavedScores[$0.day] == nil } + unsavedScores.values
         let (history, record) = ScoreHistory.recorded(readings, days: known, app: .liftTrack, on: moment.today, now: moment.now)
-        if let record, !ScoreDayRecord.stands(record.day, in: known) {
-            // Past the day's copy, which a clock set back since would have it lose to.
-            let copy = copies[ScoreDayRecord.kind]?[record.id]
-            unsavedScores[record.day] = Self.stamped(record, RecordRules.changeStamp(now: record.updatedAt, after: copy))
+        scoresStandUntil = nil
+        if let record {
+            if let later = record.saved(over: known) {
+                unsavedScores[later.day] = later
+            } else {
+                scoresStandUntil = known.first { $0.day == record.day }?.updatedAt
+            }
         }
         keepScores(&days)
         return history
@@ -551,6 +603,17 @@ public final class LiftApp {
         revision += 1
         stale = true
         if Record.kind == ScoreDayRecord.kind { scoreDaysAreStale = true }
+    }
+
+    /// Puts a deleted record back as it was stored, and counts the write. One that's there already isn't written.
+    func putBack(_ row: RecordVersion, now: Date) throws(LiftCoreError) {
+        do {
+            guard try database.putBack(row, now: now) else { return }
+        } catch {
+            throw LiftCoreError(error)
+        }
+        revision += 1
+        stale = true
     }
 
     /// The gym as changed, as iOS's `save(gym:)`: the later edit wins in the store, and the settings point at it.

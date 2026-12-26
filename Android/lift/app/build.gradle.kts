@@ -93,9 +93,6 @@ run {
     }
 }
 
-// MergedManifestTest reads what the release ships, every module's part of it included.
-testsReadTheMergedManifest()
-
 /** Puts the drawings in the app's assets, each by its name in `guides`, out of the catalog's folder for each. */
 abstract class GuideAssets : DefaultTask() {
     @get:InputDirectory
@@ -126,6 +123,9 @@ androidComponents {
         variant.sources.assets?.addGeneratedSourceDirectory(guides, GuideAssets::assets)
     }
 }
+
+// MergedManifestTest reads what the release ships, every module's part of it included.
+testsReadTheMergedManifest()
 
 dependencies {
     implementation(project(":design"))

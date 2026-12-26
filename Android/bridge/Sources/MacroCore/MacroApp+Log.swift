@@ -274,7 +274,7 @@ extension MacroApp {
     /// The day a request names, or today.
     static func day(_ iso: String?, _ moment: Moment) throws(MacroCoreError) -> Day {
         guard let iso else { return moment.today }
-        guard let day = Day(iso: iso) else { throw .invalidRequest("'\(iso)' isn't a day") }
+        guard let day = Day(iso: iso) else { throw .invalidRequest("Not a day") }
         return day
     }
 

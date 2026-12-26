@@ -137,21 +137,6 @@ class TodayRowsTextTest {
     }
 
     @Test
-    fun theScores() {
-        val strength = screen.scores.first().copy(score = 57)
-        assertEquals("Your scores", strings.get(R.string.today_scores))
-        assertEquals("57", TodayText.score(strength, strings))
-        assertEquals("57", TodayText.scoreSpoken(strength, strings))
-        assertEquals("–", TodayText.score(strength.copy(score = null), strings))
-        assertEquals("Not measured yet", TodayText.scoreSpoken(strength.copy(score = null), strings))
-        val trends = listOf("ahead", "onPace", "stalled", "regressing", "notEnoughData")
-        assertEquals(
-            listOf("rising", "on pace", "steady", "slipping", null),
-            trends.map { TodayText.trend(strength.copy(trend = it), strings) },
-        )
-    }
-
-    @Test
     fun theWeeksQuestions() {
         assertEquals("How was the week?", strings.get(R.string.today_questions))
         assertEquals("12 Oct – 18 Oct", TodayText.questionsRange(week, strings, DAY_FIRST, locale))

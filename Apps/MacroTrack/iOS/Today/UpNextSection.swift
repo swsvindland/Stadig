@@ -127,7 +127,7 @@ private struct UpNextRow: View {
         switch item {
         case .overLimit(let reading):
             let caption =
-                reading.sources.first.map {
+                reading.overLimitSource.map {
                     "Most is from \($0): take it every other day, or a lower strength. Ask your doctor first if it was prescribed."
                 }
                 ?? reading.upper.map { "The safe upper limit is \(Format.nutrient($0, reading.nutrient.unit)) a day." } ?? ""

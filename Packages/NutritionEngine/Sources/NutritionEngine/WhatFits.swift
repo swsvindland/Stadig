@@ -92,6 +92,23 @@ public enum WhatFits {
         return options(usual, left: left, history: history)
     }
 
+    /// What to offer on `today` at `now`, from the foods `usual` then and the log: `foods` is a day's, what's logged for later
+    /// included, and `doses` are today's. Nothing without a calorie target (the assessment, eating as usual): there's no "left" to
+    /// fit. The hour is asked first: before five there's nothing to fit, and eight weeks of history aren't gathered on every look at
+    /// Today to find that out.
+    public static func tonight(
+        _ usual: [FoodEntry], targets: DailyTargets?, today: Day, foods: (Day) -> [FoodEntry], doses: @autoclosure () -> [SupplementLog], now: Date,
+        calendar: Calendar = .current
+    ) -> [Option] {
+        guard isEvening(now, calendar: calendar), let targets else { return [] }
+        let eatenToday = foods(today)
+        // Dinner already logged for later is in tonight's plan, so it's off what's left to fit.
+        guard let left = left(targets, counted: DayIntake(eatenToday, doses: doses(), now: now).counted) else { return [] }
+        // But not yet something eaten together.
+        let history = DayRange(today.adding(days: -historyDays), today).days.flatMap { FoodLog(foods($0), now: now).eaten }
+        return tonight(usual, left: left, eatenToday: eatenToday, history: history, now: now, calendar: calendar)
+    }
+
     /// Every two foods eaten in the same moment, by `LogAgain`'s keys.
     static func pairs(_ history: [FoodEntry]) -> Set<String> {
         var pairs = Set<String>()

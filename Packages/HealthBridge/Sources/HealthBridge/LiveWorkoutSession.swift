@@ -3,6 +3,7 @@ import Foundation
 import HealthKit
 import OSLog
 import Observation
+import SystemRecords
 
 /// Why a live workout didn't start.
 public enum LiveWorkoutError: Error, Sendable, Equatable {
@@ -170,11 +171,11 @@ public final class LiveWorkoutSession: NSObject {
     /// app's other route; if it can't, the workout carries on here and the phone saves its own.
     private func disconnected(_ source: HKWorkoutSession, error: (any Error)?) async {
         guard source === session, isMirrored else { return }
-        healthLog.notice("The mirrored workout lost the phone: \(String(describing: error), privacy: .public)")
+        healthLog.notice("The mirrored workout lost the phone: \(error.map(LogWords.of) ?? "no error", privacy: .public)")
         do {
             try await source.startMirroringToCompanionDevice()
         } catch {
-            healthLog.error("Couldn't mirror the workout again: \(String(describing: error), privacy: .public)")
+            healthLog.error("Couldn't mirror the workout again: \(LogWords.of(error), privacy: .public)")
         }
     }
 }

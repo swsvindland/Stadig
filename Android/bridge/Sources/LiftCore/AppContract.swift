@@ -137,6 +137,8 @@ struct OnboardingScreen: Codable, Equatable {
     var activityMinutes: Bounds
     var intensity: Bounds
     var birthYears: Bounds
+    /// The heights the field takes, in the person's length unit.
+    var heights: Bounds
     /// The text just typed was refused.
     var typedInvalid: Bool
     var shown: ShownMeasures

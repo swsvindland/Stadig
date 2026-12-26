@@ -28,7 +28,7 @@ extension StartingLoad {
         case .perHand: increments.round(gymUnit == .kg ? 8 : 8.5, down: false)
         case .external:
             exercise.equipment.platePaired
-                ? increments.round(increments.gym.unit.toKilograms(increments.gym.barWeight) * 1.5, down: false)
+                ? increments.round(increments.gym.unit.toKilograms(increments.gymBar) * 1.5, down: false)
                 : increments.round(20, down: false)
         }
     }

@@ -34,11 +34,7 @@ extension Date {
     /// Whole milliseconds since 1970: the precision every newest-wins comparison uses. A date there's no room for in them
     /// (`storedMilliseconds`) is held to the furthest that reads back as what was written: turning one into them stopped the app.
     /// For a stamp, which that would let win for ever, take `asStamp` first.
-    public var wholeMilliseconds: Int64 { storedMilliseconds ?? (timeIntervalSince1970 > 0 ? Self.furthest : .min) }
-
-    /// The last date before 2^63 milliseconds, the dates there being two seconds apart. (The first, 2^63 of them before 1970,
-    /// is `Int64.min` itself.)
-    private static let furthest: Int64 = 9_223_372_036_854_773_760
+    public var wholeMilliseconds: Int64 { storedMilliseconds ?? (timeIntervalSince1970 > 0 ? Self.furthestMilliseconds : .min) }
 
     /// The date `wholeMilliseconds` after 1970.
     public init(wholeMilliseconds: Int64) {
@@ -47,6 +43,20 @@ extension Date {
 
     /// This date, rounded to the millisecond, as it reads back after a round trip through SystemJSON.
     public var roundedToMilliseconds: Date { Date(wholeMilliseconds: wholeMilliseconds) }
+}
+
+extension RecordVersion {
+    /// This copy of the record, live, as made at `time`: by its row and in its payload, where the rest stays as it was written, fields this
+    /// version of the app doesn't read included.
+    public func restamped(_ time: Date) throws -> RecordVersion {
+        guard case .object(var fields) = try JSONDecoder().decode(JSONValue.self, from: payload) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "The payload isn't a record"))
+        }
+        fields["updatedAt"] = .int(time.wholeMilliseconds)
+        return RecordVersion(
+            kind: kind, uuid: uuid, updatedAt: time.roundedToMilliseconds, schemaVersion: schemaVersion,
+            payload: try SystemJSON.encoder().encode(JSONValue.object(fields)), deleted: false)
+    }
 }
 
 /// Any JSON value, so a backup can embed payloads and shared files as readable JSON instead of base64.

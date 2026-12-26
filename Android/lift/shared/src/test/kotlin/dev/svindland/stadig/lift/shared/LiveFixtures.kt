@@ -211,6 +211,8 @@ object LiveFixtures {
             underPlan = 3,
             sets = 14,
             plannedSets = 18,
+            exercises = 5,
+            everySet = true,
             lifted = LiftedView(amount = 6.9, unit = LiftedUnit.Tonnes, digits = 1),
             liftedChange = 4,
             disciplineRate = null,

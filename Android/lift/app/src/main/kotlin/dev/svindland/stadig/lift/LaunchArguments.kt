@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift
 
 import dev.svindland.stadig.lift.shared.DebugSession
+import dev.svindland.stadig.lift.shared.ProgressRange
 import dev.svindland.stadig.lift.shared.TodaySheet
 
 /**
@@ -45,18 +46,29 @@ data class LaunchArguments(
     val forgotClass: Boolean = false,
     /** `-askRecovery`: the gym is one from before setup asked about a sauna, so Today does. */
     val askRecovery: Boolean = false,
-    /** `-sheet <sheet>`: open that sheet over Today (`checkIn`, `logActivity`); see [todaySheet]. */
+    /**
+     * `-sheet <sheet>`: open that sheet over Today (`checkIn`, `logActivity`, see [todaySheet]), or over any tab (`nextBlock`, `replan`,
+     * see [nextBlockReplans]).
+     */
     val sheet: String? = null,
     /** `-todayPage <page>`: open that page over Today (`assessment`), which Today reads. */
     val todayPage: String? = null,
-    /** `-lifeMode <kind>`: open a new life mode of that kind (`vacation`, `crunch`, `injury`, `illness`); see [todaySheet]. */
+    /** `-lifeMode <kind>`: open a new life mode of that kind (`vacation`, `crunch`, `injury`, `illness`) over Plan; see [planSheet]. */
     val lifeMode: String? = null,
-    /** `-tab <tab>`: open on that tab, by iOS's names; see [opensPlan]. */
+    /** `-tab <tab>`: open on that tab, by iOS's names; see [opensPlan] and [opensProgress]. */
     val tab: String? = null,
     /** `-planPage <page>`: open that page of Plan's (`why`, `days`, the next `day`, or `swap`: its first lift's swap over it), which Plan reads. */
     val planPage: String? = null,
     /** `-exercise <id>`: open that exercise's page, on Plan. */
     val exercise: String? = null,
+    /** `-progressRange <range>`: start Progress on that range (`month` or `year`). */
+    val progressRange: ProgressRange? = null,
+    /** `-yourShape`: with `-tab progress`, open Your shape over it. */
+    val yourShape: Boolean = false,
+    /** `-openSettings`: open Settings, over Today. */
+    val openSettings: Boolean = false,
+    /** `-settingsPage <page>`: with `-openSettings`, open that page over it (`focus`, `sources`). */
+    val settingsPage: String? = null,
 ) {
     /** What to have Swift move the app to before the first screen; null when nothing here asks for it. */
     val debugSession: DebugSession?
@@ -81,22 +93,29 @@ data class LaunchArguments(
     val skipsOnboarding: Boolean
         get() = skipOnboarding && !seedSampleData
 
-    /** The sheet `-sheet` or `-lifeMode` opens over Today; null for a name it has none for. */
+    /** The sheet `-sheet` opens over Today; null for a name it has none for. */
     val todaySheet: TodaySheet?
         get() =
             when {
                 sheet == "checkIn" -> TodaySheet.CheckIn
                 sheet == "logActivity" -> TodaySheet.LogActivity(declaredID = null, week = null)
-                lifeMode in LIFE_MODES -> TodaySheet.LifeMode(periodID = null, choice = lifeMode)
                 else -> null
             }
 
+    /** The sheet `-lifeMode` opens over Plan, as iOS does; null for a kind there isn't. */
+    val planSheet: TodaySheet?
+        get() = if (lifeMode in LIFE_MODES) TodaySheet.LifeMode(periodID = null, choice = lifeMode) else null
+
     /**
-     * Whether to open on Plan. It reaches the program and the library, which have no tab here, and an exercise's page opens on it. The
-     * rest open on Today: what they name isn't on Android yet.
+     * Whether to open on Plan. It reaches the program and the library, which have no tab here, and an exercise's page and a new life mode
+     * open on it. The rest open on Progress ([opensProgress]) or on Today, where what they name isn't on Android yet.
      */
     val opensPlan: Boolean
-        get() = exercise != null || tab in PLAN_TABS
+        get() = exercise != null || planSheet != null || tab in PLAN_TABS
+
+    /** Whether to open on Progress, which reaches the history too. */
+    val opensProgress: Boolean
+        get() = !opensPlan && tab in PROGRESS_TABS
 
     /**
      * Whether the next block's sheet that `-sheet` opens is a replan's (`replan`, not `nextBlock`), as `NextBlockViewModel.open` takes
@@ -113,6 +132,7 @@ data class LaunchArguments(
     companion object {
         private val LIFE_MODES = listOf("vacation", "crunch", "injury", "illness")
         private val PLAN_TABS = listOf("plan", "program", "library")
+        private val PROGRESS_TABS = listOf("progress", "history")
 
         val NONE =
             LaunchArguments(
@@ -154,6 +174,11 @@ data class LaunchArguments(
                 tab = valueAfter("-tab", args),
                 planPage = valueAfter("-planPage", args),
                 exercise = valueAfter("-exercise", args),
+                progressRange =
+                    valueAfter("-progressRange", args)?.let { name -> ProgressRange.entries.find { it.token == name } },
+                yourShape = "-yourShape" in args,
+                openSettings = "-openSettings" in args,
+                settingsPage = valueAfter("-settingsPage", args),
             )
         }
 

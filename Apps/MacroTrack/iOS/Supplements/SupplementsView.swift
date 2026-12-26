@@ -527,7 +527,7 @@ struct AddSupplementView: View {
         let ranked = Micronutrients.all.filter { $0.goal == .atLeast || $0.key == "caffeine" }.compactMap { info -> (String, Double)? in
             guard let value = amounts[info.key], value > 0 else { return nil }
             let target = Micronutrients.target(info.key, sex: .unspecified, age: 35, kcal: 2000) ?? 1
-            return ("\(Format.nutrient(value, info.unit)) \(Format.inSentence(info))", info.key == "caffeine" ? .infinity : value / target)
+            return ("\(Format.nutrient(value, info.unit)) \(info.inSentence)", info.key == "caffeine" ? .infinity : value / target)
         }
         let list = ranked.sorted { $0.1 > $1.1 }.map(\.0)
         return list.isEmpty ? nil : list.prefix(2).joined(separator: ", ")

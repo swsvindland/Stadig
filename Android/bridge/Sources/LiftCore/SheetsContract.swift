@@ -249,6 +249,9 @@ struct MobilityEntryView: Codable, Equatable {
 /// The check-in's sheet.
 struct CheckInScreen: Codable, Equatable {
     var draft: CheckInDraftView
+    /// The day of the last check-in with the tape, while that still counts for this week's. One with only a weight in it counts too, as on
+    /// iOS. Nil: it's still to do.
+    var measured: String?
     /// Each of the draft's tests as the page shows it, in the same order.
     var tests: [MobilityTestView]
     /// Each with how it's done, as its detail.
@@ -277,10 +280,6 @@ extension ChoiceOption {
     ) -> [ChoiceOption] where Value.RawValue == String {
         Value.allCases.map { ChoiceOption(id: $0.rawValue, label: label($0), detail: detail($0)) }
     }
-}
-
-extension Bounds {
-    fileprivate init(_ range: ClosedRange<Int>, step: Int = 1) { self.init(lower: range.lowerBound, upper: range.upperBound, step: step) }
 }
 
 extension LifeModeDraftView {
@@ -481,7 +480,7 @@ extension MobilityEntryView {
         if test.measure == .seconds {
             draft.clock = HoldClock(started: startedMillis.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) }, held: held)
         } else {
-            if let rating, !test.ratings.indices.contains(rating) { throw .invalidRequest("\(rating) isn't a place in the test's ratings") }
+            if let rating, !test.ratings.indices.contains(rating) { throw .invalidRequest("No such place in the test's ratings") }
             draft.rating = rating
         }
         draft.painful = painful
@@ -490,9 +489,9 @@ extension MobilityEntryView {
 }
 
 extension CheckInScreen {
-    init(_ draft: CheckInDraft, refusals: LiftApp.Refusals, done: AppStatus?) {
+    init(_ draft: CheckInDraft, measured: Day?, refusals: LiftApp.Refusals, done: AppStatus?) {
         self.init(
-            draft: CheckInDraftView(draft), tests: draft.tests.map(MobilityTestView.init),
+            draft: CheckInDraftView(draft), measured: measured?.iso, tests: draft.tests.map(MobilityTestView.init),
             benchmarks: ChoiceOption.all(\EnduranceBenchmark.label, detail: \.instructions), benchmarkMeasure: draft.benchmark.measure.rawValue,
             benchmarkRefused: refusals.numbers.contains(.benchmark), refusedNews: refusals.news,
             minutes: Bounds(CheckInDraft.minutesRange), seconds: Bounds(CheckInDraft.secondsRange),

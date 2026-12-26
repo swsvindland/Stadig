@@ -47,6 +47,16 @@ struct WallClockTests {
         }
     }
 
+    /// A damaged backup can hold a date no calendar reaches. The time of day it was given ran to a number past any whole one, which
+    /// stopped the app when it was read as minutes.
+    @Test(arguments: [1e297, -1e297, 5e15, -5e15, 1e12, -1e12]) func aDamagedDateIsStillATimeOfDay(seconds: Double) throws {
+        for name in ["UTC", "America/New_York", "Asia/Kathmandu"] {
+            var clock = WallClock(try #require(TimeZone(identifier: name)))
+            let hour = clock.hour(of: Date(timeIntervalSince1970: seconds))
+            #expect((0..<24).contains(hour), "\(name)")
+        }
+    }
+
     @Test func nothingBeforeADayBeginsAnywhereFallsOnIt() throws {
         let day = Day(year: 2026, month: 12, day: 14)
         for name in ["Pacific/Kiritimati", "UTC", "Etc/GMT+12"] {

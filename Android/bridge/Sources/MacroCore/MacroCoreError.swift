@@ -8,6 +8,6 @@ public enum MacroCoreError: Error, Equatable {
     /// The store's file was written by a newer version of the app. It isn't opened or changed.
     case newerData
     /// A request that isn't what the bridge sends: JSON that doesn't decode, or a step or name the packages have no meaning
-    /// for. The words are the decoder's or the name's, for the log.
+    /// for. The words are for the log: what kind of fault it is and where, or the name, and nothing that was typed.
     case invalidRequest(String)
 }

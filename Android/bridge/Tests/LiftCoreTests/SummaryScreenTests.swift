@@ -167,6 +167,26 @@ extension LiftCoreSuites {
             #expect(summary.sets == 0)
         }
 
+        /// A row to every set, with how many exercises they were across; and none after cardio alone, which the summary has already.
+        @Test func everySetIsOfferedAfterLiftingAndNotAfterCardio() throws {
+            let start = Date(timeIntervalSince1970: Double(LiveSessionTests.at(-86_400)) / 1000)
+            func record(_ title: String) -> SessionRecord {
+                SessionRecord(start: start, end: start.addingTimeInterval(3000), title: title, timeZoneID: LiveSessionTests.oslo, updatedAt: start)
+            }
+            var lifting = record("Upper A")
+            lifting.exercises = ["barbell-bench-press", "barbell-row"].map { id in
+                let set = LoggedSet(exerciseID: id, date: start, kind: .working, loadKg: 60, reps: 5, rating: .orange)
+                return ExerciseLog(slotID: UUID(), exerciseID: id, sets: [set, set, set])
+            }
+            var cardio = record("Easy bike")
+            cardio.conditioning = [ConditioningLog(exerciseID: "bike-zone-2", minutes: 30, zone: 2)]
+            let app = try TodayScreenTests.setUp { try $0.save([lifting, cardio]) }
+            let lifted = try Self.summary(app, lifting.id.uuidString, at: LiveSessionTests.at(0))
+            #expect(lifted.exercises == 2 && lifted.sets == 6 && lifted.everySet)
+            let rode = try Self.summary(app, cardio.id.uuidString, at: LiveSessionTests.at(0))
+            #expect(rode.exercises == 0 && rode.sets == 0 && !rode.everySet)
+        }
+
         @Test func strengthGainIsTheDifferenceOfTheWholeNumbers() throws {
             // 40.4 reads 40 and 43.6 reads 44: the gain is the four points shown, not the 3.2 between the decimals.
             let move = try #require(SummaryFacts.strengthMove(before: 40.4, now: 43.6))

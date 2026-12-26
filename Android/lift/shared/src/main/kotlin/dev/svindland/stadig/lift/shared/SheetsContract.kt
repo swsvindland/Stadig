@@ -274,6 +274,11 @@ data class MobilityEntryView(
 @Serializable
 data class CheckInScreen(
     val draft: CheckInDraftView,
+    /**
+     * The day of the last check-in with the tape, while that still counts for this week's. One with only a weight in it
+     * counts too, as on iOS. Null: it's still to do.
+     */
+    val measured: String?,
     /** Each of the draft's tests as the page shows it, in the same order. */
     val tests: List<MobilityTestView>,
     /** Each with how it's done, as its detail. */

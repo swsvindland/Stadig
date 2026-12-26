@@ -97,7 +97,7 @@ private enum FoodPlace {
         case (false, nil, false):
             var days: Set<Day> = []
             for iso in request.days {
-                guard let day = Day(iso: iso) else { throw .invalidRequest("'\(iso)' isn't a day") }
+                guard let day = Day(iso: iso) else { throw .invalidRequest("Not a day") }
                 days.insert(day)
             }
             self = .days(days.sorted())

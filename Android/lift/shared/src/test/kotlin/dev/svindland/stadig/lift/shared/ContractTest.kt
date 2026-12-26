@@ -163,6 +163,60 @@ class ContractTest {
     }
 
     @Test
+    fun historysScreensDecodeAndEncodeBack() {
+        assertRoundTrips<HistoryScreen>("history-screen.json")
+        assertRoundTrips<HistoryScreen>("history-screen-empty.json")
+        assertRoundTrips<SessionDetailScreen>("session-detail.json")
+    }
+
+    @Test
+    fun bodyAndTheTapeDecodeAndEncodeBack() {
+        assertRoundTrips<BodyScreen>("body-screen.json")
+        assertRoundTrips<BodyScreen>("body-screen-empty.json")
+        assertRoundTrips<MeasurementRequest>("measurement-request.json")
+        assertRoundTrips<MeasurementScreen>("measurement-screen.json")
+    }
+
+    @Test
+    fun settingsDecodeAndEncodeBack() {
+        assertRoundTrips<SettingsScreen>("settings-screen.json")
+        assertRoundTrips<SettingsScreen>("settings-screen-empty.json")
+        assertRoundTrips<SettingRequest>("setting-request.json")
+        assertRoundTrips<ProfileEditRequest>("profile-edit-request.json")
+        assertRoundTrips<ProfileEditScreen>("profile-edit-screen.json")
+    }
+
+    @Test
+    fun theGymsPageDecodesAndEncodesBack() {
+        assertRoundTrips<GymEditRequest>("gym-edit-request.json")
+        assertRoundTrips<GymEditScreen>("gym-edit-screen.json")
+        assertRoundTrips<WeightStepRequest>("weight-step-request.json")
+        assertRoundTrips<WeightStepScreen>("weight-step-screen.json")
+    }
+
+    @Test
+    fun backupsDecodeAndEncodeBack() {
+        assertRoundTrips<BackupMade>("backup-made.json")
+        assertRoundTrips<RestoreAnswer>("restore-answer.json")
+        assertRoundTrips<RestoreAnswer>("restore-refused.json")
+        assertRoundTrips<RestoreAnswer>("restore-unread.json")
+        assertRoundTrips<CSVMade>("csv-made.json")
+    }
+
+    @Test
+    fun photosDecodeAndEncodeBack() {
+        assertRoundTrips<PhotosScreen>("photos-screen.json")
+        assertRoundTrips<PhotoRequest>("photo-request.json")
+        assertRoundTrips<PhotoSize>("photo-size.json")
+    }
+
+    @Test
+    fun aDeleteAndItsAnswerDecodeAndEncodeBack() {
+        assertRoundTrips<RecordRequest>("record-request.json")
+        assertRoundTrips<RecordAnswer>("record-answer.json")
+    }
+
+    @Test
     fun whatPlanChangesDecodesAndEncodesBack() {
         assertRoundTrips<NextBlockRequest>("next-block-request.json")
         assertRoundTrips<NextBlockScreen>("next-block-question.json")
@@ -330,6 +384,7 @@ class ContractTest {
         assertEquals(listOf("Stronger", "Leaner"), screen.pickedGoalLabels)
         assertEquals(ShownMeasures(height = 180.0, bodyweight = 80.5, waist = 84.0, shoulders = 120.0), screen.shown)
         assertEquals(Bounds(lower = 1926, upper = 2016, step = 1), screen.birthYears)
+        assertEquals(Bounds(lower = 50, upper = 300, step = 1), screen.heights)
         // Goals and equipment carry a detail; the rest leave the key out, which reads as null.
         assertEquals("Lift more on the big lifts.", screen.goals.first().detail)
         assertEquals(null, screen.focus.first().detail)
@@ -635,6 +690,32 @@ class ContractTest {
                 "score-screen-endurance.json" to typeOf<ScoreScreen>(),
                 "score-screen-agility.json" to typeOf<ScoreScreen>(),
                 "score-screen-discipline.json" to typeOf<ScoreScreen>(),
+                "body-screen.json" to typeOf<BodyScreen>(),
+                "body-screen-empty.json" to typeOf<BodyScreen>(),
+                "measurement-request.json" to typeOf<MeasurementRequest>(),
+                "measurement-screen.json" to typeOf<MeasurementScreen>(),
+                "settings-screen.json" to typeOf<SettingsScreen>(),
+                "settings-screen-empty.json" to typeOf<SettingsScreen>(),
+                "setting-request.json" to typeOf<SettingRequest>(),
+                "profile-edit-request.json" to typeOf<ProfileEditRequest>(),
+                "profile-edit-screen.json" to typeOf<ProfileEditScreen>(),
+                "gym-edit-request.json" to typeOf<GymEditRequest>(),
+                "gym-edit-screen.json" to typeOf<GymEditScreen>(),
+                "weight-step-request.json" to typeOf<WeightStepRequest>(),
+                "weight-step-screen.json" to typeOf<WeightStepScreen>(),
+                "backup-made.json" to typeOf<BackupMade>(),
+                "restore-answer.json" to typeOf<RestoreAnswer>(),
+                "restore-refused.json" to typeOf<RestoreAnswer>(),
+                "restore-unread.json" to typeOf<RestoreAnswer>(),
+                "csv-made.json" to typeOf<CSVMade>(),
+                "photos-screen.json" to typeOf<PhotosScreen>(),
+                "photo-request.json" to typeOf<PhotoRequest>(),
+                "photo-size.json" to typeOf<PhotoSize>(),
+                "history-screen.json" to typeOf<HistoryScreen>(),
+                "history-screen-empty.json" to typeOf<HistoryScreen>(),
+                "session-detail.json" to typeOf<SessionDetailScreen>(),
+                "record-request.json" to typeOf<RecordRequest>(),
+                "record-answer.json" to typeOf<RecordAnswer>(),
                 "next-block-request.json" to typeOf<NextBlockRequest>(),
                 "next-block-question.json" to typeOf<NextBlockScreen>(),
                 "next-block-plan.json" to typeOf<NextBlockScreen>(),

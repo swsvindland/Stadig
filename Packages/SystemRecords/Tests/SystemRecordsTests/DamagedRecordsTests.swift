@@ -24,7 +24,7 @@ struct DamagedRecordsTests {
     /// From the first day of year 1 to the last of 9999, every month or so of it, on the millisecond and between two.
     @Test func everyRealDateIsWrittenAsItAlwaysWas() throws {
         var dates: [Date] = []
-        for milliseconds in stride(from: Int64(-62_135_596_800_000), through: 253_402_300_799_999, by: 2_678_400_123) {
+        for milliseconds in stride(from: Int64(-62_135_596_800_000), through: 253_402_300_799_999, by: 2_147_400_123) {
             let date = Date(timeIntervalSince1970: Double(milliseconds) / 1000)
             for part in [0, 0.000_1, 0.000_4, 0.000_5, 0.000_6, 0.25, 0.999_9] { dates.append(date.addingTimeInterval(part)) }
         }
@@ -62,17 +62,17 @@ struct DamagedRecordsTests {
 
     @Test(arguments: damagedDates) func aVersionWithADamagedStampIsTheOldest(date: Date) {
         #expect(version(at: date).updatedAt == Date(timeIntervalSince1970: 0))
-        #expect(version(at: before(Self.past, 1)).updatedAt == before(Self.past, 1) && version(at: Self.first).updatedAt == Self.first)
+        for real in [before(Self.past, 2), after(Self.first, 1)] { #expect(version(at: real).updatedAt == real) }
     }
 
     /// The last stamp there is has no millisecond after it, so what's stamped past it is stamped the same, which a save and a
     /// delete both get by on.
     @Test func aStampPastTheLastIsTheLast() {
-        let last = before(Self.past, 1)
+        let last = before(Self.past, 2)
         #expect(RecordRules.changeStamp(now: t, after: last) == last)
         #expect(RecordRules.deletionStamp(now: t, after: version(at: last)) == last)
         #expect(RecordRules.save(version(at: last), over: version(at: last), knownSchema: 1) == .write)
-        #expect(RecordRules.changeStamp(now: t, after: Self.first) == t)
+        #expect(RecordRules.changeStamp(now: t, after: after(Self.first, 1)) == t)
     }
 
     @Test(arguments: damagedDates) func aDamagedStampLosesToAnyRealOne(date: Date) {
@@ -103,7 +103,8 @@ struct DamagedRecordsTests {
 
     private func name(_ database: RecordDatabase, _ id: UUID) throws -> String? { try database.get(Lift.self, id: id)?.name }
 
-    @Test(arguments: ["1e300", "-1e300", "9223372036854775808"]) func aDamagedCopyIsRestoredAndNeverReplacesARealOne(stamp: String) throws {
+    @Test(arguments: ["1e300", "-1e300", "9223372036854775808", "9223372036854773760", "-9223372036854775808"])
+    func aDamagedCopyIsRestoredAndNeverReplacesARealOne(stamp: String) throws {
         let id = UUID()
         let damaged = backup(("Damaged", stamp), id: id)
         let real = backup(("Real", "1000"), id: id)
@@ -116,7 +117,7 @@ struct DamagedRecordsTests {
         #expect(try name(database, id) == "Real")
     }
 
-    @Test(arguments: ["1e300", "-1e300"]) func theNextSaveAndTheNextDeleteBeatADamagedCopy(stamp: String) throws {
+    @Test(arguments: ["1e300", "-1e300", "9223372036854773760"]) func theNextSaveAndTheNextDeleteBeatADamagedCopy(stamp: String) throws {
         let id = UUID()
         let database = try RecordDatabase.inMemory()
         try database.importBackup(backup(("Damaged", stamp), id: id), app: .liftTrack)
@@ -198,7 +199,7 @@ struct DamagedRecordsTests {
     // MARK: Schema versions
 
     /// Every schema there's been is migrated as it was, and one under the first as the first is.
-    @Test(.timeLimit(.minutes(1)), arguments: [1, 0, -1, -9_007_199_254_740_991, .min]) func aSchemaUnderTheFirstIsTheFirst(schema: Int) throws {
+    @Test(.timeLimit(.minutes(1)), arguments: [1, 0, -1, -2_000_000_000, .min]) func aSchemaUnderTheFirstIsTheFirst(schema: Int) throws {
         let id = UUID()
         let old = try v1Payload(id: id, title: "Squat", reps: 5, updatedAt: t)
         let lift = try RecordCoding.decode(Lift.self, payload: old, schemaVersion: schema, decoder: SystemJSON.decoder())
@@ -241,8 +242,9 @@ func before(_ date: Date, _ steps: Int) -> Date {
     Date(timeIntervalSinceReferenceDate: (0..<steps).reduce(date.timeIntervalSinceReferenceDate) { seconds, _ in seconds.nextDown })
 }
 
-/// Dates whole milliseconds have no room for, the nearest first.
+/// Dates whole milliseconds have no room for, the nearest first, and then the two that one of them was written as.
 let damagedDates = [
     DamagedRecordsTests.past, after(DamagedRecordsTests.past, 1), before(DamagedRecordsTests.first, 1), Date(timeIntervalSince1970: 1e297),
     Date(timeIntervalSince1970: -1e297), Date(timeIntervalSince1970: .infinity), Date(timeIntervalSince1970: .nan),
+    before(DamagedRecordsTests.past, 1), DamagedRecordsTests.first,
 ]

@@ -139,6 +139,8 @@ data class OnboardingScreen(
     val activityMinutes: Bounds,
     val intensity: Bounds,
     val birthYears: Bounds,
+    /** The heights the field takes, in the person's length unit. */
+    val heights: Bounds,
     /** The text just typed was refused. */
     val typedInvalid: Boolean,
     val shown: ShownMeasures,

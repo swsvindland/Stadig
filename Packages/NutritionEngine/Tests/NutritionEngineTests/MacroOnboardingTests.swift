@@ -99,6 +99,17 @@ struct MacroOnboardingTests {
         for step in [MacroOnboardingStep.welcome, .health, .start] { #expect(can(step)) }
     }
 
+    /// Setup ends on calories worked out from the height, so one nobody could have is put right first. None at all is fine.
+    @Test func aHeightTypedMustBeOne() {
+        func can(_ step: MacroOnboardingStep, goals: [OutcomeGoal] = [.leaner], typed: Bool, cm: Double?) -> Bool {
+            MacroOnboarding.canContinue(step, goals: goals, heightTyped: typed, heightCm: cm, weightTyped: false, weightKg: nil)
+        }
+        #expect(can(.about, typed: false, cm: nil) && can(.about, typed: true, cm: 180))
+        #expect(!can(.about, typed: true, cm: nil))
+        #expect(!can(.about, goals: [], typed: true, cm: 180), "and still a goal")
+        for step in MacroOnboardingStep.allCases where step != .about { #expect(can(step, typed: true, cm: nil), "\(step)") }
+    }
+
     // MARK: Answers
 
     @Test(

@@ -11,5 +11,6 @@
     "zoneFrom" : 80,
     "zoneTo" : 90
   },
+  "label" : "Discipline",
   "stat" : "discipline"
 }

@@ -160,6 +160,25 @@ struct DayTests {
         #expect(throws: DecodingError.self) { try JSONDecoder().decode([Day].self, from: Data(#"["2026-02-30"]"#.utf8)) }
     }
 
+    /// A damaged backup can hold any number of weeks, and a whole number is 32 bits on some phones and watches. Real ones, and
+    /// thousands of years of them, are seven days each.
+    @Test func weeksPastAnyCalendarFitThirtyTwoBits() {
+        let start = Day(year: 2026, month: 10, day: 5)
+        for weeks in [-1_000_000, -5_000, -1, 0, 1, 52, 5_000, 1_000_000] { #expect(start.adding(weeks: weeks) == start.adding(days: weeks * 7)) }
+        for weeks in [306_783_379, Int(Int32.max), Int(Int32.min), .max / 7 + 1, .max, .min] {
+            #expect(Int32(exactly: start.adding(weeks: weeks).ordinal) != nil, "\(weeks)")
+            var block = TrainingBlock(kind: .standard, start: start, loadingWeeks: 4)
+            // Past `init`, which allows no fewer than one and none, as decoding does.
+            block.loadingWeeks = weeks
+            block.deloadWeeks = weeks
+            for block in [block, BlockScheduler.aligned(block)] {
+                #expect(Int32(exactly: block.end.ordinal) != nil && Int32(exactly: block.weeksTotal * 7) != nil, "\(weeks)")
+            }
+            let phase = NutritionPhase(kind: .cut, plannedWeeks: weeks, start: start, source: .macroTrack)
+            #expect(phase.end.flatMap { Int32(exactly: $0.ordinal) } != nil, "\(weeks)")
+        }
+    }
+
     @Test func aCorruptTimestampDoesntTrap() {
         for seconds in [1e300, -1e300, .infinity, .nan] {
             #expect(Day(Date(timeIntervalSince1970: seconds), timeZone: .gmt) == Day(ordinal: 0))
@@ -187,6 +206,14 @@ struct UnitTests {
 
 @Suite("Strength scoring")
 struct StrengthScoringTests {
+    /// A ruler marks the level by its place, and the words beside it say its name.
+    @Test func theLevelReachedIsTheOneThatsNamed() {
+        let levels = ["Beginner", "Novice", "Intermediate", "Advanced", "Elite"]
+        for score in stride(from: 0, through: 130, by: 0.5) {
+            #expect(StrengthStandards.level(for: score) == StrengthStandards.reached(score).map { levels[$0] } ?? "Untrained", "\(score)")
+        }
+    }
+
     @Test func anchorsAtReferenceBodyweight() {
         // A 100 kg bench at 80 kg bodyweight is 1.25 × BW: the intermediate anchor.
         let score = StrengthStandards.score(.horizontalPress, oneRepMaxKg: 100, bodyweightKg: 80, sex: .male)
@@ -220,6 +247,38 @@ struct StrengthScoringTests {
         #expect(priorities.contains { $0.target == .region(.lower) && $0.emphasis < 0 })
         #expect(profile.weakest?.category == .verticalPress)
         #expect(abs((profile.overall ?? 0) - 63.8) < 0.01)
+    }
+
+    /// A sum of doubles turns on its order in the last bit, and the scores come out of a dictionary.
+    @Test func theOverallScoreIsTheSameInAnyOrder() {
+        let day = Day(year: 2026, month: 1, day: 1)
+        let scores = zip(StrengthCategory.allCases, [10.1, 20.2, 30.3, 40.7, 50.9, 61.3, 72.6]).map { category, score in
+            CategoryScore(category: category, oneRepMaxKg: 100, score: score, exerciseID: category.rawValue, day: day)
+        }
+        let overall = StrengthProfile(categories: scores, bodyweightKg: 80, sex: .male).overall
+        for turn in 1..<scores.count {
+            let turned = Array(scores[turn...] + scores[..<turn])
+            #expect(StrengthProfile(categories: turned, bodyweightKg: 80, sex: .male).overall == overall, "from the \(turn)th")
+            #expect(StrengthProfile(categories: turned.reversed(), bodyweightKg: 80, sex: .male).overall == overall, "back from the \(turn)th")
+        }
+    }
+
+    /// Two lifts that score the same for a category: the row opens the same one each time.
+    @Test func liftsThatScoreTheSameAreAlwaysPickedTheSame() throws {
+        let day = Day(year: 2026, month: 1, day: 1)
+        let noon = day.at(hour: 12, minute: 0, timeZone: .gmt)
+        var history: [String: [LoggedSet]] = [:]
+        var lifts: [String: any ExerciseTraits] = [:]
+        for letter in "hgfedcba" {
+            var lift = TestExercise.bench
+            lift.id = "bench-\(letter)"
+            lifts[lift.id] = lift
+            history[lift.id] = [LoggedSet(exerciseID: lift.id, date: noon, kind: .working, loadKg: 100, reps: 1)]
+        }
+        let profile = StrengthEstimator.profile(
+            history: history, exercises: lifts, trust: TrustState(experience: .intermediate), bodyweightKg: 80, sex: .male,
+            today: day.adding(days: 1))
+        #expect(try #require(profile.categories.first).exerciseID == "bench-a")
     }
 
     @Test func eachPriorityAppearsOnce() {
@@ -1266,7 +1325,7 @@ struct FatigueTests {
         #expect(loads == loads.sorted() && loads[0] == 0 && loads[1] > 0)
         log.intensity = 0
         let none = log.fatigue
-        for effort in [-1, -9_007_199_254_740_991, .min] {
+        for effort in [-1, -2_000_000_000, .min] {
             log.intensity = effort
             #expect(log.fatigue == none, "\(effort)")
         }

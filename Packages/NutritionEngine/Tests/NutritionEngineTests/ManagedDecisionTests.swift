@@ -1,5 +1,6 @@
 import Foundation
 import SystemCore
+import SystemRecords
 import Testing
 
 @testable import NutritionEngine
@@ -291,6 +292,19 @@ struct ManagedDecisionTests {
         #expect(finished.phases.map(\.kind) == [.cut, .maintenance])
         #expect(finished.phases.first?.end == day(34))
         #expect(finished.phases.last?.range == DayRange(day(35), day(104)))
+
+        // A damaged backup's tape of a waist nobody has isn't one: the cut goes on, where a centimetre would have ended it.
+        for damaged in [-1e300, 0, 1e300] {
+            let restored = try weekly(through: 28, waists: [14: 90, 28: 89]).map { checkIn in
+                guard checkIn.day == day(28) else { return checkIn }
+                var written = try #require(JSONSerialization.jsonObject(with: SystemJSON.encoder().encode(checkIn)) as? [String: Any])
+                var tape = try #require(written["waist"] as? [String: Any])
+                tape["cm"] = damaged
+                written["waist"] = tape
+                return try SystemJSON.decoder().decode(CheckIn.self, from: JSONSerialization.data(withJSONObject: written))
+            }
+            #expect(ManagedPlan.update(plan, input: input(checkIns: restored, waist: nil))?.decision?.outcome == .carryOn, "\(damaged)")
+        }
 
         // One tape under the line, and today's back over it.
         let oneTape = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, waists: [14: 82.5]), waist: 83.4)))

@@ -232,7 +232,7 @@ public final class MacroApp {
         do {
             return try JSONDecoder().decode(Value.self, from: Data(json.utf8))
         } catch {
-            throw .invalidRequest(String(describing: error))
+            throw .invalidRequest(LogWords.of(error))
         }
     }
 

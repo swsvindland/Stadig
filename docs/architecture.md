@@ -26,7 +26,7 @@ flowchart TB
 
   subgraph shared["Both apps"]
     SystemStore --> SystemRecords
-    HealthBridge
+    HealthBridge --> SystemRecords
   end
 
   LiftEngine --> SystemRecords
@@ -42,14 +42,14 @@ flowchart TB
 | Package | What it holds |
 |---|---|
 | `SystemCore` | Shared models and every rule that must give the same answer everywhere, the stats both apps show (`StatsBoard`) and the studies both cite (`SystemSources`) among them |
-| `ExerciseLibrary` | 349 tagged exercises, substitutions, injury filtering, drills |
-| `SystemRecords` | The record contract with no Apple-only framework: `StoredRecord` and its migrations, the newest-wins rules (`RecordRules`), the JSON coding, the backup file, CSV and the store's errors, the kinds and versions of the records both apps keep (life mode, profile, a day's scores), when a day's scores are worth saving (`ScoreHistory.recorded`), and ids made from text that are the same on every platform (`StableID`) |
-| `SystemStore` | Each app's CloudKit-synced database (SwiftData, over `SystemRecords`), the shared App Group container (and `FamilySync`, which carries it to the person's other devices), recording a day's scores in the database, backups |
-| `HealthBridge` | HealthKit read and write, and the Watch's live workout session |
-| `LiftEngine` | Stadig Lift's engine: gyms, generator, assessment, session planner, live session, analysis, Stadig Lift's record kinds, schema versions and migrations (over `SystemRecords`, so Swift on Android reads the same records), and the app model's rules, so the iOS `AppModel` and Android's `LiftApp` decide the same way: reading the records (`LiftReading`), block generation and today's plan (`LiftSnapshot`), onboarding's steps and what finishing saves, and Today's hero, week and note (`TodayFacts`); and the live session's rules: its file and when a session left open is closed (`LiveSessionFile`, `SessionEnding`), the set in front and what a typed entry means (`SessionDraft`, `SessionEntry`, `HeatEntry`), the dock, set lines and session page (`DockFacts`, `SetLineFacts`, `SessionPageFacts`), the summary's facts (`SummaryFacts`) and the sample lifter debug builds and shots use (`SampleLifter`) |
+| `ExerciseLibrary` | 349 tagged exercises, substitutions, injury filtering, drills, the search each list of them uses, and what an exercise's page says of any of them (`ExerciseLabels`) |
+| `SystemRecords` | The record contract with no Apple-only framework: `StoredRecord` and its migrations, the newest-wins rules (`RecordRules`), the JSON coding, the backup file, CSV and the store's errors, the kinds and versions of the records both apps keep (life mode, profile, a day's scores), when a day's scores are worth saving (`ScoreHistory.recorded`), the shared files' keys, envelopes and rules (`SharedKey`, `SharedFiles`), what one app takes from the other where each has a folder of its own (`SharedExchange`, for Android), and ids made from text that are the same on every platform (`StableID`) |
+| `SystemStore` | Each app's CloudKit-synced database (SwiftData, over `SystemRecords`), the shared App Group container (`SharedContainer`: the group, the file coordination and the news, over `SystemRecords`' files; and `FamilySync`, which carries it to the person's other devices), recording a day's scores in the database, backups |
+| `HealthBridge` | HealthKit read and write, and the Watch's live workout session (over `SystemRecords`, for how a log says an error) |
+| `LiftEngine` | Stadig Lift's engine: gyms, generator, assessment, session planner, live session, analysis, Stadig Lift's record kinds, schema versions and migrations (over `SystemRecords`, so Swift on Android reads the same records), and the app model's rules, so the iOS `AppModel` and Android's `LiftApp` decide the same way: reading the records (`LiftReading`), block generation and today's plan (`LiftSnapshot`), onboarding's steps and what finishing saves, Today's hero, week and note (`TodayFacts`) and its rows, scores and next steps (`TodayRows`); the drafts behind the sheets for a life mode, an activity and a check-in (`LifeModeEditing`, `ActivityDraft`, `CheckInDraft`); what Plan shows and offers (`PlanFacts`) and an exercise's page, with the person's record on it and where it stands in the plan (`ExercisePage`, `ExerciseStanding`); and the live session's rules: its file and when a session left open is closed (`LiveSessionFile`, `SessionEnding`), the set in front and what a typed entry means (`SessionDraft`, `SessionEntry`, `HeatEntry`), the dock, set lines and session page (`DockFacts`, `SetLineFacts`, `SessionPageFacts`), the summary's facts (`SummaryFacts`) and the sample lifter debug builds and shots use (`SampleLifter`) |
 | `NutritionEngine` | Stadig Macro's engine: weight trend, maintenance, assessment, phase planner, check-ins, targets |
 | `FoodDatabase` | The offline food catalogs (USDA, Open Food Facts), search, portions, barcodes, label parsing, and the NIH supplement label catalog with its Supplement Facts parser |
-| `FoodLogging` | What Stadig Macro makes of the log and the catalog together: an entry from a food and an amount (`FoodEntries`), the foods a person eats and how much of each (`PersonalFoods`), the amount being set (`AmountDraft`), a quick add, what the composer reads in what's typed (`ComposerReading`), what Return logs of it (`ComposerSubmission`), the one-tap tiles (`ComposerTiles`), and the logger's words and list (`LoggerWords`, `LoggerList`). Not built for the Watch, which doesn't carry the catalog; what needs only the log is `NutritionEngine`'s |
+| `FoodLogging` | What Stadig Macro makes of the log and the catalog together: an entry from a food and an amount (`FoodEntries`), the foods a person eats and how much of each (`PersonalFoods`), the amount being set (`AmountDraft`), a quick add, what the composer reads in what's typed (`ComposerReading`), what Return logs of it (`ComposerSubmission`), the one-tap tiles (`ComposerTiles`), the logger's words and list (`LoggerWords`, `LoggerList`), the one-tap food for a short nutrient or a week without anything fermented (`MicroFix`, `FermentedFix`), and a portion's vitamins and minerals (`PortionNutrients`). Not built for the Watch, which doesn't carry the catalog; what needs only the log is `NutritionEngine`'s |
 | `FoodIntelligence` | Meal photos, descriptions and label photos through Apple's models; nutrients from the catalog |
 | `MealPlanner` | A week of prep-friendly meals sized to the targets, the grocery list and a timed prep day |
 
@@ -94,14 +94,14 @@ Stadig Lift and Stadig Macro are coming to Android as Compose screens over the s
 
 | Module | What it holds |
 |---|---|
-| `Android/bridge` | A Swift package with a library for each app: `LiftCore`, over LiftEngine, ExerciseLibrary, SystemCore and SystemRecords, is the coarse calls Stadig Lift's Kotlin makes (`LiftApp`: the store in `lift.sqlite`, onboarding, Today and the live session with its file), and `MacroCore`, over NutritionEngine, FoodLogging, FoodDatabase, SystemCore and SystemRecords, is Stadig Macro's. swift-java generates the Java for them. Not one of the eleven packages: no Apple app uses it. |
+| `Android/bridge` | A Swift package with a library for each app: `LiftCore`, over LiftEngine, ExerciseLibrary, SystemCore and SystemRecords, is the coarse calls Stadig Lift's Kotlin makes (`LiftApp`: the store in `lift.sqlite`, onboarding, Today, Plan with the block it's planning, Progress, an exercise's page and the live session with its file), and `MacroCore`, over NutritionEngine, FoodLogging, FoodDatabase, SystemCore and SystemRecords, is Stadig Macro's. swift-java generates the Java for them. Not one of the eleven packages: no Apple app uses it. |
 | `Android/swift`, `Android/macro/swift` | Build an app's half of the bridge (`LiftCore`, `MacroCore`) for each Android ABI and pack it with the Swift runtime, Foundation and ICU |
 | `Android/swiftcall` | How both apps call Swift: the one Swift thread, a call's result, what failed and is still to be said (`AppProblem`), and the draft of a sheet that Swift answers for (`SheetEditor`) |
 | `Android/sharing` | How the two apps read each other's shared files, and nobody else does: the provider, the reader and the link between them, in Kotlin alone |
 | `Android/swiftkit-core` | The Java the generated classes call (arenas, errors), compiled from the pinned swift-java's source |
 | `Android/design` | Stadig's components in Compose: `Ink`, the numerals, the ruler, the card |
 | `Android/lift/shared` | What Stadig Lift's phone and Wear apps share: `LiftAppModel` over the bridge's Swift handle, the ViewModels, the contract's types, the strings |
-| `Android/lift/app`, `Android/lift/wear` | Stadig Lift on a phone (onboarding and Today, on Navigation 3) and on a watch (the sample screen, for now) |
+| `Android/lift/app`, `Android/lift/wear` | Stadig Lift on a phone (onboarding, and Today, Plan and Progress as tabs with the session over them, on Navigation 3) and on a watch (the sample screen, for now) |
 | `Android/macro/shared` | The same for Stadig Macro: `MacroAppModel`, the ViewModels, the contract's types, the strings |
 | `Android/macro/app` | Stadig Macro on a phone |
 | `Android/build-logic` | Gradle's convention plugins and the check that only allowed groups ship |

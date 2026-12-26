@@ -6,6 +6,9 @@
         <item quantity="one">%1$d day a week</item>
         <item quantity="other">%1$d days a week</item>
     </plurals>
+    <!-- Under a height nobody could have, in centimetres or in inches. %1$s and %2$s are the shortest and the tallest taken. -->
+    <string name="onboarding_height_refused_cm">That doesn\'t look like a height in centimetres. Enter %1$s to %2$s, or leave it empty.</string>
+    <string name="onboarding_height_refused_in">That doesn\'t look like a height in inches. Enter %1$s to %2$s, or leave it empty.</string>
     <!-- Under a weight nobody could have. %1$s is the unit, "kg" or "lb". -->
     <string name="onboarding_weight_refused">That doesn\'t look like a weight in %1$s. Check the number, or leave it empty.</string>
     <!-- The starting point's bar, as a screen reader says it. Each is a percent as the locale writes it, "22%". -->

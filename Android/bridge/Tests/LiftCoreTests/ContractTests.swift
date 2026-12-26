@@ -2,6 +2,7 @@ import BridgeSupport
 import Foundation
 import LiftEngine
 import SystemCore
+import SystemRecords
 import Testing
 
 @testable import LiftCore
@@ -319,6 +320,94 @@ extension LiftCoreSuites {
             let new = try JSONSerialization.jsonObject(with: try Data(contentsOf: Self.contract.appendingPathComponent(files[1])))
             let next = ((new as? [String: Any])?["strength"] as? [String: Any])?["next"] as? [String: Any]
             #expect(next?["weakest"] != nil)
+        }
+
+        /// The history's and the detail's between them have every optional.
+        @Test func historysScreensMatchTheContract() throws {
+            try check(try HistoryScreen.contractMore(), against: "history-screen.json")
+            try check(HistoryScreen(sessions: 0, activities: 0, months: [], more: false), against: "history-screen-empty.json")
+            try check(try SessionDetailScreen.contractFull(), against: "session-detail.json")
+            let rows = try HistoryScreen.contractMore().months.flatMap(\.rows)
+            #expect(rows.contains { $0.sets != nil && $0.device != nil } && rows.contains { $0.effort != nil && $0.source != nil })
+            let detail = try SessionDetailScreen.contractFull()
+            #expect(detail.device != nil && detail.feeling != nil && detail.heat.contains { $0.temperature != nil && $0.rating != nil })
+            #expect(detail.cardio.contains { $0.averageBpm != nil && $0.howItWent != nil })
+            let sets = detail.exercises.flatMap(\.sets)
+            #expect(sets.contains { $0.number != nil && $0.rating != nil && $0.ratingLabel != nil } && sets.contains { $0.kindLabel != nil })
+        }
+
+        /// Body's two between them have every optional, and the sheet's have theirs.
+        @Test func bodysScreensMatchTheContract() throws {
+            let full = try BodyScreen.contractFull()
+            try check(full, against: "body-screen.json")
+            try check(try LiftCoreSuites.BodyScreenTests.body(try LiftCoreSuites.BodyScreenTests.setUp()), against: "body-screen-empty.json")
+            #expect(full.lastCheckIn != nil && full.waistToHeight != nil && full.waist != nil && full.physique?.change?.since != nil)
+            #expect(full.tape.contains { $0.change != nil } && full.tape.contains { $0.change == nil })
+            let proportions = try #require(full.proportions)
+            #expect(proportions.targets != nil && proportions.bodyFat != nil && proportions.ffmi != nil && proportions.waistChange != nil)
+            #expect(proportions.ratios.contains { $0.target != nil } && !proportions.sides.isEmpty && !proportions.lagging.isEmpty)
+            #expect(proportions.gaps.contains { $0.title != nil && $0.action != nil })
+            #expect(
+                full.checkIns.contains { $0.waist != nil && $0.shoulders != nil && $0.weight != nil } && full.checkIns.contains { $0.weight == nil })
+        }
+
+        @Test func theTapesSheetMatchesTheContract() throws {
+            try check(MeasurementRequest.contractAll, against: "measurement-request.json")
+            try check(MeasurementScreen.contractFull, against: "measurement-screen.json")
+        }
+
+        /// Between them the files have every optional.
+        @Test func settingsMatchTheContract() throws {
+            try check(try SettingsScreen.contractFull(), against: "settings-screen.json")
+            try check(try SettingsScreen.contractEmpty(), against: "settings-screen-empty.json")
+            try check(SettingRequest(name: "focus", on: true, choice: "arms"), against: "setting-request.json")
+            try check(try ProfileEditRequest.contractAll(), against: "profile-edit-request.json")
+            try check(try ProfileEditScreen.contractFull(), against: "profile-edit-screen.json")
+
+            let full = try SettingsScreen.contractFull()
+            #expect(full.profile?.outside.isEmpty == false && full.phase != nil && !full.focus.isEmpty)
+            let page = try ProfileEditScreen.contractFull()
+            #expect(page.draft.birthYear != nil && page.draft.heightCm != nil && page.shownHeight != nil && !page.draft.recurring.isEmpty)
+        }
+
+        /// Between them the files have every optional.
+        @Test func theGymsPageMatchesTheContract() throws {
+            try check(try GymEditRequest.contractAll(), against: "gym-edit-request.json")
+            try check(try GymEditScreen.contractFull(), against: "gym-edit-screen.json")
+            try check(WeightStepRequest(action: "save", exerciseID: "leg-press", text: "20"), against: "weight-step-request.json")
+            let steps = WeightStepScreen(
+                name: "Leg Press", gym: "Full gym", unit: "kg", own: 20, usual: 2.5, refused: false, done: .contractOnboarded)
+            try check(steps, against: "weight-step-screen.json")
+            #expect(try !GymEditScreen.contractFull().ownSteps.isEmpty)
+        }
+
+        /// A phone's own paths, as short as they can be.
+        @Test func backupsMatchTheContract() throws {
+            let name = Export.backupName(on: Day(year: 2026, month: 12, day: 16))
+            let made = BackupMade(path: "/cache/share/backup/\(name)", name: name, bytes: 1_234_567, records: 412, photos: 2)
+            try check(made, against: "backup-made.json")
+            try check(RestoreAnswer(refused: nil, records: 412, status: .contractOnboarded), against: "restore-answer.json")
+            try check(RestoreAnswer(refused: nil, records: 412, status: nil), against: "restore-unread.json")
+            let refused = RestoreAnswer(refused: SystemStoreError.notABackup.errorDescription, records: 0, status: .contractOnboarded)
+            try check(refused, against: "restore-refused.json")
+            let folder = "/cache/share/\(Export.folderName(on: Day(year: 2026, month: 12, day: 16)))"
+            let files = ["sets.csv", "cardio.csv"].map { CSVFileView(name: $0, path: "\(folder)/\($0)") }
+            try check(CSVMade(files: files), against: "csv-made.json")
+        }
+
+        @Test func photosMatchTheContract() throws {
+            let screen = PhotosScreen(photos: [
+                PhotoView(id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", day: "2026-10-01", pose: "front"),
+                PhotoView(id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D2", day: "2026-12-16", pose: "side"),
+            ])
+            try check(screen, against: "photos-screen.json")
+            try check(PhotoRequest(id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", pose: "front"), against: "photo-request.json")
+            try check(PhotoSize(width: 1050, height: 1400, quality: 70), against: "photo-size.json")
+        }
+
+        @Test func aDeleteAndItsAnswerMatchTheContract() throws {
+            try check(RecordRequest.contractDelete, against: "record-request.json")
+            try check(RecordAnswer(status: .contractOnboarded, done: true), against: "record-answer.json")
         }
 
         /// Between them the files have every optional, as Plan's own do.
@@ -762,9 +851,9 @@ extension [LoadView] {
 extension SessionRequest {
     /// Typing a load with a decimal comma, with every optional present: `session-request.json`.
     static let contractTyped = SessionRequest(
-        action: "typeLoad", itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", setID: "32A4EB31-5FD7-41BE-A614-048F496AE840", minutes: 30,
-        rating: "orange", reps: 5, step: 1, text: "82,5", draft: "edit", part: 1, exerciseID: "barbell-row",
-        field: "amount", place: 2, painful: true, look: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5")
+        action: "typeLoad", itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", setID: "32A4EB31-5FD7-41BE-A614-048F496AE840",
+        sessionID: "A09E7345-4F85-4730-A1D8-07CC4DE03565", minutes: 30, rating: "orange", reps: 5, step: 1, text: "82,5",
+        draft: "edit", part: 1, exerciseID: "barbell-row", field: "amount", place: 2, painful: true, look: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5")
 }
 
 extension FinishRequest {
@@ -1208,7 +1297,7 @@ extension PlanScreen {
         canStartAssessment: false,
         prompt: NextBlockPromptView(kind: "waiting", start: "2027-01-04", headline: "Your chest gets the extra sets."),
         replan: ReplanPromptView(waiting: true, fromToday: false, reasons: ["Planned for 4 days a week; you now train 5."]),
-        options: PlanOptionsView(planNextBlock: false, replan: "waiting", autoPrioritise: true),
+        options: PlanOptionsView(planNextBlock: false, replan: "waiting", autoPrioritise: true, focus: ["Shoulders", "Chest"]),
         priorities: [
             PriorityView(label: "Conditioning", reason: "Your engine lags your lifts.", less: false, score: 38),
             PriorityView(label: "Chest", reason: "it leads the rest.", less: true, score: nil),
@@ -1228,7 +1317,7 @@ extension PlanScreen {
     /// Between setup and a block, with a knee that hurts: `plan-screen-empty.json`.
     static let contractEmpty = PlanScreen(
         block: nil, canStartAssessment: true, prompt: nil, replan: nil,
-        options: PlanOptionsView(planNextBlock: false, replan: nil, autoPrioritise: true), priorities: nil, week: nil,
+        options: PlanOptionsView(planNextBlock: false, replan: nil, autoPrioritise: true, focus: []), priorities: nil, week: nil,
         life: [PlanLifeRow(periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", kind: "injury", start: "2026-12-10", end: nil)])
 }
 
@@ -1502,17 +1591,154 @@ extension CheckInScreen {
     /// A hold running and the last number typed refused, and yet saved, which no real one is: `check-in-screen.json`.
     static let contractFull = CheckInScreen(
         draft: .contractBike(MobilityEntryView(test: "deepSquatHold", rating: nil, startedMillis: 1_792_404_030_000, held: nil, painful: true)),
-        tests: Array(MobilityTestView.contractTests.prefix(2)),
+        measured: "2026-10-15", tests: Array(MobilityTestView.contractTests.prefix(2)),
         benchmarks: [ChoiceOption(id: "bike12min", label: "12-minute bike", detail: "Ride as far as you can in 12 minutes.")],
         benchmarkMeasure: "distanceMeters", benchmarkRefused: true, refusedNews: 2, minutes: Bounds(lower: 3, upper: 29, step: 1),
         seconds: Bounds(lower: 0, upper: 59, step: 1), testsSettled: false, canSave: false, done: .contractOnboarded)
+}
+
+extension BodyScreen {
+    private typealias Pages = LiftCoreSuites.BodyScreenTests
+
+    /// Three check-ins, the left arm behind at two of them, and Physique's score kept in August: `body-screen.json`.
+    static func contractFull() throws -> BodyScreen {
+        func id(_ last: UInt8) -> UUID {
+            UUID(uuid: (0x6C, 0x1D, 0x2E, 0x3F, 0x40, 0x51, 0x42, 0x63, 0x94, 0x75, 0x86, 0x97, 0xA8, 0xB9, 0xCA, last))
+        }
+        let app = try Pages.setUp(
+            { _ in },
+            [
+                BodyMeasurements(
+                    id: id(1), day: Day(year: 2026, month: 10, day: 1), weightKg: 84, neckCm: 40, shouldersCm: 112, chestCm: 100, waistCm: 98,
+                    naturalWaistCm: 95, hipsCm: 96, armLeftCm: 31, armRightCm: 34),
+                BodyMeasurements(
+                    id: id(2), day: Day(year: 2026, month: 11, day: 12), shouldersCm: 112.5, waistCm: 97, armLeftCm: 31.2, armRightCm: 34.2),
+                BodyMeasurements(
+                    id: id(3), day: LiftCoreSuites.TodayScreenTests.december(13), weightKg: 82.5, bodyFatPercent: 22.5, shouldersCm: 113,
+                    waistCm: 95.5,
+                    armLeftCm: 31.5, armRightCm: 34.5, thighLeftCm: 58),
+            ])
+        let august = Day(year: 2026, month: 8, day: 20)
+        try app.save([ScoreDayRecord(day: august, scores: [.physique: 20], updatedAt: Pages.date(Pages.now))])
+        return try Pages.body(app)
+    }
+}
+
+extension MeasurementDraftView {
+    fileprivate static let contractArm = MeasurementDraftView(
+        id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", day: "2026-12-10", values: ["armCm": 36.5, "waistCm": 85.55, "weightKg": 80.25])
+}
+
+extension MeasurementRequest {
+    /// A request with every optional present, which no real one has: `measurement-request.json`.
+    static let contractAll = MeasurementRequest(
+        save: true, id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", changed: "waistCm", text: "85,5", draft: .contractArm)
+}
+
+extension MeasurementScreen {
+    /// A few of its fields, one of them refused, and yet saved, which no real one is: `measurement-screen.json`.
+    static let contractFull = MeasurementScreen(
+        draft: .contractArm, isNew: false,
+        fields: [
+            MeasurementFieldView(field: "neckCm", value: nil, refused: false), MeasurementFieldView(field: "waistCm", value: 85.6, refused: true),
+            MeasurementFieldView(field: "armCm", value: 36.5, refused: false), MeasurementFieldView(field: "weightKg", value: 80.3, refused: false),
+        ],
+        refusedNews: 2, lengthUnit: "cm", weightUnit: "kg", latestDay: "2026-12-16", canSave: true, done: .contractOnboarded)
+}
+
+extension SettingsScreen {
+    private typealias Pages = LiftCoreSuites.SettingsScreenTests
+
+    /// Someone with a class outside the gym, two areas to bring up and no supersets: `settings-screen.json`.
+    static func contractFull() throws -> SettingsScreen {
+        let app = try Pages.Today.setUp(LiftCoreSuites.ProfileEditTests.answers)
+        for area in ["chest", "shoulders"] { try Pages.set(app, "focus", on: true, area) }
+        try Pages.set(app, "supersets", on: false)
+        try Pages.set(app, "phase", "maintaining")
+        return try Pages.settings(app)
+    }
+
+    /// Before setup, with nobody to be about: `settings-screen-empty.json`.
+    static func contractEmpty() throws -> SettingsScreen { try Pages.settings(try LiftApp(path: "", inMemory: true)) }
+}
+
+extension ProfileEditRequest {
+    private typealias Pages = LiftCoreSuites.ProfileEditTests
+
+    /// A save with every optional present: `profile-edit-request.json`.
+    static func contractAll() throws -> ProfileEditRequest {
+        let page = try ProfileEditScreen.contractFull()
+        return ProfileEditRequest(save: true, original: page.original, draft: page.draft, typing: page.typing)
+    }
+}
+
+extension ProfileEditScreen {
+    private typealias Pages = LiftCoreSuites.ProfileEditTests
+
+    /// A day more and a height nobody has, and yet saved, which no real one is with something still to save: `profile-edit-screen.json`.
+    static func contractFull() throws -> ProfileEditScreen {
+        let app = try Pages.Today.setUp(Pages.answers)
+        var page = try Pages.edit(app, Pages.open(app)) { page in
+            page.draft.daysPerWeek = 5
+            page.typing = ProfileTyping(birthYear: "19", height: "18", heightUnit: "cm")
+        }
+        page.activities.newActivity.id = "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21"
+        page.done = .contractOnboarded
+        return page
+    }
+}
+
+extension GymEditRequest {
+    /// A tap with every optional present, which no real one has: `gym-edit-request.json`.
+    static func contractAll() throws -> GymEditRequest {
+        let page = try GymEditScreen.contractFull()
+        return GymEditRequest(
+            save: true, original: page.original, draft: page.draft, tap: GymTap(what: "equipment", id: "smith", on: false, up: true))
+    }
+}
+
+extension GymEditScreen {
+    private typealias Pages = LiftCoreSuites.GymEditTests
+
+    /// A gym with a leg press in twenties and a sauna just put in, and yet saved, which no real one is with something still to save:
+    /// `gym-edit-screen.json`.
+    static func contractFull() throws -> GymEditScreen {
+        let app = try Pages.Today.setUp()
+        try Pages.elsewhere(app) { $0.exerciseSteps = ["leg-press": 20] }
+        var page = try Pages.tap(app, Pages.open(app), "recovery", "sauna", on: true)
+        page.done = .contractOnboarded
+        return page
+    }
+}
+
+extension HistoryScreen {
+    private typealias Pages = LiftCoreSuites.HistoryScreenTests
+
+    /// December's three, and one in November that's still to be asked for: `history-screen.json`.
+    static func contractMore() throws -> HistoryScreen {
+        try Pages.history(try Pages.contractApp(), 3)
+    }
+}
+
+extension SessionDetailScreen {
+    private typealias Pages = LiftCoreSuites.HistoryScreenTests
+
+    /// One with everything there can be in it: `session-detail.json`.
+    static func contractFull() throws -> SessionDetailScreen {
+        try Pages.detail(try Pages.contractApp(), Pages.contractSession)
+    }
+}
+
+extension RecordRequest {
+    /// `record-request.json`.
+    static let contractDelete = RecordRequest(action: "delete", kind: "session", id: LiftCoreSuites.HistoryScreenTests.contractSession.uuidString)
 }
 
 extension SummaryScreen {
     /// A session with every optional present: `summary-screen.json`.
     static let contractFull = SummaryScreen(
         id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", day: "2026-10-19", minutes: 50, underPlan: -1, sets: 8,
-        plannedSets: 9, lifted: LiftedView(amount: 1.105, unit: "t", digits: 1), liftedChange: 12, disciplineRate: 0.9,
+        plannedSets: 9, exercises: 3, everySet: true, lifted: LiftedView(amount: 1.105, unit: "t", digits: 1), liftedChange: 12, disciplineRate: 0.9,
         moved: [
             MovedView(name: "Bench press", before: 80, after: 82.5, bestAmount: 82.5, bestReps: 5),
             MovedView(name: "Row", before: 60, after: 62.5, bestAmount: nil, bestReps: nil),

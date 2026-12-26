@@ -667,7 +667,8 @@ public enum Analyst {
     /// Each exercise's e1RM over its last eight sessions, by its own load basis: assisted lifts get
     /// stronger as the assistance falls, and bodyweight work counts the body.
     static func strengthTrend(_ a: LiftAnalysis) -> Trajectory {
-        let slopes = a.history.keys.compactMap { id -> Double? in
+        // In the ids' order, which a sum of doubles can turn on.
+        let slopes = a.history.keys.sorted().compactMap { id -> Double? in
             let bests = (a.bests[id] ?? []).suffix(8).map(\.e1rm)
             guard bests.count >= 4, let first = bests.first, first > 0 else { return nil }
             return (bests.map { $0 / first }).slope

@@ -62,8 +62,8 @@ internal fun ComposeTestRule.fieldGiven(): Pair<List<String>, String> {
     }
     val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
     var field: AccessibilityNodeInfo? = null
-    // A screen that's just shown isn't Android's active window yet.
-    waitUntil(5_000) {
+    // A screen that's just shown isn't Android's active window yet. One look at the window can take five seconds.
+    waitUntil("Android has one field to type in", 15_000) {
         field = automation.rootInActiveWindow?.let(::parts)?.singleOrNull { it.isEditable }
         field != null
     }

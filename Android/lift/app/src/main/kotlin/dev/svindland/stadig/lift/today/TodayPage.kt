@@ -57,13 +57,13 @@ import dev.svindland.stadig.design.Ruler
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.dayNumber
 import dev.svindland.stadig.design.ignoringSecondTap
-import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.LaunchArguments
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.plan.NoBlockCard
 import dev.svindland.stadig.lift.rest.rememberNotificationAsk
 import dev.svindland.stadig.lift.shared.TodayEvent
 import dev.svindland.stadig.lift.shared.TodayLive
@@ -97,7 +97,8 @@ private const val PERCENT = 100f
  * running, its Resume) and the line under it, the scores, what's worth doing next, and the week's questions.
  *
  * [sheets] has the sheets over it; [launchSheet] is one a debug launch opens, and [onLaunched] says it has. [onOpenSession] opens the
- * session's page: when Start has begun one, and on Resume. [onOpenAssessment] opens the assessment's.
+ * session's page: when Start has begun one, and on Resume. [onOpenAssessment] opens the assessment's, [onOpenProgress] Progress, which has
+ * the scores in full, [onReplan] the sheet that rebuilds the plan, and [onSettings] Settings.
  *
  * Start asks for notifications the first time ([arguments] says when not to). While [asksRecovery], the gym's sauna question pops up
  * too; [onRecoveryAsked] is it being answered or put away.
@@ -112,6 +113,9 @@ fun TodayPage(
     sheets: TodaySheetsViewModel,
     onOpenSession: () -> Unit,
     onOpenAssessment: () -> Unit,
+    onOpenProgress: () -> Unit,
+    onReplan: () -> Unit,
+    onSettings: () -> Unit,
     arguments: LaunchArguments,
     asksRecovery: Boolean,
     onRecoveryAsked: () -> Unit,
@@ -169,6 +173,9 @@ fun TodayPage(
                     },
                     onResume = onOpenSession,
                     onOpenAssessment = onOpenAssessment,
+                    onOpenProgress = onOpenProgress,
+                    onReplan = onReplan,
+                    onSettings = onSettings,
                 )
             }
         }
@@ -197,6 +204,9 @@ private fun TodayColumn(
     onStart: () -> Unit,
     onResume: () -> Unit,
     onOpenAssessment: () -> Unit,
+    onOpenProgress: () -> Unit,
+    onReplan: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     // An answer takes its row away, and what's under it comes up under the finger: a double tap on Didn't would put the week away. So
     // does a sheet that's saved, at once on a phone whose animations are off.
@@ -204,7 +214,7 @@ private fun TodayColumn(
         Modifier.ignoringSecondTap(screen.places() to sheet, fromTheFirst = false),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TodayHeader(screen.today, onOpen)
+        TodayHeader(screen.today, onOpen, onSettings)
         WeekStrip(screen.week)
         for (banner in screen.banners) {
             LifeModeBanner(banner) { onOpen(TodaySheet.LifeMode(periodID = banner.id, choice = null)) }
@@ -218,7 +228,7 @@ private fun TodayColumn(
                 style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Ink.text2.resolve()),
             )
         }
-        if (screen.scores.isNotEmpty()) ScoresCard(screen.scores)
+        if (screen.scores.isNotEmpty()) ScoresCard(screen.scores, onOpenProgress)
         NextRows(
             screen,
             onAssessment = onOpenAssessment,
@@ -228,6 +238,7 @@ private fun TodayColumn(
                     "checkIn" -> onOpen(TodaySheet.CheckIn)
                 }
             },
+            onReplan = onReplan,
             onRooms = model::answerRecovery,
             onLog = { onOpen(TodaySheet.LogActivity(declaredID = it.recurringID, week = null)) },
         )
@@ -257,6 +268,7 @@ private fun TodayScreen.places(): List<Any?> =
         reentry,
         assessment != null,
         actions.map { it.id },
+        replan != null,
         recovery != null,
         quests.map { it.id },
         declared.map { it.recurringID },
@@ -291,7 +303,7 @@ private fun SessionHero(
     } else if (session != null) {
         Hero(session, screen, onPick, onStart)
     } else if (!screen.hasBlock) {
-        NoBlock()
+        NoBlockCard("today.noBlock", stringResource(SharedR.string.today_no_block_detail))
     }
 }
 
@@ -585,22 +597,5 @@ private fun ShortOnTime(
             BasicText(question, style = words)
             chips()
         }
-    }
-}
-
-/** Without a block, the card says so; the Plan tab that iOS points to comes with M2d. */
-@Composable
-private fun NoBlock() {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .testTag("today.noBlock")
-            .inkCard()
-            .padding(18.dp),
-    ) {
-        BasicText(
-            stringResource(R.string.today_no_block),
-            style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink.text.resolve()),
-        )
     }
 }
