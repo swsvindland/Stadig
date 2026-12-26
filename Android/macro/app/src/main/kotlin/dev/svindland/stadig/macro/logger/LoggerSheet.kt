@@ -103,6 +103,8 @@ internal fun LoggerSheet(
         var page by rememberSaveable { mutableStateOf(if (opensOnTime) TIME else SEARCH) }
         val field = rememberTextFieldState(state.words)
         val format = loggerFormat()
+        val list = rememberLazyListState()
+        val place = remember(list) { ListPlace(list) }
         val screen = state.screen
         val clock = if (page == TIME && screen != null) rememberLoggerClock(screen.time.millis) else null
         val amount = amountPage(amounts)
@@ -132,7 +134,7 @@ internal fun LoggerSheet(
             back()
         }
         // The search's by the time it's added: midnight takes the logger to today, and drops the time. Nothing is taken while an Add is out.
-        LaunchedEffect(state.day, state.pickedMillis, amount?.isOut, calories?.isOut) {
+        LaunchedEffect(state.day, state.pickedMillis, amount?.isRead, amount?.isOut, calories?.isOut) {
             amounts.logAt(state.day, state.pickedMillis)
             quickAdd.logAt(state.day, state.pickedMillis)
         }
@@ -187,6 +189,7 @@ internal fun LoggerSheet(
                     app,
                     field,
                     format,
+                    place,
                     onClock = { page = TIME },
                     onAmount = { row, food ->
                         val whenIn = model.whenIn(field.text.toString())
@@ -223,6 +226,7 @@ private fun SearchPage(
     app: MacroAppModel,
     field: TextFieldState,
     format: LoggerFormat,
+    place: ListPlace,
     onClock: () -> Unit,
     onAmount: (row: MacroLoggerRow, food: String) -> Unit,
     onQuickAdd: () -> Unit,
@@ -230,7 +234,6 @@ private fun SearchPage(
     val input = LocalInputModeManager.current
     val held = remember(input) { ComposerFocus(input) }
     val scale = LocalDensity.current.fontScale
-    val list = rememberLazyListState()
     val screen = state.screen
     val typed = field.text.isNotBlank()
     val isLow = maxHeight < ROUND_THEM + FIELD_AND_ROW * scale && maxWidth >= WIDE_ENOUGH
@@ -285,7 +288,7 @@ private fun SearchPage(
                     LoggerList(
                         screen,
                         format,
-                        list,
+                        place,
                         onAdd = { row ->
                             held.backToTheField()
                             model.log(row, field.text.toString())

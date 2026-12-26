@@ -573,7 +573,10 @@ class MacroAmountViewModelTest {
         assertNotNull(model.problem.value)
     }
 
-    /** Midnight takes the logger it was opened from to today, and drops the time that was picked there. What's keyed stays. */
+    /**
+     * Midnight takes the logger it was opened from to today, and drops the time that was picked there. Either can be the only one that's
+     * another. What's keyed stays.
+     */
     @Test
     fun aFoodIsLoggedWhereItsPageLogsByThen() {
         val amount = viewModel()
@@ -582,8 +585,10 @@ class MacroAmountViewModelTest {
         val keyed = amount.now.screen?.amount
         amount.logAt("2026-12-14", LATER)
         val asked = keypad.asked.size
+        amount.logAt(day = null, LATER)
+        assertEquals(asked + 1, keypad.asked.size, "The first was no change, and the day alone is one")
         amount.logAt(day = null, toMillis = null)
-        assertEquals(asked + 1, keypad.asked.size, "The first was no change")
+        assertEquals(asked + 2, keypad.asked.size, "So is the time")
         assertEquals(keyed, amount.now.screen?.amount)
         fake.receipts += receipt(MacroReceipts.LOGGED)
         amount.save()
@@ -823,11 +828,42 @@ class MacroAmountViewModelTest {
     @Test
     fun theTimeItOpenedForStays() {
         val amount = adding(toMillis = LATER)
-        amount.setTime(LATER + 60_000)
+        amount.type("9")
         keypad.food = changed
         moves(revision = 3)
         assertTrue(amount.now.screen!!.hasChanged)
         assertEquals(LATER, amount.now.screen?.toMillis)
+    }
+
+    /** Nor are the day and the time that midnight took it to since: those it was opened for would be yesterday's again. */
+    @Test
+    fun theDayItsOnByThenStays() {
+        val amount = viewModel()
+        amount.openFood("usda:168878", NAME, "search", day = "2026-12-14", LATER)
+        amount.logAt(day = null, toMillis = null)
+        keypad.food = changed
+        moves(revision = 3)
+        assertEquals("2", amount.text)
+        assertFalse(amount.now.screen!!.hasChanged, "Nothing that was set here is lost")
+        assertNull(amount.now.screen?.day)
+        assertNull(amount.now.screen?.toMillis)
+    }
+
+    /** By a save that comes too late as well. */
+    @Test
+    fun aSaveThatsTooLateStaysOnItsDay() {
+        val amount = viewModel()
+        amount.openFood("usda:168878", NAME, "search", day = "2026-12-14", LATER)
+        amount.type("9")
+        amount.logAt(day = null, toMillis = null)
+        keypad.food = changed
+        fake.receipts += listOf(receipt(MacroReceipts.TOO_LATE, canRetry = false), receipt(MacroReceipts.LOGGED))
+        amount.save()
+        assertTrue(amount.now.screen!!.hasChanged)
+        amount.save()
+        assertEquals(listOf(null, null), saves.map { it.day })
+        assertEquals(listOf(null, null), saves.map { it.toMillis })
+        assertTrue(amount.now.done)
     }
 
     /** It moved twice, and the second time is still asked about. */

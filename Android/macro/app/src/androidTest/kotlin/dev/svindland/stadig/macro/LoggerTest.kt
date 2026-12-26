@@ -49,11 +49,16 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.HANDLE_ROW
 import dev.svindland.stadig.design.HANDLE_WIDTH
 import dev.svindland.stadig.design.forgetEnters
+import dev.svindland.stadig.macro.logger.LoggerSheet
+import dev.svindland.stadig.macro.shared.MacroAmountRequest
 import dev.svindland.stadig.macro.shared.MacroAmountSave
+import dev.svindland.stadig.macro.shared.MacroAmountScreen
+import dev.svindland.stadig.macro.shared.MacroAmountViewModel
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroFoodRow
@@ -63,8 +68,10 @@ import dev.svindland.stadig.macro.shared.MacroLoggerAdd
 import dev.svindland.stadig.macro.shared.MacroLoggerRequest
 import dev.svindland.stadig.macro.shared.MacroLoggerScreen
 import dev.svindland.stadig.macro.shared.MacroLoggerTime
+import dev.svindland.stadig.macro.shared.MacroLoggerViewModel
 import dev.svindland.stadig.macro.shared.MacroPickedTime
 import dev.svindland.stadig.macro.shared.MacroQuickAddSave
+import dev.svindland.stadig.macro.shared.MacroQuickAddViewModel
 import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.swift.BridgeProblem
@@ -94,6 +101,13 @@ private class HeldLogger(
     val failsToAnswer = AtomicBoolean(false)
     val failsASave = AtomicBoolean(false)
     val failsATime = AtomicBoolean(false)
+    val failsAnAmount = AtomicBoolean(false)
+
+    /** With one, every amount waits for it. */
+    @Volatile var amountHold: CompletableDeferred<Unit>? = null
+
+    /** Whether the catalog hasn't got the food that's asked for. */
+    @Volatile var hasNoFood = false
     val adds = ConcurrentLinkedQueue<MacroLoggerAdd>()
 
     /** The next adds each wait for one of these before they're made. */
@@ -142,6 +156,17 @@ private class HeldLogger(
         addHolds.poll()?.await()
         if (failsAnAdd.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
         return real.loggerAdd(add, nowMillis, zoneId)
+    }
+
+    override suspend fun amount(
+        request: MacroAmountRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroAmountScreen> {
+        amountHold?.await()
+        if (failsAnAmount.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
+        if (hasNoFood) return BridgeResult.Ok(MacroAmountScreen(amount = null, letGo = false))
+        return real.amount(request, nowMillis, zoneId)
     }
 
     override suspend fun saveAmount(
@@ -808,13 +833,160 @@ class LoggerTest {
         type("banana")
         openAmount()
         val before = foods(TUESDAY)
+        midnightComes()
+        assertItsLoggedToday(before)
+    }
+
+    /** By the app's clock. */
+    private fun midnightComes() {
         app.now += 13 * 60 * 60_000L
         rule.runOnUiThread { app.model.refresh() }
         waitUntil { (app.model.state.value as? MacroAppState.Ready)?.status?.today == "2026-12-17" }
+        rule.waitForIdle()
+    }
+
+    /** The amount that's open is, with the day it was opened on as it was [before]. */
+    private fun assertItsLoggedToday(before: List<MacroFoodRow>) {
         press("portion.add")
         waitForTheSearch()
         assertEquals(before, foods(TUESDAY))
         assertEquals(1, foods("2026-12-17").size)
+    }
+
+    /** So does one with nothing on it yet as midnight comes: there's no day on it to be another until it's read. */
+    @Test
+    fun anAmountThatsReadPastMidnightIsLoggedToday() {
+        open("-tab", "log", "-daysAgo", "1")
+        type("banana")
+        val before = foods(TUESDAY)
+        val hold = CompletableDeferred<Unit>().also { bridge.amountHold = it }
+        rule.letADoubleTapPass()
+        rule.onAllNodesWithTag("logger.food").onFirst().performClick()
+        waitFor("portion.close")
+        midnightComes()
+        assertEquals(emptyList<SemanticsNode>(), nodes("amount.summary"))
+        hold.complete(Unit)
+        waitFor("amount.summary")
+        assertItsLoggedToday(before)
+    }
+
+    /** And one that couldn't be read before midnight, and could after it. */
+    @Test
+    fun anAmountTriedAgainPastMidnightIsLoggedToday() {
+        open("-tab", "log", "-daysAgo", "1")
+        type("banana")
+        val before = foods(TUESDAY)
+        bridge.failsAnAmount.set(true)
+        rule.letADoubleTapPass()
+        rule.onAllNodesWithTag("logger.food").onFirst().performClick()
+        waitFor("amount.problem")
+        midnightComes()
+        press("amount.tryAgain")
+        waitFor("amount.summary")
+        assertItsLoggedToday(before)
+    }
+
+    /** Its page closes with nothing ever on it, and the person hasn't logged what they typed. */
+    @Test
+    fun aFoodTheCatalogHasntGotLeavesItsWords() {
+        open()
+        type("banana")
+        bridge.hasNoFood = true
+        val hold = CompletableDeferred<Unit>().also { bridge.amountHold = it }
+        rule.letADoubleTapPass()
+        rule.onAllNodesWithTag("logger.food").onFirst().performClick()
+        waitFor("portion.close")
+        hold.complete(Unit)
+        waitForTheSearch()
+        assertEquals("banana", typed())
+    }
+
+    /**
+     * The system ended the app with an amount open, and it's open again: whoever was to hear that it's in is gone. Its words are the end of
+     * it all the same, or the next Return would log it again.
+     */
+    @Test
+    fun aFoodLoggedFromAnAmountThatWasOpenBeforeTakesItsWords() {
+        app.seed("-seedSampleData", "-seedPlan", "-seedToday")
+        val saved = SavedStateHandle()
+        val logger = MacroLoggerViewModel(app.model, SavedStateHandle())
+        rule.runOnUiThread {
+            logger.open(words = "banana")
+            MacroAmountViewModel(app.model, saved).openFood(BANANA, "Banana", "search", day = null, toMillis = null)
+        }
+        val amounts = MacroAmountViewModel(app.model, saved)
+        val quickAdd = MacroQuickAddViewModel(app.model, SavedStateHandle())
+        rule.setContent { MacroTheme { LoggerSheet(logger, amounts, quickAdd, app.model) } }
+        waitFor("amount.summary")
+        press("portion.add")
+        waitForTheSearch()
+        waitUntil { typed() == "" }
+    }
+
+    /**
+     * What Add says has the time that's picked in it, and gets longer with each digit. At large text it went on to a second line, which moved
+     * the keys over it up, and a quick second nought was Add's.
+     */
+    @Test
+    @Upright(411, 891)
+    @TwiceTheText
+    fun aKeyStaysAsAddsWordsGetLong() = assertAKeyStays()
+
+    @Test
+    @Upright(360, 780)
+    @TextAt(1.5f)
+    fun aKeyStaysAsAddsWordsGetLongOnASmallerPhone() = assertAKeyStays()
+
+    /** The nought does, from 1 to 1000 of them for a time that's picked, and so does Add under it. */
+    private fun assertAKeyStays() {
+        openAnAmountAtATime()
+        val key = bounds("amount.key.0")
+        val add = bounds("portion.add")
+        val said = mutableListOf<Int>()
+        for (typed in listOf("10", "100", "1000")) {
+            rule.onNodeWithTag("amount.key.0").performTouchInput { click() }
+            waitUntil { amount().startsWith("$typed ") }
+            rule.waitForIdle()
+            assertEquals("0 at $typed", key, bounds("amount.key.0"))
+            assertEquals("Add at $typed", add, bounds("portion.add"))
+            said +=
+                rule
+                    .onNodeWithTag("portion.add")
+                    .fetchSemanticsNode()
+                    .config[SemanticsProperties.Text]
+                    .single()
+                    .length
+        }
+        assertEquals("Its words get longer", said.sorted().distinct(), said)
+    }
+
+    /** What's on the page that's open, with its unit. */
+    private fun amount(): String =
+        nodes("amount.quantity")
+            .single()
+            .config
+            .getOrNull(SemanticsProperties.StateDescription)
+            .orEmpty()
+
+    /** With 1 on it. */
+    private fun openAnAmountAtATime() {
+        open()
+        pickTime("logger.ago.60")
+        type("banana")
+        openAmount()
+        press("amount.key.1")
+        waitUntil { amount().startsWith("1 ") }
+        rule.waitForIdle()
+    }
+
+    /** On the smallest phone the words of a thousand of them are the longest there's any use for, and all of them are there to read. */
+    @Test
+    @TwiceTheText
+    fun addsWordsAreWholeAtTwiceTheText() {
+        openAnAmountAtATime()
+        repeat(3) { rule.onNodeWithTag("amount.key.0").performTouchInput { click() } }
+        waitUntil { amount().startsWith("1000 ") }
+        rule.assertNothingIsCut(atLeast = 15, sheet = "logger")
     }
 
     /** On its page, and over the field once that has gone, where trying again logs it. */
@@ -837,6 +1009,31 @@ class LoggerTest {
         assertEquals(before.size + 1, foods().size)
         // Left there, the next Return would log it again.
         waitUntil { typed() == "" }
+    }
+
+    /** What's said goes with the first tap, and with it what was under the finger. The second is on the page still, and not on its way back. */
+    @Test
+    fun aDoubleTapOnWhatAnAmountSaysStaysOnIt() {
+        open()
+        type("banana")
+        openAmount()
+        bridge.failsASave.set(true)
+        press("portion.add")
+        waitFor("amount.problem")
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("amount.dismiss").performClick()
+        var frames = 0
+        while (nodes("amount.problem").isNotEmpty()) {
+            assertTrue("It takes too long to go", frames++ < 12)
+            rule.mainClock.advanceTimeByFrame()
+        }
+        rule.onNodeWithTag("portion.close").performClick()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals("On its page", 1, nodes("amount.summary").size)
+        press("portion.close")
+        waitForTheSearch()
     }
 
     /** As an amount does. */
@@ -891,13 +1088,7 @@ class LoggerTest {
     fun theRowsAreWhereTheyWereLeft() {
         open()
         type("chicken")
-        rule.onNodeWithTag("logger.results").performTouchInput {
-            swipeDown(startY = 10f, endY = bottom - 10f, durationMillis = 600)
-        }
-        waitUntilTheKeyboardIsDown()
-        rule.letADoubleTapPass()
-        val before = nodes("logger.food").map { it.said() }
-        assertTrue("The best match is out of sight: $before", before.none { it.contains("Return logs it") })
+        val before = lookFurtherUp()
         rule.onAllNodesWithTag("logger.food")[1].performClick()
         waitFor("amount.summary")
         press("portion.close")
@@ -906,10 +1097,52 @@ class LoggerTest {
         rule.waitForIdle()
         assertEquals("The lowest is", before.first(), nodes("logger.food").first().said())
 
-        // Another search is at its foot, on the best match.
-        rule.onNodeWithTag("logger.search").performTextInput(" soup")
+        // Another search is at its foot, on the best match, also when what it finds is the same.
+        rule.onNodeWithTag("logger.search").performTextInput(" ")
         waitForRows()
         waitUntil { nodes("logger.food").any { it.said().contains("Return logs it") } }
+    }
+
+    /** So they are with something said over the field, which the list went to its foot for as it came. */
+    @Test
+    fun theRowsAreWhereTheyWereLeftUnderWhatsSaid() {
+        open()
+        type("chicken")
+        bridge.failsAnAdd.set(true)
+        rule.onAllNodesWithTag("logger.addFood").onFirst().performClick()
+        waitFor("logger.problem")
+        val lowest = lookFurtherUp().first()
+        val at = overTheListsFoot(lowest)
+        rule.onAllNodesWithTag("logger.food")[1].performClick()
+        waitFor("amount.summary")
+        press("portion.close")
+        waitForTheSearch()
+        waitUntil { isKeyboardUp() && keyboardHeight() > 0 }
+        rule.waitForIdle()
+        // The keyboard has more of the pieces in among the rows, whose edge isn't the same: less than half a row.
+        assertEquals("$lowest is as far up", at, overTheListsFoot(lowest), 30f)
+        rule.onNodeWithTag("logger.results").performScrollToIndex(0)
+        waitFor("logger.problem")
+    }
+
+    /** How far the foot of a [row] is over the list's, whether or not all of it is in sight. */
+    private fun overTheListsFoot(row: String): Float {
+        val there = nodes("logger.food").firstOrNull { it.said() == row }
+        assertNotNull("$row is there", there)
+        return bounds("logger.results").bottom - (there!!.positionInRoot.y + there.size.height)
+    }
+
+    /** Up the list by a finger, which puts the keyboard away: what the rows there are. */
+    private fun lookFurtherUp(): List<String> {
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("logger.results").performTouchInput {
+            swipeDown(startY = 10f, endY = bottom - 10f, durationMillis = 600)
+        }
+        waitUntilTheKeyboardIsDown()
+        rule.letADoubleTapPass()
+        val rows = nodes("logger.food").map { it.said() }
+        assertTrue("The best match is out of sight: $rows", rows.none { it.contains("Return logs it") })
+        return rows
     }
 
     /** A tap on a row while the logger is going down after Done: the next one opens on its search. */
@@ -1518,5 +1751,8 @@ class LoggerTest {
 
     private companion object {
         const val TUESDAY = "2026-12-15"
+
+        /** "Bananas, raw", in the catalog that ships. */
+        const val BANANA = "usda:173944"
     }
 }

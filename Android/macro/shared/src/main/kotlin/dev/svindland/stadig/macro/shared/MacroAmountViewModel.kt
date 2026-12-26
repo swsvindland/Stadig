@@ -233,7 +233,7 @@ class MacroAmountViewModel(
 
             is AmountAsk.Save -> {
                 val answer = model.saveAmount(save(what, sheet), sheet.about)
-                asItIsNow(answer, sheet, opening) ?: opening.outcome(answer) { done().also { whenIn() } }
+                asItIsNow(answer, sheet, what.draft, opening) ?: opening.outcome(answer) { done().also { whenIn() } }
             }
 
             is AmountAsk.Delete -> {
@@ -255,10 +255,12 @@ class MacroAmountViewModel(
                     if (!answer.value.letGo) {
                         MacroAmountShown(now, draft.day, draft.toMillis, isIn = false, draft.hasChanged)
                     } else if (opening.isOpen) {
-                        val isSet = draft.isAnother || draft.toMillis != sheet.toMillis || key != null
+                        // The day and the time a food to log goes to are its page's, and nothing that was set here.
+                        val isSet =
+                            draft.isAnother || (sheet.food == null && draft.toMillis != sheet.toMillis) || key != null
                         val pressed = opening.letGoOfTheRest()
                         // With nothing set on it there's nothing lost, and the sheet only shows what's there now.
-                        opened(now, sheet, hasChanged = draft.hasChanged || isSet || pressed)
+                        opened(now, sheet, draft, hasChanged = draft.hasChanged || isSet || pressed)
                     } else {
                         // Nobody sees what's there now. A save that was asked for goes with what was set on the food as it was, which Swift
                         // refuses and the root says, and a delete goes too.
@@ -273,12 +275,20 @@ class MacroAmountViewModel(
             }
         }
 
-    /** The food as it is now, at the time its sheet was opened for, in the place of what was set on it as it was. */
+    /**
+     * The food as it is now, in the place of what was set on it as it was: one that's logged at its own time, and one to log at the [draft]'s,
+     * which midnight may have moved since it was opened ([logAt]).
+     */
     private fun opened(
         amount: MacroAmount?,
         sheet: MacroAmountSheet,
+        draft: AmountDraft,
         hasChanged: Boolean,
-    ) = MacroAmountShown(amount, sheet.day, sheet.toMillis, isIn = false, hasChanged)
+    ) = if (sheet.food != null) {
+        MacroAmountShown(amount, draft.day, draft.toMillis, isIn = false, hasChanged)
+    } else {
+        MacroAmountShown(amount, sheet.day, sheet.toMillis, isIn = false, hasChanged)
+    }
 
     private fun done() = MacroAmountShown(amount = null, day = null, toMillis = null, isIn = true, hasChanged = false)
 
@@ -289,6 +299,7 @@ class MacroAmountViewModel(
     private suspend fun asItIsNow(
         answered: BridgeResult<MacroReceipt>,
         sheet: MacroAmountSheet,
+        draft: AmountDraft,
         opening: MacroSheet<AmountAsk, AmountDraft, MacroAmountShown>,
     ): BridgeResult<MacroAmountShown>? {
         if ((answered as? BridgeResult.Ok)?.value?.kind != MacroReceipts.TOO_LATE || !opening.isOpen) return null
@@ -297,7 +308,7 @@ class MacroAmountViewModel(
         if (now.value.amount == null) opening.goes()
         if (!opening.isOpen) return null
         opening.letGoOfTheRest()
-        return BridgeResult.Ok(opened(now.value.amount, sheet, hasChanged = true))
+        return BridgeResult.Ok(opened(now.value.amount, sheet, draft, hasChanged = true))
     }
 
     private fun save(

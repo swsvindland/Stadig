@@ -51,20 +51,30 @@ import dev.svindland.stadig.macro.shared.MacroLoggerRow
 import dev.svindland.stadig.macro.shared.MacroLoggerScreen
 
 /**
+ * Where the list is, kept while a page is over it: a [list] that's only restored has the number of its row, and with the keyboard on its way
+ * up another one has that. [heard] is what it was last at its foot for, which is still said on the way back, and is nothing new.
+ */
+internal class ListPlace(
+    val list: LazyListState,
+) {
+    var heard: Any? = null
+}
+
+/**
  * What there is to log, rising from the field: the likeliest group nearest it and the likeliest row first in each, each under its title.
  * What there's no room to keep in sight is in among them, each a stop of its own: [under] next to the field, [afterTheFirst] past the row
  * next to it, which is what Return logs, and [over] above them all. With [isLow] there's room for that one row alone.
  *
  * It's at its foot for every new text: the best match is what the person typed for. It is too as something comes to be [said] there, or a tap
- * on a row further up would have failed unseen. At its foot it stays there, whatever comes in: the person's own foods are listed at once and
- * the catalog's a beat later, with a better match. Further up a row that's the same in the next answer keeps its place, by its key. Come back
- * to from a page over it, it's where it was left.
+ * on a row further up would have failed unseen, but not for what it has gone there for already. At its foot it stays there, whatever comes in: the
+ * person's own foods are listed at once and the catalog's a beat later, with a better match. Further up a row that's the same in the next
+ * answer keeps its place, by its key. Come back to from a page over it, it's where it was left ([place]).
  */
 @Composable
 internal fun LoggerList(
     screen: MacroLoggerScreen,
     format: LoggerFormat,
-    list: LazyListState,
+    place: ListPlace,
     onAdd: (MacroLoggerRow) -> Unit,
     onOpen: (MacroLoggerRow) -> (() -> Unit)?,
     onQuickAdd: () -> Unit,
@@ -75,13 +85,17 @@ internal fun LoggerList(
     isLow: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val list = place.list
     var at by rememberSaveable { mutableStateOf(screen.text) }
     LaunchedEffect(screen.text) {
         if (at == screen.text) return@LaunchedEffect
         at = screen.text
         list.scrollToItem(0)
     }
-    LaunchedEffect(said) { if (said != null) list.scrollToItem(0) }
+    LaunchedEffect(said) {
+        if (said != null && said != place.heard) list.scrollToItem(0)
+        place.heard = said
+    }
     // What comes in under the row it was at would be out of sight: a list keeps that one in its place.
     DisposableEffect(screen, under != null, afterTheFirst != null) {
         if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)

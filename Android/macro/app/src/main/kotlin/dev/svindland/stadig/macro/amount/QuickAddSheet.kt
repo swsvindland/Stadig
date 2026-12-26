@@ -116,6 +116,7 @@ internal fun quickAddPage(model: MacroQuickAddViewModel): SheetPage? {
         barLabel = stringResource(R.string.amount_cancel),
         barTag = "quickAdd.cancel",
         done = state.done,
+        isRead = state.screen != null,
         isOut = state.saving,
         step = listOf(state.problem),
         onKey = { returned(it) { if (canAdd) model.add() } },

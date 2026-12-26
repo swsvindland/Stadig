@@ -179,6 +179,7 @@ internal fun amountPage(model: MacroAmountViewModel): SheetPage? {
         barLabel = stringResource(if (isLogged) R.string.amount_cancel else R.string.amount_close),
         barTag = if (isLogged) "entryEditor.cancel" else "portion.close",
         done = state.done,
+        isRead = state.screen != null,
         isOut = state.saving,
         // What's under a finger as the sheet opens, as something comes to be said over it, and as the choices become another unit's. That it's
         // said no longer is none: the first key ends it, and the next can be as quick as the second tap of two. A tap on what answers it is
@@ -404,6 +405,8 @@ private fun AmountSave(
         testTag = if (sheet.entry != null) "entryEditor.save" else "portion.add",
         onClick = onSave,
         modifier = modifier,
+        // The keys are over it, and the calories in it get longer with each: a second line would move the next one from under the finger.
+        steady = true,
     )
 }
 

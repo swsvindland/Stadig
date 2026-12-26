@@ -397,6 +397,9 @@ private fun Modifier.pressable(
 /**
  * The one action on a screen: full width, filled with the accent. A disabled button is dimmed and says so. [description],
  * when given, is what a screen reader says for it in place of its words. An [icon] goes before the words, which say what it does.
+ *
+ * A [steady] one is as tall whatever its words, for where keys stand over it: they shrink to stay on one line, and at the usual text size
+ * go on to two.
  */
 @Composable
 fun InkButton(
@@ -407,18 +410,19 @@ fun InkButton(
     modifier: Modifier = Modifier,
     description: String? = null,
     @DrawableRes icon: Int? = null,
+    steady: Boolean = false,
 ) {
     Box(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = if (steady) steadyHeight() else 52.dp)
             .alpha(if (enabled) 1f else 0.4f)
             .clip(RoundedCornerShape(16.dp))
             .background(LocalAccent.current.resolve())
             .testTag(testTag)
             .pressable(enabled, onClick)
             .then(if (description != null) Modifier.spokenAs(description) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = if (steady) STEADY_EDGE else 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         val color = MaterialTheme.colorScheme.onPrimary
@@ -434,6 +438,7 @@ fun InkButton(
                         color = color,
                         textAlign = TextAlign.Center,
                     ),
+                autoSize = if (steady) OneLineIfItCan else null,
             )
         }
     }

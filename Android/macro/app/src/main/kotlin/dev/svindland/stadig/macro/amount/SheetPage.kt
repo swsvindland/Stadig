@@ -15,6 +15,8 @@ internal class SheetPage(
     val barTag: String,
     /** What it's for is done, or its food has gone. */
     val done: Boolean,
+    /** There's something on it yet: until then it has no day to be another. */
+    val isRead: Boolean,
     /** What was set on it is on its way in, and nothing more is taken. */
     val isOut: Boolean,
     val step: Any,
