@@ -18,8 +18,8 @@ class AppFilesTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private val cache get() = folder.root
-    private val files by lazy { AppFiles(cache) }
+    private val cache by lazy { folder.newFolder("cache") }
+    private val files by lazy { AppFiles(cache, kept = folder.newFolder("kept")) }
 
     private fun File.aged(hours: Long): File =
         apply {
@@ -59,6 +59,7 @@ class AppFilesTest {
         File(files.backupFolder(), "a.liftbackup").aged(0)
         File(files.exportFolder(), "Export/sets.csv").aged(0)
         File(cache, "b.partial").aged(0)
+        File(cache, "restore/picked").aged(0)
         val others = File(cache, "image_cache/one").aged(0)
         files.clear()
         assertEquals(listOf(others), cache.walk().filter { it.isFile }.toList())
@@ -76,6 +77,33 @@ class AppFilesTest {
         files.tidy(NOW)
         assertEquals(setOf(today, table), cache.walk().filter { it.isFile }.toSet())
         assertFalse(old.exists() || half.exists() || picked.exists() || oldTable.parentFile!!.exists())
+    }
+
+    /** Each has all that the person had by then. The other kind is as good as it was. */
+    @Test
+    fun aNewOneTakesTheOldOnesPlace() {
+        val backups = listOf("one", "two").map { File(files.backupFolder(), "$it.liftbackup").aged(1) }
+        val tables = listOf("one", "two").map { File(files.exportFolder(), "$it/sets.csv").aged(1) }
+
+        fun there() = cache.walk().filter { it.isFile }.toSet()
+        files.keepOnlyBackup(backups.last())
+        assertEquals((tables + backups.last()).toSet(), there())
+        files.keepOnlyExport(tables.last().parentFile!!)
+        assertEquals(setOf(tables.last(), backups.last()), there())
+    }
+
+    @Test
+    fun aNoteStaysUntilItsTakenAway() {
+        assertNull(files.wasSaving())
+        repeat(2) { files.noteSaving("BACKUP") }
+        // Nor is it the cache's, which Android and a restore empty.
+        files.clear()
+        files.tidy(NOW)
+        assertEquals("BACKUP", files.wasSaving())
+        files.forgetSaving("TABLES")
+        assertEquals("BACKUP", files.wasSaving())
+        files.forgetSaving("BACKUP")
+        assertNull(files.wasSaving())
     }
 
     @Test

@@ -4,20 +4,46 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.io.SyncFailedException
+
+/** What a document had when the app got it. */
+data class Contents(
+    /** Null when nobody can say. */
+    val bytes: Long?,
+    /** Whether the file itself told. What an app says of a document of its own can be old, or nothing for not knowing. */
+    val isFile: Boolean,
+) {
+    companion object {
+        val UNKNOWN = Contents(bytes = null, isFile = false)
+    }
+}
 
 /** A document of another app's that the person picked. Any of it can fail in any way, since it's that app's code that runs. */
 interface Document {
-    /** From its start, with nothing after what's written. Closing it has all of it where it stays, as far as that can be asked for. */
+    fun contents(): Contents
+
+    /** How many bytes it has by its app's word, which can be wrong. Null when it doesn't say. */
+    fun saidSize(): Long?
+
+    /** Whether [bytes] fit where it lies once what it has is gone. Also when that can't be told, as of a cloud's. */
+    fun hasRoomFor(bytes: Long): Boolean
+
+    /**
+     * From its start, with nothing after what's written: what it had is gone. Closing it has all of it where it stays, as far as that can
+     * be asked for.
+     */
     fun openToWrite(): OutputStream?
 
     fun openToRead(): InputStream?
 
-    /** False when it's still there. */
+    /** False when it's still there, or may be. */
     fun delete(): Boolean
 }
 
@@ -26,6 +52,31 @@ class PickedDocument(
     private val resolver: ContentResolver,
     private val uri: Uri,
 ) : Document {
+    override fun contents(): Contents {
+        // A pipe has no size of its own.
+        val size = asked { resolver.openFileDescriptor(uri, "r")?.use { it.statSize } } ?: -1L
+        return if (size >= 0) Contents(size, isFile = true) else Contents(saidSize(), isFile = false)
+    }
+
+    override fun saidSize(): Long? =
+        asked {
+            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { row ->
+                if (row.moveToFirst() && !row.isNull(0)) row.getLong(0) else null
+            }
+        }
+
+    override fun hasRoomFor(bytes: Long): Boolean =
+        asked {
+            resolver.openFileDescriptor(uri, "r")?.use { file ->
+                val old = Os.fstat(file.fileDescriptor)
+                val disk = Os.fstatvfs(file.fileDescriptor)
+                // A file that its app makes up as it's read has no disk to ask.
+                if (!OsConstants.S_ISREG(old.st_mode) || disk.f_blocks == 0L) return@use null
+                val blocks = { size: Long -> (size + disk.f_frsize - 1) / disk.f_frsize }
+                blocks(bytes) <= disk.f_bavail + blocks(old.st_size)
+            }
+        } ?: true
+
     override fun openToWrite(): OutputStream? {
         val opened =
             try {
@@ -47,39 +98,64 @@ class PickedDocument(
      * By a look afterwards, whatever it was answered: an app that doesn't know what it was asked says nothing and deletes nothing, and one
      * on a full phone deletes it and fails after that.
      */
-    override fun delete(): Boolean {
-        val wasAllowed =
+    override fun delete(): Boolean =
+        isGone(
             try {
-                val _ = DocumentsContract.deleteDocument(resolver, uri)
-                true
+                if (DocumentsContract.deleteDocument(resolver, uri)) Deletion.DONE else Deletion.FAILED
             } catch (_: SecurityException) {
-                false
+                Deletion.REFUSED
+            } catch (_: UnsupportedOperationException) {
+                Deletion.REFUSED
             } catch (_: FileNotFoundException) {
-                true
+                Deletion.FAILED
             } catch (_: RuntimeException) {
-                true
-            }
-        return isGone(wasAllowed)
-    }
+                Deletion.FAILED
+            },
+        )
+
+    /** What its app made of being asked to delete it. */
+    private enum class Deletion { DONE, FAILED, REFUSED }
 
     /**
-     * What can't be asked for may still be there. But the permission to a document goes with it, so one that this app [wasAllowed] to delete
+     * What can't be asked for may still be there. But the permission to a document goes with it, so one that this app was allowed to delete
      * and is refused now is gone, whatever failed after that: that's how Android's own Downloads leaves it on a full phone.
      */
-    private fun isGone(wasAllowed: Boolean): Boolean =
+    private fun isGone(after: Deletion): Boolean =
         try {
             resolver.openFileDescriptor(uri, "r")?.close()
             false
         } catch (_: FileNotFoundException) {
-            true
+            // Said for anything that went wrong too, by an app that's offline, say.
+            after == Deletion.DONE || !isListed()
         } catch (_: SecurityException) {
-            wasAllowed
+            after != Deletion.REFUSED
         } catch (_: IOException) {
             false
         } catch (_: RuntimeException) {
             false
         }
+
+    /** Whether its app still has it among its documents, as far as it says. */
+    private fun isListed(): Boolean =
+        try {
+            val id = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            resolver.query(uri, id, null, null, null)?.use { it.count > 0 } ?: false
+        } catch (_: RuntimeException) {
+            true
+        }
 }
+
+/** Null for one that can't be asked, or that fails. */
+private inline fun <Answer> asked(question: () -> Answer?): Answer? =
+    try {
+        question()
+    } catch (_: IOException) {
+        null
+    } catch (_: ErrnoException) {
+        null
+    } catch (_: RuntimeException) {
+        null
+    }
 
 /** A folder the person picked (`OpenDocumentTree`), for as long as the app runs: no lasting permission is taken for it. */
 class PickedFolder(
@@ -107,9 +183,11 @@ private class Synced(
         if (closed) return
         closed = true
         try {
-            file.fileDescriptor.sync()
-        } catch (_: SyncFailedException) {
-            // A pipe. What arrived is read again afterwards all the same.
+            Os.fsync(file.fileDescriptor)
+        } catch (failure: ErrnoException) {
+            // That's what a pipe says, and what arrived there is read again all the same. A disk that has refused it can still have it read
+            // back, from memory, and lose it.
+            if (failure.errno != OsConstants.EINVAL) throw IOException("It isn't on the disk", failure)
         } finally {
             super.close()
         }

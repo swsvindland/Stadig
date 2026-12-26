@@ -204,18 +204,19 @@ fun ValueRow(
 
 /**
  * A row that does something when it's tapped, anywhere on it out to the edges of its card: opens a page, say. It says so
- * in [content], and is dimmed and does nothing while it isn't [enabled].
+ * in [content], and is dimmed and does nothing while it isn't [enabled]. [modifier] is for all of it that takes a tap.
  */
 @Composable
 fun ActionRow(
     tag: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val leaveField = rememberLeavingAField()
     val tapped =
-        Modifier.testTag(tag).clickable(enabled, role = Role.Button) {
+        modifier.testTag(tag).clickable(enabled, role = Role.Button) {
             leaveField()
             onClick()
         }

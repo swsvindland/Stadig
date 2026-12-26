@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -22,6 +24,7 @@ import dev.svindland.stadig.design.ActionRow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.BuildConfig
@@ -38,17 +41,21 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 @Composable
 internal fun ColumnScope.DataSection(data: DataWork) {
     val state by data.state.collectAsStateWithLifecycle(DataState.NOTHING)
-    val pickers = rememberDataPickers(data)
+    val others = remember(data) { OtherApps(data) }
+    val pickers = rememberDataPickers(data, others)
+    // Each row's place is another's as the work goes on.
+    val step = Triple(state.working, state.message, others.were)
     SettingsSection(
         stringResource(SharedR.string.settings_data),
         stringResource(SharedR.string.settings_data_detail),
     ) {
-        Tables(state, data, pickers)
-        Backup(state, data, pickers)
+        Tables(state, data, pickers, others, step)
+        Backup(state, data, pickers, others, step)
         DataRow(
             stringResource(SharedR.string.data_restore),
             "settings.restore",
             enabled = !state.working,
+            step,
             onClick = pickers.restore,
         )
         if (state.working) Working()
@@ -56,9 +63,8 @@ internal fun ColumnScope.DataSection(data: DataWork) {
     if (BuildConfig.DEBUG) {
         val files = rememberAppFiles()
         SettingsSection(stringResource(SharedR.string.settings_debug)) {
-            DataRow(stringResource(SharedR.string.data_erase), "settings.erase", !state.working, destructive = true) {
-                data.erase(files)
-            }
+            val words = stringResource(SharedR.string.data_erase)
+            DataRow(words, "settings.erase", !state.working, step, destructive = true) { data.erase(files) }
         }
     }
     DataMessages(state, data)
@@ -73,13 +79,15 @@ internal fun RestoreOnTheWelcome(
     data: DataWork,
     state: DataState,
 ) {
+    val others = remember(data) { OtherApps(data) }
     if (state.working) {
         Working()
     } else {
         InkSecondaryButton(
             stringResource(SharedR.string.data_restore),
             testTag = "onboarding.restore",
-            onClick = rememberRestorePicker(data),
+            onClick = rememberRestorePicker(data, others),
+            modifier = Modifier.ignoringSecondTap(state.message to others.were),
         )
     }
     DataMessages(state, data)
@@ -90,11 +98,13 @@ private fun Tables(
     state: DataState,
     data: DataWork,
     pickers: DataPickers,
+    others: OtherApps,
+    step: Any,
 ) {
     val files = rememberAppFiles()
     val count = state.tables.size
     if (count == 0) {
-        DataRow(stringResource(SharedR.string.data_export_csv), "settings.exportCSV", !state.working) {
+        DataRow(stringResource(SharedR.string.data_export_csv), "settings.exportCSV", !state.working, step) {
             data.makeTables(files)
         }
         return
@@ -103,10 +113,12 @@ private fun Tables(
         pluralStringResource(SharedR.plurals.data_save_csv, count, count),
         "settings.saveCSV",
         !state.working,
+        step,
         onClick = pickers.saveTables,
     )
-    val share = rememberShare(TABLE_TYPE)
-    DataRow(pluralStringResource(SharedR.plurals.data_share_csv, count, count), "settings.shareCSV", !state.working) {
+    val share = rememberShare(TABLE_TYPE, others)
+    val words = pluralStringResource(SharedR.plurals.data_share_csv, count, count)
+    DataRow(words, "settings.shareCSV", !state.working, step) {
         data.shareTables(files, share)
     }
 }
@@ -116,33 +128,36 @@ private fun Backup(
     state: DataState,
     data: DataWork,
     pickers: DataPickers,
+    others: OtherApps,
+    step: Any,
 ) {
     val files = rememberAppFiles()
     val backup = state.backup
     if (backup == null) {
-        DataRow(stringResource(SharedR.string.data_make_backup), "settings.backup", !state.working) {
+        DataRow(stringResource(SharedR.string.data_make_backup), "settings.backup", !state.working, step) {
             data.makeBackup(files)
         }
         return
     }
-    DataRow(stringResource(SharedR.string.data_save_backup), "settings.saveBackup", !state.working) {
+    DataRow(stringResource(SharedR.string.data_save_backup), "settings.saveBackup", !state.working, step) {
         pickers.saveBackup(backup.name)
     }
-    val share = rememberShare(BACKUP_TYPE)
-    DataRow(stringResource(SharedR.string.data_share_backup), "settings.shareBackup", !state.working) {
+    val share = rememberShare(BACKUP_TYPE, others)
+    DataRow(stringResource(SharedR.string.data_share_backup), "settings.shareBackup", !state.working, step) {
         data.shareBackup(files, share)
     }
 }
 
-/** A row that does something with the person's files. */
+/** A row that does something with the person's files, and not for the second tap of two when the first brought the [step]. */
 @Composable
 internal fun DataRow(
     words: String,
     tag: String,
     enabled: Boolean,
+    step: Any,
     destructive: Boolean = false,
     onClick: () -> Unit,
-) = ActionRow(tag, onClick, enabled) {
+) = ActionRow(tag, onClick, Modifier.ignoringSecondTap(step), enabled) {
     BasicText(
         words,
         Modifier.weight(1f),
@@ -165,20 +180,23 @@ internal fun Working(modifier: Modifier = Modifier) =
         )
     }
 
-/** What became of it, over whichever page shows it. */
+/** What became of it, over whichever page shows it, and of what was being saved when the app was last ended. */
 @Composable
 internal fun DataMessages(
     state: DataState,
     data: DataWork,
 ) {
+    val files = rememberAppFiles()
+    LaunchedEffect(data, files) { data.lookBack(files) }
     val message = state.message ?: return
     val words = DataText.said(message, strings())
-    DataDialog(onDismiss = data::read, buttons = {
+    val read = { data.read(files) }
+    DataDialog(onDismiss = read, buttons = {
         InkButton(
             stringResource(SharedR.string.data_ok),
             enabled = true,
             testTag = "settings.messageOK",
-            onClick = data::read,
+            onClick = read,
         )
     }) { DialogWords(stringResource(SharedR.string.data_title), words) }
 }

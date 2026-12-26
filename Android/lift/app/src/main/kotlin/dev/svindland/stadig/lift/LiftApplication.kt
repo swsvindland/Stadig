@@ -55,7 +55,7 @@ class LiftApplication : Application() {
         SwiftProcess.start(this, LiftSwift)
         RestChannel.create(this)
         // What was made to be shared holds all the person has in the app: it isn't kept past a day.
-        scope.launch(Dispatchers.IO) { AppFiles(cacheDir).tidy(System.currentTimeMillis()) }
+        scope.launch(Dispatchers.IO) { AppFiles(this@LiftApplication).tidy(System.currentTimeMillis()) }
     }
 
     /**

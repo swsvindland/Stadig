@@ -35,6 +35,43 @@ class FileWorkTest {
             assertEquals(2, done)
         }
 
+    /** The one that's going may be at the same file. */
+    @Test
+    fun whatADroppedOneLeavesWaitsForTheOneThatRuns() =
+        runTest {
+            val work = FileWork(backgroundScope)
+            val hold = CompletableDeferred<Unit>()
+            val done = mutableListOf<String>()
+            work.start(dropped = { done += "never" }) {
+                hold.await()
+                done += "first"
+            }
+            work.start(dropped = { done += "dropped" }) { done += "second" }
+            runCurrent()
+            assertEquals(emptyList(), done)
+            hold.complete(Unit)
+            runCurrent()
+            assertEquals(listOf("first", "dropped"), done)
+        }
+
+    /** Nobody asked for it, so nothing on the page waits for it. */
+    @Test
+    fun whatsDoneAfterwardsIsntShown() =
+        runTest {
+            val work = FileWork(backgroundScope)
+            val hold = CompletableDeferred<Unit>()
+            work.afterwards { hold.await() }
+            runCurrent()
+            assertFalse(work.working.value)
+            var done = false
+            work.start { done = true }
+            runCurrent()
+            assertFalse(done)
+            hold.complete(Unit)
+            runCurrent()
+            assertTrue(done)
+        }
+
     @Test
     fun oneThatFailsMakesWayForTheNext() =
         runTest {

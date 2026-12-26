@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.files.AppFiles
+import dev.svindland.stadig.files.Contents
 import dev.svindland.stadig.files.Document
 import dev.svindland.stadig.files.DocumentWriter
 import dev.svindland.stadig.swift.BridgeResult
@@ -34,27 +35,46 @@ class DataWorkTest {
     private val world = PlanWorld(dispatcher)
     private val fake get() = world.fake
     private val data get() = world.model.data
-    private val files by lazy { AppFiles(folder.root) }
+    private val cache by lazy { folder.newFolder("cache") }
+    private val files by lazy { AppFiles(cache, kept = folder.newFolder("kept"), dispatcher) }
     private val writer = DocumentWriter(dispatcher)
 
+    /** As the picker makes it, and empty, unless it [had] something. */
     private class Kept(
+        had: String = "",
         private val deletes: Boolean = true,
         private val loses: Int = 0,
+        private val said: Long? = null,
+        private val opens: () -> Unit = {},
     ) : Document {
-        var bytes: ByteArray? = null
+        var bytes: ByteArray? = had.encodeToByteArray()
 
-        override fun openToWrite(): OutputStream =
-            object : ByteArrayOutputStream() {
+        override fun contents() = Contents(bytes?.size?.toLong(), isFile = true)
+
+        override fun saidSize() = said
+
+        override fun hasRoomFor(bytes: Long) = true
+
+        override fun openToWrite(): OutputStream {
+            opens()
+            return object : ByteArrayOutputStream() {
                 override fun close() {
                     bytes = toByteArray().let { it.copyOf(it.size - loses) }
                 }
             }
+        }
 
         override fun openToRead(): InputStream? = bytes?.inputStream()
 
         var askedToGo = false
 
         override fun delete() = deletes.also { askedToGo = true }
+    }
+
+    private class Unread(
+        private val open: () -> InputStream?,
+    ) : Document by Kept() {
+        override fun openToRead() = open()
     }
 
     private suspend fun shown() = data.state.first()
@@ -75,8 +95,11 @@ class DataWorkTest {
         return made
     }
 
-    private fun tables(vararg names: String) {
-        val place = File(files.exportFolder(), "Stadig Lift Export 2026-12-16").also { it.mkdirs() }
+    private fun tables(
+        vararg names: String,
+        day: Int = 16,
+    ) {
+        val place = File(files.exportFolder(), "Stadig Lift Export 2026-12-$day").also { it.mkdirs() }
         val made = names.map { name -> CSVFileView(name, File(place, name).also { it.writeText(name) }.path) }
         fake.csvAnswers += BridgeResult.Ok(CSVMade(made))
     }
@@ -87,7 +110,7 @@ class DataWorkTest {
     }
 
     private val cached get() =
-        folder.root
+        cache
             .walk()
             .filter { it.isFile }
             .map { it.name }
@@ -121,7 +144,7 @@ class DataWorkTest {
             advanceUntilIdle()
             assertEquals("all of it", document.bytes?.decodeToString())
             assertEquals(DataMessage.Saved(Made.BACKUP), shown().message)
-            data.read()
+            data.read(files)
             assertNull(shown().message)
             assertEquals(1, fake.backupCalls.size)
         }
@@ -277,7 +300,7 @@ class DataWorkTest {
                     "refused" -> restored(refused = "This file isn't a Stadig backup.")
                     else -> fake.restoreAnswers += STORAGE
                 }
-                data.restore(files, dispatcher) { "picked".byteInputStream() }
+                data.restore(files, Kept("picked"))
                 advanceUntilIdle()
                 assertTrue(shown().message is DataMessage.Restored, then)
                 val left = if (then == "in") emptyList() else listOf("Stadig Lift 2026-12-16.liftbackup")
@@ -291,10 +314,10 @@ class DataWorkTest {
     fun aFileThatCantBeReadChangesNothing() =
         runTest(dispatcher) {
             open()
-            data.restore(files, dispatcher) { null }
+            data.restore(files, Unread { null })
             advanceUntilIdle()
             assertEquals(DataMessage.Restored(STORAGE), shown().message)
-            data.restore(files, dispatcher) { throw SecurityException() }
+            data.restore(files, Unread { throw SecurityException() })
             advanceUntilIdle()
             assertEquals(DataMessage.Restored(STORAGE), shown().message)
             assertEquals(emptyList(), fake.restoreCalls)
@@ -325,10 +348,10 @@ class DataWorkTest {
                 val status = world.status().copy(onboarded = opens)
                 val answer = BridgeResult.Ok(RestoreAnswer(refused = null, records = 3, status))
                 fake.restoreAnswers += answer
-                data.restore(files, dispatcher) { "picked".byteInputStream() }
+                data.restore(files, Kept("picked"))
                 advanceUntilIdle()
                 assertEquals(DataMessage.Restored(answer).takeUnless { opens }, shown().message)
-                data.read()
+                data.read(files)
             }
         }
 
@@ -340,13 +363,13 @@ class DataWorkTest {
             val hold = CompletableDeferred<Unit>()
             fake.sheetHold = hold
             fake.restoreAnswers += STORAGE
-            data.restore(files, dispatcher) { "picked".byteInputStream() }
+            data.restore(files, Kept("picked"))
             advanceUntilIdle()
             assertTrue(data.restoring.value)
             hold.complete(Unit)
             advanceUntilIdle()
             assertFalse(data.restoring.value)
-            data.restore(files, dispatcher) { null }
+            data.restore(files, Unread { null })
             advanceUntilIdle()
             assertFalse(data.restoring.value)
         }
@@ -372,5 +395,198 @@ class DataWorkTest {
                     }
                 assertEquals(said, shown().message)
             }
+        }
+
+    /** The person tapped last week's in Android's picker and said to replace it. There's nothing to replace it with. */
+    @Test
+    fun whatCantBeMadeLeavesAnOldOneAsItWas() =
+        runTest(dispatcher) {
+            open()
+            fake.backupAnswers += STORAGE
+            val document = Kept(had = "last week's")
+            data.saveBackup(files, writer, document)
+            advanceUntilIdle()
+            assertFalse(document.askedToGo)
+            assertEquals("last week's", document.bytes?.decodeToString())
+            assertEquals(DataMessage.NotMade(Made.BACKUP), shown().message)
+        }
+
+    @Test
+    fun anOldOneThatsLostIsSaid() =
+        runTest(dispatcher) {
+            open()
+            backup()
+            data.saveBackup(files, writer, Kept(had = "last week's", loses = 1))
+            advanceUntilIdle()
+            assertEquals(DataMessage.NotSaved(Made.BACKUP, partLeft = false, oldGone = true), shown().message)
+        }
+
+    /** Two pickers can be open, by two quick taps. The second makes a file too, and nothing is ever put in it. */
+    @Test
+    fun aSaveThatsDroppedLeavesNoEmptyFile() =
+        runTest(dispatcher) {
+            open()
+            backup("all of it")
+            val hold = CompletableDeferred<Unit>()
+            fake.sheetHold = hold
+            val first = Kept()
+            data.saveBackup(files, writer, first)
+            advanceUntilIdle()
+            val empty = Kept()
+            val old = Kept(had = "last week's")
+            // The same again too, which has nothing in it yet.
+            for (document in listOf(empty, old, first)) data.saveBackup(files, writer, document)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf(false, true, false), listOf(first, empty, old).map { it.askedToGo })
+            assertEquals("all of it", first.bytes?.decodeToString())
+            assertEquals(DataMessage.Saved(Made.BACKUP), shown().message)
+        }
+
+    /** The app can be ended as it writes, and what's there then has a good backup's name. */
+    @Test
+    fun whatWasCutOffIsSaidNextTime() =
+        runTest(dispatcher) {
+            open()
+            backup()
+            var noted: String? = null
+            val look = { noted = files.wasSaving() }
+            data.saveBackup(files, writer, Kept(opens = look))
+            advanceUntilIdle()
+            assertEquals("BACKUP", noted)
+            assertNull(files.wasSaving())
+            tables("sets.csv")
+            data.saveTables(files, writer) { Kept(opens = look) }
+            advanceUntilIdle()
+            assertEquals("TABLES", noted)
+            assertNull(files.wasSaving())
+            data.read(files)
+
+            files.noteSaving("TABLES")
+            repeat(2) {
+                data.lookBack(files)
+                advanceUntilIdle()
+                assertEquals(DataMessage.NotSaved(Made.TABLES, partLeft = true), shown().message)
+            }
+            data.read(files)
+            data.lookBack(files)
+            advanceUntilIdle()
+            assertNull(shown().message)
+        }
+
+    /** Nobody has read of it yet, and the app can be ended with the words on the screen. */
+    @Test
+    fun aPartThatsLeftIsNotedUntilItsRead() =
+        runTest(dispatcher) {
+            open()
+            backup()
+            data.saveBackup(files, writer, Kept(deletes = false, loses = 1))
+            advanceUntilIdle()
+            assertEquals("BACKUP", files.wasSaving())
+            data.read(files)
+            advanceUntilIdle()
+            assertNull(files.wasSaving())
+            // One that couldn't be made is no part of anything.
+            fake.backupAnswers += STORAGE
+            world.moveOn()
+            data.saveBackup(files, writer, Kept())
+            advanceUntilIdle()
+            assertNull(files.wasSaving())
+            // With something else to say first, it's said the next time.
+            files.noteSaving("BACKUP")
+            data.lookBack(files)
+            advanceUntilIdle()
+            assertEquals(DataMessage.NotMade(Made.BACKUP), shown().message)
+            data.read(files)
+            data.lookBack(files)
+            advanceUntilIdle()
+            assertEquals(DataMessage.NotSaved(Made.BACKUP, partLeft = true), shown().message)
+        }
+
+    /** Each is of the records as they were, and has all the photos. */
+    @Test
+    fun aNewOneTakesTheOldOnesPlaceInTheCache() =
+        runTest(dispatcher) {
+            open()
+            for (day in listOf(16, 17)) {
+                backup(day = day)
+                data.makeBackup(files)
+                advanceUntilIdle()
+            }
+            assertEquals(listOf("Stadig Lift 2026-12-17.liftbackup"), cached)
+            for ((day, name) in mapOf(16 to "sets.csv", 17 to "cardio.csv")) {
+                tables(name, day = day)
+                data.makeTables(files)
+                advanceUntilIdle()
+            }
+            assertEquals(setOf("Stadig Lift 2026-12-17.liftbackup", "cardio.csv"), cached.toSet())
+        }
+
+    /** The one that's made is of the records as they are by then. The other isn't, and isn't offered beside it. */
+    @Test
+    fun oneThatsMadeAfterAnEditDoesntBringTheOtherBack() =
+        runTest(dispatcher) {
+            open()
+            backup()
+            data.makeBackup(files)
+            advanceUntilIdle()
+            world.moveOn()
+            tables("sets.csv")
+            data.makeTables(files)
+            advanceUntilIdle()
+            assertNull(shown().backup)
+            assertEquals(1, shown().tables.size)
+            world.moveOn()
+            backup()
+            data.makeBackup(files)
+            advanceUntilIdle()
+            assertNotNull(shown().backup)
+            assertEquals(emptyList(), shown().tables)
+        }
+
+    @Test
+    fun whatsTooBigIsNoBackup() =
+        runTest(dispatcher) {
+            open()
+            data.restore(files, Kept("picked"), limit = 5)
+            advanceUntilIdle()
+            assertEquals(DataMessage.NoBackup, shown().message)
+            assertEquals(emptyList(), fake.restoreCalls)
+            assertEquals(emptyList(), cached)
+            restored()
+            data.restore(files, Kept("picked"), limit = 6)
+            advanceUntilIdle()
+            assertEquals(1, fake.restoreCalls.size)
+        }
+
+    /** A cloud that loses its connection ends the file there, and the person would take a good backup for a bad one. */
+    @Test
+    fun aFileThatCameInPartIsntCalledABadOne() =
+        runTest(dispatcher) {
+            open()
+
+            suspend fun said(size: Long?): DataMessage? {
+                data.restore(files, Kept("picked", said = size))
+                advanceUntilIdle()
+                return shown().message
+            }
+            val refusal = "This file isn't a Stadig backup."
+            for ((size, isShort) in listOf(null to false, 5L to false, 6L to false, 7L to true)) {
+                restored(refused = refusal)
+                val refused = BridgeResult.Ok(RestoreAnswer(refusal, records = 3, world.status()))
+                assertEquals(DataMessage.Restored(if (isShort) STORAGE else refused), said(size), "$size")
+            }
+            // A size that's wrong keeps no good one out.
+            restored()
+            val answer = said(7) as DataMessage.Restored
+            assertNull((answer.result as BridgeResult.Ok).value.refused)
+        }
+
+    @Test
+    fun aPhoneWithNoFilesAppIsSaid() =
+        runTest(dispatcher) {
+            open()
+            data.hasNoFilesApp()
+            assertEquals(DataMessage.NoFilesApp, shown().message)
         }
 }

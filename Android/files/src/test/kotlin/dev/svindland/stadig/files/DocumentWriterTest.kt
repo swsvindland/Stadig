@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -27,18 +28,36 @@ class DocumentWriterTest {
 
     private val TestScope.writer get() = DocumentWriter(StandardTestDispatcher(testScheduler))
 
+    /** As it's picked: made by the picker, and empty, when nothing is said. */
+    private suspend fun TestScope.save(
+        file: File,
+        to: Document,
+    ) = writer.save(file, writer.pick(to))
+
     /** [keeps] is what stays of what's written to it, and [ends] what happens as it's closed. */
     private class Kept(
-        private var there: ByteArray? = null,
+        private var there: ByteArray? = ByteArray(0),
+        private val looks: (ByteArray?) -> Contents = { Contents(it?.size?.toLong(), isFile = true) },
+        private val hasRoom: Boolean = true,
         private val opens: Boolean = true,
+        private val pieces: Int = Int.MAX_VALUE,
         private val goes: () -> Boolean = { true },
         private val ends: () -> Unit = {},
         private val keeps: (ByteArray) -> ByteArray = { it },
     ) : Document {
         val bytes get() = there
+        val did = mutableListOf<String>()
+
+        override fun contents(): Contents = looks(there)
+
+        override fun saidSize(): Long? = null
+
+        override fun hasRoomFor(bytes: Long) = hasRoom
 
         override fun openToWrite(): OutputStream? {
+            did += "open"
             if (!opens) return null
+            there = ByteArray(0)
             return object : ByteArrayOutputStream() {
                 override fun close() {
                     there = keeps(toByteArray())
@@ -47,23 +66,109 @@ class DocumentWriterTest {
             }
         }
 
-        override fun openToRead(): InputStream? = there?.inputStream()
+        override fun openToRead(): InputStream? =
+            there?.let { bytes ->
+                object : ByteArrayInputStream(bytes) {
+                    override fun read(
+                        into: ByteArray,
+                        from: Int,
+                        most: Int,
+                    ) = super.read(into, from, minOf(most, pieces))
+                }
+            }
 
-        override fun delete(): Boolean = goes().also { if (it) there = null }
+        override fun delete(): Boolean {
+            did += "delete"
+            return goes().also { if (it) there = null }
+        }
     }
 
     @Test
     fun whatIsSavedIsWhatWasMade() =
         runTest {
             val document = Kept()
-            assertEquals(SaveResult.Saved, writer.save(made(), document))
+            assertEquals(SaveResult.Saved, save(made(), document))
             assertContentEquals(bytes, document.bytes)
+        }
+
+    /** Another app hands it over in pieces of its own, and one can end where a piece of ours does. */
+    @Test
+    fun howItComesBackDoesntMatter() =
+        runTest {
+            assertEquals(SaveResult.Saved, save(made(), Kept(pieces = 1_000)))
+            val whole = folder.newFile("whole").also { it.writeBytes(bytes.copyOf(64 * 1024)) }
+            assertEquals(SaveResult.Saved, save(whole, Kept()))
+            assertEquals(SaveResult.NotSaved(partLeft = false), save(whole, Kept(keeps = { it + 0 })))
+        }
+
+    /** In Android's picker a tap on last week's backup gives that one, once the person has said that it's to be replaced. */
+    @Test
+    fun onlyWhatWasEmptyIsDeletedUnwritten() =
+        runTest {
+            val old = byteArrayOf(1, 2, 3)
+
+            suspend fun left(document: Kept) = document.also { assertTrue(writer.letGo(writer.pick(it))) }.bytes
+            assertEquals(null, left(Kept()))
+            assertContentEquals(old, left(Kept(old)))
+            // Nor what nobody can tell of: an app can say that one is empty for not knowing.
+            assertContentEquals(old, left(Kept(old, looks = { Contents.UNKNOWN })))
+            assertContentEquals(old, left(Kept(old, looks = { throw SecurityException() })))
+            assertContentEquals(old, left(Kept(old, looks = { Contents(bytes = 0, isFile = false) })))
+            assertFalse(writer.letGo(writer.pick(Kept(goes = { false }))))
+        }
+
+    /** What was there can't be put back, so it isn't emptied for nothing. */
+    @Test
+    fun anOldFileStaysUntilTheNewOneCanTakeItsPlace() =
+        runTest {
+            val old = byteArrayOf(1, 2, 3)
+            val lost = made("lost").also { assertTrue(it.delete()) }
+            val shut = Kept(old, opens = false)
+            assertEquals(SaveResult.NotSaved(partLeft = false), save(made("one"), shut))
+            val full = Kept(old, hasRoom = false)
+            assertEquals(SaveResult.NotSaved(partLeft = false), save(made("two"), full))
+            val unmade = Kept(old)
+            assertEquals(SaveResult.NotSaved(partLeft = false), save(lost, unmade))
+            for (document in listOf(shut, full, unmade)) assertContentEquals(old, document.bytes)
+            assertEquals(
+                listOf(listOf("open"), emptyList(), emptyList()),
+                listOf(shut, full, unmade).map { it.did.toList() },
+            )
+            assertEquals(SaveResult.Saved, save(made("three"), Kept(old)))
+        }
+
+    /** The person had something there, and has nothing now. */
+    @Test
+    fun anOldFileThatsLostIsSaid() =
+        runTest {
+            val old = byteArrayOf(1, 2, 3)
+            val gone = Kept(old, keeps = { it.copyOf(10) })
+            assertEquals(SaveResult.NotSaved(partLeft = false, oldGone = true), save(made("one"), gone))
+            val stays = Kept(old, goes = { false }, keeps = { it.copyOf(10) })
+            assertEquals(SaveResult.NotSaved(partLeft = true), save(made("two"), stays))
+        }
+
+    /** The app can be ended at any time, and what's noted by then has to be so. */
+    @Test
+    fun whatsNotWholeIsToldOfBeforeItsThere() =
+        runTest {
+            suspend fun done(document: Kept): List<String> {
+                val begins = { document.did += "begins" }
+                val _ = writer.save(made(document.hashCode().toString()), writer.pick(document, begins), begins)
+                return document.did
+            }
+            // The empty file is there already, by a backup's name.
+            assertEquals(listOf("begins", "begins", "open"), done(Kept()))
+            assertEquals(listOf("begins", "open"), done(Kept(byteArrayOf(1))))
+            assertEquals(emptyList(), done(Kept(byteArrayOf(1), hasRoom = false)))
+            var told = false
+            val _ = writer.saveAll(listOf(made("table")), begins = { told = true }) { Kept().also { assertTrue(told) } }
         }
 
     @Test
     fun anEmptyFileIsSavedToo() =
         runTest {
-            assertEquals(SaveResult.Saved, writer.save(folder.newFile("empty"), Kept()))
+            assertEquals(SaveResult.Saved, save(folder.newFile("empty"), Kept()))
         }
 
     /** Each says nothing of it as it's written, and is found out as it's read again. */
@@ -76,12 +181,13 @@ class DocumentWriterTest {
                     { it + 0 },
                     { ByteArray(0) },
                     { all -> all.copyOf().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() } },
+                    { all -> all.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() } },
                 )
             for (keeps in wrong) {
                 val document = Kept(keeps = keeps)
                 assertEquals(
                     SaveResult.NotSaved(partLeft = false),
-                    writer.save(made("made${wrong.indexOf(keeps)}"), document),
+                    save(made("made${wrong.indexOf(keeps)}"), document),
                 )
                 assertEquals(null, document.bytes)
             }
@@ -92,14 +198,14 @@ class DocumentWriterTest {
         runTest {
             for (failure in listOf(IOException("full"), IllegalStateException("gone"))) {
                 val document = Kept(ends = { throw failure })
-                assertEquals(SaveResult.NotSaved(partLeft = false), writer.save(made(failure.message!!), document))
+                assertEquals(SaveResult.NotSaved(partLeft = false), save(made(failure.message!!), document))
             }
         }
 
     @Test
     fun oneThatWontOpenIsNotSaved() =
         runTest {
-            assertEquals(SaveResult.NotSaved(partLeft = false), writer.save(made(), Kept(opens = false)))
+            assertEquals(SaveResult.NotSaved(partLeft = false), save(made(), Kept(opens = false)))
         }
 
     /** What's there under the file's name isn't the file, and the person is told. */
@@ -107,9 +213,9 @@ class DocumentWriterTest {
     fun aPartThatWontGoIsSaid() =
         runTest {
             val stays = Kept(goes = { false }, keeps = { it.copyOf(10) })
-            assertEquals(SaveResult.NotSaved(partLeft = true), writer.save(made("one"), stays))
+            assertEquals(SaveResult.NotSaved(partLeft = true), save(made("one"), stays))
             val throws = Kept(goes = { throw UnsupportedOperationException() }, keeps = { it.copyOf(10) })
-            assertEquals(SaveResult.NotSaved(partLeft = true), writer.save(made("two"), throws))
+            assertEquals(SaveResult.NotSaved(partLeft = true), save(made("two"), throws))
         }
 
     /** Some of the files would be taken for all of them. */
@@ -140,7 +246,7 @@ class DocumentWriterTest {
         runTest {
             var deleted = false
             val document = Kept(goes = { true.also { deleted = true } })
-            assertTrue(writer.save(made(), document) is SaveResult.Saved)
+            assertTrue(save(made(), document) is SaveResult.Saved)
             assertFalse(deleted)
         }
 }

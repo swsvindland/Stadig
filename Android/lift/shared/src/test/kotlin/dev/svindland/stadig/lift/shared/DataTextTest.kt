@@ -71,5 +71,10 @@ class DataTextTest {
             "The CSV files weren't saved. What's there of them isn't complete: delete it.",
             said(DataMessage.NotSaved(Made.TABLES, partLeft = true)),
         )
+        val replaced = DataMessage.NotSaved(Made.BACKUP, partLeft = false, oldGone = true)
+        assertEquals("The backup wasn't saved. The file it was to replace is gone.", said(replaced))
+        // A part that's there has to go, whatever it was written over.
+        assertEquals(said(replaced.copy(partLeft = true, oldGone = false)), said(replaced.copy(partLeft = true)))
+        assertEquals("No app on this phone can open or save files.", said(DataMessage.NoFilesApp))
     }
 }

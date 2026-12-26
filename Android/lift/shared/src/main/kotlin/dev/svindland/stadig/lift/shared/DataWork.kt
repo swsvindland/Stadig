@@ -8,9 +8,8 @@ import dev.svindland.stadig.files.SaveResult
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +19,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
 
 /** What Settings shows of the person's files. */
 data class DataState(
@@ -57,10 +55,15 @@ sealed interface DataMessage {
         val what: Made,
     ) : DataMessage
 
+    /** As [SaveResult.NotSaved]. */
     data class NotSaved(
         val what: Made,
         val partLeft: Boolean,
+        val oldGone: Boolean = false,
     ) : DataMessage
+
+    /** Android has nothing to pick a file or a place with. */
+    data object NoFilesApp : DataMessage
 }
 
 enum class Made { BACKUP, TABLES }
@@ -95,28 +98,39 @@ class DataWork internal constructor(
         }
 
     /** Nothing, as with each of these, while another is still going: it's the second tap of two. */
-    fun makeBackup(files: AppFiles) =
+    fun makeBackup(files: AppFiles) {
         work.start {
             val _ = backup(files)
         }
+    }
 
-    fun makeTables(files: AppFiles) =
+    fun makeTables(files: AppFiles) {
         work.start {
             val _ = tables(files)
         }
+    }
 
-    /** Writes the backup to where the person picked. The cache may have let go of it meanwhile, or the app been ended: it's made again then. */
+    /**
+     * Writes the backup to where the person picked, which may be a backup of theirs that they said to replace. The cache may have let go of
+     * the new one meanwhile, or the app been ended: it's made again then.
+     */
     fun saveBackup(
         files: AppFiles,
         writer: DocumentWriter,
         to: Document,
-    ) = work.start {
-        val backup = current.backup?.takeIf { File(it.path).isFile } ?: backup(files)
-        if (backup != null) {
-            said(Made.BACKUP, writer.save(File(backup.path), to))
-        } else if (!writer.delete(to)) {
-            // The picker made it, empty, before there was anything to put in it.
-            message.value = DataMessage.NotSaved(Made.BACKUP, partLeft = true)
+    ) {
+        val begins = { files.noteSaving(Made.BACKUP.name) }
+        // One that's dropped leaves the empty file that the picker made for it. It may be the same that's being written, so that's over first.
+        work.start(dropped = { val _ = writer.letGo(writer.pick(to)) }) {
+            val target = writer.pick(to, begins)
+            val backup = current.backup?.takeIf { File(it.path).isFile } ?: backup(files)
+            if (backup != null) {
+                said(files, Made.BACKUP, writer.save(File(backup.path), target, begins))
+            } else if (writer.letGo(target)) {
+                withContext(files.io) { files.forgetSaving(Made.BACKUP.name) }
+            } else {
+                said(files, Made.BACKUP, SaveResult.NotSaved(partLeft = true))
+            }
         }
     }
 
@@ -125,9 +139,26 @@ class DataWork internal constructor(
         files: AppFiles,
         writer: DocumentWriter,
         create: (name: String) -> Document?,
-    ) = work.start {
-        val tables = current.tables.takeIf { it.areThere() } ?: tables(files)
-        if (tables != null) said(Made.TABLES, writer.saveAll(tables.map { File(it.path) }) { create(it.name) })
+    ) {
+        work.start {
+            val tables = current.tables.takeIf { it.areThere() } ?: tables(files) ?: return@start
+            val begins = { files.noteSaving(Made.TABLES.name) }
+            said(files, Made.TABLES, writer.saveAll(tables.map { File(it.path) }, begins) { create(it.name) })
+        }
+    }
+
+    /** As the page comes up: what was being saved when the app was ended is there still, and isn't whole. */
+    fun lookBack(files: AppFiles) =
+        work.afterwards {
+            val was = withContext(files.io) { files.wasSaving() }
+            val what = Made.entries.firstOrNull { it.name == was }
+            // With something else to say first, the note is there the next time too.
+            if (what != null && message.value == null) message.value = DataMessage.NotSaved(what, partLeft = true)
+        }
+
+    /** The tap on a row had no app to go to. */
+    fun hasNoFilesApp() {
+        message.value = DataMessage.NoFilesApp
     }
 
     /**
@@ -157,54 +188,63 @@ class DataWork internal constructor(
     val restoreLetsGo: Boolean
         get() = model.restoreLetsGo
 
-    /** Restores what [open] has, the file the person picked. The copy that Swift reads goes as soon as it has answered. */
+    /** Restores [from], the file the person picked. The copy that Swift reads goes as soon as it has answered. */
     fun restore(
         files: AppFiles,
-        io: CoroutineDispatcher = Dispatchers.IO,
-        open: () -> InputStream?,
-    ) = work.start {
-        underWay.value = true
-        try {
-            val copy = takenIn(files, io, open)
-            if (copy != null) restore(copy, files, io)
-        } finally {
-            underWay.value = false
+        from: Document,
+        limit: Long = NO_BACKUP_IS_OVER,
+    ) {
+        work.start {
+            underWay.value = true
+            try {
+                val picked = takenIn(files, from, limit)
+                if (picked != null) restore(picked, files)
+            } finally {
+                underWay.value = false
+            }
         }
     }
 
     private suspend fun restore(
-        copy: File,
+        picked: Picked,
         files: AppFiles,
-        io: CoroutineDispatcher,
     ) {
         val wasSetUp = model.isSetUp
         try {
-            val result = model.restoreBackup(copy.path)
-            if (result is BridgeResult.Ok && result.value.refused == null) {
+            val answer = model.restoreBackup(picked.copy.path)
+            val refused = answer is BridgeResult.Ok && answer.value.refused != null
+            if (answer is BridgeResult.Ok && !refused) {
                 made.value = Files()
-                withContext(io) { files.clear() }
+                withContext(files.io) { files.clear() }
             }
+            // Half of a backup is none to Swift, and the person would take a good file for a bad one.
+            val result = if (refused && picked.isShort) UNREADABLE else answer
             // On the welcome a setup in it opens the app, which says it better.
             val opened = wasSetUp == false && model.isSetUp == true
             if (!opened) message.value = DataMessage.Restored(result)
         } finally {
-            files.letGo(copy)
+            withContext(NonCancellable + files.io) { files.letGo(picked.copy) }
         }
     }
+
+    /** What was taken in, and whether there was more of it by its app's word: one that lost its connection can end it as if that were all. */
+    private class Picked(
+        val copy: File,
+        val isShort: Boolean,
+    )
 
     /** Null once it's said why not. What reads it is another app's, and fails with whatever it likes. */
     private suspend fun takenIn(
         files: AppFiles,
-        io: CoroutineDispatcher,
-        open: () -> InputStream?,
-    ): File? =
+        from: Document,
+        limit: Long,
+    ): Picked? =
         try {
-            val copy =
-                withContext(io) {
-                    (open() ?: throw IOException("Nothing there")).use { files.takeIn(it, NO_BACKUP_IS_OVER) }
-                }
-            if (copy == null) message.value = DataMessage.NoBackup
-            copy
+            withContext(files.io) {
+                val size = from.saidSize()
+                val copy = (from.openToRead() ?: throw IOException("Nothing there")).use { files.takeIn(it, limit) }
+                copy?.let { Picked(it, isShort = size != null && it.length() < size) }
+            }.also { if (it == null) message.value = DataMessage.NoBackup }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: IOException) {
@@ -216,17 +256,22 @@ class DataWork internal constructor(
         }
 
     /** Debug builds only, as [LiftAppModel.debugErase]. */
-    fun erase(files: AppFiles) =
+    fun erase(files: AppFiles) {
         work.start {
             if (model.debugErase() is BridgeResult.Ok) {
                 made.value = Files()
-                files.clear()
+                withContext(files.io) { files.clear() }
             }
         }
+    }
 
     /** The message has been read. */
-    fun read() {
+    fun read(files: AppFiles) {
+        val read = message.value
         message.value = null
+        if (read is DataMessage.NotSaved && read.partLeft) {
+            work.afterwards { withContext(files.io) { files.forgetSaving(read.what.name) } }
+        }
     }
 
     private suspend fun backup(files: AppFiles): BackupMade? {
@@ -236,6 +281,7 @@ class DataWork internal constructor(
         return when (val result = model.makeBackup(files.backupFolder().path)) {
             is BridgeResult.Ok -> {
                 made.update { Files(result.value, it.tables.takeIf { _ -> it.of == of }.orEmpty(), of) }
+                withContext(files.io) { files.keepOnlyBackup(File(result.value.path)) }
                 result.value
             }
 
@@ -253,6 +299,11 @@ class DataWork internal constructor(
         return when (val result = model.makeCsv(files.exportFolder().path)) {
             is BridgeResult.Ok -> {
                 made.update { Files(it.backup.takeIf { _ -> it.of == of }, result.value.files, of) }
+                val folder =
+                    result.value.files
+                        .firstOrNull()
+                        ?.let { File(it.path).parentFile }
+                if (folder != null) withContext(files.io) { files.keepOnlyExport(folder) }
                 result.value.files
             }
 
@@ -263,15 +314,19 @@ class DataWork internal constructor(
         }
     }
 
-    private fun said(
+    private suspend fun said(
+        files: AppFiles,
         what: Made,
         result: SaveResult,
     ) {
         message.value =
             when (result) {
                 is SaveResult.Saved -> DataMessage.Saved(what)
-                is SaveResult.NotSaved -> DataMessage.NotSaved(what, result.partLeft)
+                is SaveResult.NotSaved -> DataMessage.NotSaved(what, result.partLeft, result.oldGone)
             }
+        // A part that's left is noted until the person has read of it: the app may be ended before that.
+        val partLeft = result is SaveResult.NotSaved && result.partLeft
+        if (!partLeft) withContext(files.io) { files.forgetSaving(what.name) }
     }
 
     private val LiftAppModel.isSetUp: Boolean?

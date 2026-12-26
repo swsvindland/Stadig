@@ -2,11 +2,14 @@ package dev.svindland.stadig.lift
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.test.platform.app.InstrumentationRegistry
@@ -39,18 +42,24 @@ class DataSectionTest {
         instrumentation.removeMonitor(pickers)
         host.close()
         folder.deleteRecursively()
-        AppFiles(context.cacheDir).clear()
+        AppFiles(context).run {
+            clear()
+            listOf("BACKUP", "TABLES").forEach(::forgetSaving)
+        }
     }
 
-    /** Answers each picker with [picked], or as if it had been backed out of, and keeps what it was asked. */
+    /** Answers each picker with [picked], or as if it had been backed out of, and keeps what it was asked. Or [none] is on the phone. */
     private class Pickers : Instrumentation.ActivityMonitor() {
         @Volatile var picked: Uri? = null
 
         @Volatile var asked: List<Intent> = emptyList()
 
+        @Volatile var none = false
+
         override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
             if (intent.action !in ANDROIDS_OWN) return null
             asked = asked + intent
+            if (none) throw ActivityNotFoundException()
             val result = if (picked == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
             return Instrumentation.ActivityResult(result, Intent().setData(picked))
         }
@@ -127,6 +136,72 @@ class DataSectionTest {
         rule.waitForIdle()
         assertFalse(host.exists("settings.message"))
         assertTrue(host.exists("settings.saveBackup"))
+    }
+
+    /** Another over the first would be there once that one's answered. */
+    private fun assertADoubleTapOpensOne(tag: String) {
+        pickers.asked = emptyList()
+        host.waitFor(tag)
+        if (host.exists("settings.screen")) rule.onNodeWithTag(tag).performScrollTo()
+        rule.doubleTap(tag, under = tag) { pickers.asked.isNotEmpty() }
+        assertEquals(tag, 1, pickers.asked.size)
+    }
+
+    @Test
+    fun aDoubleTapOpensOnePicker() {
+        settings()
+        host.tap("settings.backup")
+        assertADoubleTapOpensOne("settings.saveBackup")
+        assertADoubleTapOpensOne("settings.shareBackup")
+        host.tap("settings.exportCSV")
+        assertADoubleTapOpensOne("settings.saveCSV")
+        assertADoubleTapOpensOne("settings.shareCSV")
+        assertADoubleTapOpensOne("settings.restore")
+        // And one isn't kept out for good.
+        host.tap("settings.restore")
+        host.waitUntil("It's asked again") { pickers.asked.size == 2 }
+    }
+
+    /** The row that makes one turns into the one that saves it, in its place. */
+    @Test
+    fun aDoubleTapOnMakingOneDoesntSaveIt() {
+        settings()
+        host.waitFor("settings.backup")
+        rule.onNodeWithTag("settings.restore").performScrollTo()
+        rule.doubleTapInPlace("settings.backup", within = "settings.screen") { host.exists("settings.saveBackup") }
+        assertEquals(0, pickers.asked.size)
+    }
+
+    @Test
+    fun aDoubleTapOnTheWelcomeOpensOnePicker() {
+        host.launch(seeded = false, first = "onboarding.restore")
+        assertADoubleTapOpensOne("onboarding.restore")
+    }
+
+    @Test
+    fun aPhoneWithNoFilesAppSaysSo() {
+        settings()
+        host.tap("settings.backup")
+        pickers.none = true
+        for (row in listOf("settings.saveBackup", "settings.restore")) {
+            host.tap(row)
+            waitForMessage("No app on this phone can open or save files.")
+            host.tap("settings.messageOK")
+            host.waitFor("settings.dialog", shown = false)
+        }
+    }
+
+    /** The app was ended as it wrote: what's there has a backup's name, and only this app knows that it isn't one. */
+    @Test
+    fun whatWasCutOffIsSaidOnce() {
+        val files = AppFiles(context)
+        files.noteSaving("BACKUP")
+        settings()
+        waitForMessage("The backup wasn't saved. The file that's there isn't complete: delete it.")
+        assertEquals("BACKUP", files.wasSaving())
+        host.tap("settings.messageOK")
+        host.waitFor("settings.dialog", shown = false)
+        host.waitUntil("The note's gone") { files.wasSaving() == null }
     }
 
     /** What another app is given can be read and is the backup, and nothing else of this app's has an address. */

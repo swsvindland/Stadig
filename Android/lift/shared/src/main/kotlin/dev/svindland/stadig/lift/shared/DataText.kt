@@ -61,13 +61,20 @@ object DataText {
             is DataMessage.NotSaved -> {
                 strings.get(message.words())
             }
+
+            DataMessage.NoFilesApp -> {
+                strings.get(R.string.data_no_files_app)
+            }
         }
 
     private fun DataMessage.NotSaved.words() =
-        if (partLeft) {
-            what.of(R.string.data_backup_part_left, R.string.data_tables_part_left)
-        } else {
-            what.of(R.string.data_backup_not_saved, R.string.data_tables_not_saved)
+        when {
+            partLeft -> what.of(R.string.data_backup_part_left, R.string.data_tables_part_left)
+
+            // The CSV files replace nothing: a folder gives another by that name a number.
+            oldGone -> what.of(R.string.data_backup_old_gone, R.string.data_tables_not_saved)
+
+            else -> what.of(R.string.data_backup_not_saved, R.string.data_tables_not_saved)
         }
 
     private fun Made.of(
