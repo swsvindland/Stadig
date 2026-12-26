@@ -287,8 +287,8 @@ extension DoseSummary {
 }
 
 public enum SupplementPlan {
-    /// The doses due on a day, by time of day then name, each with its log when marked. Two of one name go by their ids, so that they
-    /// don't change places from one launch to the next.
+    /// The doses due on a day, by time of day then name, each with its log when marked. Two bottles of one name go by their ids, as
+    /// they do in the stack (``MacroReading/supplements(_:)``), and one bottle's doses by their place in its plan.
     public static func due(
         on day: Day, stack: [Supplement], logs: [SupplementLog], training: Bool, calendar: Calendar = .current
     ) -> [DueDose] {
@@ -301,15 +301,19 @@ public enum SupplementPlan {
                 due.append(DueDose(supplement: supplement, dose: dose, log: marked["\(supplement.id)-\(dose.id)"]))
             }
         }
-        // A dose marked and then taken off the plan still shows on the day it was marked.
-        for log in marked.values where !due.contains(where: { $0.log?.id == log.id }) {
+        // A dose marked and then taken off the plan still shows on the day it was marked, after the plan's own. In the order they were
+        // marked: a dictionary's changes from one launch to the next.
+        let off = marked.values.filter { log in !due.contains { $0.log?.id == log.id } }
+        for log in off.sorted(by: { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }) {
             guard let supplement = stack.first(where: { $0.id == log.supplementID }) else { continue }
             let time = DoseTime.nearest(minutes: minutes(log.date, calendar: calendar))
             due.append(DueDose(supplement: supplement, dose: Dose(id: log.doseID!, time: time, count: log.count, days: .everyDay), log: log))
         }
+        // A stable sort: one bottle's doses stay in the order they went in.
         return due.sorted { a, b in
             if a.dose.time != b.dose.time { return a.dose.time < b.dose.time }
-            return a.supplement.name != b.supplement.name ? a.supplement.name < b.supplement.name : a.id < b.id
+            if a.supplement.name != b.supplement.name { return a.supplement.name < b.supplement.name }
+            return a.supplement.id.uuidString < b.supplement.id.uuidString
         }
     }
 

@@ -42,6 +42,11 @@ struct DoseMarksTests {
         let logs = taken(due([supplement("Fish oil", doses: doses)], on: yesterday), on: yesterday, zone, settings: own)
         #expect(logs.map(\.date) == [zone.at(yesterday, 8), zone.at(yesterday, 21, 45)], "the person's own time where they've set one")
         #expect(logs.allSatisfy { $0.day == yesterday && $0.updatedAt == zone.at(today, 14, 20) })
+        // And so is one skipped, whenever it was that the person said so.
+        let skip = DoseMarks.skipped(
+            due([supplement("Fish oil", doses: doses)], on: yesterday)[0], on: yesterday, today: today, settings: own, now: zone.at(today, 14, 20),
+            calendar: zone.calendar)
+        #expect(skip.date == zone.at(yesterday, 8) && skip.day == yesterday && skip.updatedAt == zone.at(today, 14, 20))
     }
 
     /// New York's clocks went forward on 8 March 2026: eight in the morning is still eight.
@@ -80,6 +85,8 @@ struct DoseMarksTests {
         let now = try #require(extra(fishOil, on: today))
         #expect(now.count == 3 && now.doseID == nil && now.taken && now.date == zone.at(today, 14) && now.updatedAt == zone.at(today, 14))
         #expect(extra(fishOil, count: 1, on: today)?.count == 1)
+        let small = supplement("Fish oil", doses: [Dose(time: .morning, count: 1), Dose(time: .evening, count: 3)])
+        #expect(extra(small, on: today)?.count == 1, "the first dose's and not the biggest's")
         var none = fishOil
         none.doses = []
         #expect(extra(none, on: today)?.count == 2, "the label's serving")
@@ -97,15 +104,21 @@ struct DoseMarksTests {
         #expect(DoseTime.at(zone.at(today, 19, 5), settings: settings, calendar: zone.calendar) == .evening)
     }
 
-    /// Two bottles of one name, over doses taken off the plan, whose order a dictionary would shuffle.
+    /// Bottles of one name, each with two doses at one time in its plan and two taken off it, whose order a dictionary would shuffle.
     @Test func theSameNameKeepsItsOrder() {
-        let ids = (0..<8).map { _ in UUID() }
-        let stack = ids.map { supplement("Magnesium", id: $0) }
-        let day = TestZone.newYork.at(today, 8)
-        let off = stack.map { SupplementLog(supplement: $0, doseID: UUID(), date: day, day: today, count: 1, updatedAt: day) }
+        let stack = (0..<8).map { _ in supplement("Magnesium", doses: [Dose(time: .morning, count: 2), Dose(time: .morning, count: 1)]) }
+        let off = stack.flatMap { bottle in
+            [8, 7].map { hour in
+                let date = TestZone.newYork.at(today, hour, 30)
+                return SupplementLog(supplement: bottle, doseID: UUID(), date: date, day: today, count: Double(hour), updatedAt: date)
+            }
+        }
+        let byID = stack.sorted { $0.id.uuidString < $1.id.uuidString }
         for order in [stack, stack.reversed()] {
             let doses = due(order, logs: off)
-            #expect(doses.count == 16 && doses.map(\.id) == doses.map(\.id).sorted())
+            #expect(doses.map(\.supplement.id) == byID.flatMap { Array(repeating: $0.id, count: 4) })
+            #expect(doses.map(\.dose.count) == byID.flatMap { _ in [2, 1, 7, 8] }, "the plan's in its order, then the others as they were taken")
+            #expect(MacroReading.supplements(order).map(\.id) == byID.map(\.id), "and the stack has the bottles the same way round")
         }
         let named = [supplement("Zinc"), supplement("Magnesium"), supplement("Iron", doses: [Dose(time: .evening)])]
         #expect(due(named).map(\.supplement.name) == ["Magnesium", "Zinc", "Iron"], "by time of day, then by name")
@@ -137,6 +150,11 @@ struct DoseMarksTests {
         let left = due(stack, logs: taken(doses.filter { $0.dose.time == .morning }, on: today, .newYork))
         #expect(SupplementPlan.openNames(left) == ["Fish oil", "Magnesium"])
         #expect(SupplementPlan.names(left) == ["Fish oil", "Magnesium", "Zinc"], "all of them, by name")
+        let zone = TestZone.newYork
+        let skips = doses.filter { $0.supplement.name == "Zinc" }.map {
+            DoseMarks.skipped($0, on: today, today: today, settings: settings, now: zone.at(today, 9), calendar: zone.calendar)
+        }
+        #expect(SupplementPlan.openNames(due(stack, logs: skips)) == ["Fish oil", "Magnesium"], "one skipped isn't still to take")
     }
 
     @Test func theStackInWords() {

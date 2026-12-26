@@ -122,12 +122,15 @@ public struct SupplementFacts: Hashable, Codable, Sendable, Identifiable {
         name = try c.decode(String.self, forKey: .name)
         brand = try c.decodeIfPresent(String.self, forKey: .brand)
         barcode = try c.decodeIfPresent(String.self, forKey: .barcode)
-        let serving = try c.decode(Double.self, forKey: .servingCount)
-        servingCount = (0.001...1_000_000).contains(serving) ? serving : 1
+        servingCount = Self.heldServing(try c.decode(Double.self, forKey: .servingCount))
         unit = try c.decode(String.self, forKey: .unit)
         ingredients = try c.decode([SupplementIngredient].self, forKey: .ingredients)
         source = try c.decode(Source.self, forKey: .source)
     }
+
+    /// A serving a label could have, else one: what a dose holds is its count divided by this, so next to nothing would make a dose
+    /// thousands of times the label. Neither a number that isn't one nor one without end can be saved.
+    public static func heldServing(_ count: Double) -> Double { (0.001...1_000_000).contains(count) ? count : 1 }
 
     public var form: SupplementForm { SupplementForm(unit: unit) }
 

@@ -39,6 +39,22 @@ struct SupplementDraftTests {
 
     // MARK: What's saved
 
+    /// Saving tidies what was typed and leaves the rest: the id it's kept under, when it's taken, whether it's paused, every line, and
+    /// two of one nutrient.
+    @Test func savingKeepsTheRest() {
+        let names = [
+            "Vitamin C", "Thiamin", "Riboflavin", "Niacin", "Vitamin B6", "Calcium", "Iron", "Magnesium", "Magnesium", "Zinc", "Copper", "EPA", "DHA",
+        ]
+        let facts = SupplementFacts(
+            id: "dsld:1", name: "Night mix", brand: "Own", barcode: "00000000000017", servingCount: 3, unit: "scoop",
+            ingredients: names.enumerated().map { SupplementIngredient(name: $1, amount: Double($0 + 1), unit: "mg") }, source: .dsld)
+        let supplement = Supplement(
+            id: UUID(), facts: facts, doses: [Dose(time: .evening, count: 3, days: .trainingDays), Dose(time: .bedtime, count: 1)], paused: true,
+            updatedAt: now)
+        let draft = SupplementDraft(supplement)
+        #expect(draft.lines.count == 13 && draft.tidied == draft.supplement && draft.supplement == supplement)
+    }
+
     @Test func onlyTrackedLinesAreKept() {
         var draft = draft([("Vitamin D3", 1_000, "IU"), ("Ashwagandha", 600, "mg"), ("Zinc", nil, "mg"), ("EPA", 650, "mg")], name: " Night mix \n")
         draft.addLine()
@@ -61,9 +77,12 @@ struct SupplementDraftTests {
         #expect(try counted.map(\.info) == [info("magnesium")] && counted.map(\.amount) == [11_000])
     }
 
-    @Test func aServingOfNothingIsOne() {
+    /// What a dose holds is its count divided by the serving's. "NaN" and "∞" can be typed, and neither can be written.
+    @Test func aServingNoLabelHasIsOne() {
         var draft = draft([])
-        for (typed, saved) in [(0.0, 1.0), (-2, 1), (0.5, 0.5), (3, 3)] {
+        for (typed, saved) in [(0.0, 1.0), (-2, 1), (0.5, 0.5), (3, 3), (0.0005, 1), (0.001, 0.001), (1_000_000, 1_000_000)]
+            + [(1_000_001, 1), (.infinity, 1), (.nan, 1)]
+        {
             draft.supplement.facts.servingCount = typed
             #expect(draft.tidied.facts.servingCount == saved)
         }
@@ -91,6 +110,7 @@ struct SupplementDraftTests {
             draft([]).note(SupplementDraft.Line(id: 0, name: name, amount: amount, unit: unit))
         }
         let (vitaminD, zinc, caffeine) = (try info("vitaminD"), try info("zinc"), try info("caffeine"))
+        #expect(try note("Vitamin A", 3_000, "IU") == .converts(3_000 * 0.3, info("vitaminA")), "with how much that is")
         #expect(note("Zinc", 11, "mg") == .counts(zinc))
         #expect(note("Vitamin D3", 25, "mcg") == .counts(vitaminD), "mcg is µg, as labels write it")
         #expect(note("Vitamin D3", 1_000, "IU") == .converts(25, vitaminD))
@@ -128,6 +148,9 @@ struct SupplementDraftTests {
         for _ in 0..<5 { draft.addTime() }
         #expect(draft.supplement.doses.map(\.time) == [.midday, .morning, .afternoon, .evening, .bedtime, .evening])
         #expect(draft.supplement.doses.allSatisfy { $0.count == 3 && $0.days == .trainingDays }, "as the one before")
+        draft.supplement.doses = [Dose(time: .morning, count: 1), Dose(time: .midday, count: 3, days: .trainingDays)]
+        draft.addTime()
+        #expect(draft.supplement.doses.last?.count == 3 && draft.supplement.doses.last?.days == .trainingDays, "the last and not the first")
         // With none left to go by, the label's serving, every day.
         draft.supplement.doses = []
         draft.addTime()

@@ -73,7 +73,7 @@ public struct SupplementDraft: Hashable, Sendable {
         s.facts.ingredients = lines.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty && $0.amount != nil }
             .map { SupplementIngredient(name: $0.name, amount: $0.amount, unit: $0.unit) }
             .filter(\.isTracked)
-        if s.facts.servingCount <= 0 { s.facts.servingCount = 1 }
+        s.facts.servingCount = SupplementFacts.heldServing(s.facts.servingCount)
         return s
     }
 

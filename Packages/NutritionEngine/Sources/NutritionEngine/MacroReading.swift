@@ -29,9 +29,13 @@ public enum MacroReading {
 
     public static func fasts(_ all: [Fast]) -> [Fast] { all.sorted { $0.start < $1.start } }
 
-    /// The stack by name, as a person sorts names: "Vitamin 9" before "Vitamin 10".
+    /// The stack by name, as a person sorts names: "Vitamin 9" before "Vitamin 10". Two bottles of one name go by their ids, as their doses
+    /// do on the day (``SupplementPlan/due(on:stack:logs:training:calendar:)``): the store has the last one changed first.
     public static func supplements(_ all: [Supplement]) -> [Supplement] {
-        all.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        all.sorted { a, b in
+            let order = a.name.localizedStandardCompare(b.name)
+            return order == .orderedSame ? a.id.uuidString < b.id.uuidString : order == .orderedAscending
+        }
     }
 
     /// Check-ins by day, and within a day oldest first, as the analysis orders them: the last of a
