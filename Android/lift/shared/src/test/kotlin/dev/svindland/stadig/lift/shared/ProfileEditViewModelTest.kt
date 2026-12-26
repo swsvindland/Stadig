@@ -362,6 +362,25 @@ class ProfileEditViewModelTest {
             assertEquals(6, page.shown.daysPerWeek)
         }
 
+    /** Nobody can put it right there any more, and it's saved all the same: the root says it only until then. */
+    @Test
+    fun aFailedEditIsOverOnceThePageIsLeft() =
+        runTest(dispatcher) {
+            val page = open()
+            fake.profileEditAnswers += STORAGE
+            page.change { it.copy(daysPerWeek = 6) }
+            advanceUntilIdle()
+            assertNotNull(world.model.problem.value)
+            val hold = CompletableDeferred<Unit>()
+            fake.sheetHold = hold
+            leaves()
+            assertNull(world.model.problem.value)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(6 to 1, stored.daysPerWeek to saves)
+            assertNull(world.model.problem.value)
+        }
+
     /** What it couldn't save has come from elsewhere since: from there, the old number is a change. */
     @Test
     fun openedAgainAfterAFailedSaveItHasWhatsStoredByNow() =

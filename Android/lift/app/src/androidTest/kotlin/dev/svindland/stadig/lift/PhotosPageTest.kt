@@ -62,6 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -293,6 +294,28 @@ class PhotosPageTest {
         assertEquals(listOf("Delete"), actions.map { it.label })
         rule.runOnUiThread { actions.single().action() }
         waitFor("photos.empty")
+    }
+
+    /** From Settings, with this page behind it: a photo deleted before can't be put back over what came in, and what did is here. */
+    @Test
+    fun aRestoreTakesTheUndoAndBringsItsOwnPhotos() {
+        host()
+        addAndSee("red")
+        rule.onAllNodesWithTag("photos.photo").onFirst().performTouchInput { longClick() }
+        waitFor("photos.menu.delete")
+        tap("photos.menu.delete")
+        waitFor("photos.empty")
+        waitFor("toast")
+        val backup = File(picked, "backup")
+        InstrumentationRegistry
+            .getInstrumentation()
+            .context.assets
+            .open("ios.liftbackup")
+            .use { from -> backup.outputStream().use(from::copyTo) }
+        scope.launch { model.restoreBackup(backup.path) }
+        waitFor("photos.photo")
+        assertEquals(0, count("toast"))
+        assertTrue("${said("photos.photo")}", said("photos.photo").single().startsWith("Progress photo, Sun, Oct 18"))
     }
 
     /** Every file of the app's own, here and in its cache, but those the test made. */

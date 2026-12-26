@@ -1,10 +1,13 @@
 package dev.svindland.stadig.lift
 
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextReplacement
+import dev.svindland.stadig.lift.shared.WeightStepRequest
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
@@ -86,6 +89,35 @@ class WeightStepTest {
         host.tap("logger.load.plus")
         host.waitUntil("It went up by less") { load() > then && load() < then + 20 }
     }
+
+    /** What's typed by then would go with the dialog. Whoever was typing goes on where they were, after a failure and a number that's refused. */
+    @Test
+    fun nothingIsTypedWhileItsSaveIsOut() {
+        session()
+        aMachineInFront()
+        host.tap("session.options")
+        host.tap("session.weightSteps")
+        host.waitFor("steps.field")
+        for ((typed, fails) in listOf("20" to true, "101" to false)) {
+            rule.onNodeWithTag("steps.field").performTextReplacement(typed)
+            host.failToSave("steps.save", { fails && it is WeightStepRequest && it.action == "save" }) {
+                assertFalse("After $typed", host.isEnabled("steps.field"))
+            }
+            assertEquals(typed, host.typed("steps.field"))
+            host.waitUntil("It's typed over from here, after $typed") { isIn("steps.field") }
+        }
+        host.waitUntil("It says what a step can be") { "Enter a number over 0" in rule.drawn("steps.dialog") }
+        rule.onNodeWithTag("steps.field").performTextReplacement("20")
+        host.tap("steps.save")
+        host.waitFor("steps.dialog", shown = false)
+    }
+
+    private fun isIn(tag: String) =
+        rule
+            .onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.Focused) == true
 
     /** A bar is loaded with plates, which have steps of their own. */
     @Test

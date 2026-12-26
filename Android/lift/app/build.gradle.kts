@@ -64,6 +64,12 @@ android {
     }
 
     sourceSets {
+        // The backups LiftEngine's tests keep, which are restored on a device too (BackupDeviceTest).
+        getByName("androidTest") {
+            assets.directories.add(
+                rootDir.resolve("../Packages/LiftEngine/Tests/LiftEngineTests/Fixtures/Backups").path,
+            )
+        }
         // The drawings where iOS keeps them, and the drill Swift's ContractTests write, whose steps name theirs (GuideDrawingTest).
         getByName("test") {
             resources.directories.add(guideDrawings.path)
@@ -142,6 +148,8 @@ dependencies {
     constraints {
         // Raises what Compose brings (see libs.versions.toml); it adds nothing the app wouldn't have.
         implementation(libs.androidx.lifecycle.runtime)
+        // The manifest's FileProvider is in it, and :files compiles against this one.
+        implementation(libs.androidx.core)
     }
 
     // Only the Drive check's builds: nothing else in the app reaches Google Play services.

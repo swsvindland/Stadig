@@ -41,7 +41,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -62,6 +61,7 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkColor
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.LocalWindow
 import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.MomentRow
 import dev.svindland.stadig.design.NumeralText
@@ -248,26 +248,16 @@ private enum class KeysPlace {
 }
 
 @Composable
-private fun placeOfTheKeys(): KeysPlace {
-    val across =
-        with(LocalDensity.current) {
-            LocalWindowInfo.current.containerSize.width
-                .toDp()
-        }
-    return when {
+private fun placeOfTheKeys(): KeysPlace =
+    when {
         !isWindowShort() -> KeysPlace.FOOT
-        across >= WIDE_ENOUGH -> KeysPlace.BESIDE
+        LocalWindow.current.width >= WIDE_ENOUGH -> KeysPlace.BESIDE
         else -> KeysPlace.AMONG
     }
-}
 
 /** A window as short as a phone's on its side: what stands still at a sheet's foot leaves little or nothing of what's over it. */
 @Composable
-internal fun isWindowShort(): Boolean =
-    with(LocalDensity.current) {
-        LocalWindowInfo.current.containerSize.height
-            .toDp()
-    } < SHORT
+internal fun isWindowShort(): Boolean = LocalWindow.current.height < SHORT
 
 private val SHORT = 480.dp
 private val WIDE_ENOUGH = 480.dp

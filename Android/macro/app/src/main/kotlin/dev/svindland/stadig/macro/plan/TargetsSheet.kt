@@ -18,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -38,6 +37,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkColor
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.LARGE_FONT_SCALE
+import dev.svindland.stadig.design.LocalWindow
 import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
@@ -223,13 +223,8 @@ private val ROOM_FOR_STEPS = 360.dp
  */
 @Composable
 private fun isStacked(from: Float): Boolean {
-    val density = LocalDensity.current
-    val width =
-        with(density) {
-            LocalWindowInfo.current.containerSize.width
-                .toDp()
-        }
-    return density.fontScale >= from || (density.fontScale > 1f && width < ROOM_FOR_STEPS)
+    val fontScale = LocalDensity.current.fontScale
+    return fontScale >= from || (fontScale > 1f && LocalWindow.current.width < ROOM_FOR_STEPS)
 }
 
 /** The calories between − and +, or over them at the larger text sizes; how the grams split them, and whether they can be saved. */

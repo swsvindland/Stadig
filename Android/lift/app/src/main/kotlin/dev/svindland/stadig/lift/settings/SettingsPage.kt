@@ -82,6 +82,7 @@ internal fun SettingsPage(
         }
         Training(screen, model)
         Physique(screen, model, onSettings.focus)
+        DataSection(model.data)
         Footnote(stringResource(SharedR.string.settings_family))
         SettingsSection(stringResource(SharedR.string.settings_credits)) {
             DrawingCredit(Modifier.padding(vertical = 12.dp))

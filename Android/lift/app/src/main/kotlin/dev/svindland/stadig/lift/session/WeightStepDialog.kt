@@ -10,9 +10,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -69,6 +72,11 @@ private fun Steps(
     val refused = stringResource(SharedR.string.steps_refused)
     val field = remember { BringIntoViewRequester() }
     var announcement by remember { mutableStateOf(Announcement("", 0)) }
+    // The field is off while its Save is out, and that takes the focus from it. What failed or was refused is to be typed over from there.
+    val focus = remember { FocusRequester() }
+    var isTyping by remember { mutableStateOf(false) }
+    val saving by rememberUpdatedState(sheet.saving)
+    LaunchedEffect(sheet.saving) { if (!sheet.saving && isTyping) focus.requestFocus() }
     RefusalNews(sheet.screen?.refusals ?: 0, refused, field) { announcement = announcement.say(it) }
     BasicText(
         stringResource(SharedR.string.steps_title, steps.name),
@@ -89,7 +97,9 @@ private fun Steps(
         suffix = steps.unit,
         message = if (steps.refused) refused else null,
         stacked = true,
-        modifier = Modifier.fillMaxWidth().bringIntoViewRequester(field),
+        enabled = !sheet.saving,
+        onFocusChange = { if (it || !saving) isTyping = it },
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).bringIntoViewRequester(field),
     )
     sheet.problem?.let { ProblemOnSheet(it, "steps", trying = sheet.saving, onDismiss = null) }
     Box {
@@ -102,7 +112,7 @@ private fun Steps(
         Said(announcement, tag = "steps.announcement")
     }
     GymText.useTheGyms(steps, strings(), locale)?.let {
-        InkSecondaryButton(it, testTag = "steps.reset", onClick = model::reset)
+        InkSecondaryButton(it, testTag = "steps.reset", enabled = !sheet.saving, onClick = model::reset)
     }
     InkSecondaryButton(
         stringResource(SharedR.string.sheet_cancel),

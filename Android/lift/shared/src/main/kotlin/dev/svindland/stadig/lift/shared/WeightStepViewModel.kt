@@ -47,8 +47,12 @@ class WeightStepViewModel(
         start(exerciseID, typed = null)
     }
 
-    /** Kept here for a process that's made again. Swift reads it once it's saved. */
+    /**
+     * Kept here for a process that's made again. Swift reads it once it's saved. Nothing's taken while a Save is out: it would be shown, and
+     * go with the dialog without being saved.
+     */
     fun type(text: String) {
+        if (shown.value?.saving == true) return
         val exerciseID = handle.get<String>(EXERCISE_KEY) ?: return
         handle[TYPED_KEY] = text
         editor?.change({ text }, replaces = TYPED_KEY) { WeightStepRequest("show", exerciseID, it) }
