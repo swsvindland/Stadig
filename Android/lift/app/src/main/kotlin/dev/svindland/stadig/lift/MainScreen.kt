@@ -23,10 +23,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
+import dev.svindland.stadig.design.Announcement
 import dev.svindland.stadig.design.Covers
 import dev.svindland.stadig.design.InkTab
 import dev.svindland.stadig.design.InkTabBar
 import dev.svindland.stadig.design.LocalCovers
+import dev.svindland.stadig.design.Said
 import dev.svindland.stadig.design.TabPage
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.strings
@@ -46,9 +48,7 @@ import dev.svindland.stadig.lift.progress.ProgressPage
 import dev.svindland.stadig.lift.progress.RatingsPage
 import dev.svindland.stadig.lift.progress.ScorePage
 import dev.svindland.stadig.lift.progress.ShapePage
-import dev.svindland.stadig.lift.session.Announcement
 import dev.svindland.stadig.lift.session.LocalWeightSteps
-import dev.svindland.stadig.lift.session.Said
 import dev.svindland.stadig.lift.session.SessionPage
 import dev.svindland.stadig.lift.session.SummaryPage
 import dev.svindland.stadig.lift.session.WeightStepDialog

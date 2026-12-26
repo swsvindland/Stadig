@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -40,11 +39,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -53,10 +48,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.Announcement
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.Said
 import dev.svindland.stadig.design.nameAndHint
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
@@ -161,33 +158,6 @@ fun Dock(
         }
         Said(announcement, tag = "session.announcement")
     }
-}
-
-/** What was last said to a screen reader, and how many times something was. */
-internal data class Announcement(
-    val text: String,
-    val count: Int,
-) {
-    fun say(words: String) = Announcement(words, count + 1)
-}
-
-/** Says an [announcement] through a polite live region, once each time it changes; nothing until there is one. */
-@Composable
-internal fun Said(
-    announcement: Announcement,
-    tag: String,
-) {
-    if (announcement.text.isEmpty()) return
-    Box(
-        Modifier
-            .size(1.dp)
-            .testTag(tag)
-            // The same words said twice in a row are still a change: a zero-width mark on every other one.
-            .semantics {
-                liveRegion = LiveRegionMode.Polite
-                contentDescription = announcement.text + if (announcement.count % 2 == 0) "​" else ""
-            },
-    )
 }
 
 /** The raised slab the dock sits in, at the bottom of the screen in thumb reach; it scrolls when large text makes it tall. */

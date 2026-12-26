@@ -37,6 +37,9 @@ class MeasureFieldTest {
     private var waiting by mutableStateOf(false)
     private var refused by mutableStateOf<String?>(null)
     private var answer by mutableStateOf(Any())
+
+    /** Swift has refused what's typed before the next frame. */
+    private var atOnce = false
     private lateinit var focus: FocusManager
     private lateinit var view: View
 
@@ -55,7 +58,14 @@ class MeasureFieldTest {
                     suffix = unit,
                     message = REASON,
                     waiting = waiting,
-                    onType = { waiting = true },
+                    onType = {
+                        if (atOnce) {
+                            refused = it
+                            answer = Any()
+                        } else {
+                            waiting = true
+                        }
+                    },
                 )
             }
         }
@@ -149,6 +159,75 @@ class MeasureFieldTest {
         rule.runOnIdle { focus.clearFocus() }
         rule.waitForIdle()
         assertTrue("Typed again, and left again", said != first)
+    }
+
+    /** Left where a reader finds it, it would be read out beside a number that's taken. */
+    @Test
+    fun putRightThereIsNothingToSay() {
+        show()
+        type("18")
+        rule.runOnIdle { focus.clearFocus() }
+        rule.waitForIdle()
+        assertEquals(1, said.size)
+        rule.onNodeWithTag(TAG).performTextReplacement("180")
+        rule.runOnIdle {
+            value = "180"
+            refused = null
+            answer = Any()
+            waiting = false
+        }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), said)
+    }
+
+    /** However quickly Swift answers: 18, and then 1 and 8 again. */
+    @Test
+    fun theSameNumberTypedAgainIsSaidAgain() {
+        atOnce = true
+        show()
+        val heard = mutableListOf<String>()
+        repeat(2) {
+            for (text in listOf("1", "18")) rule.onNodeWithTag(TAG).performTextReplacement(text)
+            rule.runOnIdle { focus.clearFocus() }
+            rule.waitForIdle()
+            heard += said.single()
+        }
+        assertEquals("A reader hears of a change only", 2, heard.toSet().size)
+    }
+
+    /** 180 in inches, and then centimetres are picked: it's refused until Swift has read it in those. */
+    @Test
+    fun whatIsBeingAnsweredIsNotSaidToBeRefused() {
+        show()
+        type("180")
+        rule.runOnIdle {
+            focus.clearFocus()
+            waiting = true
+        }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), said)
+        rule.runOnIdle {
+            refused = null
+            answer = Any()
+            waiting = false
+        }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), said)
+    }
+
+    /** Something else picked on the page, with the refused number standing: it's been said. */
+    @Test
+    fun anotherAnswerDoesNotSayItAgain() {
+        show()
+        type("18")
+        rule.runOnIdle { focus.clearFocus() }
+        rule.waitForIdle()
+        val first = said.single()
+        for (now in listOf(true, false)) {
+            rule.runOnIdle { waiting = now }
+            rule.waitForIdle()
+        }
+        assertEquals(first, said.single())
     }
 
     /** Opened with it, the page has the reason to read, and nobody has just typed it. */

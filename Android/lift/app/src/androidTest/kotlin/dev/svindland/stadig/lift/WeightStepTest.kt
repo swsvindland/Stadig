@@ -59,6 +59,7 @@ class WeightStepTest {
         host.tap("session.options")
         host.tap("session.weightSteps")
         host.waitFor("steps.dialog")
+        rule.assertTextsUncut("steps.dialog")
         rule.onNodeWithTag("steps.field").performTextReplacement("101")
         host.tap("steps.save")
         host.waitUntil("It says what a step can be") { "Enter a number over 0" in rule.drawn("steps.dialog") }

@@ -22,11 +22,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.Announcement
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkDialog
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.InkTextField
+import dev.svindland.stadig.design.Said
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -86,6 +88,7 @@ private fun Steps(
         testTag = "steps.field",
         suffix = steps.unit,
         message = if (steps.refused) refused else null,
+        stacked = true,
         modifier = Modifier.fillMaxWidth().bringIntoViewRequester(field),
     )
     sheet.problem?.let { ProblemOnSheet(it, "steps", trying = sheet.saving, onDismiss = null) }
