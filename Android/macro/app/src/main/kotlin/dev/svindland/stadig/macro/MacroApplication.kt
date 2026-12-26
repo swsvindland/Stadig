@@ -43,7 +43,8 @@ class MacroApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // TMPDIR and TZ have to be in the environment before any Swift loads (SwiftProcess says why).
+        // TMPDIR and TZ have to be in the environment before any Swift loads (SwiftProcess says why). Nothing here loads it:
+        // this process may have been started only to serve the other app a file (SharedFilesProvider).
         SwiftProcess.start(this, MacroSwift)
     }
 

@@ -55,6 +55,17 @@ object OnboardingText {
         strings: Strings,
     ): String = strings.get(R.string.onboarding_birth_year_range, years.lower.toString(), years.upper.toString())
 
+    /** iOS's message for a height nobody could be, with the ones Swift takes: "Enter your height in centimetres, 50 to 300." */
+    fun heightRange(
+        heights: Bounds,
+        lengthUnit: String,
+        strings: Strings,
+    ): String {
+        val inches = lengthUnit == "inch"
+        val words = if (inches) R.string.onboarding_height_range_in else R.string.onboarding_height_range_cm
+        return strings.get(words, heights.lower.toString(), heights.upper.toString())
+    }
+
     /**
      * A measurement as the field shows it when it isn't being typed in: Swift's value (already to one decimal, in the
      * person's units) in the locale's own digits and mark, with no grouping and no ".0". Empty when there is none.

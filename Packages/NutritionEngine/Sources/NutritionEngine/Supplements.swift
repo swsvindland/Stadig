@@ -98,6 +98,17 @@ public struct Dose: Hashable, Codable, Sendable, Identifiable {
     }
 }
 
+extension Dose {
+    /// As it was written, within a million of the label's units: more is from a damaged backup (`Nutrients.held`).
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        time = try c.decode(DoseTime.self, forKey: .time)
+        count = Nutrients.heldAmount(try c.decode(Double.self, forKey: .count))
+        days = try c.decode(DoseDays.self, forKey: .days)
+    }
+}
+
 /// A supplement in the person's stack: its label, and when and how much they take of it.
 public struct Supplement: Hashable, Codable, Sendable, Identifiable {
     public var id: UUID
@@ -182,6 +193,25 @@ public struct SupplementLog: Hashable, Codable, Sendable, Identifiable {
 
     /// "2 softgels".
     public var amountLabel: String { SupplementServing.label(count, unit) }
+}
+
+extension SupplementLog {
+    /// As it was written, within a million of the label's units, as a dose is.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        supplementID = try c.decode(UUID.self, forKey: .supplementID)
+        doseID = try c.decodeIfPresent(UUID.self, forKey: .doseID)
+        day = try c.decode(Day.self, forKey: .day)
+        date = try c.decode(Date.self, forKey: .date)
+        name = try c.decode(String.self, forKey: .name)
+        count = Nutrients.heldAmount(try c.decode(Double.self, forKey: .count))
+        unit = try c.decode(String.self, forKey: .unit)
+        taken = try c.decode(Bool.self, forKey: .taken)
+        amounts = try c.decode([String: Double].self, forKey: .amounts)
+        nutrients = try c.decodeIfPresent(Nutrients.self, forKey: .nutrients)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
 }
 
 /// A planned dose on a day, and whether it's been marked.

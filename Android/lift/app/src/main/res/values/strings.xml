@@ -136,7 +136,6 @@
     <!-- Today (TodayView.swift's words). -->
     <string name="today_title">Today</string>
     <string name="today_minutes">~%1$d min</string>
-    <string name="today_no_block">No block yet</string>
     <string name="today_week">This week</string>
     <string name="today_problem">Couldn\'t load Today.</string>
     <string name="plan_problem">Couldn\'t load Plan.</string>
@@ -197,7 +196,7 @@
     <string name="exercise_level_elite">Elite</string>
     <!-- The drawings' licence asks for all of it (Scripts/exercise-drawings/ATTRIBUTION.md): change none of the names or the links. iOS
          has it in Settings (SettingsView.swift). -->
-    <string name="exercise_drawing_credit">The exercise drawings are adapted from <a href="https://github.com/bryllim/workout-guide">Workout Guide</a>, © 2026 <a href="https://bryllim.com">Bryl Lim</a>, which extends the original artwork by <a href="https://github.com/everkinetic/data">Everkinetic</a>. They\'re used under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, and so are <a href="https://github.com/swsvindland/Stadig/blob/main/Scripts/exercise-drawings/ATTRIBUTION.md">Stadig\'s changes to them</a>.</string>
+    <string name="settings_drawing_credit">The exercise drawings are adapted from <a href="https://github.com/bryllim/workout-guide">Workout Guide</a>, © 2026 <a href="https://bryllim.com">Bryl Lim</a>, which extends the original artwork by <a href="https://github.com/everkinetic/data">Everkinetic</a>. They\'re used under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, and so are <a href="https://github.com/swsvindland/Stadig/blob/main/Scripts/exercise-drawings/ATTRIBUTION.md">Stadig\'s changes to them</a>.</string>
 
     <!-- Another exercise looked at in place of the one in front of you (ExerciseLook.swift). What becomes of the one in front of you
          is the engine's sentence. The first two are what TalkBack says a row's double tap does. -->

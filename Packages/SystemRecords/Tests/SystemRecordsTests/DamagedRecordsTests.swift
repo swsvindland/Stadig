@@ -24,7 +24,7 @@ struct DamagedRecordsTests {
     /// From the first day of year 1 to the last of 9999, every month or so of it, on the millisecond and between two.
     @Test func everyRealDateIsWrittenAsItAlwaysWas() throws {
         var dates: [Date] = []
-        for milliseconds in stride(from: Int64(-62_135_596_800_000), through: 253_402_300_799_999, by: 2_678_400_123) {
+        for milliseconds in stride(from: Int64(-62_135_596_800_000), through: 253_402_300_799_999, by: 2_147_400_123) {
             let date = Date(timeIntervalSince1970: Double(milliseconds) / 1000)
             for part in [0, 0.000_1, 0.000_4, 0.000_5, 0.000_6, 0.25, 0.999_9] { dates.append(date.addingTimeInterval(part)) }
         }
@@ -199,7 +199,7 @@ struct DamagedRecordsTests {
     // MARK: Schema versions
 
     /// Every schema there's been is migrated as it was, and one under the first as the first is.
-    @Test(.timeLimit(.minutes(1)), arguments: [1, 0, -1, -9_007_199_254_740_991, .min]) func aSchemaUnderTheFirstIsTheFirst(schema: Int) throws {
+    @Test(.timeLimit(.minutes(1)), arguments: [1, 0, -1, -2_000_000_000, .min]) func aSchemaUnderTheFirstIsTheFirst(schema: Int) throws {
         let id = UUID()
         let old = try v1Payload(id: id, title: "Squat", reps: 5, updatedAt: t)
         let lift = try RecordCoding.decode(Lift.self, payload: old, schemaVersion: schema, decoder: SystemJSON.decoder())

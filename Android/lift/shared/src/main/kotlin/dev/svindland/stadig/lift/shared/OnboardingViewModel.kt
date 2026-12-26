@@ -106,13 +106,20 @@ class OnboardingViewModel(
         send(lastSent)
     }
 
-    /** Applies [edit] to the draft and sends it, with move 0. Ignored before the first screen and while a move is under way. */
+    /**
+     * Applies [edit] to the draft and sends it, with move 0. Ignored before the first screen and while a move is under way.
+     *
+     * A height refused in one unit is read again when the other is picked: 180 is nobody's in inches, and what it was meant in is
+     * often the unit picked next.
+     */
     fun change(edit: (OnboardingAnswers) -> OnboardingAnswers) {
-        val proposed = draft?.let(edit) ?: return
+        val before = draft ?: return
+        val proposed = edit(before)
         if (moving || finished) return
         if (holdBack(null) { change(edit) }) return
         draft = proposed
         send(Sent.Step(request(step(), 0, proposed, null)))
+        if (proposed.lengthUnit != before.lengthUnit) refused["height"]?.let { typed("height", it) }
     }
 
     /**

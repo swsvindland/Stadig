@@ -81,10 +81,16 @@ struct GymEditingTests {
         #expect(steps.map(\.name) == ["Cable Row Machine", "Leg Press 2", "Leg Press 10"], "a number in a name counts as one")
         #expect(steps.map(\.id) == ["cable-row-machine", "leg-press-2", "leg-press-10"])
         #expect(steps.map(\.step) == [2.5, 10, 20])
+        // One under a hundredth used to be kept as 0. The exercise goes by the gym's then, so it has none of its own.
+        gym.exerciseSteps["leg-press-10"] = 0
+        #expect(gym.ownSteps(in: ExerciseCatalog()).map(\.id) == ["cable-row-machine", "leg-press-2"])
     }
 
     @Test func aStepIsOverNothingAndAtMostAHundred() {
         for step in [0.25, 2.5, 100] { #expect(GymIncrements.plausibleStep(step) == step) }
-        for slip in [0, -1, 100.5, .nan, .infinity, -.infinity] { #expect(GymIncrements.plausibleStep(slip) == nil, "\(slip)") }
+        #expect(GymIncrements.plausibleStep(2.268) == 2.27)
+        #expect(GymIncrements.plausibleStep(0.005) == 0.01 && GymIncrements.plausibleStep(100.004) == 100)
+        // A thousandth would be kept as nothing.
+        for slip in [0, 0.004, -1, 100.5, .nan, .infinity, -.infinity] { #expect(GymIncrements.plausibleStep(slip) == nil, "\(slip)") }
     }
 }

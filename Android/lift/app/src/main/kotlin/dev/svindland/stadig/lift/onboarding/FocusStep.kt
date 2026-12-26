@@ -7,13 +7,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.ChoiceCard
 import dev.svindland.stadig.design.StepHeading
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.shared.ChoiceOption
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.OnboardingText
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
+import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** What a focus here adds, in a few words (iOS's `PhysiqueRegion.focusDetail`). */
 @StringRes
@@ -38,32 +42,42 @@ fun FocusStep(
 ) {
     StepHeading(stringResource(R.string.onboarding_focus_title), stringResource(R.string.onboarding_focus_detail))
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        for (region in screen.focus) {
-            val selected = region.id in screen.answers.focus
-            ChoiceCard(
-                title = region.label,
-                detail = focusDetail(region.id)?.let { stringResource(it) },
-                selected = selected,
-                enabled = selected || !screen.focusFull,
-                testTag = "onboarding.focus${OnboardingText.identifierSuffix(region.id)}",
-                // Swift keeps to the limit too: quick taps can land before the screen shows it full.
-                onClick = {
-                    viewModel.change { answers ->
-                        answers.copy(
-                            focus =
-                                if (region.id in
-                                    answers.focus
-                                ) {
-                                    answers.focus - region.id
-                                } else {
-                                    answers.focus + region.id
-                                },
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                multi = true,
-            )
+        FocusCards(screen.focus, screen.answers.focus, screen.focusFull, "onboarding.focus") { id, _ ->
+            viewModel.change { answers ->
+                answers.copy(focus = if (id in answers.focus) answers.focus - id else answers.focus + id)
+            }
         }
+    }
+}
+
+/**
+ * A card for each of [areas], the [picked] ones checked. Once it's [full] the others are dim, and say why to a screen reader. Swift keeps
+ * to the limit too: quick taps can land before that shows. [onPick] is given how the card should be from then on.
+ */
+@Composable
+internal fun FocusCards(
+    areas: List<ChoiceOption>,
+    picked: List<String>,
+    full: Boolean,
+    tagPrefix: String,
+    onPick: (id: String, on: Boolean) -> Unit,
+) {
+    val why = stringResource(SharedR.string.settings_focus_full)
+    for (area in areas) {
+        val on = area.id in picked
+        val closed = full && !on
+        ChoiceCard(
+            title = area.label,
+            detail = focusDetail(area.id)?.let { stringResource(it) },
+            selected = on,
+            enabled = !closed,
+            testTag = tagPrefix + OnboardingText.identifierSuffix(area.id),
+            onClick = { onPick(area.id, !on) },
+            modifier =
+                Modifier.fillMaxWidth().then(
+                    if (closed) Modifier.semantics { stateDescription = why } else Modifier,
+                ),
+            multi = true,
+        )
     }
 }

@@ -87,7 +87,7 @@ extension LiftCoreSuites {
             let overall = try #require(analysis.strength.overall)
             #expect(strength.line.stat == "strength" && strength.line.label == "Strength" && strength.line.apps == ["liftTrack"])
             #expect(strength.line.score == Int(overall.rounded()) && strength.line.fraction == overall / 100)
-            #expect(strength.level == StrengthStandards.level(for: overall))
+            #expect(strength.level == StrengthStandards.level(for: overall) && strength.reached == StrengthStandards.reached(overall))
             // Three weeks of scores: measured from the first, and said as this month's.
             let change = try #require(strength.line.change)
             #expect(change.points > 0 && change.period == "thisMonth" && change.since == nil && !change.withYear)
@@ -107,6 +107,7 @@ extension LiftCoreSuites {
             let screen = try Self.progress(try Today.setUp())
             let strength = try #require(screen.strength)
             #expect(strength.line.score == nil && strength.line.fraction == nil && strength.level == nil && strength.next == nil)
+            #expect(strength.reached == nil)
             #expect(strength.line.change == nil && strength.line.trend == "notEnoughData" && strength.line.apps == ["liftTrack"])
             #expect(strength.lifts.count == 7 && strength.lifts.allSatisfy { $0.score == nil && $0.exerciseID == nil && !$0.weakest })
             #expect(screen.others.allSatisfy { $0.change == nil } && screen.sessions == 0 && screen.activities == 0)
@@ -191,7 +192,7 @@ extension LiftCoreSuites {
             let strength = try Self.strength(app)
             let score = try #require(strength.line.score)
             #expect(score > 100 && strength.line.fraction == 1 && strength.lifts.first?.score == score && strength.lifts.first?.fraction == 1)
-            #expect(strength.next == nil && strength.level == "Elite")
+            #expect(strength.next == nil && strength.level == "Elite" && strength.reached == 4)
             #expect(try Self.row(try Self.shape(app), "strength").line.score == 100)
         }
 
@@ -339,8 +340,8 @@ extension LiftCoreSuites {
                 try Self.progress(app)
                     == ProgressScreen(range: "month", block: nil, strength: nil, others: [], ratings: nil, sessions: 0, activities: 0))
             #expect(try Self.shape(app, "year") == ShapeScreen(range: "year", waiting: false, rows: [], earlier: nil))
-            for stat in ["endurance", "agility", "discipline"] {
-                #expect(try Self.score(app, stat) == ScoreScreen(stat: stat, endurance: nil, agility: nil, discipline: nil))
+            for (stat, label) in [("endurance", "Endurance"), ("agility", "Agility"), ("discipline", "Discipline")] {
+                #expect(try Self.score(app, stat) == ScoreScreen(stat: stat, label: label, endurance: nil, agility: nil, discipline: nil))
             }
         }
 

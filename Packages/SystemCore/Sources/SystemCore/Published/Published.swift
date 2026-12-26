@@ -105,6 +105,24 @@ public struct SessionSummary: Hashable, Codable, Sendable, Identifiable {
     public var day: Day { Day(start) }
 }
 
+extension SessionSummary {
+    /// As the app that published it wrote it, with a million minutes at most, as its sessions have: they're added up here, and more
+    /// is from a damaged backup restored there.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        app = try c.decode(AppID.self, forKey: .app)
+        kind = try c.decode(SessionKind.self, forKey: .kind)
+        activity = try c.decodeIfPresent(ActivityType.self, forKey: .activity)
+        start = try c.decode(Date.self, forKey: .start)
+        minutes = clamp(try c.decode(Int.self, forKey: .minutes), 0, 1_000_000)
+        metrics = try c.decode([String: Double].self, forKey: .metrics)
+        fatigue = try c.decode(FatigueLoad.self, forKey: .fatigue)
+        statCredit = try c.decode([StatKind: Double].self, forKey: .statCredit)
+        planned = try c.decode(Bool.self, forKey: .planned)
+    }
+}
+
 /// A stat as one app sees it. `StatsBoard` combines them; there's no overall level.
 public struct StatReading: Hashable, Codable, Sendable {
     public var stat: StatKind
@@ -120,6 +138,19 @@ public struct StatReading: Hashable, Codable, Sendable {
         self.label = label
         self.trend = trend
         self.updated = updated
+    }
+}
+
+extension StatReading {
+    /// As the app that published it wrote it, within a thousand: a score is out of a hundred, a lift past every standard a little
+    /// over, and it's said as a whole number, which one from a damaged backup needn't be.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        stat = try c.decode(StatKind.self, forKey: .stat)
+        score = try c.decodeIfPresent(Double.self, forKey: .score).map { clamp($0, 0, 1_000) }
+        label = try c.decode(String.self, forKey: .label)
+        trend = try c.decode(Trajectory.self, forKey: .trend)
+        updated = try c.decode(Date.self, forKey: .updated)
     }
 }
 
@@ -264,4 +295,25 @@ public struct AppSummary: Hashable, Codable, Sendable {
         self.phaseUsed = phaseUsed
         self.steps = steps
     }
+}
+
+extension NutritionSummary {
+    /// Past this a published fast was forgotten, not kept: Stadig Macro's longest goal is a week, and this is a day over it.
+    static let longestFastHours = 192.0
+
+    /// The plan as far as it still says something about now: nil once Stadig Macro last changed it more than `StatsBoard.staleDays` ago, when the
+    /// app may be gone, and without its fast when that began over eight days ago or at no real date.
+    ///
+    /// For Android, which will ask it. The iPhone goes by a plan, and warns of a fast, for as long as the file is there.
+    public func inForce(today: Day, now: Date, timeZone: TimeZone) -> NutritionSummary? {
+        guard Day(updated, timeZone: timeZone).days(until: today) <= StatsBoard.staleDays else { return nil }
+        var summary = self
+        if let fast, fast.start.storedMilliseconds == nil || now.timeIntervalSince(fast.start) > Self.longestFastHours * 3600 { summary.fast = nil }
+        return summary
+    }
+}
+
+extension AppSummary {
+    /// Whether it still says something about now: one older than `StatsBoard.staleDays` may be from an app that's gone.
+    public func isFresh(today: Day, timeZone: TimeZone) -> Bool { Day(updated, timeZone: timeZone).days(until: today) <= StatsBoard.staleDays }
 }

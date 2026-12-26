@@ -130,7 +130,7 @@ class MacroAmountViewModel(
 
     /**
      * Opens the amount of a food to log, by its id in the catalog, on [day], or today without one, at [toMillis] if a time was picked.
-     * [source] is how it was found.
+     * [source] is how it was found. Once it's logged, by Add or by trying that again after the sheet has gone, [whenIn] is called.
      */
     fun openFood(
         food: String,
@@ -138,6 +138,7 @@ class MacroAmountViewModel(
         source: String,
         day: String?,
         toMillis: Long?,
+        whenIn: () -> Unit = {},
     ) = open(
         MacroAmountSheet(
             entry = null,
@@ -150,17 +151,22 @@ class MacroAmountViewModel(
             // Today by its date: tomorrow the same food is another day's.
             about = AmountOf(food, day ?: (model.state.value as? MacroAppState.Ready)?.status?.today, toMillis),
         ),
+        whenIn,
     )
 
-    private fun open(sheet: MacroAmountSheet) {
+    private fun open(
+        sheet: MacroAmountSheet,
+        whenIn: () -> Unit = {},
+    ) {
         if (open != null) return
         handle.write(SHEET, sheet)
-        start(sheet, before = null)
+        start(sheet, before = null, whenIn)
     }
 
     private fun start(
         sheet: MacroAmountSheet,
         before: MacroAmountShown?,
+        whenIn: () -> Unit = {},
     ) {
         opened.value = sheet
         lateinit var opening: MacroSheet<AmountAsk, AmountDraft, MacroAmountShown>
@@ -170,7 +176,7 @@ class MacroAmountViewModel(
                 sheet.about,
                 name = { sheet.name },
                 SheetCalls(
-                    ask = { ask(it, sheet, opening) },
+                    ask = { ask(it, sheet, opening, whenIn) },
                     draft = { AmountDraft(it.amount?.state, it.toMillis, it.hasChanged, it.amount?.changed == true) },
                     with = { screen, draft -> screen.copy(toMillis = draft.toMillis, hasChanged = draft.hasChanged) },
                     done = MacroAmountShown::isIn,
@@ -202,6 +208,7 @@ class MacroAmountViewModel(
         what: AmountAsk,
         sheet: MacroAmountSheet,
         opening: MacroSheet<AmountAsk, AmountDraft, MacroAmountShown>,
+        whenIn: () -> Unit,
     ): BridgeResult<MacroAmountShown> =
         when (what) {
             is AmountAsk.Show -> {
@@ -210,7 +217,7 @@ class MacroAmountViewModel(
 
             is AmountAsk.Save -> {
                 val answer = model.saveAmount(save(what, sheet), sheet.about)
-                asItIsNow(answer, sheet, opening) ?: opening.outcome(answer, ::done)
+                asItIsNow(answer, sheet, opening) ?: opening.outcome(answer) { done().also { whenIn() } }
             }
 
             is AmountAsk.Delete -> {

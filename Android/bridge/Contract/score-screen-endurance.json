@@ -15,5 +15,6 @@
     "recoveryImproving" : true,
     "score" : 0
   },
+  "label" : "Endurance",
   "stat" : "endurance"
 }

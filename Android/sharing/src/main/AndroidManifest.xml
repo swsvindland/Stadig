@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Each app defines a permission of its own, for its own files, and asks for the other's in its own manifest. One name for both would
+         stop a debug build of one installing beside a release of the other: a name may be defined twice only by apps with one key. -->
+    <permission
+        android:name="${applicationId}.permission.READ_SHARED"
+        android:protectionLevel="signature" />
+
+    <application>
+        <!-- android:permission, not readPermission alone: with none for writing, Android lets any app reach the provider that way, and start
+             this one's process with it. Nothing can be written by anyone (SharedFilesProvider). -->
+        <provider
+            android:name="dev.svindland.stadig.sharing.SharedFilesProvider"
+            android:authorities="${applicationId}.shared"
+            android:exported="true"
+            android:grantUriPermissions="false"
+            android:permission="${applicationId}.permission.READ_SHARED" />
+    </application>
+
+</manifest>

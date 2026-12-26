@@ -35,12 +35,17 @@ data class LaunchArguments(
     val tab: String?,
     /** `-daysAgo <n>`: the day the Log tab opens on, that many before today. It goes with `-tab log`. */
     val daysAgo: Int?,
-    /** `-sheet <name>`: the sheet to open on, `replan`, or `phase` for the phases to choose from. The others open nothing yet. */
+    /**
+     * `-sheet <name>`: the sheet to open on, `replan`, or `phase` for the phases to choose from; or `time`, with `-log search`, for the
+     * logger's clock. The others open nothing yet.
+     */
     val sheet: String?,
     /** `-miniCutLength`, with `-sheet phase`: on to how long a mini-cut runs. */
     val miniCutLength: Boolean,
-    /** `-log quickAdd`: quick add, over whichever tab it is. The logger's other pages open nothing yet. */
+    /** `-log search`, the logger, or `-log quickAdd`, over whichever tab it is. The logger's other pages open nothing yet. */
     val log: String?,
+    /** `-logHour <h>`, with `-log search`: the hour it logs at, as from that hour's +. */
+    val logHour: Int?,
 ) {
     companion object {
         val NONE =
@@ -55,6 +60,7 @@ data class LaunchArguments(
                 sheet = null,
                 miniCutLength = false,
                 log = null,
+                logHour = null,
             )
 
         fun parse(
@@ -73,6 +79,7 @@ data class LaunchArguments(
                 sheet = valueAfter("-sheet", args),
                 miniCutLength = "-miniCutLength" in args,
                 log = valueAfter("-log", args),
+                logHour = valueAfter("-logHour", args)?.toIntOrNull()?.takeIf { it in 0..23 },
             )
         }
 

@@ -22,13 +22,17 @@ class AppProblem(
     /** What trying again does with this one: sends the same answer again, or reads again. */
     val again: () -> Unit,
 ) {
-    /**
-     * Whether trying again can come to anything. What Swift has no meaning for it refuses every time: what it was about has ended or gone.
-     * And what a newer app has written stays so until this one is updated. There's only to let go of those.
-     */
+    /** Whether trying again can come to anything ([canPass]). If not, there's only to let go of it. */
     val canTryAgain: Boolean
-        get() = !inTheSession && problem != BridgeProblem.InvalidInput && problem != BridgeProblem.NewerData
+        get() = !inTheSession && problem.canPass
 }
+
+/**
+ * Whether the same, asked again, can get through. What Swift has no meaning for it refuses every time: what it was about has ended or
+ * gone. And what a newer app has written stays so until this one is updated.
+ */
+val BridgeProblem.canPass: Boolean
+    get() = this != BridgeProblem.InvalidInput && this != BridgeProblem.NewerData
 
 /** Where an app keeps what failed until it's put right, for whichever screen is showing to say. It's the app's own model. */
 interface ProblemPlace {

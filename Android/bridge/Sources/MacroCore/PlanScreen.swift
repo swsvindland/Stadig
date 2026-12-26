@@ -226,7 +226,7 @@ extension MacroRecords {
 }
 
 /// A number as a person reads it.
-private func whole(_ value: Double) -> Int { Int(value.rounded()) }
+private func whole(_ value: Double) -> Int { Int(whole: value) }
 
 /// `value` with a point for its mark, rounded by the formatter iOS's pages use: it takes a tie (0.175) to the even digit, where
 /// arithmetic on what the double holds takes it either way.

@@ -156,9 +156,12 @@ private fun SessionRow(
     }
 }
 
-/** Life modes under way or to come. */
+/** Life modes under way or to come. A tap on one opens it, by its id ([onOpen]). */
 @Composable
-internal fun LifeCard(life: List<PlanLifeRow>) {
+internal fun LifeCard(
+    life: List<PlanLifeRow>,
+    onOpen: (String) -> Unit,
+) {
     val strings = strings()
     val patterns = dayPatterns()
     val locale = textLocale()
@@ -166,11 +169,12 @@ internal fun LifeCard(life: List<PlanLifeRow>) {
         stringResource(SharedR.string.plan_life),
         life.map { row ->
             {
-                PlanRow(Modifier.testTag("plan.lifeMode").semantics(mergeDescendants = true) {}) {
+                PlanRow(Modifier.testTag("plan.lifeMode").clickable(role = Role.Button) { onOpen(row.periodID) }) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         RowName(PlanText.lifeName(row.kind, strings))
                         Caption(PlanText.lifeDays(row, strings, patterns, locale))
                     }
+                    OpensMark()
                 }
             }
         },

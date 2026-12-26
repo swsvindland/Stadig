@@ -1,0 +1,394 @@
+import BridgeSupport
+import Foundation
+import LiftEngine
+import SystemCore
+import SystemRecords
+import Testing
+
+@testable import LiftCore
+@testable import SQLiteStore
+
+extension LiftCoreSuites {
+    /// Backups made and restored, the CSV files and a debug build's erase. What a restore merges is SystemRecords', with tests of its own:
+    /// these are that what's here before it isn't mixed up with what's here after. Restored into on Wednesday 2026-10-21 in Oslo, which is
+    /// inside the golden backup's block.
+    @Suite("Backups and exports")
+    struct DataTests: SheetSuite {
+        typealias Live = LiveSessionTests
+        typealias Records = RecordAnswerTests
+
+        static var october: Int64 { Today.moment(day: 2) }
+
+        /// The iPhone's backup that LiftEngine's tests keep, of 16 records.
+        static let golden = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appending(path: "Packages/LiftEngine/Tests/LiftEngineTests/Fixtures/Backups/ios.liftbackup")
+
+        static func backup(_ app: LiftApp, in folder: URL, at millis: Int64 = now, _ zone: String = Today.oslo) throws -> BackupMade {
+            try decoded(app.makeBackupJSON(folder: folder.path, nowMillis: millis, zoneID: zone))
+        }
+
+        @discardableResult
+        static func restore(_ app: LiftApp, _ file: URL = golden, at millis: Int64 = october) throws -> RestoreAnswer {
+            try decoded(app.restoreBackupJSON(path: file.path, nowMillis: millis, zoneID: Today.oslo))
+        }
+
+        static func csv(_ app: LiftApp, in folder: URL) throws -> [CSVFileView] {
+            let made: CSVMade = try decoded(app.makeCSVJSON(folder: folder.path, nowMillis: now, zoneID: Today.oslo))
+            return made.files
+        }
+
+        static func status(_ app: LiftApp, at millis: Int64 = october) throws -> AppStatus {
+            try decoded(app.statusJSON(nowMillis: millis, zoneID: Today.oslo))
+        }
+
+        /// The whole store, as a backup has it.
+        static func contents(_ app: LiftApp) throws -> Data { try app.database.exportBackup(app: .liftTrack, created: date(now)) }
+
+        static func inAFolder(_ work: (URL) throws -> Void) throws {
+            let folder = try Today.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            try work(folder)
+        }
+
+        static func expectStorage(_ call: () throws -> Void) {
+            let error = #expect(throws: LiftCoreError.self) { try call() }
+            guard case .storage(let message) = error else {
+                Issue.record("It was \(String(describing: error))")
+                return
+            }
+            #expect(!message.contains("/"), "a file's name is the person's own")
+        }
+
+        // MARK: Making one
+
+        @Test func theBackupIsTheStoresBytes() throws {
+            let app = try PlanScreenTests.seeded()
+            try PhotosTests.add(app)
+            _ = try Today.today(app, Self.now)
+            let before = app.revision
+            try Self.inAFolder { folder in
+                // One that isn't there yet.
+                let place = folder.appending(path: "share/backup")
+                let made = try Self.backup(app, in: place)
+                #expect(made.name == "Stadig Lift 2026-12-16.liftbackup" && made.path == place.appending(path: made.name).path)
+                let file = try Data(contentsOf: URL(fileURLWithPath: made.path))
+                #expect(try file == Self.contents(app) && made.bytes == file.count)
+                #expect(try made.records == BackupFile(data: file).records.count { !$0.deleted } && made.photos == 1)
+                #expect(try FileManager.default.contentsOfDirectory(atPath: place.path) == [made.name])
+            }
+            #expect(app.revision == before)
+        }
+
+        @Test func theNameIsTheDayInTheZone() throws {
+            let app = try Today.setUp()
+            // 23:30 on the 16th in UTC, and a day further on in Kiritimati.
+            let late = Self.now + 12 * 3_600_000 + 1_800_000
+            try Self.inAFolder { folder in
+                for (zone, day) in [("UTC", 16), ("Pacific/Kiritimati", 17)] {
+                    let made = try Self.backup(app, in: folder, at: late, zone)
+                    #expect(made.name == "Stadig Lift 2026-12-\(day).liftbackup")
+                }
+            }
+        }
+
+        @Test func aFolderThatCantBeWrittenIsStorage() throws {
+            let app = try Today.setUp()
+            try Self.inAFolder { folder in
+                // Under a file, where nobody can make one.
+                let file = folder.appending(path: "a file")
+                try Data("mine".utf8).write(to: file)
+                Self.expectStorage { _ = try Self.backup(app, in: file.appending(path: "backup")) }
+                Self.expectStorage { _ = try Self.csv(app, in: file) }
+                // A folder has the backup's name.
+                try FileManager.default.createDirectory(
+                    at: folder.appending(path: "Stadig Lift 2026-12-16.liftbackup/in the way"), withIntermediateDirectories: true)
+                Self.expectStorage { _ = try Self.backup(app, in: folder) }
+                #expect(try Data(contentsOf: file) == Data("mine".utf8))
+            }
+            #expect(try Today.today(app, Self.now).session != nil)
+        }
+
+        // MARK: Restoring one
+
+        @Test func iOSsGoldenBackupRestores() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            #expect(try !Self.status(app).onboarded)
+            let answer = try Self.restore(app)
+            // The person is set up by it, on the welcome.
+            #expect(answer.refused == nil && answer.records == 16 && answer.status?.onboarded == true)
+            #expect(try answer.status == Self.status(app))
+
+            let history: HistoryScreen = try Self.decoded(app.historyJSON(limit: 60, nowMillis: Self.october, zoneID: Today.oslo))
+            let titles = history.months.flatMap(\.rows).map(\.title)
+            #expect(titles.contains("Underkropp A") && titles.contains(#"Overkropp A – Ø 💪 "tung""#))
+            #expect(try PlanScreenTests.block(app).block.range == DayRange(Day(year: 2026, month: 10, day: 5), Day(year: 2026, month: 11, day: 8)))
+            #expect(try PhotosTests.photos(app, at: Self.october).count == 1)
+            // Setup finished late, by a page that was open: the person it's for is here already.
+            #expect(try LiftAppTests.finish(app, nowMillis: Self.october).revision == answer.status?.revision)
+        }
+
+        @Test func aRestoreMovesTheRevisionOnce() throws {
+            let app = try Today.onboarded()
+            let before = try Self.status(app).revision
+            #expect(try Self.restore(app).status?.revision == before + 1)
+            let again = try Self.restore(app)
+            #expect(again.records == 0 && again.refused == nil && again.status?.revision == before + 2)
+        }
+
+        /// Made on one phone and restored on another, it's the same person.
+        @Test func whatIsMadeHereRestoresHere() throws {
+            let app = try PlanScreenTests.seeded()
+            let today = try Today.today(app, Self.now)
+            try Self.inAFolder { folder in
+                let made = try Self.backup(app, in: folder)
+                let phone = try LiftApp(path: "", inMemory: true)
+                let answer = try Self.restore(phone, URL(fileURLWithPath: made.path), at: Self.now)
+                #expect(try answer.records == made.records && Self.contents(phone) == Self.contents(app))
+                #expect(try Today.today(phone, Self.now) == today)
+            }
+        }
+
+        @Test func aRestoreKeepsTheSessionInProgress() throws {
+            try Self.inAFolder { folder in
+                let (app, id, file) = try Live.logged(in: folder)
+                #expect(try Self.restore(app, at: Live.at(20)).records > 0)
+                #expect(app.live?.id.uuidString == id && Live.loggedSets(app).count == 1)
+                #expect(try Data(contentsOf: Live.liveFile(folder)) == file)
+                let screen = try Live.send(app, Live.request("show"), at: Live.at(30))
+                #expect(screen.live?.id == id)
+                #expect(try Live.finish(app, id, at: Live.at(60)).summaryID == id)
+                #expect(try Live.records(app).contains { $0.id.uuidString == id })
+            }
+        }
+
+        @Test func aRestoreDropsThePlannedPreviewAndTheHeldDelete() throws {
+            let app = try PlanScreenTests.seeded()
+            let climb = Records.another()
+            try app.save([climb])
+            #expect(try Records.ask(app, "delete", "activity", climb.id).done)
+            let plan = try #require(try NextBlockTests.ask(app).plan)
+            _ = try PhotosTests.photos(app)
+            #expect(app.preview != nil && !app.lastDeleted.held.isEmpty && app.photoList != nil)
+
+            try Self.restore(app, at: Self.now)
+            #expect(app.preview == nil && app.lastDeleted.held.isEmpty && app.photoList == nil)
+            #expect(app.endings.isEmpty && app.untaught.isEmpty)
+            #expect(try !Records.ask(app, "undo", "activity", climb.id).done)
+            // Started by a sheet that was open, it isn't what was read: that's asked for again.
+            #expect(try !NextBlockTests.ask(app, "start", plan: plan.previewID).done)
+        }
+
+        /// What a session done before it was set against and taught, and what was refused in a sheet that was open.
+        @Test func aRestoreDropsWhatWasMeasuredAndRefusedBefore() throws {
+            try Self.inAFolder { folder in
+                let (app, id, _) = try Live.logged(in: folder)
+                #expect(try Live.finish(app, id, at: Live.at(20)).summaryID == id)
+                let refused = LiftApp.DraftRefusals(id: UUID(), refusals: LiftApp.Refusals())
+                (app.checkInRefusals, app.measurementRefusals) = (refused, refused)
+                #expect(!app.endings.isEmpty && !app.untaught.isEmpty)
+                try Self.restore(app, at: Live.at(30))
+                #expect(app.endings.isEmpty)
+                #expect(app.untaught.isEmpty)
+                #expect(app.checkInRefusals == nil)
+                #expect(app.measurementRefusals == nil)
+            }
+        }
+
+        /// Setup failed at its last write, and its page has Finish to tap again: the person it's for has come in with the backup by then.
+        @Test func aSetupHalfDoneIsntFinishedOverARestore() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            LiftAppTests.fail(app, at: Mesocycle.kind)
+            let restored = try #require(try Self.restore(app).status)
+            let profile = app.read?.profile
+            #expect(try LiftAppTests.finish(app, nowMillis: Self.october + 60_000).revision == restored.revision)
+            #expect(app.read?.profile == profile)
+        }
+
+        /// They were worked out from the records there were, and the day has gone by when the others come in.
+        @Test func scoresThatWaitedArentSavedOverARestore() throws {
+            let app = try ScoreDaysTests.scored()
+            app.database.nextCommitFailure = Records.diskFull
+            _ = try Today.today(app, Self.now)
+            #expect(try ScoreDaysTests.theDay(app).scores[.strength] == nil)
+            let day = try ScoreDaysTests.theDay(app).day
+            try Self.restore(app, at: Self.now + 86_400_000)
+            #expect(try ScoreDaysTests.days(app).first { $0.day == day }?.scores[.strength] == nil)
+        }
+
+        /// A day's scores aren't read again with the rest after a write, and these came in with the backup.
+        @Test func theScoresComeWithIt() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            _ = try Self.status(app)
+            let day = try #require(
+                try BackupFile(data: Data(contentsOf: Self.golden)).records.first { $0.kind == ScoreDayRecord.kind }?.uuid)
+            #expect(app.read?.scoreDays.contains { $0.id == day } == false)
+            try Self.restore(app)
+            #expect(app.read?.scoreDays.contains { $0.id == day } == true)
+        }
+
+        @Test func refusalsAreAnswersAndChangeNothing() throws {
+            let app = try Today.onboarded()
+            let whole = try Data(contentsOf: Self.golden)
+            let text = String(decoding: whole, as: UTF8.self)
+            func with(_ old: String, _ new: String) throws -> Data {
+                try #require(text.contains(old))
+                return Data(text.replacingOccurrences(of: old, with: new).utf8)
+            }
+            let isNot = "This file isn't a Stadig backup."
+            let files = [
+                ("some other file", Data("Bench 100 kg".utf8), isNot), ("an empty one", Data(), isNot),
+                ("one cut short", whole.prefix(whole.count / 2), isNot),
+                (
+                    "a newer app's", try with(#""formatVersion" : 1"#, #""formatVersion" : 2"#),
+                    "This backup was made by a newer version of the app. Update the app, then restore it."
+                ),
+                (
+                    "Stadig Macro's", try with(#""app" : "liftTrack""#, #""app" : "macroTrack""#),
+                    "This backup is from Stadig Macro. Restore it there."
+                ),
+            ]
+            let (status, contents) = (try Self.status(app), try Self.contents(app))
+            try Self.inAFolder { folder in
+                for (what, data, words) in files {
+                    let file = folder.appending(path: "picked")
+                    try data.write(to: file)
+                    #expect(try Self.restore(app, file) == RestoreAnswer(refused: words, records: 0, status: status), "\(what)")
+                }
+                Self.expectStorage { try Self.restore(app, folder.appending(path: "gone")) }
+            }
+            #expect(try Self.contents(app) == contents)
+        }
+
+        @Test func aStoreThatFailsHalfwayIsAsItWas() throws {
+            let app = try Today.onboarded()
+            let (status, contents) = (try Self.status(app), try Self.contents(app))
+            try app.database.connection.exec(
+                "CREATE TRIGGER stop BEFORE INSERT ON record WHEN new.kind = 'photo' BEGIN SELECT RAISE(ABORT, 'stopped'); END")
+            Self.expectStorage { try Self.restore(app) }
+            #expect(try Self.status(app) == status && Self.contents(app) == contents)
+            try app.database.connection.exec("DROP TRIGGER stop")
+            #expect(try Self.restore(app).records > 0, "and it can be tried again")
+        }
+
+        /// The records are in by then, so it isn't said to have failed as one that never went in is.
+        @Test func aRestoreThatCantBeReadBackIsIn() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            let before = try Self.status(app)
+            app.beforeRead = { .storage("gone") }
+            #expect(try Self.restore(app) == RestoreAnswer(refused: nil, records: 16, status: nil))
+            Self.expectStorage { _ = try app.settingsJSON(nowMillis: Self.october, zoneID: Today.oslo) }
+            app.beforeRead = nil
+            // As the person is told to: the same file again.
+            let again = try Self.restore(app)
+            #expect(again.refused == nil && again.records == 0 && again.status?.onboarded == true)
+            #expect(try !before.onboarded && again.status == Self.status(app))
+        }
+
+        @Test func newerHereStaysHere() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            try Self.restore(app)
+            var profile = try #require(app.read?.profile)
+            profile.schedule.daysPerWeek = 2
+            profile.updatedAt = Self.date(Self.october)
+            try app.save([ProfileRecord(profile)])
+            #expect(try Self.restore(app).records == 0)
+            #expect(app.read?.profile?.schedule.daysPerWeek == 2)
+        }
+
+        // MARK: The CSV files
+
+        /// Half of someone's history would look like all of it. What was made earlier that day has gone by then too.
+        @Test func aCSVThatFailsHalfwayLeavesNoFolder() throws {
+            try Self.inAFolder { folder in
+                let app = try PlanScreenTests.seeded()
+                let moment = try LiftApp.Moment(nowMillis: Self.now, zoneID: Today.oslo)
+                let state = try app.current(moment)
+                var files = Export.files(app.liftState(state, profile: try #require(state.profile), moment))
+                let place = folder.appending(path: Export.folderName(on: moment.today), directoryHint: .isDirectory)
+                #expect(try LiftApp.write(files, into: place).count == files.count)
+                files[1].name = "nowhere/\(files[1].name)"
+                #expect(throws: (any Error).self) { try LiftApp.write(files, into: place) }
+                #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+            }
+        }
+
+        @Test func everyTableIsWritten() throws {
+            let app = try PlanScreenTests.seeded()
+            try Self.inAFolder { folder in
+                let made = try Self.csv(app, in: folder)
+                let place = folder.appending(path: "Stadig Lift Export 2026-12-16")
+                #expect(made.map(\.path) == made.map { place.appending(path: $0.name).path } && made.count > 5)
+                #expect(try FileManager.default.contentsOfDirectory(atPath: place.path).sorted() == made.map(\.name).sorted())
+                let sets = try #require(made.first { $0.name == "sets.csv" })
+                #expect(try String(contentsOfFile: sets.path, encoding: .utf8).split(separator: "\r\n").count > 50)
+            }
+        }
+
+        @Test func madeAgainReplacesTheFolder() throws {
+            let app = try PlanScreenTests.seeded()
+            try Self.inAFolder { folder in
+                let first = try Self.csv(app, in: folder)
+                let old = folder.appending(path: "Stadig Lift Export 2026-12-16/old.csv")
+                try Data("old".utf8).write(to: old)
+                #expect(try Self.csv(app, in: folder) == first)
+                #expect(!FileManager.default.fileExists(atPath: old.path))
+            }
+        }
+
+        @Test func beforeSetupThereIsNothingToWrite() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            try Self.inAFolder { folder in
+                let made = try Self.csv(app, in: folder)
+                #expect(try made.isEmpty && FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+            }
+        }
+
+        // MARK: Starting over
+
+        @Test func anEraseStartsOver() throws {
+            try Self.inAFolder { folder in
+                let (app, _, _) = try Live.logged(in: folder)
+                app.look.open(1, in: try #require(app.live))
+                #expect(app.lastLogged != nil && app.look != SessionLook())
+                let before = app.revision
+                let erased = try Self.decoded(app.debugErase(nowMillis: Live.at(20), zoneID: Today.oslo)) as AppStatus
+                #expect(!erased.onboarded && erased.summary == nil && erased.revision == before + 1)
+                #expect(app.live == nil && !FileManager.default.fileExists(atPath: Live.liveFile(folder).path))
+                #expect(app.lastLogged == nil && app.look == SessionLook())
+                #expect(try BackupFile(data: Self.contents(app)).records.isEmpty)
+                #expect(try Live.send(app, Live.request("show"), at: Live.at(30)).live == nil)
+
+                // Setup goes through again as on a new phone, to a block of its own.
+                #expect(try LiftAppTests.finish(app, nowMillis: Live.at(60)).onboarded)
+                #expect(try app.database.all(Mesocycle.self).count == 1)
+                #expect(try Live.openApp(folder).statusJSON(nowMillis: Live.at(90), zoneID: Today.oslo).contains(#""onboarded":true"#))
+            }
+        }
+
+        /// Finished before it, and with a summary to show and a Finish that could come again.
+        @Test func anEraseForgetsTheSessionsThatWereFinished() throws {
+            try Self.inAFolder { folder in
+                let (app, id, _) = try Live.logged(in: folder)
+                #expect(try Live.finish(app, id, at: Live.at(20)).summaryID == id)
+                app.pendingSummary = id
+                let erased = try Self.decoded(app.debugErase(nowMillis: Live.at(30), zoneID: Today.oslo)) as AppStatus
+                #expect(erased.summary == nil)
+                #expect(try Live.finish(app, id, at: Live.at(40)).summaryID == nil)
+            }
+        }
+
+        /// The process's first call too, with a session left open for hours.
+        @Test func eachClosesAnOldSession() throws {
+            try Self.inAFolder { folder in
+                // One with nothing in it, so the session closed is the only one.
+                let none = URL(fileURLWithPath: try Self.backup(LiftApp(path: "", inMemory: true), in: folder).path)
+                try Self.expectClosesAnOldSession([
+                    ("a backup", { app, late in _ = try Self.backup(app, in: folder, at: late) }),
+                    ("a restore", { app, late in try Self.restore(app, none, at: late) }),
+                    ("the CSV files", { app, late in _ = try app.makeCSVJSON(folder: folder.path, nowMillis: late, zoneID: Today.oslo) }),
+                ])
+            }
+        }
+    }
+}

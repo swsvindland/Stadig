@@ -346,7 +346,8 @@ extension MacroCoreSuites {
         @Test func whatsTypedMayGoOnToAFoodsName() throws {
             let app = try HandLog.app(catalog: HandLog.usda)
             let words = try HandLog.logger(app, "chick").completions
-            #expect(!words.isEmpty && words.allSatisfy { $0.lowercased().contains("chick") })
+            // As many as iOS has room for, of all there are.
+            #expect(words.count == 5 && words.allSatisfy { $0.lowercased().contains("chick") })
         }
 
         /// A page pasted into the field is no food's name.
@@ -388,10 +389,15 @@ extension MacroCoreSuites {
 
             // Later today is later today.
             #expect(try HandLog.pick(app, MacroPickedTime(hour: 19, minute: 30)).millis == HandLog.at(19, 30))
-            for time in [
-                MacroPickedTime(ago: 45), MacroPickedTime(hour: 24, minute: 0), MacroPickedTime(hour: 9, minute: 60), MacroPickedTime(hour: 9),
-                MacroPickedTime(), MacroPickedTime(hour: 9, minute: 0, ago: 30), MacroPickedTime(day: HandLog.yesterday, ago: 30),
-            ] { #expect(throws: MacroCoreError.self) { try HandLog.pick(app, time) } }
+            // The words go into the log, which has nothing in it of what was picked.
+            for (time, words) in [
+                (MacroPickedTime(ago: 45), "That long ago isn't offered for that day"),
+                (MacroPickedTime(day: HandLog.yesterday, ago: 30), "That long ago isn't offered for that day"),
+                (MacroPickedTime(hour: 24, minute: 0), "Not a time of day"), (MacroPickedTime(hour: 9, minute: 60), "Not a time of day"),
+                (MacroPickedTime(hour: 9), "A time picked is one on the clock or a while ago"),
+                (MacroPickedTime(), "A time picked is one on the clock or a while ago"),
+                (MacroPickedTime(hour: 9, minute: 0, ago: 30), "A time picked is one on the clock or a while ago"),
+            ] { #expect(throws: MacroCoreError.invalidRequest(words)) { try HandLog.pick(app, time) } }
         }
 
         @Test func halfPastElevenPickedAfterMidnightIsLastNight() throws {

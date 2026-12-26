@@ -194,11 +194,13 @@ public struct ConditioningPlan: Codable, Hashable, Sendable {
 extension ConditioningPlan {
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        minutes = try c.decode(Int.self, forKey: .minutes)
+        // Within a day: the sessions count it in seconds, and more is from a damaged backup.
+        minutes = clamp(try c.decode(Int.self, forKey: .minutes), 0, 24 * 60)
         zones = try c.decode(ClosedRange<Int>.self, forKey: .zones)
         style = try c.decode(ConditioningSpec.Style.self, forKey: .style)
-        workSeconds = try c.decodeIfPresent(Int.self, forKey: .workSeconds)
-        restSeconds = try c.decodeIfPresent(Int.self, forKey: .restSeconds)
+        // As a set's are: a round is the two together.
+        workSeconds = try c.decodeIfPresent(Int.self, forKey: .workSeconds).map { clamp($0, 0, 100_000_000) }
+        restSeconds = try c.decodeIfPresent(Int.self, forKey: .restSeconds).map { clamp($0, 0, 100_000_000) }
         // A kind or a unit a later version adds, on a device without it: the piece is for its minutes, and the session opens.
         target = (try? c.decodeIfPresent(CardioTarget.self, forKey: .target)) ?? nil
     }
@@ -255,6 +257,26 @@ public struct SlotPlan: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+extension SlotPlan {
+    /// As it was written, within a hundred sets and a day of seconds. A plan has each of its sets in it, and a day's time is worked
+    /// out from all of them, so what a damaged backup holds past those took all the memory there is, or stopped the app.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        exerciseID = try c.decode(String.self, forKey: .exerciseID)
+        role = try c.decode(SlotRole.self, forKey: .role)
+        sets = try c.decode([Int].self, forKey: .sets).map { clamp($0, 0, 100) }
+        repRange = try c.decode(RepRange.self, forKey: .repRange)
+        restSeconds = clamp(try c.decode(Int.self, forKey: .restSeconds), 0, 86_400)
+        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds).map { clamp($0, 0, 86_400) }
+        supersetGroup = try c.decodeIfPresent(Int.self, forKey: .supersetGroup)
+        restFiller = try c.decodeIfPresent(String.self, forKey: .restFiller)
+        conditioning = try c.decodeIfPresent(ConditioningPlan.self, forKey: .conditioning)
+        reason = try c.decodeIfPresent(String.self, forKey: .reason)
+        fastSets = try c.decodeIfPresent(Int.self, forKey: .fastSets).map { clamp($0, 0, 100) }
+    }
+}
+
 public struct SessionBlockPlan: Codable, Hashable, Sendable, Identifiable {
     public var kind: SessionBlockKind
     public var minutes: Int
@@ -266,6 +288,16 @@ public struct SessionBlockPlan: Codable, Hashable, Sendable, Identifiable {
         self.kind = kind
         self.minutes = minutes
         self.slots = slots
+    }
+}
+
+extension SessionBlockPlan {
+    /// As it was written, within a day: a day's blocks are added up, and more is from a damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(SessionBlockKind.self, forKey: .kind)
+        minutes = clamp(try c.decode(Int.self, forKey: .minutes), 0, 24 * 60)
+        slots = try c.decode([SlotPlan].self, forKey: .slots)
     }
 }
 
@@ -296,7 +328,8 @@ extension OverflowItem {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         kind = try c.decode(SessionBlockKind.self, forKey: .kind)
         title = try c.decode(String.self, forKey: .title).replacingOccurrences(of: "Zone 2", with: "easy cardio")
-        minutes = try c.decode(Int.self, forKey: .minutes)
+        // Within a day, as the day's own blocks are: Android reads it as a 32-bit number.
+        minutes = clamp(try c.decode(Int.self, forKey: .minutes), 0, 24 * 60)
         stat = try c.decode(StatKind.self, forKey: .stat)
     }
 }
@@ -447,6 +480,25 @@ public struct Mesocycle: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+extension Mesocycle {
+    /// As it was written, with a session of a day at most: the minutes are counted in seconds, and more is from a damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        block = try c.decode(TrainingBlock.self, forKey: .block)
+        split = try c.decode(SplitKind.self, forKey: .split)
+        days = try c.decode([PlannedDay].self, forKey: .days)
+        priorities = try c.decode([TrainingPriority].self, forKey: .priorities)
+        rationale = try c.decode(Rationale.self, forKey: .rationale)
+        minutesPerSession = clamp(try c.decode(Int.self, forKey: .minutesPerSession), 0, 24 * 60)
+        phase = try c.decode(NutritionPhase.self, forKey: .phase)
+        focus = try c.decodeIfPresent(BlockFocus.self, forKey: .focus)
+        strengthEffort = try c.decodeIfPresent(Bool.self, forKey: .strengthEffort)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
+}
+
 // MARK: - Sessions
 
 public struct ExerciseLog: Codable, Hashable, Sendable, Identifiable {
@@ -523,8 +575,10 @@ extension ConditioningLog {
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         exerciseID = try c.decode(String.self, forKey: .exerciseID)
-        minutes = try c.decode(Int.self, forKey: .minutes)
-        averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate)
+        // A month's are added up, and one from a damaged backup mustn't take the sum past what a whole number holds.
+        minutes = clamp(try c.decode(Int.self, forKey: .minutes), 0, 1_000_000)
+        // Said as a whole number, which one nobody has needn't be: that's as though it was never read.
+        averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate).flatMap { (0...1_000).contains($0) ? $0 : nil }
         zoneMinutes = try c.decodeIfPresent([Int: Double].self, forKey: .zoneMinutes) ?? [:]
         zone = try c.decode(Int.self, forKey: .zone)
         numbers = (try? c.decodeIfPresent(CardioNumbers.self, forKey: .numbers)) ?? nil
@@ -561,6 +615,22 @@ public struct HeatLog: Codable, Hashable, Sendable {
         self.rating = rating
         self.averageHeartRate = averageHeartRate
         self.peakHeartRate = peakHeartRate
+    }
+}
+
+extension HeatLog {
+    /// As it was written, within what a room and its clock could say. The next session's minutes are worked out from both, two to
+    /// the power of the temperature, and what a damaged backup holds made them no number at all. A reading no thermometer gives
+    /// is as though it was never read.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        exerciseID = try c.decode(String.self, forKey: .exerciseID)
+        date = try c.decode(Date.self, forKey: .date)
+        minutes = clamp(try c.decode(Double.self, forKey: .minutes), 0, 1_000_000)
+        temperatureC = try c.decodeIfPresent(Double.self, forKey: .temperatureC).flatMap { (-1_000...1_000).contains($0) ? $0 : nil }
+        rating = try c.decodeIfPresent(SetRating.self, forKey: .rating)
+        averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate)
+        peakHeartRate = try c.decodeIfPresent(Double.self, forKey: .peakHeartRate)
     }
 }
 
@@ -619,7 +689,7 @@ public struct SessionRecord: Codable, Hashable, Sendable, Identifiable {
     /// The day the session was done, where it was done: a late session stays on its day after a flight.
     public var day: Day { Day(start, timeZone: timeZoneID.flatMap(TimeZone.init(identifier:)) ?? .current) }
     /// A minute at least, and a million at most, nearly two years: a damaged backup can hold a start or an end further off than a
-    /// whole number goes, and turning that into one stops the app. So does adding up a few past what one holds on a 32-bit phone.
+    /// whole number goes, and turning that into one stops the app. Its seconds fit one too, on a 32-bit phone as well.
     public var minutes: Int { Int(clamp(end.timeIntervalSince(start) / 60, 1, 1e6)) }
     public var sets: [LoggedSet] { exercises.flatMap(\.sets) }
     public var workSets: [LoggedSet] { sets.filter { $0.kind.countsAsWork } }

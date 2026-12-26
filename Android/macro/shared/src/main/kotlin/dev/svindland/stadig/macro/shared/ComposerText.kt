@@ -106,7 +106,7 @@ object ComposerText {
 
     // What it could be
 
-    /** The name it's said by, "Quick add 500 kcal", or the words nothing was found for. */
+    /** The name it's said by, "Quick add 500 kcal", or "Find “flurbx”" for words that nothing was found for. */
     fun title(
         match: MacroMatch,
         strings: Strings,
@@ -114,7 +114,7 @@ object ComposerText {
     ): String =
         when (match.kind) {
             MacroMatches.QUICK_ADD -> strings.get(R.string.composer_quick_add, kcal(match.kcal, strings, locale))
-            MacroMatches.UNMATCHED -> typed(match.name, strings)
+            MacroMatches.UNMATCHED -> strings.get(R.string.composer_find, typed(match.name, strings))
             else -> match.name
         }
 
@@ -156,26 +156,30 @@ object ComposerText {
         listOfNotNull(title(match, strings, locale), match.rest, detail(match, hasCatalog, strings, locale))
             .reduce { said, part -> strings.get(R.string.list_joined, said, part) }
 
-    /** What the best match says of Return, which logs [foods]: "return", or "return · logs 3". Null when it logs nothing. */
+    /** What the best match says of Return, which logs [foods]: "return", or "return · logs 3". */
     fun key(
         best: MacroMatch,
         foods: Int,
         strings: Strings,
-    ): String? =
-        when {
-            foods == 0 -> null
-            foods == 1 && best.kind != MacroMatches.UNMATCHED -> strings.get(R.string.composer_return)
-            else -> strings.get(R.string.composer_return_logs, foods)
+    ): String {
+        val alone = if (best.kind == MacroMatches.UNMATCHED) 0 else 1
+        return if (foods ==
+            alone
+        ) {
+            strings.get(R.string.composer_return)
+        } else {
+            strings.get(R.string.composer_return_logs, foods)
         }
+    }
 
-    /** The same for a screen reader: "Return logs it", "Return logs it with the 2 typed before it". */
+    /** The same for a screen reader: "Return logs it", "Return logs it with the 2 typed before it", "Return finds it in the logger". */
     fun spokenKey(
         best: MacroMatch,
         foods: Int,
         strings: Strings,
-    ): String? =
+    ): String =
         when {
-            foods == 0 -> null
+            best.kind == MacroMatches.UNMATCHED && foods == 0 -> strings.get(R.string.composer_return_finds_spoken)
             best.kind == MacroMatches.UNMATCHED -> strings.plural(R.plurals.composer_return_before_spoken, foods, foods)
             foods == 1 -> strings.get(R.string.composer_return_spoken)
             else -> strings.plural(R.plurals.composer_return_all_spoken, foods - 1, foods - 1)

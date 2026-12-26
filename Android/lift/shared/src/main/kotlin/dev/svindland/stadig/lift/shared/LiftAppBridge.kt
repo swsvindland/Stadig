@@ -166,6 +166,136 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<ScoreScreen>
 
+    /** Body: the scores and sizes the tape gives, and every check-in. Asking is as for [plan]. */
+    suspend fun body(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BodyScreen>
+
+    /**
+     * The tape's sheet after [request], with [MeasurementScreen.done] once it's saved. Kotlin keeps the draft; Swift's handle keeps only
+     * what was refused of the numbers typed in it. Deleting one is [recordAnswer]'s.
+     */
+    suspend fun measurement(
+        request: MeasurementRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MeasurementScreen>
+
+    /** Settings. Asking is as for [plan]. */
+    suspend fun settings(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SettingsScreen>
+
+    /** One setting as it should be; returns the status after. One that's so already saves nothing. */
+    suspend fun setting(
+        request: SettingRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
+
+    /**
+     * One of the profile's pages after [request], with [ProfileEditScreen.done] once it's saved. Kotlin keeps both halves of the page's
+     * copy and what's typed; Swift keeps nothing of it.
+     */
+    suspend fun profileEdit(
+        request: ProfileEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProfileEditScreen>
+
+    /** The gym's page after [request], with [GymEditScreen.done] once it's saved, as [profileEdit]. */
+    suspend fun gymEdit(
+        request: GymEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<GymEditScreen>
+
+    /** The step one exercise's machine goes up by, after [request], with [WeightStepScreen.done] once it's saved or given up. */
+    suspend fun weightStep(
+        request: WeightStepRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<WeightStepScreen>
+
+    /** Writes a backup of everything into [folder], made if it isn't there. It's there whole, or it failed and nothing is. */
+    suspend fun makeBackup(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BackupMade>
+
+    /** Merges the backup at [path] into what's here. One that can't be is [RestoreAnswer.refused], and changed nothing. */
+    suspend fun restoreBackup(
+        path: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RestoreAnswer>
+
+    /** Writes the records as CSV files into the day's own folder in [folder], in place of the one made earlier that day. */
+    suspend fun makeCsv(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<CSVMade>
+
+    /** Debug builds only: erases everything. Nobody is set up after it. */
+    suspend fun debugErase(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
+
+    /**
+     * The newest [limit] sessions and activities by month, 1 to 5000: a list that grows asks for the whole of it each time, to where it
+     * has come. Asking is as for [plan].
+     */
+    suspend fun history(
+        limit: Int,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HistoryScreen>
+
+    /** The finished session [sessionId] in full, and not [SessionDetailScreen.found] once it's gone. Asking is as for [plan]. */
+    suspend fun sessionDetail(
+        sessionId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SessionDetailScreen>
+
+    /**
+     * Deletes a record, or puts one back: Swift keeps the last eight deleted, in memory. Either can be asked again when its answer was
+     * lost: it's done once. See [RecordAnswer.done].
+     */
+    suspend fun recordAnswer(
+        request: RecordRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RecordAnswer>
+
+    /** Every progress photo, without its picture. Asking is as for [plan]; the first one after the app starts reads them all, one at a time. */
+    suspend fun photos(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PhotosScreen>
+
+    /** What to make a picture of [width] by [height] into before [addPhoto]. */
+    suspend fun photoSize(
+        width: Int,
+        height: Int,
+    ): BridgeResult<PhotoSize>
+
+    /** Keeps [jpeg] as today's photo of a pose. Asked again with the same id when its answer was lost, it's kept once. */
+    suspend fun addPhoto(
+        request: PhotoRequest,
+        jpeg: ByteArray,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
+
+    /** The picture of [photoId] as it was kept, about half a megabyte. Empty when it's gone. */
+    suspend fun photo(photoId: String): BridgeResult<ByteArray>
+
     /** The live session's screen after [request] (the screen as it stands, for `show`): Swift holds the session and its draft. */
     suspend fun session(
         request: SessionRequest,
@@ -367,6 +497,144 @@ class RealLiftAppBridge(
         zoneId: String,
     ): BridgeResult<ScoreScreen> =
         swiftCall(TAG) { bridgeJson<ScoreScreen>(app.use { it.scoreJSON(stat, nowMillis, zoneId) }) }
+
+    override suspend fun body(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BodyScreen> = swiftCall(TAG) { bridgeJson<BodyScreen>(app.use { it.bodyJSON(nowMillis, zoneId) }) }
+
+    override suspend fun measurement(
+        request: MeasurementRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MeasurementScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<MeasurementScreen>(app.use { it.measurementJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun settings(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SettingsScreen> =
+        swiftCall(TAG) { bridgeJson<SettingsScreen>(app.use { it.settingsJSON(nowMillis, zoneId) }) }
+
+    override suspend fun setting(
+        request: SettingRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<AppStatus>(app.use { it.settingJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun profileEdit(
+        request: ProfileEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProfileEditScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<ProfileEditScreen>(app.use { it.profileEditJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun gymEdit(
+        request: GymEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<GymEditScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<GymEditScreen>(app.use { it.gymEditJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun weightStep(
+        request: WeightStepRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<WeightStepScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<WeightStepScreen>(app.use { it.weightStepJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun makeBackup(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BackupMade> =
+        swiftCall(TAG) { bridgeJson<BackupMade>(app.use { it.makeBackupJSON(folder, nowMillis, zoneId) }) }
+
+    override suspend fun restoreBackup(
+        path: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RestoreAnswer> =
+        swiftCall(TAG) { bridgeJson<RestoreAnswer>(app.use { it.restoreBackupJSON(path, nowMillis, zoneId) }) }
+
+    override suspend fun makeCsv(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<CSVMade> =
+        swiftCall(TAG) { bridgeJson<CSVMade>(app.use { it.makeCSVJSON(folder, nowMillis, zoneId) }) }
+
+    override suspend fun debugErase(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> = swiftCall(TAG) { bridgeJson<AppStatus>(app.use { it.debugErase(nowMillis, zoneId) }) }
+
+    override suspend fun history(
+        limit: Int,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HistoryScreen> =
+        swiftCall(TAG) { bridgeJson<HistoryScreen>(app.use { it.historyJSON(limit, nowMillis, zoneId) }) }
+
+    override suspend fun sessionDetail(
+        sessionId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SessionDetailScreen> =
+        swiftCall(TAG) {
+            bridgeJson<SessionDetailScreen>(app.use { it.sessionDetailJSON(sessionId, nowMillis, zoneId) })
+        }
+
+    override suspend fun recordAnswer(
+        request: RecordRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RecordAnswer> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<RecordAnswer>(app.use { it.recordAnswerJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun photos(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PhotosScreen> =
+        swiftCall(TAG) { bridgeJson<PhotosScreen>(app.use { it.photosJSON(nowMillis, zoneId) }) }
+
+    override suspend fun photoSize(
+        width: Int,
+        height: Int,
+    ): BridgeResult<PhotoSize> = swiftCall(TAG) { bridgeJson<PhotoSize>(app.use { it.photoSizeJSON(width, height) }) }
+
+    override suspend fun addPhoto(
+        request: PhotoRequest,
+        jpeg: ByteArray,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<AppStatus>(app.use { it.addPhotoJSON(sent, jpeg, nowMillis, zoneId) })
+        }
+
+    override suspend fun photo(photoId: String): BridgeResult<ByteArray> =
+        swiftCall(TAG) { app.use { it.photoJPEG(photoId) } }
 
     override suspend fun session(
         request: SessionRequest,

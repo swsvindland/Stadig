@@ -19,6 +19,8 @@ data class SessionRequest(
     val itemID: String?,
     /** The set the request is about. A request about a set that isn't in front changes nothing. */
     val setID: String?,
+    /** discard: the session to throw away, which it has to name. Another one that's running is left alone. */
+    val sessionID: String?,
     /** start: Short on time's pick; null is the block's own length. */
     val minutes: Int?,
     /** log, editRating, cardioRate and heatRate: a rating's raw value ([Rating.raw]). */
@@ -64,10 +66,12 @@ data class SessionRequest(
             field: CardioField? = null,
             place: Int? = null,
             painful: Boolean? = null,
+            sessionID: String? = null,
         ) = SessionRequest(
             action,
             itemID,
             setID,
+            sessionID,
             minutes,
             rating,
             reps,

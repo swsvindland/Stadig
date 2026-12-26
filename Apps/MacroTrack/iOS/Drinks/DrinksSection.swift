@@ -158,7 +158,7 @@ struct DrinksSection: View {
                     chip(drink.name, symbol: drink.symbol) { model.log(drink) }
                 }
                 ForEach(model.usualDrinks) { entry in
-                    chip(Format.shortName(entry.name), symbol: nil, detail: entry.amountLabel) { model.logAgain(drink: entry) }
+                    chip(FoodLabel.firstTwoParts(entry.name), symbol: nil, detail: entry.amountLabel) { model.logAgain(drink: entry) }
                 }
                 chip("Other", symbol: "magnifyingglass") { model.openLogger(.search) }
             }

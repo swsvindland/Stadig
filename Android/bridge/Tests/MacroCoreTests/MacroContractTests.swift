@@ -644,7 +644,7 @@ extension MacroComposerLog {
 
 extension MacroComposerLogged {
     /// `macro-composer-logged.json`, and Kotlin's fixture too.
-    static let contractEveryField = MacroComposerLogged(receipt: .contractEveryField, keeping: "flurbx, t", find: "flurbx")
+    static let contractEveryField = MacroComposerLogged(receipt: .contractEveryField, keeping: "t", find: "flurbx")
 }
 
 extension MacroComposerScreen {

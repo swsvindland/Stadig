@@ -83,7 +83,8 @@ class MacroComposerViewModelTest {
     private fun logged(
         keeping: String = "",
         receipt: MacroReceipt = LogFixtures.EVERY_FIELD.copy(canRetry = null, repeated = false),
-    ) = BridgeResult.Ok(MacroComposerLogged(receipt, keeping, find = null))
+        find: String? = null,
+    ) = BridgeResult.Ok(MacroComposerLogged(receipt, keeping, find))
 
     /** The composer on screen: it shows the state for as long as the job runs. */
     private fun TestScope.show(viewModel: MacroComposerViewModel): Job =
@@ -763,7 +764,7 @@ class MacroComposerViewModelTest {
             assertNull(model.problem.value)
         }
 
-    /** Words that nothing was found for. What failed before isn't in either. */
+    /** A picture alone, which is no food to look for. What failed before isn't in either. */
     @Test
     fun nothingToLogLeavesTheField() =
         runTest {
@@ -773,9 +774,10 @@ class MacroComposerViewModelTest {
             fake.composerLogAnswers += BridgeResult.Failed(BridgeProblem.Storage)
             viewModel.log("2 eggs")
             val failed = model.problem.value
-            fake.composerLogAnswers += logged(keeping = "flurbx", receipt = NOTHING)
-            viewModel.log("flurbx")
+            fake.composerLogAnswers += logged(keeping = "🍕", receipt = NOTHING)
+            viewModel.log("🍕")
             assertNull(viewModel.state.value.left)
+            assertNull(viewModel.state.value.find)
             assertNull(model.news.value)
             assertEquals(0, viewModel.state.value.logs)
             assertSame(failed, model.problem.value)
@@ -788,17 +790,95 @@ class MacroComposerViewModelTest {
         runTest {
             val viewModel = composer(model())
             val _ = show(viewModel)
-            viewModel.type("flurbx, 2 eggs")
-            fake.composerLogAnswers += logged(keeping = "2 eggs, flurbx", receipt = NOTHING)
-            viewModel.log("flurbx, 2 eggs")
+            viewModel.type("🍕, 2 eggs")
+            fake.composerLogAnswers += logged(keeping = "2 eggs, 🍕", receipt = NOTHING)
+            viewModel.log("🍕, 2 eggs")
             val left = viewModel.state.value.left
-            assertEquals(MacroWordsLeft("flurbx, 2 eggs", "2 eggs, flurbx"), left)
+            assertEquals(MacroWordsLeft("🍕, 2 eggs", "2 eggs, 🍕"), left)
             assertEquals(0, viewModel.state.value.logs)
 
             viewModel.took(checkNotNull(left), done = true)
-            fake.composerLogAnswers += logged(keeping = "flurbx")
+            fake.composerLogAnswers += logged()
+            viewModel.log("2 eggs, 🍕")
+            assertEquals(MacroWordsLeft("2 eggs, 🍕", ""), viewModel.state.value.left)
+        }
+
+    /** They go to the logger and out of the field, with foods logged beside them or without, and once. */
+    @Test
+    fun wordsNothingIsFoundForGoToTheLogger() =
+        runTest {
+            val viewModel = composer()
+            val _ = show(viewModel)
+            viewModel.type("2 eggs, flurbx")
+            fake.composerLogAnswers += logged(find = "flurbx")
             viewModel.log("2 eggs, flurbx")
-            assertEquals(MacroWordsLeft("2 eggs, flurbx", "flurbx"), viewModel.state.value.left)
+            assertEquals("flurbx", viewModel.state.value.find)
+            assertNull(viewModel.state.value.left, "Not before the logger has them")
+            viewModel.log("2 eggs, flurbx")
+            assertEquals(1, fake.composerLogCalls.size, "The eggs are in")
+            viewModel.found("flurbx", opened = true)
+            assertNull(viewModel.state.value.find)
+            assertEquals(MacroWordsLeft("2 eggs, flurbx", ""), viewModel.state.value.left)
+            viewModel.took(checkNotNull(viewModel.state.value.left), done = true)
+
+            viewModel.type("zorblat")
+            fake.composerLogAnswers += logged(receipt = NOTHING, find = "zorblat")
+            viewModel.log("zorblat")
+            assertEquals("zorblat", viewModel.state.value.find)
+            viewModel.found("zorblat", opened = true)
+            assertEquals(MacroWordsLeft("zorblat", ""), viewModel.state.value.left)
+            assertEquals(1, viewModel.state.value.logs)
+        }
+
+    /** The logger was opened for something else meanwhile. What was found is logged, and only that leaves the field. */
+    @Test
+    fun wordsTheLoggerDidntTakeStay() =
+        runTest {
+            val viewModel = composer()
+            val _ = show(viewModel)
+            viewModel.type("2 eggs, flurbx, t")
+            fake.composerLogAnswers += logged(keeping = "t", find = "flurbx")
+            viewModel.log("2 eggs, flurbx, t")
+            viewModel.found("flurbx", opened = false)
+            assertNull(viewModel.state.value.find)
+            val left = assertNotNull(viewModel.state.value.left)
+            assertEquals(MacroWordsLeft("2 eggs, flurbx, t", "flurbx, t"), left)
+            viewModel.took(left, done = true)
+
+            viewModel.type("zorblat")
+            fake.composerLogAnswers += logged(receipt = NOTHING, find = "zorblat")
+            viewModel.log("zorblat")
+            viewModel.found("zorblat", opened = false)
+            assertNull(viewModel.state.value.left)
+            fake.composerLogAnswers += logged(receipt = NOTHING, find = "zorblat")
+            viewModel.log("zorblat")
+            assertEquals("zorblat", viewModel.state.value.find, "Return asks for them again")
+        }
+
+    /** Another tab is shown by the time the answer comes, or before the logger could open: it doesn't once this one is shown again. */
+    @Test
+    fun wordsFoundOnAnotherTabStayHere() =
+        runTest {
+            val viewModel = composer()
+            var shown = show(viewModel)
+            viewModel.type("2 eggs, flurbx")
+            fake.composerLogAnswers += logged(find = "flurbx")
+            viewModel.log("2 eggs, flurbx")
+            assertEquals("flurbx", viewModel.state.value.find)
+            shown.cancel()
+            assertNull(viewModel.state.value.find)
+            shown = show(viewModel)
+            val left = assertNotNull(viewModel.state.value.left)
+            assertEquals("flurbx", left.to)
+            viewModel.took(left, done = true)
+
+            shown.cancel()
+            fake.composerLogAnswers += logged(receipt = NOTHING, find = "flurbx")
+            viewModel.log("flurbx")
+            assertNull(viewModel.state.value.find)
+            val _ = show(viewModel)
+            assertNull(viewModel.state.value.find)
+            assertNull(viewModel.state.value.left, "They're there")
         }
 
     private companion object {

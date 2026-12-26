@@ -158,14 +158,11 @@ data class MacroComposerLogged(
     /** [MacroReceipts.NOTHING], which isn't said, when nothing typed could be logged. */
     val receipt: MacroReceipt,
     /**
-     * What stays in the field. With nothing logged it's all of it, with what hasn't been read yet in front for the next Return: a
-     * field takes this then too. Else it's that, the words nothing was found for, and after Return a last letter, which is a food
-     * still being typed. A tap on a match drops that one, and either drops an amount of nothing ("200"), as on iOS.
+     * What stays in the field. With nothing logged and nothing to [find] it's all of it, with what hasn't been read yet in front for
+     * the next Return: a field takes this then too. Else it's that, and after Return a last letter, which is a food still being typed.
+     * A tap on a match drops that one, and either drops an amount of nothing ("200"), as on iOS.
      */
     val keeping: String,
-    /**
-     * The words nothing was found for, for the logger to open with. They're in [keeping] too, for as long as Android has no logger
-     * that takes them.
-     */
+    /** The words nothing was found for, which the logger opens with. They leave the field for it. */
     val find: String?,
 )

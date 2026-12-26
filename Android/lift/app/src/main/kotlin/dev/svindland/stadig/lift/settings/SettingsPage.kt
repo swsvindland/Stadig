@@ -1,0 +1,154 @@
+package dev.svindland.stadig.lift.settings
+
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.Footnote
+import dev.svindland.stadig.design.MenuRow
+import dev.svindland.stadig.design.SwitchRow
+import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.shared.ChoiceOption
+import dev.svindland.stadig.lift.shared.SettingsScreen
+import dev.svindland.stadig.lift.shared.SettingsText
+import dev.svindland.stadig.lift.shared.SettingsViewModel
+import dev.svindland.stadig.lift.shared.R as SharedR
+
+/** The pages Settings opens. */
+internal class OnSettings(
+    val sources: () -> Unit,
+    val focus: () -> Unit,
+    val back: () -> Unit,
+)
+
+/** Settings, over the tab it was opened from. Each is saved as it's set. [onTop] is as [DrawingCredit] has it. */
+@Composable
+internal fun SettingsPage(
+    model: SettingsViewModel,
+    onSettings: OnSettings,
+    onTop: () -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val state by model.state.collectAsStateWithLifecycle()
+    SettingsColumn(
+        "settings.screen",
+        eyebrow = stringResource(R.string.app_name),
+        title = stringResource(SharedR.string.settings_title),
+        problem = state.problem != null,
+        onBack = onSettings.back,
+        onRetry = model::retry,
+        modifier = modifier,
+    ) {
+        val screen = state.screen ?: return@SettingsColumn
+        SettingsSection(stringResource(SharedR.string.settings_numbers)) {
+            PageRow(
+                stringResource(SharedR.string.settings_sources),
+                stringResource(SharedR.string.settings_sources_detail),
+                "settings.sources",
+                onSettings.sources,
+            )
+        }
+        Training(screen, model)
+        Physique(screen, model, onSettings.focus)
+        Footnote(stringResource(SharedR.string.settings_family))
+        SettingsSection(stringResource(SharedR.string.settings_credits)) {
+            DrawingCredit(onTop, Modifier.padding(vertical = 12.dp))
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.Training(
+    screen: SettingsScreen,
+    model: SettingsViewModel,
+) {
+    SettingsSection(stringResource(SharedR.string.settings_training)) {
+        SwitchRow(stringResource(SharedR.string.settings_conditioning), screen.conditioning, "settings.conditioning") {
+            model.set("conditioning", it)
+        }
+        SwitchRow(stringResource(SharedR.string.settings_mobility), screen.mobility, "settings.mobility") {
+            model.set("mobility", it)
+        }
+        SwitchRow(
+            stringResource(SharedR.string.plan_prioritise),
+            screen.autoPrioritise,
+            "settings.prioritise",
+            model::prioritise,
+        )
+        Choices(SharedR.string.settings_benchmark, screen.benchmarks, screen.benchmark, "settings.benchmark") {
+            model.choose("benchmark", it)
+        }
+        MenuRow(
+            stringResource(SharedR.string.settings_phase),
+            options =
+                listOf(null to stringResource(SharedR.string.settings_phase_not_set)) +
+                    screen.phases.map { it.id to it.label },
+            selected = screen.phase,
+            tag = "settings.phase",
+            optionTag = { "settings.phase.${it ?: "none"}" },
+        ) { model.choose("phase", it) }
+    }
+    SettingsSection(
+        title = null,
+        stringResource(SharedR.string.settings_supersets_detail),
+        stringResource(SharedR.string.settings_set_styles_detail),
+    ) {
+        SwitchRow(stringResource(SharedR.string.settings_supersets), screen.supersets, "settings.supersets") {
+            model.set("supersets", it)
+        }
+        SwitchRow(stringResource(SharedR.string.settings_set_styles), screen.setStyles, "settings.setStyles") {
+            model.set("setStyles", it)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.Physique(
+    screen: SettingsScreen,
+    model: SettingsViewModel,
+    onFocus: () -> Unit,
+) {
+    val targets = screen.proportionTargets.firstOrNull { it.id == screen.proportions }
+    val areas = screen.focusAreas.filter { it.id in screen.focus }.map { it.label }
+    SettingsSection(
+        stringResource(SharedR.string.settings_physique),
+        stringResource(SharedR.string.settings_physique_detail, targets?.detail.orEmpty()),
+    ) {
+        PageRow(
+            stringResource(SharedR.string.settings_focus),
+            SettingsText.focus(areas, strings()),
+            "settings.focus",
+            onFocus,
+        )
+        Choices(
+            SharedR.string.settings_proportions,
+            screen.proportionTargets,
+            screen.proportions,
+            "settings.proportions",
+        ) {
+            model.choose("proportions", it)
+        }
+    }
+}
+
+/** A menu of what Swift has to pick from. */
+@Composable
+private fun Choices(
+    label: Int,
+    options: List<ChoiceOption>,
+    selected: String,
+    tag: String,
+    onPick: (String) -> Unit,
+) = MenuRow(
+    stringResource(label),
+    options.map { it.id to it.label },
+    selected,
+    tag,
+    optionTag = { "$tag.$it" },
+    onPick = onPick,
+)

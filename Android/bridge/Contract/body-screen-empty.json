@@ -1,0 +1,29 @@
+{
+  "checkIns" : [
+
+  ],
+  "lengthUnit" : "cm",
+  "photos" : 0,
+  "proportions" : {
+    "autoPrioritiseOff" : false,
+    "gaps" : [
+
+    ],
+    "lagging" : [
+
+    ],
+    "measured" : false,
+    "ratios" : [
+
+    ],
+    "sides" : [
+
+    ],
+    "targets" : "V-taper",
+    "toWorkOn" : 0
+  },
+  "tape" : [
+
+  ],
+  "weightUnit" : "kg"
+}

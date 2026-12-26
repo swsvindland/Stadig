@@ -154,22 +154,22 @@ extension MacroCoreSuites {
             #expect(food.updatedAt.wholeMilliseconds == HandLog.at(11))
         }
 
-        /// It stays in the field, for the person to put right or find.
-        @Test func returnWithAStrangeWordKeepsIt() throws {
+        /// It leaves the field for the logger, with something logged or without.
+        @Test func returnWithAStrangeWordIsToFindIt() throws {
             let app = try HandLog.app(catalog: HandLog.usda)
             let logged = try HandLog.send(app, "2 eggs, flurbx, toast")
-            #expect(logged.receipt.foods == 2 && logged.keeping == "flurbx" && logged.find == "flurbx")
+            #expect(logged.receipt.foods == 2 && logged.keeping.isEmpty && logged.find == "flurbx")
             #expect(try HandLog.stored(app).count == 2)
 
-            // By itself it logs nothing, and the field is as it was typed.
+            // By itself it logs nothing.
             let alone = try HandLog.send(app, " Flurbx,quxx ")
-            #expect(alone.receipt.kind == "nothing" && alone.keeping == " Flurbx,quxx " && alone.find == "Flurbx, quxx")
+            #expect(alone.receipt.kind == "nothing" && alone.keeping.isEmpty && alone.find == "Flurbx, quxx")
             #expect(try HandLog.stored(app).count == 2)
         }
 
         @Test func aLetterStaysAsAFoodStillBeingTyped() throws {
             let logged = try HandLog.send(try HandLog.app(catalog: HandLog.usda), "flurbx, 300 kcal, t")
-            #expect(logged.receipt.kcal == 300 && logged.keeping == "flurbx, t" && logged.find == "flurbx")
+            #expect(logged.receipt.kcal == 300 && logged.keeping == "t" && logged.find == "flurbx")
         }
 
         /// It answers as every write does, with the status, and with a receipt that isn't said.
@@ -187,7 +187,8 @@ extension MacroCoreSuites {
             #expect(try HandLog.send(app, "200, t, 300 kcal").keeping == "t")
             let text = "200, flurbx, t, 300 kcal"
             let screen = try HandLog.compose(app, text)
-            #expect(try HandLog.send(app, text, pick: screen.matches[0].id).keeping == "flurbx")
+            let logged = try HandLog.send(app, text, pick: screen.matches[0].id)
+            #expect(logged.keeping.isEmpty && logged.find == "flurbx")
         }
 
         @Test func aSecondReturnDoesntLogTwice() throws {
@@ -210,7 +211,7 @@ extension MacroCoreSuites {
             #expect(throws: MacroCoreError.self) { try HandLog.send(app, "2 eggs, flurbx", action: action) }
             #expect(try HandLog.stored(app).isEmpty)
             let logged = try HandLog.send(app, "2 eggs, flurbx", action: action)
-            #expect(logged.receipt.kcal == 180 && logged.receipt.repeated == false && logged.keeping == "flurbx")
+            #expect(logged.receipt.kcal == 180 && logged.receipt.repeated == false && logged.keeping.isEmpty && logged.find == "flurbx")
             #expect(try HandLog.stored(app).count == 1)
         }
 
@@ -243,7 +244,7 @@ extension MacroCoreSuites {
             let second = try HandLog.compose(app, text).matches[2]
             let logged = try HandLog.send(app, text, pick: second.id)
             #expect(logged.receipt.foods == 2 && logged.receipt.kcal == 300 + second.kcal)
-            #expect(logged.keeping == "flurbx" && logged.find == "flurbx")
+            #expect(logged.keeping.isEmpty && logged.find == "flurbx")
             let foods = try HandLog.stored(app)
             #expect(foods.map(\.name) == ["Quick add", second.fullName] && foods[1].amountLabel == second.amount)
 
@@ -438,7 +439,7 @@ extension MacroCoreSuites {
             // In the order typed.
             let foods = try HandLog.stored(app).suffix(5)
             #expect(foods.map(\.amountLabel) == ["170 g", "2 large · 92 g", "1 serving", "50 g", "170 g"])
-            #expect(logged.receipt.foods == 5 && logged.keeping == "flurbx" && logged.find == "flurbx")
+            #expect(logged.receipt.foods == 5 && logged.keeping.isEmpty && logged.find == "flurbx")
         }
 
         /// The same word twice: a tap on another food for the second leaves the first as it was shown.
@@ -450,14 +451,14 @@ extension MacroCoreSuites {
         }
 
         /// The words nothing was found for are a match too: a tap on it logs the foods before them.
-        @Test func aTapOnWordsNothingWasFoundForKeepsThem() throws {
+        @Test func aTapOnWordsNothingWasFoundForIsToFindThem() throws {
             let app = try HandLog.app(catalog: HandLog.usda)
             let screen = try HandLog.compose(app, "300 kcal, flurbx")
             let logged = try HandLog.send(app, "300 kcal, flurbx", pick: screen.matches[0].id)
-            #expect(logged.receipt.kcal == 300 && logged.keeping == "flurbx" && logged.find == "flurbx")
+            #expect(logged.receipt.kcal == 300 && logged.keeping.isEmpty && logged.find == "flurbx")
             let alone = try HandLog.compose(app, "flurbx")
             let nothing = try HandLog.send(app, "flurbx", pick: alone.matches[0].id)
-            #expect(nothing.receipt.kind == "nothing" && nothing.keeping == "flurbx" && nothing.find == "flurbx")
+            #expect(nothing.receipt.kind == "nothing" && nothing.keeping.isEmpty && nothing.find == "flurbx")
         }
 
         /// A page that was left for a long time. It's said, since the food would be taken for logged.
@@ -505,24 +506,20 @@ extension MacroCoreSuites {
             #expect(tapped.receipt.foods == 50 && tapped.keeping == "2 eggs, toast" && tapped.find == nil)
         }
 
-        /// Words that nothing is found for, up to what a call reads. Left at the front, every Return would read them again.
+        /// Words that nothing is found for, up to what a call reads.
         @Test func wordsNothingIsFoundForDontHoldTheRestUp() throws {
             let app = try HandLog.app(catalog: HandLog.usda)
             let note = String(repeating: "flurbx ", count: 71).trimmingCharacters(in: .whitespaces)
             let first = try HandLog.send(app, note + ", 2 eggs, zorblat, toast")
-            #expect(first.receipt.kind == "nothing" && first.keeping == "2 eggs, zorblat, toast, " + note && first.find == note)
+            #expect(first.receipt.kind == "nothing" && first.keeping == "2 eggs, zorblat, toast" && first.find == note)
             let second = try HandLog.send(app, first.keeping)
-            #expect(second.receipt.foods == 2 && second.keeping == note + ", zorblat" && second.find == "zorblat")
-
-            // With all of it read there's nothing to move.
-            let third = try HandLog.send(app, note)
-            #expect(third.receipt.kind == "nothing" && third.keeping == note && third.find == note)
+            #expect(second.receipt.foods == 2 && second.keeping.isEmpty && second.find == "zorblat")
         }
 
-        /// With nothing logged nothing goes: an amount without a food and an emoji are no words to look for, and they were typed.
+        /// With nothing to log or to find nothing goes: an amount without a food and an emoji are no words to look for, and they were typed.
         @Test func whatWasReadGoesBackAsTypedWhenNothingIsLogged() throws {
             let app = try HandLog.app(catalog: HandLog.usda)
-            let read = "200 g, 🍕, " + String(repeating: "flurbx ", count: 69).trimmingCharacters(in: .whitespaces)
+            let read = Array(repeating: "200 g, 🍕", count: 50).joined(separator: ", ")
             let screen = try HandLog.compose(app, read + ", 2 eggs, toast")
             let logged = try HandLog.send(app, screen.text)
             #expect(logged.receipt.kind == "nothing" && logged.keeping == "2 eggs, toast, " + read)
@@ -538,7 +535,7 @@ extension MacroCoreSuites {
             #expect(screen.matches.isEmpty && screen.earlier.count == 50 && screen.foods == 50)
             #expect(try HandLog.send(app, full).keeping.isEmpty)
             let more = Array(repeating: "100 kcal", count: 49).joined(separator: ", ") + ", zorblat, 90 kcal, "
-            #expect(try HandLog.send(app, more).keeping == "90 kcal, zorblat")
+            #expect(try HandLog.send(app, more).keeping == "90 kcal")
         }
 
         /// A part that no call could read, wherever it's typed, and what's on both sides of it.
@@ -549,13 +546,13 @@ extension MacroCoreSuites {
             #expect(between.earlier.map(\.text) == ["2 eggs", note, "300 kcal"] && between.earlier.map(\.unmatched) == [false, true, false])
             #expect(between.matches[0].kind == "food" && between.foods == 3)
             let logged = try HandLog.send(app, between.text)
-            #expect(logged.receipt.foods == 3 && logged.keeping == note && logged.find == note)
+            #expect(logged.receipt.foods == 3 && logged.keeping.isEmpty && logged.find == note)
             let tapped = try HandLog.send(app, between.text, pick: between.matches[0].id)
-            #expect(tapped.receipt.foods == 3 && tapped.keeping == note && tapped.find == note)
+            #expect(tapped.receipt.foods == 3 && tapped.keeping.isEmpty && tapped.find == note)
 
             let last = try HandLog.compose(app, "2 eggs, " + note)
             #expect(last.earlier.map(\.text) == ["2 eggs"] && last.matches.map(\.name) == [note] && last.foods == 1)
-            #expect(try HandLog.send(app, last.text).keeping == note)
+            #expect(try HandLog.send(app, last.text).find == note)
             let first = try HandLog.compose(app, note + ", ")
             #expect(first.earlier.map(\.text) == [note] && first.matches.isEmpty && first.foods == 0)
             let done = try HandLog.compose(app, note + ", 2 eggs, ")

@@ -168,7 +168,9 @@ struct ProgressTab: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                YourShape(lines: model.stats, changes: changes, earlier: model.earlierShape, analysis: analysis) { stat in
+                YourShape(
+                    lines: model.stats, macroSetUp: model.macroSetUp, changes: changes, earlier: model.earlierShape, analysis: analysis
+                ) { stat in
                     switch stat {
                     case .strength, .vitality: break
                     case .physique: model.tab = .body
@@ -341,6 +343,8 @@ struct StrengthCard: View {
 struct YourShape: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let lines: [StatLine]
+    /// Whether Stadig Macro is set up too, with scores to give yet or not (`AppModel.macroSetUp`).
+    let macroSetUp: Bool
     /// How far each moved, by stat (`AppModel.changes(over:)`).
     let changes: [StatKind: ScoreChange]
     /// The scores as they stood a few months ago, dashed behind (`AppModel.earlierShape`).
@@ -348,32 +352,35 @@ struct YourShape: View {
     let analysis: LiftAnalysis
     let open: (StatKind) -> Void
 
-    private var macroSetUp: Bool { ProgressFacts.macroSetUp(lines) }
-
     /// The figure beside its rows rather than over them, where there's room.
     var sideBySide = false
 
     var body: some View {
         let axes = ScoreShape.axes(lines, earlier: earlier)
-        let waiting = ProgressFacts.waitsForMacro(lines)
+        let waiting = ProgressFacts.waitsForMacro(lines, macroSetUp: macroSetUp)
         VStack(alignment: .leading, spacing: 10) {
-            Text(
-                waiting
-                    ? "Five scores so far. The sixth is measured by Stadig Macro."
-                    : "Six scores, one figure. It grows where you do the work."
-            )
-            .font(.subheadline).foregroundStyle(Ink.text2)
-            .padding(.horizontal, 4)
+            Text(Self.words(ProgressFacts.intro(lines, macroSetUp: macroSetUp)))
+                .font(.subheadline).foregroundStyle(Ink.text2)
+                .padding(.horizontal, 4)
             if sideBySide {
                 HStack(alignment: .center, spacing: 32) {
                     figure(axes, waiting: waiting).frame(maxWidth: 400)
-                    rows.frame(maxWidth: 520)
+                    rows(waiting: waiting).frame(maxWidth: 520)
                 }
             } else {
                 figure(axes, waiting: waiting)
-                rows.padding(.top, 4)
+                rows(waiting: waiting).padding(.top, 4)
             }
             SourcesLink(.progressShape).padding(.horizontal, 4)
+        }
+    }
+
+    static func words(_ intro: ProgressFacts.ShapeIntro) -> String {
+        switch intro {
+        case .whole: "Six scores, one figure. It grows where you do the work."
+        case .some(let known): "\(known) of six scores so far. The rest fill in as you log and train."
+        case .waiting(5): "Five scores so far. The sixth is measured by Stadig Macro."
+        case .waiting(let known): "\(known) of six scores so far. Stadig Macro measures Vitality, and the rest fill in as you train."
         }
     }
 
@@ -402,19 +409,19 @@ struct YourShape: View {
         }
     }
 
-    private var rows: some View {
+    private func rows(waiting: Bool) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(ScoreShape.order.enumerated()), id: \.element) { index, stat in
                 if index > 0 { Rectangle().fill(Ink.hairline).frame(height: 1) }
-                row(stat, line: lines.first { $0.stat == stat })
+                row(stat, line: lines.first { $0.stat == stat }, waiting: waiting)
             }
         }
         .padding(.horizontal, 4)
     }
 
     @ViewBuilder
-    private func row(_ stat: StatKind, line: StatLine?) -> some View {
-        if stat == .vitality, line?.score == nil, !macroSetUp {
+    private func row(_ stat: StatKind, line: StatLine?, waiting: Bool) -> some View {
+        if stat == .vitality, waiting {
             // Stadig Macro measures it: nothing here to open, but where to get it.
             HStack(spacing: 12) {
                 // Read as one, the source chip in it, rather than a chip too small to land on alone.
@@ -448,7 +455,7 @@ struct YourShape: View {
         .hoverHighlight()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(stat.label)
-        .accessibilityValue("\(line.map { OtherScores.spoken($0, change: changes[stat]) } ?? "Not measured yet"). \(caption(stat, line: line))")
+        .accessibilityValue(Self.spoken(line, change: changes[stat], caption: caption(stat, line: line)))
         .accessibilityIdentifier("progress.score\(stat.rawValue.identifierSuffix)")
     }
 
@@ -469,7 +476,7 @@ struct YourShape: View {
                     change(stat, line: line)
                 }
                 SourceChip(apps: apps)
-                Text(caption(stat, line: line)).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+                Text(Self.words(caption(stat, line: line))).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.vertical, 6)
         } else {
@@ -480,7 +487,7 @@ struct YourShape: View {
                         name
                         SourceChip(apps: apps)
                     }
-                    Text(caption(stat, line: line)).font(.caption).foregroundStyle(Ink.text2).lineLimit(1)
+                    Text(Self.words(caption(stat, line: line))).font(.caption).foregroundStyle(Ink.text2).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 change(stat, line: line)
@@ -499,9 +506,20 @@ struct YourShape: View {
         }
     }
 
+    /// A row to VoiceOver, after its name: the score, how far it moved and what moves it. One that isn't measured yet says so once, its
+    /// caption being the same words.
+    static func spoken(_ line: StatLine?, change: ScoreChange?, caption: ProgressFacts.ShapeCaption) -> String {
+        let score = line.map { OtherScores.spoken($0, change: change) } ?? "Not measured yet"
+        return caption == .notMeasured ? score : "\(score). \(words(caption))"
+    }
+
     /// One line on what moves the score, from what the app knows.
-    private func caption(_ stat: StatKind, line: StatLine?) -> String {
-        switch ProgressFacts.caption(stat, line: line, analysis: analysis, macroSetUp: macroSetUp) {
+    private func caption(_ stat: StatKind, line: StatLine?) -> ProgressFacts.ShapeCaption {
+        ProgressFacts.caption(stat, line: line, analysis: analysis, macroSetUp: macroSetUp)
+    }
+
+    private static func words(_ caption: ProgressFacts.ShapeCaption) -> String {
+        switch caption {
         case .limiter(let name): "\(name) is the limiter"
         case .lagging(let reason): reason
         case .cardioMinutes(let minutes): "\(minutes) min of cardio a week"
@@ -924,7 +942,7 @@ struct LevelRuler: View {
     private var labels: some View {
         GeometryReader { geometry in
             ForEach(Array(Self.levels.enumerated()), id: \.offset) { index, level in
-                let reached = StrengthStandards.level(for: score) == level
+                let reached = StrengthStandards.reached(score) == index
                 let name = level
                 let label = Text(name).font(.system(size: 10, weight: .semibold)).foregroundStyle(reached ? Ink.text : Ink.text3)
                     .fixedSize()
@@ -1014,7 +1032,8 @@ struct YourShapePage: View {
             VStack(alignment: .leading, spacing: 8) {
                 if !sizeClass.isWide { DetailHeader(eyebrow: "Progress", title: "Your shape") }
                 YourShape(
-                    lines: model.stats, changes: model.changes(over: range), earlier: model.earlierShape, analysis: model.analysis ?? analysis
+                    lines: model.stats, macroSetUp: model.macroSetUp, changes: model.changes(over: range), earlier: model.earlierShape,
+                    analysis: model.analysis ?? analysis
                 ) { stat in
                     switch stat {
                     case .strength: dismiss()

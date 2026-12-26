@@ -74,10 +74,10 @@ extension EstimateView {
 }
 
 extension EstimateScoreView {
-    fileprivate init(_ score: Double) {
+    init(_ score: Double) {
         let step = LevelStep(after: score)
         self.init(
-            score: Int(score.rounded()), fraction: score / 100, level: StrengthStandards.level(for: score), points: step?.points,
+            score: Int(whole: score), fraction: score / 100, level: StrengthStandards.level(for: score), points: step?.points,
             nextLevel: step?.level)
     }
 }

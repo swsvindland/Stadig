@@ -208,6 +208,21 @@ extension LiftCoreSuites {
             }
         }
 
+        /// Two of the day in the store before setup: it goes over the later one, which is the day's latest, and leaves the other.
+        @Test func setupGoesOverTheDaysLatestMeasurement() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            let morning = BodyMeasurements(day: Self.december12, waistCm: 91, hipsCm: 96)
+            let evening = BodyMeasurements(day: Self.december12, neckCm: 40, waistCm: 90)
+            for (measurements, hours) in [(morning, 3.0), (evening, 1)] {
+                try app.database.save([MeasurementRecord(measurements, updatedAt: Self.noonDate.addingTimeInterval(-3600 * hours))])
+            }
+            var answers = Self.answers
+            answers.waistCm = 84
+            #expect(try Self.finish(app, answers).onboarded)
+            let kept = try app.database.all(MeasurementRecord.self).map(\.measurements)
+            #expect(kept.map(\.id) == [evening.id, morning.id] && kept.map(\.waistCm) == [84, 91] && kept.map(\.neckCm) == [40, nil])
+        }
+
         /// A weight and the rest of a day's tape, in the store before setup (from the family, or a finish that was cut off): setup sets what it
         /// asked for and leaves the rest.
         @Test func setupLeavesTheRestOfTheDaysMeasurementAlone() throws {
@@ -407,16 +422,23 @@ extension LiftCoreSuites {
                 let before = try Data(contentsOf: URL(fileURLWithPath: path))
                 #expect(throws: LiftCoreError.newerData) { try LiftApp(path: path, inMemory: false) }
                 #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == before)
+                // Nor is anything of SQLite's own left beside it.
+                let folder = URL(fileURLWithPath: path).deletingLastPathComponent().path
+                #expect(try FileManager.default.contentsOfDirectory(atPath: folder) == [URL(fileURLWithPath: path).lastPathComponent])
             }
         }
 
-        @Test func anUnopenablePathIsStorage() {
-            let error = #expect(throws: LiftCoreError.self) { try LiftApp(path: "/nonexistent/dir/lift.sqlite", inMemory: false) }
-            guard case .storage(let message) = error else {
-                Issue.record("Expected .storage, got \(String(describing: error))")
-                return
+        @Test func anUnopenablePathIsStorage() throws {
+            try withFolder { path in
+                // Under a file, where nobody can make a folder: whoever runs the tests may be let make one anywhere else.
+                try Data("a file".utf8).write(to: URL(fileURLWithPath: path))
+                let error = #expect(throws: LiftCoreError.self) { try LiftApp(path: path + "/dir/lift.sqlite", inMemory: false) }
+                guard case .storage(let message) = error else {
+                    Issue.record("Expected .storage, got \(String(describing: error))")
+                    return
+                }
+                #expect(!message.isEmpty)
             }
-            #expect(!message.isEmpty)
         }
 
         @Test func aFileKeepsWhatWasFinished() throws {
@@ -444,6 +466,20 @@ extension LiftCoreSuites {
                 #expect(!words.isEmpty)
             }
             #expect(try app.database.all(ProfileRecord.self).isEmpty)
+        }
+
+        /// Kotlin logs the words, and an answer is nobody's business there.
+        @Test func anAnswerThatCantBeReadIsNamedByItsPlace() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            func refused(_ minutes: String, _ words: String) {
+                let json = Self.json(Self.answers).replacing(#""minutesPerSession":45"#, with: #""minutesPerSession":\#(minutes)"#)
+                #expect(throws: LiftCoreError.invalidRequest(words)) {
+                    try app.completeOnboarding(answersJSON: json, nowMillis: Self.noon, zoneID: Self.oslo)
+                }
+            }
+            refused(#""long""#, "typeMismatch(Int) at minutesPerSession")
+            // Swift gives no place for a number that doesn't fit its field, only the number.
+            refused("45.5", "dataCorrupted")
         }
 
         @Test func anUnknownNameIsAnInvalidRequest() throws {

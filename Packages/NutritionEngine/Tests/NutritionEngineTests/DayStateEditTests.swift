@@ -26,6 +26,8 @@ struct DayStateEditTests {
         #expect(asks(today, hasEntries: true))
         #expect(asks(today, state: .fasting), "so the mark can be taken back")
         #expect(!asks(today.adding(days: 1)))
+        #expect(!asks(today.adding(days: 1), hasEntries: true), "a dinner logged for tomorrow: nothing can be marked there yet")
+        #expect(!asks(today.adding(days: 1), state: .partial))
     }
 
     @Test func aDayToComeCantBeMarked() {

@@ -72,6 +72,8 @@ data class StrengthView(
     /** Its score and [StatLineView.fraction] are the overall score's own. Without one, a sentence says when it comes. */
     val line: StatLineView,
     val level: String?,
+    /** Its place among the five a ruler marks, from 0; null before the first, and with nothing scored. */
+    val reached: Int?,
     /** Null at the top level, and with nothing scored. */
     val next: NextLevelView?,
     /** Every lift, strongest first and what isn't scored after. */
@@ -174,7 +176,9 @@ data class EarlierScoreView(
 /** One score's own page: the one asked for, and the others null. All of them are before onboarding. */
 @Serializable
 data class ScoreScreen(
+    /** "endurance", and what it's called in [label]. */
     val stat: String,
+    val label: String,
     val endurance: EnduranceView?,
     val agility: AgilityView?,
     val discipline: DisciplineView?,

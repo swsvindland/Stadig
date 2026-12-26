@@ -57,6 +57,7 @@
       "label" : "Healthier overall"
     }
   ],
+  "heightRefused" : false,
   "lastYear" : 2016,
   "lengthSymbol" : "cm",
   "position" : 3,
@@ -74,6 +75,7 @@
       "label" : "Prefer not to say"
     }
   ],
+  "shortestHeight" : 50,
   "start" : {
     "assessmentDays" : 21,
     "carbs" : {
@@ -94,6 +96,7 @@
     }
   },
   "step" : "start",
+  "tallestHeight" : 300,
   "weightRefused" : false,
   "weightSymbol" : "kg"
 }

@@ -18,7 +18,7 @@
 #                         android_gradle :lift:app:signingReport, or ktlintFormat
 #   android_connected [module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
 #   android_connected_counts [module...]  the device tests each module's last connected run ran, failing when one ran none
-#                         (default :swift :macro:swift :lift:app :macro:app) with Gradle's connectedDebugAndroidTest on it
+#                         (default :sharing :swift :macro:swift :lift:app :macro:app) with Gradle's connectedDebugAndroidTest on it
 #   android_shot <name> [launch arg...]  launch an app's debug build (APP=lift, the default, or macro) on the phone
 #                         emulator with the arguments (and -inMemoryStore) and save a screenshot as $SHOT_DIR/<name>.png;
 #                         FONT_SCALE, NIGHT=yes|no, LOCALE (a language tag) and SCROLL (swipes up before the shot) set the
@@ -559,7 +559,7 @@ android_lint() {
 android_connected_counts() {
   local module dir file suite ran skipped failures errors total failed rc=0
   local -a files
-  (( $# )) || set -- :swift :macro:swift :lift:app :macro:app
+  (( $# )) || set -- :sharing :swift :macro:swift :lift:app :macro:app
   for module in "$@"; do
     dir=Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected
     files=("${(@f)$(find $dir -name 'TEST-*.xml' 2>/dev/null)}")
@@ -593,7 +593,7 @@ android_connected_counts() {
   return $rc
 }
 
-# The device tests of the modules named (default :swift, :macro:swift, :lift:app and :macro:app) on this checkout's phone
+# The device tests of the modules named (default :sharing, :swift, :macro:swift, :lift:app and :macro:app) on this checkout's phone
 # emulator, which is booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
 # device or emulator on the machine never runs them. Each module's old results are removed first and counted after
 # (android_connected_counts), so a run that ran nothing fails instead of passing.
@@ -601,7 +601,7 @@ android_connected() {
   local serial module
   serial=$(android_serial phone) || return 1
   local -a modules=("$@")
-  (( ${#modules} )) || modules=(:swift :macro:swift :lift:app :macro:app)
+  (( ${#modules} )) || modules=(:sharing :swift :macro:swift :lift:app :macro:app)
   local -a tasks=()
   for module in $modules; do
     tasks+=("${module}:connectedDebugAndroidTest")

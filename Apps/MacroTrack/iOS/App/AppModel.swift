@@ -575,9 +575,9 @@ final class AppModel {
     /// are edited in Stadig Lift, which writes them to the shared file. Onboarding reads the shared
     /// one itself.
     private func adopt(_ newer: SharedProfile?) -> Bool {
-        guard onboarded, let newer, let profile, Self.milliseconds(newer.updatedAt) > Self.milliseconds(profile.updatedAt) else { return false }
-        store.save(ProfileRecord(newer))
-        self.profile = newer
+        guard let adopted = newer?.adopted(over: profile, onboarded: onboarded) else { return false }
+        store.save(ProfileRecord(adopted))
+        profile = adopted
         return true
     }
 
@@ -587,24 +587,17 @@ final class AppModel {
     /// and the merged list goes back to the file, so the other apps hear about this app's changes and
     /// what iCloud brought. The file goes first so that on a tie its copy wins and no app rewrites it.
     private func syncLifeModes() -> [LifeModePeriod] {
-        let own = store.all(LifeModeRecord.self).map(\.period)
-        let file = shared.read(.lifeModes) ?? []
-        let merged = LifeModePeriod.merge([file, own])
-        let mine = Dictionary(own.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let arrived = merged.filter { mine[$0.id] != $0 }
-        if !arrived.isEmpty { store.save(arrived.map(LifeModeRecord.init)) }
-        if merged != file {
+        let sync = LifeModePeriod.synced(file: shared.read(.lifeModes) ?? [], own: store.all(LifeModeRecord.self).map(\.period))
+        if !sync.arrived.isEmpty { store.save(sync.arrived.map(LifeModeRecord.init)) }
+        if sync.fileIsBehind {
             do {
-                try shared.write(merged, to: .lifeModes, by: .macroTrack)
+                try shared.write(sync.merged, to: .lifeModes, by: .macroTrack)
             } catch {
                 appLog.error("Couldn't share the life modes: \(error.localizedDescription)")
             }
         }
-        return merged.live
+        return sync.merged.live
     }
-
-    /// Whole milliseconds, the precision the store and the shared container keep.
-    private static func milliseconds(_ date: Date) -> Double { (date.timeIntervalSince1970 * 1000).rounded() }
 
     var state: MacroState? { state(now: Date()) }
 
@@ -788,7 +781,7 @@ final class AppModel {
         let catalog = catalog
         let personal = personal
         fermentedTask = Task.detached(priority: .utility) { [weak self] in
-            let fix = FermentedFix.find(personal: personal, catalog: catalog)
+            let fix = FermentedFix.find(personal: personal, catalog: catalog) { Task.isCancelled }
             await MainActor.run {
                 guard let self, !Task.isCancelled else { return }
                 self.fermentedTask = nil
@@ -800,7 +793,7 @@ final class AppModel {
     /// Finds a food for the shortest watched nutrient off the main thread, when it changes. `force`
     /// searches again with the latest personal foods, keeping the current one on screen meanwhile.
     private func refreshMicroFix(force: Bool = false) {
-        let short = analysis?.micros.flagged.first { $0.nutrient.goal == .atLeast && $0.status == .low }
+        let short = analysis?.micros.shortest
         guard let short, let target = short.target else {
             fixTask?.cancel()
             microFix = nil
@@ -815,7 +808,7 @@ final class AppModel {
         let catalog = catalog
         let personal = personal
         fixTask = Task.detached(priority: .utility) { [weak self] in
-            let fix = MicroFix.find(for: short.nutrient, target: target, personal: personal, catalog: catalog)
+            let fix = MicroFix.find(for: short.nutrient, target: target, personal: personal, catalog: catalog) { Task.isCancelled }
             await MainActor.run {
                 guard let self, !Task.isCancelled, self.fixKey == short.nutrient.key, self.microFix != fix else { return }
                 self.microFix = fix
@@ -1136,7 +1129,8 @@ final class AppModel {
         } catch is CancellationError {
             return
         } catch {
-            appLog.error("An estimate in place failed: \(error.localizedDescription, privacy: .public)")
+            // Its own words can quote what was typed: the row says them, the log doesn't.
+            appLog.error("An estimate in place failed: \(LogWords.of(error), privacy: .public)")
             outcome = .nothing(MealAIMessages.text(for: error))
         }
         estimateReads[estimate.id] = nil
@@ -1485,9 +1479,9 @@ final class AppModel {
 
     // MARK: Nutrients
 
-    /// "Not now" on a nutrient's action hides it for three days.
+    /// "Not now" on a nutrient's action hides it for three days (`PutAway`).
     func hideNutrient(_ key: String, now: Date = Date()) {
-        let until = now.addingTimeInterval(3 * 86400)
+        let until = PutAway.until(now: now)
         hiddenUntil[key] = until
         defaults?.set(until, forKey: "hideNutrient.\(key)")
         recompute()
@@ -1495,7 +1489,7 @@ final class AppModel {
 
     func isNutrientHidden(_ key: String, now: Date = Date()) -> Bool {
         let until = hiddenUntil[key] ?? defaults?.object(forKey: "hideNutrient.\(key)") as? Date
-        return until.map { $0 > now } ?? false
+        return PutAway.isHidden(until: until, now: now)
     }
 
     // MARK: Weight
@@ -1811,7 +1805,7 @@ final class AppModel {
     func save(lifeMode period: LifeModePeriod) -> Bool {
         var period = period.normalized()
         guard period.isValid else {
-            appLog.error("Not saving an invalid \(period.kind.label, privacy: .public) period")
+            appLog.error("Not saving an invalid period")
             return false
         }
         period.updatedAt = Date()
@@ -1937,8 +1931,7 @@ final class AppModel {
     /// The newer of this app's profile and the shared one, so an edit made in Stadig Lift isn't
     /// written over with an older copy. Nil before setup.
     private var newestProfile: SharedProfile? {
-        guard let own = profile else { return nil }
-        return sharedProfile.map { $0.updatedAt > own.updatedAt ? $0 : own } ?? own
+        profile.map { SharedProfile.newest($0, shared: sharedProfile) }
     }
 
     /// What a read of Health found: weigh-ins other apps and scales added (and any in `window`, the

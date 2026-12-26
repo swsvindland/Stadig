@@ -67,6 +67,8 @@ struct StrengthView: Codable, Equatable {
     /// Its score and `fraction` are the overall score's own. Without one, a sentence says when it comes.
     var line: StatLineView
     var level: String?
+    /// Its place among the five a ruler marks, from 0; nil before the first, and with nothing scored.
+    var reached: Int?
     /// Nil at the top level, and with nothing scored.
     var next: NextLevelView?
     /// Every lift, strongest first and what isn't scored after.
@@ -154,7 +156,9 @@ struct EarlierScoreView: Codable, Equatable {
 
 /// One score's own page: the one asked for, and the others nil. All of them are before onboarding.
 struct ScoreScreen: Codable, Equatable {
+    /// "endurance", and what it's called in `label`.
     var stat: String
+    var label: String
     var endurance: EnduranceView?
     var agility: AgilityView?
     var discipline: DisciplineView?
@@ -292,8 +296,8 @@ extension StrengthView {
                     category, analysis.strength[category], weakest: analysis.strength.weakest?.category == category, unit: unit))
         }
         self.init(
-            line: line, level: overall.map(StrengthStandards.level), next: ProgressFacts.nextLevel(analysis).map(NextLevelView.init),
-            lifts: lifts)
+            line: line, level: overall.map(StrengthStandards.level), reached: overall.flatMap(StrengthStandards.reached),
+            next: ProgressFacts.nextLevel(analysis).map(NextLevelView.init), lifts: lifts)
     }
 }
 
@@ -330,8 +334,9 @@ extension ShapeScreen {
         self.init(range: range.rawValue, waiting: false, rows: [], earlier: nil)
         guard let analysis = state.analysis, let standings = state.standings else { return }
         let lines = standings.lines
-        let (macroSetUp, changes) = (ProgressFacts.macroSetUp(lines), standings.changes(over: range))
-        waiting = ProgressFacts.waitsForMacro(lines)
+        // Nothing of Stadig Macro's is read on Android yet.
+        let (macroSetUp, changes) = (false, standings.changes(over: range))
+        waiting = ProgressFacts.waitsForMacro(lines, macroSetUp: macroSetUp)
         rows = Self.order.compactMap { stat in
             lines.first { $0.stat == stat }.map { line in
                 ShapeRowView(
@@ -380,10 +385,20 @@ extension EarlierView {
 
 extension ScoreScreen {
     /// The scores with a page of their own.
-    enum Page: String { case endurance, agility, discipline }
+    enum Page: String {
+        case endurance, agility, discipline
+
+        fileprivate var kind: StatKind {
+            switch self {
+            case .endurance: .endurance
+            case .agility: .agility
+            case .discipline: .discipline
+            }
+        }
+    }
 
     init(_ page: Page, _ state: LiftApp.ReadState) {
-        self.init(stat: page.rawValue, endurance: nil, agility: nil, discipline: nil)
+        self.init(stat: page.rawValue, label: page.kind.label, endurance: nil, agility: nil, discipline: nil)
         guard let analysis = state.analysis else { return }
         switch page {
         case .endurance:

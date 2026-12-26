@@ -21,8 +21,10 @@ import dev.svindland.stadig.lift.shared.LiveSessionScreen
 import dev.svindland.stadig.lift.shared.OnboardingAnswers
 import dev.svindland.stadig.lift.shared.OnboardingRequest
 import dev.svindland.stadig.lift.shared.OnboardingScreen
+import dev.svindland.stadig.lift.shared.PhotoRequest
 import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
+import dev.svindland.stadig.lift.shared.RecordRequest
 import dev.svindland.stadig.lift.shared.RefusedNumber
 import dev.svindland.stadig.lift.shared.RowState
 import dev.svindland.stadig.lift.shared.SessionActions
@@ -36,8 +38,6 @@ import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.SwiftHandle
 import dev.svindland.stadig.swift.SwiftThread
 import dev.svindland.stadig.swift.swiftCall
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -74,8 +74,9 @@ class LiftAppDeviceTest {
 
     @Before
     fun noteTheZone() {
-        // The application asked Swift for it as the process began; the first answer waits for the library to load.
-        zoneBefore = runBlocking { DeviceZone.zone.filterNotNull().first() }
+        // The process's first check asks Swift for it, and waits for the library to load; none has a zone before that.
+        runBlocking { DeviceZone.check().join() }
+        zoneBefore = DeviceZone.zone.value
     }
 
     @After
@@ -515,6 +516,31 @@ class LiftAppDeviceTest {
             }
         }
 
+    /** The only bytes that cross the bridge: half a megabyte there and back, every value a byte has among them, and again from the file. */
+    @Test
+    fun aPhotoCrossesByteForByte() =
+        runBlocking {
+            val jpeg = ByteArray(PHOTO_BYTES) { (it * 31 + it / 256).toByte() }
+            val photo = PhotoRequest(id = UUID.randomUUID().toString().uppercase(), pose = "side")
+            val first = RealLiftAppBridge(file.path, inMemory = false)
+            val added = first.addPhoto(photo, jpeg, NOW, OSLO).ok()
+            assertArrayEquals(jpeg, first.photo(photo.id).ok())
+            // Its answer lost, it's sent again, and kept once.
+            assertEquals(added, first.addPhoto(photo, ByteArray(3), NOW + MINUTE, OSLO).ok())
+            close(first)
+
+            val second = RealLiftAppBridge(file.path, inMemory = false)
+            val screen = second.photos(NOW + MINUTE, OSLO).ok()
+            val kept = screen.photos.single()
+            assertEquals(Triple(photo.id, TODAY, "side"), Triple(kept.id, kept.day, kept.pose))
+            assertArrayEquals(jpeg, second.photo(photo.id).ok())
+            assertTrue(second.recordAnswer(RecordRequest("delete", "photo", photo.id), NOW + MINUTE, OSLO).ok().done)
+            assertEquals(0, second.photo(photo.id).ok().size)
+            val none = second.addPhoto(photo.copy(id = UUID.randomUUID().toString()), ByteArray(0), NOW, OSLO)
+            assertEquals(BridgeProblem.InvalidInput, (none as BridgeResult.Failed).problem)
+            close(second)
+        }
+
     @Test
     fun badRequestIsInvalidInput() =
         runBlocking {
@@ -584,6 +610,7 @@ class LiftAppDeviceTest {
         const val MINUTE = 60_000L
         const val MAX_SETS = 20L
         const val HOUR = 3_600_000L
+        const val PHOTO_BYTES = 500_000
         const val TODAY = "2026-12-12"
     }
 }

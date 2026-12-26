@@ -27,6 +27,18 @@ public struct ScoreDayRecord: StoredRecord, Equatable {
     public static func id(for day: Day) -> UUID { StableID.uuid("score-day:\(day.iso)") }
 }
 
+extension ScoreDayRecord {
+    /// As it was written, with each score held as the file made from these holds it (`ScorePoint`): a damaged one that wasn't would
+    /// have the two differ, and the file written again at every launch.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        day = try c.decode(Day.self, forKey: .day)
+        scores = try c.decode([StatKind: Double].self, forKey: .scores).mapValues { clamp($0, 0, 1_000) }
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
+}
+
 extension ScoreHistory {
     /// The history an app's day records make, thinned for `today`.
     public init(app: AppID, days: [ScoreDayRecord], today: Day) {
@@ -50,15 +62,22 @@ extension ScoreHistory {
 }
 
 extension ScoreDayRecord {
-    /// Whether the scores kept of `day` are left alone when it's what the clock calls today: a day more than two past it is already in `days`,
-    /// so the clock has been set back, and today's scores would be written over that day's. Up to two is as far as time zones alone can put
-    /// a phone behind (26 hours, from the first zone to begin a day to the last). A day with nothing kept has nothing to lose.
-    /// (A clock that ran ahead and was put right looks the same: a day then keeps its first reading until the days are past what it left.)
+    /// This, just made of its day's scores, as it's saved over what `days` has of the day, or nil when that stands.
     ///
-    /// For an app that stamps a change past the copy it changes (`RecordRules.changeStamp`). The Apple apps don't: their store ignores a
-    /// save older than its copy.
-    public static func stands(_ day: Day, in days: [ScoreDayRecord]) -> Bool {
+    /// The reading made last is the later one, whatever the clock says, so it's stamped past the day's copy (`RecordRules.changeStamp`): the
+    /// clock can have been set back an hour or a day, and time zones alone can put a phone two days behind (26 hours, from the first zone to
+    /// begin a day to the last). With a day more than two past it already kept, the clock itself is wrong, or was when that one was kept, and
+    /// the reading goes by its time as it does on the Apple apps, whose store ignores a save older than its copy. So a clock set back to last
+    /// month leaves that day's scores as they were, unless it's later in the day than they were read; and the days a clock that ran ahead
+    /// kept come right as they're reached, at the latest with a reading later in the day than the wrong one.
+    public func saved(over days: [ScoreDayRecord]) -> ScoreDayRecord? {
+        let copy = days.first { $0.day == day }?.updatedAt
         let farthest = day.adding(days: 2)
-        return days.contains { $0.day == day } && days.contains { $0.day > farthest }
+        if let copy, days.contains(where: { $0.day > farthest }) {
+            return updatedAt.wholeMilliseconds < copy.wholeMilliseconds ? nil : self
+        }
+        var record = self
+        record.updatedAt = RecordRules.changeStamp(now: updatedAt, after: copy)
+        return record
     }
 }

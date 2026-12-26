@@ -58,7 +58,7 @@ extension LiftCoreSuites {
             #expect(try Self.logged(try dock.send("log")) == dock.set)
             #expect(try Self.logged(try dock.send("undo", at: 1000)) == nil)
             #expect(try Self.logged(try dock.send("log", at: 2000)) == dock.set)
-            #expect(try Session.send(dock.app, Session.request("discard"), at: Session.at(dock.after + 3)).live == nil)
+            #expect(try Session.send(dock.app, Session.discard(dock.app), at: Session.at(dock.after + 3)).live == nil)
             let next = try Session.send(dock.app, Session.request("start"), at: Session.at(dock.after + 4))
             #expect(try Self.logged(next) == nil)
         }
@@ -81,7 +81,7 @@ extension LiftCoreSuites {
             let dock = try Refused.front(.warmup, in: folder)
             #expect(try dock.send("skipItem").saved == nil)
             #expect(try dock.send("log", at: 1000).saved == false)
-            #expect(try Session.send(dock.app, Session.request("discard"), at: Session.at(dock.after + 3)).saved == nil)
+            #expect(try Session.send(dock.app, Session.discard(dock.app), at: Session.at(dock.after + 3)).saved == nil)
             #expect(try dock.send("log", at: 5000).saved == false, "Nor is one whose session is over")
         }
 

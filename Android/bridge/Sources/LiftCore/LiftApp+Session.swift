@@ -54,6 +54,7 @@ extension LiftApp {
         let state = try current(moment)
         guard let record = state.sessions.first(where: { $0.id == id }) else { throw .invalidRequest("No finished session \(sessionID)") }
         guard let analysis = state.analysis else { throw .storage("No analysis to read a summary from") }
+        learn(id, state, moment)
         let screen = try SummaryScreen(
             record: record, baseline: endings[id], earlier: state.sessions, analysis: analysis, unit: state.gym.unit, catalog: catalog)
         if pendingSummary == id.uuidString { pendingSummary = nil }
@@ -123,6 +124,7 @@ extension LiftApp {
         -> LiveSessionScreen
     {
         let state = try current(moment)
+        var ended = ended
         var work = Working(
             live: live, draft: draft, mobility: mobility, edit: edit, heat: heat, test: test, dockState: dockState, lastLogged: lastLogged,
             look: Self.look(request.look, opening: action == .look, held: look, in: live))
@@ -137,21 +139,27 @@ extension LiftApp {
         case .start:
             guard work.live == nil else { break }
             let context = try self.context(state)
-            if let minutes = request.minutes, !(1...600).contains(minutes) { throw .invalidRequest("\(minutes) minutes isn't a session") }
+            if let minutes = request.minutes, !(1...600).contains(minutes) { throw .invalidRequest("A session isn't that many minutes") }
             guard let plan = context.snapshot.plan(minutes: request.minutes) else { break }
-            work.live = LiveSession(plan: plan, device: "Android", now: moment.now)
+            work.live = LiveSession(plan: plan, device: Self.deviceName, now: moment.now)
             work.draft = SessionDraft()
             work.edit = nil
             work.heat = nil
             work.test = nil
             work.changed = true
         case .discard:
-            work.discarded = work.live?.id
+            let id = try Self.id(request.sessionID, "session")
+            // Sent again late, it can find another session running, which isn't the one they threw away. That one is over, as a finish has it.
+            guard work.live?.id == id else {
+                ended = try summary(ofEnded: id, moment) ?? ended
+                break
+            }
+            work.discarded = id
             work.live = nil
             work.edit = nil
             work.heat = nil
             work.test = nil
-            work.changed = work.discarded != nil
+            work.changed = true
         case .restLess, .restMore, .restSkip:
             guard var live = work.live, live.activeRest(now: moment.now) != nil else { break }
             switch action {
@@ -343,7 +351,7 @@ extension LiftApp {
             }
             var draft = work.draft
             if let picked = request.reps {
-                guard let reps = SessionEntry.reps(picked) else { throw .invalidRequest("\(picked) reps isn't a count") }
+                guard let reps = SessionEntry.reps(picked) else { throw .invalidRequest("A set isn't that many reps") }
                 draft.reps = reps
             }
             guard !work.dockState.refusals.hold(now: moment.now) else {
@@ -383,7 +391,8 @@ extension LiftApp {
     }
 
     static func direction(_ step: Int?) throws(LiftCoreError) -> Int {
-        guard let step, step == -1 || step == 1 else { throw .invalidRequest("A step is -1 or 1, not \(step.map(String.init) ?? "missing")") }
+        guard let step else { throw .invalidRequest("A step is missing") }
+        guard step == -1 || step == 1 else { throw .invalidRequest("A step is -1 or 1") }
         return step
     }
 
@@ -806,7 +815,8 @@ extension LiftApp {
         let found = LiveSessionFile.read(liveURL, now: moment.now)
         switch found {
         case .nothing:
-            break
+            // Unless a call before this one closed a session and then failed (`close`): this one answers for it.
+            closed = pendingSummary.flatMap(UUID.init)
         case .unreadable(let reason, let setAside):
             Self.log.error("Couldn't read the session left open: \(reason)")
             if !setAside { Self.log.error("Couldn't move the unreadable session aside") }
@@ -861,20 +871,24 @@ extension LiftApp {
         revision += 1
         finished[session.id] = Finished(summary: ending.keeps ? session.id : nil)
         guard ending.keeps else { return nil }
-        try keep(ending, moment)
+        // Before the store is read again, which can fail: the file has gone, so nothing else would tell the next call that there's a summary.
         pendingSummary = session.id.uuidString
+        try keep(ending, moment)
         return session.id
     }
 
     // MARK: Finishing
 
+    /// The summary of a session that isn't running, nil when it kept nothing.
+    private func summary(ofEnded id: UUID, _ moment: Moment) throws(LiftCoreError) -> UUID? {
+        if let done = finished[id] { return done.summary }
+        return try current(moment).sessions.contains { $0.id == id } ? id : nil
+    }
+
     /// Finishes the live session `id`: the record when it keeps, then the file. Finishing a session this handle finished, or one
     /// the store already has, saves nothing more. Returns the summary's id, nil when nothing was in it.
     func finish(_ id: UUID, feedback: SessionFeedback, _ moment: Moment) throws(LiftCoreError) -> UUID? {
-        guard let session = live, session.id == id else {
-            if let done = finished[id] { return done.summary }
-            return try current(moment).sessions.contains { $0.id == id } ? id : nil
-        }
+        guard let session = live, session.id == id else { return try summary(ofEnded: id, moment) }
         let state = try current(moment)
         let ending = SessionEnding.finish(
             session, feedback: feedback, now: moment.now, timeZone: moment.zone, zones: Self.zones(state, moment),
@@ -888,6 +902,15 @@ extension LiftApp {
             // The store has nothing to say this one is over, so its file has to go, as for a discard: one that stayed would be opened again.
             try writeLive(nil)
         }
+        letGoOfLive()
+        revision += 1
+        finished[id] = Finished(summary: ending.keeps ? id : nil)
+        if ending.keeps { try keep(ending, moment) }
+        return ending.keeps ? id : nil
+    }
+
+    /// The session in progress is over, and what was typed in it.
+    private func letGoOfLive() {
         live = nil
         draft = SessionDraft()
         edit = nil
@@ -895,10 +918,16 @@ extension LiftApp {
         test = nil
         dockState = DockState()
         mobility.note(nil)
-        revision += 1
-        finished[id] = Finished(summary: ending.keeps ? id : nil)
-        if ending.keeps { try keep(ending, moment) }
-        return ending.keeps ? id : nil
+    }
+
+    /// Lets go of the session in progress, its file and what's known of those before it, for an erase (after `forgetRecords`).
+    func forgetSession() {
+        letGoOfLive()
+        lastLogged = nil
+        look = SessionLook()
+        finished = [:]
+        pendingSummary = nil
+        removeStaleFile()
     }
 
     /// The person's heart-rate zones, by their age: nothing here knows a resting rate.
@@ -909,11 +938,15 @@ extension LiftApp {
     /// What the ending is set against, and with the record saved, what it taught.
     private func keep(_ ending: SessionEnding, _ moment: Moment) throws(LiftCoreError) {
         endings[ending.session.id] = ending.baseline
+        untaught[ending.session.id] = ending
         try reload(moment)
-        let state = try current(moment)
-        let zones = Self.zones(state, moment)
-        endings[ending.session.id]?.lessons = ending.lessons(
-            state: state.profile.map { liftState(state, profile: $0, moment) }, analysis: state.analysis, zones: zones, catalog: catalog,
-            unit: state.gym.unit)
+    }
+
+    /// What the session taught, for its summary: the first to ask has its record among those that are read, and it's kept from then.
+    private func learn(_ id: UUID, _ state: ReadState, _ moment: Moment) {
+        guard let ending = untaught.removeValue(forKey: id) else { return }
+        endings[id]?.lessons = ending.lessons(
+            state: state.profile.map { liftState(state, profile: $0, moment) }, analysis: state.analysis,
+            zones: Self.zones(state, moment), catalog: catalog, unit: state.gym.unit)
     }
 }

@@ -43,6 +43,20 @@ public struct PlannedPhase: Hashable, Codable, Sendable, Identifiable {
     }
 }
 
+extension PlannedPhase {
+    /// As it was written, within a thousand weeks and all of a body a week: its weeks are counted out one by one, and more is from a
+    /// damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        kind = try c.decode(PhaseKind.self, forKey: .kind)
+        ratePerWeek = clamp(try c.decode(Double.self, forKey: .ratePerWeek), -1, 1)
+        weeks = clamp(try c.decode(Int.self, forKey: .weeks), 1, 1_000)
+        start = try c.decode(Day.self, forKey: .start)
+        endedEarly = try c.decodeIfPresent(Day.self, forKey: .endedEarly)
+    }
+}
+
 /// The plan: the phase now, what follows, and the yearly arc. One recommendation with its "Why?".
 public struct PhasePlan: Hashable, Codable, Sendable, Identifiable {
     public var id: UUID

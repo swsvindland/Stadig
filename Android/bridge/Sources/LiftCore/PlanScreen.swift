@@ -73,7 +73,7 @@ extension PlanScreen {
             options: PlanOptionsView(
                 planNextBlock: nextBlockOffered,
                 replan: PlanFacts.offersReplan(replan, nextBlockOffered: nextBlockOffered) ? replan?.offer.rawValue : nil,
-                autoPrioritise: state.settings.autoPrioritise),
+                autoPrioritise: state.settings.autoPrioritise, focus: state.settings.focusInOrder.map(\.label)),
             priorities: nil, week: nil,
             life: PlanFacts.lifeRows(state.lifeModes, today: today).map(PlanLifeRow.init))
         guard let snapshot = state.snapshot, let analysis = state.analysis, let mesocycle = analysis.mesocycle, let block = analysis.block

@@ -526,6 +526,23 @@ class MacroAmountViewModelTest {
         assertEquals(4, saves.size)
     }
 
+    /** By Add, and by trying that again once the sheet has gone: whoever opened it has something to do then. Not by one that failed. */
+    @Test
+    fun whoeverOpenedItIsToldOnceItsIn() {
+        val amount = viewModel()
+        var told = 0
+        fake.receipts += listOf(storage, receipt(MacroReceipts.LOGGED), receipt(MacroReceipts.LOGGED))
+        amount.openFood("usda:1", "Rice", "search", day = null, toMillis = null) { told += 1 }
+        amount.save()
+        amount.close()
+        assertEquals(0, told)
+        model.tryAgain(assertNotNull(model.problem.value))
+        assertEquals(1, told)
+        amount.openFood("usda:2", "Oats", "search", day = null, toMillis = null) { told += 10 }
+        amount.save()
+        assertEquals(11, told)
+    }
+
     /** Both openings are for the same food at the same time, so once it's in there's nothing left to try again: that would log another. */
     @Test
     fun theSameFoodAddedAgainEndsWhatFailed() {

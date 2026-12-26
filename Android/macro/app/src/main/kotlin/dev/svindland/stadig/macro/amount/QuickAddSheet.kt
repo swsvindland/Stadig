@@ -48,7 +48,8 @@ internal fun QuickAddSheet(model: MacroQuickAddViewModel) {
     val strings = strings()
     val numbers = numberLocale()
     val mark = MacroNumbers.mark(numbers)
-    LaunchedEffect(mark) { model.readBy(mark) }
+    // While the Add is out nothing is taken, a mark no more than a key.
+    LaunchedEffect(mark, state.saving) { if (!state.saving) model.readBy(mark) }
     val focus = remember { MacroQuickAddField.entries.associateWith { FocusRequester() } }
     var typingIn by remember { mutableStateOf<MacroQuickAddField?>(null) }
     var begun by rememberSaveable { mutableStateOf(false) }
@@ -64,6 +65,7 @@ internal fun QuickAddSheet(model: MacroQuickAddViewModel) {
                     typingIn = null
                 }
             },
+            enabled = !state.saving,
             Modifier.focusRequester(focus.getValue(field)),
         )
     }
@@ -150,6 +152,7 @@ private fun QuickAddRow(
     value: String,
     onType: (String) -> Unit,
     onFocus: (Boolean) -> Unit,
+    enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var typed by remember { mutableStateOf<String?>(null) }
@@ -168,6 +171,7 @@ private fun QuickAddRow(
         modifier = modifier,
         suffix = field.unit?.let { stringResource(it) },
         placeholder = if (isName) "" else stringResource(R.string.quick_add_nothing),
+        enabled = enabled,
         onFocusChange = { hasIt ->
             typed = if (hasIt) shown else null
             onFocus(hasIt)

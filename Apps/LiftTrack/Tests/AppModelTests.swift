@@ -313,6 +313,22 @@ struct AppModelTests {
         #expect(app.model().measurements.count == before + 1)
     }
 
+    @Test("A check-in saved with nothing changed doesn't become its day's latest, and one that's put right does")
+    func anUntouchedCheckInIsntTheLatest() {
+        let app = TestApp()
+        var morning = BodyMeasurements(day: .today, waistCm: 90)
+        let evening = BodyMeasurements(day: .today, waistCm: 88)
+        app.store.save(MeasurementRecord(morning, updatedAt: Date(timeIntervalSinceNow: -120)))
+        app.store.save(MeasurementRecord(evening, updatedAt: Date(timeIntervalSinceNow: -60)))
+        let model = app.model()
+        // Opened to look, and Save pressed on the way out.
+        model.save(measurements: morning)
+        #expect(model.measurements == [morning, evening])
+        morning.waistCm = 89
+        model.save(measurements: morning)
+        #expect(model.measurements == [evening, morning])
+    }
+
     @Test("Export writes a CSV file for each table, with the session logged in it")
     func exportWritesEachTable() throws {
         let model = TestApp().onboarded()

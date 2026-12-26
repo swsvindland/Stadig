@@ -105,14 +105,15 @@ extension LiftApp {
     }
 
     static func day(_ raw: String?, _ what: String) throws(LiftCoreError) -> Day {
-        guard let day = raw.flatMap(Day.init(iso:)) else { throw .invalidRequest("Not a \(what)'s day: '\(raw ?? "missing")'") }
+        guard let raw else { throw .invalidRequest("A \(what)'s day is missing") }
+        guard let day = Day(iso: raw) else { throw .invalidRequest("Not a \(what)'s day") }
         return day
     }
 
     /// The week an answer is about, by its Monday: any other day is no week's name.
     static func monday(_ raw: String?) throws(LiftCoreError) -> Day {
         let day = try day(raw, "week")
-        guard day == day.startOfWeek else { throw .invalidRequest("Not a Monday: '\(day.iso)'") }
+        guard day == day.startOfWeek else { throw .invalidRequest("Not a Monday") }
         return day
     }
 }

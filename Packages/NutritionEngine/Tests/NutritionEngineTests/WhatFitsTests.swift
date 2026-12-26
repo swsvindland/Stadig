@@ -184,6 +184,24 @@ struct WhatFitsTests {
         #expect(offered(tonight, targets: targets(kcal: 2_482), now: at(22)).contains(["Chicken", "Rice"]))
     }
 
+    @Test("a dose with calories in it is off what's left once it's taken")
+    func givenTheDaysDoses() {
+        let label = SupplementFacts(id: "whey", name: "Whey", servingCount: 1, unit: "scoop", ingredients: [], source: .custom)
+        var dose = SupplementLog(supplement: Supplement(facts: label, updatedAt: at(9)), doseID: nil, date: at(9), count: 1, updatedAt: at(9))
+        dose.nutrients = Nutrients(kcal: 400, protein: 30, carbs: 0, fat: 0)
+        #expect(offered(log(together: 3), targets: targets(), doses: [dose], now: at(20)) == [], "200 kcal left")
+        dose.taken = false
+        #expect(offered(log(together: 3), targets: targets(), doses: [dose], now: at(20)) == [["Chicken", "Rice"]])
+    }
+
+    @Test("nothing is offered over the day's food while a meal is open")
+    func givenAnOpenMeal() {
+        var eating = log(together: 3)
+        eating[today]?[0].date = at(19, 45)
+        #expect(offered(eating, targets: targets(), now: at(20)) == [])
+        #expect(offered(eating, targets: targets(), now: at(22)) == [["Chicken", "Rice"]])
+    }
+
     @Test("a day with no calorie target has nothing to fit, nor one with no targets yet")
     func givenNoCalories() {
         #expect(offered(log(together: 3), targets: targets(kcal: nil), now: at(20)).isEmpty)

@@ -146,6 +146,9 @@ class FakeMacroAppBridge : MacroAppBridge {
     /** The same for the next [weighIn]. */
     var weighInHold: CompletableDeferred<Unit>? = null
 
+    /** The same for the next [loggerTime]. */
+    var loggerTimeHold: CompletableDeferred<Unit>? = null
+
     /** The same for the next [meal]. */
     var mealHold: CompletableDeferred<Unit>? = null
 
@@ -352,7 +355,11 @@ class FakeMacroAppBridge : MacroAppBridge {
         zoneId: String,
     ): BridgeResult<MacroLoggerTime> {
         loggerTimeCalls += time to CallMoment(nowMillis, zoneId)
-        return checkNotNull(loggerTimeAnswers.removeFirstOrNull()) { "No time queued" }
+        val gate = loggerTimeHold
+        loggerTimeHold = null
+        val answer = checkNotNull(loggerTimeAnswers.removeFirstOrNull()) { "No time queued" }
+        gate?.await()
+        return answer
     }
 
     override suspend fun placeFoods(
@@ -728,6 +735,9 @@ object OnboardingFixtures {
         lastYear = 2016,
         weightSymbol = "kg",
         lengthSymbol = "cm",
+        heightRefused = false,
+        shortestHeight = 50,
+        tallestHeight = 300,
         weightRefused = false,
         canContinue = true,
         finishes = finishes,

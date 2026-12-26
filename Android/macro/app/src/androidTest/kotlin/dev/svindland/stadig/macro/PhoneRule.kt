@@ -23,9 +23,12 @@ annotation class PhoneIn(
     val tag: String,
 )
 
-/** A small phone on its side, 360 dp tall, for the test this is on. */
+/** A phone on its side, [across] by [down] dp, for the test this is on. A small one without them. */
 @Target(AnnotationTarget.FUNCTION)
-annotation class OnItsSide
+annotation class OnItsSide(
+    val across: Int = 800,
+    val down: Int = 360,
+)
 
 /** What an app has of a small upright phone with another beside it, 360 dp across and 390 down, for the test this is on. */
 @Target(AnnotationTarget.FUNCTION)
@@ -54,10 +57,7 @@ class PhoneRule : TestWatcher() {
             speak(LocaleList.forLanguageTags(it.tag))
             waitFor("The app hears of ${it.tag}") { locales[0].toLanguageTag() == it.tag }
         }
-        if (description.getAnnotation(OnItsSide::class.java) != null) {
-            resize(800, 360)
-            waitFor("The phone is on its side") { orientation == Configuration.ORIENTATION_LANDSCAPE }
-        }
+        description.getAnnotation(OnItsSide::class.java)?.let { turn(it.across, it.down) }
         if (description.getAnnotation(InASplitScreen::class.java) != null) {
             resize(360, 390)
             waitFor("The app has a part of the phone") { screenHeightDp <= 390 }
@@ -67,10 +67,26 @@ class PhoneRule : TestWatcher() {
     override fun finished(description: Description) {
         usualSize?.let(::size)
         if (isInALanguage) speak(LocaleList.getEmptyLocaleList())
-        usualHeight?.let {
-            shell("wm size reset")
-            waitFor("The phone is as it was") { screenHeightDp == it }
+        turnBack()
+    }
+
+    /** On its side as a test goes on, [across] by [down] dp. */
+    fun turn(
+        across: Int,
+        down: Int,
+    ) {
+        resize(across, down)
+        waitFor("The phone is on its side") {
+            orientation == Configuration.ORIENTATION_LANDSCAPE && screenHeightDp <= down
         }
+    }
+
+    /** Upright again, as it is by itself. */
+    fun turnBack() {
+        val height = usualHeight ?: return
+        shell("wm size reset")
+        waitFor("The phone is as it was") { screenHeightDp == height }
+        usualHeight = null
     }
 
     private fun resize(

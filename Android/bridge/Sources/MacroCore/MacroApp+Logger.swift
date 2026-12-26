@@ -57,7 +57,7 @@ extension MacroApp {
                     return MacroLoggerGroup(group, rows: Array(rows.prefix(group.items.count)), moment)
                 },
                 noMatches: groups.isEmpty && found != nil && words?.text.isEmpty != true,
-                completions: words.map { $0.quickAdd == nil ? LoggerWords.completions(for: $0.text, in: foods) : [] } ?? [],
+                completions: words.map { $0.quickAdd == nil ? Self.completions(for: $0.text, among: foods) : [] } ?? [],
                 quickAdd: words?.quickAdd.map(MacroQuickAddDraft.init), tray: meal.map { MacroMealTray($0, records) }))
     }
 
@@ -93,12 +93,12 @@ extension MacroApp {
         let picked: Date
         switch (request.hour, request.minute, request.ago) {
         case (let hour?, let minute?, nil):
-            guard (0...23).contains(hour), (0...59).contains(minute) else { throw .invalidRequest("\(hour):\(minute) isn't a time of day") }
+            guard (0...23).contains(hour), (0...59).contains(minute) else { throw .invalidRequest("Not a time of day") }
             let time = day.at(hour: hour, minute: minute, calendar: moment.calendar)
             picked = day == moment.today ? LogTime.nearest(time, now: moment.now, calendar: moment.calendar) : time
         case (nil, nil, let minutes?):
             guard day == moment.today, LogTime.recent.contains(minutes) else {
-                throw .invalidRequest("\(minutes) minutes ago isn't offered for \(day.iso)")
+                throw .invalidRequest("That long ago isn't offered for that day")
             }
             picked = moment.now.addingTimeInterval(-Double(minutes) * 60)
         default: throw .invalidRequest("A time picked is one on the clock or a while ago")
@@ -120,6 +120,11 @@ extension MacroApp {
             now: day == moment.today && picked == nil ? ranking(records, moment) : nil, moment)
         loggerSuggestions = made
         return made
+    }
+
+    /// As many as iOS has in its row of them (`SearchCompletionChips`).
+    private static func completions(for text: String, among foods: [FoodMatch]) -> [String] {
+        Array(LoggerWords.completions(for: text, in: foods).prefix(FoodCompletions.shown))
     }
 
     private static func clockShows(_ time: MacroLoggerTime, picked: Date?, among usual: [Date]) -> Bool {

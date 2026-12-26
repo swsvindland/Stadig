@@ -1,5 +1,6 @@
 import Foundation
 import SystemCore
+import SystemRecords
 
 /// The sample eater: three and a half weeks of a believable person, the same one each time. They log most days, weigh in most
 /// mornings and eat a little under a true maintenance of 2,600 kcal. It's what a debug launch fills an empty store with
@@ -161,5 +162,25 @@ public struct SampleRandom: RandomNumberGenerator, Sendable {
         z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
         z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
         return z ^ (z >> 31)
+    }
+}
+
+extension SampleEater {
+    /// The scores each day from `start` to yesterday, as the person's store would have recorded them,
+    /// arriving at today's: Discipline up as the targets settled, Vitality down a point with the odd
+    /// day missed. The same path every launch.
+    public static func scores(arrivingAt lines: [StatLine], since start: Day, today: Day, timeZone: TimeZone) -> [ScoreDayRecord] {
+        let rise: [StatKind: Double] = [.discipline: 2.6, .vitality: -1.3]
+        let now = lines.compactMap { line in line.sources.first { $0.app == .macroTrack }?.exact.map { (stat: line.stat, score: $0) } }
+        let span = Double(max(1, start.days(until: today)))
+        return stride(from: start.days(until: today), to: 0, by: -1).map { back in
+            let day = today.adding(days: -back)
+            var scores: [StatKind: Double] = [:]
+            for (stat, score) in now {
+                let wobble = 0.2 * sin(Double(day.ordinal + 7 * stat.rawValue.count))
+                scores[stat] = ((score - (rise[stat] ?? 0) * Double(back) / span + wobble) * 10).rounded() / 10
+            }
+            return ScoreDayRecord(day: day, scores: scores, updatedAt: day.at(hour: 21, minute: 0, timeZone: timeZone))
+        }
     }
 }

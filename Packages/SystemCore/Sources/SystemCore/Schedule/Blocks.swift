@@ -58,9 +58,23 @@ public struct TrainingBlock: Hashable, Codable, Sendable, Identifiable {
         self.deloadReason = deloadReason
     }
 
-    /// The most weeks gone through one by one, ten years of them. The scheduler makes blocks of four to eight; a damaged
-    /// backup can hold any number, under none or in the billions, or a day thousands of years off for the deload or the
-    /// end, and a page that went through those would never be drawn.
+    /// As it was written, within a thousand weeks of each: what counts them, or the sets over them, would stop the app on more, which
+    /// is from a damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        kind = try c.decode(BlockKind.self, forKey: .kind)
+        start = try c.decode(Day.self, forKey: .start)
+        loadingWeeks = clamp(try c.decode(Int.self, forKey: .loadingWeeks), 1, 1_000)
+        deloadWeeks = clamp(try c.decode(Int.self, forKey: .deloadWeeks), 0, 1_000)
+        deloadStart = try c.decodeIfPresent(Day.self, forKey: .deloadStart)
+        endOverride = try c.decodeIfPresent(Day.self, forKey: .endOverride)
+        deloadReason = try c.decodeIfPresent(String.self, forKey: .deloadReason)
+    }
+
+    /// The most weeks gone through one by one, ten years of them. The scheduler makes blocks of four to eight; one from a damaged
+    /// backup can have a thousand, or a day thousands of years off for the deload or the end, and a page that went through
+    /// those would never be drawn.
     public static let mostWeeks = 520
     public static func counted(_ weeks: Int) -> Int { clamp(weeks, 0, mostWeeks) }
     /// `loadingWeeks` to go through one by one.

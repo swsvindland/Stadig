@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.lifemodes
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -14,9 +15,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -39,6 +40,11 @@ import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.SwitchRow
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.lift.plan.Caption
+import dev.svindland.stadig.lift.plan.OpensMark
+import dev.svindland.stadig.lift.plan.PlanRow
+import dev.svindland.stadig.lift.plan.RowCard
+import dev.svindland.stadig.lift.plan.RowName
 import dev.svindland.stadig.lift.session.Choices
 import dev.svindland.stadig.lift.session.SectionEyebrow
 import dev.svindland.stadig.lift.shared.CrunchView
@@ -64,15 +70,16 @@ private const val FIVE_ACROSS_ROWS_SCALE = 1.2f
 
 /**
  * A vacation, crunch mode, an injury or an illness, new or as it was saved: iOS's `LifeModeEditor`. When it is, what the kind asks, and
- * for one that's saved the ways to end it. What can be picked, saved and ended is Swift's.
- *
- * iOS's row of exercises opens a page to add them back by hand. Until that's here (P127) the row only says how many there are.
+ * for one that's saved the ways to end it. What can be picked, saved and ended is Swift's. The exercises an injury sets aside are a sheet
+ * over this one ([InjuryExercisesSheet]).
  */
 @Composable
 internal fun LifeModeSheet(sheets: TodaySheetsViewModel) {
     val state = sheets.lifeMode.collectAsStateWithLifecycle().value ?: return
+    // The list over the form says what couldn't be sent, and a screen reader would hear it of both.
+    val listed = sheets.injuryList.collectAsStateWithLifecycle().value != null
     TodaySheetPage(
-        state,
+        if (listed) state.copy(problem = null) else state,
         TAG,
         onClose = sheets::close,
         onDismissProblem = sheets::dismissProblem,
@@ -108,6 +115,7 @@ internal fun LifeModeSheet(sheets: TodaySheetsViewModel) {
                 destructive = true,
             )
         }
+        InjuryExercisesSheet(sheets, state)
     }
 }
 
@@ -273,13 +281,25 @@ private fun InjuryForm(
         }
     }
     screen.setAside?.let { count ->
-        SheetCard {
-            BasicText(
-                LifeModeText.setAside(count, strings()),
-                modifier = Modifier.testTag("$TAG.injuryExercises"),
-                style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()),
-            )
-        }
+        val focus = LocalFocusManager.current
+        RowCard(
+            title = null,
+            listOf({
+                PlanRow(
+                    Modifier.testTag("$TAG.injuryExercises").clickable(role = Role.Button) {
+                        // The note is let go of: the keyboard would come back over the form with it.
+                        focus.clearFocus()
+                        sheets.openInjuryList()
+                    },
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        RowName(LifeModeText.setAside(count, strings()))
+                        Caption(stringResource(SharedR.string.injury_list_open))
+                    }
+                    OpensMark()
+                }
+            }),
+        )
         Footnote(stringResource(SharedR.string.life_mode_injury_footer))
         SourcesLink("$TAG.injury")
     }

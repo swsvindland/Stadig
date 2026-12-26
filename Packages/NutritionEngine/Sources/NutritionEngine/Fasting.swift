@@ -26,6 +26,18 @@ public struct Fast: Hashable, Codable, Sendable, Identifiable {
     public var goalEnd: Date { start.addingTimeInterval(goalHours * 3600) }
 }
 
+extension Fast {
+    /// As it was written, with a goal of ten thousand hours at most, over a year: more is from a damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        start = try c.decode(Date.self, forKey: .start)
+        goalHours = clamp(try c.decode(Double.self, forKey: .goalHours), 0, 10_000)
+        end = try c.decodeIfPresent(Date.self, forKey: .end)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
+}
+
 /// What's likely happening, hours into a fast (or since the last meal).
 public enum FastPhase: Int, CaseIterable, Codable, Sendable, Comparable {
     case digesting, insulinLow, fatBurning, ketosis, deepKetosis
