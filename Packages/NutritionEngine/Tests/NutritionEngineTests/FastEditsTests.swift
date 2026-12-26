@@ -43,6 +43,7 @@ struct FastEditsTests {
         #expect(FastSafety.longest(nil, seen: nil) == 24 && FastSafety.longest(nil, seen: now) == 168)
         // Reading them doesn't lift what somebody's age or weight holds.
         #expect(FastSafety.longest(.under18, seen: nil) == 24 && FastSafety.longest(.under18, seen: now) == 24)
+        #expect(FastSafety.longest(.underweight(bmi: 17.9), seen: nil) == 24 && FastSafety.longest(.underweight(bmi: 17.9), seen: now) == 24)
     }
 
     @Test func theTrendsWeightDecides() {
@@ -57,6 +58,13 @@ struct FastEditsTests {
         #expect(block(trend: 59, scale: 61) == .underweight(bmi: 59 / pow(1.8, 2)))
         #expect(block(trend: nil, scale: 59) == .underweight(bmi: 59 / pow(1.8, 2)), "the scale, before there's a trend")
         #expect(block(trend: nil, scale: 61) == nil && block(trend: nil, scale: nil) == nil)
+    }
+
+    /// Born in 2008: 17 on the last day of 2025, whatever day it is where the test runs.
+    @Test func theAgeIsTheDaysGiven() {
+        let profile = SharedProfile(sex: .female, birthYear: 2008, heightCm: 170, createdBy: .macroTrack, createdAt: now, updatedAt: now)
+        func block(_ day: Day) -> FastSafety.Block? { FastSafety.block(profile: profile, trend: nil, latest: nil, today: day) }
+        #expect(block(Day(year: 2025, month: 12, day: 31)) == .under18 && block(Day(year: 2026, month: 1, day: 1)) == nil)
     }
 
     @Test func theReasonIsInTheCallersNumbers() {
@@ -101,8 +109,10 @@ struct FastEditsTests {
             FastEdits.started(id: UUID(), goalHours: hours, from: now, entries: [], longest: longest, now: now).goalHours
         }
         #expect(goal(36, 24) == 24 && goal(36, 168) == 36 && goal(500, 168) == 168 && goal(0, 24) == 1)
+        #expect(goal(5_000, 10_000) == 168, "a week, whatever the caller says")
         let fast = Fast(start: ago(3), goalHours: 16, updatedAt: ago(3))
         #expect(FastEdits.changed(fast, goalHours: 48, start: nil, entries: [], longest: 24, now: now).goalHours == 24)
+        #expect(FastEdits.changed(fast, goalHours: 5_000, start: nil, entries: [], longest: 10_000, now: now).goalHours == 168)
     }
 
     @Test func aFastEndsNoEarlierThanItBegan() {
@@ -123,6 +133,10 @@ struct FastEditsTests {
         #expect(changed(nil, ago(5)) == Fast(id: fast.id, start: ago(4), goalHours: 16, updatedAt: ago(6)))
         #expect(changed(nil, ago(-1)).start == now)
         #expect(changed(nil, nil) == fast)
+        // Nor does it touch the end.
+        var over = fast
+        over.end = ago(1)
+        #expect(FastEdits.changed(over, goalHours: 18, start: nil, entries: [], longest: 24, now: now).end == ago(1))
     }
 
     // MARK: The call's zone
@@ -148,5 +162,24 @@ struct FastEditsTests {
         }
         #expect(says(endedOn: today.adding(days: -3), 0), "just into the third day before")
         #expect(!says(endedOn: today.adding(days: -4), 23), "just out of it")
+    }
+
+    /// The days that water keeps out of the trend are the call's too: the trend is what says somebody is underweight.
+    @Test(arguments: TestZone.both) func aLongFastsWaterStaysOutOfTheTrend(_ zone: TestZone) {
+        // At 180 cm a BMI of 18.5 is 59.9 kg.
+        let person = SharedProfile(sex: .male, birthYear: 1990, heightCm: 180, createdBy: .macroTrack, createdAt: now, updatedAt: now)
+        // A steady 60.2 kg, and 58 on the scale this morning.
+        let weighIns = (0...20).map { WeighIn(date: today.adding(days: -$0).at(hour: 8, minute: 0), kg: $0 == 0 ? 58 : 60.2, updatedAt: now) }
+        func block(endedOn day: Day, _ hour: Int) -> FastSafety.Block? {
+            let end = zone.at(day, hour, 30)
+            let fast = Fast(start: end.addingTimeInterval(-40 * 3600), goalHours: 36, end: end, updatedAt: end)
+            let state = MacroState(
+                profile: person, settings: MacroSettings(assessmentStart: today.adding(days: -40)), weighIns: weighIns, fasts: [fast],
+                today: today, now: zone.at(today, 12))
+            let trend = MacroAnalyst.analyse(state, calendar: zone.calendar).trend
+            return FastSafety.block(profile: person, trend: trend.latest, latest: weighIns[0], today: today)
+        }
+        #expect(block(endedOn: today.adding(days: -3), 0) == nil, "this morning's reading is the fast's water")
+        #expect(block(endedOn: today.adding(days: -4), 23) != nil, "the water is back, so it's weight")
     }
 }

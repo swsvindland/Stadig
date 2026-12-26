@@ -60,7 +60,8 @@ public enum FastEdits {
         return Fast(id: id, start: held(from, entries: entries, now: now), goalHours: held(goalHours, longest: longest), updatedAt: now)
     }
 
-    /// The fast ended by hand, no earlier than it began.
+    /// The fast ended by hand, no earlier than it began. Only for one that's running, which the caller checks (``Fasting/active(_:)``):
+    /// ending one twice moves its end. `end == nil` isn't that check, since a fast whose end is ahead of a clock set back still runs.
     public static func ended(_ fast: Fast, at end: Date) -> Fast {
         var fast = fast
         fast.end = max(fast.start, end)
@@ -75,6 +76,8 @@ public enum FastEdits {
     }
 
     /// A different goal or start. The start can't go back past the last meal logged before now: that meal would end the fast at once.
+    /// Only for a fast that's running, as with ``ended(_:at:)``: the start of one that's over can be put after its end, and it reads as
+    /// no hours at all.
     public static func changed(_ fast: Fast, goalHours: Double?, start: Date?, entries: [FoodEntry], longest: Double, now: Date) -> Fast {
         var fast = fast
         if let goalHours { fast.goalHours = held(goalHours, longest: longest) }
@@ -82,7 +85,8 @@ public enum FastEdits {
         return fast
     }
 
-    private static func held(_ goalHours: Double, longest: Double) -> Double { min(max(1, goalHours), longest) }
+    /// No goal is over a week, whatever the caller says the longest is.
+    private static func held(_ goalHours: Double, longest: Double) -> Double { min(max(1, goalHours), min(longest, Fasting.maxHours)) }
 
     private static func held(_ start: Date, entries: [FoodEntry], now: Date) -> Date {
         min(max(start, Fasting.earliestStart(entries: entries, now: now)), now)

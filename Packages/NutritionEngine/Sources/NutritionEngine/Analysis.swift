@@ -250,7 +250,8 @@ public enum MacroAnalyst {
         // A long fast's weigh-ins, and those of the days after it, are water and glycogen: they
         // leave the trend, but the fast's days still count for intake.
         let fastRuns = Fasting.runs(state.fasts, entries: state.entries, now: state.now)
-        let trend = Weight.trend(state.weighIns, through: today, ignored: ignored.union(Fasting.waterDays(fastRuns, now: state.now)))
+        let trend = Weight.trend(
+            state.weighIns, through: today, ignored: ignored.union(Fasting.waterDays(fastRuns, now: state.now, calendar: calendar)))
         // Without a trend, the newest reading it could have used (never a typo or an ignored one),
         // else a typical weight.
         let weight =

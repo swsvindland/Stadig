@@ -184,7 +184,8 @@ public struct FatigueLoad: Hashable, Codable, Sendable {
         FatigueLoad(systemic: systemic * factor, local: local.mapValues { $0 * factor })
     }
 
-    public var totalLocal: Double { local.values.reduce(0, +) }
+    /// In the regions' order and not the dictionary's, which a sum of doubles turns on in the last bit.
+    public var totalLocal: Double { Muscle.Region.allCases.compactMap { local[$0] }.reduce(0, +) }
 }
 
 public enum ActivitySource: Codable, Hashable, Sendable {

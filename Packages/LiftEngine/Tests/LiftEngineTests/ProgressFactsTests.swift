@@ -123,6 +123,7 @@ struct ProgressFactsTests {
         #expect(ProgressFacts.waitsForMacro([], macroSetUp: false), "nothing published yet")
         let measured = lines(lift, macro: [reading(.vitality, 72, "Logged 26 of the last 28 days")])
         #expect(!ProgressFacts.waitsForMacro(measured, macroSetUp: true))
+        #expect(!ProgressFacts.waitsForMacro(measured, macroSetUp: false), "a score that's there isn't waited for")
         #expect(!ProgressFacts.waitsForMacro(lines(lift), macroSetUp: true), "its first day, with nothing to score yet")
     }
 
@@ -134,6 +135,7 @@ struct ProgressFactsTests {
         #expect(ProgressFacts.intro(lines(five), macroSetUp: false) == .waiting(known: 5), "a score of 0 is one")
         #expect(ProgressFacts.intro(lines(five), macroSetUp: true) == .some(known: 5), "Stadig Macro's first day")
         #expect(ProgressFacts.intro(lines(two, macro: vitality), macroSetUp: true) == .some(known: 3))
+        #expect(ProgressFacts.intro(lines(two, macro: vitality), macroSetUp: false) == .some(known: 3))
         #expect(ProgressFacts.intro(lines(five, macro: vitality), macroSetUp: true) == .whole)
         #expect(ProgressFacts.intro([], macroSetUp: false) == .whole, "before anything is read")
     }

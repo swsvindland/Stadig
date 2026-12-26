@@ -186,9 +186,9 @@ public final class MacroApp {
     // MARK: The moment
 
     /// The moment a call is for and the zone it is in: today, setup's days and what the analysis takes a calendar for are read
-    /// in it. What the engine reads without one is in the process's zone (`.current`): a weigh-in's day (`WeighIn.day`), a
-    /// water fast's days, the day a plan was made and tonight's bedtime. Kotlin's `DeviceZone` keeps `TZ`, which `.current`
-    /// follows, in step with the zone it sends, so on a phone the two are one.
+    /// in it. What the engine reads without one is in the process's zone (`.current`): a weigh-in's day (`WeighIn.day`) and
+    /// the day a plan was made. Kotlin's `DeviceZone` keeps `TZ`, which `.current` follows, in step with the zone it sends, so on a
+    /// phone the two are one.
     struct Moment {
         let now: Date
         let zone: TimeZone

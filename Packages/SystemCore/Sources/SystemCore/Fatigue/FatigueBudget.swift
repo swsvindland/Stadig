@@ -230,7 +230,8 @@ public enum FatigueBudget {
         return max(base * 0.45, base - outside.systemic * 0.8)
     }
 
-    /// Relative change in estimated strength across lifts over the last few weeks, per week.
+    /// Relative change in estimated strength across lifts over the last few weeks, per week. The same whatever order the lifts come in,
+    /// which is a dictionary's: a sum of doubles turns on its order in the last bit, and an early deload can turn on this.
     public static func performanceTrend(_ series: [[(day: Day, e1rm: Double)]], today: Day) -> Double? {
         let slopes: [Double] = series.compactMap { points in
             let recent = points.filter { $0.day > today.adding(days: -35) }
@@ -238,6 +239,6 @@ public enum FatigueBudget {
             let weeks = recent.map { Double(first.day.days(until: $0.day)) / 7 }
             return leastSquaresSlope(x: weeks, y: recent.map { $0.e1rm / first.e1rm })
         }
-        return slopes.mean
+        return slopes.sorted().mean
     }
 }

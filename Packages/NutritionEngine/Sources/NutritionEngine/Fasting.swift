@@ -343,8 +343,8 @@ public enum Fasting {
         for run in runs where run.vouched(at: now) >= longHours * 3600 {
             let days = waterDays([run], now: now, calendar: calendar)
             excluded.formUnion(days)
-            // A day without a full log is taken as eaten at maintenance.
-            let kcal = days.filter { $0 < today }.map { maintenance - (usable[$0] ?? maintenance) }.reduce(0, +)
+            // A day without a full log is taken as eaten at maintenance. In the days' order, which a sum of doubles turns on in the last bit.
+            let kcal = days.filter { $0 < today }.sorted().map { maintenance - (usable[$0] ?? maintenance) }.reduce(0, +)
             deficits.append(FastAdjustment.Deficit(start: run.fast.start, kg: kcal / Energy.kcalPerKg))
         }
         return FastAdjustment(excluded: excluded, deficits: deficits)
@@ -431,7 +431,8 @@ public enum FastSafety {
         return nil
     }
 
-    /// The longest goal this person can set.
+    /// The longest goal this person can set once they've read the safety notes. It's a week even for somebody who hasn't, so a goal is held
+    /// by ``longest(_:seen:)``.
     public static func longest(_ block: Block?) -> Double { block == nil ? Fasting.maxHours : screenHours }
 
     /// Salt and minerals, once a fast passes a day.
