@@ -99,9 +99,15 @@ struct FoodNumbersTests {
         #expect(refused().isEmpty)
         (typed.kcal, typed.protein, typed.fat) = ("", "1,5", " ")
         #expect(refused().isEmpty, "blank is not wrong")
+        (typed.kcal, typed.carbs) = ("0", "0")
+        #expect(refused().isEmpty, "and neither is none")
         (typed.kcal, typed.carbs) = ("many", "3 g")
         #expect(refused() == [\.kcal, \.carbs])
         #expect(numbers.refused(typed) { _ in -1 } == [\.kcal, \.protein, \.carbs])
         #expect(numbers.refused(typed) { _ in .infinity } == [\.kcal, \.protein, \.carbs])
+        for wrong in ["x", "1000001"] {
+            typed.fat = wrong
+            #expect(refused() == [\.kcal, \.carbs, \.fat], "\(wrong)")
+        }
     }
 }

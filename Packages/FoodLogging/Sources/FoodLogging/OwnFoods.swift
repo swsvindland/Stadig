@@ -31,9 +31,6 @@ public struct OwnFoods: Sendable, Equatable {
 
     public func isCorrected(_ id: String) -> Bool { corrections[id] != nil }
 
-    /// Whether an id is of a food the person made, which is changed in place where a catalog's gets a correction.
-    public func isOwn(_ id: String) -> Bool { CustomFoodRecord.recordID(fromFoodID: id) != nil }
-
     /// The log as the suggestions read it: entries of a food corrected since carry the person's numbers, so a Log Again chip or "Same as
     /// yesterday" says what a tap logs. The analysis and the timeline keep the entries as logged.
     public func asSuggested(_ entries: [FoodEntry]) -> [FoodEntry] {

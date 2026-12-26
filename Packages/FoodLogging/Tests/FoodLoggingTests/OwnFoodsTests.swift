@@ -77,7 +77,6 @@ struct OwnFoodsTests {
         #expect(foods.food(Foods.latte.id) == nil, "a starred one is still the catalog's")
         #expect(foods.favorites == [Foods.latte.id])
         #expect(foods.isCorrected(Foods.banana.id) && !foods.isCorrected(own.food.id) && !foods.isCorrected(Foods.latte.id))
-        #expect(foods.isOwn(own.food.id) && !foods.isOwn(Foods.banana.id))
         #expect(foods.corrected(Foods.banana).nutrients.kcal == 120)
         #expect(foods.corrected(Foods.latte) == Foods.latte)
     }
@@ -117,6 +116,11 @@ struct OwnFoodsTests {
         #expect(foods.food(barcode: "042100005264")?.name == "Cola")
         for code in ["012345678912", "", "granola"] { #expect(foods.food(barcode: code) == nil, "\(code)") }
         #expect(OwnFoods(corrections: [FoodCorrection(food: granola, updatedAt: noon)]).food(barcode: "012345678905") == nil, "the catalog finds it")
+        // One kept under a code no catalog could have is found by just that.
+        var loose = granola
+        (loose.name, loose.barcode) = ("Loose oats", "123456")
+        let kept = OwnFoods(foods: [try record(granola, 1), try record(loose, 2)])
+        #expect(Barcode.keys(for: "123456").isEmpty && kept.food(barcode: "123456")?.name == "Loose oats" && kept.food(barcode: "0123456") == nil)
     }
 
     @Test func suggestionsReadTheirNumbers() throws {

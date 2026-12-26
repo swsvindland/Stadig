@@ -4,7 +4,7 @@ import Foundation
 /// A food's name and numbers for an amount, as "Your numbers" has them: what its fields open with, and the food with what's typed.
 public struct FoodNumbers: Sendable, Equatable {
     /// The fields as they're typed.
-    public struct Fields: Hashable, Codable, Sendable {
+    public struct Fields: Hashable, Sendable {
         public var name, brand, kcal, protein, carbs, fat: String
 
         public init(name: String = "", brand: String = "", kcal: String = "", protein: String = "", carbs: String = "", fat: String = "") {
@@ -44,7 +44,9 @@ public struct FoodNumbers: Sendable, Equatable {
             fat: text(n.fat, 1))
     }
 
-    /// The number fields that hold something `number` can't read, or less than nothing. One left blank isn't among them.
+    /// The number fields that hold something `number` can't read, or less than nothing. One left blank isn't among them. `number` has to
+    /// give nil for a blank, for what isn't a number and for more than a million, as `FoodUnits.parseCount` does: from one that gives 0
+    /// for those, nothing is ever wrong here.
     public func refused(_ typed: Fields, number: (String) -> Double?) -> [WritableKeyPath<Fields, String> & Sendable] {
         let fields: [WritableKeyPath<Fields, String> & Sendable] = [\.kcal, \.protein, \.carbs, \.fat]
         return fields.filter { field in
@@ -52,7 +54,8 @@ public struct FoodNumbers: Sendable, Equatable {
         }
     }
 
-    /// The food with what's typed; nil without a name or calories, or with a number that isn't one.
+    /// The food with what's typed; nil without a name or calories, or with a number that isn't one. `number` gives nil for the same as in
+    /// `refused`: from one that gives 0, "abc" under Calories would be saved as none.
     public func corrected(_ typed: Fields, number: (String) -> Double?) -> Food? {
         let name = typed.name.trimmingCharacters(in: .whitespaces)
         let brand = typed.brand.trimmingCharacters(in: .whitespaces)
