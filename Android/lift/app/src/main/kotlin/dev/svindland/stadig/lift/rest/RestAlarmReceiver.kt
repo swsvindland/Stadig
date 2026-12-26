@@ -59,6 +59,10 @@ class RestAlarmReceiver : BroadcastReceiver() {
         private const val NONE = -1L
         private const val NOTIFICATION_ID = 1
 
+        /** Takes "Rest's up" out of the shade: the person is back, and by the launcher they didn't tap it. */
+        fun takeBack(context: Context) =
+            context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+
         /** The broadcast for [alarm], carrying its session, its end and the words to say; without one, only the target (to find or cancel it). */
         fun intent(
             context: Context,

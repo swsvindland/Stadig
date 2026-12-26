@@ -278,6 +278,14 @@ public final class LiftApp {
             self.zone = zone
             today = Day(now, timeZone: zone)
         }
+
+        /// When something ended that a tap at `millis` ended: the tap can be a while ago, where what it did couldn't be saved until now.
+        /// Never later than now, nor before `last`, the last that happened ahead of it, whatever was done to the phone's clock meanwhile.
+        /// Now, where nothing says when the tap was.
+        func end(tapped millis: Int64?, after last: Date) -> Date {
+            guard let millis else { return now }
+            return min(now, max(last, Date(timeIntervalSince1970: TimeInterval(millis) / 1000)))
+        }
     }
 
     func status(_ moment: Moment) -> AppStatus {

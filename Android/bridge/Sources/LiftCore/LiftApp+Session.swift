@@ -41,7 +41,8 @@ extension LiftApp {
         }
         try restoreLive(moment)
         let summary = try finish(
-            id, feedback: SessionFeedback(soreness: request.soreness, jointPain: joints, energy: request.energy), moment)
+            id, feedback: SessionFeedback(soreness: request.soreness, jointPain: joints, energy: request.energy), tapped: request.tappedMillis,
+            moment)
         return BridgeJSON.string(FinishResult(status: status(moment), summaryID: summary?.uuidString))
     }
 
@@ -125,9 +126,10 @@ extension LiftApp {
     {
         let state = try current(moment)
         var ended = ended
+        // A session that was opened again doesn't say which set was logged last, but for the one Undo takes back.
         var work = Working(
-            live: live, draft: draft, mobility: mobility, edit: edit, heat: heat, test: test, dockState: dockState, lastLogged: lastLogged,
-            look: Self.look(request.look, opening: action == .look, held: look, in: live))
+            live: live, draft: draft, mobility: mobility, edit: edit, heat: heat, test: test, dockState: dockState,
+            lastLogged: lastLogged ?? live?.undoableSetID, look: Self.look(request.look, opening: action == .look, held: look, in: live))
         // Nothing to run a session from until a person has set up: the screen says there is no session.
         let context = work.live == nil && action != .start ? nil : try self.context(state)
         let front = work.live.flatMap { live in live.current.map { live.items[$0.item].sets[$0.set].id } }
@@ -368,17 +370,18 @@ extension LiftApp {
             let (reps, load, parts) = draft.logArguments(for: set, basis: exercise.loadBasis)
             live.log(
                 item: position.item, set: position.set, reps: reps, loadKg: load, rating: rating, parts: parts,
-                environment: context.environment, now: moment.now)
+                environment: context.environment, now: moment.end(tapped: request.tappedMillis, after: live.updatedAt))
             work.draft = draft
             work.dockState = DockState()
             work.live = live
             work.changed = true
         case .logTimed:
             guard controls == .timed else { return }
-            let seconds = work.draft.timedSeconds(set.prescription, now: moment.now)
+            let end = moment.end(tapped: request.tappedMillis, after: max(live.updatedAt, work.draft.timerStart ?? live.updatedAt))
+            let seconds = work.draft.timedSeconds(set.prescription, now: end)
             live.log(
                 item: position.item, set: position.set, reps: set.prescription.targetReps, loadKg: nil, rating: nil, seconds: seconds,
-                environment: context.environment, now: moment.now)
+                environment: context.environment, now: end)
             work.draft.timerStart = nil
             work.live = live
             work.changed = true
@@ -886,12 +889,14 @@ extension LiftApp {
     }
 
     /// Finishes the live session `id`: the record when it keeps, then the file. Finishing a session this handle finished, or one
-    /// the store already has, saves nothing more. Returns the summary's id, nil when nothing was in it.
-    func finish(_ id: UUID, feedback: SessionFeedback, _ moment: Moment) throws(LiftCoreError) -> UUID? {
+    /// the store already has, saves nothing more. It ended when Finish was tapped (`tapped`), which can be a while ago when it's sent
+    /// again. Returns the summary's id, nil when nothing was in it.
+    func finish(_ id: UUID, feedback: SessionFeedback, tapped: Int64? = nil, _ moment: Moment) throws(LiftCoreError) -> UUID? {
         guard let session = live, session.id == id else { return try summary(ofEnded: id, moment) }
         let state = try current(moment)
         let ending = SessionEnding.finish(
-            session, feedback: feedback, now: moment.now, timeZone: moment.zone, zones: Self.zones(state, moment),
+            session, feedback: feedback, now: moment.end(tapped: tapped, after: session.updatedAt), timeZone: moment.zone,
+            zones: Self.zones(state, moment),
             strength: state.analysis?.strength.overall)
         if ending.keeps {
             try save([ending.record])

@@ -57,6 +57,7 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.nameAndHint
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
@@ -112,18 +113,26 @@ fun Dock(
     var announcement by remember { mutableStateOf(Announcement("", 0)) }
     val place = DockSpeech.place(live)
     var before by remember { mutableStateOf(place) }
+    // What Undo was last tapped for, until the dock has something else in front.
+    var undoing by remember { mutableStateOf<JustLoggedView?>(null) }
+    val undo: (JustLoggedView) -> Unit = { logged ->
+        undoing = logged
+        send(SessionRequest.of(SessionActions.UNDO, setID = logged.undoes))
+    }
     val refusedStepper = remember { BringIntoViewRequester() }
     LaunchedEffect(place, dock.kind) {
-        when (DockSpeech.said(before, live)) {
+        when (DockSpeech.said(before, live, undoing?.undoes)) {
             DockSaying.Logged -> announcement = announcement.say(dock.rest?.message ?: logged)
             DockSaying.Saved -> announcement = announcement.say(saved)
             DockSaying.HowDidItGo -> announcement = announcement.say(howDidItGo)
             DockSaying.HowFar -> announcement = announcement.say(howFar)
+            DockSaying.Undone -> undoing?.let { announcement = announcement.say(LiveText.undone(it, strings)) }
             null -> Unit
         }
         before = place
+        undoing = null
     }
-    DockSlab {
+    DockSlab(dockStep(live)) {
         when (dock.kind) {
             DockKind.Logger -> {
                 dock.logger?.let { logger ->
@@ -140,7 +149,7 @@ fun Dock(
                     RestPanel(
                         rest,
                         send,
-                        onUndo = { announcement = announcement.say(LiveText.undone(it, strings)) },
+                        onUndo = undo,
                         onExercise = onExercise,
                     )
                 }
@@ -151,12 +160,7 @@ fun Dock(
             }
 
             DockKind.Done -> {
-                EverySetDone(
-                    dock.undo,
-                    send,
-                    onFinish,
-                    onUndo = { announcement = announcement.say(LiveText.undone(it, strings)) },
-                )
+                EverySetDone(dock.undo, onFinish, onUndo = undo)
             }
         }
         Said(announcement, tag = "session.announcement")
@@ -190,9 +194,30 @@ internal fun Said(
     )
 }
 
-/** The raised slab the dock sits in, at the bottom of the screen in thumb reach; it scrolls when large text makes it tall. */
+/**
+ * What the dock's buttons do, which changes under the finger: the rest and the set trade places, Start gives way to Done, and the sauna goes
+ * from its thermometer to how it was. A longer or shorter rest is the same one, or −15 couldn't be tapped quickly.
+ */
+private fun dockStep(live: LiveView): List<Any?> {
+    val logger = live.dock.logger
+    return listOf(
+        live.dock.kind,
+        logger?.setID,
+        logger?.timerStartedMillis,
+        logger?.heat?.startedMillis,
+        logger?.heat?.finished,
+    )
+}
+
+/**
+ * The raised slab the dock sits in, at the bottom of the screen in thumb reach; it scrolls when large text makes it tall. The second tap of
+ * a double tap made on one [step] isn't for the next, whose numbers and buttons come up in the same place.
+ */
 @Composable
-private fun DockSlab(content: @Composable ColumnScope.() -> Unit) {
+private fun DockSlab(
+    step: Any,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val shape = RoundedCornerShape(32.dp)
     val tallest = (LocalWindowInfo.current.containerSize.height * DOCK_MAX_SHARE).roundToInt()
     val keyboard = WindowInsets.ime
@@ -210,6 +235,7 @@ private fun DockSlab(content: @Composable ColumnScope.() -> Unit) {
             .background(Ink.surface.resolve())
             .border(1.dp, Ink.hairline.resolve(), shape)
             .testTag("session.dock")
+            .ignoringSecondTap(step, fromTheFirst = false)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -260,18 +286,12 @@ private fun MobilityQuestion(
 @Composable
 private fun EverySetDone(
     undo: JustLoggedView?,
-    send: (SessionRequest) -> Unit,
     onFinish: () -> Unit,
     onUndo: (JustLoggedView) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Eyebrow(stringResource(R.string.dock_every_set_done), modifier = Modifier.weight(1f))
-        if (undo != null && undo.undoable) {
-            UndoButton(undo, tag = "session.undo") {
-                onUndo(undo)
-                send(SessionRequest.of(SessionActions.UNDO))
-            }
-        }
+        if (undo?.undoes != null) UndoButton(undo, tag = "session.undo") { onUndo(undo) }
     }
     InkButton(
         stringResource(R.string.dock_finish),

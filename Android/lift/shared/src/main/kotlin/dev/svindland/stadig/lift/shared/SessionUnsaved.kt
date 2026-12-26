@@ -125,10 +125,14 @@ internal class SessionUnsaved(
         publish()
     }
 
-    /** The person does [request]. It's kept, and answered, if they'd miss it; the rest of what they do is only going on. */
-    fun does(request: SessionRequest): SessionAct? {
+    /** The person does [request], now. It's kept, and answered, if they'd miss it; the rest of what they do is only going on. */
+    fun does(
+        request: SessionRequest,
+        now: Long,
+    ): SessionAct? {
         val act =
             when (request.action) {
+                in SessionActions.ENDED_BY_THE_TAP -> SessionAct.Logging(request.copy(tappedMillis = now))
                 in SessionActions.LOGGING -> SessionAct.Logging(request)
                 SessionActions.DISCARD -> SessionAct.Discard(request)
                 else -> null

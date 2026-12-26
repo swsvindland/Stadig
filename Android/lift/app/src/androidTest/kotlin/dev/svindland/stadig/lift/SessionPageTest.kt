@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -407,6 +408,31 @@ class SessionPageTest {
         }
     }
 
+    /** Trying that again would only read the session, with the set still in it, so there's nothing to try: they see it, and do it again. */
+    @Test
+    fun anUndoThatFailedIsSaidAsNotSaved() {
+        hostMain(sessionAt = "rest")
+        waitFor("rest.undo")
+        checkNotNull(bridge).failOnce.set(SessionActions.UNDO)
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("rest.undo").performClick()
+        waitFor("session.dismiss")
+        assertEquals(
+            1,
+            rule.onAllNodesWithText("That wasn't saved. Check the session.").fetchSemanticsNodes().size,
+        )
+        assertFalse("There's nothing to try again", exists("session.retry"))
+        val undone = hasContentDescription(" undone", substring = true)
+        assertEquals("Not said to be undone", 0, rule.onAllNodes(undone).fetchSemanticsNodes().size)
+        assertTrue("It's still logged", exists("session.loggedSet"))
+        rule.onNodeWithTag("session.dismiss").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { !exists("session.dismiss") }
+        rule.onNodeWithTag("rest.undo").performClick()
+        // The set is open again, and the rest that's left is the one before it.
+        rule.waitUntil("The set is taken back", 10_000) { !exists("session.loggedSet") }
+        rule.waitUntil("It's said now", 10_000) { rule.onAllNodes(undone).fetchSemanticsNodes().isNotEmpty() }
+    }
+
     @Test
     fun aFailedCancelOfASetLeavesThePage() {
         hostMain(sessionAt = "rest")
@@ -760,7 +786,14 @@ class SessionPageTest {
         val rows = live.others.map { if (it.itemID == twin.itemID) it.copy(name = name) else it }
 
         fun state(screen: LiveSessionScreen) =
-            LiveSessionState(screen = screen, problem = null, unsaved = false, finishing = false, ended = null)
+            LiveSessionState(
+                screen = screen,
+                problem = null,
+                unsaved = false,
+                lost = false,
+                finishing = false,
+                ended = null,
+            )
         val shown = mutableStateOf(state(start.copy(live = live.copy(others = rows))))
         rule.setContent {
             StadigTheme(accent = Ink.lift) {

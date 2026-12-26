@@ -132,10 +132,13 @@ class LiftAppModel(
     private var lastScreen: LiveSessionScreen? = null
 
     /**
-     * The alarm last set for a rest, until it is taken back: tells a rest that ran out from one cut short. A rest that ran
-     * out with the app in the background keeps it, so every later answer with no rest leaves the alarm too.
+     * When the rest ends that an alarm was last set for, until it is taken back: tells a rest that ran out from one cut short. A
+     * rest that ran out with the app in the background keeps it, so every later answer with no rest leaves the alarm too.
      */
-    private var armed: RestAlarmRequest? = null
+    private var armed: Long? = null
+
+    /** Whether there can be an alarm that [armed] says nothing of, from before the app was closed. The first answer about the session tells. */
+    private var fromBefore = true
 
     /**
      * The Cancel of a correction that failed, until Swift has had it or the session is over. The correction's sheet is down before
@@ -484,7 +487,29 @@ class LiftAppModel(
     /** The session in progress for the bar over the tabs, as [plan]. */
     suspend fun liveBar(): BridgeResult<LiveBarScreen> {
         val zoneId = knownZone()
-        return bridge.liveBar(clock(), zoneId)
+        val result = bridge.liveBar(clock(), zoneId)
+        if (fromBefore && result is BridgeResult.Ok) {
+            val ends = result.value.live?.restEndsAtMillis
+            if (ends != null) {
+                fromBefore = false
+                armed = ends
+            } else if (inFront()) {
+                fromBefore = false
+                restAlarm.cancel()
+            }
+        }
+        return result
+    }
+
+    /**
+     * The app is about to leave the front. A rest whose end has come was seen out, on whichever page they were, and only the session's own
+     * page takes its alarm back: an inexact one could still come, minutes later, to say what they know.
+     */
+    fun leavesTheFront() {
+        val ends = armed ?: return
+        if (clock() < ends) return
+        armed = null
+        restAlarm.cancel()
     }
 
     /** Progress, with its changes over [range], "month" or "year", as [plan]. */
@@ -766,19 +791,19 @@ class LiftAppModel(
         screen: LiveSessionScreen,
         at: Long,
     ) {
+        fromBefore = false
         val live = screen.live
         val rest = live?.dock?.rest
         if (live != null && rest != null) {
-            val request = RestAlarmRequest(live.id, rest.endsAtMillis, rest.upNext)
-            armed = request
-            restAlarm.set(request)
+            armed = rest.endsAtMillis
+            restAlarm.set(RestAlarmRequest(live.id, rest.endsAtMillis, rest.upNext))
             return
         }
         // The screen asks again just after a rest's end and finds no rest: that is the rest running out. If the app is in
         // front the person saw it end, and the alarm has nothing left to say. If it isn't, the alarm is what tells them, and an
         // inexact one can come late, so it is left (and stays armed, for the answers that follow) until it rings.
         val ranOut = armed
-        if (ranOut != null && at >= ranOut.endsAtMillis && !inFront()) return
+        if (ranOut != null && at >= ranOut && !inFront()) return
         armed = null
         restAlarm.cancel()
     }

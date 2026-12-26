@@ -133,7 +133,10 @@ class LiveSessionViewModelTest {
             gate.complete(Unit)
             advanceUntilIdle()
             assertEquals(1, fake.finishCalls.size)
-            assertEquals(FinishRequest("session-1", 3, 2, listOf("knee")), fake.finishCalls.single())
+            assertEquals(
+                FinishRequest("session-1", 3, 2, listOf("knee"), tappedMillis = START),
+                fake.finishCalls.single(),
+            )
             assertEquals(Ended.Summary("session-1"), viewModel.state.value.ended)
             assertEquals(false, viewModel.state.value.finishing)
         }
@@ -548,6 +551,98 @@ class LiveSessionViewModelTest {
             assertNull(model.problem.value)
         }
 
+    /** The set was over at the tap, and so was the session, however much later they're saved: Swift times both by that. */
+    @Test
+    fun whatIsSentAgainSaysWhenItWasTapped() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            val viewModel = viewModel()
+            runCurrent()
+            val held = SessionRequest.of(SessionActions.LOG_TIMED, itemID = "item-1", setID = "set-1")
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            viewModel.send(held)
+            advanceTimeBy(20_000)
+            fake.sessionAnswers += saved(revision = 2)
+            viewModel.retry()
+            runCurrent()
+            assertEquals(
+                List(2) { held.copy(tappedMillis = START) },
+                fake.sessionCalls.filter { it.action == SessionActions.LOG_TIMED },
+            )
+
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            viewModel.finish(3, 3, emptyList())
+            advanceTimeBy(1_800_000)
+            fake.finishAnswers += BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 3), "session-1"))
+            viewModel.retry()
+            runCurrent()
+            assertEquals(List(2) { START + 20_000 }, fake.finishCalls.map { it.tappedMillis })
+        }
+
+    /**
+     * Undo, Skip, a swap and the like go by what's in front of them, so they aren't sent again. Said as a read, and with Try again under it
+     * that only reads, they'd look to be put right.
+     */
+    @Test
+    fun whatTheyDidThatDidntHappenIsTheirsToDoAgain() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            val viewModel = viewModel()
+            runCurrent()
+            for (action in listOf(
+                SessionActions.UNDO,
+                SessionActions.REST_SKIP,
+                SessionActions.SKIP_ITEM,
+                SessionActions.SWAP,
+                SessionActions.ADD_SET,
+            )) {
+                fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+                viewModel.send(SessionRequest.of(action, itemID = "item-1"))
+                runCurrent()
+                val said = viewModel.state.value
+                assertEquals(BridgeProblem.Storage, said.problem, action)
+                assertEquals(Triple(true, false, false), said.run { Triple(lost, unsaved, canTryAgain) }, action)
+                // A read that comes by itself, as at a rest's end, isn't them having seen it.
+                fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+                viewModel.send(SessionRequest.of(SessionActions.SHOW))
+                runCurrent()
+                assertEquals(true, viewModel.state.value.lost, action)
+                viewModel.dismissProblem()
+                assertEquals(null to false, viewModel.state.value.run { problem to lost }, action)
+            }
+        }
+
+    @Test
+    fun goingOnLetsGoOfWhatDidntHappen() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.send(SessionRequest.of(SessionActions.UNDO))
+            viewModel.send(SessionRequest.of(SessionActions.UNDO))
+            runCurrent()
+            assertEquals(null to false, viewModel.state.value.run { problem to lost })
+        }
+
+    /** A number isn't in the session until its set is: that's said as a read, and Try again reads. */
+    @Test
+    fun aNumberThatDidntMoveIsStillARead() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.send(SessionRequest.of(SessionActions.LOAD, step = 1))
+            runCurrent()
+            assertEquals(Triple(false, false, true), viewModel.state.value.run { Triple(lost, unsaved, canTryAgain) })
+        }
+
     /** What only reads has nothing to let go of but its words. */
     @Test
     fun aReadThatCantWorkIsDismissed() =
@@ -786,7 +881,7 @@ class LiveSessionViewModelTest {
                     "finished" to {
                         fake.finishAnswers +=
                             BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 2), "session-1"))
-                        it.finish(FinishRequest("session-1", 3, 2, emptyList()))
+                        it.finish(FinishRequest("session-1", 3, 2, emptyList(), tappedMillis = START))
                     },
                     "discarded" to {
                         fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession())
@@ -966,7 +1061,7 @@ class LiveSessionViewModelTest {
             runCurrent()
             gate.complete(Unit)
             runCurrent()
-            assertEquals(List(2) { FinishRequest("session-1", 3, 2, listOf("knee")) }, fake.finishCalls)
+            assertEquals(List(2) { FinishRequest("session-1", 3, 2, listOf("knee"), START) }, fake.finishCalls)
             assertEquals(listOf(SessionNews.Over(Ended.Summary("session-1"))), model.sessionNews.value)
             assertNull(model.problem.value)
         }
@@ -1092,7 +1187,7 @@ class LiveSessionViewModelTest {
             fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = true))
             model.tryAgain()
             runCurrent()
-            assertEquals(List(2) { SET }, fake.sessionCalls.filter { it.action == SessionActions.LOG })
+            assertEquals(List(2) { SET }, fake.sessionCalls.untimed().filter { it.action == SessionActions.LOG })
             assertNull(model.problem.value)
         }
 
@@ -1263,7 +1358,7 @@ class LiveSessionViewModelTest {
             fake.sessionAnswers += inFront("other-3", revision = 4, saved = false)
             viewModel.retry()
             runCurrent()
-            assertEquals(listOf(SET), fake.sessionCalls)
+            assertEquals(listOf(SET), fake.sessionCalls.untimed())
             assertNull(viewModel.state.value.problem, "The page has nothing more to try")
             assertEquals(true, model.problem.value?.inTheSession, "It still isn't in")
         }
@@ -2075,14 +2170,14 @@ class LiveSessionViewModelTest {
             fake.sessionCalls.clear()
             model.tryAgain()
             advanceUntilIdle()
-            assertEquals(listOf(SET), fake.sessionCalls)
+            assertEquals(listOf(SET), fake.sessionCalls.untimed())
 
             fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = true))
             fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 3, saved = true))
             fake.sessionCalls.clear()
             model.tryAgain()
             advanceUntilIdle()
-            assertEquals(listOf(SET, NEXT_SET), fake.sessionCalls)
+            assertEquals(listOf(SET, NEXT_SET), fake.sessionCalls.untimed())
             assertNull(model.problem.value)
         }
 
@@ -2124,7 +2219,7 @@ class LiveSessionViewModelTest {
             viewModel.retry()
             viewModel.retry()
             runCurrent()
-            assertEquals(List(2) { SET }, fake.sessionCalls.filter { it.action == SessionActions.LOG })
+            assertEquals(List(2) { SET }, fake.sessionCalls.untimed().filter { it.action == SessionActions.LOG })
             assertEquals(1, shows())
             assertNull(viewModel.state.value.problem)
         }
@@ -2189,7 +2284,7 @@ class LiveSessionViewModelTest {
             fake.sessionCalls.clear()
             viewModel.retry()
             runCurrent()
-            assertEquals(listOf(SET), fake.sessionCalls)
+            assertEquals(listOf(SET), fake.sessionCalls.untimed())
         }
 
     /** The set first and then the finish, as at the root. */
@@ -2359,3 +2454,6 @@ class LiveSessionViewModelTest {
 private val DISCARD = SessionRequest.of(SessionActions.DISCARD, sessionID = "session-1")
 private val SET = SessionRequest.of(SessionActions.LOG, itemID = "item-1", setID = "set-1", rating = "green")
 private val NEXT_SET = SessionRequest.of(SessionActions.LOG, itemID = "item-1", setID = "set-2", rating = "green")
+
+/** Without when each was tapped, for what's sent and not when. */
+private fun List<SessionRequest>.untimed() = map { it.copy(tappedMillis = null) }

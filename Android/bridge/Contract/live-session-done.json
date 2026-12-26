@@ -8,7 +8,7 @@
         "number" : 2,
         "rating" : "orange",
         "ratingLabel" : "Just right",
-        "undoable" : true,
+        "undoes" : "32A4EB31-5FD7-41BE-A614-048F496AE840",
         "warmup" : false
       }
     },

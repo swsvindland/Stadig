@@ -198,7 +198,7 @@ struct LiveSessionBuilder {
             return DockView(kind: "rest", logger: nil, rest: try restView(rest), mobility: nil, undo: nil, logged: logged)
         }
         guard let position = live.current else {
-            let undo = JustLoggedFacts.undoable(in: live).map(JustLoggedView.init)
+            let undo = JustLoggedFacts.undoable(in: live).map { JustLoggedView($0, in: live) }
             return DockView(kind: "done", logger: nil, rest: nil, mobility: nil, undo: undo, logged: logged)
         }
         if mobility.asks(live) {
@@ -213,7 +213,7 @@ struct LiveSessionBuilder {
         return RestView(
             startedMillis: Self.millis(rest.started), endsAtMillis: Self.millis(rest.endsAt),
             filler: rest.filler.map { catalog.resolve($0).name }, fillerID: rest.filler,
-            logged: JustLoggedFacts.after(rest, in: live).map(JustLoggedView.init),
+            logged: JustLoggedFacts.after(rest, in: live).map { JustLoggedView($0, in: live) },
             message: live.nextSetMessage, next: try next.map { facts throws(LiftCoreError) in try nextSet(facts) },
             upNext: live.current.map { catalog.resolve(live.items[$0.item].exerciseID).name })
     }
@@ -464,11 +464,17 @@ extension ItemOptionsView {
     }
 }
 
+extension LiveSession {
+    /// The id of the set Undo takes back.
+    var undoableSetID: UUID? { undoableSet.map { items[$0.item].sets[$0.set].id } }
+}
+
 extension JustLoggedView {
-    init(_ facts: JustLoggedFacts) {
+    init(_ facts: JustLoggedFacts, in live: LiveSession) {
+        let undoes = facts.undoable ? live.undoableSetID?.uuidString : nil
         self.init(
             warmup: facts.warmup, fast: facts.fast, number: facts.number, rating: facts.rating?.rawValue, ratingLabel: facts.rating?.label,
-            repOutReps: facts.repOutReps, undoable: facts.undoable)
+            repOutReps: facts.repOutReps, undoes: undoes)
     }
 }
 
