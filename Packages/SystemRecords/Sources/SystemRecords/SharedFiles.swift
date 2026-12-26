@@ -206,13 +206,13 @@ public struct SharedFiles: Sendable {
     }
 
     /// Checks paths before an import touches anything.
-    public func validate(paths: some Sequence<String>) throws {
+    public func validate(paths: some Sequence<String>) throws(SystemStoreError) {
         for path in paths { _ = try fileURL(path) }
     }
 
     // MARK: Files
 
-    private func fileURL(_ path: String) throws -> URL {
+    private func fileURL(_ path: String) throws(SystemStoreError) -> URL {
         let components = path.split(separator: "/", omittingEmptySubsequences: false)
         guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\"),
             !components.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." })

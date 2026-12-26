@@ -1297,6 +1297,67 @@
     }
   ],
   "shared" : {
+    "core/life-modes.json" : {
+      "payload" : [
+        {
+          "createdBy" : "liftTrack",
+          "end" : "2026-10-04",
+          "id" : "00000000-0000-0000-0000-000000000851",
+          "kind" : {
+            "vacation" : {
 
+            }
+          },
+          "start" : "2026-09-28",
+          "updatedAt" : 1789837200000
+        }
+      ],
+      "schemaVersion" : 2,
+      "writtenAt" : 1789837200000,
+      "writtenBy" : "liftTrack"
+    },
+    "core/profile.json" : {
+      "payload" : {
+        "birthYear" : 1991,
+        "createdAt" : 1788973200000,
+        "createdBy" : "liftTrack",
+        "equipment" : "fullGym",
+        "experience" : "intermediate",
+        "goals" : [
+          "biggerAndStronger",
+          "leaner"
+        ],
+        "heightCm" : 171.5,
+        "recurring" : [
+          {
+            "activity" : "bjj",
+            "id" : "00000000-0000-0000-0000-000000000901",
+            "intensity" : 7,
+            "minutes" : 75,
+            "timeOfDay" : "evening",
+            "weekdays" : [
+              2,
+              4
+            ]
+          }
+        ],
+        "schedule" : {
+          "daysPerWeek" : 4,
+          "minutesPerSession" : 60,
+          "preferredDays" : [
+
+          ]
+        },
+        "sex" : "female",
+        "units" : {
+          "length" : "cm",
+          "weight" : "kg"
+        },
+        "updatedAt" : 1788973200000
+      },
+      "schemaVersion" : 1,
+      "writtenAt" : 1789837200000,
+      "writtenBy" : "liftTrack"
+    }
   }
 }

@@ -247,7 +247,9 @@ struct BackupAndMigrationTests {
         let model = app.model()
         #expect(!model.onboarded)
         let summary = try await model.importBackup(from: url)
-        #expect(summary.sharedFiles == 0, "Android's has none")
+        // Stadig Macro on the same iPhone has the profile and the trip at once.
+        #expect(summary.sharedFiles == 2)
+        #expect(app.shared.read(.profile) == model.profile && app.shared.read(.lifeModes)?.count == 1)
         #expect(model.onboarded)
         #expect(model.sessions.map(\.title) == ["Underkropp A", #"Overkropp A – Ø 💪 "tung""#])
         let block = try #require(model.mesocycles.first)

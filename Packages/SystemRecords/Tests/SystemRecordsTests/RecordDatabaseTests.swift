@@ -725,6 +725,118 @@ struct RecordDatabaseTests {
         }
     }
 
+    // MARK: The files the apps share, in a backup
+
+    private static let path = "core/profile.json"
+
+    /// A shared file as an app writes one, at `date`.
+    private func sharedFile(_ word: String, at date: Date) -> Data {
+        Data(#"{"payload":{"word":"\#(word)"},"schemaVersion":1,"writtenAt":\#(date.wholeMilliseconds),"writtenBy":"macroTrack"}"#.utf8)
+    }
+
+    /// Two folders of shared files, gone afterwards.
+    private func withFolders(_ body: (_ here: SharedFiles, _ there: SharedFiles) throws -> Void) throws {
+        let (here, there) = (temporarySharedFiles(), temporarySharedFiles())
+        defer { for files in [here, there] { try? FileManager.default.removeItem(at: files.directory) } }
+        try body(here, there)
+    }
+
+    @Test func theSharedFilesAreInTheBackup() throws {
+        try withFolders { here, there in
+            let database = try RecordDatabase.inMemory()
+            try database.save([lift("a", at: t)])
+            let before = try BackupFile(data: database.exportBackup(app: .liftTrack, created: t, shared: here))
+            #expect(before.shared.isEmpty, "a folder that isn't made")
+            let files = ["core/profile.json": sharedFile("mine", at: t), "apps/macro.json": sharedFile("theirs", at: t)]
+            try here.merge(files)
+            let backup = try database.exportBackup(app: .liftTrack, created: t, shared: here)
+            #expect(try BackupFile(data: backup).shared == files)
+            #expect(try BackupFile(data: database.exportBackup(app: .liftTrack, created: t)).shared.isEmpty)
+
+            let phone = try RecordDatabase.inMemory()
+            #expect(try phone.importBackup(backup, app: .liftTrack, shared: there) == BackupSummary(records: 1, kinds: ["lift": 1], sharedFiles: 2))
+            #expect(there.allFiles() == files)
+            #expect(try phone.importBackup(backup, app: .liftTrack, shared: there) == BackupSummary(), "and once more changes nothing")
+            // Without a folder they're read past.
+            #expect(try RecordDatabase.inMemory().importBackup(backup, app: .liftTrack).sharedFiles == 0)
+        }
+    }
+
+    /// `aBackupFileIsTheEncodersBytes`, with shared files: some that look like the file's own parts, and one that isn't JSON.
+    @Test func writtenToAFileItsTheSameBytes() throws {
+        try withFolders { here, _ in
+            try here.merge([
+                "core/profile.json": sharedFile(#"records\" : ["#, at: t), "core/life-modes.json": Data(#"{"payload":[],"b":{}}"#.utf8),
+                "apps/odd.json": Data("not json".utf8), "apps/lift/scores.json": Data(),
+            ])
+            for count in [0, 1, 30] {
+                let database = try RecordDatabase.inMemory()
+                try database.save((0..<count).map { lift("lift \($0)", at: ms(t, Int64($0))) })
+                try withTemporaryFolder { folder in
+                    let url = folder.appending(path: "lift.liftbackup")
+                    let receipt = try database.exportBackup(app: .liftTrack, created: t, to: url, shared: here)
+                    let whole = try database.exportBackup(app: .liftTrack, created: t, shared: here)
+                    #expect(try Data(contentsOf: url) == whole, "\(count) records")
+                    #expect(receipt.bytes == whole.count && receipt.records == count, "\(count) records")
+                }
+            }
+        }
+    }
+
+    /// The later copy of each stays, the store's records going by their own dates.
+    @Test func anOlderSharedFileInABackupStays() throws {
+        try withFolders { here, there in
+            let database = try RecordDatabase.inMemory()
+            try here.merge([Self.path: sharedFile("older", at: t), "apps/macro.json": sharedFile("newer", at: ms(t, 2))])
+            let backup = try database.exportBackup(app: .liftTrack, created: t, shared: here)
+            let mine = [Self.path: sharedFile("mine", at: ms(t, 1)), "apps/macro.json": sharedFile("mine", at: ms(t, 1))]
+            try there.merge(mine)
+            #expect(try database.importBackup(backup, app: .liftTrack, shared: there).sharedFiles == 1)
+            #expect(there.allFiles() == [Self.path: mine[Self.path], "apps/macro.json": sharedFile("newer", at: ms(t, 2))])
+        }
+    }
+
+    @Test(arguments: ["../core/profile.json", "/core/profile.json", "core/../../x", ""]) func aBadPathRestoresNothing(_ path: String) throws {
+        try withFolders { _, there in
+            let other = try RecordDatabase.inMemory()
+            try other.save([lift("a", at: t)])
+            var file = try backup(other)
+            file.shared = [Self.path: sharedFile("mine", at: t), path: sharedFile("theirs", at: t)]
+            let database = try RecordDatabase.inMemory()
+            #expect(throws: SystemStoreError.invalidPath(path)) {
+                try database.importBackup(SystemJSON.encoder().encode(file), app: .liftTrack, shared: there)
+            }
+            #expect(try database.all(Lift.self).isEmpty && there.allFiles().isEmpty)
+        }
+    }
+
+    @Test func filesThatFailLeaveTheRecordsIn() throws {
+        try withFolders { here, there in
+            let database = try RecordDatabase.inMemory()
+            try database.save([lift("a", at: t)])
+            try here.merge(["apps/macro.json": sharedFile("theirs", at: t), Self.path: sharedFile("mine", at: t)])
+            let backup = try database.exportBackup(app: .liftTrack, created: t, shared: here)
+            // A folder has the second one's name.
+            let taken = there.directory.appending(path: Self.path)
+            try FileManager.default.createDirectory(at: taken, withIntermediateDirectories: true)
+
+            let phone = try RecordDatabase.inMemory()
+            let error = #expect(throws: SystemStoreError.self) { try phone.importBackup(backup, app: .liftTrack, shared: there) }
+            guard case .sharedFilesNotRestored(let summary, let reason) = error else {
+                Issue.record("It was \(String(describing: error))")
+                return
+            }
+            #expect(summary == BackupSummary(records: 1, kinds: ["lift": 1], sharedFiles: 1))
+            #expect(!reason.contains("profile") && !reason.contains(there.directory.lastPathComponent))
+            #expect(try phone.all(Lift.self).map(\.name) == ["a"])
+
+            try FileManager.default.removeItem(at: taken)
+            #expect(
+                try phone.importBackup(backup, app: .liftTrack, shared: there) == BackupSummary(sharedFiles: 1), "the same file again finishes it")
+            #expect(there.allFiles() == here.allFiles())
+        }
+    }
+
     @Test func theReceiptCountsLiveRecords() throws {
         let database = try RecordDatabase.inMemory()
         #expect(try backupFile(database).receipt.records == 0)

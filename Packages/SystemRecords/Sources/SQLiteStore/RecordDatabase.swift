@@ -354,11 +354,11 @@ public final class RecordDatabase {
     // MARK: Backup
 
     /// The whole database (one entry per record, deletions included so they carry over) as a
-    /// readable `BackupFile` JSON, with no shared files: the shared container isn't this store's.
-    public func exportBackup(app: AppID, created: Date) throws(SystemStoreError) -> Data {
+    /// readable `BackupFile` JSON, with every file in `shared`: without it, none.
+    public func exportBackup(app: AppID, created: Date, shared: SharedFiles? = nil) throws(SystemStoreError) -> Data {
         try openAgainIfClosed()
         let records = try allVersions().sorted(by: RecordRules.backupOrder).map(BackupRecord.init)
-        let file = BackupFile(app: app, created: created, records: records, shared: [:])
+        let file = BackupFile(app: app, created: created, records: records, shared: shared?.allFiles() ?? [:])
         do {
             return try SystemJSON.encoder(pretty: true).encode(file)
         } catch {
@@ -366,16 +366,16 @@ public final class RecordDatabase {
         }
     }
 
-    /// `exportBackup(app:created:)`'s bytes, written to `url` with one record in memory at a time: with years of photos the
+    /// `exportBackup(app:created:shared:)`'s bytes, written to `url` with one record in memory at a time: with years of photos the
     /// whole of it is more than a phone gives an app. `url` holds the whole backup or, when this throws, whatever it held
     /// before. Its folder has to be there: while this writes, the file is beside `url`, as `<name>.<uuid>.partial`.
     ///
     /// What's in it is the same too: a row whose id isn't a UUID is left out, a payload that isn't a JSON object or array goes
     /// in as base64, and one that can't be read stops the backup.
     @discardableResult
-    public func exportBackup(app: AppID, created: Date, to url: URL) throws(SystemStoreError) -> BackupReceipt {
+    public func exportBackup(app: AppID, created: Date, to url: URL, shared: SharedFiles? = nil) throws(SystemStoreError) -> BackupReceipt {
         try openAgainIfClosed()
-        let layout = try BackupLayout(app: app, created: created)
+        let layout = try BackupLayout(app: app, created: created, shared: shared?.allFiles() ?? [:])
         let file = try ReplacementFile(for: url)
         defer { file.discard() }
         // One transaction for every read, so what another connection saves meanwhile is in none of them. A read has nothing
@@ -413,10 +413,13 @@ public final class RecordDatabase {
     /// Merges a backup into the database: for each record the newest wins (a deletion in the backup
     /// that is newer than the stored copy deletes it). Payloads keep their schema version and migrate
     /// whenever they're read. Throws, changing nothing, if the data isn't a backup, comes from a newer
-    /// app version, or was written by another app than `app`. It writes no shared files: that is the
-    /// content provider's job, in a later milestone. The summary counts live records restored or updated.
+    /// app version, was written by another app than `app`, or names a path outside the shared folder.
+    ///
+    /// The files the apps share merge into `shared` after the records, the later copy of each staying (`SharedFiles.merge`); without it
+    /// they're read past. If that fails the records are in: `.sharedFilesNotRestored` says so, with what was restored. The summary counts
+    /// live records restored or updated, and the files written.
     @discardableResult
-    public func importBackup(_ data: Data, app: AppID) throws(SystemStoreError) -> BackupSummary {
+    public func importBackup(_ data: Data, app: AppID, shared: SharedFiles? = nil) throws(SystemStoreError) -> BackupSummary {
         let file: BackupFile
         do {
             file = try BackupFile(data: data)
@@ -426,6 +429,7 @@ public final class RecordDatabase {
             throw SystemStoreError.notABackup
         }
         guard file.app == app else { throw SystemStoreError.backupFromOtherApp(file.app) }
+        if let shared { try shared.validate(paths: file.shared.keys.sorted()) }
         var summary = BackupSummary()
         try transaction { () throws(SystemStoreError) in
             summary = BackupSummary()
@@ -439,7 +443,15 @@ public final class RecordDatabase {
                 }
             }
         }
-        databaseLog.notice("Imported a backup from \(file.app.rawValue, privacy: .public): \(summary.records) records")
+        if let shared {
+            do {
+                try shared.merge(file.shared, written: &summary.sharedFiles)
+            } catch {
+                throw .sharedFilesNotRestored(summary, reason: LogWords.of(error))
+            }
+        }
+        databaseLog.notice(
+            "Imported a backup from \(file.app.rawValue, privacy: .public): \(summary.records) records, \(summary.sharedFiles) shared files")
         return summary
     }
 
