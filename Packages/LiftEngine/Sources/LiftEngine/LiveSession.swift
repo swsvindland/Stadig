@@ -389,10 +389,11 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         let (ages, isNear) = (Self.ages, Self.areNear)
         var done = doneDates.filter(ages.contains)
         func isDoneNear(_ date: Date) -> Bool { done.contains { isNear($0, date) } }
-        if !ages.contains(startedAt) || !ages.contains(updatedAt) || !isNear(startedAt, updatedAt) || !(done.isEmpty || isDoneNear(startedAt)) {
+        if !ages.contains(startedAt) || !ages.contains(updatedAt) || !isNear(startedAt, updatedAt) || !(done.count < 2 || isDoneNear(startedAt)) {
             done.sort()
             // The one something else in the session was done near. Both are when the clock was put right by years part-way through, and the
-            // later is right then: one that has lost its time begins again from years ago.
+            // later is right then: one that has lost its time begins again from years ago. It isn't when a clock jumps years ahead, or was
+            // put right after the last set with only a skip or a swap since, but which it was takes knowing what time it is.
             let own = [startedAt, updatedAt].filter { ages.contains($0) && isDoneNear($0) }.max()
             let sound = own ?? (done.isEmpty ? nearestToThePlan : done[done.count / 2])
             // What was done first and last stand for the one that's lost, so the session is about as long as it was.

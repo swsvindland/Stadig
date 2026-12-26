@@ -220,6 +220,20 @@ struct DamagedSessionTests {
         #expect(try dates(.number(1e300), .number(1e300)) == [day, day] && dates(.number(-1e300), .number(1e300)) == [day, day])
     }
 
+    /// One thing done, with its date damaged, doesn't say when the session was: its start and its last change agree.
+    @Test func oneDamagedDateDoesntMoveTheSession() throws {
+        var live = LiveSession(plan: SavedFixture.plan, device: "iPhone", now: SavedFixture.start)
+        let (item, set) = try #require(live.current)
+        live.log(item: item, set: set, reps: 8, loadKg: 40, rating: .orange, environment: environment(), now: SavedFixture.at(minutes: 4))
+        live.rest = nil
+        for (damaged, held) in [(.whole(0), live.startedAt), (.number(5e12), live.updatedAt)] as [(Saved, Date)] {
+            let path = ["items", String(item), "sets", String(set), "logged", "date"]
+            let read = try decoded(LiveSession.self, put(damaged, at: path, in: written(live)))
+            #expect(read.startedAt == live.startedAt && read.updatedAt == live.updatedAt, "\(damaged)")
+            #expect(read.items[item].sets[set].logged?.date == held, "\(damaged)")
+        }
+    }
+
     /// A phone that had lost its time, put right part-way through: by years, so the session's own dates are as far apart. It's still the one
     /// that's going on, on the day it is, with every set, however many were logged before and after.
     @Test func aClockPutRightPartWayThroughLeavesItOnItsOwnDay() throws {
@@ -227,7 +241,7 @@ struct DamagedSessionTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appending(path: LiveSessionFile.name)
         for lost in [Day(year: 1970, month: 1, day: 2), Day(year: 2009, month: 2, day: 13), Day(year: 2020, month: 1, day: 1)] {
-            for (before, after) in [(1, 1), (2, 1), (1, 3), (3, 2)] {
+            for (before, after) in [(1, 1), (2, 1), (3, 1), (1, 3), (3, 2)] {
                 let wrong = lost.date(timeZone: .gmt)
                 var plan = SavedFixture.plan
                 plan.day = lost
