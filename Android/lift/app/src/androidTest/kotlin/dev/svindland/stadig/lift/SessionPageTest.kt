@@ -349,7 +349,8 @@ class SessionPageTest {
         rule.onNodeWithTag("editSet.cancel").performClick()
         rule.waitUntil("The page has nothing to say", 10_000) { !exists("editSet.sheet") }
         assertFalse(exists("session.dismiss"))
-        // The page says what's its own the same way.
+        // The page says what's its own the same way. It takes no tap the moment a sheet has gone from over it.
+        rule.letADoubleTapPass()
         checkNotNull(bridge).failOnce.set(SessionActions.EDIT_OPEN)
         rule.onAllNodesWithTag("session.loggedSet")[0].performScrollTo().performClick()
         waitFor("session.dismiss")
