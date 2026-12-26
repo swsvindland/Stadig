@@ -1,5 +1,6 @@
 package dev.svindland.stadig.macro.log
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -127,13 +128,14 @@ private fun Modifier.dashes(): Modifier {
     }
 }
 
-/** A + in a filled circle, 32 dp across in a fingertip to hit: the main way to log from where it sits. */
+/** A +, or another [mark], in a filled circle, 32 dp across in a fingertip to hit: the main way to log from where it sits. */
 @Composable
 internal fun PlusButton(
     description: String,
     tag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    @DrawableRes mark: Int = DesignR.drawable.ic_plus,
 ) {
     Box(
         modifier
@@ -145,7 +147,7 @@ internal fun PlusButton(
     ) {
         Box(Modifier.size(32.dp).background(LocalAccent.current.resolve(), CircleShape), Alignment.Center) {
             Image(
-                painterResource(DesignR.drawable.ic_plus),
+                painterResource(mark),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary),
                 modifier = Modifier.size(18.dp),

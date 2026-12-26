@@ -672,7 +672,7 @@ class LogPageTest {
         val monday = day(MONDAY_ISO)
         val food = monday.foods().first()
         val actions = scrollTo(food).fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        assertEquals(listOf("Delete", "Again"), actions.map { it.label })
+        assertEquals(listOf("Select", "Delete", "Again"), actions.map { it.label })
         scrollTo(food).act("Again")
         waitUntil { day(MONDAY_ISO).foods().size == monday.foods().size + 1 }
         waitForWords("Logged ")

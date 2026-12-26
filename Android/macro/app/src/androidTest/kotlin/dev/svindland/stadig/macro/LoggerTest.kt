@@ -69,6 +69,7 @@ import dev.svindland.stadig.macro.shared.MacroLoggerRequest
 import dev.svindland.stadig.macro.shared.MacroLoggerScreen
 import dev.svindland.stadig.macro.shared.MacroLoggerTime
 import dev.svindland.stadig.macro.shared.MacroLoggerViewModel
+import dev.svindland.stadig.macro.shared.MacroMealViewModel
 import dev.svindland.stadig.macro.shared.MacroPickedTime
 import dev.svindland.stadig.macro.shared.MacroQuickAddSave
 import dev.svindland.stadig.macro.shared.MacroQuickAddViewModel
@@ -937,7 +938,8 @@ class LoggerTest {
         }
         val amounts = MacroAmountViewModel(app.model, saved)
         val quickAdd = MacroQuickAddViewModel(app.model, SavedStateHandle())
-        rule.setContent { MacroTheme { LoggerSheet(logger, amounts, quickAdd, app.model) } }
+        val meals = MacroMealViewModel(app.model, SavedStateHandle())
+        rule.setContent { MacroTheme { LoggerSheet(logger, amounts, quickAdd, meals, app.model) } }
         waitFor("amount.summary")
         press("portion.add")
         waitForTheSearch()

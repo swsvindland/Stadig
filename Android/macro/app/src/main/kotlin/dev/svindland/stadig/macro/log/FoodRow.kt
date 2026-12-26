@@ -2,7 +2,7 @@ package dev.svindland.stadig.macro.log
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -48,8 +49,10 @@ private const val LATER_ALPHA = 0.55f
 private const val LATER_ALPHA_INCREASED = 0.8f
 
 /**
- * A food in its card: the name it's said by and its amount, and its calories. A tap opens its amount. Swiped towards the start it's
- * deleted, and towards the end it's logged again; a reader has both as the row's actions.
+ * A food in its card: the name it's said by and its amount, and its calories. A tap opens its amount, and a hold picks it out. Swiped
+ * towards the start it's deleted, and towards the end it's logged again; a reader has all of these as the row's actions.
+ *
+ * While foods are picked out ([isPicked] is null when none are) a tap picks this one out too, or lets go of it, and it isn't swiped.
  *
  * It's aside for as long as it's [going], and slides back when the delete failed or was taken back.
  */
@@ -57,58 +60,78 @@ private const val LATER_ALPHA_INCREASED = 0.8f
 internal fun FoodRow(
     food: MacroFoodRow,
     going: Boolean,
+    isPicked: Boolean?,
     format: LogFormat,
     onOpen: () -> Unit,
+    onPick: () -> Unit,
     onAgain: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val delete =
+        SwipeAction(
+            stringResource(SharedR.string.log_delete),
+            DesignR.drawable.ic_delete,
+            Ink.bad,
+            "log.entry.delete",
+            onDelete,
+        )
+    val again =
+        SwipeAction(
+            stringResource(SharedR.string.log_again),
+            R.drawable.ic_again,
+            LocalAccent.current,
+            "log.entry.again",
+            onAgain,
+        )
     SwipedRow(
-        towardsStart =
-            SwipeAction(
-                stringResource(SharedR.string.log_delete),
-                DesignR.drawable.ic_delete,
-                Ink.bad,
-                "log.entry.delete",
-                onDelete,
-            ),
-        towardsEnd =
-            SwipeAction(
-                stringResource(SharedR.string.log_again),
-                R.drawable.ic_again,
-                LocalAccent.current,
-                "log.entry.again",
-                onAgain,
-            ),
+        // One that's going slides out towards the start, whatever is picked out by then.
+        towardsStart = delete.takeIf { isPicked == null || going },
+        towardsEnd = again.takeIf { isPicked == null },
         away = going,
         modifier = modifier,
     ) {
-        Food(food, format, onOpen, onAgain, onDelete)
+        Food(food, isPicked, format, onOpen, onPick, onAgain, onDelete)
     }
 }
 
 @Composable
 private fun Food(
     food: MacroFoodRow,
+    isPicked: Boolean?,
     format: LogFormat,
     onOpen: () -> Unit,
+    onPick: () -> Unit,
     onAgain: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val spoken = LogText.spokenRow(food, format.strings, format.numbers)
     val delete = stringResource(SharedR.string.log_delete)
     val again = stringResource(SharedR.string.log_again)
+    val pick =
+        when (isPicked) {
+            true -> stringResource(SharedR.string.selection_deselect)
+            else -> stringResource(SharedR.string.selection_select)
+        }
     val later = if (LocalIncreasedContrast.current) LATER_ALPHA_INCREASED else LATER_ALPHA
     Row(
         Modifier
             .fillMaxWidth()
             .background(Ink.surface.resolve())
             .testTag("log.entry")
-            .clickable(role = Role.Button, onClick = onOpen)
-            .clearAndSetSemantics {
+            // The finger's way up after a hold is no tap: it opens nothing, and lets go of nothing.
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = pick.takeIf { isPicked != null },
+                onLongClickLabel = pick,
+                onLongClick = onPick,
+                onClick = if (isPicked == null) onOpen else onPick,
+            ).clearAndSetSemantics {
                 text = AnnotatedString(spoken)
+                if (isPicked != null) selected = isPicked
                 customActions =
                     listOf(
+                        CustomAccessibilityAction(pick) { true.also { onPick() } },
                         CustomAccessibilityAction(delete) { true.also { onDelete() } },
                         CustomAccessibilityAction(again) { true.also { onAgain() } },
                     )
@@ -119,6 +142,7 @@ private fun Food(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (isPicked != null) PickedMark(isPicked)
         if (food.later) {
             Image(
                 painterResource(R.drawable.ic_clock),

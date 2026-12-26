@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.util.UUID
 
 /** What the Log tab shows. [screen] and [problem] are one answer's, so a day never stands with another's failure. */
@@ -34,6 +35,10 @@ data class MacroLogState(
      * delete that failed has its foods taken out again.
      */
     val deleted: Map<String, Long> = emptyMap(),
+    /** The foods picked out to go elsewhere. */
+    val selection: MacroSelection = MacroSelection(),
+    /** The food that was picked out from its amount, where it may have been given a time on another day. */
+    private val fromItsAmount: String? = null,
     /** The [MacroDayItem.id]s of cards that go by another than their own ([key]). */
     private val cards: Map<String, String> = emptyMap(),
 ) {
@@ -52,6 +57,9 @@ data class MacroLogState(
     /**
      * This with [next] on the page, its cards known by what they were for as long as one of their foods is left. One that's there under
      * its own id is that card, whichever of its foods an earlier one has now.
+     *
+     * A food that was on this day and isn't any more is no longer picked out, but for one picked out from its amount: its time is of
+     * another day now, as it was set there.
      */
     internal fun with(next: MacroLogDay): MacroLogState {
         val known = HashMap<String, String>()
@@ -84,8 +92,15 @@ data class MacroLogState(
             while (!taken.add(key)) key += "'"
             keys[item.id] = key
         }
-        return copy(screen = next, cards = keys.filter { (id, key) -> id != key })
+        val gone = if (screen?.day == next.day) screen.foods().toSet() - next.foods().toSet() else emptySet()
+        return copy(
+            screen = next,
+            cards = keys.filter { (id, key) -> id != key },
+            selection = selection.without(gone - setOfNotNull(fromItsAmount)),
+        )
     }
+
+    private fun MacroLogDay.foods() = items.flatMap { it.meal?.foods.orEmpty() }.map { it.id }
 
     /**
      * Whether [food] is on its way out of the log, though [screen] has it still: that's a day from before it was gone, asked for by
@@ -116,7 +131,20 @@ class MacroLogViewModel(
     private val saved: SavedStateHandle,
 ) : ViewModel() {
     private val mutableState =
-        MutableStateFlow(MacroLogState(day = saved[DAY], screen = null, strip = null, problem = null, opens = false))
+        MutableStateFlow(
+            MacroLogState(
+                day = saved[DAY],
+                screen = null,
+                strip = null,
+                problem = null,
+                opens = false,
+                selection =
+                    MacroSelection(
+                        saved.get<ArrayList<String>>(SELECTED).orEmpty().toSet(),
+                        saved[INTENT] ?: MacroPlaceIntents.MOVE,
+                    ),
+            ),
+        )
     val state: StateFlow<MacroLogState> = mutableState.asStateFlow()
 
     private val shown get() = mutableState.subscriptionCount.value > 0
@@ -191,8 +219,12 @@ class MacroLogViewModel(
     /** The page has opened the list for [day], a [MacroLogDay.day]. */
     fun opened(day: String) = mutableState.update { if (it.screen?.day == day) it.copy(opens = false) else it }
 
-    /** The Log tab has been left. It's back on today, and the Now row is another visit's. Nothing is asked for as its page fades. */
+    /**
+     * The Log tab has been left. It's back on today with nothing picked out, and the Now row is another visit's. Nothing is asked for as
+     * its page fades.
+     */
     fun leave() {
+        clearSelection()
         model.endLogVisit()
         left = shown
         choose(null, shown = false)
@@ -259,6 +291,7 @@ class MacroLogViewModel(
                         val strip = MacroLogStrip(answer.value.today, answer.value.week)
                         it.with(answer.value).copy(day = request.day, strip = strip, problem = null, opens = opens)
                     }
+                    save(mutableState.value.selection)
                     opensAgain = false
                 }
 
@@ -315,6 +348,43 @@ class MacroLogViewModel(
     /** The same for a meal's foods. */
     fun delete(meal: MacroMealCard) = delete(meal.title, meal.foods.map { it.id })
 
+    /**
+     * Saves a meal's foods as one to log again, under [name] as it's typed; a blank one takes the name that's suggested. [record] is the
+     * new meal's id, made as its name was asked for.
+     */
+    fun save(
+        meal: MacroMealCard,
+        name: String,
+        record: String,
+    ) = change(MacroMealChanges.SAVE, meal, name.ifBlank { meal.save.suggestedName }, name = name, record = record)
+
+    /** Has the saved meal that these foods are take their amounts. */
+    fun update(meal: MacroMealCard) = change(MacroMealChanges.UPDATE, meal, meal.save.name, saved = meal.save.meal)
+
+    private fun change(
+        kind: String,
+        meal: MacroMealCard,
+        said: String?,
+        saved: String? = null,
+        name: String? = null,
+        record: String? = null,
+    ) {
+        val foods = meal.foods.map { it.id }
+        val change =
+            MacroMealChange(
+                newAction(),
+                kind,
+                saved,
+                record,
+                foods,
+                name,
+                day = null,
+                pickedMillis = null,
+                amount = null,
+            )
+        viewModelScope.launch { model.changeMeal(change, said) }
+    }
+
     /** It's for the day the tap was made on, which is the one shown and not yet another that has been chosen. */
     private fun log(
         kind: String,
@@ -329,9 +399,10 @@ class MacroLogViewModel(
     }
 
     private fun delete(
-        name: String,
+        name: String?,
         ids: List<String>,
     ) {
+        select { it.without(ids) }
         val request = MacroFoodsRequest(newAction(), ids)
         mutableState.update { it.copy(deleted = it.deleted + ids.associateWith { Long.MAX_VALUE }) }
         viewModelScope.launch {
@@ -354,6 +425,103 @@ class MacroLogViewModel(
         }
     }
 
+    // Foods picked out
+
+    /** Whether a move or a copy is out: the second of two taps would copy them twice. */
+    private var placing = false
+
+    /** Picks a food out, or lets go of it. */
+    fun toggle(food: MacroFoodRow) = select { it.toggled(listOf(food.id)) }
+
+    /** A meal's foods: the rest of them, when only some are picked out. */
+    fun toggle(meal: MacroMealCard) = select { it.toggled(meal.foods.map { food -> food.id }) }
+
+    /** One food picked out from its amount, in place of what was, to be moved or copied ([MacroPlaceIntents]). */
+    fun pick(
+        food: String,
+        intent: String,
+    ) {
+        mutableState.update { it.copy(fromItsAmount = food) }
+        select { MacroSelection(setOf(food), intent) }
+    }
+
+    /** Copies what it would have moved, or moves it after all. */
+    fun switchIntent() = select { it.copy(intent = if (it.moves) MacroPlaceIntents.COPY else MacroPlaceIntents.MOVE) }
+
+    fun clearSelection() = select { MacroSelection() }
+
+    /** Takes what's picked out to a + of the page: the first of them at [toMillis], the others as far after it as they were. */
+    fun placeAt(toMillis: Long) = place(toMillis = toMillis)
+
+    /** To now, as a meal just eaten. */
+    fun placeNow() = place(now = true)
+
+    fun placeToday() = placeAfter(days = 0)
+
+    fun placeTomorrow() = placeAfter(days = 1)
+
+    /** By today as it is at the tap. */
+    private fun placeAfter(days: Long) {
+        val today = status?.today ?: return
+        placeOn(listOf(LocalDate.parse(today).plusDays(days).toString()))
+    }
+
+    /** To [days], each food at its own time of day. */
+    fun placeOn(days: List<String>) = place(days = days)
+
+    /** Deletes what's picked out, without asking: the receipt has an Undo. */
+    fun deleteSelection() {
+        val ids = state.value.selection.ids
+        if (ids.isNotEmpty()) delete(nameOf(ids), ids.toList())
+    }
+
+    /**
+     * A move lets go of what it moved, and keeps what it left where it was. A copy keeps it all, so that the same foods can go to another
+     * day next. What failed, or was refused, stays picked out until it's tried again.
+     */
+    private fun place(
+        now: Boolean = false,
+        toMillis: Long? = null,
+        days: List<String> = emptyList(),
+    ) {
+        val selection = state.value.selection
+        if (selection.isEmpty || placing) return
+        placing = true
+        val request =
+            MacroPlaceRequest(newAction(), selection.ids.toList(), selection.intent, now, toMillis, days)
+        viewModelScope.launch {
+            val _ =
+                model.placeFoods(request, nameOf(selection.ids)) { receipt ->
+                    val moved = selection.moves && receipt.canRetry == null
+                    // None of them is there any more.
+                    val gone = receipt.kind == MacroReceipts.TOO_LATE
+                    if (moved || gone) select { it.without(selection.ids - receipt.left.orEmpty().toSet()) }
+                }
+            placing = false
+        }
+    }
+
+    /** What the one food of [ids] is said by, if it's on the page. Several have no name. */
+    private fun nameOf(ids: Set<String>): String? {
+        val id = ids.singleOrNull() ?: return null
+        return state.value.screen
+            ?.items
+            .orEmpty()
+            .flatMap { it.meal?.foods.orEmpty() }
+            .firstOrNull { it.id == id }
+            ?.fullName
+    }
+
+    private fun select(change: (MacroSelection) -> MacroSelection) {
+        mutableState.update { it.copy(selection = change(it.selection)) }
+        save(mutableState.value.selection)
+    }
+
+    private fun save(selection: MacroSelection) {
+        saved[SELECTED] = ArrayList(selection.ids)
+        saved[INTENT] = selection.intent
+    }
+
     private fun newAction() = UUID.randomUUID().toString()
 
     private companion object {
@@ -361,6 +529,8 @@ class MacroLogViewModel(
         const val TODAY = "log.today"
         const val AWAY = "log.away"
         const val MIDWAY = "log.midway"
+        const val SELECTED = "log.selected"
+        const val INTENT = "log.intent"
 
         /**
          * How long away counts as a new visit: iOS's `awayLimit` (AppModel.swift). It's how the app treats its own comings and

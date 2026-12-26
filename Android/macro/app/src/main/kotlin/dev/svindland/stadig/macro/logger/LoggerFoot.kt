@@ -92,7 +92,7 @@ internal class LoggerProblem(
     val shape get() = listOf(words, onRetry != null, onDismiss != null)
 }
 
-/** What couldn't be saved ([failed]), picked or read. The root's own message is behind the sheet. */
+/** What couldn't be saved ([failed]), picked or read. */
 @Composable
 internal fun loggerProblems(
     state: MacroLoggerState,
@@ -102,15 +102,7 @@ internal fun loggerProblems(
     model: MacroLoggerViewModel,
 ): List<LoggerProblem> =
     listOfNotNull(
-        failed?.let { problem ->
-            LoggerProblem(
-                ReceiptText.failed(problem, planShows = false, format.strings)
-                    ?: stringResource(R.string.root_read_problem),
-                "logger.problem",
-                onRetry = { app.tryAgain(problem) }.takeIf { problem.again != null },
-                onDismiss = { app.dismiss(problem) },
-            )
-        },
+        failed?.let { loggerFailure(it, app, format) },
         state.unpicked?.let {
             LoggerProblem(
                 stringResource(R.string.logger_time_problem),
@@ -175,6 +167,7 @@ internal fun LoggerFoot(
     format: LoggerFormat,
     model: MacroLoggerViewModel,
     onClock: () -> Unit,
+    onMeal: () -> Unit,
     onComplete: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -185,7 +178,7 @@ internal fun LoggerFoot(
     ) {
         if (screen != null) {
             val meal = screen.tray
-            if (!typed && meal != null) MealTray(meal, format)
+            if (!typed && meal != null) MealTray(meal, format, onOpen = onMeal)
             // Not for calories typed: the foods that "300 kcal" finds aren't where it's heading.
             if (typed && screen.quickAdd == null) Completions(screen.completions, onComplete)
             LoggerTimeBar(
@@ -200,11 +193,24 @@ internal fun LoggerFoot(
     }
 }
 
+/** What the app couldn't do ([problem]). The root's own message is behind the sheet. */
+@Composable
+internal fun loggerFailure(
+    problem: MacroProblem,
+    app: MacroAppModel,
+    format: LoggerFormat,
+) = LoggerProblem(
+    ReceiptText.failed(problem, planShows = false, format.strings) ?: stringResource(R.string.root_read_problem),
+    "logger.problem",
+    onRetry = { app.tryAgain(problem) }.takeIf { problem.again != null },
+    onDismiss = { app.dismiss(problem) },
+)
+
 /** Its words, and its buttons under them, or beside them with [isLow]: the words would be out of sight there. */
 @Composable
-private fun Problem(
+internal fun Problem(
     it: LoggerProblem,
-    isLow: Boolean,
+    isLow: Boolean = false,
 ) {
     val words: @Composable (Modifier) -> Unit = { modifier ->
         BasicText(

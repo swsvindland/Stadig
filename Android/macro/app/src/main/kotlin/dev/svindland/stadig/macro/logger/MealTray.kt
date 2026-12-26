@@ -1,6 +1,7 @@
 package dev.svindland.stadig.macro.logger
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -26,11 +29,12 @@ import dev.svindland.stadig.macro.shared.MacroMealTray
 
 private val TRAY = RoundedCornerShape(16.dp)
 
-/** The meal that what's logged now would join: what it is, its foods and their calories. For a reader it's one stop. */
+/** The meal that what's logged now would join: what it is, its foods and their calories. A tap opens it. For a reader it's one stop. */
 @Composable
 internal fun MealTray(
     meal: MacroMealTray,
     format: LoggerFormat,
+    onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spoken = LoggerText.spokenMeal(meal, format.strings, format.numbers, format.clock)
@@ -39,9 +43,11 @@ internal fun MealTray(
     Row(
         modifier
             .fillMaxWidth()
+            .clip(TRAY)
             .testTag("logger.meal")
+            .clickable(role = Role.Button, onClick = onOpen)
             .clearAndSetSemantics { text = AnnotatedString(spoken) }
-            .background(Ink.surface.resolve(), TRAY)
+            .background(Ink.surface.resolve())
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

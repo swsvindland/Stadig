@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkColor
+import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.inkCard
@@ -58,7 +60,9 @@ import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroKinds
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.MacroMealCard
+import dev.svindland.stadig.macro.shared.MacroMealStates
 import dev.svindland.stadig.macro.shared.MacroNumbers
+import dev.svindland.stadig.macro.shared.MacroSelection
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.macro.shared.R as SharedR
 
@@ -67,28 +71,48 @@ private val CARD_SHAPE = RoundedCornerShape(22.dp)
 
 /**
  * A meal: what it's called and when, its protein, carbs and fat, what it adds up to and its menu, then its foods, of which those
- * that are going ([isGoing]) are swiped away. A tap on a food has [onOpen] open its amount, and [onAdd] opens the logger where another food
- * would join it.
+ * that are going ([isGoing]) are swiped away. A tap on a food has [onOpen] open its amount, [onAdd] opens the logger where another food
+ * would join it, and [onName] asks for a name to save it by.
+ *
+ * A tap on its head picks out all of it. While foods are picked out ([selection]) it has a + in its menu's place, which takes them to it.
  */
 @Composable
 internal fun MealCard(
     meal: MacroMealCard,
+    placeMillis: Long,
     isGoing: (MacroFoodRow) -> Boolean,
+    selection: MacroSelection,
     model: MacroLogViewModel,
     format: LogFormat,
     onOpen: (MacroFoodRow) -> Unit,
     onAdd: () -> Unit,
+    onName: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isPicked = meal.foods.all { it.id in selection.ids }
     Column(modifier.fillMaxWidth().inkCard().clip(CARD_SHAPE)) {
-        Row(Modifier.padding(start = 16.dp)) {
-            MealHeader(meal, format, Modifier.weight(1f).padding(top = 12.dp, bottom = 8.dp))
-            MealMenu(
-                meal,
-                onAdd = onAdd,
-                onRepeat = { model.repeat(meal) },
-                onRemove = { model.delete(meal) },
-            )
+        Row {
+            MealHeader(meal, isPicked, format, onPick = { model.toggle(meal) }, Modifier.weight(1f))
+            if (selection.isEmpty) {
+                MealMenu(
+                    meal,
+                    onAdd = onAdd,
+                    onPick = { model.toggle(meal) },
+                    onRepeat = { model.repeat(meal) },
+                    onName = onName,
+                    onUpdate = { model.update(meal) },
+                    onRemove = { model.delete(meal) },
+                )
+            } else {
+                val time = remember(placeMillis, format) { format.time(placeMillis) }
+                PlusButton(
+                    selection.placeWords(time, format),
+                    "log.addToMeal",
+                    onAdd,
+                    Modifier.padding(horizontal = 4.dp),
+                    mark = selection.placeMark,
+                )
+            }
         }
         meal.foods.forEachIndexed { index, food ->
             key(food.id) {
@@ -104,8 +128,10 @@ internal fun MealCard(
                 FoodRow(
                     food,
                     isGoing(food),
+                    if (selection.isEmpty) null else food.id in selection.ids,
                     format,
                     onOpen = { onOpen(food) },
+                    onPick = { model.toggle(food) },
                     onAgain = { model.again(food) },
                     onDelete = { model.delete(food) },
                 )
@@ -118,26 +144,34 @@ internal fun MealCard(
 @Composable
 private fun MealHeader(
     meal: MacroMealCard,
+    isPicked: Boolean,
     format: LogFormat,
+    onPick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val time = remember(meal.startMillis, format) { format.time(meal.startMillis) }
     val spoken = LogText.spokenMeal(meal, time, format.strings, format.numbers)
     val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
+    val title = (if (isPicked) Ink.words(LocalAccent.current) else Ink.text).resolve()
     val calories: @Composable () -> Unit = {
         Measure(MacroNumbers.whole(meal.kcal, format.numbers), format.strings.get(SharedR.string.log_kcal), base = 20f)
     }
+    val pick = stringResource(if (isPicked) SharedR.string.selection_deselect else SharedR.string.selection_select)
     Row(
-        modifier.testTag("log.meal").clearAndSetSemantics {
-            text = AnnotatedString(spoken)
-            heading()
-        },
+        modifier
+            .testTag("log.meal")
+            .clickable(onClickLabel = pick, onClick = onPick)
+            .clearAndSetSemantics {
+                text = AnnotatedString(spoken)
+                heading()
+                if (isPicked) selected = true
+            }.padding(start = 16.dp, top = 12.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             BasicText(
                 buildAnnotatedString {
-                    append(meal.title)
+                    withStyle(SpanStyle(color = title)) { append(meal.title) }
                     append(" ")
                     withStyle(
                         SpanStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal, color = Ink.text3.resolve()),
@@ -204,19 +238,23 @@ private fun Gram(
 }
 
 /**
- * What's done with a meal: added to, logged again now, or taken out of the day. Its items stay live while it closes, so only the first
- * press counts.
+ * What's done with a meal: added to, picked out, logged again now, saved as one or taken out of the day. Its items stay live while it
+ * closes, so only the first press counts.
  */
 @Composable
 private fun MealMenu(
     meal: MacroMealCard,
     onAdd: () -> Unit,
+    onPick: () -> Unit,
     onRepeat: () -> Unit,
+    onName: () -> Unit,
+    onUpdate: () -> Unit,
     onRemove: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     val options = stringResource(SharedR.string.log_options, meal.title)
     val addTo = stringResource(SharedR.string.log_add_to, meal.title)
+    val update = stringResource(SharedR.string.meal_update, meal.save.name.orEmpty())
     val choose = { act: () -> Unit ->
         if (open) {
             open = false
@@ -243,7 +281,12 @@ private fun MealMenu(
         ScrollsByItself {
             DropdownMenu(open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
                 MenuItem(addTo, "log.addToMeal") { choose(onAdd) }
+                MenuItem(SharedR.string.selection_select_meal, "log.selectMeal") { choose(onPick) }
                 MenuItem(SharedR.string.log_repeat_now, "log.hourMenu.repeat") { choose(onRepeat) }
+                when (meal.save.state) {
+                    MacroMealStates.NEW -> MenuItem(SharedR.string.meal_save_menu, "log.saveMeal") { choose(onName) }
+                    MacroMealStates.CHANGED -> MenuItem(update, "log.updateMeal") { choose(onUpdate) }
+                }
                 MenuItem(SharedR.string.log_remove, "log.hourMenu.remove", destructive = true) { choose(onRemove) }
             }
         }

@@ -76,21 +76,25 @@ suspend fun MacroAppModel.meal(request: MacroMealRequest): BridgeResult<MacroMea
 
 /**
  * Moves or copies foods. [name] is the food's when there's one. A move is about where those foods are, so moving them again settles one that
- * failed, wherever they went. Another copy is another, as with a chip ([logAgain]), so each is about itself.
+ * failed, wherever they went. Another copy is another, as with a chip ([logAgain]), so each is about itself. [answered] hears what it came
+ * to, also when it's tried again.
  */
 suspend fun MacroAppModel.placeFoods(
     request: MacroPlaceRequest,
     name: String?,
+    answered: (MacroReceipt) -> Unit = {},
 ): BridgeResult<MacroReceipt> {
     val about = if (request.intent == MacroPlaceIntents.MOVE) MovedFoods(request.ids.toSet()) else request.action
     val tap = MacroTap(MacroDoing.SAVE, name)
-    return receipt(about, tap, request.action) { nowMillis, zoneId -> placeFoods(request, nowMillis, zoneId) }
+    return receipt(about, tap, request.action) { nowMillis, zoneId ->
+        placeFoods(request, nowMillis, zoneId).also { if (it is BridgeResult.Ok) answered(it.value) }
+    }
 }
 
 /**
  * Makes, changes, deletes or logs a saved meal. [name] is what it's said by when it fails: the meal's, or the food's in it. The same change
  * made again settles one that failed, and one to another food of the meal doesn't. A meal logged is another each time, as with a chip
- * ([logAgain]).
+ * ([logAgain]). A food's new amount is its sheet's to save ([replaceInMeal]).
  */
 suspend fun MacroAppModel.changeMeal(
     change: MacroMealChange,
@@ -101,12 +105,36 @@ suspend fun MacroAppModel.changeMeal(
         when (change.kind) {
             MacroMealChanges.LOG -> change.action
             MacroMealChanges.REMOVE -> MealOf(change.meal, change.kind, change.foods.singleOrNull())
-            MacroMealChanges.REPLACE -> MealOf(change.meal, change.kind, change.amount?.entry)
             else -> MealOf(change.meal ?: change.record, change.kind, food = null)
         }
     return receipt(about, MacroTap(doing, name), change.action) { nowMillis, zoneId ->
         changeMeal(change, nowMillis, zoneId)
     }
+}
+
+/**
+ * Has the saved [meal] take a food's [amount] from now on. The sheet it's from says what goes wrong, and [about] is its own, as with
+ * [saveAmount].
+ */
+internal suspend fun MacroAppModel.replaceInMeal(
+    action: String,
+    meal: String,
+    amount: MacroAmountRequest,
+    about: Any,
+): BridgeResult<MacroReceipt> {
+    val change =
+        MacroMealChange(
+            action,
+            MacroMealChanges.REPLACE,
+            meal,
+            record = null,
+            foods = emptyList(),
+            name = null,
+            day = null,
+            pickedMillis = null,
+            amount,
+        )
+    return receipt(about, tap = null) { nowMillis, zoneId -> changeMeal(change, nowMillis, zoneId) }
 }
 
 /** What moving these [foods] is about. */

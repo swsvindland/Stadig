@@ -44,20 +44,33 @@ import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.amount.amountPage
 import dev.svindland.stadig.macro.amount.quickAddPage
 import dev.svindland.stadig.macro.composer.ComposerFocus
+import dev.svindland.stadig.macro.meals.DeleteMealDialog
+import dev.svindland.stadig.macro.meals.MealFoot
+import dev.svindland.stadig.macro.meals.MealNameDialog
+import dev.svindland.stadig.macro.meals.MealPage
+import dev.svindland.stadig.macro.meals.SavedMealFoot
+import dev.svindland.stadig.macro.meals.SavedMealPage
 import dev.svindland.stadig.macro.shared.LoggerText
 import dev.svindland.stadig.macro.shared.MacroAmountViewModel
 import dev.svindland.stadig.macro.shared.MacroAppModel
+import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroLoggerRow
 import dev.svindland.stadig.macro.shared.MacroLoggerRows
 import dev.svindland.stadig.macro.shared.MacroLoggerState
 import dev.svindland.stadig.macro.shared.MacroLoggerViewModel
+import dev.svindland.stadig.macro.shared.MacroMealState
+import dev.svindland.stadig.macro.shared.MacroMealViewModel
 import dev.svindland.stadig.macro.shared.MacroNumbers
 import dev.svindland.stadig.macro.shared.MacroQuickAddViewModel
+import dev.svindland.stadig.macro.shared.MealText
 import kotlinx.coroutines.flow.first
+import dev.svindland.stadig.macro.shared.R as SharedR
 
-/** The pages of the logger's sheet: the search, and over it the clock, a food's amount and the calories alone. */
+/** The pages of the logger's sheet: the search, and over it the clock, the meal so far, a saved meal, a food's amount and calories alone. */
 private const val SEARCH = "search"
 private const val TIME = "time"
+private const val MEAL = "meal"
+private const val SAVED_MEAL = "saved meal"
 private const val AMOUNT = "amount"
 private const val QUICK_ADD = "quick add"
 
@@ -84,8 +97,9 @@ private val WIDE_ENOUGH = 480.dp
  * from the field, and at the foot the meal so far, the time and the field. Logging keeps it open for the next food, with Undo over it.
  *
  * The time is picked on a page of its own over the search, and so are a food's amount ([amounts]) and calories alone ([quickAdd]), for the
- * day and the time it logs at. The bar's word and Back go to the search again, with the keyboard, and so does logging one, which is the end
- * of the words it was found by. A swipe down closes all of it. [opensOnTime] is a debug launch's.
+ * day and the time it logs at, the meal so far and a saved one ([meals]). The bar's word and Back go to the page before, and the search
+ * has the keyboard again. So it has once something is logged on one of them, which is the end of the words it was found by. A swipe down
+ * closes all of it. [opensOnTime] is a debug launch's.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,6 +107,7 @@ internal fun LoggerSheet(
     model: MacroLoggerViewModel,
     amounts: MacroAmountViewModel,
     quickAdd: MacroQuickAddViewModel,
+    meals: MacroMealViewModel,
     app: MacroAppModel,
     opensOnTime: Boolean = false,
 ) {
@@ -107,6 +122,7 @@ internal fun LoggerSheet(
         val place = remember(list) { ListPlace(list) }
         val screen = state.screen
         val clock = if (page == TIME && screen != null) rememberLoggerClock(screen.time.millis) else null
+        val open by meals.state.collectAsStateWithLifecycle()
         val amount = amountPage(amounts)
         val calories = quickAddPage(quickAdd)
         val over = amount ?: calories
@@ -115,23 +131,35 @@ internal fun LoggerSheet(
                 amount != null -> AMOUNT
                 calories != null -> QUICK_ADD
                 clock != null -> TIME
-                else -> SEARCH
+                !open.open -> SEARCH
+                open.saved != null -> SAVED_MEAL
+                else -> MEAL
             }
         val back = {
-            page = SEARCH
-            amounts.close()
-            quickAdd.close()
+            when (shown) {
+                AMOUNT -> amounts.close()
+                QUICK_ADD -> quickAdd.close()
+                TIME -> page = SEARCH
+                else -> meals.close()
+            }
         }
         val close = {
-            back()
+            amounts.close()
+            quickAdd.close()
+            meals.close()
             model.close()
+        }
+        // As on iOS: a meal that's been logged or deleted is done with, and the search is there for something else.
+        val done = {
+            field.clearText()
+            back()
         }
         // By its page, also one that was there before the system ended the app; the model hears of one that's tried again after it (`whenIn`).
         LaunchedEffect(over?.done) {
             if (over?.done != true) return@LaunchedEffect
             // A food the catalog hasn't got closes as well, with nothing ever on its page: its words stay.
-            if (amount == null || amounts.state.value?.screen != null) field.clearText()
-            back()
+            val isLogged = amount == null || amounts.state.value?.screen != null
+            if (isLogged && !open.open) done() else back()
         }
         // The search's by the time it's added: midnight takes the logger to today, and drops the time. Nothing is taken while an Add is out.
         LaunchedEffect(state.day, state.pickedMillis, amount?.isRead, amount?.isOut, calories?.isOut) {
@@ -139,6 +167,8 @@ internal fun LoggerSheet(
             quickAdd.logAt(state.day, state.pickedMillis)
         }
         val mark = MacroNumbers.mark(format.numbers)
+        // Midnight takes the logger to today, and what's picked with it, from under a meal's page too.
+        LaunchedEffect(meals, state.day, state.pickedMillis) { meals.at(state.day, state.pickedMillis) }
         LaunchedEffect(model, field) { snapshotFlow { field.text.toString() }.collect(model::type) }
         LaunchedEffect(state.logged) {
             val words = state.logged ?: return@LaunchedEffect
@@ -148,23 +178,34 @@ internal fun LoggerSheet(
         SheetFrame(
             tag = "logger",
             barLabel =
-                over?.barLabel ?: stringResource(if (clock != null) R.string.log_cancel else R.string.logger_done),
-            barTag = over?.barTag ?: if (clock != null) "timePicker.cancel" else "logger.done",
+                over?.barLabel ?: stringResource(
+                    when (shown) {
+                        TIME -> R.string.log_cancel
+                        SAVED_MEAL -> R.string.logger_back
+                        else -> R.string.logger_done
+                    },
+                ),
+            barTag =
+                over?.barTag ?: when (shown) {
+                    TIME -> "timePicker.cancel"
+                    MEAL -> "mealSheet.done"
+                    SAVED_MEAL -> "savedMeal.back"
+                    else -> "logger.done"
+                },
             onBar = close,
             onDismiss = close,
             // Not the search's rows, which hold what's theirs.
-            step = listOf(over?.step),
+            step = listOf(open.meal?.foods?.map { it.food.id }, open.meal?.save?.state, over?.step),
             page = shown,
             onBack = back.takeIf { shown != SEARCH },
             onKey = { over?.onKey(it) == true },
             foot = {
+                val meal = open.meal
                 if (over != null) {
                     over.foot(this)
                 } else if (clock != null) {
                     InkButton(
-                        stringResource(
-                            R.string.logger_done,
-                        ),
+                        stringResource(R.string.logger_done),
                         enabled = true,
                         testTag = "timePicker.done",
                         onClick = {
@@ -172,44 +213,124 @@ internal fun LoggerSheet(
                             back()
                         },
                     )
+                } else if (shown == SAVED_MEAL && meal != null) {
+                    SavedMealFoot(meal, format, onLog = { meals.log(done) })
+                } else if (shown == MEAL) {
+                    meal?.save?.let { MealFoot(it, onSave = meals::askName, onUpdate = meals::update) }
                 }
             },
         ) {
-            if (over != null) {
-                over.body(this)
-            } else if (clock != null && screen != null) {
-                TimePage(screen, clock, format, onTime = {
-                    model.pick(it)
-                    back()
-                })
-            } else {
-                SearchPage(
-                    state,
-                    model,
-                    app,
-                    field,
-                    format,
-                    place,
-                    onClock = { page = TIME },
-                    onAmount = { row, food ->
-                        val whenIn = model.whenIn(field.text.toString())
-                        amounts.openFood(food, row.fullName, FOUND, state.day, state.pickedMillis, whenIn)
-                    },
-                    onQuickAdd = {
-                        // What's typed goes with it as far as it's calories.
-                        val typed = screen?.takeIf { it.text == field.text.toString() }?.quickAdd
-                        quickAdd.open(
-                            mark,
-                            state.day,
-                            state.pickedMillis,
-                            typed?.kcal.orEmpty(),
-                            typed?.name.orEmpty(),
-                            model.whenIn(field.text.toString()),
-                        )
-                    },
-                )
+            when {
+                over != null -> {
+                    over.body(this)
+                }
+
+                clock != null && screen != null -> {
+                    TimePage(screen, clock, format, onTime = {
+                        model.pick(it)
+                        back()
+                    })
+                }
+
+                shown == MEAL || shown == SAVED_MEAL -> {
+                    MealPages(
+                        open,
+                        meals,
+                        app,
+                        format,
+                        onOpen = { food, saved ->
+                            if (saved == null) amounts.openLogged(food) else amounts.openInMeal(food, saved)
+                        },
+                        onDeleted = done,
+                    )
+                }
+
+                else -> {
+                    SearchPage(
+                        state,
+                        model,
+                        app,
+                        field,
+                        format,
+                        place,
+                        onClock = { page = TIME },
+                        onMeal = { meals.open(it, state.day, state.pickedMillis) },
+                        onAmount = { row, food ->
+                            val whenIn = model.whenIn(field.text.toString())
+                            amounts.openFood(food, row.fullName, FOUND, state.day, state.pickedMillis, whenIn)
+                        },
+                        onQuickAdd = {
+                            // What's typed goes with it as far as it's calories.
+                            val typed = screen?.takeIf { it.text == field.text.toString() }?.quickAdd
+                            quickAdd.open(
+                                mark,
+                                state.day,
+                                state.pickedMillis,
+                                typed?.kcal.orEmpty(),
+                                typed?.name.orEmpty(),
+                                model.whenIn(field.text.toString()),
+                            )
+                        },
+                    )
+                }
             }
         }
+    }
+}
+
+/** The meal that's open, with what couldn't be done to it over it, Undo at its foot, and what asks for its name or before it's deleted. */
+@Composable
+private fun MealPages(
+    state: MacroMealState,
+    model: MacroMealViewModel,
+    app: MacroAppModel,
+    format: LoggerFormat,
+    onOpen: (food: MacroFoodRow, saved: String?) -> Unit,
+    onDeleted: () -> Unit,
+) {
+    val failed by app.problem.collectAsStateWithLifecycle()
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    val meal = state.meal
+    val said = failed ?: state.problem
+    val problem: @Composable () -> Unit = {
+        failed?.let { Problem(loggerFailure(it, app, format)) }
+        if (state.problem != null) {
+            val words = stringResource(R.string.logger_problem)
+            Problem(LoggerProblem(words, "meal.readProblem", onRetry = model::retry, onDismiss = null))
+        }
+    }
+    UndoPlace(Modifier.fillMaxSize()) {
+        if (state.saved != null) {
+            SavedMealPage(
+                state,
+                model,
+                format,
+                onOpen = { onOpen(it, state.saved) },
+                onDelete = { deleting = true },
+                said,
+                problem,
+            )
+        } else {
+            MealPage(state, model, format, { onOpen(it, null) }, said, problem)
+        }
+    }
+    if (state.naming && meal != null) {
+        val isNew = state.saved == null
+        val title = if (isNew) SharedR.string.meal_save else SharedR.string.saved_meal_rename_title
+        MealNameDialog(
+            stringResource(title),
+            note = MealText.nameNote(meal.foods.size, format.strings).takeIf { isNew },
+            name = if (isNew) "" else meal.name.orEmpty(),
+            suggested = if (isNew) meal.save?.suggestedName.orEmpty() else meal.name.orEmpty(),
+            onClose = model::dropName,
+            onSave = model::name,
+        )
+    }
+    if (deleting && meal != null) {
+        DeleteMealDialog(meal.name.orEmpty(), onClose = { deleting = false }, onDelete = {
+            deleting = false
+            model.delete(onDeleted)
+        })
     }
 }
 
@@ -228,6 +349,7 @@ private fun SearchPage(
     format: LoggerFormat,
     place: ListPlace,
     onClock: () -> Unit,
+    onMeal: (saved: String?) -> Unit,
     onAmount: (row: MacroLoggerRow, food: String) -> Unit,
     onQuickAdd: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -254,6 +376,7 @@ private fun SearchPage(
             format,
             model,
             onClock,
+            onMeal = { onMeal(null) },
             onComplete = {
                 field.setTextAndPlaceCursorAtEnd(it)
                 held.backToTheField()
@@ -295,9 +418,11 @@ private fun SearchPage(
                         },
                         onOpen = { row ->
                             val food = row.food
+                            val meal = row.meal
                             when {
                                 row.kind == MacroLoggerRows.QUICK_ADD -> onQuickAdd
                                 food != null -> ({ onAmount(row, food) })
+                                meal != null -> ({ onMeal(meal) })
                                 else -> null
                             }
                         },

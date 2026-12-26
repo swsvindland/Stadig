@@ -24,6 +24,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /** A food's amount over a fake bridge: what each key is sent with, what a save sends and when again, and what closes the sheet. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -735,6 +736,154 @@ class MacroAmountViewModelTest {
         assertEquals(emptyList(), fake.writes)
     }
 
+    // MARK: Taken elsewhere
+
+    /** What's set on it is saved first, once however often it's pressed, since the food goes as it stands on the sheet. */
+    @Test
+    fun aFoodIsTakenWithWhatWasSetOnIt() {
+        val amount = editing()
+        val taken = mutableListOf<String>()
+        amount.type("15")
+        val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+        fake.receipts += receipt(MacroReceipts.SAVED)
+        amount.take(taken::add)
+        amount.take(taken::add)
+        assertEquals(emptyList(), taken)
+        hold.complete(Unit)
+        assertEquals(
+            "15",
+            saves
+                .single()
+                .request.state
+                ?.text,
+        )
+        assertEquals(listOf(ROW.id), taken)
+        assertTrue(amount.now.done)
+    }
+
+    @Test
+    fun aFoodWithNothingSetOnItIsOnlyTaken() {
+        val amount = editing()
+        val taken = mutableListOf<String>()
+        amount.take(taken::add)
+        assertEquals(listOf(ROW.id), taken)
+        assertEquals(emptyList(), fake.writes)
+        assertTrue(amount.now.done)
+        amount.close()
+        amount.openLogged(ROW)
+        amount.setTime(LATER)
+        fake.receipts += receipt(MacroReceipts.SAVED)
+        amount.take(taken::add)
+        assertEquals(LATER, saves.single().toMillis, "Its time is a change as well")
+        assertEquals(2, taken.size)
+    }
+
+    /** It stays on the sheet, which says so, and Try again there is of the same tap. */
+    @Test
+    fun aFoodThatCouldntBeSavedIsntTaken() {
+        val amount = editing()
+        val taken = mutableListOf<String>()
+        amount.type("15")
+        fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED))
+        amount.take(taken::add)
+        val problem = assertNotNull(amount.now.problem)
+        assertEquals(MacroTap(MacroDoing.SAVE, ROW.fullName), problem.tap)
+        assertFalse(amount.now.done)
+        assertEquals(emptyList(), taken)
+        amount.tryAgain(problem)
+        assertEquals(listOf(ROW.id), taken)
+        assertTrue(amount.now.done)
+    }
+
+    /** The person has gone on: foods picked out under what they're doing by now would be a surprise. */
+    @Test
+    fun aSheetThatHasGoneOnlySaves() {
+        val amount = editing()
+        val taken = mutableListOf<String>()
+        amount.type("15")
+        fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED))
+        amount.take(taken::add)
+        amount.close()
+        model.tryAgain(assertNotNull(model.problem.value))
+        assertEquals(2, saves.size)
+        assertNull(model.problem.value)
+        assertEquals(emptyList(), taken)
+    }
+
+    /** It's shown as it is now, and what was meant for it as it was isn't done to it. */
+    @Test
+    fun aFoodThatHasChangedIsntTaken() {
+        val amount = editing()
+        val taken = mutableListOf<String>()
+        amount.type("15")
+        keypad.food = changed
+        fake.receipts += receipt(MacroReceipts.TOO_LATE, canRetry = false)
+        amount.take(taken::add)
+        assertTrue(amount.now.screen!!.hasChanged)
+        assertEquals(emptyList(), taken)
+    }
+
+    @Test
+    fun aFoodToLogIsntTaken() {
+        val taken = mutableListOf<String>()
+        adding().take(taken::add)
+        assertEquals(emptyList(), taken)
+        assertEquals(emptyList(), fake.writes)
+    }
+
+    // MARK: Of a saved meal
+
+    private val replaced get() = fake.writes.map { it.first as MacroMealChange }
+
+    @Test
+    fun aMealsFoodIsSavedInTheMeal() {
+        val amount = viewModel().also { it.openInMeal(ROW, MEAL) }
+        assertEquals(MacroAmountRequest(ROW.id, food = null, MEAL, state = null, key = null), keypad.asked.single())
+        amount.type("15")
+        assertEquals(setOf<String?>(MEAL), keypad.asked.map { it.meal }.toSet())
+        // Both are the meal's page's, or nobody's.
+        amount.delete()
+        amount.take { fail("A meal's food isn't taken elsewhere") }
+        fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED))
+        amount.save()
+        val change = replaced.single()
+        assertEquals(MacroMealChanges.REPLACE to MEAL, change.kind to change.meal)
+        assertEquals(ROW.id to MEAL, change.amount?.entry to change.amount?.meal)
+        assertEquals("15", change.amount?.state?.text)
+        amount.tryAgain(assertNotNull(amount.now.problem))
+        assertNotEquals(replaced[0].action, replaced[1].action)
+        assertTrue(amount.now.done)
+    }
+
+    /** Someone else's change to it is shown as with one that's logged, by the meal's own food. */
+    @Test
+    fun aMealsFoodThatHasChangedIsShownAsItIs() {
+        val amount = viewModel().also { it.openInMeal(ROW, MEAL) }
+        amount.type("15")
+        keypad.food = changed
+        fake.receipts += receipt(MacroReceipts.TOO_LATE, canRetry = false)
+        amount.save()
+        assertTrue(amount.now.screen!!.hasChanged)
+        assertEquals("2", amount.text)
+        assertEquals(MEAL, keypad.asked.last().meal)
+    }
+
+    /** The two can have the same id, and saving one doesn't put the other right. */
+    @Test
+    fun aMealsFoodIsntTheOneThatsLogged() {
+        val amount = viewModel().also { it.openInMeal(ROW, MEAL) }
+        fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED), receipt(MacroReceipts.SAVED))
+        amount.save()
+        amount.close()
+        amount.openLogged(ROW)
+        amount.save()
+        amount.close()
+        assertNotNull(model.problem.value)
+        amount.openInMeal(ROW, MEAL)
+        amount.save()
+        assertNull(model.problem.value)
+    }
+
     // MARK: What happens behind it
 
     private fun moves(
@@ -1045,6 +1194,7 @@ class MacroAmountViewModelTest {
 
     private companion object {
         const val NAME = "Rice, white, cooked"
+        const val MEAL = "33333333-3333-4333-8333-333333333333"
         const val NOW = 1_797_260_400_000L
         const val LATER = NOW + 3_600_000
         const val SETTLES = 6
