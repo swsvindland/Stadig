@@ -264,8 +264,9 @@ fun ValueRow(
 }
 
 /**
- * A row that does something when it's tapped, anywhere on it out to the edges of its card: opens a page, say. It says so
- * in [content], and is dimmed and does nothing while it isn't [enabled]. [modifier] is for all of it that takes a tap.
+ * A [CardRow] that does something when it's tapped, anywhere on it out to the edges of its card: opens a page, say. As in
+ * [ValueRow], a field that's being typed in is let go of first. It says what it does in [content], and is dimmed and does
+ * nothing while it isn't [enabled]. [modifier] is for all of it that takes a tap.
  */
 @Composable
 fun ActionRow(
@@ -276,15 +277,12 @@ fun ActionRow(
     content: @Composable RowScope.() -> Unit,
 ) {
     val leaveField = rememberLeavingAField()
-    val tapped =
-        modifier.testTag(tag).clickable(enabled, role = Role.Button) {
+    CardRow(
+        modifier.testTag(tag).alpha(if (enabled) 1f else 0.4f).clickable(enabled, role = Role.Button) {
             leaveField()
             onClick()
-        }
-    Row(
-        Modifier.row(LocalCardRoom.current, tapped).padding(vertical = 4.dp).alpha(if (enabled) 1f else 0.4f),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        },
+        minHeight = 56.dp,
         content = content,
     )
 }
