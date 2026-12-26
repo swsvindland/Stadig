@@ -39,7 +39,9 @@ class WindowSizes : ExternalResource() {
         if (usual == null) usual = now()
         val density = resources.displayMetrics.density
         shell("wm size ${(size.across * density).roundToInt()}x${(size.down * density).roundToInt()}")
-        waitFor("$size") { (across, down) -> across == size.across && down in size.down - BARS..size.down }
+        waitFor("$size") { (across, down) ->
+            across in size.across - BARS..size.across && down in size.down - BARS..size.down
+        }
     }
 
     override fun after() {
@@ -67,7 +69,7 @@ class WindowSizes : ExternalResource() {
     }
 
     private companion object {
-        /** More than the bars take of the height, where the system leaves them out of it. */
+        /** More than the bars take of a side, where the system leaves them out: of the height, or of the width with the buttons there. */
         const val BARS = 100
     }
 }

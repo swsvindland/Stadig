@@ -695,8 +695,10 @@ android_shot() {
   was_night=$($adb -s $serial shell cmd uimode night | tr -d '\r' | sed -n 's/.*: *//p' | head -1)
   was_locale=$($adb -s $serial shell cmd locale get-app-locales $pkg 2>/dev/null | tr -d '\r' | sed -n 's/.*are \[\(.*\)\].*/\1/p' | head -1)
   local rc=0
-  # Ctrl-C and kill would end the run without what's below under `always`, and the next shot would take this one's size for the device's own.
+  # Ctrl-C, kill and a terminal that's closed would end the run without what's below under `always`, and the next shot would take this
+  # one's size for the device's own.
   setopt localoptions localtraps
+  trap 'return 129' HUP
   trap 'return 130' INT
   trap 'return 143' TERM
   {
@@ -721,6 +723,8 @@ android_shot() {
     $adb -s $serial exec-out screencap -p > $dir/$name.png || return 1
     print "== $dir/$name.png"
   } always {
+    # Not to be stopped by a second Ctrl-C.
+    trap '' HUP INT TERM
     if [[ $was_scale == null || -z $was_scale ]]; then
       $adb -s $serial shell settings delete system font_scale >/dev/null
     else

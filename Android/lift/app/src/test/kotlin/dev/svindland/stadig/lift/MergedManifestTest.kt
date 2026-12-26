@@ -72,6 +72,14 @@ class MergedManifestTest {
         assertEquals(listOf("dev.svindland.stadig.macro"), seen.map { it.android("name") })
     }
 
+    /** All that lays the page out another way. Made again for one of these, the app would lose the phone's keyboard. */
+    @Test
+    fun anotherScreenDoesntMakeTheAppAgain() {
+        val main = all("activity").single { it.android("name") == "dev.svindland.stadig.lift.MainActivity" }
+        val size = "screenSize|smallestScreenSize|screenLayout|orientation"
+        assertEquals("$size|touchscreen|colorMode|keyboard|keyboardHidden|navigation", main.android("configChanges"))
+    }
+
     /**
      * Phones with Android 12 to 16 may keep an app out of a split screen for the least size it names: one over three tenths of the screen's
      * height upright, or half its width on its side.
