@@ -62,10 +62,11 @@ object GymText {
             ?.takeIf { steps.own != null }
             ?.let { strings.get(R.string.steps_reset, amount(it, steps.unit, locale, LOAD_DIGITS)) }
 
+    /** In one piece, or a narrow row leaves the unit alone on the next line. */
     private fun amount(
         value: Double,
         unit: String,
         locale: Locale,
         digits: Int = 1,
-    ) = "${numberFormat(locale, digits).format(value)} $unit"
+    ) = "${numberFormat(locale, digits).format(value)}\u00A0$unit"
 }

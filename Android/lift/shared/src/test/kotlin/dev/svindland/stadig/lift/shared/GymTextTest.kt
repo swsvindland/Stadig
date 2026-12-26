@@ -10,13 +10,13 @@ class GymTextTest {
 
     @Test
     fun theLoadsAreInTheGymsUnit() {
-        assertEquals("20 kg", GymText.bar(GYM, Locale.US))
+        assertEquals("20\u00A0kg", GymText.bar(GYM, Locale.US))
         assertEquals("20, 2.5, 1.25", GymText.plates(GYM, Locale.US))
-        assertEquals("Dumbbells up to 40 kg", GymText.dumbbellMax(GYM, strings, Locale.US))
-        assertEquals("Dumbbell steps of 2.5 kg", GymText.dumbbellStep(GYM, strings, Locale.US))
-        assertEquals("Stack steps of 5 lb", GymText.machineStep(GYM.copy(unit = "lb"), strings, Locale.US))
+        assertEquals("Dumbbells up to 40\u00A0kg", GymText.dumbbellMax(GYM, strings, Locale.US))
+        assertEquals("Dumbbell steps of 2.5\u00A0kg", GymText.dumbbellStep(GYM, strings, Locale.US))
+        assertEquals("Stack steps of 5\u00A0lb", GymText.machineStep(GYM.copy(unit = "lb"), strings, Locale.US))
         val own = OwnStepView("leg-press", "Leg Press", 11.34)
-        assertEquals("Leg Press steps of 11.34 kg", GymText.ownStep(own, "kg", strings, Locale.US))
+        assertEquals("Leg Press steps of 11.34\u00A0kg", GymText.ownStep(own, "kg", strings, Locale.US))
         assertEquals("20, 2,5, 1,25", GymText.plates(GYM, Locale.forLanguageTag("nb-NO")))
     }
 
@@ -29,7 +29,7 @@ class GymTextTest {
 
     @Test
     fun onlyAMachineWithItsOwnGoesBackToTheGyms() {
-        assertEquals("Use the gym's 2.5 kg", GymText.useTheGyms(STEPS.copy(own = 20.0), strings, Locale.US))
+        assertEquals("Use the gym's 2.5\u00A0kg", GymText.useTheGyms(STEPS.copy(own = 20.0), strings, Locale.US))
         assertNull(GymText.useTheGyms(STEPS, strings, Locale.US))
         assertNull(GymText.useTheGyms(STEPS.copy(own = 20.0, usual = null), strings, Locale.US))
     }

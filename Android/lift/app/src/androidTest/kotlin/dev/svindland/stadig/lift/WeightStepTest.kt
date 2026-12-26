@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextReplacement
@@ -38,6 +39,17 @@ class WeightStepTest {
     /** The number beside − and +, which isn't a field until it's tapped. */
     private fun load() = rule.drawn("logger.load.entry").takeWhile { it.isDigit() || it == '.' }.toDouble()
 
+    private fun said() =
+        if (host.exists("steps.announcement")) {
+            rule
+                .onNodeWithTag("steps.announcement")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.ContentDescription]
+                .single()
+        } else {
+            ""
+        }
+
     /** Like a leg press that goes up in 20s, where the gym's stacks move by less. */
     @Test
     fun aMachineMovesByItsOwnStep() {
@@ -50,6 +62,10 @@ class WeightStepTest {
         rule.onNodeWithTag("steps.field").performTextReplacement("101")
         host.tap("steps.save")
         host.waitUntil("It says what a step can be") { "Enter a number over 0" in rule.drawn("steps.dialog") }
+        host.waitUntil("To a screen reader too") { said().startsWith("Enter a number over 0") }
+        val first = said()
+        host.tap("steps.save")
+        host.waitUntil("And again for the same number again") { said() != first }
         rule.onNodeWithTag("steps.field").performTextReplacement("20")
         host.tap("steps.save")
         host.waitFor("steps.dialog", shown = false)

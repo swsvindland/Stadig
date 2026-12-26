@@ -1,6 +1,5 @@
 package dev.svindland.stadig.lift.shared
 
-import androidx.compose.ui.semantics.text
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -19,6 +18,8 @@ data class WeightStepSheet(
     val answer: WeightStepScreen,
     /** What's in the field, once something was typed there. */
     val typed: String?,
+    /** How many saves were refused: a screen reader is told of each, also of the same number again. */
+    val refusals: Int = 0,
 )
 
 /** How far one exercise's machine moves at the person's gym, from its menu in a session. One dialog at a time. */
@@ -32,13 +33,16 @@ class WeightStepViewModel(
     /** Null while there's no dialog. A number that can't be a step is said in it ([WeightStepScreen.refused]), and it stays. */
     val state: StateFlow<SheetState<WeightStepSheet>?> = shown.asStateFlow()
     private var editor: SheetEditor<WeightStepRequest, String?, WeightStepSheet, Nothing>? = null
+    private var refusals = 0
 
     init {
         handle.get<String>(EXERCISE_KEY)?.let { start(it, handle[TYPED_KEY]) }
     }
 
     fun open(exerciseID: String) {
-        if (editor != null) return
+        // One whose first read failed has no dialog, and is asked for again.
+        if (editor != null && shown.value?.screen != null) return
+        close()
         handle[EXERCISE_KEY] = exerciseID
         start(exerciseID, typed = null)
     }
@@ -70,7 +74,12 @@ class WeightStepViewModel(
         text: String?,
     ) {
         val exerciseID = handle.get<String>(EXERCISE_KEY) ?: return
-        editor?.finish { _, _ -> WeightStepRequest(action, exerciseID, text) }
+        val request = WeightStepRequest(action, exerciseID, text)
+        val asked = shown.value?.screen?.typed
+        // Tried again after something else was typed, it's that which is meant, and which the dialog shows.
+        editor?.finish { typed, _ ->
+            if (typed == asked) request else WeightStepRequest("save", exerciseID, typed)
+        }
     }
 
     private fun start(
@@ -103,8 +112,14 @@ class WeightStepViewModel(
 
     private suspend fun ask(request: WeightStepRequest): BridgeResult<WeightStepSheet> =
         when (val result = model.weightStep(request)) {
-            is BridgeResult.Ok -> BridgeResult.Ok(WeightStepSheet(request.exerciseID, result.value, request.text))
-            is BridgeResult.Failed -> result
+            is BridgeResult.Ok -> {
+                if (result.value.refused) refusals += 1
+                BridgeResult.Ok(WeightStepSheet(request.exerciseID, result.value, request.text, refusals))
+            }
+
+            is BridgeResult.Failed -> {
+                result
+            }
         }
 
     private fun gone() {

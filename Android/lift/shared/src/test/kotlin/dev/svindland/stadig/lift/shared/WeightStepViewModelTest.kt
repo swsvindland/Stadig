@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift.shared
 
 import androidx.lifecycle.SavedStateHandle
+import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -114,6 +115,77 @@ class WeightStepViewModelTest {
             assertEquals(LEG_PRESS to "2", assertNotNull(again.state.value?.screen).let { it.exerciseID to it.typed })
         }
 
+    /** What the dialog shows is what's saved: 20 failed, and then 25 was typed. */
+    @Test
+    fun whatIsTypedAfterAFailureIsWhatIsTriedAgain() =
+        runTest(dispatcher) {
+            for (first in listOf("save", "reset")) {
+                own = 20.0
+                val dialog = open()
+                advanceUntilIdle()
+                fake.weightStepNow = { if (it.action == first) FAILED else BridgeResult.Ok(answer(it)) }
+                if (first == "save") dialog.type("40")
+                if (first == "save") dialog.save("40") else dialog.reset()
+                advanceUntilIdle()
+                fake.weightStepNow = { BridgeResult.Ok(answer(it)) }
+                dialog.type("25")
+                advanceUntilIdle()
+                assertNotNull(dialog.state.value?.problem).again()
+                advanceUntilIdle()
+                assertEquals(25.0, own, "After a $first")
+                dialog.close()
+            }
+        }
+
+    /** With nothing typed since, it's the same again. */
+    @Test
+    fun aFailedResetIsTriedAgainAsOne() =
+        runTest(dispatcher) {
+            own = 20.0
+            val dialog = open()
+            advanceUntilIdle()
+            dialog.type("40")
+            advanceUntilIdle()
+            fake.weightStepNow = { FAILED }
+            dialog.reset()
+            advanceUntilIdle()
+            fake.weightStepNow = { BridgeResult.Ok(answer(it)) }
+            assertNotNull(dialog.state.value?.problem).again()
+            advanceUntilIdle()
+            assertNull(own)
+        }
+
+    /** The menu's row isn't dead for the rest of the session. */
+    @Test
+    fun oneThatCouldNotBeReadIsAskedForAgain() =
+        runTest(dispatcher) {
+            fake.weightStepNow = { FAILED }
+            val dialog = open()
+            advanceUntilIdle()
+            world.model.dismiss(assertNotNull(world.model.problem.value))
+            fake.weightStepNow = { BridgeResult.Ok(answer(it)) }
+            dialog.open(LEG_PRESS)
+            advanceUntilIdle()
+            assertEquals(LEG_PRESS, assertNotNull(dialog.state.value?.screen).exerciseID)
+            assertNull(world.model.problem.value)
+        }
+
+    /** The second is said as the first was, though it's the same number. */
+    @Test
+    fun eachRefusedSaveCounts() =
+        runTest(dispatcher) {
+            val dialog = open()
+            advanceUntilIdle()
+            dialog.type("101")
+            advanceUntilIdle()
+            assertEquals(0, assertNotNull(dialog.state.value?.screen).refusals)
+            for (times in 1..2) {
+                dialog.save("101")
+                advanceUntilIdle()
+                assertEquals(times, assertNotNull(dialog.state.value?.screen).refusals)
+            }
+        }
+
     /** Closed, there's nothing to come back to, and another exercise's can be opened. */
     @Test
     fun closedItIsGone() =
@@ -134,5 +206,6 @@ class WeightStepViewModelTest {
 
     private companion object {
         const val LEG_PRESS = "leg-press"
+        val FAILED = BridgeResult.Failed(BridgeProblem.Storage)
     }
 }

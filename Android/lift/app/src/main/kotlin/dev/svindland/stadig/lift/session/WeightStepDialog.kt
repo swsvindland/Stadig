@@ -1,10 +1,16 @@
 package dev.svindland.stadig.lift.session
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -58,6 +64,10 @@ private fun Steps(
 ) {
     val locale = numberLocale()
     val text = sheet.screen?.typed ?: GymText.stepToTypeOver(steps, locale)
+    val refused = stringResource(SharedR.string.steps_refused)
+    val field = remember { BringIntoViewRequester() }
+    var announcement by remember { mutableStateOf(Announcement("", 0)) }
+    RefusalNews(sheet.screen?.refusals ?: 0, refused, field) { announcement = announcement.say(it) }
     BasicText(
         stringResource(SharedR.string.steps_title, steps.name),
         Modifier.semantics { heading() },
@@ -75,16 +85,19 @@ private fun Steps(
         keyboard = KeyboardType.Decimal,
         testTag = "steps.field",
         suffix = steps.unit,
-        message = if (steps.refused) stringResource(SharedR.string.steps_refused) else null,
-        modifier = Modifier.fillMaxWidth(),
+        message = if (steps.refused) refused else null,
+        modifier = Modifier.fillMaxWidth().bringIntoViewRequester(field),
     )
     sheet.problem?.let { ProblemOnSheet(it, "steps", trying = sheet.saving, onDismiss = null) }
-    InkButton(
-        stringResource(SharedR.string.sheet_save),
-        enabled = !sheet.saving,
-        testTag = "steps.save",
-        onClick = { model.save(text) },
-    )
+    Box {
+        InkButton(
+            stringResource(SharedR.string.sheet_save),
+            enabled = !sheet.saving,
+            testTag = "steps.save",
+            onClick = { model.save(text) },
+        )
+        Said(announcement, tag = "steps.announcement")
+    }
     GymText.useTheGyms(steps, strings(), locale)?.let {
         InkSecondaryButton(it, testTag = "steps.reset", onClick = model::reset)
     }

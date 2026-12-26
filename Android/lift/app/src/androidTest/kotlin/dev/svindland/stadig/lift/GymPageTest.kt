@@ -57,7 +57,7 @@ class GymPageTest {
     fun poundsBringPoundPlates() {
         open()
         host.tap("gym.unitLb")
-        waitForWords("gym.bar", "45 lb")
+        waitForWords("gym.bar", "45\u00A0lb")
         waitForWords("gym.plates", "45")
         leave()
         waitForWords("settings.gym", "plates in lb")
@@ -69,7 +69,7 @@ class GymPageTest {
         open()
         host.type("gym.name", "Garage", save = "gym.name")
         host.tap("gym.unitLb")
-        waitForWords("gym.bar", "45 lb")
+        waitForWords("gym.bar", "45\u00A0lb")
         rule.onNodeWithTag("gym.name").assertIsNotFocused()
         assertEquals("Garage", host.typed("gym.name"))
         leave()
@@ -122,7 +122,7 @@ class GymPageTest {
     fun aSaveThatFailsIsSaidOverSettingsAndTriedAgain() {
         open()
         host.tap("gym.unitLb")
-        waitForWords("gym.bar", "45 lb")
+        waitForWords("gym.bar", "45\u00A0lb")
         host.bridge.failing = { it is GymEditRequest && it.save }
         host.tap("settings.back")
         host.waitFor("root.problem")
