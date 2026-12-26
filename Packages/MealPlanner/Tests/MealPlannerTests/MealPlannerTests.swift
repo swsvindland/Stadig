@@ -291,7 +291,7 @@ struct MealPlannerTests {
     func assistantMerge() {
         func merged(_ request: String, avoid: [String], want: [String]) -> PlanChange {
             let (words, named) = PlanRequests.reading(request)
-            return PlanAssistant.merge(PlanRequests.read(avoid: avoid, want: want), words: words, named: named)
+            return PlanRequests.merge(PlanRequests.read(avoid: avoid, want: want), words: words, named: named)
         }
         // The word rules read "but chicken" as more chicken; the model's avoid wins.
         let butChicken = merged("I'd love anything but chicken", avoid: ["chicken"], want: [])

@@ -3,7 +3,7 @@ import PackageDescription
 
 /// The week's meals from prep-friendly whole-food building blocks, sized to the person's targets,
 /// with the grocery list and a timed Sunday prep. Nutrients come from the catalog; Apple's model
-/// only reads requests like "no fish this week".
+/// only reads requests like "no fish this week", and the word rules read them alone where there's none (Android).
 let package = Package(
     name: "MealPlanner",
     platforms: [.iOS(.v26), .macOS(.v26), .visionOS(.v26)],
