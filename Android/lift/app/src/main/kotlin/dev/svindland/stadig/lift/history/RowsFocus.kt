@@ -32,14 +32,25 @@ internal class RowsFocus(
         }
     }
 
-    /** Called before the row with [id] goes from [rows], which are in their order: takes the focus on to the next, or from the last back. */
+    /**
+     * Called before the row with [id] goes from [rows], which are in their order: takes the focus on to the next, or from the last back.
+     * They're under each other, or [across].
+     */
     fun leave(
         id: String,
         rows: List<String>,
+        across: Boolean = false,
     ) {
         if (row != id) return
         gone = rows.size == 1
-        if (!gone) page.moveFocus(if (id == rows.last()) FocusDirection.Up else FocusDirection.Down)
+        if (gone) return
+        val (back, on) =
+            if (across) {
+                FocusDirection.Previous to FocusDirection.Next
+            } else {
+                FocusDirection.Up to FocusDirection.Down
+            }
+        page.moveFocus(if (id == rows.last()) back else on)
     }
 
     /** Whether it was on the only row there was, which has gone: it's for what comes in the place of the rows. True once. */

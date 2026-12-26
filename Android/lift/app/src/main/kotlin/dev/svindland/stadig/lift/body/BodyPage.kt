@@ -50,6 +50,7 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.NumeralText
+import dev.svindland.stadig.design.RoundButton
 import dev.svindland.stadig.design.Ruler
 import dev.svindland.stadig.design.ScaleLabels
 import dev.svindland.stadig.design.UndoPlace
@@ -61,6 +62,7 @@ import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.design.textLocale
+import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.dayPatterns
 import dev.svindland.stadig.lift.exercise.Hairline
 import dev.svindland.stadig.lift.history.InItsCard
@@ -97,6 +99,7 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 internal class OnBody(
     val retry: () -> Unit = {},
     val proportions: () -> Unit = {},
+    val photos: () -> Unit = {},
     /** The tape's sheet, on a check-in there is or, with null, on a new one. */
     val measure: (id: String?) -> Unit = {},
     val delete: (id: String) -> Unit = {},
@@ -107,13 +110,14 @@ internal class OnBody(
 internal fun BodyPage(
     model: BodyViewModel,
     onProportions: () -> Unit,
+    onPhotos: () -> Unit,
     onMeasure: (id: String?) -> Unit,
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = model::retry,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val away by model.away.collectAsStateWithLifecycle()
-    BodyContent(state, away, OnBody(onRetry, onProportions, onMeasure, model::delete), modifier)
+    BodyContent(state, away, OnBody(onRetry, onProportions, onPhotos, onMeasure, model::delete), modifier)
 }
 
 /**
@@ -154,7 +158,7 @@ internal fun BodyContent(
                 contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.Top,
             ) {
-                item("heading") { Heading(screen) }
+                item("heading") { Heading(screen, onBody.photos) }
                 if (problem) item("problem") { BodyProblem(onBody.retry, Modifier.padding(top = 12.dp)) }
                 if (screen != null) cards(screen, focus, onBody)
             }
@@ -175,12 +179,16 @@ internal fun BodyContent(
 }
 
 @Composable
-private fun Heading(screen: BodyScreen?) =
-    PageHeading(
-        screen?.lastCheckIn?.let { BodyText.lastCheckIn(it, dayPatterns(), strings(), textLocale()) },
-        stringResource(SharedR.string.body_title),
-        eyebrowTag = "body.lastCheckIn",
-    )
+private fun Heading(
+    screen: BodyScreen?,
+    onPhotos: () -> Unit,
+) = PageHeading(
+    screen?.lastCheckIn?.let { BodyText.lastCheckIn(it, dayPatterns(), strings(), textLocale()) },
+    stringResource(SharedR.string.body_title),
+    eyebrowTag = "body.lastCheckIn",
+) {
+    RoundButton(R.drawable.ic_camera, stringResource(SharedR.string.photos_title), "body.openPhotos", onPhotos)
+}
 
 private fun LazyListScope.cards(
     screen: BodyScreen,
@@ -196,12 +204,25 @@ private fun LazyListScope.cards(
     }
     screen.waist?.let { waist -> card("waist") { WaistCard(waist, screen.lengthUnit) } }
     if (screen.tape.isNotEmpty()) card("tape") { TapeCard(screen.tape) }
-    screen.proportions?.let { proportions ->
-        card("rows") {
-            val line = BodyText.proportions(proportions, strings())
-            val title = stringResource(SharedR.string.body_proportions)
-            RowCard(title = null, rows = listOf({ LinkRow(title, line, "body.proportions", onBody.proportions) }))
-        }
+    card("rows") {
+        val strings = strings()
+        val rows =
+            buildList<@Composable () -> Unit> {
+                screen.proportions?.let {
+                    val line = BodyText.proportions(it, strings)
+                    add {
+                        LinkRow(
+                            stringResource(SharedR.string.body_proportions),
+                            line,
+                            "body.proportions",
+                            onBody.proportions,
+                        )
+                    }
+                }
+                val line = BodyText.photos(screen.photos, strings)
+                add { LinkRow(stringResource(SharedR.string.photos_title), line, "body.photos", onBody.photos) }
+            }
+        RowCard(title = null, rows)
     }
     if (screen.checkIns.isEmpty()) return
     item("check-ins") {
@@ -415,15 +436,16 @@ private fun CheckInRow(
     }
 }
 
-/** The measurements couldn't be read: what's here is from before, if anything is. */
+/** The measurements couldn't be read, or what [words] says: what's here is from before, if anything is. */
 @Composable
 internal fun BodyProblem(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    words: Int = SharedR.string.body_problem,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         BasicText(
-            stringResource(SharedR.string.body_problem),
+            stringResource(words),
             modifier = Modifier.testTag("body.problem").semantics { liveRegion = LiveRegionMode.Polite },
             style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
         )

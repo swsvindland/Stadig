@@ -193,6 +193,7 @@ internal fun LaunchArguments.firstPages(): List<NavKey> =
         if (opensBody) {
             add(BodyKey)
             if (proportions) add(ProportionsKey)
+            if (photos) add(PhotosKey)
         }
         // Last of the tabs' pages: the last is the one that shows.
         if (openSettings) {

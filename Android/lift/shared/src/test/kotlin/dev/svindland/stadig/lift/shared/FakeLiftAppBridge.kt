@@ -145,6 +145,13 @@ class FakeLiftAppBridge(
     var bodyNow: (() -> BridgeResult<BodyScreen>)? = null
     var measurementNow: ((MeasurementRequest) -> BridgeResult<MeasurementScreen>)? = null
 
+    /** And what the progress photos and a photo that's added do. */
+    var photosNow: (() -> BridgeResult<PhotosScreen>)? = null
+    var addPhotoNow: ((PhotoRequest) -> BridgeResult<AppStatus>)? = null
+
+    /** Holds the next photo that's added back until it completes. */
+    @Volatile var addPhotoHold: CompletableDeferred<Unit>? = null
+
     /** What Settings and its pages answer once their queues are dry. */
     var settingsNow: (() -> BridgeResult<SettingsScreen>)? = null
     var settingNow: ((SettingRequest) -> BridgeResult<AppStatus>)? = null
@@ -601,7 +608,7 @@ class FakeLiftAppBridge(
     ): BridgeResult<PhotosScreen> {
         log += "photos"
         moments += StatusCall(nowMillis, zoneId)
-        return checkNotNull(photosAnswers.poll()) { "No photos answer queued" }
+        return photosAnswers.poll() ?: checkNotNull(photosNow?.invoke()) { "No photos answer queued" }
     }
 
     override suspend fun photoSize(
@@ -621,7 +628,11 @@ class FakeLiftAppBridge(
         log += "addPhoto"
         addPhotoCalls += request to jpeg
         moments += StatusCall(nowMillis, zoneId)
-        return checkNotNull(addPhotoAnswers.poll()) { "No answer to an added photo queued" }
+        val gate = addPhotoHold
+        addPhotoHold = null
+        gate?.await()
+        return addPhotoAnswers.poll()
+            ?: checkNotNull(addPhotoNow?.invoke(request)) { "No answer to an added photo queued" }
     }
 
     override suspend fun photo(photoId: String): BridgeResult<ByteArray> {
