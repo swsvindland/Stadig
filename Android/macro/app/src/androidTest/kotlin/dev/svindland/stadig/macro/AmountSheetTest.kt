@@ -441,7 +441,7 @@ class AmountSheetTest {
         val log = MacroLogViewModel(app.model, SavedStateHandle())
         val amount = MacroAmountViewModel(app.model, SavedStateHandle())
         rule.runOnUiThread { log.show(MONDAY) }
-        show { LogPage(log, amount) }
+        show { LogPage(log, amount, onAdd = {}) }
         waitFor("log.entry")
         rule.letADoubleTapPass()
         assertFalse(log.midway)

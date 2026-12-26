@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
-import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -600,18 +599,27 @@ class ComposerTest {
         assertEquals(emptyList<SemanticsNode>(), nodes("composer.retry"))
     }
 
-    /** There's no logger to open with them yet, so nothing looks or sounds as if it did. */
+    /** Out of the field, with what was typed beside them logged. The page is in sight again when that closes. */
     @Test
-    fun wordsNothingIsFoundForStay() {
+    fun wordsNothingIsFoundForOpenTheLogger() {
         open()
+        val before = foods()
         startTyping()
-        type("flurbx", best = "flurbx")
-        rule.onNodeWithTag("today.match.0").assertHasNoClickAction()
-        assertFalse(said("today.match.0"), said("today.match.0").contains("Return"))
+        type("2 eggs, flurbx", best = "Find “flurbx”")
+        rule.onNodeWithTag("today.match.0").assertHasClickAction()
         rule.onNodeWithTag("today.composer").performImeAction()
-        rule.waitForIdle()
-        assertEquals("flurbx", typed())
-        assertEquals(emptyList<SemanticsNode>(), nodes("toast"))
+        waitFor("logger.search")
+        waitUntil { typed("logger.search") == "flurbx" }
+        waitUntil { foods().size == before.size + 1 }
+        press("logger.done")
+        waitForNo("logger.search")
+        assertEquals("", typed())
+        rule.onNodeWithTag("today.screen").assertIsDisplayed()
+
+        startTyping()
+        type("zorblat", best = "Find “zorblat”")
+        press("today.match.0")
+        waitUntil { nodes("logger.search").isNotEmpty() && typed("logger.search") == "zorblat" }
     }
 
     // MARK: Where it logs, and what it keeps

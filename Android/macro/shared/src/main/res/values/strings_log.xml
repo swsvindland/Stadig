@@ -99,6 +99,7 @@
     <!-- Calories that are a guess. -->
     <string name="log_about">≈%1$s</string>
     <!-- A card's menu and a row's swipes. -->
+    <string name="log_add_to">Add to %1$s</string>
     <string name="log_repeat_now">Repeat Now</string>
     <string name="log_remove">Remove</string>
     <string name="log_delete">Delete</string>

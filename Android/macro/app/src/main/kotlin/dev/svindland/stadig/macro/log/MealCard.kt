@@ -66,7 +66,8 @@ private val CARD_SHAPE = RoundedCornerShape(22.dp)
 
 /**
  * A meal: what it's called and when, its protein, carbs and fat, what it adds up to and its menu, then its foods, of which those
- * that are going ([isGoing]) are swiped away. A tap on a food has [onOpen] open its amount.
+ * that are going ([isGoing]) are swiped away. A tap on a food has [onOpen] open its amount, and [onAdd] opens the logger where another food
+ * would join it.
  */
 @Composable
 internal fun MealCard(
@@ -75,12 +76,18 @@ internal fun MealCard(
     model: MacroLogViewModel,
     format: LogFormat,
     onOpen: (MacroFoodRow) -> Unit,
+    onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth().inkCard().clip(CARD_SHAPE)) {
         Row(Modifier.padding(start = 16.dp)) {
             MealHeader(meal, format, Modifier.weight(1f).padding(top = 12.dp, bottom = 8.dp))
-            MealMenu(meal, onRepeat = { model.repeat(meal) }, onRemove = { model.delete(meal) })
+            MealMenu(
+                meal,
+                onAdd = onAdd,
+                onRepeat = { model.repeat(meal) },
+                onRemove = { model.delete(meal) },
+            )
         }
         meal.foods.forEachIndexed { index, food ->
             key(food.id) {
@@ -195,15 +202,20 @@ private fun Gram(
     }
 }
 
-/** What's done with a meal: logged again now, or taken out of the day. Its items stay live while it closes, so only the first press counts. */
+/**
+ * What's done with a meal: added to, logged again now, or taken out of the day. Its items stay live while it closes, so only the first
+ * press counts.
+ */
 @Composable
 private fun MealMenu(
     meal: MacroMealCard,
+    onAdd: () -> Unit,
     onRepeat: () -> Unit,
     onRemove: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     val options = stringResource(SharedR.string.log_options, meal.title)
+    val addTo = stringResource(SharedR.string.log_add_to, meal.title)
     val choose = { act: () -> Unit ->
         if (open) {
             open = false
@@ -228,6 +240,7 @@ private fun MealMenu(
         }
         ScrollsByItself {
             DropdownMenu(open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
+                MenuItem(addTo, "log.addToMeal") { choose(onAdd) }
                 MenuItem(SharedR.string.log_repeat_now, "log.hourMenu.repeat") { choose(onRepeat) }
                 MenuItem(SharedR.string.log_remove, "log.hourMenu.remove", destructive = true) { choose(onRemove) }
             }

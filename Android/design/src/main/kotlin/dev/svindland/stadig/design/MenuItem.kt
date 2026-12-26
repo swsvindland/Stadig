@@ -16,11 +16,20 @@ fun MenuItem(
     tag: String,
     destructive: Boolean = false,
     onClick: () -> Unit,
+) = MenuItem(stringResource(words), tag, destructive, onClick)
+
+/** The same with [words] that a name has been put in. */
+@Composable
+fun MenuItem(
+    words: String,
+    tag: String,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
 ) {
     DropdownMenuItem(
         text = {
             BasicText(
-                stringResource(words),
+                words,
                 style = TextStyle(fontSize = 16.sp, color = (if (destructive) Ink.bad else Ink.text).resolve()),
             )
         },

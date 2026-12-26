@@ -1,5 +1,6 @@
 package dev.svindland.stadig.macro.composer
 
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -144,7 +145,7 @@ private val WHOLE = object : BringIntoViewSpec {}
  * it ends what it scrolls with [LocalFootRoom], in a [ClearOfTheComposer]. The Undo snackbar stands over the composer.
  *
  * [tag] is where it is, for its test tags: "today" on Today and "tab" on the others. [onFind] opens the logger with words that nothing
- * was found for; without one, they're only said to be that.
+ * was found for, by Return or by a tap on them: they go there, and the page is in sight again when that closes.
  */
 @Composable
 internal fun WithComposer(
@@ -153,7 +154,7 @@ internal fun WithComposer(
     placeholder: String,
     tag: String,
     modifier: Modifier = Modifier,
-    onFind: ((String) -> Unit)? = null,
+    onFind: (String) -> Unit,
     page: @Composable () -> Unit,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
@@ -178,6 +179,12 @@ internal fun WithComposer(
     Tell(model, field, typing)
     LaunchedEffect(held.isOwed) { if (held.isOwed) held.field.requestFocus() }
     LaunchedEffect(state.left) { state.left?.let { model.took(it, done = field.take(it)) } }
+    LaunchedEffect(state.find) {
+        val words = state.find ?: return@LaunchedEffect
+        close()
+        onFind(words)
+        model.found(words)
+    }
     WhenTheKeyboardGoes(held, close)
     LaunchedEffect(wayBack.isTaken) {
         // The page is laid out uncovered by the time this runs.
@@ -226,7 +233,6 @@ internal fun WithComposer(
                                     held.backToTheField()
                                     model.log(match, screen, field.text.toString())
                                 },
-                                onFind,
                             )
                         } else if (typing && !typed) {
                             UsualTiles(drawn, tag, onLog = { tile -> model.log(tile, drawn) })
@@ -249,10 +255,7 @@ internal fun WithComposer(
             ),
         modifier =
             modifier.fillMaxSize().onPreviewKeyEvent {
-                held.isKeyAtWork = true
-                // The key has done what it does by then. When it's let go of may never be heard here: the keyboard on the screen hears a
-                // key first, and one that's on its way out keeps that to itself.
-                view.post { held.isKeyAtWork = false }
+                held.hearsAKey(view)
                 wayBack.hears(it)
             },
         measurePolicy =
@@ -316,7 +319,16 @@ internal class ComposerFocus(
     }
 
     /** A key is doing what it does, going down or let go of, which may be what the focus goes with. */
-    var isKeyAtWork = false
+    private var isKeyAtWork = false
+
+    /**
+     * Before a key does anything, in [view]. It has done what it does by the next thing done there. When it's let go of may never be heard:
+     * the keyboard on the screen hears a key first, and one that's on its way out keeps that to itself.
+     */
+    fun hearsAKey(view: View) {
+        isKeyAtWork = true
+        view.post { isKeyAtWork = false }
+    }
 
     /** By a key it's the way out. A finger is none, and neither is what had the focus going by itself, as the matches do for a failure. */
     private fun lost() {

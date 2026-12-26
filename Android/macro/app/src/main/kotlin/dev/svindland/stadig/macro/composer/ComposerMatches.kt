@@ -29,9 +29,7 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -52,21 +50,20 @@ import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.macro.shared.ComposerText
 import dev.svindland.stadig.macro.shared.MacroComposerScreen
 import dev.svindland.stadig.macro.shared.MacroMatch
-import dev.svindland.stadig.macro.shared.MacroMatches
 
-private val CARD = RoundedCornerShape(18.dp)
+internal val MATCH_CARD = RoundedCornerShape(18.dp)
 private val TILE = RoundedCornerShape(12.dp)
 
 /**
  * What the food being typed could be, coming up over the field: the best nearest it, on a card with the key that logs it. The others
- * scroll where they don't all fit. A tap logs one with the foods typed before it; [onFind] takes words that nothing was found for.
+ * scroll where they don't all fit. A tap logs one with the foods typed before it, or opens the logger with words that nothing was found
+ * for.
  */
 @Composable
 internal fun ComposerMatches(
     screen: MacroComposerScreen,
     tag: String,
     onLog: (MacroMatch) -> Unit,
-    onFind: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     if (screen.matches.isEmpty()) return
@@ -78,11 +75,7 @@ internal fun ComposerMatches(
                     match,
                     screen.hasCatalog,
                     foods = screen.foods.takeIf { index == 0 },
-                    onClick =
-                        when (match.kind) {
-                            MacroMatches.UNMATCHED -> onFind?.let { find -> { find(match.name) } }
-                            else -> ({ onLog(match) })
-                        },
+                    onClick = { onLog(match) },
                     Modifier.testTag("$tag.match.$index"),
                 )
             }
@@ -126,7 +119,7 @@ private fun Match(
     match: MacroMatch,
     hasCatalog: Boolean,
     foods: Int?,
-    onClick: (() -> Unit)?,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val best = foods != null
@@ -135,41 +128,59 @@ private fun Match(
     val name = ComposerText.spokenMatch(match, hasCatalog, strings, numbers)
     val hint = foods?.let { ComposerText.spokenKey(match, it, strings) }
     val spoken = if (hint == null) name else nameAndHint(name, hint)
-    val key = foods?.let { ComposerText.key(match, it, strings) }
-    val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
     val card =
         if (best) {
             Modifier
-                .background(Ink.surface.resolve(), CARD)
-                .border(1.5.dp, LocalAccent.current.resolve(), CARD)
+                .background(Ink.surface.resolve(), MATCH_CARD)
+                .border(1.5.dp, LocalAccent.current.resolve(), MATCH_CARD)
         } else {
             Modifier
         }
-    val whole =
-        if (onClick != null) {
-            Modifier.clickable(role = Role.Button, onClick = onClick).spokenAs(spoken)
-        } else {
-            // Nothing happens on a tap, so it doesn't look or sound as if something would.
-            Modifier.clearAndSetSemantics { text = AnnotatedString(spoken) }
-        }
-    Row(
+    MatchRow(
+        title = ComposerText.title(match, strings, numbers),
+        rest = match.rest,
+        detail = ComposerText.detail(match, hasCatalog, strings, numbers),
+        marker = match.marker,
+        key = foods?.let { ComposerText.key(match, it, strings) },
+        best,
         modifier
             .fillMaxWidth()
-            .clip(CARD)
+            .clip(MATCH_CARD)
             .then(card)
-            .then(whole)
+            .clickable(role = Role.Button, onClick = onClick)
+            .spokenAs(spoken),
+    )
+}
+
+/**
+ * What a food that could be meant is: its [marker], its [title] with the [rest] of its name, and what would be logged ([detail]). The
+ * [best] one is on a card, and says which [key] logs it.
+ */
+@Composable
+internal fun MatchRow(
+    title: String,
+    rest: String?,
+    detail: String,
+    marker: String?,
+    key: String?,
+    best: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
+    Row(
+        modifier
             .heightIn(min = 56.dp)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // On the ground a tile is the card's colour, and on the card the one set in it.
-        Marker(match.marker, if (best) Ink.raised else Ink.surface)
+        Marker(marker, if (best) Ink.raised else Ink.surface)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(
                 buildAnnotatedString {
-                    append(ComposerText.title(match, strings, numbers))
-                    match.rest?.let {
+                    append(title)
+                    rest?.let {
                         append("  ")
                         withStyle(
                             SpanStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal, color = Ink.text2.resolve()),
@@ -185,7 +196,7 @@ private fun Match(
                     ),
             )
             BasicText(
-                ComposerText.detail(match, hasCatalog, strings, numbers),
+                detail,
                 style =
                     TextStyle(
                         fontSize = 12.sp,

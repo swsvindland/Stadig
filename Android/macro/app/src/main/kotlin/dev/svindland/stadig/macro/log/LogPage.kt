@@ -49,7 +49,6 @@ import dev.svindland.stadig.macro.shared.MacroAmountViewModel
 import dev.svindland.stadig.macro.shared.MacroDayItem
 import dev.svindland.stadig.macro.shared.MacroDayItems
 import dev.svindland.stadig.macro.shared.MacroFoodRow
-import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogState
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 
@@ -64,16 +63,15 @@ private val SIDE = 16.dp
  * A tap on a food opens its [amount]. [covered] is whether the main screen has something half done over the page, which with what the page
  * has open itself keeps it on its day while the app is away ([MacroLogViewModel.midway]).
  *
- * [onAdd] opens the logger at a time. Without it, which is until there is one, nothing that would open it is drawn: the open hours, and
- * every + but a usual meal's own.
+ * [onAdd] opens the logger at a time.
  */
 @Composable
 fun LogPage(
     model: MacroLogViewModel,
     amount: MacroAmountViewModel,
+    onAdd: (Long) -> Unit,
     modifier: Modifier = Modifier,
     covered: Boolean = false,
-    onAdd: ((Long) -> Unit)? = null,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -164,15 +162,14 @@ private fun DayList(
     model: MacroLogViewModel,
     format: LogFormat,
     onOpen: (MacroFoodRow) -> Unit,
-    onAdd: ((Long) -> Unit)?,
+    onAdd: (Long) -> Unit,
     over: (@Composable (Modifier) -> Unit)?,
 ) {
     val screen = state.screen
-    val adds = onAdd != null
-    val items = remember(screen, adds) { screen?.drawn(adds).orEmpty() }
+    val items = screen?.items.orEmpty()
     val list = rememberLazyListState()
     if (screen != null && state.opens) {
-        val opening = remember(screen, items) { screen.openingIn(items) }
+        val opening = remember(screen) { screen.items.indexOfFirst { it.id == screen.opening }.coerceAtLeast(0) }
         val place =
             when {
                 over == null -> opening
@@ -223,28 +220,16 @@ private fun Piece(
     model: MacroLogViewModel,
     format: LogFormat,
     onOpen: (MacroFoodRow) -> Unit,
-    onAdd: ((Long) -> Unit)?,
+    onAdd: (Long) -> Unit,
 ) {
-    item.meal?.let { MealCard(it, isGoing, model, format, onOpen) }
+    item.meal?.let { MealCard(it, isGoing, model, format, onOpen, onAdd = { onAdd(item.timeMillis) }) }
     if (item.usual.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             for (usual in item.usual) UsualMealCard(usual, format, onLog = { model.log(usual) }, onAdd = onAdd)
         }
     }
     if (item.kind == MacroDayItems.NOW) NowRow(item, format, onChip = model::log, onAdd = onAdd)
-    val hours = item.hours
-    if (hours != null && onAdd != null) HourSlots(hours, format, onAdd)
-}
-
-/** The pieces there's something to draw of: open hours are only a way into the logger. */
-private fun MacroLogDay.drawn(adds: Boolean) = items.filter { adds || it.kind != MacroDayItems.HOURS }
-
-/** Where the day opens in [drawn]: at its opening, or what comes next where that isn't drawn. */
-private fun MacroLogDay.openingIn(drawn: List<MacroDayItem>): Int {
-    val opening = items.indexOfFirst { it.id == opening }
-    if (opening < 0) return 0
-    val next = items.drop(opening).firstOrNull { it in drawn } ?: return maxOf(drawn.lastIndex, 0)
-    return drawn.indexOf(next)
+    item.hours?.let { HourSlots(it, format, onAdd) }
 }
 
 private fun MacroDayItem.pieces(): List<String> =
