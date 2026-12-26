@@ -138,10 +138,8 @@ struct OnboardingView: View {
         }
         .inkForm()
         .safeAreaInset(edge: .bottom) {
-            next(enabled: !profile.goals.isEmpty) {
-                if let h = Format.parse(heightText), h > 0 {
-                    profile.heightCm = profile.units.length.toCentimetres(h)
-                }
+            next(enabled: !profile.goals.isEmpty && (!heightTyped || heightCm != nil)) {
+                profile.heightCm = heightCm
                 step = .weight
             }
         }
@@ -200,6 +198,14 @@ struct OnboardingView: View {
             }
         } header: {
             Text("You").eyebrow()
+        } footer: {
+            if heightTyped && heightCm == nil {
+                let unit = profile.units.length
+                let range = SharedProfile.plausibleHeights(in: unit)
+                Text(
+                    "That doesn't look like a height in \(unit == .cm ? "centimetres" : "inches"). Enter \(range.lowerBound) to \(range.upperBound), or leave it empty."
+                )
+            }
         }
         Section {
             Stepper("\(profile.schedule.daysPerWeek) days a week", value: $profile.schedule.daysPerWeek, in: 0...7)
@@ -447,6 +453,12 @@ struct OnboardingView: View {
 
     /// Health's weight as the field shows it in the units chosen.
     func healthText(_ kg: Double) -> String { Format.editable(profile.units.weight.fromKilograms(kg), digits: 1) }
+
+    var heightTyped: Bool { !heightText.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// The height typed, while it's one a person could be: 1.8 for metres, or a height typed in the
+    /// other unit, isn't one to plan calories from.
+    var heightCm: Double? { SharedProfile.plausibleHeight(Format.parse(heightText).map(profile.units.length.toCentimetres)) }
 
     var weightTyped: Bool { !weightText.trimmingCharacters(in: .whitespaces).isEmpty }
 

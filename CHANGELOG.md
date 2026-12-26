@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 #### Fixed
 
 - In How was the week?, Didn't sits beside Went again. It could drop onto the next class's name, where it was hard to read and to tap.
+- A height that can't be right, like 1.8 where centimetres are asked, is no longer taken: setup and Settings say what to enter instead. One saved before counts as no height, so if yours is empty in Settings, under About you, type it in again.
 - Plan shows each week of a block once, and moves to Deload on the day the deload starts. A block begun on a Friday, Saturday or Sunday showed its last week before the deload twice and counted a week too many, and one begun midweek stayed on that week for the deload's first days.
 - Today's assessment counts its weeks as Plan does when a trip changes them.
 
@@ -37,6 +38,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 #### Fixed
 
 - Food that Apple Health wouldn't take the first time is tried again, and no longer keeps the foods saved with it out. Settings says when something wasn't taken.
+- Setup no longer takes a height that can't be right, like 1.8 where centimetres are asked: it says what to enter instead. Such a height, typed here or in Stadig Lift, made your starting calories, and the least a cut can go down to, far too low. One saved before now counts as no height, and an average one is used until Apple Health or Stadig Lift has yours.
 
 ## Stadig Lift 1.2 and Stadig Macro 1.2 (2026-12-17)
 

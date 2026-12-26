@@ -36,6 +36,29 @@ struct StartingPointTests {
         #expect(shares.protein > 0.15 && shares.fat > 0.2)
     }
 
+    /// The profile as a store holds it, with this height: what an app that let any number in wrote.
+    private func stored(heightCm: Double?) throws -> SharedProfile {
+        var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(profile)) as? [String: Any])
+        json["heightCm"] = heightCm
+        return try JSONDecoder().decode(SharedProfile.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+
+    /// 1.8 typed for metres where centimetres were asked made 950 kcal a day of it, and a floor under
+    /// a cut as low.
+    @Test(
+        "A height nobody could be starts from the formula's usual one, not from next to nothing",
+        arguments: [(nil, 2_640), (0, 2_640), (1.8, 2_640), (18, 2_640), (180, 2_670)] as [(Double?, Double)])
+    func heights(heightCm: Double?, kcal: Double) throws {
+        var set = profile
+        set.heightCm = heightCm
+        for profile in [try stored(heightCm: heightCm), set] {
+            #expect(StartingPoint.make(profile: profile, weightKg: 82, today: today).kcal == kcal)
+            let resting = Energy.restingEnergy(profile: profile, kg: 82, on: today)
+            #expect(resting == (heightCm == 180 ? 1_770 : 1_751.25))
+            #expect(Targets.floor(.cut, restingKcal: resting) == resting)
+        }
+    }
+
     @Test("A fortnight of weigh-ins already in Health shortens the assessment")
     func shorter() {
         #expect(StartingPoint.make(profile: profile, weightKg: 82, today: today, weighInsBefore: 12).assessmentDays == 14)

@@ -2122,8 +2122,9 @@ final class AppModel {
             healthReads.windowRead(since: since)
         }
         // Taken again once Health answers, so a profile that arrived meanwhile isn't written over.
-        if let before = newestProfile, before.heightCm == nil, let height = await health.latestHeight(), var newest = newestProfile,
-            newest.heightCm == nil
+        // One nobody could be counts as none there too, or every read would save the profile again.
+        if let before = newestProfile, before.heightCm == nil, let height = SharedProfile.plausibleHeight(await health.latestHeight()),
+            var newest = newestProfile, newest.heightCm == nil
         {
             newest.heightCm = height
             save(profile: newest)

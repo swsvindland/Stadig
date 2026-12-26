@@ -1,6 +1,7 @@
 import ExerciseLibrary
 import Foundation
 import SystemCore
+import SystemRecords
 import Testing
 
 @testable import LiftEngine
@@ -242,6 +243,22 @@ struct GeneratorTests {
         let summary = Analyst.summary(state, Analyst.analyse(state))
         #expect((summary.physique?.fatLoss ?? 0) > 0)
         #expect(summary.physique?.targets == .vTaper)
+    }
+
+    /// A height stored as 0 made the tape's body fat infinite, which JSON can't hold: the summary
+    /// never reached Stadig Macro.
+    @Test(arguments: [0, 1.8, 18]) func aStoredHeightNobodyCouldBeStillPublishesTheSummary(heightCm: Double) throws {
+        var json = try #require(try JSONSerialization.jsonObject(with: SystemJSON.encoder().encode(Fixture.profile())) as? [String: Any])
+        json["heightCm"] = heightCm
+        let profile = try SystemJSON.decoder().decode(SharedProfile.self, from: JSONSerialization.data(withJSONObject: json))
+        let state = LiftState(
+            profile: profile, settings: LiftSettings(), gym: Gym.preset(.fullGym, unit: .kg), catalog: Fixture.catalog,
+            measurements: [BodyMeasurements(day: Fixture.start, neckCm: 39, shouldersCm: 124, waistCm: 88)], today: Fixture.start)
+        let summary = Analyst.summary(state, Analyst.analyse(state))
+        #expect(summary.measurements?.waistCm == 88)
+        #expect(summary.physique?.bodyFatPercent == nil)
+        #expect(summary.physique?.waistToHeight == nil)
+        #expect(throws: Never.self) { try SystemJSON.encoder().encode(summary) }
     }
 
     @Test func aLaggingSideTrainsOneSideAtATime() {

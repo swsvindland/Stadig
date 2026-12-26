@@ -135,6 +135,27 @@ struct SharedContainerTests {
         #expect(model.profile?.heightCm == 183)
     }
 
+    /// 1.8 for metres, from a Stadig Lift that took any number: setup's calories and a cut's floor are
+    /// the usual height's, not next to nothing.
+    @Test func aHeightNobodyCouldBeInTheSharedProfileCountsAsNone() throws {
+        let environment = TestEnvironment()
+        try environment.shared.write(SharedProfile.sample(createdBy: .liftTrack), to: .profile, by: .liftTrack)
+        let file = environment.shared.directory.appending(path: "core/profile.json")
+        let written = try String(contentsOf: file, encoding: .utf8)
+        let older = written.replacing("\"heightCm\":180", with: "\"heightCm\":1.8")
+        #expect(older != written)
+        try older.write(to: file, atomically: true, encoding: .utf8)
+
+        let model = environment.model()
+        let shared = try #require(model.sharedProfile)
+        #expect(shared.heightCm == nil && shared.birthYear == 1990)
+        var none = SharedProfile.sample()
+        none.heightCm = nil
+        #expect(
+            StartingPoint.make(profile: shared, weightKg: 82, today: model.today)
+                == StartingPoint.make(profile: none, weightKg: 82, today: model.today))
+    }
+
     // MARK: Life modes
 
     @Test func aLifeModeSavedHereIsShared() throws {
