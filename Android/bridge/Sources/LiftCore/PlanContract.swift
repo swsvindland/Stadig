@@ -140,6 +140,8 @@ struct PlanOptionsView: Codable, Equatable {
     var replan: String?
     /// "Prioritise automatically".
     var autoPrioritise: Bool
+    /// The areas to bring up, by their labels.
+    var focus: [String]
 }
 
 /// Something the block does more or less of (`PlanFacts.Priority`).

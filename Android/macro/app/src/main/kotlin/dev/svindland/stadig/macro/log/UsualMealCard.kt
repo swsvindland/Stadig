@@ -50,26 +50,19 @@ private val DASH_WIDTH = 1.5.dp
 
 /**
  * A meal that isn't logged yet, in dashes where it would go: what's usual at this time, and a + that logs it. A tap on the rest logs
- * something else at the time instead, where there's a logger for it ([onAdd]).
+ * something else at the time instead ([onAdd]).
  */
 @Composable
 internal fun UsualMealCard(
     usual: MacroUsualMeal,
     format: LogFormat,
     onLog: () -> Unit,
-    onAdd: ((Long) -> Unit)?,
+    onAdd: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val time = remember(usual.timeMillis, format) { format.time(usual.timeMillis) }
     val day = remember(usual.sameAs, format) { format.relative(usual.sameAs) }
     val other = stringResource(R.string.log_something_else, time)
-    val body =
-        if (onAdd != null) {
-            Modifier.clickable(role = Role.Button) { onAdd(usual.timeMillis) }.spokenAs(other)
-        } else {
-            // The + says what it logs, when and as which day, so for a reader the card is that button alone.
-            Modifier.clearAndSetSemantics {}
-        }
     Row(
         modifier.fillMaxWidth().dashes(),
         verticalAlignment = Alignment.CenterVertically,
@@ -78,7 +71,8 @@ internal fun UsualMealCard(
             Modifier
                 .weight(1f)
                 .testTag("catchUp.time")
-                .then(body)
+                .clickable(role = Role.Button) { onAdd(usual.timeMillis) }
+                .spokenAs(other)
                 .padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {

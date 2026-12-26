@@ -20,8 +20,9 @@ interface SwiftCore {
  * `environ`), which is why every later change runs on [SwiftThread].
  *
  * Call [start] first thing in `Application.onCreate`, before anything that calls into Swift. Nothing in the app may
- * reach Swift before that: a ContentProvider runs before `onCreate`, so one added later must not call into Swift, or
- * must make this call itself first.
+ * reach Swift before that: a ContentProvider runs before `onCreate`, so one must not call into Swift, or must make this
+ * call itself first. The one there is, `:sharing`'s, never calls it. [start] loads no Swift either, so a process that was
+ * started only to serve a file or to ring a rest's end does without it.
  */
 object SwiftProcess {
     private var started = false

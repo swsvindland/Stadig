@@ -188,6 +188,20 @@ public struct FatigueLoad: Hashable, Codable, Sendable {
     public var totalLocal: Double { Muscle.Region.allCases.compactMap { local[$0] }.reduce(0, +) }
 }
 
+extension FatigueLoad {
+    /// As the compiler would write it, the regions a list of name and cost by turns, but always in the same order. A dictionary's own is
+    /// another at every launch, and a shared file whose bytes differ is written again and carried to the person's other devices.
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(systemic, forKey: .systemic)
+        var regions = c.nestedUnkeyedContainer(forKey: .local)
+        for (region, cost) in local.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+            try regions.encode(region)
+            try regions.encode(cost)
+        }
+    }
+}
+
 public enum ActivitySource: Codable, Hashable, Sendable {
     /// Imported from Apple Health, by the sample's UUID so it's never imported twice.
     case health(UUID, sourceName: String)
@@ -287,14 +301,15 @@ public struct ActivityLog: Hashable, Codable, Sendable, Identifiable {
 
 extension ActivityLog {
     /// As it was written, with a million minutes at most, nearly two years: a month's activities are added up, and one from a
-    /// damaged backup mustn't take the sum past what a whole number holds. A heart rate nobody has is as though it was never read.
+    /// damaged backup mustn't take the sum past what a whole number holds. Its effort is one of the ten there are, which an Android phone
+    /// reads as a 32-bit number. A heart rate nobody has is as though it was never read.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         type = try c.decode(ActivityType.self, forKey: .type)
         start = try c.decode(Date.self, forKey: .start)
         minutes = clamp(try c.decode(Int.self, forKey: .minutes), 0, 1_000_000)
-        intensity = try c.decode(Int.self, forKey: .intensity)
+        intensity = clamp(try c.decode(Int.self, forKey: .intensity), 1, 10)
         source = try c.decode(ActivitySource.self, forKey: .source)
         averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate).flatMap { (0...1_000).contains($0) ? $0 : nil }
         distanceMeters = try c.decodeIfPresent(Double.self, forKey: .distanceMeters)

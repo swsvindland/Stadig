@@ -1,5 +1,8 @@
 package dev.svindland.stadig.lift
 
+import dev.svindland.stadig.lift.settings.FocusKey
+import dev.svindland.stadig.lift.settings.SettingsKey
+import dev.svindland.stadig.lift.settings.SourcesKey
 import dev.svindland.stadig.lift.shared.DebugSession
 import dev.svindland.stadig.lift.shared.ProgressRange
 import dev.svindland.stadig.lift.shared.TodaySheet
@@ -87,6 +90,36 @@ class LaunchArgumentsTest {
         assertNull(progress("-progressRange", "-yourShape").progressRange)
         assertTrue(progress("-yourShape").yourShape)
         assertFalse(progress().yourShape)
+        assertEquals(listOf(TodayKey, ProgressKey), progress().firstPages())
+        assertEquals(listOf(TodayKey, ProgressKey, ShapeKey), progress("-yourShape").firstPages())
+        assertEquals(listOf(TodayKey, ProgressKey, HistoryKey), progress("-history").firstPages())
+        assertTrue(progress("-sessionDetail").sessionDetail)
+        assertEquals("It opens from there", HistoryKey, progress("-sessionDetail").firstPages().last())
+    }
+
+    /** Settings is over Today, whichever tab was asked for, and a page of it over that. The last is the one that shows. */
+    @Test
+    fun settingsArgumentsReadIOSNames() {
+        fun pages(vararg args: String) = LaunchArguments.parse(args.toList(), debug = true).firstPages()
+        assertEquals(listOf(TodayKey, SettingsKey), pages("-openSettings"))
+        assertEquals(
+            listOf(TodayKey, SettingsKey, FocusKey(fromPlan = false)),
+            pages("-openSettings", "-settingsPage", "focus"),
+        )
+        assertEquals(
+            listOf(TodayKey, PlanKey, SettingsKey, SourcesKey),
+            pages("-tab", "plan", "-openSettings", "-settingsPage", "sources"),
+        )
+        assertEquals(
+            "Without Settings there's nothing for it to be over",
+            listOf(TodayKey),
+            pages("-settingsPage", "focus"),
+        )
+        assertEquals(
+            "There's no such page",
+            listOf(TodayKey, SettingsKey),
+            pages("-openSettings", "-settingsPage", "walls"),
+        )
     }
 
     /** iOS's names for the tabs, and the tab that reaches what this app has no tab for yet. An exercise's page opens on Plan. */
@@ -98,11 +131,24 @@ class LaunchArgumentsTest {
         for (tab in plan + progress + listOf("today", "body", "settings")) {
             assertEquals(tab, tab in plan, parsed("-tab", tab).opensPlan)
             assertEquals(tab, tab in progress, parsed("-tab", tab).opensProgress)
+            assertEquals(tab, tab == "body", parsed("-tab", tab).opensBody)
         }
         assertFalse(parsed("-startSession").opensPlan)
         val exercise = parsed("-tab", "progress", "-exercise", "barbell-bench-press")
         assertTrue(exercise.opensPlan)
         assertFalse(exercise.opensProgress)
+    }
+
+    @Test
+    fun bodyArgumentsReadIOSNames() {
+        fun body(vararg args: String) = LaunchArguments.parse(listOf("-tab", "body", *args), debug = true)
+        assertEquals(listOf(TodayKey, BodyKey), body().firstPages())
+        assertEquals(listOf(TodayKey, BodyKey, ProportionsKey), body("-proportions").firstPages())
+        assertEquals(listOf(TodayKey, BodyKey, PhotosKey), body("-photos").firstPages())
+        assertFalse(body().measures)
+        assertTrue(body("-sheet", "measurements").measures)
+        assertNull("It's Body's, not Today's", body("-sheet", "measurements").todaySheet)
+        assertFalse(body("-exercise", "barbell-bench-press").opensBody)
     }
 
     /** `-sheet`'s other two names open the next block's sheet, over whichever tab it is. */
@@ -118,18 +164,33 @@ class LaunchArgumentsTest {
         }
     }
 
-    /** `-sheet` and `-lifeMode` open one of Today's sheets; the others iOS has a name for wait for theirs. */
+    /** `-sheet` opens one of Today's sheets; the others iOS has a name for wait for theirs. */
     @Test
     fun theSheetToOpenOverToday() {
         fun sheet(vararg args: String) = LaunchArguments.parse(args.toList(), debug = true).todaySheet
         assertEquals(TodaySheet.CheckIn, sheet("-sheet", "checkIn"))
         assertEquals(TodaySheet.LogActivity(declaredID = null, week = null), sheet("-sheet", "logActivity"))
         assertNull(sheet("-sheet", "measurements"))
-        for (kind in listOf("vacation", "crunch", "injury", "illness")) {
-            assertEquals(TodaySheet.LifeMode(periodID = null, choice = kind), sheet("-lifeMode", kind))
-        }
-        assertNull(sheet("-lifeMode", "holiday"))
+        assertNull(sheet("-lifeMode", "vacation"))
         assertNull(sheet("-startSession"))
+    }
+
+    /** As on iOS, over the tab whose menu starts one. */
+    @Test
+    fun aLifeModeOpensOverPlan() {
+        fun parsed(vararg args: String) = LaunchArguments.parse(args.toList(), debug = true)
+        for (kind in listOf("vacation", "crunch", "injury", "illness")) {
+            val launch = parsed("-lifeMode", kind)
+            assertEquals(TodaySheet.LifeMode(periodID = null, choice = kind), launch.planSheet)
+            assertTrue(kind, launch.opensPlan)
+        }
+        val overProgress = parsed("-tab", "progress", "-lifeMode", "injury")
+        assertTrue(overProgress.opensPlan)
+        assertFalse(overProgress.opensProgress)
+        assertNull(parsed("-lifeMode", "holiday").planSheet)
+        assertFalse(parsed("-lifeMode", "holiday").opensPlan)
+        assertNull(parsed("-sheet", "checkIn").planSheet)
+        assertFalse(parsed("-sheet", "checkIn").opensPlan)
     }
 
     /** Any one of them moves the app before the first screen; a launch with none of them asks Swift for nothing. */
@@ -210,11 +271,14 @@ class LaunchArgumentsTest {
                 listOf("-seedSampleData", "-forgotClass", "-askRecovery") +
                 listOf("-sheet", "checkIn", "-todayPage", "assessment", "-lifeMode", "injury") +
                 listOf("-tab", "plan", "-planPage", "swap", "-exercise", "barbell-bench-press", "-strengthBlock") +
-                listOf("-sessionSheet", "about", "-outOfStep", "-progressRange", "year", "-yourShape")
+                listOf("-sessionSheet", "about", "-outOfStep", "-progressRange", "year", "-yourShape") +
+                listOf("-history", "-sessionDetail") +
+                listOf("-openSettings", "-settingsPage", "focus")
         val parsed = LaunchArguments.parse(args, debug = false)
         assertEquals(LaunchArguments.NONE, parsed)
         assertNull(parsed.debugSession)
         assertNull(parsed.todaySheet)
+        assertNull(parsed.planSheet)
         assertFalse(parsed.opensPlan)
         assertNull(LaunchArguments.parse(listOf("-sheet", "replan"), debug = false).nextBlockReplans)
     }
@@ -232,7 +296,7 @@ class LaunchArgumentsTest {
     fun anUnknownArgumentIsLeftOut() {
         val parsed =
             LaunchArguments.parse(
-                listOf("-uiTesting", "-inMemoryStore", "-openSettings", "gym", "-onboardingStep", "body"),
+                listOf("-uiTesting", "-inMemoryStore", "-openTheGym", "now", "-onboardingStep", "body"),
                 debug = true,
             )
         assertTrue(parsed.inMemoryStore)

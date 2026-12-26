@@ -15,13 +15,17 @@ import org.swift.swiftkit.core.SwiftArena
  * so each call hops to SwiftThread inside the bridge; [close] is plain and runs on SwiftThread.
  *
  * What a screen's own work asks is an interface of its own that this one takes in ([MacroLogBridge], [MacroFoodBridge],
- * [MacroAmountBridge], [MacroPlanBridge]), with its real one over the same handle.
+ * [MacroAmountBridge], [MacroLoggerBridge], [MacroMealBridge], [MacroPlanBridge], [MacroWeightBridge]), with its real one over the same
+ * handle.
  */
 interface MacroAppBridge :
     MacroLogBridge,
     MacroFoodBridge,
     MacroAmountBridge,
-    MacroPlanBridge {
+    MacroLoggerBridge,
+    MacroMealBridge,
+    MacroPlanBridge,
+    MacroWeightBridge {
     /**
      * Whether the person has set up, the writes and analyses made so far, and today in [zoneId]. Reading may save the week's check-in or
      * a plan's change, which moves the revision.
@@ -81,7 +85,10 @@ class RealMacroAppBridge private constructor(
     MacroLogBridge by RealMacroLogBridge(app),
     MacroFoodBridge by RealMacroFoodBridge(app),
     MacroAmountBridge by RealMacroAmountBridge(app),
-    MacroPlanBridge by RealMacroPlanBridge(app) {
+    MacroLoggerBridge by RealMacroLoggerBridge(app),
+    MacroMealBridge by RealMacroMealBridge(app),
+    MacroPlanBridge by RealMacroPlanBridge(app),
+    MacroWeightBridge by RealMacroWeightBridge(app) {
     constructor(
         path: String,
         catalogPath: () -> String?,

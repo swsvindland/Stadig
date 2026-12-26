@@ -30,6 +30,7 @@ import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNotSame
 import kotlin.test.assertNull
@@ -661,6 +662,44 @@ class MacroAppModelTest {
             assertEquals(listOf(AmountFixtures.LUNCH to now), fake.quickAddCalls)
         }
 
+    @Test
+    fun theLoggerIsAskedForNow() =
+        runTest {
+            val model = readyModel()
+            fake.loggerAnswers += BridgeResult.Ok(LoggerFixtures.TYPED)
+            fake.loggerTimeAnswers += BridgeResult.Ok(LoggerFixtures.AN_HOUR_AGO)
+            assertEquals(BridgeResult.Ok(LoggerFixtures.TYPED), model.logger(LoggerFixtures.PICKED))
+            assertEquals(BridgeResult.Ok(LoggerFixtures.AN_HOUR_AGO), model.loggerTime(LoggerFixtures.TIME))
+            val now = fake.statusCalls.last()
+            assertEquals(listOf(LoggerFixtures.PICKED to now), fake.loggerCalls)
+            assertEquals(listOf(LoggerFixtures.TIME to now), fake.loggerTimeCalls)
+        }
+
+    /** Return with nothing found for the words is no answer to the + that failed. Trying that again is the same tap, and whoever made it hears. */
+    @Test
+    fun aFailedAddIsTriedAgainAsItWas() =
+        runTest {
+            val model = readyModel()
+            val nothing = LogFixtures.DELETED.copy(kind = MacroReceipts.NOTHING, undo = null)
+            val logged = receipt(revision = 4)
+            fake.receipts += listOf(STORAGE, BridgeResult.Ok(nothing), logged)
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            val heard = mutableListOf<MacroReceipt>()
+            model.loggerAdd(LoggerFixtures.ADD, about = "the logger", OATS) { heard += it }
+            assertEquals(oats, model.unsaved)
+            assertTrue(heard.isEmpty(), "it had no answer")
+            val another = LoggerFixtures.ADD.copy(action = "return")
+            model.loggerAdd(another, about = "the logger", name = null) { heard += it }
+            assertEquals(oats, model.unsaved)
+            assertNull(model.receipt)
+            model.tryAgain()
+            runCurrent()
+            assertEquals(listOf<Any>(LoggerFixtures.ADD, another, LoggerFixtures.ADD), fake.writes.map { it.first })
+            assertEquals(listOf(nothing, logged.value), heard)
+            assertNull(model.problem.value)
+            assertEquals(logged.value, model.receipt)
+        }
+
     /** Its row says it. What was logged before is still on screen, with an Undo that still works. */
     @Test
     fun anAmountSavedIsntNews() =
@@ -676,41 +715,50 @@ class MacroAppModelTest {
             assertEquals(MacroAppState.Ready(after), model.state.value)
         }
 
-    /** Save pressed again on a sheet that's still open is another action, and the end of what failed. One of another food isn't. */
+    /** The sheet has a way of its own to try again. What was said of the same before is over all the same once it's in. */
     @Test
-    fun savingTheSameFoodAgainSettlesWhatFailed() =
+    fun whatASheetCouldntSaveIsTheSheetsToSay() =
         runTest {
             val model = readyModel()
-            fake.receipts += listOf(STORAGE, BridgeResult.Ok(saved), BridgeResult.Ok(saved))
+            val tooLate = BridgeResult.Ok(saved.copy(kind = MacroReceipts.TOO_LATE, canRetry = false))
+            fake.receipts += listOf(STORAGE, tooLate, STORAGE, BridgeResult.Ok(saved), BridgeResult.Ok(saved))
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
-            val edit = AmountFixtures.ADD.copy(request = AmountFixtures.HALF.copy(food = null), record = null)
-            val other = edit.copy(action = "other", request = edit.request.copy(entry = "another"))
-            model.saveAmount(edit, "Oats")
+            assertEquals(STORAGE, model.saveAmount(AmountFixtures.ADD, "the oats"))
+            assertEquals(tooLate, model.saveAmount(AmountFixtures.ADD, "the oats"))
+            assertEquals(STORAGE, model.saveQuickAdd(AmountFixtures.ADD_LUNCH, "a lunch"))
+            assertNull(model.problem.value)
+
+            model.say(MacroProblem("the oats", BridgeProblem.Storage, oats) {})
+            model.saveAmount(AmountFixtures.ADD, "the rice")
             assertEquals(oats, model.unsaved)
-            model.saveAmount(other, "Rice")
-            assertEquals(oats, model.unsaved)
-            model.saveAmount(edit.copy(action = "again"), "Oats")
+            model.saveAmount(AmountFixtures.ADD, "the oats")
             assertNull(model.problem.value)
         }
 
-    /** The record is what stays the same from one Add to the next. */
+    /** What it was for is done, or still to be, when it's over in any other way. */
     @Test
-    fun addingAgainSettlesWhatFailed() =
+    fun onlyTheirOwnDismissLetsGoOfIt() =
         runTest {
             val model = readyModel()
-            fake.receipts += listOf(STORAGE, receipt(revision = 4), STORAGE, receipt(revision = 5))
-            fake.settleAnswers += ok(onboarded = true, revision = 5, analysis = 2)
-            val add = AmountFixtures.ADD.copy(request = AmountFixtures.HALF.copy(entry = null))
-            model.saveAmount(add, "Oats")
-            assertNotNull(model.problem.value)
-            model.saveAmount(add.copy(action = "again"), "Oats")
-            assertNull(model.problem.value)
+            var letGo = 0
 
-            model.saveQuickAdd(AmountFixtures.ADD_LUNCH, null)
-            assertEquals(MacroTap(MacroDoing.SAVE, null), model.unsaved)
-            model.saveQuickAdd(AmountFixtures.ADD_LUNCH.copy(action = "again"), null)
+            fun problem() = MacroProblem("the oats", BridgeProblem.Storage, oats, letGo = { letGo += 1 }) {}
+            val first = problem()
+            model.say(first)
+            model.say(problem())
+            model.dismiss(first)
+            assertNotNull(model.problem.value, "A newer one has its place")
+            model.settle("the oats")
+            val dropped = problem().also(model::say)
+            model.drop(first)
+            assertNotNull(model.problem.value)
+            model.drop(dropped)
             assertNull(model.problem.value)
-            assertEquals(4, fake.writes.size)
+            assertEquals(0, letGo)
+            val dismissed = problem().also(model::say)
+            model.dismiss(dismissed)
+            model.dismiss(dismissed)
+            assertEquals(1, letGo)
         }
 
     // Trying again, and letting go
@@ -730,6 +778,28 @@ class MacroAppModelTest {
             assertEquals(receipt(revision = 4).value, model.receipt)
             assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 4).value), model.state.value)
         }
+
+    /** One food by its name in full and several by their number, as iOS says it. Trying again is the same tap. */
+    @Test
+    fun whatFitsThatFailedIsSaidByItsFoods() =
+        runTest {
+            val model = readyModel()
+            val row = WeightFixtures.MORE.upNext.single { it.kind == MacroUpNextKinds.WHAT_FITS }
+            fake.receipts += listOf(STORAGE, receipt(revision = 4), STORAGE)
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            model.logFits("the dinner", row)
+            assertEquals("Couldn't save 2 foods", said(model))
+            model.tryAgain()
+            runCurrent()
+            assertNull(model.problem.value)
+            model.logFits("the snack", row.copy(foods = row.foods.take(1)))
+            assertEquals("Couldn't save Yogurt, Greek, plain, nonfat", said(model))
+            val sent = listOf("the dinner", "the dinner", "the snack").map { MacroFitsRequest(it, row.id) }
+            assertEquals<List<Any>>(sent, fake.writes.map { it.first })
+        }
+
+    private fun said(model: MacroAppModel) =
+        ReceiptText.failed(assertNotNull(model.problem.value), planShows = true, XmlStrings())
 
     @Test
     fun deletingAndUndoingAreTriedAgainAsTheyWere() =
@@ -876,8 +946,8 @@ class MacroAppModelTest {
         }
 
     /**
-     * A usual meal is caught up once, some foods are deleted once and only the last action is taken back: a new tap is about the
-     * same, on whichever visit, and puts the first right. For a usual meal that's its row, the same day and time, though Swift may
+     * A usual meal is caught up once, some foods are deleted once and an action is taken back once: a new tap is about the same, on
+     * whichever visit, and puts the first right. For a usual meal that's its row, the same day and time, though Swift may
      * offer it there under another id by now; for the whole day it's the day, though some of it may be in.
      */
     @Test
@@ -900,7 +970,22 @@ class MacroAppModelTest {
             again { model.logAgain(all.copy(action = it, visit = it.length), null) }
             again { model.logAgain(all.copy(action = it, ids = listOf(it)), null) }
             again { model.deleteFoods(LogFixtures.TWO_FOODS.copy(action = it), "Breakfast") }
-            again { model.undo(it.length) }
+            again { model.undo(8) }
+            val move = MealFixtures.PLACE.copy(intent = MacroPlaceIntents.MOVE)
+            again { model.placeFoods(move.copy(action = it, days = listOf(it)), OATS) }
+            val turned = mapOf("one" to move.ids, "another" to move.ids.reversed())
+            again { model.placeFoods(move.copy(action = it, ids = turned.getValue(it)), OATS) }
+            for (kind in listOf(MacroMealChanges.RENAME, MacroMealChanges.UPDATE, MacroMealChanges.DELETE)) {
+                again { model.changeMeal(MealFixtures.CHANGE.copy(action = it, kind = kind, name = it), "Sandwich") }
+            }
+            // The record is what stays the same from one Save to the next, and the food from one amount to the next.
+            val save = MealFixtures.CHANGE.copy(kind = MacroMealChanges.SAVE, meal = null)
+            again { model.changeMeal(save.copy(action = it, name = it), "Sandwich") }
+            val replace = MealFixtures.CHANGE.copy(kind = MacroMealChanges.REPLACE, foods = emptyList())
+            val half = AmountFixtures.HALF
+            again { model.changeMeal(replace.copy(action = it, amount = half.copy(key = null, food = it)), OATS) }
+            val remove = MealFixtures.CHANGE.copy(kind = MacroMealChanges.REMOVE, amount = null)
+            again { model.changeMeal(remove.copy(action = it), OATS) }
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
             advanceUntilIdle()
         }
@@ -929,6 +1014,95 @@ class MacroAppModelTest {
             }
             model.dismiss()
             assertEquals(MacroTap(MacroDoing.SAVE, null), model.unsaved, "and the day's is still there")
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            advanceUntilIdle()
+        }
+
+    /**
+     * Copied to another day or logged on one, or the same once more, isn't what failed; nor is another food of the meal, or something else
+     * done to it. Of two that failed, both are there to try again.
+     */
+    @Test
+    fun somethingLikeItDoesntSettleAFailure() =
+        runTest {
+            val model = readyModel()
+
+            suspend fun stays(
+                failed: suspend () -> Unit,
+                other: suspend () -> Unit,
+            ) {
+                fake.receipts += listOf(STORAGE, receipt(revision = 4), STORAGE)
+                failed()
+                val said = assertNotNull(model.problem.value)
+                other()
+                assertSame(said, model.problem.value)
+                other()
+                assertNotSame(said, model.problem.value)
+                model.dismiss()
+                assertSame(said, model.problem.value)
+                model.dismiss()
+                assertNull(model.problem.value)
+            }
+            val copy = MealFixtures.PLACE.copy(toMillis = null, days = listOf("2026-12-15"))
+            val wednesday = copy.copy(action = "another", days = listOf("2026-12-16"))
+            stays({ model.placeFoods(copy, null) }) { model.placeFoods(wednesday, null) }
+            stays({ model.placeFoods(copy, null) }) { model.placeFoods(copy.copy(action = "another"), null) }
+            val move = copy.copy(intent = MacroPlaceIntents.MOVE)
+            stays({ model.placeFoods(move, null) }) { model.placeFoods(move.copy(ids = move.ids.take(1)), null) }
+            stays({ model.placeFoods(move, null) }) { model.placeFoods(copy.copy(action = "another"), null) }
+
+            val log = MealFixtures.CHANGE.copy(amount = null)
+            stays(
+                { model.changeMeal(log, "Lunch") },
+            ) { model.changeMeal(log.copy(action = "another", day = null), "Lunch") }
+            val remove = log.copy(kind = MacroMealChanges.REMOVE)
+            val replace =
+                remove.copy(
+                    kind = MacroMealChanges.REPLACE,
+                    foods = emptyList(),
+                    amount = AmountFixtures.HALF,
+                )
+            val cheese = AmountFixtures.HALF.copy(entry = "cheese")
+            stays(
+                { model.changeMeal(remove, OATS) },
+            ) { model.changeMeal(remove.copy(foods = listOf("cheese")), "Cheese") }
+            stays({ model.changeMeal(replace, OATS) }) { model.changeMeal(replace.copy(amount = cheese), "Cheese") }
+            val out = remove.copy(foods = listOfNotNull(replace.amount?.entry))
+            stays({ model.changeMeal(replace, OATS) }) { model.changeMeal(out, OATS) }
+            val rename = log.copy(kind = MacroMealChanges.RENAME)
+            stays({ model.changeMeal(rename, "Lunch") }) {
+                model.changeMeal(rename.copy(kind = MacroMealChanges.UPDATE), "Lunch")
+            }
+            stays(
+                { model.changeMeal(replace, OATS) },
+            ) { model.changeMeal(log.copy(kind = MacroMealChanges.RENAME), "Lunch") }
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            advanceUntilIdle()
+        }
+
+    /** The page it was tapped on can tell, and takes the same tap for that one again. */
+    @Test
+    fun aMoveOrAMealsChangeThatFailedIsKnownByItsAction() =
+        runTest {
+            val model = readyModel()
+
+            suspend fun known(
+                action: String,
+                tap: suspend () -> Unit,
+            ) {
+                fake.receipts += listOf(STORAGE, receipt(revision = 4))
+                tap()
+                assertTrue(model.canTryAgain(action))
+                val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+                model.tryAgain()
+                runCurrent()
+                assertTrue(model.isTryingAgain(action))
+                hold.complete(Unit)
+                runCurrent()
+                assertFalse(model.isTryingAgain(action) || model.canTryAgain(action))
+            }
+            known(MealFixtures.PLACE.action) { model.placeFoods(MealFixtures.PLACE, null) }
+            known(MealFixtures.CHANGE.action) { model.changeMeal(MealFixtures.CHANGE, "Sandwich") }
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
             advanceUntilIdle()
         }
@@ -1003,6 +1177,72 @@ class MacroAppModelTest {
             hold.complete(Unit)
             advanceUntilIdle()
             assertNull(model.news.value, "the page shows that it's back")
+        }
+
+    /** The first one's Undo is on screen until the second's receipt is there. Pressed in between, it's the first that comes back. */
+    @Test
+    fun anUndoPressedAsTheNextActionGoesInIsOfItsOwn() =
+        runTest {
+            val model = readyModel()
+            val undone = LogFixtures.DELETED.copy(kind = MacroReceipts.UNDONE, undo = null)
+            val second = LogFixtures.DELETED.copy(undo = 9)
+            fake.receipts += listOf(receipt(revision = 4), BridgeResult.Ok(second), BridgeResult.Ok(undone))
+            fake.settleAnswers += ok(onboarded = true, revision = 6, analysis = 2)
+            model.deleteFoods(LogFixtures.TWO_FOODS, "Breakfast")
+            val offered = assertNotNull(model.news.value)
+            val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+            launch { model.deleteFoods(LogFixtures.TWO_FOODS.copy(ids = listOf("another")), "Lunch") }
+            runCurrent()
+            model.undo(offered)
+            runCurrent()
+            assertEquals(8, fake.writes.last().first)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(9, model.receipt?.undo, "and the second can be taken back after it")
+            assertNull(model.unsaved)
+        }
+
+    /** Each is of its own action, so neither the next delete nor its Undo is the end of the one that failed. */
+    @Test
+    fun anUndoThatFailedIsTriedAgainAfterOthers() =
+        runTest {
+            val model = readyModel()
+            val undone = LogFixtures.DELETED.copy(kind = MacroReceipts.UNDONE, undo = null)
+            fake.receipts +=
+                listOf(
+                    STORAGE,
+                    BridgeResult.Ok(LogFixtures.DELETED.copy(undo = 9)),
+                    STORAGE,
+                    BridgeResult.Ok(undone),
+                    BridgeResult.Ok(undone),
+                )
+            fake.settleAnswers += ok(onboarded = true, revision = 6, analysis = 2)
+            model.undo(8)
+            model.deleteFoods(LogFixtures.TWO_FOODS, "Breakfast")
+            assertNotNull(model.unsaved, "still not taken back")
+            model.undo(9)
+            model.tryAgain()
+            runCurrent()
+            assertEquals(9, fake.writes.last().first)
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(8, fake.writes.last().first)
+            assertNull(model.problem.value)
+        }
+
+    /** A move's is two writes: its foods may be back, with the copies still there. The page shows that, and the rest is there to try again. */
+    @Test
+    fun anUndoThatFailedReadsTheStatus() =
+        runTest {
+            val model = readyModel()
+            val reads = fake.statusCalls.size
+            fake.receipts += STORAGE
+            fake.statusAnswers += ok(onboarded = true, revision = 5)
+            model.undo(8)
+            runCurrent()
+            assertEquals(reads + 1, fake.statusCalls.size)
+            assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 5).value), model.state.value)
+            assertEquals(MacroTap(MacroDoing.UNDO, null), model.unsaved)
         }
 
     /** The failure was of something else, and the last thing done can still be taken back. */
@@ -1205,6 +1445,22 @@ class MacroAppModelTest {
             advanceUntilIdle()
             assertSame(newer, model.news.value)
             assertEquals(MacroTap(MacroDoing.UNDO, null), model.unsaved)
+        }
+
+    /** The plan's sheets let go of what was refused about a start, and of nothing else. */
+    @Test
+    fun aSheetLeavesOtherRefusalsBe() =
+        runTest {
+            val model = readyModel()
+            fake.receipts += listOf(receipt(revision = 4), BridgeResult.Ok(refusal(MacroReceipts.TOO_LATE)))
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            model.deleteFoods(LogFixtures.TWO_FOODS, "Breakfast")
+            model.undo(7)
+            advanceUntilIdle()
+            val refused = assertNotNull(model.problem.value)
+            assertNotNull(refused.refusal)
+            model.dismissRefusals(MacroStartingPlan)
+            assertSame(refused, model.problem.value)
         }
 
     /** Two taps that sent one action are one food logged, and are said once. */
@@ -1492,6 +1748,47 @@ class MacroAppModelTest {
         }
 
     @Test
+    fun todaysRestAndTheWeighInAreForTheMomentAndTheZone() =
+        runTest {
+            val model = readyModel()
+            fake.moreAnswers += BridgeResult.Ok(WeightFixtures.MORE)
+            fake.weighInAnswers += BridgeResult.Ok(WeightFixtures.SHEET)
+            advanceTimeBy(2_000)
+            assertEquals(BridgeResult.Ok(WeightFixtures.MORE), model.todayMore())
+            assertEquals(BridgeResult.Ok(WeightFixtures.SHEET), model.weighIn(WeightFixtures.STEP))
+            val moment = CallMoment(base + 2_000, OSLO)
+            assertEquals(listOf(moment), fake.moreCalls)
+            assertEquals(listOf(WeightFixtures.STEP to moment), fake.weighInCalls)
+        }
+
+    /** The mark can be in with another device's still beside it, so the pages are asked again; and it's the day's, whatever is marked next. */
+    @Test
+    fun aMarkThatFailedIsSaidUntilTheDayIsMarked() =
+        runTest {
+            val model = readyModel()
+            val marked =
+                receipt(
+                    revision = 5,
+                ).value.copy(kind = MacroReceipts.SAVED, name = null, foods = 0, undo = null)
+            fake.receipts += listOf(STORAGE, BridgeResult.Ok(marked))
+            fake.statusAnswers += ok(onboarded = true, revision = 4)
+            model.markDay("2026-12-13", "partial")
+            runCurrent()
+            assertEquals(MacroDoing.MARK, assertNotNull(model.problem.value).tap?.doing)
+            assertEquals(4, (model.state.value as MacroAppState.Ready).status.revision)
+            model.markDay("2026-12-13", null)
+            runCurrent()
+            assertNull(model.problem.value)
+            assertNull(model.news.value, "The mark's own row shows it")
+            assertEquals(
+                listOf(MacroDayStateRequest("2026-12-13", "partial"), MacroDayStateRequest("2026-12-13", null)),
+                fake.writes.map { it.first },
+            )
+            fake.settleAnswers += ok(onboarded = true, revision = 5, analysis = 2)
+            advanceUntilIdle()
+        }
+
+    @Test
     fun plansPagesAreForTheMomentAndTheZone() =
         runTest {
             val model = readyModel()
@@ -1535,6 +1832,7 @@ class MacroAppModelTest {
             cutDecision = false,
             finishLine = false,
             goalsChanged = false,
+            planCheck = false,
             trip = false,
             phase = null,
             longHistoryYears = null,
@@ -1602,6 +1900,10 @@ class MacroAppModelTest {
             for (answer in answers) {
                 fake.startAnswers += started(answer)
                 model.startPlan(starting.copy(action = answer))
+                if (answer != MacroPlanResults.NOTHING) {
+                    assertRefused(answer, model.problem.value)
+                    model.dismiss()
+                }
                 assertSame(said, model.problem.value, answer)
             }
             fake.startAnswers += started(MacroPlanResults.SAVED)
@@ -1646,9 +1948,9 @@ class MacroAppModelTest {
             }
         }
 
-    /** The sheet that asked says what it came to, and once it has closed there's only the model to. */
+    /** Whoever asked has the answer too, to stay open by, and may have gone before it came. */
     @Test
-    fun aRefusedStartIsSaidByTheModelOnceTheSheetHasGone() =
+    fun aRefusedStartIsSaid() =
         runTest {
             for (answer in listOf(MacroPlanResults.CHANGED, MacroPlanResults.NOT_SAVED)) {
                 val model = readyModel()
@@ -1656,7 +1958,8 @@ class MacroAppModelTest {
                 fake.settleAnswers += List(2) { ok(onboarded = true, revision = 4) }
                 assertEquals(started(answer), model.startPlan(starting))
                 advanceUntilIdle()
-                assertNull(model.problem.value, "the sheet has the answer")
+                assertRefused(answer, model.problem.value)
+                model.dismiss()
 
                 val hold = CompletableDeferred<Unit>().also { fake.startHold = it }
                 val sheet = launch { model.startPlan(starting.copy(action = "another")) }
@@ -1670,50 +1973,72 @@ class MacroAppModelTest {
             }
         }
 
-    /** The answer is on its way back to the sheet as it closes. */
+    /** The root is behind an open sheet, so one of the two says it: the sheet for as long as it's there, and what's its own alone. */
     @Test
-    fun aRefusedStartIsSaidWhenTheSheetClosesOnItsAnswer() =
+    fun whatAnOpenSheetSaysTheRootDoesnt() =
         runTest {
             val model = readyModel()
-            fake.startAnswers += started(MacroPlanResults.CHANGED)
+            fake.startAnswers += listOf(STORAGE, started(MacroPlanResults.CHANGED))
             fake.settleAnswers += ok(onboarded = true, revision = 4)
-            var heard = false
-            val sheet =
-                launch {
-                    model.startPlan(starting)
-                    heard = true
-                }
-            // The state moves as the answer comes. What's queued then runs once the write is done, and before the sheet hears.
-            val watching =
-                launch(UnconfinedTestDispatcher(testScheduler)) {
-                    model.state.first { (it as? MacroAppState.Ready)?.status?.revision == 4L }
-                    launch(StandardTestDispatcher(testScheduler)) { sheet.cancel() }
-                }
-            advanceUntilIdle()
-            watching.cancelAndJoin()
-            assertFalse(heard)
-            assertRefused(MacroPlanResults.CHANGED, model.problem.value)
+            val inSheet = mutableListOf<MacroProblem?>()
+            val sheet = launch { model.sheetProblem(MacroStartingPlan).collect(inSheet::add) }
+            runCurrent()
+            assertEquals(listOf<MacroProblem?>(null), inSheet)
+            model.startPlan(starting)
+            runCurrent()
+            val failed = assertNotNull(inSheet.last())
+            assertNull(model.problem.value)
+            model.startPlan(starting.copy(action = "another"))
+            runCurrent()
+            assertRefused(MacroPlanResults.CHANGED, inSheet.last())
+
+            fake.statusAnswers += STORAGE
+            model.refresh()
+            runCurrent()
+            assertNull(assertNotNull(model.problem.value).tap, "Another thing, which the sheet knows nothing of")
+            assertEquals(3, inSheet.size)
+
+            model.dismissRefusals(MacroStartingPlan)
+            runCurrent()
+            assertSame(failed, inSheet.last(), "There's something left to do about it")
+            sheet.cancelAndJoin()
+            assertSame(failed, model.problem.value)
+            model.dismiss(failed)
+            assertNotNull(model.problem.value, "What couldn't be read")
         }
 
-    /** A start that failed and can be tried again, and after it another tap's refusal, whose sheet had closed. */
+    /** The system makes an activity's screen again before it lets go of the one before. */
+    @Test
+    fun theSheetOfTheScreenBeforeTakesNothingFromTheOneThatsOpen() =
+        runTest {
+            val model = readyModel()
+            fake.startAnswers += STORAGE
+            val before = launch { model.sheetProblem(MacroStartingPlan).collect {} }
+            val after = launch { model.sheetProblem(MacroStartingPlan).collect {} }
+            runCurrent()
+            before.cancelAndJoin()
+            model.startPlan(starting)
+            runCurrent()
+            assertNull(model.problem.value)
+            after.cancelAndJoin()
+            assertNotNull(model.problem.value)
+        }
+
+    /** A start that failed and can be tried again, and after it another tap's refusal. */
     private suspend fun TestScope.failedThenRefused(model: MacroAppModel): Pair<MacroProblem, MacroProblem> {
         fake.startAnswers += listOf(STORAGE, started(MacroPlanResults.CHANGED))
         fake.settleAnswers += ok(onboarded = true, revision = 4)
         model.startPlan(starting)
         runCurrent()
         val failed = assertNotNull(model.problem.value)
-        val hold = CompletableDeferred<Unit>().also { fake.startHold = it }
-        val sheet = launch { model.startPlan(starting.copy(action = "another")) }
-        runCurrent()
-        sheet.cancelAndJoin()
-        hold.complete(Unit)
+        model.startPlan(starting.copy(action = "another"))
         advanceUntilIdle()
         return failed to assertNotNull(model.problem.value)
     }
 
     /** Neither tap goes without a word: the refusal is said first, and then what only its own Try again can save. */
     @Test
-    fun aRefusalNobodyWaitedForIsSaidBeforeWhatCanBeTriedAgain() =
+    fun aRefusalIsSaidBeforeWhatCanBeTriedAgain() =
         runTest {
             val model = readyModel()
             val (failed, refused) = failedThenRefused(model)
@@ -2240,6 +2565,28 @@ class MacroAppModelTest {
             )
             swiftThreadIdle()
             assertEquals(listOf(1, 1, 0), built.map { it.bridge.closed })
+        }
+
+    /** The app is out of sight. A store nobody has read isn't opened to have it let go of nothing, and one that's closed isn't asked. */
+    @Test
+    fun outOfSightTheModelLetsGoOfWhatItCanFindAgain() =
+        runTest {
+            val built = mutableListOf<Built>()
+            val models = models(built)
+            models.releaseMemory()
+            val model = models.model(MacroStoreChoice.File, freshLaunch = true)
+            models.releaseMemory()
+            runCurrent()
+            assertEquals(0, built.single().bridge.released)
+            assertIs<MacroAppState.Ready>(model.state.value)
+            models.releaseMemory()
+            runCurrent()
+            assertEquals(1, built.single().bridge.released)
+
+            val _ = models.model(MacroStoreChoice.InMemory, freshLaunch = true)
+            model.releaseMemory()
+            runCurrent()
+            assertEquals(listOf(1, 0), built.map { it.bridge.released })
         }
 
     private companion object {

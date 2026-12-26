@@ -5,8 +5,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.lift.core.LiftApp
 import dev.svindland.stadig.lift.core.LiftCore
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -67,10 +65,11 @@ class DeviceZoneTest {
         assertEquals("Asia/Tokyo", DeviceZone.zone.value)
     }
 
-    /** Nobody has to set a zone for there to be one: the start asks Swift, and what it says is the zone from then on. */
+    /** Nobody has to set a zone for there to be one: the first check asks Swift, and what it says is the zone from then on. */
     @Test
-    fun startNormalizesThroughSwift() {
-        val said = runBlocking { withTimeout(30_000) { DeviceZone.zone.filterNotNull().first() } }
+    fun aCheckNormalizesThroughSwift() {
+        runBlocking { withTimeout(30_000) { DeviceZone.check().join() } }
+        val said = DeviceZone.zone.value
         val swiftsZone = runBlocking { withContext(SwiftThread.dispatcher) { LiftCore.systemZoneChanged() } }
         assertEquals(swiftsZone, said)
     }
@@ -82,7 +81,7 @@ class DeviceZoneTest {
             val foundations = DeviceZone.apply("Mars/Olympus")
             assertNotEquals("Mars/Olympus", foundations)
             assertEquals(foundations, DeviceZone.zone.value)
-            val app = SwiftHandle(open = { arena -> LiftApp.init("", true, arena) })
+            val app = SwiftHandle(open = { arena -> LiftApp.init("", "", true, arena) })
             try {
                 val status = swiftCall("DeviceZoneTest") { app.use { it.statusJSON(NOW, foundations) } }
                 assertTrue("$foundations: $status", status is BridgeResult.Ok)

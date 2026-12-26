@@ -106,7 +106,10 @@ class HoldControlsTest {
         pass(1_000)
         assertEquals("0:59", clock())
         assertEquals("Not before its time", 0, stops)
-        pass(1_000)
+        pass(500)
+        assertEquals("1:00", clock())
+        assertEquals("Not with its last second still to be counted", 0, stops)
+        pass(500)
         assertEquals("Asked for once", 1, stops)
         // Nothing is said until Swift has the hold.
         assertFalse(exists("hold.announcement"))

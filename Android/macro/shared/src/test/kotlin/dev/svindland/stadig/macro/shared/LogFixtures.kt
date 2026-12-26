@@ -37,10 +37,11 @@ object LogFixtures {
             meals = 1,
             kcal = 165,
             caffeine = 63,
-            toDay = "2026-12-15",
+            toDay = MacroRelativeDay("2026-12-15", MacroPlacedDays.TOMORROW),
             toMillis = 1_797_357_600_000,
             toNow = false,
             toDays = 2,
+            left = listOf(id(2)),
             weight = MacroWeight(text = "81.4", unit = "kg"),
             undo = 7,
             canRetry = false,
@@ -63,6 +64,7 @@ object LogFixtures {
             toMillis = null,
             toNow = false,
             toDays = null,
+            left = null,
             weight = null,
             undo = 8,
             canRetry = null,
@@ -132,6 +134,7 @@ object LogFixtures {
                                         timeMillis = 1_797_249_660_000,
                                     ),
                                 ),
+                            save = MacroMealSave(MacroMealStates.NEW, null, null, "Yogurt and blueberries"),
                         ),
                     ),
                     open(1_797_253_200_000, hours(1_797_253_200_000, 1), NONE, hours(1_797_253_200_000, 1), NONE),
@@ -237,6 +240,7 @@ object LogFixtures {
                                         timeMillis = 1_797_292_800_000,
                                     ),
                                 ),
+                            save = MacroMealSave(MacroMealStates.ALONE, null, null, "Salmon and rice"),
                         ),
                     ),
                     open(
@@ -248,6 +252,7 @@ object LogFixtures {
                     ),
                 ),
             opening = "now-1797256800.0",
+            dayState = null,
         )
 
     /** The Sunday before, with its usual breakfast and lunch still to catch up, for a person who has carbs and fat hidden. */
@@ -333,6 +338,7 @@ object LogFixtures {
                                         timeMillis = 1_797_192_600_000,
                                     ),
                                 ),
+                            save = MacroMealSave(MacroMealStates.ALONE, null, null, "Apples"),
                         ),
                     ),
                     open(
@@ -344,6 +350,7 @@ object LogFixtures {
                     ),
                 ),
             opening = "meal-00000000-0000-0000-0000-000000000001",
+            dayState = WeightFixtures.dayState(day = "2026-12-13", chosen = null),
         )
 
     private fun id(number: Int) = "00000000-0000-0000-0000-%012X".format(number)

@@ -6,10 +6,17 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -42,14 +49,17 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.forgetEnters
+import dev.svindland.stadig.macro.onboarding.BirthYearSheet
 import dev.svindland.stadig.macro.onboarding.OnboardingFlow
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroOnboardingViewModel
@@ -61,6 +71,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -78,6 +89,7 @@ class OnboardingStepsTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var model: MacroAppModel? = null
     private var page: View? = null
+    private var focus: FocusManager? = null
     private var setup: MacroOnboardingViewModel? = null
     private val watch = SetupWatch(rule, { page }, { setup })
 
@@ -109,6 +121,7 @@ class OnboardingStepsTest {
         val built = built()
         rule.setContent {
             page = LocalView.current
+            focus = LocalFocusManager.current
             CompositionLocalProvider(
                 LocalDensity provides Density(LocalDensity.current.density, fontScale),
                 LocalLayoutDirection provides direction,
@@ -200,6 +213,48 @@ class OnboardingStepsTest {
         rule.onNodeWithText(refused, useUnmergedTree = true).assertDoesNotExist()
     }
 
+    private fun said(field: String): List<String> =
+        rule
+            .onAllNodesWithTag("$field.announcement")
+            .fetchSemanticsNodes()
+            .map { it.config[SemanticsProperties.ContentDescription].single() }
+
+    /** The reason under a field is the field's to a screen reader, which hears nothing of it by itself. */
+    private fun assertARefusalIsSaid(
+        step: String,
+        field: String,
+        reason: String,
+        right: String,
+    ) {
+        host(step)
+        waitFor(field)
+        tag(field).performScrollTo().performTextInput("1,8")
+        waitUntil { rule.onNodeWithText(reason, useUnmergedTree = true).assertExists() }
+        assertEquals("While it's typed", emptyList<String>(), said(field))
+        rule.runOnIdle { focus?.clearFocus() }
+        waitUntil { assertEquals(listOf(reason), said(field).map { it.trimEnd('\u200B') }) }
+        tag(field).performTextReplacement(right)
+        waitUntil { assertEquals("Put right", emptyList<String>(), said(field)) }
+    }
+
+    @Test
+    fun aRefusedHeightIsSaidAsItsFieldIsLeft() =
+        assertARefusalIsSaid(
+            "about",
+            "onboarding.height",
+            "That doesn't look like a height in centimetres. Enter 50 to 300, or leave it empty.",
+            right = "180",
+        )
+
+    @Test
+    fun aRefusedWeightIsSaidAsItsFieldIsLeft() =
+        assertARefusalIsSaid(
+            "weight",
+            "onboarding.weight",
+            "That doesn't look like a weight in kg. Check the number, or leave it empty.",
+            right = "82",
+        )
+
     @Test
     fun theAboutStepTakesItsPicks() {
         host("about")
@@ -253,6 +308,35 @@ class OnboardingStepsTest {
         tag("onboarding.birthYear.1990").assertIsDisplayed()
     }
 
+    /** Born just before the height's keyboard is up. It stayed over the page, and the years came by themselves whenever it went. */
+    @Test
+    fun aKeyboardThatComesOverTheYearsIsSentAway() {
+        val keyboard = aboutYouWithAKeyboard()
+        tap("onboarding.height")
+        tap("onboarding.birthYear")
+        waitFor("onboarding.birthYears")
+        keyboard(200)
+        tag("onboarding.height").assertIsNotFocused()
+        keyboard(0)
+        waitFor("onboarding.birthYears")
+    }
+
+    /**
+     * Android can close a field's connection to the keyboard while the field keeps the focus. The page didn't let go of the height then, and
+     * the years waited for a keyboard that nothing sent away.
+     */
+    @Test
+    fun bornLetsGoOfAHeightWithNoConnection() {
+        val keyboard = aboutYouWithAKeyboard(connects = false)
+        tap("onboarding.height")
+        keyboard(200)
+        tag("onboarding.height").assertIsFocused()
+        tap("onboarding.birthYear")
+        tag("onboarding.height").assertIsNotFocused()
+        keyboard(0)
+        waitFor("onboarding.birthYears")
+    }
+
     /** Born, then the height again before the keyboard has gone: the height is what's wanted now, and the years stay shut. */
     @Test
     fun theHeightTakenUpAgainDropsTheYears() {
@@ -301,38 +385,95 @@ class OnboardingStepsTest {
         tag("onboarding.height").assertIsFocused()
     }
 
+    /** Scrolled at once and let go of before they were up, they closed by themselves. */
+    @Test
+    fun theYearsScrolledAsTheyOpenStay() {
+        var open by mutableStateOf(false)
+        var closed = 0
+        rule.setContent {
+            MacroTheme {
+                if (open) BirthYearSheet(first = 1935, last = 2010, shown = 1990, onPick = {}, onDismiss = { closed++ })
+            }
+        }
+        for (frame in 1..35) {
+            rule.mainClock.autoAdvance = true
+            rule.runOnIdle { open = false }
+            rule.waitForIdle()
+            rule.mainClock.autoAdvance = false
+            rule.runOnUiThread { open = true }
+            repeat(frame) { rule.mainClock.advanceTimeByFrame() }
+            tag("onboarding.birthYears").performTouchInput {
+                down(center)
+                moveBy(Offset(0f, -viewConfiguration.touchSlop - 1))
+                moveBy(Offset(0f, -20f))
+                up()
+            }
+            rule.mainClock.advanceTimeBy(5_000)
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            assertTrue("The years are gone, scrolled after frame $frame", exists("onboarding.birthYears"))
+            assertEquals("Told, scrolled after frame $frame", 0, closed)
+        }
+    }
+
     /**
      * About you, and what sets how tall the keyboard over it is (0 once it has gone). The page hears of no other: its window is one
-     * that keyboards leave alone, so a field's focus brings up none of the emulator's own, whose height would come in between.
+     * that keyboards leave alone, so a field's focus brings up none of the emulator's own, whose height would come in between. Unless it
+     * [connects], a field with the focus has nothing that types into it.
      */
-    private fun aboutYouWithAKeyboard(): (Int) -> Unit {
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun aboutYouWithAKeyboard(connects: Boolean = true): (Int) -> Unit {
         lateinit var page: View
-        lateinit var window: Window
         var tall = 0
         val built = built()
         rule.setContent {
             page = LocalView.current
-            window = checkNotNull(LocalActivity.current).window
-            MacroTheme { OnboardingFlow(remember { MacroOnboardingViewModel(built, "about") { "nb-NO" } }) }
-        }
-        waitFor("onboarding.birthYear")
-        val frame = page.parent as View
-        rule.runOnUiThread {
-            window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
-            ViewCompat.setOnApplyWindowInsetsListener(frame) { _, insets ->
-                WindowInsetsCompat
-                    .Builder(insets)
-                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, tall))
-                    .build()
+            val window = checkNotNull(LocalActivity.current).window
+            // Before the page can hear of another. The emulator's own, left up by the test before, can still be on its way into this window,
+            // and a page that has heard it begin takes no other height until it hears it end.
+            DisposableEffect(page) {
+                pretendAKeyboard(page.parent as View, window) { tall }
+                onDispose {}
+            }
+            val flow = remember { MacroOnboardingViewModel(built, "about") { "nb-NO" } }
+            InterceptPlatformTextInput(
+                { request, next -> if (connects) next.startInputMethod(request) else awaitCancellation() },
+            ) {
+                MacroTheme { OnboardingFlow(flow) }
             }
         }
+        waitFor("onboarding.birthYear")
         return { height ->
             rule.runOnUiThread {
                 tall = height
-                ViewCompat.dispatchApplyWindowInsets(frame, WindowInsetsCompat.Builder().build())
+                ViewCompat.dispatchApplyWindowInsets(page.parent as View, WindowInsetsCompat.Builder().build())
             }
             rule.waitForIdle()
         }
+    }
+
+    /** What's in `frame` is told of a keyboard as tall as this says, and of no other's height or motion. */
+    private fun pretendAKeyboard(
+        frame: View,
+        window: Window,
+        tall: () -> Int,
+    ) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { _, insets ->
+            WindowInsetsCompat
+                .Builder(insets)
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, tall()))
+                .build()
+        }
+        ViewCompat.setWindowInsetsAnimationCallback(
+            frame,
+            object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_STOP) {
+                override fun onProgress(
+                    insets: WindowInsetsCompat,
+                    runningAnimations: List<WindowInsetsAnimationCompat>,
+                ) = insets
+            },
+        )
     }
 
     /**

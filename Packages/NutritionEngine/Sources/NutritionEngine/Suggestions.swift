@@ -93,9 +93,11 @@ public enum LogAgain {
         return nearby ? nil : usualMoment(near: time, entries: entries, calendar: calendar, through: today)
     }
 
-    /// Copies of a moment's entries at `date`, a second apart so they keep their order.
-    public static func copy(_ moment: Moment, to date: Date, source: EntrySource = .copied) -> [FoodEntry] {
-        moment.entries.enumerated().map { i, e in copy(e, to: date.addingTimeInterval(Double(i)), source: source) }
+    /// Copies of a moment's entries at `date`, a second apart so they keep their order
+    /// (``LogTime/apart(_:from:calendar:)``).
+    public static func copy(_ moment: Moment, to date: Date, source: EntrySource = .copied, calendar: Calendar = .current) -> [FoodEntry] {
+        let times = LogTime.apart(moment.entries.count, from: date, calendar: calendar)
+        return zip(moment.entries, times).map { copy($0, to: $1, source: source, calendar: calendar) }
     }
 
     /// How far ahead of the clock a batch can end and still mean now.
@@ -122,10 +124,10 @@ public enum LogAgain {
         }
     }
 
-    /// A copy of an entry for now, keeping the amount and numbers.
-    public static func copy(_ entry: FoodEntry, to date: Date, source: EntrySource = .recent) -> FoodEntry {
+    /// A copy of an entry for `date`, on its day in `calendar`, keeping the amount and numbers.
+    public static func copy(_ entry: FoodEntry, to date: Date, source: EntrySource = .recent, calendar: Calendar = .current) -> FoodEntry {
         FoodEntry(
-            date: date, name: entry.name, brand: entry.brand, foodID: entry.foodID,
+            date: date, day: Day(date, calendar: calendar), name: entry.name, brand: entry.brand, foodID: entry.foodID,
             amountLabel: entry.amountLabel, grams: entry.grams, unitID: entry.unitID, count: entry.count,
             nutrients: entry.nutrients, micros: entry.micros, processing: entry.processing, fermented: entry.fermented,
             fluid: entry.fluid, source: source,

@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import dev.svindland.stadig.design.Announcement
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.Said
 import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.lift.R
 

@@ -29,3 +29,19 @@ public enum NearDay: String, CaseIterable, Sendable {
             }
     }
 }
+
+/// How the day that food is taken to is said ("Moved 2 foods to tomorrow"): by its name when it's today or the day on either side of it,
+/// and otherwise by its date.
+public enum PlacedDay: String, CaseIterable, Sendable {
+    case today, tomorrow, yesterday, date
+
+    public init(_ day: Day, today: Day) {
+        self =
+            switch day.days(until: today) {
+            case -1: .tomorrow
+            case 0: .today
+            case 1: .yesterday
+            default: .date
+            }
+    }
+}

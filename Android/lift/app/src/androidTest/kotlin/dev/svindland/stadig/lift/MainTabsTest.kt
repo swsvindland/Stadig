@@ -145,7 +145,7 @@ class MainTabsTest {
     val rule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val bridge = Watched(RealLiftAppBridge("", inMemory = true))
+    private val bridge = Watched(RealLiftAppBridge("", "", inMemory = true))
 
     /** Noon on Wednesday 16 December 2026 in Oslo as the test starts, and running on from there: a rest is counted down. */
     private val started = SystemClock.elapsedRealtime()
@@ -533,7 +533,7 @@ class MainTabsTest {
         rule.mainClock.autoAdvance = false
         rule.onNodeWithTag("session.confirmDiscard").performClick()
         frames("Another can be started") { exists("today.startSession") }
-        assertTrue("The last one's page is still there", exists("session.screen"))
+        assertTrue("The last one's page is still there", exists("page.leaving"))
         rule.onNodeWithTag("today.startSession").performSemanticsAction(SemanticsActions.OnClick)
         frames("It has opened") { !exists("tab.plan") }
         rule.mainClock.autoAdvance = true

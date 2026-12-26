@@ -18,6 +18,11 @@ class LaunchArgumentsTest {
         assertEquals(none.copy(locale = "nb-NO"), debug("-locale", "nb-NO"))
         assertEquals(none.copy(tab = "log"), debug("-tab", "log"))
         assertEquals(none.copy(daysAgo = 2), debug("-daysAgo", "2"))
+        assertEquals(none.copy(sheet = "replan"), debug("-sheet", "replan"))
+        assertEquals(none.copy(log = "quickAdd"), debug("-log", "quickAdd"))
+        assertEquals(none.copy(log = "search", logHour = 15), debug("-log", "search", "-logHour", "15"))
+        assertEquals(none, debug("-logHour", "24"))
+        assertEquals(none.copy(sheet = "phase", miniCutLength = true), debug("-sheet", "phase", "-miniCutLength"))
     }
 
     @Test
@@ -38,6 +43,7 @@ class LaunchArgumentsTest {
                 cutDecision = false,
                 finishLine = false,
                 goalsChanged = false,
+                planCheck = false,
                 trip = false,
                 phase = null,
                 longHistoryYears = null,
@@ -58,6 +64,7 @@ class LaunchArgumentsTest {
                 "-seedCutDecision" to nothing.copy(cutDecision = true),
                 "-seedFinishLine" to nothing.copy(finishLine = true),
                 "-seedGoalsChanged" to nothing.copy(goalsChanged = true),
+                "-seedPlanCheck" to nothing.copy(planCheck = true),
                 "-seedTrip" to nothing.copy(trip = true),
                 "-seedPhase leanBulk" to nothing.copy(phase = "leanBulk"),
                 "-seedLongHistory" to nothing.copy(longHistoryYears = 5),
@@ -81,6 +88,7 @@ class LaunchArgumentsTest {
                 cutDecision = true,
                 finishLine = true,
                 goalsChanged = true,
+                planCheck = true,
                 trip = true,
                 phase = "leanBulk",
                 longHistoryYears = 5,
@@ -137,8 +145,14 @@ class LaunchArgumentsTest {
                 listOf("-seedSampleData", "-seedPlan", "-seedToday", "-seedOwnTargets", "-imperial") +
                 listOf("-sampleProcessed", "-sampleEmptyYesterday", "-sampleNoMeals") +
                 listOf("-seedUpcoming", "-seedLongHistory", "5", "-seedCheckIn", "-seedPhase", "cut", "-seedTrip") +
-                listOf("-seedManagedCut", "-seedCutDecision", "-seedFinishLine", "-seedGoalsChanged") +
-                listOf("-tab", "log", "-daysAgo", "1")
+                listOf(
+                    "-seedManagedCut",
+                    "-seedCutDecision",
+                    "-seedFinishLine",
+                    "-seedGoalsChanged",
+                    "-seedPlanCheck",
+                ) +
+                listOf("-tab", "log", "-daysAgo", "1", "-sheet", "phase", "-miniCutLength")
         assertEquals(LaunchArguments.NONE, LaunchArguments.parse(args, debug = false))
     }
 }

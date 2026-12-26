@@ -38,8 +38,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.Announcement
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.Said
 import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
@@ -50,6 +52,7 @@ import dev.svindland.stadig.lift.shared.LiveView
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SwapScreen
+import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -85,6 +88,7 @@ fun SessionPage(
         state = state,
         send = viewModel::send,
         onRetry = viewModel::retry,
+        onDismissProblem = viewModel::dismissProblem,
         onMinimize = onMinimize,
         finish = viewModel::finish,
         swapOptions = viewModel::swapOptions,
@@ -107,6 +111,7 @@ fun SessionContent(
     state: LiveSessionState,
     send: (SessionRequest) -> Unit,
     onRetry: () -> Unit,
+    onDismissProblem: () -> Unit,
     onMinimize: () -> Unit,
     finish: (energy: Int, soreness: Int, joints: List<String>) -> Unit,
     swapOptions: suspend (itemId: String, query: String) -> BridgeResult<SwapScreen>,
@@ -118,6 +123,7 @@ fun SessionContent(
     onLaunched: () -> Unit = {},
 ) {
     val live = state.screen?.live
+    val problem = state.said(onRetry, onDismissProblem)
     // The sheet open, kept through a recreate: "feedback", "swap:<item id>" or "discard". The correction is Swift's (`edit`).
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
@@ -184,7 +190,7 @@ fun SessionContent(
         ) {
             // A correction that's open says it itself. The page under it would tell a screen reader the same once more.
             val corrects = live != null && sheet == null && state.screen?.edit != null
-            state.wordsRes()?.takeUnless { corrects }?.let { Problem(it, onRetry) }
+            problem?.takeUnless { corrects }?.let { Problem(it) }
             if (live != null) {
                 SessionTopBar(
                     live = live,
@@ -258,8 +264,7 @@ fun SessionContent(
             SessionSheets(
                 live = live,
                 edit = state.screen?.edit,
-                problem = state.wordsRes(),
-                onRetry = onRetry,
+                problem = problem,
                 sheet = sheet,
                 finishing = state.finishing,
                 send = send,
@@ -348,8 +353,7 @@ private const val SHEET_DISCARD = "discard"
 private fun SessionSheets(
     live: LiveView,
     edit: EditView?,
-    @StringRes problem: Int?,
-    onRetry: () -> Unit,
+    problem: SessionProblem?,
     sheet: String?,
     finishing: Boolean,
     send: (SessionRequest) -> Unit,
@@ -375,7 +379,7 @@ private fun SessionSheets(
             DiscardSheet(
                 onDiscard = {
                     onClose()
-                    send(SessionRequest.of(SessionActions.DISCARD))
+                    send(SessionRequest.of(SessionActions.DISCARD, sessionID = live.id))
                 },
                 onCancel = onClose,
             )
@@ -399,9 +403,9 @@ private fun SessionSheets(
         edit != null -> {
             val cardio = edit.cardio
             if (cardio == null) {
-                EditSetSheet(edit, problem, onRetry, send)
+                EditSetSheet(edit, problem, send)
             } else {
-                CorrectCardioSheet(edit, cardio, problem, onRetry, send)
+                CorrectCardioSheet(edit, cardio, problem, send)
             }
         }
     }
@@ -411,35 +415,52 @@ private fun SessionSheets(
 private fun LiveView.nameOf(itemId: String): String? =
     focus?.takeIf { it.itemID == itemId }?.name ?: others.firstOrNull { it.itemID == itemId }?.name
 
-/** What the page, or the correction over it, says of a failure: Try again sends what wasn't saved, and else only reads again. */
-@StringRes
-private fun LiveSessionState.wordsRes(): Int? =
-    when {
-        problem == null -> null
-        unsaved -> R.string.root_write_problem
-        else -> R.string.session_problem
-    }
+/** What failed, as the page or the correction over it says it: in words, and with the one thing there is to do about it. */
+internal class SessionProblem(
+    @StringRes val words: Int,
+    @StringRes val button: Int,
+    /** What the button's identifier ends with. */
+    val tag: String,
+    val onButton: () -> Unit,
+)
 
-/** A request that failed: said in [words] with Try again, over the screen already there if there is one. */
-@Composable
-private fun Problem(
-    @StringRes words: Int,
+/**
+ * Try again sends what wasn't saved, and else only reads again. Where that can't work there's Dismiss, as there is for what's theirs to do
+ * again (Undo, a swap); but with nothing on the page behind the words it stays Try again, since the app can have been updated meanwhile.
+ */
+private fun LiveSessionState.said(
     onRetry: () -> Unit,
-) {
+    onDismiss: () -> Unit,
+): SessionProblem? {
+    val words =
+        when {
+            problem == null -> return null
+            problem == BridgeProblem.NewerData -> R.string.root_newer_data
+            unsaved -> R.string.root_write_problem
+            lost -> R.string.root_session_problem
+            else -> R.string.session_problem
+        }
+    if (canTryAgain || screen == null) return SessionProblem(words, SharedR.string.try_again, "retry", onRetry)
+    return SessionProblem(words, R.string.root_dismiss, "dismiss", onDismiss)
+}
+
+/** A request that failed, over the screen already there if there is one. */
+@Composable
+private fun Problem(problem: SessionProblem) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         BasicText(
-            stringResource(words),
+            stringResource(problem.words),
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
         )
         InkButton(
-            stringResource(SharedR.string.try_again),
+            stringResource(problem.button),
             enabled = true,
-            testTag = "session.retry",
-            onClick = onRetry,
+            testTag = "session.${problem.tag}",
+            onClick = problem.onButton,
         )
     }
 }

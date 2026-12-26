@@ -29,6 +29,10 @@ data object LogKey : NavKey
 @Serializable
 data object PlanKey : NavKey
 
+/** The weekly check-ins, over the Plan tab's own page. */
+@Serializable
+data object CheckInsKey : NavKey
+
 /**
  * The app's tabs, in the bar's order, each with the page it starts on. iOS has Supplements before Plan, and Progress after it: each
  * comes here with its page, so that no tab leads nowhere.
@@ -82,6 +86,21 @@ class MainTabs(
         } else if (shown != MacroTab.TODAY) {
             show(MacroTab.TODAY)
         }
+    }
+
+    /** Opens [page] over [from], if that's the page that's shown: a second tap finds it covered. */
+    fun open(
+        page: NavKey,
+        from: NavKey,
+    ) {
+        val pages = pages(shown)
+        if (pages.last() == from) pages.add(page)
+    }
+
+    /** Leaves [page] by a button of its own. A second tap, with the page gone, doesn't leave the one under it too. */
+    fun close(page: NavKey) {
+        val pages = pages(shown)
+        if (pages.size > 1 && pages.last() == page) pages.removeAt(pages.lastIndex)
     }
 
     /** [day] on the Log tab, whatever page it was left on. */

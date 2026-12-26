@@ -143,6 +143,39 @@ class DeletesTest {
             assertNull(model.problem.value)
         }
 
+    /** A list leaves it out from the tap on, and has it again at the tap on Undo: neither waits for Swift. */
+    @Test
+    fun aListIsWithoutItAtOnce() =
+        runTest {
+            open()
+            model.delete("session", "a")
+            assertEquals(setOf("a"), model.away.value)
+            advanceUntilIdle()
+            assertEquals(setOf("a"), model.away.value)
+            model.undo(assertNotNull(model.deleted.value))
+            assertEquals(emptySet(), model.away.value)
+            advanceUntilIdle()
+            assertEquals(emptySet(), model.away.value)
+        }
+
+    /** Each is as it was before the tap that failed, and Try again is that tap once more. */
+    @Test
+    fun oneThatFailsIsWhereItWas() =
+        runTest {
+            open()
+            fake.recordAnswers += STORAGE
+            model.delete("session", "a")
+            advanceUntilIdle()
+            assertEquals(emptySet(), model.away.value)
+            model.tryAgain()
+            assertEquals(setOf("a"), model.away.value)
+            advanceUntilIdle()
+            fake.recordAnswers += STORAGE
+            model.undo(assertNotNull(model.deleted.value))
+            advanceUntilIdle()
+            assertEquals(setOf("a"), model.away.value)
+        }
+
     @Test
     fun aDoubleTapDeletesOnce() =
         runTest {
@@ -207,16 +240,20 @@ class DeletesTest {
             assertEquals(listOf("delete a", "undo a", "delete a"), sent)
         }
 
-    /** What another device deleted meanwhile, say. The list has read again since. */
+    /** What another device deleted meanwhile, say, or a record Swift won't delete. It's for the lists to say, which read again. */
     @Test
     fun nothingToDeleteIsNothingToSay() =
         runTest {
             open()
+            world.revision += 1
             fake.recordAnswers += answer(done = false)
             model.delete("session", "a")
+            assertEquals(setOf("a"), model.away.value)
             advanceUntilIdle()
             assertNull(model.deleted.value)
             assertNull(model.problem.value)
+            assertEquals(emptySet(), model.away.value)
+            assertEquals(world.revision, model.mark?.revision, "the lists read again")
         }
 
     /** Swift still holds the one before, so its Undo is still up. Tried again, the newer is the one to undo. */

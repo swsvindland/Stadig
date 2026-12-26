@@ -210,7 +210,7 @@ extension LiftCoreSuites {
             try Self.send(app, "testStop", at: Session.at(45))
             try Self.send(app, "testHurt", painful: true)
             var screen = try Self.send(app, "testSave", at: Session.at(50))
-            #expect(screen.live?.dock.kind == "done" && screen.live?.dock.undo?.undoable == true)
+            #expect(screen.live?.dock.kind == "done" && screen.live?.dock.undo?.undoes != nil)
             let revision = screen.status.revision
             #expect(try Self.send(app, "testSave", at: Session.at(51)).status.revision == revision)
 

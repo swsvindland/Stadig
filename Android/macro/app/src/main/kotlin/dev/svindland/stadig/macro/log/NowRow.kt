@@ -37,6 +37,7 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.macro.R
+import dev.svindland.stadig.macro.composer.ScrollsByItself
 import dev.svindland.stadig.macro.shared.LogText
 import dev.svindland.stadig.macro.shared.MacroDayItem
 import dev.svindland.stadig.macro.shared.MacroNowChip
@@ -51,7 +52,7 @@ internal fun NowRow(
     now: MacroDayItem,
     format: LogFormat,
     onChip: (MacroNowChip) -> Unit,
-    onAdd: ((Long) -> Unit)?,
+    onAdd: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalAccent.current
@@ -68,10 +69,8 @@ internal fun NowRow(
                 Ink.words(accent).resolve(),
             )
             Box(Modifier.weight(1f).height(1.dp).background(accent.resolve().copy(alpha = 0.35f), CircleShape))
-            if (onAdd != null) {
-                val at = stringResource(R.string.log_at, format.time(now.timeMillis))
-                PlusButton(at, "log.add.${format.hourOfDay(now.timeMillis)}", onClick = { onAdd(now.timeMillis) })
-            }
+            val at = stringResource(R.string.log_at, format.time(now.timeMillis))
+            PlusButton(at, "log.add.${format.hourOfDay(now.timeMillis)}", onClick = { onAdd(now.timeMillis) })
         }
         if (now.chips.isNotEmpty()) Chips(now.chips, format, onChip)
     }
@@ -86,12 +85,14 @@ private fun Chips(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val widest = maxWidth
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            for (chip in chips) Chip(chip, format, { onChip(chip) }, Modifier.widthIn(max = widest))
+        ScrollsByItself {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (chip in chips) Chip(chip, format, { onChip(chip) }, Modifier.widthIn(max = widest))
+            }
         }
     }
 }

@@ -137,6 +137,7 @@ class CorrectCardioSheetTest {
         assertNotEquals(before, words("session.cardioDone"))
         // Opened again it's as it was saved, and Cancel leaves it so.
         val saved = words("session.cardioDone")
+        rule.letADoubleTapPass()
         click("session.correctCardio")
         waitFor("editCardio.save")
         assertTrue(picked("editCardio.ratingEasy"))
@@ -207,6 +208,7 @@ class CorrectCardioSheetTest {
         rule.onNodeWithTag("editCardio.save").performClick()
         waitGone("editCardio.save")
         assertEquals("The numbers are the ones that showed", before, words("session.cardioDone"))
+        rule.letADoubleTapPass()
         click("session.correctCardio")
         waitFor("editCardio.save")
         assertTrue("The rating was saved with them", picked("editCardio.ratingMissed"))

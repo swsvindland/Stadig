@@ -41,7 +41,29 @@ class FakeMacroAppBridge : MacroAppBridge {
     val amountAnswers = ArrayDeque<BridgeResult<MacroAmountScreen>>()
     val quickAddAnswers = ArrayDeque<BridgeResult<MacroQuickAddScreen>>()
 
-    /** The answers of [logAgain], [deleteFoods], [undo], [saveAmount] and [saveQuickAdd], in the order they're called. */
+    val loggerAnswers = ArrayDeque<BridgeResult<MacroLoggerScreen>>()
+
+    /** What a [logger] call answers when nothing is queued for it. */
+    var loggerOf: ((MacroLoggerRequest) -> MacroLoggerScreen)? = null
+
+    val loggerTimeAnswers = ArrayDeque<BridgeResult<MacroLoggerTime>>()
+
+    val mealAnswers = ArrayDeque<BridgeResult<MacroMealScreen>>()
+
+    val moreAnswers = ArrayDeque<BridgeResult<MacroTodayMore>>()
+
+    /** What a [todayMore] call answers when nothing is queued for it. */
+    var moreOf: ((CallMoment) -> MacroTodayMore)? = null
+
+    val weighInAnswers = ArrayDeque<BridgeResult<MacroWeighInScreen>>()
+
+    /** What a [weighIn] call answers when nothing is queued for it. */
+    var weighInOf: ((MacroWeighInRequest) -> MacroWeighInScreen)? = null
+
+    /**
+     * The answers of [logAgain], [deleteFoods], [undo], [saveAmount], [saveQuickAdd], [loggerAdd], [placeFoods], [changeMeal], [logFits],
+     * [markDay] and [saveWeighIn], in the order they're called.
+     */
     val receipts = ArrayDeque<BridgeResult<MacroReceipt>>()
 
     /** The status for the moment a call carries, for a test whose day moves. */
@@ -68,6 +90,11 @@ class FakeMacroAppBridge : MacroAppBridge {
     val composerLogCalls = mutableListOf<Pair<MacroComposerLog, CallMoment>>()
     val amountCalls = mutableListOf<Pair<MacroAmountRequest, CallMoment>>()
     val quickAddCalls = mutableListOf<Pair<MacroQuickAdd, CallMoment>>()
+    val loggerCalls = mutableListOf<Pair<MacroLoggerRequest, CallMoment>>()
+    val loggerTimeCalls = mutableListOf<Pair<MacroPickedTime, CallMoment>>()
+    val mealCalls = mutableListOf<Pair<MacroMealRequest, CallMoment>>()
+    val moreCalls = mutableListOf<CallMoment>()
+    val weighInCalls = mutableListOf<Pair<MacroWeighInRequest, CallMoment>>()
     var released = 0
 
     /** What the calls that [receipts] answer were called with (a request, or an Undo's token), in order, and when. */
@@ -110,11 +137,29 @@ class FakeMacroAppBridge : MacroAppBridge {
     /** The same for the next [quickAdd]. */
     var quickAddHold: CompletableDeferred<Unit>? = null
 
+    /** The same for the next [logger]. */
+    var loggerHold: CompletableDeferred<Unit>? = null
+
+    /** The same for the next [todayMore]. */
+    var moreHold: CompletableDeferred<Unit>? = null
+
+    /** The same for the next [weighIn]. */
+    var weighInHold: CompletableDeferred<Unit>? = null
+
+    /** The same for the next [loggerTime]. */
+    var loggerTimeHold: CompletableDeferred<Unit>? = null
+
+    /** The same for the next [meal]. */
+    var mealHold: CompletableDeferred<Unit>? = null
+
     /** The next call for Plan waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var planHold: CompletableDeferred<Unit>? = null
 
     /** The same for the next start. */
     var startHold: CompletableDeferred<Unit>? = null
+
+    /** Every call for Replan's plan or the phases waits for it, for as long as it's here. */
+    var sheetHold: CompletableDeferred<Unit>? = null
 
     /** The same for the next [changePlan] or [answerWeek]. */
     var changeHold: CompletableDeferred<Unit>? = null
@@ -283,6 +328,115 @@ class FakeMacroAppBridge : MacroAppBridge {
         zoneId: String,
     ) = write(save, CallMoment(nowMillis, zoneId))
 
+    override suspend fun logger(
+        request: MacroLoggerRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroLoggerScreen> {
+        loggerCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = loggerHold
+        loggerHold = null
+        val answer =
+            loggerAnswers.removeFirstOrNull()
+                ?: BridgeResult.Ok(checkNotNull(loggerOf) { "No answer for the logger queued" }(request))
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun loggerAdd(
+        add: MacroLoggerAdd,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(add, CallMoment(nowMillis, zoneId))
+
+    override suspend fun loggerTime(
+        time: MacroPickedTime,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroLoggerTime> {
+        loggerTimeCalls += time to CallMoment(nowMillis, zoneId)
+        val gate = loggerTimeHold
+        loggerTimeHold = null
+        val answer = checkNotNull(loggerTimeAnswers.removeFirstOrNull()) { "No time queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun placeFoods(
+        request: MacroPlaceRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun meal(
+        request: MacroMealRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroMealScreen> {
+        mealCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = mealHold
+        mealHold = null
+        val answer = checkNotNull(mealAnswers.removeFirstOrNull()) { "No meal queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun changeMeal(
+        change: MacroMealChange,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(change, CallMoment(nowMillis, zoneId))
+
+    override suspend fun todayMore(
+        request: MacroTodayMoreRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroTodayMore> {
+        check(request.hidden.isEmpty()) { "Nothing can be put away yet" }
+        val moment = CallMoment(nowMillis, zoneId)
+        moreCalls += moment
+        val gate = moreHold
+        moreHold = null
+        val answer =
+            moreAnswers.removeFirstOrNull()
+                ?: BridgeResult.Ok(checkNotNull(moreOf) { "No answer for the rest of Today queued" }(moment))
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun logFits(
+        request: MacroFitsRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun markDay(
+        request: MacroDayStateRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun weighIn(
+        request: MacroWeighInRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroWeighInScreen> {
+        weighInCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = weighInHold
+        weighInHold = null
+        val answer =
+            weighInAnswers.removeFirstOrNull()
+                ?: BridgeResult.Ok(checkNotNull(weighInOf) { "No answer for the weigh-in queued" }(request))
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun saveWeighIn(
+        save: MacroWeighInSave,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(save, CallMoment(nowMillis, zoneId))
+
     override suspend fun releaseMemory(): BridgeResult<Unit> {
         released += 1
         return BridgeResult.Ok(Unit)
@@ -336,7 +490,9 @@ class FakeMacroAppBridge : MacroAppBridge {
         zoneId: String,
     ): BridgeResult<MacroReplanScreen> {
         replanCalls += request to CallMoment(nowMillis, zoneId)
-        return checkNotNull(replanAnswers.removeFirstOrNull()) { "No answer for Replan queued" }
+        val answer = checkNotNull(replanAnswers.removeFirstOrNull()) { "No answer for Replan queued" }
+        sheetHold?.await()
+        return answer
     }
 
     override suspend fun phaseChooser(
@@ -345,7 +501,9 @@ class FakeMacroAppBridge : MacroAppBridge {
         zoneId: String,
     ): BridgeResult<MacroChooserScreen> {
         chooserCalls += request to CallMoment(nowMillis, zoneId)
-        return checkNotNull(chooserAnswers.removeFirstOrNull()) { "No answer for the phases queued" }
+        val answer = checkNotNull(chooserAnswers.removeFirstOrNull()) { "No answer for the phases queued" }
+        sheetHold?.await()
+        return answer
     }
 
     override suspend fun startPlan(

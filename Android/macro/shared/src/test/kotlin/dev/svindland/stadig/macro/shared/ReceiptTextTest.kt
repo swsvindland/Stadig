@@ -23,7 +23,13 @@ class ReceiptTextTest {
     private fun line(
         receipt: MacroReceipt,
         locale: Locale = Locale.US,
-    ) = ReceiptText.line(receipt, strings, locale)
+    ) = ReceiptText.line(receipt, strings, locale, moments)
+
+    private val moments =
+        ReceiptMoments(
+            day = { day -> LogText.relative(day, strings) { "Sat, Dec 12" } },
+            time = { millis -> if (millis == 1_797_256_800_000) "9:00" else "?" },
+        )
 
     /** What's said of a tap Swift couldn't answer, or answered with a [refusal]. */
     private fun failed(
@@ -92,7 +98,14 @@ class ReceiptTextTest {
     @Test
     fun everyKindThatIsSentHasItsWords() {
         // A refusal is said as what failed.
-        val unsaid = MacroContractTest.RECEIPT_KINDS.filter { line(receipt(it, "Lunch")) == null }.toSet()
+        val weight = MacroWeight("82.3", "kg")
+        val unsaid =
+            MacroContractTest.RECEIPT_KINDS
+                .filter {
+                    line(
+                        receipt(it, "Lunch").copy(weight = weight),
+                    ) == null
+                }.toSet()
         assertEquals(ReceiptText.SILENT + REFUSALS, unsaid - MacroContractTest.UNSENT_KINDS)
         for (kind in REFUSALS) assertNotNull(failed(MacroDoing.SAVE, "Lunch", receipt(kind)), kind)
     }
@@ -107,6 +120,41 @@ class ReceiptTextTest {
             assertNotNull(line(some), kind)
             assertFalse(some.isSilent, kind)
         }
+    }
+
+    /** Where foods were taken. A move has no calories to say, as iOS says none: they were there before. */
+    @Test
+    fun foodTakenElsewhere() {
+        val moved = receipt(MacroReceipts.MOVED, "Eggs", kcal = 210)
+        val today = MacroRelativeDay("2026-12-14", MacroPlacedDays.TODAY)
+        assertEquals("Moved 1 food to today, 9:00", line(moved.copy(toDay = today, toMillis = 1_797_256_800_000)))
+        assertEquals("Moved 2 foods to now", line(moved.copy(foods = 2, toNow = true)))
+        assertEquals("Moved 2 foods to 3 days", line(moved.copy(foods = 2, toDays = 3)))
+        val copied = receipt(MacroReceipts.COPIED, foods = 3, kcal = 1410)
+        val tomorrow = MacroRelativeDay("2026-12-15", MacroPlacedDays.TOMORROW)
+        assertEquals("Copied 3 foods to tomorrow · 1,410 kcal", line(copied.copy(toDay = tomorrow)))
+        val yesterday = MacroRelativeDay("2026-12-13", MacroPlacedDays.YESTERDAY)
+        assertEquals("Copied 3 foods to yesterday · 1,410 kcal", line(copied.copy(toDay = yesterday)))
+        val saturday = MacroRelativeDay("2026-12-12", MacroPlacedDays.DATE)
+        assertEquals("Copied 1 food to Sat, Dec 12 · 1,410 kcal", line(copied.copy(foods = 1, toDay = saturday)))
+        assertEquals("Moved 1 food to 2 days. Couldn't save 1 food", line(moved.copy(toDays = 2, unsaved = 1)))
+    }
+
+    @Test
+    fun aMealSavedChangedOrDeleted() {
+        assertEquals("Saved Lunch · 4 foods", line(receipt(MacroReceipts.MEAL_SAVED, "Lunch", foods = 4, kcal = 650)))
+        assertEquals("Saved Lunch · 1 food", line(receipt(MacroReceipts.MEAL_SAVED, "Lunch", kcal = 650)))
+        assertEquals("Updated Lunch", line(receipt(MacroReceipts.MEAL_UPDATED, "Lunch", foods = 4, kcal = 650)))
+        assertEquals("Deleted Lunch", line(receipt(MacroReceipts.MEAL_DELETED, "Lunch", foods = 4, kcal = 650)))
+    }
+
+    /** The mark is the locale's, and the unit the person's. */
+    @Test
+    fun weighedIn() {
+        val receipt = receipt(MacroReceipts.WEIGHED_IN, foods = 0).copy(weight = MacroWeight("82.3", "kg"))
+        assertEquals("Weighed in · 82.3 kg", line(receipt))
+        assertEquals("Weighed in · 82,3 kg", line(receipt, Locale.GERMANY))
+        assertEquals("Weighed in · 181 lb", line(receipt.copy(weight = MacroWeight("181", "lb"))))
     }
 
     @Test
@@ -125,6 +173,14 @@ class ReceiptTextTest {
         assertEquals("Couldn't save 1 food", failed(MacroDoing.SAVE, null, receipt(MacroReceipts.NOT_SAVED)))
     }
 
+    /** A weigh-in or a day's mark has no food in it to count: "Couldn't save 0 foods" says nothing. */
+    @Test
+    fun whatWasntFoodAndWasntSaved() {
+        val refused = receipt(MacroReceipts.NOT_SAVED, foods = 0)
+        assertEquals("Couldn't mark the day", failed(MacroDoing.MARK, null, refused))
+        assertEquals("Couldn't save that", failed(MacroDoing.SAVE, null, refused))
+    }
+
     /** Swift couldn't answer, so there's only what was tapped to say it by. */
     @Test
     fun whatFailedIsSaidByWhatWasTapped() {
@@ -136,6 +192,7 @@ class ReceiptTextTest {
         assertEquals("Couldn't finish starting the plan", failed(MacroDoing.START, null))
         assertEquals("Couldn't finish saving your choice", failed(MacroDoing.CHANGE, null))
         assertEquals("Couldn't finish saving your answer", failed(MacroDoing.ANSWER, null))
+        assertEquals("Couldn't mark the day", failed(MacroDoing.MARK, null))
     }
 
     /** Swift can't say what it was of food that has gone, so it's what was tapped again. */

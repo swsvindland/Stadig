@@ -305,6 +305,11 @@ struct ExerciseStepTests {
         #expect(gym.setting(step: 20, for: bench).exerciseSteps.isEmpty)
         #expect(gym.setting(step: 5, for: legPress).exerciseSteps.isEmpty)
         #expect(gym.setting(step: 20, for: legPress).setting(step: nil, for: legPress).exerciseSteps.isEmpty)
+        // As it's kept, to the hundredth: that's the gym's five, and a thousandth is no step.
+        let twenties = gym.setting(step: 20, for: legPress)
+        #expect(twenties.setting(step: 5.004, for: legPress).exerciseSteps.isEmpty)
+        #expect(twenties.setting(step: 0.004, for: legPress).exerciseSteps.isEmpty)
+        #expect(gym.setting(step: 2.268, for: legPress).exerciseSteps == ["leg-press": 2.27])
         // Pull-ups with a belt can: the plates on it.
         #expect(GymIncrements.takesOwnStep(Fixture.catalog.resolve("pull-up")))
     }

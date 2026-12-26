@@ -28,12 +28,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.Announcement
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.NumeralText
+import dev.svindland.stadig.design.Said
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.MobilityTestView
+import dev.svindland.stadig.lift.shared.REST_GRACE_MILLIS
+import kotlinx.coroutines.delay
 
 private const val HOLD_CLOCK_SP = 40
 
@@ -143,11 +147,10 @@ private fun Running(
     val now by tickingNow(alignedTo = started, until = end, clock = { clocks.steady() + ahead })
     val over = now >= end
     LaunchedEffect(over) {
-        when {
-            !over || !stopsItself -> Unit
-            stopped -> onStop()
-            else -> onEnd()
-        }
+        if (!over || !stopsItself) return@LaunchedEffect
+        // Swift counts whole seconds by the phone's clock, which can be a moment behind this one: asked at once, it could count 59.
+        delay(REST_GRACE_MILLIS)
+        if (stopped) onStop() else onEnd()
     }
     val clock = LiveText.elapsed(secondsSince(started, now.coerceAtMost(end)))
     val spoken = stringResource(R.string.logger_timer_elapsed)

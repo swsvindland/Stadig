@@ -18,10 +18,12 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.shared.CheckInDraftView
 import dev.svindland.stadig.lift.shared.CheckInRequest
 import dev.svindland.stadig.lift.shared.CheckInText
+import dev.svindland.stadig.lift.shared.MeasurementRequest
 import dev.svindland.stadig.lift.shared.TodaySheet
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -56,6 +58,57 @@ class CheckInSheetTest {
     }
 
     private fun type(number: String) = host.type("checkIn.benchmarkValue", number, save = "checkIn.save")
+
+    /** Over the check-in, which keeps what was tapped in it and says that the tape was taken. */
+    @Test
+    fun theTapeOpensOverTheCheckIn() {
+        host.page(open = TodaySheet.CheckIn)
+        host.tap("checkIn.toeTouch")
+        host.tap("checkIn.toeTouch.2")
+        val taken = "Measured Wed, Dec 16"
+        assertFalse(rule.drawn("checkIn.tape") == taken)
+        host.tap("checkIn.tape")
+        host.waitFor("measurements.waist")
+        host.type("measurements.waist", "82.5", save = "measurements.save")
+        host.tap("measurements.save")
+        host.waitFor("measurements.save", shown = false)
+        assertTrue("The check-in is there still", host.exists("checkIn.sheet"))
+        host.waitUntil("It says so") { rule.drawn("checkIn.tape") == taken }
+        assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
+    }
+
+    @Test
+    fun backWithTheTapeOverItClosesTheTape() {
+        host.page(open = TodaySheet.CheckIn)
+        host.tap("checkIn.toeTouch")
+        host.tap("checkIn.toeTouch.2")
+        host.tap("checkIn.tape")
+        host.waitFor("measurements.waist")
+        Espresso.pressBack()
+        host.waitFor("measurements.sheet", shown = false)
+        rule.waitForIdle()
+        assertTrue("The check-in went with it", host.exists("checkIn.sheet"))
+        assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
+        Espresso.pressBack()
+        host.waitFor("checkIn.sheet", shown = false)
+    }
+
+    /** It goes once that's through: what's typed by then would go with it, and a tape that's opened would be there the next time. */
+    @Test
+    fun nothingIsTypedOrOpenedWhileItsSaveIsOut() {
+        host.page(open = TodaySheet.CheckIn)
+        pickBenchmark("Bike12min")
+        type("5400")
+        host.failToSave("checkIn.save", { it is CheckInRequest && it.save }) {
+            assertFalse("The metres can be typed", host.isEnabled("checkIn.benchmarkValue"))
+            host.tap("checkIn.tape")
+            rule.waitForIdle()
+            assertEquals("The tape is asked for", 0, host.bridge.asked.count { it is MeasurementRequest })
+        }
+        assertTrue("The metres can't be typed", host.isEnabled("checkIn.benchmarkValue"))
+        host.tap("checkIn.tape")
+        host.waitFor("measurements.waist")
+    }
 
     @Test
     fun aHoldIsStartedStoppedAndSaved() {
@@ -160,7 +213,7 @@ class CheckInSheetTest {
         assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
     }
 
-    /** Each test and the benchmark is a part of its own to go to: their "It hurt" and "Result" sound alike. */
+    /** The tape, each test and the benchmark is a part of its own to go to: their "It hurt" and "Result" sound alike. */
     @Test
     fun itsPartsAreHeadings() {
         host.page(open = TodaySheet.CheckIn)
@@ -175,10 +228,10 @@ class CheckInSheetTest {
                         .orEmpty()
                         .joinToString { it.text }
                 }
-        assertEquals("The page's own and seven parts: $headings", 8, headings.size)
+        assertEquals("The page's own and eight parts: $headings", 9, headings.size)
         assertTrue(
             "They are $headings",
-            headings.containsAll(listOf("TOE TOUCH", "DEEP SQUAT HOLD", "CONDITIONING BENCHMARK")),
+            headings.containsAll(listOf("TAPE", "TOE TOUCH", "DEEP SQUAT HOLD", "CONDITIONING BENCHMARK")),
         )
     }
 

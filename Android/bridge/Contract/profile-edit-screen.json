@@ -1,0 +1,306 @@
+{
+  "activities" : {
+    "activities" : [
+      {
+        "id" : "running",
+        "label" : "Running"
+      },
+      {
+        "id" : "cycling",
+        "label" : "Cycling"
+      },
+      {
+        "id" : "spin",
+        "label" : "Spin class"
+      },
+      {
+        "id" : "swimming",
+        "label" : "Swimming"
+      },
+      {
+        "id" : "rowing",
+        "label" : "Rowing"
+      },
+      {
+        "id" : "walking",
+        "label" : "Walking"
+      },
+      {
+        "id" : "hiking",
+        "label" : "Hiking"
+      },
+      {
+        "id" : "stairs",
+        "label" : "Stairs"
+      },
+      {
+        "id" : "bjj",
+        "label" : "BJJ"
+      },
+      {
+        "id" : "muayThai",
+        "label" : "Muay Thai"
+      },
+      {
+        "id" : "boxing",
+        "label" : "Boxing"
+      },
+      {
+        "id" : "wrestling",
+        "label" : "Wrestling"
+      },
+      {
+        "id" : "judo",
+        "label" : "Judo"
+      },
+      {
+        "id" : "mma",
+        "label" : "MMA"
+      },
+      {
+        "id" : "yoga",
+        "label" : "Yoga"
+      },
+      {
+        "id" : "hotYoga",
+        "label" : "Hot yoga"
+      },
+      {
+        "id" : "pilates",
+        "label" : "Pilates"
+      },
+      {
+        "id" : "mobility",
+        "label" : "Mobility"
+      },
+      {
+        "id" : "hiit",
+        "label" : "HIIT"
+      },
+      {
+        "id" : "climbing",
+        "label" : "Climbing"
+      },
+      {
+        "id" : "teamSport",
+        "label" : "Team sport"
+      },
+      {
+        "id" : "racquet",
+        "label" : "Racquet sport"
+      },
+      {
+        "id" : "dance",
+        "label" : "Dance"
+      },
+      {
+        "id" : "strength",
+        "label" : "Other strength training"
+      },
+      {
+        "id" : "other",
+        "label" : "Other"
+      }
+    ],
+    "intensity" : {
+      "lower" : 1,
+      "step" : 1,
+      "upper" : 10
+    },
+    "minutes" : {
+      "lower" : 15,
+      "step" : 15,
+      "upper" : 240
+    },
+    "newActivity" : {
+      "activity" : "bjj",
+      "id" : "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21",
+      "intensity" : 8,
+      "minutes" : 60,
+      "timeOfDay" : "evening",
+      "weekdays" : [
+        2,
+        4
+      ]
+    },
+    "timesOfDay" : [
+      {
+        "id" : "morning",
+        "label" : "Morning"
+      },
+      {
+        "id" : "midday",
+        "label" : "Midday"
+      },
+      {
+        "id" : "evening",
+        "label" : "Evening"
+      }
+    ]
+  },
+  "birthYears" : {
+    "lower" : 1926,
+    "step" : 1,
+    "upper" : 2016
+  },
+  "dayOptions" : [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "done" : {
+    "onboarded" : true,
+    "revision" : 5,
+    "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+    "today" : "2026-12-12"
+  },
+  "draft" : {
+    "birthYear" : 1985,
+    "daysPerWeek" : 5,
+    "experience" : "novice",
+    "goals" : [
+      "stronger"
+    ],
+    "heightCm" : 180.34,
+    "lengthUnit" : "cm",
+    "minutesPerSession" : 45,
+    "preferredDays" : [
+      1,
+      2,
+      4,
+      6
+    ],
+    "recurring" : [
+      {
+        "activity" : "bjj",
+        "id" : "7C9E6679-7425-40DE-944B-E07FC1F90AE7",
+        "intensity" : 8,
+        "minutes" : 90,
+        "timeOfDay" : "evening",
+        "weekdays" : [
+          2
+        ]
+      }
+    ],
+    "sex" : "male",
+    "weightUnit" : "kg"
+  },
+  "experience" : [
+    {
+      "id" : "novice",
+      "label" : "Under a year"
+    },
+    {
+      "id" : "intermediate",
+      "label" : "1–3 years"
+    },
+    {
+      "id" : "experienced",
+      "label" : "3+ years"
+    }
+  ],
+  "goals" : [
+    {
+      "detail" : "Lift more on the big lifts.",
+      "id" : "stronger",
+      "label" : "Stronger"
+    },
+    {
+      "detail" : "Better engine for sport, class and life.",
+      "id" : "fitter",
+      "label" : "Fitter"
+    },
+    {
+      "detail" : "Lose fat, keep the muscle. Visible abs.",
+      "id" : "leaner",
+      "label" : "Leaner"
+    },
+    {
+      "detail" : "Build muscle and strength together.",
+      "id" : "biggerAndStronger",
+      "label" : "Bigger and stronger"
+    },
+    {
+      "detail" : "Feel good, sleep well, keep it sustainable.",
+      "id" : "healthier",
+      "label" : "Healthier overall"
+    },
+    {
+      "detail" : "Move freely; loosen what's tight.",
+      "id" : "moreMobile",
+      "label" : "More mobile"
+    }
+  ],
+  "heights" : {
+    "lower" : 50,
+    "step" : 1,
+    "upper" : 300
+  },
+  "minuteOptions" : [
+    30,
+    45,
+    60,
+    75,
+    90
+  ],
+  "original" : {
+    "birthYear" : 1985,
+    "daysPerWeek" : 4,
+    "experience" : "novice",
+    "goals" : [
+      "stronger"
+    ],
+    "heightCm" : 180.34,
+    "lengthUnit" : "cm",
+    "minutesPerSession" : 45,
+    "preferredDays" : [
+      1,
+      2,
+      4,
+      6
+    ],
+    "recurring" : [
+      {
+        "activity" : "bjj",
+        "id" : "7C9E6679-7425-40DE-944B-E07FC1F90AE7",
+        "intensity" : 8,
+        "minutes" : 90,
+        "timeOfDay" : "evening",
+        "weekdays" : [
+          2
+        ]
+      }
+    ],
+    "sex" : "male",
+    "weightUnit" : "kg"
+  },
+  "refused" : [
+    "birthYear",
+    "height"
+  ],
+  "sessionLength" : "Lifts, then up to 12 minutes of cardio.",
+  "sexes" : [
+    {
+      "id" : "male",
+      "label" : "Male"
+    },
+    {
+      "id" : "female",
+      "label" : "Female"
+    },
+    {
+      "id" : "unspecified",
+      "label" : "Prefer not to say"
+    }
+  ],
+  "shownHeight" : 180.3,
+  "shownUnit" : "cm",
+  "typing" : {
+    "birthYear" : "19",
+    "height" : "18",
+    "heightUnit" : "cm"
+  }
+}

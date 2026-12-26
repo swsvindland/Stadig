@@ -1,7 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.design.Strings
-import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -128,7 +127,7 @@ object ScoreText {
         withYear: Boolean,
         locale: Locale,
     ): String {
-        val day = LocalDate.parse(firstDay)
+        val day = DayText.read(firstDay)
         val name = day.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
         return if (withYear) "$name ${day.year}" else name
     }

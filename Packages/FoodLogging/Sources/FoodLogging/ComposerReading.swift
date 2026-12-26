@@ -35,6 +35,12 @@ public struct ComposerReading: Sendable {
         public var id: Int
         public var entry: FoodEntry?
         public var unmatched: String?
+
+        public init(id: Int, entry: FoodEntry? = nil, unmatched: String? = nil) {
+            self.id = id
+            self.entry = entry
+            self.unmatched = unmatched
+        }
     }
 
     /// The parts of what's typed, in order.
@@ -129,8 +135,13 @@ public struct ComposerReading: Sendable {
     /// time zone, and its `updatedAt` the device's clock.
     public static func quickAdd(_ part: AddFoodPart, kcal: Double, date: Date) -> FoodEntry {
         FoodEntry(
-            date: date, name: part.words.isEmpty ? "Quick add" : part.words.joined(separator: " ").capitalized,
-            amountLabel: "1 serving", nutrients: Nutrients(kcal: kcal, protein: 0, carbs: 0, fat: 0), source: .quickAdd)
+            date: date, name: quickAddName(part), amountLabel: "1 serving", nutrients: Nutrients(kcal: kcal, protein: 0, carbs: 0, fat: 0),
+            source: .quickAdd)
+    }
+
+    /// The name calories typed as calories have in the log: the words with them, "Coffee" for "coffee 120 cal".
+    public static func quickAddName(_ part: AddFoodPart) -> String {
+        part.words.isEmpty ? "Quick add" : part.words.joined(separator: " ").capitalized
     }
 }
 

@@ -9,13 +9,17 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -27,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,16 +40,23 @@ import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -57,8 +69,9 @@ import kotlinx.coroutines.launch
  * How a sheet goes down by itself: its [state], and what it was asked to do once it's down. Every sheet with a button that ends it
  * uses one, or that button cuts it off, and the second tap of a double tap lands on the page behind.
  *
- * A sheet that's moving takes any touch on it for a drag at once, and a drag stops the motion it was in. So it [takesGestures] only
- * while it isn't going down: that same second tap would leave it up, with what it was asked for undone.
+ * A sheet that has come up and is moving takes any touch on it for a drag at once, and a drag stops the motion it was in. So it
+ * [takesDrags] only while it isn't going down: that same second tap would leave it up, with what it was asked for undone. Nor does it on
+ * its way up.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Stable
@@ -69,9 +82,24 @@ class SheetClosing internal constructor(
     private var hiding: Job? = null
     private var asked: (() -> Unit)? = null
 
-    /** For `sheetGesturesEnabled`: false from when the sheet is asked to go down. */
+    /** What sees to it that a sheet that grew or shrank on its way up gets to its place. */
+    private var placing: Job? = null
+
+    /** Where it belonged when it was last measured ([measured]). */
+    private var place: Int? = null
+
+    /** False from when the sheet is asked to go down: nothing on it is to stop that, or to be done as well. */
     var takesGestures by mutableStateOf(true)
         private set
+
+    /**
+     * For every sheet's `sheetGesturesEnabled`: once it has come up, and until it's asked to go down.
+     *
+     * Material keeps the handle from being dragged before that, but not what's in the sheet from being scrolled, and a finger that lets go
+     * of a scroll has the sheet settle as after a drag. In most frames of the opening that was out of the window: the sheet closed, with
+     * nobody asking for it.
+     */
+    val takesDrags get() = takesGestures && state.isVisible
 
     /**
      * Hides the sheet with its own motion, and then does [then]. While it goes down for one tap, another does nothing. A finger that had
@@ -121,7 +149,31 @@ class SheetClosing internal constructor(
      * then only takes the motion over, and what was asked for is still done.
      */
     fun dismissed(otherwise: () -> Unit) {
+        // One asked for in the frame that took the sheet down would have it up again, after its owner was told that it's gone.
+        placing?.cancel()
         if (asked == null) otherwise() else finish()
+    }
+
+    /**
+     * Where the sheet belongs once it's up, from the top of the room it has, each time it's measured ([standsAtTheFoot]). What's in it
+     * changes its height as an answer comes, and a keyboard takes room from under it, which Material keeps clear outside of what's in it.
+     *
+     * Material works out the new place then and there, but puts the sheet there only if nothing is moving it. What's moving it is started
+     * over for the new place, unless this is its last frame: the end of one motion ends them all. The sheet would stay where it belonged
+     * before, with its foot under the window's edge or the keyboard, or go out of the window with nobody told. So on its way up it's shown
+     * again, which moves nothing that's in its place.
+     *
+     * A finger on the handle or the bar goes before that, and has the sheet settle where it's let go of. One that scrolls what's in it
+     * doesn't, as in any opening. A keyboard that starts up in exactly the last frame is followed about half a second late, as Material
+     * follows one that started before that.
+     */
+    internal fun measured(belongs: Int) {
+        if (belongs == place) return
+        place = belongs
+        // Asked while the sheet is measured, which isn't to be done again for the answer.
+        val isComingUp =
+            Snapshot.withoutReadObservation { state.isAnimationRunning && state.targetValue == SheetValue.Expanded }
+        if (isComingUp) placing = scope.launch { state.show() }
     }
 
     /** Does what was asked, once. */
@@ -141,19 +193,36 @@ fun rememberSheetClosing(): SheetClosing {
     return remember(state, scope) { SheetClosing(state, scope) }
 }
 
+/**
+ * On the own modifier of every `ModalBottomSheet`, with the [closing] whose state it has: the sheet stands on the window's foot, or on the
+ * keyboard, whatever changes its height or its room as it opens ([SheetClosing.measured]), and its handle [takes no focus][handleTakesNoFocus].
+ */
+fun Modifier.standsAtTheFoot(closing: SheetClosing): Modifier =
+    handleTakesNoFocus().layout { measurable, room ->
+        val sheet = measurable.measure(room)
+        closing.measured(room.maxHeight - sheet.height)
+        layout(sheet.width, sheet.height) { sheet.place(0, 0) }
+    }
+
+/**
+ * As tall as Material has it: the handle in the middle, and a fingertip's height to take it by. A body that has hardly any room can put
+ * something of its own up there, beside the handle at the end, as the bar's word is at the start.
+ */
+val HANDLE_ROW = 48.dp
+
+/** The handle, and what a finger that's after it takes beside it. */
+val HANDLE_WIDTH = 48.dp
+
 /** The widest a sheet's column gets, centred in a wide window, as iOS reads its sheets at 620 points. */
 private val SHEET_MAX_WIDTH = 620.dp
 
 /** How tall the part of a sheet over its foot is, which the keyboard and the foot leave it; 0 in anything else. */
 internal val LocalSheetRoom = compositionLocalOf { 0 }
 
-/** Whether this is in a sheet. */
-private val LocalInASheet = staticCompositionLocalOf { false }
-
 /**
- * A bottom sheet, as iOS's `inkSheet`: the bar with its one word at the start ([barLabel]), the [body], and a [foot] with the one action,
- * pinned under it and over the keyboard. The body lays itself out in what's left between the two: a list of its own, say, that grows from
- * the foot. One that's a column to scroll is a [PageSheet].
+ * A bottom sheet, as iOS's `inkSheet`: the bar with its one word at the start ([barLabel]), in the handle's own row, the [body], and a
+ * [foot] with the one action, pinned under it and over the keyboard. The body lays itself out in what's left between the two: a list of
+ * its own, say, that grows from the foot. One that's a column to scroll is a [PageSheet].
  *
  * It opens full height (its content is a page, not a few rows) and goes down with its own motion ([SheetClosing]): `close` hides it, and
  * then calls what it was asked to. [onDismiss] is the sheet being swiped away or backed out of. It's also what is called once what the
@@ -167,7 +236,11 @@ private val LocalInASheet = staticCompositionLocalOf { false }
  * a page keeps with `rememberSaveable`, its scroll place too, is its own, and is there again when the page over it has gone. A page that was
  * gone back from is forgotten: opened again, it's new.
  *
- * A sheet over a sheet goes in the [body] of the one under it, which stays as it was, and takes no second tap as the other goes.
+ * A keyboard's keys that nothing in the sheet has taken go to [onKey], which says whether it takes them: for one that's typed on
+ * without a field.
+ *
+ * What's under it takes no second tap as it goes, where that holds them back by its [Covers]: a page, or a sheet with this one in its [body],
+ * which stays as it was.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -181,6 +254,7 @@ fun SheetFrame(
     step: Any = Unit,
     page: String = "",
     onBack: (() -> Unit)? = null,
+    onKey: (KeyEvent) -> Boolean = { false },
     foot: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit = {},
     body: @Composable BoxScope.(close: (() -> Unit) -> Unit) -> Unit,
 ) {
@@ -189,16 +263,25 @@ fun SheetFrame(
     val covers = remember { Covers() }
     var room by remember { mutableIntStateOf(0) }
     val kept = keptOfEachPage(page, isFirst = onBack == null)
-    if (LocalInASheet.current) CoversThePage()
+    CoversThePage()
     // An answered Undo is one more thing that has gone from under a finger.
     val there = listOf(page, step, covers.gone, LocalUndoPlaces.current?.answers)
     LaunchedEffect(done) { if (done) closing.closeDone(onDismiss) }
     ModalBottomSheet(
         onDismissRequest = { closing.dismissed(onDismiss) },
-        modifier = Modifier.handleTakesNoFocus(),
+        modifier = Modifier.standsAtTheFoot(closing),
         sheetState = closing.state,
-        sheetGesturesEnabled = closing.takesGestures,
+        sheetGesturesEnabled = closing.takesDrags,
         containerColor = Ink.ground.resolve(),
+        dragHandle = {
+            // Material closes the sheet by a tap on it, and a sheet that gets shorter brings it down under the finger.
+            Box(
+                Modifier.ignoringSecondTap(there, fromTheFirst = false).size(HANDLE_WIDTH, HANDLE_ROW),
+                Alignment.Center,
+            ) {
+                BottomSheetDefaults.DragHandle()
+            }
+        },
     ) {
         // Asked before the sheet's own, which closes it. On its way down it's the sheet's again.
         BackHandler(enabled = onBack != null && closing.takesGestures) { onBack?.invoke() }
@@ -211,11 +294,14 @@ fun SheetFrame(
                 .align(Alignment.CenterHorizontally)
                 .ignoringSecondTap(there, fromTheFirst = false)
                 .sheetKeys(back)
+                .onKeyEvent(onKey)
                 .navigationBarsPadding(),
         ) {
-            LostFocusPlace()
-            kept.SaveableStateProvider(page) {
-                CompositionLocalProvider(LocalCovers provides covers, LocalInASheet provides true) {
+            // What's outside of the column hears nothing of the column's own hold on second taps.
+            Column(Modifier.inTheHandlesRow().ignoringSecondTap(there, fromTheFirst = false)) {
+                LostFocusPlace()
+                // Each page has a word of its own, which doesn't take the focus of the one before.
+                key(page) {
                     BarWord(barLabel, barTag) {
                         when {
                             onBack == null -> close(onBar)
@@ -224,15 +310,44 @@ fun SheetFrame(
                             closing.takesGestures -> onBack()
                         }
                     }
+                }
+            }
+            kept.SaveableStateProvider(page) {
+                CompositionLocalProvider(LocalCovers provides covers) {
                     Box(Modifier.weight(1f, fill = false).onSizeChanged { room = it.height }) {
                         CompositionLocalProvider(LocalSheetRoom provides room) { body(close) }
                     }
-                    Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 12.dp)) { foot(close) }
+                    Column(Modifier.withRoomRound()) { foot(close) }
                 }
             }
         }
     }
 }
+
+/**
+ * Up beside the handle, which Material has over what a sheet holds, in a row of its own: the first line level with it, and any other under
+ * that. Where one of the words is wider than there's room for beside it, at a large size of text, they have all the width under the handle.
+ */
+private fun Modifier.inTheHandlesRow(): Modifier =
+    layout { measurable, room ->
+        val beside = ((room.maxWidth - HANDLE_WIDTH.roundToPx()) / 2).coerceAtLeast(0)
+        val fits = measurable.minIntrinsicWidth(Constraints.Infinity) <= beside
+        val words = measurable.measure(room.copy(minWidth = 0, maxWidth = if (fits) beside else room.maxWidth))
+        val otherLines = words[LastBaseline] - words[FirstBaseline]
+        val top = if (fits) -(HANDLE_ROW.roundToPx() + words.height - otherLines) / 2 else 0
+        layout(words.width, (words.height + top).coerceAtLeast(0)) { words.place(0, top) }
+    }
+
+/** Room round what stands still at a sheet's foot. With nothing there it takes none, which is a third of a field with a phone on its side. */
+private fun Modifier.withRoomRound(): Modifier =
+    layout { measurable, room ->
+        val side = 16.dp.roundToPx()
+        val over = 4.dp.roundToPx()
+        val under = 12.dp.roundToPx()
+        val foot = measurable.measure(room.offset(-2 * side, -over - under))
+        val height = if (foot.height == 0) 0 else over + foot.height + under
+        layout(foot.width + 2 * side, height) { foot.place(side, over) }
+    }
 
 @Composable
 private fun BarWord(
@@ -247,7 +362,8 @@ private fun BarWord(
             .testTag(tag)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp)
-            .padding(vertical = 12.dp),
+            .padding(vertical = 12.dp)
+            .wrapContentHeight(),
     style =
         TextStyle(
             fontSize = 17.sp,
@@ -275,6 +391,20 @@ private fun keptOfEachPage(
     return kept
 }
 
+/** What a sheet has over its foot, as a column that scrolls. */
+@Composable
+fun SheetColumn(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) = Column(
+    modifier
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 16.dp)
+        .padding(bottom = 12.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+    content = content,
+)
+
 /** A [SheetFrame] whose [body] is a column that scrolls, each page from its own place. */
 @Composable
 fun PageSheet(
@@ -287,14 +417,9 @@ fun PageSheet(
     step: Any = Unit,
     page: String = "",
     onBack: (() -> Unit)? = null,
+    onKey: (KeyEvent) -> Boolean = { false },
     foot: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit = {},
     body: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit,
-) = SheetFrame(tag, barLabel, barTag, onBar, onDismiss, done, step, page, onBack, foot) { close ->
-    Column(
-        Modifier
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) { body(close) }
+) = SheetFrame(tag, barLabel, barTag, onBar, onDismiss, done, step, page, onBack, onKey, foot) { close ->
+    SheetColumn { body(close) }
 }

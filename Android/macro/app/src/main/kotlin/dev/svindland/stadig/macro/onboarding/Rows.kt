@@ -57,6 +57,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkTextField
 import dev.svindland.stadig.design.LARGE_FONT_SCALE
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.RefusalSaid
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.tellsOfEnter
@@ -312,8 +313,9 @@ private fun StepButton(
 /**
  * A number typed as text, which Swift reads. While the field has focus it shows what was typed in it, not what comes round
  * through the answers, which is a frame late: a quick letter would be lost. [onType] says what the answers hold after an edit,
- * so one that came too late (the step is on its way out) doesn't stay in the field alone. [refusal] is why the number won't do.
- * [onFocus] is called as the field takes the focus.
+ * so one that came too late (the step is on its way out) doesn't stay in the field alone. [refusal] is why the number won't do,
+ * and it's said to a screen reader once what's typed is [answered]. [onFocusChange] is called as the field takes the focus and as it
+ * loses it.
  */
 @Composable
 internal fun NumberRow(
@@ -323,30 +325,33 @@ internal fun NumberRow(
     unit: String,
     testTag: String,
     refusal: String?,
-    onFocus: () -> Unit = {},
+    answered: Boolean,
+    onFocusChange: (Boolean) -> Unit = {},
     onType: (String) -> String,
 ) {
     var focused by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf(text) }
-    InkTextField(
-        value = if (focused) typed else text,
-        onValueChange = { typed = onType(it) },
-        label = label,
-        invalid = refusal != null,
-        keyboard = KeyboardType.Decimal,
-        testTag = testTag,
-        modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 6.dp),
-        suffix = unit,
-        message = refusal,
-        placeholder = placeholder,
-        onFocusChange = { has ->
-            if (has && !focused) {
-                typed = text
-                onFocus()
-            }
-            focused = has
-        },
-    )
+    val shown = if (focused) typed else text
+    Box {
+        InkTextField(
+            value = shown,
+            onValueChange = { typed = onType(it) },
+            label = label,
+            invalid = refusal != null,
+            keyboard = KeyboardType.Decimal,
+            testTag = testTag,
+            modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 6.dp),
+            suffix = unit,
+            message = refusal,
+            placeholder = placeholder,
+            onFocusChange = { has ->
+                if (has && !focused) typed = text
+                if (has != focused) onFocusChange(has)
+                focused = has
+            },
+        )
+        RefusalSaid(shown, refusal != null, answered, focused, refusal.orEmpty(), tag = "$testTag.announcement")
+    }
 }
 
 @Composable

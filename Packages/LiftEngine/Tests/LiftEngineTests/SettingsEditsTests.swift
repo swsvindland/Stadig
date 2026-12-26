@@ -113,6 +113,26 @@ struct SettingsEditsTests {
         #expect(crossing as? EditedCopy<Int> == copy)
     }
 
+    /// Android's page is made again after the system ended the app, from what it held before its save was in.
+    @Test func aCopyStartsAgainFromTheRecordThatHasItsChanges() {
+        for field in fields {
+            var held = EditedCopy(opened)
+            field.here(&held.value)
+            var saved = held.value
+            saved.updatedAt = opened.updatedAt.addingTimeInterval(60)
+            var again = held
+            again.catchUp(to: saved, applying: saved.applying(_:from:))
+            #expect(again == EditedCopy(saved), "\(field.name)")
+            // Taken back, it's a change.
+            again.value = opened
+            #expect(again.isPending && saved.applying(again.value, from: again.original) != saved, "\(field.name)")
+            // One that isn't in there keeps the copy as it was.
+            again = held
+            again.catchUp(to: opened, applying: opened.applying(_:from:))
+            #expect(again == held, "\(field.name)")
+        }
+    }
+
     @Test func aSavedCopyStartsAgain() {
         var copy = EditedCopy(value: 5, original: 2)
         // What was saved, which can have more in it than what was changed here.

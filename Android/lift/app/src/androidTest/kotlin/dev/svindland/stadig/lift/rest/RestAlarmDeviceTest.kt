@@ -73,7 +73,7 @@ class RestAlarmDeviceTest {
 
     private fun realModel(): LiftAppModel =
         LiftAppModel(
-            bridge = RealLiftAppBridge("", inMemory = true),
+            bridge = RealLiftAppBridge("", "", inMemory = true),
             clock = { System.currentTimeMillis() + offset },
             zone = MutableStateFlow(OSLO),
             checkZone = {},
@@ -87,7 +87,7 @@ class RestAlarmDeviceTest {
         runBlocking {
             val probe =
                 LiftAppModel(
-                    RealLiftAppBridge("", inMemory = true),
+                    RealLiftAppBridge("", "", inMemory = true),
                     { PROBE_NOW },
                     MutableStateFlow(OSLO),
                     {},
@@ -153,7 +153,8 @@ class RestAlarmDeviceTest {
             runBlocking {
                 val screen = restEndingIn(3)
                 val id = checkNotNull(screen.live).id
-                app().finish(FinishRequest(id, energy = 3, soreness = 0, joints = emptyList())).ok()
+                val now = System.currentTimeMillis()
+                app().finish(FinishRequest(id, energy = 3, soreness = 0, joints = emptyList(), tappedMillis = now)).ok()
                 assertNull("Finishing clears the record", record.read())
                 assertTrue("Rest's up came after the session ended", !waitForRestNotification(10_000))
             }
@@ -197,6 +198,23 @@ class RestAlarmDeviceTest {
             posted.notification.contentIntent.send()
             waitFor("session.screen", 15_000)
             assertTrue(AppForeground.inFront)
+        }
+
+    /** Back by the launcher, they haven't tapped it, and it has nothing more to say. */
+    @Test
+    fun comingBackTakesRestsUpAway() =
+        RestTestSupport.withExactAlarmsAllowed {
+            runBlocking { restEndingIn(3) }
+            assertTrue("Rest's up didn't arrive", waitForRestNotification(10_000))
+            scenario =
+                ActivityScenario.launch(
+                    Intent(context, MainActivity::class.java)
+                        .setAction(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_LAUNCHER)
+                        .putExtra("args", arrayOf("-inMemoryStore", "-skipOnboarding")),
+                )
+            waitFor("today.screen", 30_000)
+            rule.waitUntil("Rest's up has gone", 5_000) { RestTestSupport.restNotifications().isEmpty() }
         }
 
     private fun app() = checkNotNull(model)

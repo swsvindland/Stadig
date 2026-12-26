@@ -44,6 +44,9 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.settings.RestoreOnTheWelcome
+import dev.svindland.stadig.lift.shared.DataState
+import dev.svindland.stadig.lift.shared.DataWork
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.OnboardingState
 import dev.svindland.stadig.lift.shared.OnboardingText
@@ -103,7 +106,7 @@ fun OnboardingFlow(
                 Step(screen, state, viewModel)
             }
         }
-        Footer(screen, state, onNext = { viewModel.next(screen.step) }, onRetry = viewModel::retry)
+        Footer(screen, state, viewModel.data, onNext = { viewModel.next(screen.step) }, onRetry = viewModel::retry)
     }
 }
 
@@ -133,9 +136,11 @@ private fun Step(
 private fun Footer(
     screen: OnboardingScreen,
     state: OnboardingState,
+    data: DataWork,
     onNext: () -> Unit,
     onRetry: () -> Unit,
 ) {
+    val files by data.state.collectAsStateWithLifecycle(DataState.NOTHING)
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp),
         contentAlignment = Alignment.TopCenter,
@@ -156,12 +161,13 @@ private fun Footer(
             InkButton(
                 stringResource(label),
                 // The last step finishes: it waits for any call under way, as the ViewModel does.
-                enabled = screen.canContinue && !(screen.isLast && state.busy),
+                enabled = screen.canContinue && !(screen.isLast && state.busy) && !files.working,
                 testTag = "onboarding.next",
                 onClick = onNext,
                 // The next step's button comes up in this one's place, and the last step's ends setup.
                 modifier = Modifier.ignoringSecondTap(screen.step),
             )
+            if (screen.step == WELCOME) RestoreOnTheWelcome(data, files)
         }
     }
 }

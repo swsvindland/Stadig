@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,11 +49,12 @@ import dev.svindland.stadig.design.LocalIncreasedContrast
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.STEPPER_BUTTON_WIDTH
 import dev.svindland.stadig.design.SheetContent
-import dev.svindland.stadig.design.handleTakesNoFocus
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.rememberLeavingAField
+import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
+import dev.svindland.stadig.design.standsAtTheFoot
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.Controls
@@ -380,7 +380,7 @@ private fun StrengthControls(
 /** "How many did you get?": the reps a missed set got, in a bottom sheet, as iOS asks it in a dialog. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MissedSheet(
+internal fun MissedSheet(
     choices: List<Int>,
     onDismiss: () -> Unit,
     onPick: (Int) -> Unit,
@@ -388,11 +388,13 @@ private fun MissedSheet(
     val strings = strings()
     // It goes at once, and the rest's buttons are under its rows.
     CoversThePage()
+    val closing = rememberSheetClosing()
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.handleTakesNoFocus(),
+        onDismissRequest = { closing.dismissed(onDismiss) },
+        modifier = Modifier.standsAtTheFoot(closing),
         // Its few rows show whole at once, as the dialog's did: not half the screen to drag up.
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = closing.state,
+        sheetGesturesEnabled = closing.takesDrags,
         containerColor = Ink.surface.resolve(),
     ) {
         SheetContent {

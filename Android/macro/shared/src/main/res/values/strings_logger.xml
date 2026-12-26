@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logger's sentences with numbers, times or names in them (LoggerText), in iOS's words (LoggerSheet.swift, LoggerSearch.swift and MealViews.swift). -->
+<resources>
+    <!-- The day what's added is eaten on, before its time: "Today · Now", "Yesterday · 7:30 PM". -->
+    <string name="logger_today">Today</string>
+    <string name="logger_yesterday">Yesterday</string>
+    <string name="logger_now">Now</string>
+    <!-- A little while ago, short enough for a row of chips. -->
+    <string name="logger_minutes_ago">%1$sm ago</string>
+    <string name="logger_hours_ago">%1$sh ago</string>
+    <!-- A time on another day than the one on screen: "Sat 11:30 PM". -->
+    <string name="logger_day_and_time">%1$s %2$s</string>
+    <!-- Over the clock on another day than today. %1$s is the day, "Sat, Dec 12". -->
+    <string name="logger_eaten_at">Eaten at</string>
+    <string name="logger_eaten_on">Eaten %1$s at</string>
+
+    <!-- Over the rows. %1$s is a day within a sentence, "yesterday" or "Sat, Dec 12", or a time, "12:30 PM". -->
+    <string name="logger_same_as">Same as %1$s</string>
+    <string name="logger_my_meals">My meals</string>
+    <string name="logger_log_again">Log again</string>
+    <string name="logger_log_again_for">Log again for %1$s</string>
+    <string name="logger_favorites">Favorites</string>
+    <string name="logger_my_foods">My foods</string>
+    <string name="logger_foods">Foods</string>
+
+    <!-- How many foods a meal has. %1$s is the number as the phone writes it. -->
+    <plurals name="logger_food_count">
+        <item quantity="one">%1$s food</item>
+        <item quantity="other">%1$s foods</item>
+    </plurals>
+
+    <!-- What a row's + does, for a screen reader. %1$s is an amount, "1 container", and %2$s a food. -->
+    <string name="logger_add_spoken">Add %1$s of %2$s</string>
+    <!-- %1$s is a meal, %2$s its foods, "5 foods", and %3$s their calories. -->
+    <string name="logger_log_again_spoken">Log %1$s again, %2$s, %3$s</string>
+    <string name="logger_log_meal_spoken">Log %1$s, %2$s, %3$s</string>
+    <!-- The meal so far: its name or time, its foods and their calories. -->
+    <string name="logger_meal_spoken">%1$s: %2$s, %3$s</string>
+</resources>

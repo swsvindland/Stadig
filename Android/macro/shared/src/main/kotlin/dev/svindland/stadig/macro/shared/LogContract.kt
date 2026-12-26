@@ -34,6 +34,8 @@ data class MacroLogDay(
     val items: List<MacroDayItem>,
     /** The [MacroDayItem.id] the day opens at. */
     val opening: String?,
+    /** Whether a past day's logging is done. Today's is on Today ([MacroTodayMore]), and a day to come has none. */
+    val dayState: MacroDayState?,
 )
 
 /** A day of the strip. */
@@ -113,6 +115,8 @@ data class MacroMealCard(
     val later: Boolean,
     /** In the order eaten. */
     val foods: List<MacroFoodRow>,
+    /** What its foods are to the saved meals, for its menu. */
+    val save: MacroMealSave,
 )
 
 /** A food logged. */
@@ -141,7 +145,7 @@ data class MacroFoodRow(
 @Serializable
 data class MacroRelativeDay(
     val day: String,
-    /** One of [MacroRelativeDays]. */
+    /** One of [MacroRelativeDays], and of [MacroPlacedDays] for where food was taken. */
     val said: String,
 )
 
@@ -290,11 +294,13 @@ data class MacroReceipt(
     val kcal: Int,
     /** Milligrams, in place of the calories of a drink with next to none. */
     val caffeine: Int?,
-    /** Where a move or a copy went. */
-    val toDay: String?,
+    /** Where a move or a copy went: to a day, at its foods' own times or at [toMillis], to [toNow] or to [toDays], how many. */
+    val toDay: MacroRelativeDay?,
     val toMillis: Long?,
     val toNow: Boolean,
     val toDays: Int?,
+    /** The [unsaved] foods of a move, which are where they were and stay picked out. */
+    val left: List<String>?,
     val weight: MacroWeight?,
     /** What [MacroLogBridge.undo] takes to take it back; null when there's nothing to. */
     val undo: Int?,
@@ -318,6 +324,11 @@ object MacroReceipts {
     const val MEAL_UPDATED = "mealUpdated"
     const val MEAL_DELETED = "mealDeleted"
     const val WEIGHED_IN = "weighedIn"
+
+    /**
+     * What its own row or button shows (an amount or a time, a weigh-in ignored, used again or deleted, a day marked): it has no line of its
+     * own and no Undo.
+     */
     const val SAVED = "saved"
     const val UNDONE = "undone"
 
@@ -330,7 +341,10 @@ object MacroReceipts {
     /** The store took none of what an Undo would have brought back. */
     const val NOT_UNDONE = "notUndone"
 
-    /** It can't be done any more: the food it was for has been deleted meanwhile, or something newer than an Undo's action done. */
+    /**
+     * It can't be done any more: the food it was for has been deleted meanwhile, or changed by anything but the amount's own sheet
+     * since that opened, or what an Undo would take back has been changed by something newer, or it's too long ago.
+     */
     const val TOO_LATE = "tooLate"
 }
 

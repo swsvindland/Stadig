@@ -4,11 +4,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasNoClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -114,7 +113,7 @@ class SummaryPageTest {
 
     /** An onboarded model whose session was finished at its end: the summary waits in the status. */
     private fun built(moved: Boolean = false): LiftAppModel {
-        val real = RealLiftAppBridge("", inMemory = true)
+        val real = RealLiftAppBridge("", "", inMemory = true)
         val made =
             LiftAppModel(
                 if (moved) MovedSummary(real) else real,
@@ -180,11 +179,12 @@ class SummaryPageTest {
         }
         waitFor("summary.lessons")
         assertTrue("The title says what it is", words("summary.title").isNotBlank())
+        rule.assertTitle("summary.title", 32)
         assertTrue(
             "The minutes are the screen's: ${words("summary.minutes")}",
             words("summary.minutes").startsWith("${expected.minutes} "),
         )
-        assertEquals("The sets are the screen's", expected.sets.toString(), words("summary.sets"))
+        assertEquals("The sets are the screen's", expected.sets.toString(), words("summary.setsNumber"))
         assertTrue(
             "Each number has its line",
             words("summary.minutesLine").isNotBlank() && words("summary.setsLine").isNotBlank(),
@@ -195,9 +195,9 @@ class SummaryPageTest {
             rule.onAllNodesWithTag("summary.lesson").fetchSemanticsNodes().size,
         )
         assertTrue("Done is there", exists("summary.done"))
-        // Every set isn't on Android (P57): the sets numeral goes nowhere, and no row says "Every set".
-        rule.onNodeWithTag("summary.sets").assert(hasNoClickAction())
-        rule.onAllNodesWithText("Every set", substring = true, ignoreCase = true).assertCountEquals(0)
+        // The number goes nowhere: the row under the lessons does (SessionDetailTest).
+        rule.onNodeWithTag("summary.setsNumber").assert(hasNoClickAction())
+        rule.onNodeWithTag("summary.sets").assert(hasClickAction())
     }
 
     @Test

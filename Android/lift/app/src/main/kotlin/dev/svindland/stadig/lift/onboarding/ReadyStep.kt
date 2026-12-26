@@ -53,8 +53,8 @@ fun ReadyStep(screen: OnboardingScreen) {
             Stage(4, R.string.onboarding_ready_stage4_title, R.string.onboarding_ready_stage4_detail)
         }
     }
-    Caption(stringResource(R.string.onboarding_ready_footer))
-    SourcesLink("onboarding")
+    Caption(stringResource(R.string.onboarding_ready_footer), Modifier.padding(horizontal = 4.dp))
+    SourcesLink("onboarding", Modifier.padding(horizontal = 4.dp))
 }
 
 /** One stage of the first weeks, numbered as the session numbers its sets: the first filled, the rest ringed. */

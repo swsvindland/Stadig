@@ -151,6 +151,75 @@ class LiftAppModelTest {
             assertEquals(1, alarm.cancels)
         }
 
+    private fun bar(restEndsAtMillis: Long?) =
+        BridgeResult.Ok(
+            LiveBarScreen(golden<LiveBarScreen>("live-bar.json").live?.copy(restEndsAtMillis = restEndsAtMillis)),
+        )
+
+    /** On Plan, with the bar counting: its answers leave the alarm to the page of the session, which isn't there to take it back. */
+    @Test
+    fun aRestSeenToItsEndInTheBarHasNoAlarmLeftAsTheyLeave() =
+        runTest {
+            val model = readyModel()
+            inFront = true
+            model.restThatRunsOut()
+            now += 5_050
+            fake.liveBarAnswers += bar(restEndsAtMillis = null)
+            model.liveBar()
+            model.leavesTheFront()
+            assertEquals(1, alarm.cancels)
+            // Left once more, and there's none to take back.
+            model.leavesTheFront()
+            assertEquals(1, alarm.cancels)
+        }
+
+    @Test
+    fun aRestThatGoesOnKeepsItsAlarmAsTheyLeave() =
+        runTest {
+            val model = readyModel()
+            inFront = true
+            model.restThatRunsOut()
+            now += 4_999
+            model.leavesTheFront()
+            assertEquals(0, alarm.cancels)
+        }
+
+    /** The app was closed in a rest that has run out since: the model that comes up knows of no alarm, and there can be one. */
+    @Test
+    fun theBarsFirstAnswerWithNoRestTakesBackAnAlarmFromBefore() =
+        runTest {
+            val model = readyModel()
+            fake.liveBarAnswers += List(4) { bar(restEndsAtMillis = null) }
+            // Not on screen, where it's the alarm that tells them.
+            model.liveBar()
+            assertEquals(0, alarm.cancels)
+            inFront = true
+            model.liveBar()
+            model.liveBar()
+            assertEquals(1, alarm.cancels)
+            // One set since is of a rest that goes on, whatever an answer from before it says.
+            model.restThatRunsOut()
+            model.liveBar()
+            assertEquals(1, alarm.cancels)
+        }
+
+    /** Closed and opened again while it goes on: its alarm rings at its end if they're still here, and goes if they've left since. */
+    @Test
+    fun anAlarmFromBeforeIsLeftUntilItsRestWasSeenOut() =
+        runTest {
+            val model = readyModel()
+            inFront = true
+            fake.liveBarAnswers += bar(restEndsAtMillis = now + 5_000)
+            fake.liveBarAnswers += bar(restEndsAtMillis = null)
+            model.liveBar()
+            model.leavesTheFront()
+            now += 5_050
+            model.liveBar()
+            assertEquals(0, alarm.cancels)
+            model.leavesTheFront()
+            assertEquals(1, alarm.cancels)
+        }
+
     @Test
     fun comingBackToTheAppAfterARunOutTakesTheAlarmBack() =
         runTest {
@@ -206,7 +275,7 @@ class LiftAppModelTest {
             now += 5_050
             model.answerWithNoRest()
             fake.finishAnswers += BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 3), "session-1"))
-            model.finish(FinishRequest("session-1", 3, 3, emptyList()))
+            model.finish(FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0))
             val cancels = alarm.cancels
             now += 60_000
             model.answerWithNoRest()
@@ -218,7 +287,7 @@ class LiftAppModelTest {
         runTest {
             val model = readyModel()
             fake.finishAnswers += BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 3), "session-1"))
-            model.finish(FinishRequest("session-1", 3, 3, emptyList()))
+            model.finish(FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0))
             val finish = fake.log.indexOf("finish")
             assertTrue(finish > 0)
             assertEquals("alarm.cancel", fake.log[finish - 1])
@@ -233,8 +302,9 @@ class LiftAppModelTest {
             fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession())
             val endings =
                 listOf<Pair<String, suspend () -> Unit>>(
-                    "finish" to { model.finish(FinishRequest("session-1", 3, 3, emptyList())) },
-                    "session:discard" to { model.session(SessionRequest.of(SessionActions.DISCARD)) },
+                    "finish" to { model.finish(FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0)) },
+                    "session:discard" to
+                        { model.session(SessionRequest.of(SessionActions.DISCARD, sessionID = "session-1")) },
                 )
             for ((call, end) in endings) {
                 val check = CompletableDeferred<Unit>()
@@ -259,7 +329,7 @@ class LiftAppModelTest {
             fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = 5_000))
             model.session(SessionRequest.of(SessionActions.LOG, rating = "green"))
             fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
-            model.finish(FinishRequest("session-1", 3, 3, emptyList()))
+            model.finish(FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0))
             val tail = fake.log.takeLast(3)
             assertEquals(listOf("alarm.cancel", "finish", "alarm.set"), tail)
         }
@@ -269,7 +339,7 @@ class LiftAppModelTest {
         runTest {
             val model = readyModel()
             fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession())
-            model.session(SessionRequest.of(SessionActions.DISCARD))
+            model.session(SessionRequest.of(SessionActions.DISCARD, sessionID = "session-1"))
             val discard = fake.log.indexOf("session:discard")
             assertEquals("alarm.cancel", fake.log[discard - 1])
         }
@@ -993,6 +1063,26 @@ class LiftAppModelTest {
             assertEquals(state, model.state.value)
         }
 
+    /** What a page that's left has saved, and a machine's own step: the screens there are, are from before it. */
+    @Test
+    fun aPagesSaveSaysWhereTheAppStands() =
+        runTest {
+            val model = readyModel()
+
+            fun saved(revision: Long) = AppStatus(onboarded = true, revision, summary = null, today = "2026-12-12")
+            fake.profileEditAnswers +=
+                BridgeResult.Ok(golden<ProfileEditScreen>("profile-edit-screen.json").copy(done = saved(5)))
+            model.profileEdit(ProfileEditRequest(save = true, null, null, ProfileTyping(null, null, null)))
+            assertEquals(5L, model.mark?.revision)
+            fake.gymEditAnswers += BridgeResult.Ok(golden<GymEditScreen>("gym-edit-screen.json").copy(done = saved(6)))
+            model.gymEdit(GymEditRequest(save = true, null, null, tap = null))
+            assertEquals(6L, model.mark?.revision)
+            fake.weightStepAnswers +=
+                BridgeResult.Ok(golden<WeightStepScreen>("weight-step-screen.json").copy(done = saved(7)))
+            model.weightStep(WeightStepRequest("save", "leg-press", "20"))
+            assertEquals(7L, model.mark?.revision)
+        }
+
     /** The phase question's answer is a write with nothing done yet, so the screens hear of every answer (P218). */
     @Test
     fun everyNextBlockAnswerSaysWhereTheAppStands() =
@@ -1097,7 +1187,7 @@ class LiftAppModelTest {
                 model.sessionDetail("session-1")
                 model.recordAnswer(RecordRequest("delete", "session", "session-1"))
                 model.session(SessionRequest.of(SessionActions.SHOW))
-                model.finish(FinishRequest("session-1", 3, 3, emptyList()))
+                model.finish(FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0))
                 model.summary("session-1")
                 model.swapOptions(SwapRequest("item-1", ""))
                 model.debugSession(NOTHING_ASKED)
@@ -1197,7 +1287,7 @@ class LiftAppModelTest {
                     { model.sessionDetail("session-1") },
                     { model.recordAnswer(RecordRequest("delete", "session", "session-1")) },
                     { model.session(SessionRequest.of(SessionActions.SHOW)) },
-                    { model.finish(FinishRequest("session-1", 3, 3, emptyList())) },
+                    { model.finish(FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0)) },
                     { model.summary("session-1") },
                     { model.swapOptions(SwapRequest("item-1", "")) },
                     { model.debugSession(NOTHING_ASKED) },

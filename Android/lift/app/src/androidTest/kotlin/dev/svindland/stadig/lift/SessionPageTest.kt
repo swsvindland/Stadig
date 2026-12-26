@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -79,6 +80,10 @@ private class FailsNextSession(
     /** While set, the next request of this kind fails, once. */
     val failOnce = AtomicReference<String?>(null)
 
+    /** What the ones that fail fail with. */
+    @Volatile
+    var problem = BridgeProblem.Storage
+
     /** What an answer is made into: how a page looks where the plan would have to be a certain one, or every set logged. */
     @Volatile
     var made: (LiveView) -> LiveView = { it }
@@ -89,7 +94,7 @@ private class FailsNextSession(
         zoneId: String,
     ): BridgeResult<LiveSessionScreen> =
         if (failing.get() || failOnce.compareAndSet(request.action, null)) {
-            BridgeResult.Failed(BridgeProblem.Storage)
+            BridgeResult.Failed(problem)
         } else {
             val answer = real.session(request, nowMillis, zoneId)
             if (answer is BridgeResult.Ok) {
@@ -129,7 +134,7 @@ class SessionPageTest {
 
     /** An onboarded model with a session started (`-skipOnboarding -startSession`, `-sessionAt` as given), over the real bridge. */
     private fun built(sessionAt: String? = null): LiftAppModel {
-        val wrapped = FailsNextSession(RealLiftAppBridge("", inMemory = true))
+        val wrapped = FailsNextSession(RealLiftAppBridge("", "", inMemory = true))
         bridge = wrapped
         val made =
             LiftAppModel(
@@ -253,6 +258,7 @@ class SessionPageTest {
         rule.onNodeWithTag("session.screen").assertExists()
         assertTrue("The session has a title", words("session.title").isNotBlank())
         assertTrue("The first exercise has a name", words("session.exerciseName").isNotBlank())
+        rule.assertTitle("session.exerciseName", 32)
         assertTrue("The eyebrow names what it is", words("session.eyebrow").isNotBlank())
         rule.onNodeWithTag("session.strip").assertExists()
         // A running clock in minutes and seconds, and the place in the session.
@@ -325,6 +331,34 @@ class SessionPageTest {
         assertFalse("The problem went", exists("editSet.problem"))
     }
 
+    /** What Swift has no meaning for it refuses however often it's sent, so the sheet offers to put the words away, and stays. */
+    @Test
+    fun aSaveThatCantWorkIsPutAway() {
+        hostMain(sessionAt = "rest")
+        waitFor("session.loggedSet")
+        rule.onAllNodesWithTag("session.loggedSet")[0].performScrollTo().performClick()
+        waitFor("editSet.save")
+        checkNotNull(bridge).problem = BridgeProblem.InvalidInput
+        checkNotNull(bridge).failOnce.set(SessionActions.EDIT_SAVE)
+        rule.onNodeWithTag("editSet.save").performClick()
+        waitFor("editSet.dismiss")
+        assertFalse("Try again would do nothing", exists("editSet.retry"))
+        rule.onNodeWithTag("editSet.dismiss").performClick()
+        rule.waitUntil("The words go", 10_000) { !exists("editSet.problem") }
+        rule.onNodeWithTag("editSet.save").assertIsDisplayed()
+        rule.onNodeWithTag("editSet.cancel").performClick()
+        rule.waitUntil("The page has nothing to say", 10_000) { !exists("editSet.sheet") }
+        assertFalse(exists("session.dismiss"))
+        // The page says what's its own the same way.
+        checkNotNull(bridge).failOnce.set(SessionActions.EDIT_OPEN)
+        rule.onAllNodesWithTag("session.loggedSet")[0].performScrollTo().performClick()
+        waitFor("session.dismiss")
+        assertFalse(exists("session.retry"))
+        rule.onNodeWithTag("session.dismiss").performClick()
+        rule.waitUntil("The page's words go", 10_000) { !exists("session.dismiss") }
+        assertTrue(exists("session.exerciseName"))
+    }
+
     private fun isTyping(tag: String): Boolean =
         rule
             .onNodeWithTag(tag)
@@ -364,6 +398,7 @@ class SessionPageTest {
             rule.waitUntil("$name: the sheet is gone from over the page", 10_000) { !exists("$sheet.sheet") }
             val said = context.getString(R.string.session_problem)
             assertEquals("$name: said once", 1, rule.onAllNodesWithText(said).fetchSemanticsNodes().size)
+            rule.letADoubleTapPass()
             rule.onNodeWithTag("session.retry").performClick()
             rule.waitUntil("$name: it's put right", 10_000) { !exists("session.retry") }
             assertFalse("$name: the sheet stays away", exists("$sheet.sheet"))
@@ -372,7 +407,33 @@ class SessionPageTest {
             assertEquals("$name: the change was cancelled", before, rule.drawn("$sheet.$number.entry"))
             rule.onNodeWithTag("$sheet.cancel").performClick()
             rule.waitUntil(timeoutMillis = 10_000) { !exists("$sheet.sheet") }
+            rule.letADoubleTapPass()
         }
+    }
+
+    /** Trying that again would only read the session, with the set still in it, so there's nothing to try: they see it, and do it again. */
+    @Test
+    fun anUndoThatFailedIsSaidAsNotSaved() {
+        hostMain(sessionAt = "rest")
+        waitFor("rest.undo")
+        checkNotNull(bridge).failOnce.set(SessionActions.UNDO)
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("rest.undo").performClick()
+        waitFor("session.dismiss")
+        assertEquals(
+            1,
+            rule.onAllNodesWithText("That wasn't saved. Check the session.").fetchSemanticsNodes().size,
+        )
+        assertFalse("There's nothing to try again", exists("session.retry"))
+        val undone = hasContentDescription(" undone", substring = true)
+        assertEquals("Not said to be undone", 0, rule.onAllNodes(undone).fetchSemanticsNodes().size)
+        assertTrue("It's still logged", exists("session.loggedSet"))
+        rule.onNodeWithTag("session.dismiss").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { !exists("session.dismiss") }
+        rule.onNodeWithTag("rest.undo").performClick()
+        // The set is open again, and the rest that's left is the one before it.
+        rule.waitUntil("The set is taken back", 10_000) { !exists("session.loggedSet") }
+        rule.waitUntil("It's said now", 10_000) { rule.onAllNodes(undone).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
@@ -473,6 +534,14 @@ class SessionPageTest {
         hostMain(sessionAt = "rest")
         val done = progress()
         assertTrue("A set logged moves the strip, not $done", done > 0f && done <= 1f)
+    }
+
+    /** The dock is tall then. */
+    @Test
+    fun theNameIsSmallerWhileResting() {
+        hostMain(sessionAt = "rest")
+        waitFor("session.exerciseName")
+        rule.assertTitle("session.exerciseName", 28)
     }
 
     @Test
@@ -728,7 +797,14 @@ class SessionPageTest {
         val rows = live.others.map { if (it.itemID == twin.itemID) it.copy(name = name) else it }
 
         fun state(screen: LiveSessionScreen) =
-            LiveSessionState(screen = screen, problem = null, unsaved = false, finishing = false, ended = null)
+            LiveSessionState(
+                screen = screen,
+                problem = null,
+                unsaved = false,
+                lost = false,
+                finishing = false,
+                ended = null,
+            )
         val shown = mutableStateOf(state(start.copy(live = live.copy(others = rows))))
         rule.setContent {
             StadigTheme(accent = Ink.lift) {
@@ -736,6 +812,7 @@ class SessionPageTest {
                     state = shown.value,
                     send = {},
                     onRetry = {},
+                    onDismissProblem = {},
                     onMinimize = {},
                     onExercise = {},
                     finish = { _, _, _ -> },

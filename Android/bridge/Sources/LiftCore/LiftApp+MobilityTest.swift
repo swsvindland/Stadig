@@ -34,7 +34,7 @@ extension LiftApp {
         case .testSave:
             // Saved, the test is no longer in front, so a second tap is about nothing. The draft stays, for Undo to find.
             guard let value = test.value else { return }
-            live.logMobility(item: position.item, value: value, painful: test.painful, now: moment.now)
+            live.logMobility(item: position.item, value: value, painful: test.painful, now: moment.done(request, in: live))
             work.live = live
             work.changed = true
         default:

@@ -5,6 +5,7 @@ import java.time.ZoneId
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Days in words, as iOS's Format.day makes them in the locale the app's words are in with the device's region. */
 class DayTextTest {
@@ -40,6 +41,18 @@ class DayTextTest {
         assertEquals("20 Dec", DayText.dayAndMonth("2026-12-20", DAY_FIRST, uk))
         assertEquals("Dec 20", DayText.dayAndMonth("2026-12-20", MONTH_FIRST, us))
         assertEquals("4 Nov", DayText.dayAndMonth("2026-11-04", DAY_FIRST_WITH_COMMA, Locale.forLanguageTag("en-NO")))
+    }
+
+    /** From a damaged record, as Swift writes them. The page they're on is drawn. */
+    @Test
+    fun aDayFarOutOfAnyCalendarIsStillWritten() {
+        assertEquals("1 Feb 506713", DayText.date("506713-02-01", DAY_FIRST, uk))
+        assertEquals("14 Dec", DayText.dayAndMonth("-5947-12-14", DAY_FIRST, uk))
+        for (day in listOf("506713-02-01", "-5947-12-14", "7-01-01", "99999999999999-01-01", "nan")) {
+            for (words in listOf(DayText.weekday(day, uk), DayText.weekdayName(day, uk), DayText.until(day, uk))) {
+                assertTrue(words.isNotBlank(), day)
+            }
+        }
     }
 
     @Test

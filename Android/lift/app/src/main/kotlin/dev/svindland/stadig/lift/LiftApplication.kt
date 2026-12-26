@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift
 
 import android.app.Application
+import dev.svindland.stadig.files.AppFiles
 import dev.svindland.stadig.lift.rest.AlarmManagerClock
 import dev.svindland.stadig.lift.rest.AlarmManagerRestAlarm
 import dev.svindland.stadig.lift.rest.AppForeground
@@ -11,11 +12,14 @@ import dev.svindland.stadig.lift.shared.LiftModels
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.sharing.sharedFolder
 import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.LiftSwift
 import dev.svindland.stadig.swift.SwiftProcess
 import dev.svindland.stadig.swift.liftStorePath
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 
 class LiftApplication : Application() {
     // The application's own scope: the models live as long as the process, so nothing cancels it. A debug launch's
@@ -28,7 +32,14 @@ class LiftApplication : Application() {
     private val models =
         LiftModels { store, uiTesting ->
             LiftAppModel(
-                bridge = RealLiftAppBridge(liftStorePath(this), inMemory = store == LiftStoreChoice.InMemory),
+                // The folder its provider serves from.
+                bridge =
+                    RealLiftAppBridge(
+                        liftStorePath(this),
+                        sharedFolder(this).path,
+                        inMemory =
+                            store == LiftStoreChoice.InMemory,
+                    ),
                 clock = { this.clock() },
                 zone = DeviceZone.zone,
                 checkZone = { DeviceZone.check().join() },
@@ -47,9 +58,12 @@ class LiftApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // TMPDIR and TZ have to be in the environment before any Swift loads (SwiftProcess says why).
+        // TMPDIR and TZ have to be in the environment before any Swift loads (SwiftProcess says why). Nothing here loads it:
+        // this process may have been started only to serve the other app a file (SharedFilesProvider).
         SwiftProcess.start(this, LiftSwift)
         RestChannel.create(this)
+        // What was made to be shared holds all the person has in the app: it isn't kept past a day.
+        scope.launch(Dispatchers.IO) { AppFiles(this@LiftApplication).tidy(System.currentTimeMillis()) }
     }
 
     /**

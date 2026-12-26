@@ -1,0 +1,70 @@
+{
+  "draft" : {
+    "birthYear" : 1985,
+    "daysPerWeek" : 5,
+    "experience" : "novice",
+    "goals" : [
+      "stronger"
+    ],
+    "heightCm" : 180.34,
+    "lengthUnit" : "cm",
+    "minutesPerSession" : 45,
+    "preferredDays" : [
+      1,
+      2,
+      4,
+      6
+    ],
+    "recurring" : [
+      {
+        "activity" : "bjj",
+        "id" : "7C9E6679-7425-40DE-944B-E07FC1F90AE7",
+        "intensity" : 8,
+        "minutes" : 90,
+        "timeOfDay" : "evening",
+        "weekdays" : [
+          2
+        ]
+      }
+    ],
+    "sex" : "male",
+    "weightUnit" : "kg"
+  },
+  "original" : {
+    "birthYear" : 1985,
+    "daysPerWeek" : 4,
+    "experience" : "novice",
+    "goals" : [
+      "stronger"
+    ],
+    "heightCm" : 180.34,
+    "lengthUnit" : "cm",
+    "minutesPerSession" : 45,
+    "preferredDays" : [
+      1,
+      2,
+      4,
+      6
+    ],
+    "recurring" : [
+      {
+        "activity" : "bjj",
+        "id" : "7C9E6679-7425-40DE-944B-E07FC1F90AE7",
+        "intensity" : 8,
+        "minutes" : 90,
+        "timeOfDay" : "evening",
+        "weekdays" : [
+          2
+        ]
+      }
+    ],
+    "sex" : "male",
+    "weightUnit" : "kg"
+  },
+  "save" : true,
+  "typing" : {
+    "birthYear" : "19",
+    "height" : "18",
+    "heightUnit" : "cm"
+  }
+}

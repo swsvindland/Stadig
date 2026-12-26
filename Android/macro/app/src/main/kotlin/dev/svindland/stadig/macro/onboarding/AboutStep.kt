@@ -7,16 +7,19 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.StepHeading
-import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.shared.MacroChoice
@@ -88,7 +91,8 @@ private fun You(
     viewModel: MacroOnboardingViewModel,
 ) {
     val pickingYear by viewModel.pickingYear.collectAsStateWithLifecycle()
-    val leaveField = rememberLeavingAField()
+    val focus = LocalFocusManager.current
+    var heightHasFocus by remember { mutableStateOf(false) }
     // Read as up or down, so the page isn't composed again for every frame of the keyboard's way there.
     val ime = WindowInsets.ime
     val density = LocalDensity.current
@@ -120,13 +124,14 @@ private fun You(
             stringResource(R.string.onboarding_born),
             year.toString(),
             testTag = "onboarding.birthYear",
-            onOpen = {
-                // Sends the height's keyboard away, and keeps it from coming back when the sheet closes. With none up there's
-                // nothing to send, and someone typing on a real keyboard would lose their place.
-                if (keyboardIsUp) leaveField()
-                viewModel.pickYear(true)
-            },
+            onOpen = { viewModel.pickYear(true) },
         )
+        // Sends the height's keyboard away, one that was still on its way up as Born was tapped too, and keeps it from coming back when the
+        // sheet closes. With none up there's nothing to send, and someone typing on a real keyboard would lose their place. It goes by the
+        // field's own focus: Android can have closed its connection to the keyboard by then, and the view is no text editor without one.
+        LaunchedEffect(pickingYear, keyboardIsUp) {
+            if (pickingYear && keyboardIsUp && heightHasFocus) focus.clearFocus()
+        }
         // Once the keyboard has gone: opened while it was still up, the sheet has now and then closed itself again.
         if (pickingYear && !keyboardIsUp) {
             BirthYearSheet(
@@ -158,8 +163,12 @@ private fun You(
                 } else {
                     null
                 },
+            answered = screen.answers == answers,
             // Back to the height before its keyboard had gone: the years that were waiting for that aren't wanted now.
-            onFocus = { viewModel.pickYear(false) },
+            onFocusChange = {
+                heightHasFocus = it
+                if (it) viewModel.pickYear(false)
+            },
             onType = { text ->
                 viewModel.change { it.copy(heightText = text) }
                 viewModel.state.value.answers

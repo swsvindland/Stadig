@@ -32,20 +32,40 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.shared.ActivityRequest
 import dev.svindland.stadig.lift.shared.ActivityScreen
+import dev.svindland.stadig.lift.shared.AppStatus
 import dev.svindland.stadig.lift.shared.CheckInRequest
 import dev.svindland.stadig.lift.shared.CheckInScreen
+import dev.svindland.stadig.lift.shared.GymEditRequest
+import dev.svindland.stadig.lift.shared.GymEditScreen
 import dev.svindland.stadig.lift.shared.LifeModeRequest
 import dev.svindland.stadig.lift.shared.LifeModeScreen
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.MeasurementRequest
+import dev.svindland.stadig.lift.shared.MeasurementScreen
+import dev.svindland.stadig.lift.shared.MeasurementViewModel
+import dev.svindland.stadig.lift.shared.NextBlockRequest
+import dev.svindland.stadig.lift.shared.NextBlockScreen
+import dev.svindland.stadig.lift.shared.PlanAnswer
+import dev.svindland.stadig.lift.shared.PlanScreen
+import dev.svindland.stadig.lift.shared.ProfileEditRequest
+import dev.svindland.stadig.lift.shared.ProfileEditScreen
+import dev.svindland.stadig.lift.shared.ProgramSwapRequest
+import dev.svindland.stadig.lift.shared.ProgramSwapScreen
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.lift.shared.RestoreAnswer
+import dev.svindland.stadig.lift.shared.SettingRequest
+import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodaySheet
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
+import dev.svindland.stadig.lift.shared.WeightStepRequest
+import dev.svindland.stadig.lift.shared.WeightStepScreen
 import dev.svindland.stadig.lift.today.TodayPage
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,15 +92,68 @@ internal class SheetsBridge(
     /** What it fails with. */
     @Volatile var failsWith = BridgeProblem.Storage
 
+    /** What Plan and Today are read after, while there is one. */
+    @Volatile var readsAfter: CompletableDeferred<Unit>? = null
+
+    /** What the sheets' answers come after, while there is one. */
+    @Volatile var answersAfter: CompletableDeferred<Unit>? = null
+
+    /** Whether there's nothing in the gym to swap a lift for. */
+    @Volatile var swapsForNothing = false
+
     private suspend fun <Screen> answer(
         request: Any,
         ask: suspend () -> BridgeResult<Screen>,
     ): BridgeResult<Screen> {
         asked += request
+        answersAfter?.await()
         if (failing?.invoke(request) != true) return ask()
         failing = null
         return BridgeResult.Failed(failsWith)
     }
+
+    override suspend fun today(
+        minutes: Int?,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<TodayScreen> {
+        readsAfter?.await()
+        return real.today(minutes, nowMillis, zoneId)
+    }
+
+    override suspend fun plan(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PlanScreen> {
+        readsAfter?.await()
+        return real.plan(nowMillis, zoneId)
+    }
+
+    override suspend fun nextBlock(
+        request: NextBlockRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<NextBlockScreen> = answer(request) { real.nextBlock(request, nowMillis, zoneId) }
+
+    override suspend fun programSwap(
+        request: ProgramSwapRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProgramSwapScreen> =
+        answer(request) {
+            val answer = real.programSwap(request, nowMillis, zoneId)
+            if (answer is BridgeResult.Ok && swapsForNothing) {
+                BridgeResult.Ok(answer.value.copy(options = emptyList()))
+            } else {
+                answer
+            }
+        }
+
+    override suspend fun planAnswer(
+        answer: PlanAnswer,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> = answer(answer) { real.planAnswer(answer, nowMillis, zoneId) }
 
     override suspend fun lifeMode(
         request: LifeModeRequest,
@@ -94,11 +167,47 @@ internal class SheetsBridge(
         zoneId: String,
     ): BridgeResult<ActivityScreen> = answer(request) { real.activity(request, nowMillis, zoneId) }
 
+    override suspend fun setting(
+        request: SettingRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> = answer(request) { real.setting(request, nowMillis, zoneId) }
+
+    override suspend fun profileEdit(
+        request: ProfileEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProfileEditScreen> = answer(request) { real.profileEdit(request, nowMillis, zoneId) }
+
+    override suspend fun gymEdit(
+        request: GymEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<GymEditScreen> = answer(request) { real.gymEdit(request, nowMillis, zoneId) }
+
+    override suspend fun restoreBackup(
+        path: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RestoreAnswer> = answer(path) { real.restoreBackup(path, nowMillis, zoneId) }
+
     override suspend fun checkIn(
         request: CheckInRequest,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<CheckInScreen> = answer(request) { real.checkIn(request, nowMillis, zoneId) }
+
+    override suspend fun measurement(
+        request: MeasurementRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MeasurementScreen> = answer(request) { real.measurement(request, nowMillis, zoneId) }
+
+    override suspend fun weightStep(
+        request: WeightStepRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<WeightStepScreen> = answer(request) { real.weightStep(request, nowMillis, zoneId) }
 }
 
 /**
@@ -124,7 +233,7 @@ internal class SheetHost(
     /** Each call is a second after the last, so a newer write is newer. */
     private val clock = AtomicLong(NOON)
 
-    val bridge by lazy { SheetsBridge(RealLiftAppBridge("", inMemory = true)) }
+    val bridge by lazy { SheetsBridge(RealLiftAppBridge("", "", inMemory = true)) }
     lateinit var sheets: TodaySheetsViewModel
         private set
 
@@ -148,30 +257,25 @@ internal class SheetHost(
         open: TodaySheet? = null,
         onThePhonesClock: Boolean = false,
     ): LiftAppModel {
-        val built =
-            LiftAppModel(
-                bridge,
-                { if (onThePhonesClock) System.currentTimeMillis() else clock.addAndGet(1_000) },
-                zone,
-                {},
-                scope,
-                RestAlarm.None,
-                { true },
-            )
-        model = built
+        val built = model(onThePhonesClock)
         val arguments = LaunchArguments.parse(listOf("-seedSampleData", *flags), debug = true)
         runBlocking { built.debugSession(checkNotNull(arguments.debugSession)) }
         val today = TodayViewModel(built, SavedStateHandle())
         sheets = TodaySheetsViewModel(built, SavedStateHandle())
+        val tape = MeasurementViewModel(built, SavedStateHandle())
         if (open != null) rule.runOnUiThread { sheets.open(open) }
         val page: @Composable () -> Unit = {
             StadigTheme(accent = Ink.lift) {
                 TodayPage(
                     today,
                     sheets,
+                    tape,
                     onOpenSession = { openedSession.value = true },
                     onOpenAssessment = {},
                     onOpenProgress = {},
+                    onOpenBody = {},
+                    onReplan = {},
+                    onSettings = {},
                     arguments = LaunchArguments.NONE.copy(uiTesting = true),
                     asksRecovery = true,
                     onRecoveryAsked = {},
@@ -185,13 +289,45 @@ internal class SheetHost(
     }
 
     /**
-     * The app, as a debug launch with [args] opens it, on a phone in [language]. `-locale` won't do: what it tells the page doesn't
-     * reach a sheet, whose window reads the phone's own.
+     * The tabs over the same bridge and at the same noon as [page], as a debug launch with [args] opens them, and [first] of what's there
+     * waited for. Without `-seedSampleData` it's someone who has just set up.
+     */
+    fun tabs(
+        vararg args: String,
+        first: String,
+    ): LiftAppModel {
+        val built = model(onThePhonesClock = false)
+        val arguments = LaunchArguments.parse(listOf("-uiTesting", *args), debug = true)
+        val seed = arguments.debugSession
+        runBlocking { if (seed != null) built.debugSession(seed) else built.skipOnboarding() }
+        val page: @Composable () -> Unit = { StadigTheme(accent = Ink.lift) { RootScreen(built, arguments) } }
+        content = page
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity(::show)
+        waitFor(first, timeout = 30_000)
+        return built
+    }
+
+    private fun model(onThePhonesClock: Boolean): LiftAppModel =
+        LiftAppModel(
+            bridge,
+            { if (onThePhonesClock) System.currentTimeMillis() else clock.addAndGet(1_000) },
+            zone,
+            {},
+            scope,
+            RestAlarm.None,
+            { true },
+        ).also { model = it }
+
+    /**
+     * The app, as a debug launch with [args] opens it, on a phone in [language], and [first] of what's there waited for. `-locale` won't
+     * do: what it tells the page doesn't reach a sheet, whose window reads the phone's own.
      */
     fun launch(
         vararg args: String,
         twiceTheText: Boolean = false,
         language: String? = null,
+        seeded: Boolean = true,
+        first: String = "today.scores",
     ) {
         if (language != null) {
             inLanguage = true
@@ -202,10 +338,11 @@ internal class SheetHost(
             largeText = true
             shell("settings put system font_scale 2.0")
         }
-        val all = arrayOf("-inMemoryStore", "-uiTesting", "-seedSampleData", *args)
+        val lifter = if (seeded) arrayOf("-seedSampleData") else emptyArray()
+        val all = arrayOf("-inMemoryStore", "-uiTesting", *lifter, *args)
         val intent = Intent(instrumentation.targetContext, MainActivity::class.java).putExtra("args", all)
         scenario = ActivityScenario.launch<MainActivity>(intent)
-        waitFor("today.scores", timeout = 30_000)
+        waitFor(first, timeout = 30_000)
     }
 
     /** [page]'s clock goes on to [millis], and the app reads what day it is, as it does by the minute. */
@@ -217,10 +354,11 @@ internal class SheetHost(
     /** Puts [content] in [activity]. What a page keeps is found again by the place it was made in, so it's this one for each activity. */
     private fun show(activity: Activity) = (activity as ComponentActivity).setContent { content?.invoke() }
 
-    fun recreate() {
+    /** The activity is made again, as a rotation has it, and [first] is waited for. */
+    fun recreate(first: String = "today.scores") {
         val made = checkNotNull(scenario).recreate()
         if (content != null) made.onActivity(::show)
-        waitFor("today.scores", timeout = 30_000)
+        waitFor(first, timeout = 30_000)
     }
 
     fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
@@ -236,10 +374,15 @@ internal class SheetHost(
         condition: () -> Boolean,
     ) = rule.waitUntil(what, 15_000, condition)
 
-    fun tap(tag: String) {
+    fun count(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().size
+
+    fun tap(
+        tag: String,
+        index: Int = 0,
+    ) {
         waitFor(tag)
         rule.letADoubleTapPass()
-        val node = rule.onNodeWithTag(tag)
+        val node = rule.onAllNodesWithTag(tag)[index]
         if (isScrolled(node.fetchSemanticsNode())) node.performScrollTo()
         node.performClick()
     }
@@ -284,6 +427,23 @@ internal class SheetHost(
             .getOrNull(SemanticsProperties.EditableText)
             ?.text
             .orEmpty()
+
+    /** Taps [save], whose answer takes its time and is a failure: [asks] is true of its request. [meanwhile] is before it has come. */
+    fun failToSave(
+        save: String,
+        asks: (Any) -> Boolean,
+        meanwhile: () -> Unit,
+    ) {
+        val answer = CompletableDeferred<Unit>()
+        bridge.failing = asks
+        bridge.answersAfter = answer
+        tap(save)
+        waitForEnabled(save, enabled = false)
+        meanwhile()
+        bridge.answersAfter = null
+        answer.complete(Unit)
+        waitForEnabled(save)
+    }
 
     /** The sheet called [name] swiped away, backed out of and cancelled: nothing is open after any of them, and the sauna question comes. */
     fun assertEveryWayOutCloses(

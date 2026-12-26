@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What's waiting on Today, its Weight tile, the weigh-in and the day's mark (TodayMoreText), in iOS's words (UpNextSection.swift,
+     GlanceTiles.swift, TodayView.swift, Editors.swift). -->
+<resources>
+    <!-- What the plan has to say. Under the first is what the check-in found, and under the second how the goals have changed. -->
+    <string name="up_next_plan_check">Plan check</string>
+    <string name="up_next_goals_changed">Goals changed</string>
+    <!-- The week's check-in, the day it's dated and the day after, "Monday", and the one made on Sunday for the week ahead. -->
+    <string name="up_next_check_in">Weekly check-in</string>
+    <string name="up_next_check_in_on">Weekly check-in · %1$s</string>
+    <string name="up_next_next_week">Next week</string>
+    <!-- "2,340 kcal a day −100. You're losing slower than planned.": %1$s is "2,340 kcal", %2$s one of the three under it, and %3$s why, a
+         sentence. Then the same for a screen reader. -->
+    <string name="up_next_week">%1$s a day %2$s. %3$s</string>
+    <string name="up_next_up">+%1$s</string>
+    <string name="up_next_down">−%1$s</string>
+    <string name="up_next_holds">holds</string>
+    <string name="up_next_week_spoken">%1$s a day, %2$s. %3$s</string>
+    <string name="up_next_more">%1$s more</string>
+    <string name="up_next_less">%1$s less</string>
+    <string name="up_next_holding">holding</string>
+    <!-- Food to finish the day with. %1$s is the foods, "Greek yogurt + Blueberries", %2$s "225 kcal", and %3$s one of the two under it. -->
+    <string name="up_next_what_fits">What fits tonight</string>
+    <string name="up_next_fits">%1$s · %2$s · %3$s</string>
+    <string name="up_next_fits_spoken">%1$s, %2$s, %3$s</string>
+    <string name="up_next_on_target">on target</string>
+    <string name="up_next_leaves">leaves %1$s</string>
+    <!-- Two foods, and a third after the two: for the eye, and as they're said. -->
+    <string name="up_next_plus">%1$s + %2$s</string>
+    <string name="up_next_and">%1$s and %2$s</string>
+    <!-- The rows' buttons, each with what a screen reader says for it. -->
+    <string name="up_next_review">Review</string>
+    <string name="up_next_review_spoken">Review the plan change</string>
+    <string name="up_next_see_plan">See plan</string>
+    <string name="up_next_see_plan_spoken">See the plan</string>
+    <string name="up_next_keep_cutting">Keep cutting</string>
+    <string name="up_next_keep_cutting_spoken">Keep cutting for one more block</string>
+    <string name="up_next_change_goal">Change goal</string>
+    <string name="up_next_change_goal_spoken">Change your goal from Leaner to Bigger and stronger</string>
+    <string name="up_next_not_now">Not now</string>
+    <string name="up_next_not_now_spoken">Not now: keep your goals as they are</string>
+    <string name="up_next_replan">Replan</string>
+    <string name="up_next_replan_spoken">Replan for your goals now</string>
+    <string name="up_next_got_it">Got it</string>
+    <string name="up_next_got_it_spoken">Put the check-in away</string>
+    <string name="up_next_catch_up">Catch up</string>
+    <string name="up_next_catch_up_spoken">Catch up on yesterday</string>
+    <string name="up_next_log">Log</string>
+    <string name="up_next_log_spoken">Log %1$s, %2$s</string>
+    <string name="up_next_log_protein">Log some protein</string>
+
+    <!-- The Weight tile. %1$s is the weight, "82.3 kg", and %2$s the day, "yesterday" or "Sat, Dec 12". -->
+    <string name="weight_last">Last %1$s, %2$s</string>
+    <string name="weight_first_thing">First thing, after the bathroom</string>
+    <!-- %1$s is a change with its sign, "−0.45". How it sits against the plan follows, "slower than planned". -->
+    <string name="weight_weekly">%1$s a week</string>
+
+    <!-- Swift couldn't read them. iOS has no words for it: nothing there can fail. -->
+    <string name="weigh_in_problem">Couldn\'t load your weigh-ins.</string>
+
+    <!-- Whether a day's logging is done. -->
+    <string name="day_state_today">Done logging today?</string>
+    <string name="day_state_past">How complete is this day?</string>
+</resources>

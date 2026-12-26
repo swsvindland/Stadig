@@ -182,6 +182,70 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<MeasurementScreen>
 
+    /** Settings. Asking is as for [plan]. */
+    suspend fun settings(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SettingsScreen>
+
+    /** One setting as it should be; returns the status after. One that's so already saves nothing. */
+    suspend fun setting(
+        request: SettingRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
+
+    /**
+     * One of the profile's pages after [request], with [ProfileEditScreen.done] once it's saved. Kotlin keeps both halves of the page's
+     * copy and what's typed; Swift keeps nothing of it.
+     */
+    suspend fun profileEdit(
+        request: ProfileEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProfileEditScreen>
+
+    /** The gym's page after [request], with [GymEditScreen.done] once it's saved, as [profileEdit]. */
+    suspend fun gymEdit(
+        request: GymEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<GymEditScreen>
+
+    /** The step one exercise's machine goes up by, after [request], with [WeightStepScreen.done] once it's saved or given up. */
+    suspend fun weightStep(
+        request: WeightStepRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<WeightStepScreen>
+
+    /** Writes a backup of everything into [folder], made if it isn't there. It's there whole, or it failed and nothing is. */
+    suspend fun makeBackup(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BackupMade>
+
+    /** Merges the backup at [path] into what's here. One that can't be is [RestoreAnswer.refused], and changed nothing. */
+    suspend fun restoreBackup(
+        path: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RestoreAnswer>
+
+    /** Writes the records as CSV files into the day's own folder in [folder], in place of the one made earlier that day. */
+    suspend fun makeCsv(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<CSVMade>
+
+    /** Debug builds only: erases everything. Nobody is set up after it. */
+    suspend fun debugErase(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
+
     /**
      * The newest [limit] sessions and activities by month, 1 to 5000: a list that grows asks for the whole of it each time, to where it
      * has come. Asking is as for [plan].
@@ -272,15 +336,20 @@ interface LiftAppBridge {
 }
 
 /**
- * The bridge over LiftCore's `LiftApp`: the store at [path] (or in memory), the records, the analysis and onboarding's
- * rules, all Swift's. JSON goes across in both directions and is decoded strictly ([BridgeJson]). The object is built
- * on first use, so on SwiftThread, and a failed open (a newer file) is tried again on the next call.
+ * The bridge over LiftCore's `LiftApp`: the store at [path] with the files shared with Stadig Macro in the folder at
+ * [sharedPath] (or both kept for as long as this is, whatever the paths say, when [inMemory]), the records, the analysis
+ * and onboarding's rules, all Swift's. JSON goes across in both directions and is decoded strictly ([BridgeJson]). The
+ * object is built on first use, so on SwiftThread, and a failed open (a newer file) is tried again on the next call.
  */
 class RealLiftAppBridge(
     path: String,
+    sharedPath: String,
     inMemory: Boolean,
 ) : LiftAppBridge {
-    private val app = SwiftHandle<LiftApp>(open = { arena: SwiftArena -> LiftApp.init(path, inMemory, arena) })
+    private val app =
+        SwiftHandle<LiftApp>(open = { arena: SwiftArena ->
+            LiftApp.init(path, sharedPath, inMemory, arena)
+        })
 
     override suspend fun status(
         nowMillis: Long,
@@ -448,6 +517,78 @@ class RealLiftAppBridge(
             val sent = BridgeJson.encodeToString(request)
             bridgeJson<MeasurementScreen>(app.use { it.measurementJSON(sent, nowMillis, zoneId) })
         }
+
+    override suspend fun settings(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SettingsScreen> =
+        swiftCall(TAG) { bridgeJson<SettingsScreen>(app.use { it.settingsJSON(nowMillis, zoneId) }) }
+
+    override suspend fun setting(
+        request: SettingRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<AppStatus>(app.use { it.settingJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun profileEdit(
+        request: ProfileEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProfileEditScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<ProfileEditScreen>(app.use { it.profileEditJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun gymEdit(
+        request: GymEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<GymEditScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<GymEditScreen>(app.use { it.gymEditJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun weightStep(
+        request: WeightStepRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<WeightStepScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<WeightStepScreen>(app.use { it.weightStepJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun makeBackup(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BackupMade> =
+        swiftCall(TAG) { bridgeJson<BackupMade>(app.use { it.makeBackupJSON(folder, nowMillis, zoneId) }) }
+
+    override suspend fun restoreBackup(
+        path: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RestoreAnswer> =
+        swiftCall(TAG) { bridgeJson<RestoreAnswer>(app.use { it.restoreBackupJSON(path, nowMillis, zoneId) }) }
+
+    override suspend fun makeCsv(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<CSVMade> =
+        swiftCall(TAG) { bridgeJson<CSVMade>(app.use { it.makeCSVJSON(folder, nowMillis, zoneId) }) }
+
+    override suspend fun debugErase(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> = swiftCall(TAG) { bridgeJson<AppStatus>(app.use { it.debugErase(nowMillis, zoneId) }) }
 
     override suspend fun history(
         limit: Int,

@@ -19,12 +19,14 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -48,6 +50,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.log.LogPage
 import dev.svindland.stadig.macro.shared.MacroAgainRequest
+import dev.svindland.stadig.macro.shared.MacroAmountViewModel
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroAppStatus
@@ -158,30 +161,24 @@ class LogPageTest {
         waitFor("log.left")
     }
 
-    /** The page alone, as it will be once there's a logger for [onAdd] to open. */
-    private fun openWithALogger(
-        vararg arguments: String,
-        day: String? = null,
-        fontScale: Float = 1f,
-        onAdd: (Long) -> Unit,
-    ) {
-        val _ = openAlone(*arguments, day = day, fontScale = fontScale, onAdd = onAdd)
-    }
-
     /** The page alone, and what it's drawn from. */
     private fun openAlone(
         vararg arguments: String,
         day: String? = null,
         fontScale: Float = 1f,
-        onAdd: ((Long) -> Unit)? = null,
+        width: Int? = null,
+        waitFor: String = "log.left",
+        onAdd: (Long) -> Unit = {},
     ): MacroLogViewModel {
         app.seed("-seedSampleData", "-seedPlan", *arguments)
         val log = MacroLogViewModel(app.model, SavedStateHandle())
         if (day != null) rule.runOnUiThread { log.show(day) }
-        show(fontScale) { LogPage(log, onAdd = onAdd) }
-        waitFor("log.left")
+        show(fontScale, width) { LogPage(log, amounts, onAdd) }
+        waitFor(waitFor)
         return log
     }
+
+    private val amounts by lazy { MacroAmountViewModel(app.model, SavedStateHandle()) }
 
     private fun show(
         fontScale: Float,
@@ -265,8 +262,8 @@ class LogPageTest {
                 ).assertIsDisplayed()
             for (food in meal.foods) {
                 val row = scrollTo(food)
-                // One stop for a reader, with nothing to tap until there's an amount to open.
-                row.assertHasNoClickAction()
+                // One stop for a reader, which opens its amount.
+                row.assertHasClickAction()
                 assertEquals(emptyList<SemanticsNode>(), row.fetchSemanticsNode().children)
                 assertTrue(
                     row.fetchSemanticsNode().said(),
@@ -274,56 +271,6 @@ class LogPageTest {
                 )
             }
         }
-    }
-
-    /** Until there's a logger, nothing on the page looks as if it opened one. */
-    @Test
-    fun nothingOpensALoggerThatIsntThere() {
-        open("-sampleEmptyYesterday", "-daysAgo", "1")
-        waitFor("catchUp.time")
-        val usual = rule.onAllNodesWithTag("catchUp.time")[0].assertHasNoClickAction().fetchSemanticsNode()
-        // The + says all of it, and is the card's one stop.
-        assertEquals(emptyList<String>(), usual.all().map { it.said() }.filter { it.isNotEmpty() })
-        rule.onNodeWithTag("log.title").assertExists()
-        press("log.backToToday")
-        waitForDay(TODAY)
-        scrollTo("log.now").assertIsDisplayed()
-        val adds =
-            rule.onRoot().fetchSemanticsNode().all().filter {
-                it.tag().startsWith("log.add") ||
-                    it.tag() == "log.moreHours"
-            }
-        assertEquals(emptyList<String>(), adds.map { it.tag() })
-    }
-
-    /** The open hours between two meals aren't drawn without a logger, and leave no gap of their own. */
-    @Test
-    fun theMealsStandTogetherWithoutTheirHours() {
-        open("-daysAgo", "2")
-        val items = day(MONDAY_ISO).items
-        assertTrue("Hours between its first meals", items.count { it.kind == MacroDayItems.HOURS } > 0)
-        val last =
-            items
-                .first { it.meal != null }
-                .meal!!
-                .foods
-                .last()
-        val next = items.filter { it.meal != null }[1].meal!!
-        val header = hasTestTag("log.meal") and hasText("${next.title}, ", substring = true)
-        rule.onNodeWithTag("log.list").performScrollToNode(header)
-        val under =
-            rule
-                .onNode(last.row())
-                .fetchSemanticsNode()
-                .boundsInRoot.bottom
-        val top =
-            rule
-                .onNode(header)
-                .fetchSemanticsNode()
-                .boundsInRoot.top
-        val gap = with(rule.density) { (top - under).toDp() }
-        // 12 dp between the cards, and 12 dp in the next one over its title.
-        assertTrue("$gap between them", gap in 23.dp..25.dp)
     }
 
     private fun SemanticsNode.tag() = config.getOrNull(SemanticsProperties.TestTag).orEmpty()
@@ -692,7 +639,7 @@ class LogPageTest {
     fun theCalendarStaysOpenPastMidnight() {
         app.seed("-seedSampleData", "-seedPlan")
         val log = MacroLogViewModel(app.model, SavedStateHandle())
-        val content: @Composable () -> Unit = { MacroTheme { LogPage(log) } }
+        val content: @Composable () -> Unit = { MacroTheme { LogPage(log, amounts, onAdd = {}) } }
         rule.activityRule.scenario.onActivity { it.setContent(content = content) }
         waitForDay(TODAY)
         press("log.title")
@@ -768,10 +715,14 @@ class LogPageTest {
             rule.letADoubleTapPass()
             rule.mainClock.autoAdvance = false
             val button = rule.onNodeWithTag(item)
+            // The meal's card goes when the delete is in, and its menu with it: a quick answer would leave nothing for the second tap.
+            val hold = CompletableDeferred<Unit>()
+            if (asked === bridge.deletes) bridge.deleteHolds.add(hold)
             button.performClick()
             rule.mainClock.advanceTimeByFrame()
             button.performClick()
             rule.mainClock.autoAdvance = true
+            hold.complete(Unit)
             waitUntil { nodes(item).isEmpty() && asked.get() > 0 }
             rule.waitForIdle()
             assertEquals(item, 1, asked.get())
@@ -869,7 +820,7 @@ class LogPageTest {
     @Test
     fun theHoursAreFoldedAndEachSaysItsTime() {
         val asked = mutableListOf<Long>()
-        openWithALogger("-sampleEmptyYesterday", day = MONDAY_ISO) { asked += it }
+        val _ = openAlone("-sampleEmptyYesterday", day = MONDAY_ISO) { asked += it }
         val hours = day(MONDAY_ISO).items.mapNotNull { it.hours }.first { it.more }
         rule.onNodeWithTag("log.list").performScrollToNode(hasContentDescription("More hours"))
         rule.onAllNodesWithTag("log.moreHours")[0].performClick()
@@ -887,7 +838,7 @@ class LogPageTest {
     @Test
     fun aUsualMealsCardOpensTheLoggerAtItsTime() {
         val asked = mutableListOf<Long>()
-        openWithALogger("-sampleEmptyYesterday", day = TUESDAY_ISO) { asked += it }
+        val _ = openAlone("-sampleEmptyYesterday", day = TUESDAY_ISO) { asked += it }
         val usual = day(TUESDAY_ISO).items.flatMap { it.usual }.first()
         val card = scrollTo("catchUp.time")
         assertTrue(
@@ -902,7 +853,7 @@ class LogPageTest {
     @Test
     fun theHourItIsLogsAtIt() {
         val asked = mutableListOf<Long>()
-        openWithALogger("-seedToday") { asked += it }
+        val _ = openAlone("-seedToday") { asked += it }
         val now = day().items.single { it.kind == MacroDayItems.NOW }
         rule
             .onNode(
@@ -922,8 +873,7 @@ class LogPageTest {
         app.seed("-seedSampleData", "-seedPlan")
         show(1f) { RootScreen(app.model, LaunchArguments.NONE, clock = { app.now }) }
         waitFor("today.thisWeek")
-        rule.onNodeWithTag("today.screen").performTouchInput { swipeUp() }
-        rule.waitForIdle()
+        rule.reachOnToday("today.thisWeek.day.0")
         assertTrue(said("today.thisWeek.day.0").single().endsWith(". Opens the day on Log"))
         rule.onNodeWithTag("today.thisWeek.day.0").performClick()
         waitForDay(MONDAY)
@@ -944,7 +894,7 @@ class LogPageTest {
         val chip = scrollToChip()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         waitFor("today.thisWeek")
-        rule.onNodeWithTag("today.screen").performTouchInput { swipeUp() }
+        rule.onNodeWithTag("today.screen").performTouchInput { swipeUp(startY = centerY) }
         rule.waitForIdle()
 
         rule.mainClock.autoAdvance = false
@@ -1000,6 +950,52 @@ class LogPageTest {
         assertTheDayIsWhole(today)
     }
 
+    /**
+     * As a finger does it, on a row that's much wider than the phone: swiped until its last chip is there, which is then tapped. The list is
+     * scrolled to the row first, or the swipes would be for wherever it was last (NothingIsCut.kt).
+     */
+    @Test
+    fun atTwiceTheFontTheLastChipIsLoggedByASwipeAndATap() {
+        // Today opens at the hour it is, and the week isn't over the list here but in it, out of sight.
+        val _ = openAlone("-seedToday", fontScale = 2f, width = 320, waitFor = "log.now")
+        val before = day()
+        val chips = before.items.single { it.kind == MacroDayItems.NOW }.chips
+        val _ = scrollToChip()
+        val isChip = hasTestTag("log.again") or hasTestTag("log.againMeal")
+        val row =
+            rule.onNode(
+                hasScrollAction() and hasAnyDescendant(isChip) and hasTestTag("log.list").not(),
+                useUnmergedTree = true,
+            )
+        val list = rule.onNodeWithTag("log.list").fetchSemanticsNode().boundsInRoot
+        val there = row.fetchSemanticsNode()
+        assertTrue("The row isn't on the page", there.layoutInfo.isPlaced)
+        assertTrue("${there.boundsInRoot} of $list", there.boundsInRoot.height >= there.size.height - 1f)
+
+        val last = { rule.onAllNodes(isChip)[chips.lastIndex].fetchSemanticsNode() }
+        assertTrue("The row fits", last().positionInRoot.x > there.boundsInRoot.right)
+        var swipes = 0
+        while (last().run { positionInRoot.x + size.width } > there.boundsInRoot.right && swipes++ < 2 * chips.size) {
+            rule.letADoubleTapPass()
+            row.performTouchInput {
+                swipe(
+                    centerRight - Offset(8f, 0f),
+                    centerLeft + Offset(8f, 0f),
+                    durationMillis = 400,
+                )
+            }
+            rule.waitForIdle()
+        }
+        val chip = last()
+        assertTrue("${chip.said()} at ${chip.boundsInRoot}", chip.boundsInRoot.width >= chip.size.width - 1f)
+        rule.letADoubleTapPass()
+        rule.onAllNodes(isChip)[chips.lastIndex].performClick()
+        waitUntil { day().foods().size > before.foods().size }
+        val logged = day().foods() - before.foods().toSet()
+        assertEquals(chips.last().foods, logged.size)
+        assertTrue("${logged.map { it.fullName }} by ${chip.said()}", chip.said().contains(logged.first().fullName))
+    }
+
     /** The list only has the pieces near the screen, so each is scrolled to: the week first, then what's drawn of [day]. */
     private fun assertTheDayIsWhole(day: MacroLogDay) {
         val drawn = day.items.count { it.kind != MacroDayItems.HOURS }
@@ -1013,7 +1009,9 @@ class LogPageTest {
     /** iOS's strip has no limit to its text. Here it's the week's width: seven dates of two figures on the narrowest phone. */
     @Test
     fun theWeekGrowsWithTheFont() {
-        open(fontScale = 2f, width = 320)
+        // Today opens at the hour it is, under the open ones before it, and the week goes with the list here.
+        val _ = openAlone(fontScale = 2f, width = 320, waitFor = "log.now")
+        rule.onNodeWithTag("log.list").performScrollToNode(hasTestTag("log.left"))
         val date = hasText("16") and hasAnyAncestor(hasTestTag("log.day"))
         val results = mutableListOf<TextLayoutResult>()
         val _ =
@@ -1030,7 +1028,7 @@ class LogPageTest {
     /** The strip goes with the list here, and has just been tapped: hours before the first meal would open the day past it. */
     @Test
     fun atTwiceTheFontAPastDayOpensUnderItsWeek() {
-        openWithALogger(day = MONDAY_ISO, fontScale = 2f) { }
+        val _ = openAlone(day = MONDAY_ISO, fontScale = 2f)
         val monday = day(MONDAY_ISO)
         assertTrue("There's something before where it opens", monday.items.first().id != monday.opening)
         rule.onNodeWithTag("log.left").assertIsDisplayed()

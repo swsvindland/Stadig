@@ -81,4 +81,14 @@
     <string name="chooser_detail_own">Your own choice over the recommendation. Its targets take over from yours, and adapt each week from your logs and weigh-ins.</string>
     <string name="chooser_dates">From today to %1$s.</string>
     <string name="chooser_dates_trip">From today to %1$s, the day before your trip.</string>
+
+    <!-- The row that opens the check-ins. %1$s is a weekday, "Sunday", or a day further off, "Mon, Dec 28". -->
+    <string name="check_in_today">Check-in today</string>
+    <string name="check_in_on">Check-in %1$s</string>
+    <string name="check_in_adjusts">Targets adjust to your trend</string>
+    <string name="check_in_learns">Learns your maintenance; keeps your targets</string>
+    <!-- Beside the list's name, when there are older ones. -->
+    <string name="check_ins_last">The last %1$d</string>
+    <!-- An answer for a screen reader, after what it answers: "How hungry: A lot". -->
+    <string name="check_in_answer_spoken">%1$s: %2$s</string>
 </resources>

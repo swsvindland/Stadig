@@ -41,7 +41,8 @@ extension LiftApp {
         }
         try restoreLive(moment)
         let summary = try finish(
-            id, feedback: SessionFeedback(soreness: request.soreness, jointPain: joints, energy: request.energy), moment)
+            id, feedback: SessionFeedback(soreness: request.soreness, jointPain: joints, energy: request.energy), tapped: request.tappedMillis,
+            moment)
         return BridgeJSON.string(FinishResult(status: status(moment), summaryID: summary?.uuidString))
     }
 
@@ -124,9 +125,11 @@ extension LiftApp {
         -> LiveSessionScreen
     {
         let state = try current(moment)
+        var ended = ended
+        // A session that was opened again doesn't say which set was logged last, but for the one Undo takes back.
         var work = Working(
-            live: live, draft: draft, mobility: mobility, edit: edit, heat: heat, test: test, dockState: dockState, lastLogged: lastLogged,
-            look: Self.look(request.look, opening: action == .look, held: look, in: live))
+            live: live, draft: draft, mobility: mobility, edit: edit, heat: heat, test: test, dockState: dockState,
+            lastLogged: lastLogged ?? live?.undoableSetID, look: Self.look(request.look, opening: action == .look, held: look, in: live))
         // Nothing to run a session from until a person has set up: the screen says there is no session.
         let context = work.live == nil && action != .start ? nil : try self.context(state)
         let front = work.live.flatMap { live in live.current.map { live.items[$0.item].sets[$0.set].id } }
@@ -147,12 +150,18 @@ extension LiftApp {
             work.test = nil
             work.changed = true
         case .discard:
-            work.discarded = work.live?.id
+            let id = try Self.id(request.sessionID, "session")
+            // Sent again late, it can find another session running, which isn't the one they threw away. That one is over, as a finish has it.
+            guard work.live?.id == id else {
+                ended = try summary(ofEnded: id, moment) ?? ended
+                break
+            }
+            work.discarded = id
             work.live = nil
             work.edit = nil
             work.heat = nil
             work.test = nil
-            work.changed = work.discarded != nil
+            work.changed = true
         case .restLess, .restMore, .restSkip:
             guard var live = work.live, live.activeRest(now: moment.now) != nil else { break }
             switch action {
@@ -361,17 +370,18 @@ extension LiftApp {
             let (reps, load, parts) = draft.logArguments(for: set, basis: exercise.loadBasis)
             live.log(
                 item: position.item, set: position.set, reps: reps, loadKg: load, rating: rating, parts: parts,
-                environment: context.environment, now: moment.now)
+                environment: context.environment, now: moment.done(request, in: live))
             work.draft = draft
             work.dockState = DockState()
             work.live = live
             work.changed = true
         case .logTimed:
             guard controls == .timed else { return }
-            let seconds = work.draft.timedSeconds(set.prescription, now: moment.now)
+            let end = moment.end(tapped: request.tappedMillis, after: max(live.updatedAt, work.draft.timerStart ?? live.updatedAt))
+            let seconds = work.draft.timedSeconds(set.prescription, now: end)
             live.log(
                 item: position.item, set: position.set, reps: set.prescription.targetReps, loadKg: nil, rating: nil, seconds: seconds,
-                environment: context.environment, now: moment.now)
+                environment: context.environment, now: end)
             work.draft.timerStart = nil
             work.live = live
             work.changed = true
@@ -441,7 +451,7 @@ extension LiftApp {
             // As of when Done was tapped, however long the numbers took; nothing measures heart rate on Android (P57).
             live.logConditioning(
                 item: position.item, minutes: logged.minutes, averageHeartRate: nil, zoneMinutes: [:], result: logged.result, doneAt: logged.to,
-                now: moment.now)
+                now: moment.done(request, in: live))
             work.dockState = DockState()
         }
         work.draft.cardio = cardio
@@ -563,13 +573,13 @@ extension LiftApp {
         case .editSave where edit.refusals.hold(now: moment.now, cardio: edit.draft.cardio):
             work.edit = edit
         case .editSave where edit.draft.cardio != nil:
-            Self.saveCardioCorrection(edit, &work, moment)
+            Self.saveCardioCorrection(edit, request, &work, moment)
         case .editSave:
             let exercise = context.snapshot.catalog.resolve(logged.exerciseID)
             let saved = edit.draft.correctionArguments(basis: exercise.loadBasis)
             live.edit(
                 item: index, set: setIndex, reps: saved.reps, loadKg: saved.loadKg, rating: edit.rating, parts: saved.parts,
-                environment: context.environment, now: moment.now)
+                environment: context.environment, now: moment.done(request, in: live))
             work.live = live
             work.edit = nil
             work.changed = true
@@ -709,8 +719,8 @@ extension LiftApp {
             guard let raw = request.rating else { throw .invalidRequest("How it felt names a rating") }
             guard let rating = SetRating(rawValue: raw) else { throw .unknownRating(raw) }
             guard !work.dockState.refusals.hold(now: moment.now) else { return }
-            // Logged as of when Done was tapped; without the timer, the minutes it aimed for.
-            let end = heat.finished ?? moment.now
+            // Logged as of when Done was tapped; without the timer, as of the rating, with the minutes it aimed for.
+            let end = heat.finished ?? moment.done(request, in: live)
             let spent = HeatEntry.minutesSpent(started: heat.started, ended: end, aimed: plan.minutes(at: reading, room: item.exerciseID))
             live.logHeat(item: position.item, minutes: spent, temperatureC: reading, rating: rating, now: end)
             work.live = live
@@ -771,7 +781,7 @@ extension LiftApp {
             try LiveSessionFile.write(session, to: liveURL)
             staleFileRemains = false
         } catch {
-            Self.log.error("Couldn't save the session in progress: \(error.localizedDescription)")
+            Self.log.error("Couldn't save the session in progress: \(LogWords.of(error), privacy: .public)")
             throw .storage("Couldn't save the session in progress: \(error.localizedDescription)")
         }
     }
@@ -783,7 +793,8 @@ extension LiftApp {
             try writeLive(nil)
         } catch {
             staleFileRemains = true
-            Self.log.error("Couldn't remove the closed session's file: \(error)")
+            // Why is on the line before (`writeLive`).
+            Self.log.error("Couldn't remove the closed session's file, and will try again")
         }
     }
 
@@ -811,6 +822,7 @@ extension LiftApp {
             // Unless a call before this one closed a session and then failed (`close`): this one answers for it.
             closed = pendingSummary.flatMap(UUID.init)
         case .unreadable(let reason, let setAside):
+            // The system's own sentence, which can hold a file's name and more: private.
             Self.log.error("Couldn't read the session left open: \(reason)")
             if !setAside { Self.log.error("Couldn't move the unreadable session aside") }
         case .open(let session), .left(let session):
@@ -857,7 +869,7 @@ extension LiftApp {
             // Not a deletion, which `over` has seen, whatever the store calls it: it says "not newer" of a newer app version's copy too. So
             // the file may be the only copy that can be read. It stays for the next launch to try again, and the app opens. A session
             // started before then is written over it.
-            Self.log.error("The session left open isn't kept, and its file stays: \(refusal)")
+            Self.log.error("The session left open isn't kept, and its file stays: \(String(describing: refusal), privacy: .public)")
             return nil
         }
         removeStaleFile()
@@ -872,16 +884,21 @@ extension LiftApp {
 
     // MARK: Finishing
 
+    /// The summary of a session that isn't running, nil when it kept nothing.
+    private func summary(ofEnded id: UUID, _ moment: Moment) throws(LiftCoreError) -> UUID? {
+        if let done = finished[id] { return done.summary }
+        return try current(moment).sessions.contains { $0.id == id } ? id : nil
+    }
+
     /// Finishes the live session `id`: the record when it keeps, then the file. Finishing a session this handle finished, or one
-    /// the store already has, saves nothing more. Returns the summary's id, nil when nothing was in it.
-    func finish(_ id: UUID, feedback: SessionFeedback, _ moment: Moment) throws(LiftCoreError) -> UUID? {
-        guard let session = live, session.id == id else {
-            if let done = finished[id] { return done.summary }
-            return try current(moment).sessions.contains { $0.id == id } ? id : nil
-        }
+    /// the store already has, saves nothing more. It ended when Finish was tapped (`tapped`), which can be a while ago when it's sent
+    /// again. Returns the summary's id, nil when nothing was in it.
+    func finish(_ id: UUID, feedback: SessionFeedback, tapped: Int64? = nil, _ moment: Moment) throws(LiftCoreError) -> UUID? {
+        guard let session = live, session.id == id else { return try summary(ofEnded: id, moment) }
         let state = try current(moment)
         let ending = SessionEnding.finish(
-            session, feedback: feedback, now: moment.now, timeZone: moment.zone, zones: Self.zones(state, moment),
+            session, feedback: feedback, now: moment.end(tapped: tapped, after: session.updatedAt), timeZone: moment.zone,
+            zones: Self.zones(state, moment),
             strength: state.analysis?.strength.overall)
         if ending.keeps {
             try save([ending.record])
@@ -892,6 +909,15 @@ extension LiftApp {
             // The store has nothing to say this one is over, so its file has to go, as for a discard: one that stayed would be opened again.
             try writeLive(nil)
         }
+        letGoOfLive()
+        revision += 1
+        finished[id] = Finished(summary: ending.keeps ? id : nil)
+        if ending.keeps { try keep(ending, moment) }
+        return ending.keeps ? id : nil
+    }
+
+    /// The session in progress is over, and what was typed in it.
+    private func letGoOfLive() {
         live = nil
         draft = SessionDraft()
         edit = nil
@@ -899,10 +925,16 @@ extension LiftApp {
         test = nil
         dockState = DockState()
         mobility.note(nil)
-        revision += 1
-        finished[id] = Finished(summary: ending.keeps ? id : nil)
-        if ending.keeps { try keep(ending, moment) }
-        return ending.keeps ? id : nil
+    }
+
+    /// Lets go of the session in progress, its file and what's known of those before it, for an erase (after `forgetRecords`).
+    func forgetSession() {
+        letGoOfLive()
+        lastLogged = nil
+        look = SessionLook()
+        finished = [:]
+        pendingSummary = nil
+        removeStaleFile()
     }
 
     /// The person's heart-rate zones, by their age: nothing here knows a resting rate.

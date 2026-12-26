@@ -103,7 +103,7 @@ object LogText {
         strings: Strings,
     ): String = strings.get(R.string.log_usual_spoken, usual.fullName, time, day)
 
-    /** "yesterday", within a sentence, or [date]: the day as the page writes it. */
+    /** "yesterday", within a sentence, "tomorrow" for food taken there, or [date]: the day as the page writes it. */
     fun relative(
         day: MacroRelativeDay,
         strings: Strings,
@@ -112,6 +112,7 @@ object LogText {
         when (day.said) {
             MacroRelativeDays.TODAY -> strings.get(R.string.log_today)
             MacroRelativeDays.YESTERDAY -> strings.get(R.string.log_yesterday)
+            MacroPlacedDays.TOMORROW -> strings.get(R.string.log_tomorrow)
             else -> date(LocalDate.parse(day.day))
         }
 

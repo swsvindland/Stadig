@@ -19,6 +19,8 @@ data class SessionRequest(
     val itemID: String?,
     /** The set the request is about. A request about a set that isn't in front changes nothing. */
     val setID: String?,
+    /** discard: the session to throw away, which it has to name. Another one that's running is left alone. */
+    val sessionID: String?,
     /** start: Short on time's pick; null is the block's own length. */
     val minutes: Int?,
     /** log, editRating, cardioRate and heatRate: a rating's raw value ([Rating.raw]). */
@@ -46,6 +48,11 @@ data class SessionRequest(
      * it sends ([LiveSessionViewModel.look]); a page's own requests leave it null.
      */
     val look: String?,
+    /**
+     * What logs or corrects something ([SessionActions.LOGGING]): when it was tapped, by the phone's clock. One that couldn't be saved is
+     * sent again later, and was still done at the tap. The ViewModel fills it in ([SessionAct]).
+     */
+    val tappedMillis: Long?,
 ) {
     companion object {
         /** A request with only the fields [action] reads; the rest are null. */
@@ -64,10 +71,12 @@ data class SessionRequest(
             field: CardioField? = null,
             place: Int? = null,
             painful: Boolean? = null,
+            sessionID: String? = null,
         ) = SessionRequest(
             action,
             itemID,
             setID,
+            sessionID,
             minutes,
             rating,
             reps,
@@ -80,6 +89,7 @@ data class SessionRequest(
             place,
             painful,
             look = null,
+            tappedMillis = null,
         )
     }
 }
@@ -152,6 +162,30 @@ object SessionActions {
      * its set, and Swift answers one whose set isn't in front any more by changing nothing, so it can be sent again.
      */
     internal val LOGGING = setOf(LOG, LOG_TIMED, EDIT_SAVE, CARDIO_RATE, CARDIO_LOG, HEAT_RATE, TEST_SAVE)
+
+    /**
+     * What else the person does that Swift keeps with the session. None of it is sent again: Undo and Skip go by what's in front of them,
+     * which can have moved on, and a cardio piece's clock by the moment it's asked.
+     */
+    internal val CHANGING =
+        setOf(
+            UNDO,
+            REST_LESS,
+            REST_MORE,
+            REST_SKIP,
+            MOBILITY_DO,
+            MOBILITY_SKIP,
+            SKIP_ITEM,
+            DO_NOW,
+            ADD_SET,
+            SPLIT,
+            STRAIGHTEN,
+            SWAP,
+            RETAKE_TEST,
+            CONDITIONING_START,
+            CONDITIONING_DONE,
+            CARDIO_KEEP_GOING,
+        )
 
     /** [SessionRequest.draft]'s two values. */
     const val DRAFT_DOCK = "dock"
@@ -463,7 +497,10 @@ data class DockView(
     val mobility: String?,
     /** Done: what Undo takes back. */
     val undo: JustLoggedView?,
-    /** The set last logged here, while it still is: when it changes, a set has just been logged. */
+    /**
+     * The set last logged here, or in a session that was opened again the one Undo takes back, while it still is: when it changes, a set has
+     * just been logged. Null once it's taken back.
+     */
     val logged: String?,
 )
 
@@ -627,7 +664,8 @@ data class JustLoggedView(
     val rating: String?,
     val ratingLabel: String?,
     val repOutReps: Int?,
-    val undoable: Boolean,
+    /** The set Undo would take back, by its id; null when it would take none. */
+    val undoes: String?,
 )
 
 @Serializable
@@ -697,6 +735,8 @@ data class FinishRequest(
     val soreness: Int,
     /** Joints' raw values ([LiveView.joints]'s ids). */
     val joints: List<String>,
+    /** When Finish was tapped, by the phone's clock: the session ended then, however much later it's saved. */
+    val tappedMillis: Long,
 )
 
 @Serializable

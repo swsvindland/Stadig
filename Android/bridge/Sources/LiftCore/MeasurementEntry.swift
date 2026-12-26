@@ -63,6 +63,13 @@ enum MeasurementField: String, CaseIterable {
         }
     }
 
+    /// Every size there is in a check-in, by its field's name.
+    static func values(of measurements: BodyMeasurements) -> [String: Double] {
+        var values: [String: Double] = [:]
+        for field in allCases { values[field.rawValue] = measurements[keyPath: field.path] }
+        return values
+    }
+
     /// As a record is read (`BodyMeasurements.init(from:)`): what's none there would be taken here and gone once it's saved.
     private func plausible(_ stored: Double) -> Double? {
         switch self {
@@ -74,18 +81,25 @@ enum MeasurementField: String, CaseIterable {
 
     /// What its field shows, to one decimal.
     func shown(in measurements: BodyMeasurements, _ units: UnitPreference) -> Double? {
-        measurements[keyPath: path].map { (shown($0, units) * 10).rounded() / 10 }
+        measurements[keyPath: path].map { written($0, units) }
     }
 
+    private func written(_ stored: Double, _ units: UnitPreference) -> Double { (shown(stored, units) * 10).rounded() / 10 }
+
     /// Reads what was typed, as onboarding reads a waist. Whether it was refused, which leaves the size as it was. Nothing typed clears it,
-    /// and the very number its field shows changes nothing: 85.55 cm is shown as 85.6.
-    func read(_ text: String, into measurements: inout BodyMeasurements, _ units: UnitPreference) -> Bool {
+    /// and the very number its field shows changes nothing: 85.55 cm is shown as 85.6. The number it showed as the sheet `opened` is the size
+    /// it was then, whatever has been typed since.
+    func read(_ text: String, into measurements: inout BodyMeasurements, opened: MeasurementOpenedView?, _ units: UnitPreference) -> Bool {
         guard !text.isEmpty else {
             measurements[keyPath: path] = nil
             return false
         }
         guard let typed = TypedNumber.decimal(text), let value = plausible(stored(typed, units)) else { return true }
-        if typed != shown(in: measurements, units) { measurements[keyPath: path] = value }
+        if let before = opened?.values[rawValue], typed == written(before, units) {
+            measurements[keyPath: path] = before
+        } else if typed != shown(in: measurements, units) {
+            measurements[keyPath: path] = value
+        }
         return false
     }
 }

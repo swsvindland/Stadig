@@ -36,7 +36,7 @@ object DeviceZone {
 
     /**
      * The zone Foundation uses: what the app models give every call into Swift, and watch to read "today" again. Null until
-     * Swift's first answer, which [start] asks for; after it, the id Swift last said (P129). So a zone newer than
+     * Swift's first answer, which the first [check] asks for; after it, the id Swift last said (P129). So a zone newer than
      * Foundation's own tables never goes to Swift under a name it would refuse.
      */
     val zone: StateFlow<String?> = current.asStateFlow()
@@ -59,13 +59,14 @@ object DeviceZone {
                 // The extra comes first: ActivityThread resets the JVM's default zone on this same broadcast, and
                 // ZoneId.systemDefault() can still be the old zone when this receiver runs.
                 val id = intent.getStringExtra(Intent.EXTRA_TIMEZONE) ?: ZoneId.systemDefault().id
-                SwiftThread.scope.launch { apply(id) }
+                phoneMoved(id)
             }
         }
 
     /**
-     * Sets `TZ` from the phone's zone, synchronously, listens for changes, which it tells [core], and asks Swift for the
-     * zone's first answer on [SwiftThread]. Safe to call again: the first core stays.
+     * Sets `TZ` from the phone's zone, synchronously, and listens for changes, which it tells [core]. It asks Swift
+     * nothing, which would load its library: a process started only to serve a shared file to the other app (P257) comes
+     * through here too, and needs none. Safe to call again: the first core stays.
      */
     @Synchronized
     fun start(
@@ -75,8 +76,7 @@ object DeviceZone {
         if (started) return
         // Before the receiver, whose first change needs it.
         SwiftProcess.core = core
-        val id = ZoneId.systemDefault().id
-        Os.setenv("TZ", id, true)
+        Os.setenv("TZ", ZoneId.systemDefault().id, true)
         val application = context.applicationContext
         val filter = IntentFilter(Intent.ACTION_TIMEZONE_CHANGED)
         // System broadcasts arrive whatever the flag says; API 33 and later ask for it to be spelled out.
@@ -85,8 +85,6 @@ object DeviceZone {
         } else {
             application.registerReceiver(receiver, filter)
         }
-        // After the receiver, so a change from here on is a job behind this one and its answer is the one that stays.
-        SwiftThread.scope.launch { askFirst(id) }
         // Last, so a start that threw can be tried again rather than counted as done.
         started = true
     }
@@ -96,7 +94,7 @@ object DeviceZone {
      * waits for the zone, and one that goes fails with a problem its screen can say, with Try again, where one that never went
      * would leave the page blank. The failure still reaches the log, and the next [check] asks Swift again.
      */
-    internal suspend fun askFirst(zoneId: String) {
+    private suspend fun askFirst(zoneId: String) {
         try {
             apply(zoneId)
         } finally {
@@ -105,9 +103,11 @@ object DeviceZone {
     }
 
     /**
-     * For a change the process slept through (a receiver that didn't run), or one that failed: call from `onResume`. It
-     * runs on [SwiftThread], behind every change already on its way there. The job ends once [zone] is the phone's, for a caller
-     * whose next call must be in it; a check that failed has been logged, and ends it too. The next one tries again.
+     * The first one asks Swift for its zone, so nothing may wait for [zone] without a check before it. Each one after is for a
+     * change the process slept through (a receiver that didn't run), or one that failed: call from `onResume`. It runs on
+     * [SwiftThread], behind every change already on its way there. The job ends once [zone] is the phone's, for a caller whose
+     * next call must be in it; a check that failed has been logged, and ends it too, never without a zone. The next one
+     * tries again.
      */
     fun check(): Job =
         SwiftThread.scope.launch {
@@ -115,7 +115,19 @@ object DeviceZone {
             // over the broadcast's. Cleared, it is read from the phone again, as Android itself does on a change.
             TimeZone.setDefault(null)
             val id = ZoneId.systemDefault().id
-            if (applied != id) apply(id)
+            when {
+                current.value == null -> askFirst(id)
+                applied != id -> apply(id)
+            }
+        }
+
+    /**
+     * What the broadcast does. Before Swift's first answer that is nothing: telling Swift would load it, and the check that
+     * asks first reads the phone's zone for itself.
+     */
+    internal fun phoneMoved(zoneId: String): Job =
+        SwiftThread.scope.launch {
+            if (current.value != null) apply(zoneId)
         }
 
     /**
@@ -134,4 +146,12 @@ object DeviceZone {
             current.value = answer
             answer
         }
+
+    /** As in a process that hasn't started: for tests, which share one. Call it on [SwiftThread]. */
+    @Synchronized
+    internal fun forget() {
+        started = false
+        applied = null
+        current.value = null
+    }
 }

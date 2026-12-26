@@ -93,6 +93,24 @@ extension MacroCoreSuites {
 
         // MARK: Return
 
+        /// Sent in the day's last two seconds for another day, they're all on that one, in the order typed: none is on the day after it.
+        /// It's midnight in the phone's zone, whichever this process is in.
+        @Test(arguments: [HandLog.newYork, "Pacific/Auckland"])
+        func foodsForAnotherDayAreAllOnItAsTheDayEnds(_ zone: String) throws {
+            let app = try HandLog.app()
+            let moment = try HandLog.moment(zone: zone)
+            let tap = moment.today.at(hour: 23, minute: 59, second: 58, calendar: moment.calendar).wholeMilliseconds
+            let there = moment.today.adding(days: -1)
+            let typed = "10 kcal, 20 kcal, 30 kcal, 40 kcal, 50 kcal"
+            #expect(try HandLog.send(app, typed, on: there.iso, at: tap, zone: zone).receipt.foods == 5)
+            let foods = try HandLog.stored(app).sorted { $0.date < $1.date }
+            #expect(foods.map(\.nutrients.kcal) == [10, 20, 30, 40, 50] && foods.allSatisfy { $0.day == there })
+
+            #expect(try HandLog.again(app, "food", foods.map(\.id.uuidString), on: there.iso, at: tap, zone: zone).foods == 5)
+            let all = try HandLog.stored(app)
+            #expect(all.count == 10 && all.allSatisfy { $0.day == there })
+        }
+
         @Test func returnLogsEveryPart() throws {
             let app = try HandLog.app(catalog: HandLog.usda)
             let logged = try HandLog.send(app, "2 eggs, toast, 300 kcal")
@@ -136,22 +154,22 @@ extension MacroCoreSuites {
             #expect(food.updatedAt.wholeMilliseconds == HandLog.at(11))
         }
 
-        /// It stays in the field, for the person to put right or find.
-        @Test func returnWithAStrangeWordKeepsIt() throws {
+        /// It leaves the field for the logger, with something logged or without.
+        @Test func returnWithAStrangeWordIsToFindIt() throws {
             let app = try HandLog.app(catalog: HandLog.usda)
             let logged = try HandLog.send(app, "2 eggs, flurbx, toast")
-            #expect(logged.receipt.foods == 2 && logged.keeping == "flurbx" && logged.find == "flurbx")
+            #expect(logged.receipt.foods == 2 && logged.keeping.isEmpty && logged.find == "flurbx")
             #expect(try HandLog.stored(app).count == 2)
 
-            // By itself it logs nothing, and the field is as it was typed.
+            // By itself it logs nothing.
             let alone = try HandLog.send(app, " Flurbx,quxx ")
-            #expect(alone.receipt.kind == "nothing" && alone.keeping == " Flurbx,quxx " && alone.find == "Flurbx, quxx")
+            #expect(alone.receipt.kind == "nothing" && alone.keeping.isEmpty && alone.find == "Flurbx, quxx")
             #expect(try HandLog.stored(app).count == 2)
         }
 
         @Test func aLetterStaysAsAFoodStillBeingTyped() throws {
             let logged = try HandLog.send(try HandLog.app(catalog: HandLog.usda), "flurbx, 300 kcal, t")
-            #expect(logged.receipt.kcal == 300 && logged.keeping == "flurbx, t" && logged.find == "flurbx")
+            #expect(logged.receipt.kcal == 300 && logged.keeping == "t" && logged.find == "flurbx")
         }
 
         /// It answers as every write does, with the status, and with a receipt that isn't said.
@@ -169,7 +187,8 @@ extension MacroCoreSuites {
             #expect(try HandLog.send(app, "200, t, 300 kcal").keeping == "t")
             let text = "200, flurbx, t, 300 kcal"
             let screen = try HandLog.compose(app, text)
-            #expect(try HandLog.send(app, text, pick: screen.matches[0].id).keeping == "flurbx")
+            let logged = try HandLog.send(app, text, pick: screen.matches[0].id)
+            #expect(logged.keeping.isEmpty && logged.find == "flurbx")
         }
 
         @Test func aSecondReturnDoesntLogTwice() throws {
@@ -192,7 +211,7 @@ extension MacroCoreSuites {
             #expect(throws: MacroCoreError.self) { try HandLog.send(app, "2 eggs, flurbx", action: action) }
             #expect(try HandLog.stored(app).isEmpty)
             let logged = try HandLog.send(app, "2 eggs, flurbx", action: action)
-            #expect(logged.receipt.kcal == 180 && logged.receipt.repeated == false && logged.keeping == "flurbx")
+            #expect(logged.receipt.kcal == 180 && logged.receipt.repeated == false && logged.keeping.isEmpty && logged.find == "flurbx")
             #expect(try HandLog.stored(app).count == 1)
         }
 
@@ -225,7 +244,7 @@ extension MacroCoreSuites {
             let second = try HandLog.compose(app, text).matches[2]
             let logged = try HandLog.send(app, text, pick: second.id)
             #expect(logged.receipt.foods == 2 && logged.receipt.kcal == 300 + second.kcal)
-            #expect(logged.keeping == "flurbx" && logged.find == "flurbx")
+            #expect(logged.keeping.isEmpty && logged.find == "flurbx")
             let foods = try HandLog.stored(app)
             #expect(foods.map(\.name) == ["Quick add", second.fullName] && foods[1].amountLabel == second.amount)
 
@@ -259,6 +278,118 @@ extension MacroCoreSuites {
             #expect(try HandLog.send(app, "greek yog", pick: row.id, action: action).receipt.kcal == 146)
             #expect(try HandLog.send(app, "greek yog", pick: row.id, action: action).receipt.repeated)
             #expect(try HandLog.stored(app).count == 2)
+        }
+
+        /// What Return worked out is what Try again sends, though the food's usual amount is another by then.
+        @Test func aReturnTriedAgainLogsWhatItWorkedOut() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            #expect(try HandLog.compose(app, "greek yog").matches[0].kcal == 146)
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.send(app, "greek yog, 90 kcal", action: action) }
+            _ = try app.log([HandLog.yogurt(500, at: HandLog.at(8))], as: .foods, try HandLog.moment())
+            #expect(try HandLog.compose(app, "greek yog").matches[0].kcal == 365)
+            let logged = try HandLog.send(app, "greek yog, 90 kcal", action: action)
+            #expect(logged.receipt.kcal == 146 + 90 && logged.receipt.foods == 2 && logged.keeping.isEmpty)
+        }
+
+        /// Return a minute before midnight and Try again a minute after it: the food is that evening's. So is a tile's and a match's.
+        @Test(arguments: ["Return", "match", "tile"])
+        func aTapTriedAgainAfterMidnightIsForItsDay(_ tap: String) throws {
+            let app = try HandLog.app(usual(), catalog: HandLog.usda)
+            let before = HandLog.at(23, 59)
+            let pick = tap == "match" ? try HandLog.compose(app, "90 kcal", at: before).matches[0].id : nil
+            let tile = tap == "tile" ? try #require(try HandLog.compose(app, "", at: before).tiles.first?.id) : nil
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            let known = Set(try HandLog.stored(app).map(\.id))
+            #expect(throws: MacroCoreError.self) { try HandLog.send(app, "90 kcal", pick: pick, tile: tile, action: action, at: before) }
+            #expect(try HandLog.send(app, "90 kcal", pick: pick, tile: tile, action: action, at: before + 120_000).receipt.foods == 1)
+            let food = try #require(try HandLog.stored(app).first { !known.contains($0.id) })
+            #expect(food.day.iso == HandLog.today && food.date.wholeMilliseconds == before)
+        }
+
+        /// Five foods are five seconds: two before midnight and three after it by their place in the text, and all of them that evening's.
+        /// Tried again in another zone, where it's the next day already, they're still the day's they were typed on.
+        @Test(arguments: [HandLog.newYork, "Europe/London"])
+        func foodsTriedAgainAreAllOnTheTapsDay(_ zone: String) throws {
+            let app = try HandLog.app()
+            let tap = zone == HandLog.newYork ? HandLog.at(23, 59) + 58_000 : HandLog.at(21)
+            let action = UUID().uuidString
+            let typed = "10 kcal, 20 kcal, 30 kcal, 40 kcal, 50 kcal"
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.send(app, typed, action: action, at: tap) }
+            #expect(try HandLog.send(app, typed, action: action, at: tap + 120_000, zone: zone).receipt.foods == 5)
+            let foods = try HandLog.stored(app).sorted { $0.date < $1.date }
+            #expect(foods.map(\.nutrients.kcal) == [10, 20, 30, 40, 50] && foods.allSatisfy { $0.day.iso == HandLog.today })
+            #expect(foods.allSatisfy { $0.date.wholeMilliseconds <= tap && $0.updatedAt.wholeMilliseconds == tap })
+        }
+
+        /// Only what failed is kept to be tried again, so what goes well meanwhile doesn't push it out, however much it is.
+        @Test func whatGoesInMeanwhileDoesntPushAFailedTapOut() throws {
+            let app = try HandLog.app()
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.send(app, "90 kcal", action: action) }
+            for _ in 0..<20 { #expect(try HandLog.send(app, "10 kcal").receipt.foods == 1) }
+            for _ in 0..<20 { #expect(try HandLog.send(app, "200 g").receipt.kind == "nothing") }
+            let known = Set(try HandLog.stored(app).map(\.id))
+            #expect(try HandLog.send(app, "90 kcal", action: action, at: HandLog.at(24, 5)).receipt.foods == 1)
+            #expect(try HandLog.stored(app).first { !known.contains($0.id) }?.day.iso == HandLog.today)
+        }
+
+        /// With as many failed taps kept as there's room for, one that goes through takes the place of none, and neither does trying one
+        /// of them again.
+        @Test func aTapThatGoesThroughPushesOutNoFailedOne() throws {
+            let app = try HandLog.app()
+            let actions = (1...app.failedTaps.kept).map { _ in UUID().uuidString }
+            for (place, action) in actions.enumerated() {
+                HandLog.failNextSave(app)
+                #expect(throws: MacroCoreError.self) { try HandLog.send(app, "\(place + 1) kcal", action: action, at: HandLog.at(23, 50)) }
+            }
+            #expect(try HandLog.send(app, "900 kcal", at: HandLog.at(23, 51)).receipt.foods == 1)
+            #expect(try HandLog.send(app, "200 g", at: HandLog.at(23, 51)).receipt.kind == "nothing")
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.send(app, "16 kcal", action: actions[15], at: HandLog.at(23, 52)) }
+            #expect(try HandLog.send(app, "1 kcal", action: actions[0], at: HandLog.at(24, 5)).receipt.foods == 1)
+            let first = try #require(try HandLog.stored(app).first { $0.nutrients.kcal == 1 })
+            #expect(first.day.iso == HandLog.today && first.date.wholeMilliseconds == HandLog.at(23, 50))
+        }
+
+        /// The store's refusal is an answer: the tap would only be refused again, and it would push out one that can still go in.
+        @Test func aRefusedTapIsntKept() throws {
+            let app = try HandLog.app()
+            let moment = try HandLog.moment()
+            let failed = (1...app.failedTaps.kept).map { _ in UUID().uuidString }
+            for action in failed {
+                HandLog.failNextSave(app)
+                #expect(throws: MacroCoreError.self) { try HandLog.send(app, "90 kcal", action: action) }
+            }
+            var endless = HandLog.food("Jam", 50, at: HandLog.now)
+            endless.nutrients.kcal = .infinity
+            let asked = FoodTap.Asked.composer(MacroComposerLog(action: UUID().uuidString, text: "jam"))
+            for action in [UUID().uuidString, failed[5]] {
+                app.failedTaps.remove(failed[5])
+                if action == failed[5] { _ = app.failedTaps.offer(FoodTap(asked: asked, foods: [endless]), as: action) }
+                let answer = try app.log(action, asked: asked, moment) { FoodTap(asked: asked, foods: [endless]) }
+                #expect(answer?.receipt.kind == "notSaved" && app.failedTaps[action] == nil)
+            }
+            #expect(app.failedTaps[failed[0]] != nil && app.failedTaps[failed[15]] != nil)
+        }
+
+        /// Its id is one tap's. With other words it would log what isn't on the screen.
+        @Test func aFailedTapsIdIsRefusedForOtherWords() throws {
+            let app = try HandLog.app()
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.send(app, "90 kcal", action: action) }
+            for (text, day) in [("80 kcal", nil), ("90 kcal", HandLog.yesterday)] {
+                #expect(throws: MacroApp.anothers(action, sentTo: "composerLogJSON", now: "composerLogJSON")) {
+                    try HandLog.send(app, text, on: day, action: action)
+                }
+            }
+            #expect(try HandLog.stored(app).isEmpty)
+            #expect(try HandLog.send(app, "90 kcal", action: action).receipt.kcal == 90)
         }
 
         @Test func aMatchLogsWhatItSaidThoughFoodForLaterHasComeDue() throws {
@@ -308,7 +439,7 @@ extension MacroCoreSuites {
             // In the order typed.
             let foods = try HandLog.stored(app).suffix(5)
             #expect(foods.map(\.amountLabel) == ["170 g", "2 large · 92 g", "1 serving", "50 g", "170 g"])
-            #expect(logged.receipt.foods == 5 && logged.keeping == "flurbx" && logged.find == "flurbx")
+            #expect(logged.receipt.foods == 5 && logged.keeping.isEmpty && logged.find == "flurbx")
         }
 
         /// The same word twice: a tap on another food for the second leaves the first as it was shown.
@@ -320,14 +451,14 @@ extension MacroCoreSuites {
         }
 
         /// The words nothing was found for are a match too: a tap on it logs the foods before them.
-        @Test func aTapOnWordsNothingWasFoundForKeepsThem() throws {
+        @Test func aTapOnWordsNothingWasFoundForIsToFindThem() throws {
             let app = try HandLog.app(catalog: HandLog.usda)
             let screen = try HandLog.compose(app, "300 kcal, flurbx")
             let logged = try HandLog.send(app, "300 kcal, flurbx", pick: screen.matches[0].id)
-            #expect(logged.receipt.kcal == 300 && logged.keeping == "flurbx" && logged.find == "flurbx")
+            #expect(logged.receipt.kcal == 300 && logged.keeping.isEmpty && logged.find == "flurbx")
             let alone = try HandLog.compose(app, "flurbx")
             let nothing = try HandLog.send(app, "flurbx", pick: alone.matches[0].id)
-            #expect(nothing.receipt.kind == "nothing" && nothing.keeping == "flurbx" && nothing.find == "flurbx")
+            #expect(nothing.receipt.kind == "nothing" && nothing.keeping.isEmpty && nothing.find == "flurbx")
         }
 
         /// A page that was left for a long time. It's said, since the food would be taken for logged.
@@ -348,9 +479,10 @@ extension MacroCoreSuites {
             #expect(TypedText(typed(82)).rest == nil && TypedText(typed(82)).read == typed(82))
             let more = TypedText(typed(83))
             #expect(more.rest == "toast" && more.read == Array(repeating: "eggs", count: 83).joined(separator: ", "))
-            #expect(TypedText(typed(120, last: "")).rest == Array(repeating: "eggs", count: 37).joined(separator: ", ") + ", ")
-            let one = String(repeating: "greek yogurt ", count: 40)
-            #expect(TypedText(one + ", eggs").read.isEmpty && TypedText(one + ", eggs").rest?.hasSuffix("yogurt, eggs") == true)
+            // The empty part after a comma is no food, and nothing to read.
+            let ended = TypedText(typed(120, last: ""))
+            #expect(ended.rest == Array(repeating: "eggs", count: 37).joined(separator: ", ") && ended.before == ended.read)
+            #expect(TypedText(typed(83, last: "")).rest == nil && TypedText(typed(83, last: "")).read == typed(83, last: ""))
             // Room between them is no food.
             let wide = "eggs," + String(repeating: " ", count: 600) + "toast"
             #expect(TypedText(wide) == TypedText(read: wide))
@@ -366,12 +498,66 @@ extension MacroCoreSuites {
             #expect(screen.matches.map(\.kind) == ["unmatched"] && screen.matches[0].name == "2 eggs, toast" && screen.header.after == 5_000)
 
             let logged = try HandLog.send(app, text)
-            #expect(logged.receipt.foods == 50 && logged.keeping == "2 eggs, toast" && logged.find == "2 eggs, toast")
+            #expect(logged.receipt.foods == 50 && logged.keeping == "2 eggs, toast" && logged.find == nil, "nobody has looked for them")
             #expect(try HandLog.send(app, logged.keeping).receipt.foods == 2)
 
             // A tap on it does what Return does.
             let tapped = try HandLog.send(app, text, pick: screen.matches[0].id)
-            #expect(tapped.receipt.foods == 50 && tapped.keeping == "2 eggs, toast")
+            #expect(tapped.receipt.foods == 50 && tapped.keeping == "2 eggs, toast" && tapped.find == nil)
+        }
+
+        /// Words that nothing is found for, up to what a call reads.
+        @Test func wordsNothingIsFoundForDontHoldTheRestUp() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            let note = String(repeating: "flurbx ", count: 71).trimmingCharacters(in: .whitespaces)
+            let first = try HandLog.send(app, note + ", 2 eggs, zorblat, toast")
+            #expect(first.receipt.kind == "nothing" && first.keeping == "2 eggs, zorblat, toast" && first.find == note)
+            let second = try HandLog.send(app, first.keeping)
+            #expect(second.receipt.foods == 2 && second.keeping.isEmpty && second.find == "zorblat")
+        }
+
+        /// With nothing to log or to find nothing goes: an amount without a food and an emoji are no words to look for, and they were typed.
+        @Test func whatWasReadGoesBackAsTypedWhenNothingIsLogged() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            let read = Array(repeating: "200 g, 🍕", count: 50).joined(separator: ", ")
+            let screen = try HandLog.compose(app, read + ", 2 eggs, toast")
+            let logged = try HandLog.send(app, screen.text)
+            #expect(logged.receipt.kind == "nothing" && logged.keeping == "2 eggs, toast, " + read)
+            let tapped = try HandLog.send(app, screen.text, pick: screen.matches[0].id)
+            #expect(screen.matches[0].name == "2 eggs, toast" && tapped.receipt.kind == "nothing" && tapped.keeping == "2 eggs, toast, " + read)
+        }
+
+        /// A comma at the end has an empty part after it, which is a row with no words and one comma too many in the field.
+        @Test func anEmptyLastPartIsNothingToRead() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            let full = Array(repeating: "100 kcal", count: 50).joined(separator: ", ") + ", "
+            let screen = try HandLog.compose(app, full)
+            #expect(screen.matches.isEmpty && screen.earlier.count == 50 && screen.foods == 50)
+            #expect(try HandLog.send(app, full).keeping.isEmpty)
+            let more = Array(repeating: "100 kcal", count: 49).joined(separator: ", ") + ", zorblat, 90 kcal, "
+            #expect(try HandLog.send(app, more).keeping == "90 kcal")
+        }
+
+        /// A part that no call could read, wherever it's typed, and what's on both sides of it.
+        @Test func aNoteTooLongToReadIsReadPast() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            let note = String(repeating: "walked home ", count: 45).trimmingCharacters(in: .whitespaces)
+            let between = try HandLog.compose(app, "2 eggs, \(note), 300 kcal, toast")
+            #expect(between.earlier.map(\.text) == ["2 eggs", note, "300 kcal"] && between.earlier.map(\.unmatched) == [false, true, false])
+            #expect(between.matches[0].kind == "food" && between.foods == 3)
+            let logged = try HandLog.send(app, between.text)
+            #expect(logged.receipt.foods == 3 && logged.keeping.isEmpty && logged.find == note)
+            let tapped = try HandLog.send(app, between.text, pick: between.matches[0].id)
+            #expect(tapped.receipt.foods == 3 && tapped.keeping.isEmpty && tapped.find == note)
+
+            let last = try HandLog.compose(app, "2 eggs, " + note)
+            #expect(last.earlier.map(\.text) == ["2 eggs"] && last.matches.map(\.name) == [note] && last.foods == 1)
+            #expect(try HandLog.send(app, last.text).find == note)
+            let first = try HandLog.compose(app, note + ", ")
+            #expect(first.earlier.map(\.text) == [note] && first.matches.isEmpty && first.foods == 0)
+            let done = try HandLog.compose(app, note + ", 2 eggs, ")
+            #expect(done.earlier.map(\.text) == [note, "2 eggs"] && done.matches.isEmpty && done.foods == 1)
+            #expect(try HandLog.send(app, note).receipt.kind == "nothing")
         }
 
         /// Typed without a space between them, as many foods as a call takes are more than five hundred letters once they're written out.

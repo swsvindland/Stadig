@@ -193,6 +193,16 @@ data class MeasurementDraftView(
      * [MeasurementRequest.changed].
      */
     val values: Map<String, Double>,
+    /** What it was as the sheet opened on it, by which a Save knows what has been changed there. Null for a new one. */
+    val opened: MeasurementOpenedView?,
+)
+
+/** A kept check-in as its sheet opened on it. */
+@Serializable
+data class MeasurementOpenedView(
+    val day: String,
+    /** As the draft's. */
+    val values: Map<String, Double>,
 )
 
 @Serializable

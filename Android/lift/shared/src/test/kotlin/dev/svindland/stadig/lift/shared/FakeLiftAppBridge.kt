@@ -54,6 +54,15 @@ class FakeLiftAppBridge(
     val addPhotoAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
     val photoAnswers = ConcurrentLinkedQueue<BridgeResult<ByteArray>>()
     val historyAnswers = ConcurrentLinkedQueue<BridgeResult<HistoryScreen>>()
+    val settingsAnswers = ConcurrentLinkedQueue<BridgeResult<SettingsScreen>>()
+    val settingAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
+    val profileEditAnswers = ConcurrentLinkedQueue<BridgeResult<ProfileEditScreen>>()
+    val gymEditAnswers = ConcurrentLinkedQueue<BridgeResult<GymEditScreen>>()
+    val backupAnswers = ConcurrentLinkedQueue<BridgeResult<BackupMade>>()
+    val restoreAnswers = ConcurrentLinkedQueue<BridgeResult<RestoreAnswer>>()
+    val csvAnswers = ConcurrentLinkedQueue<BridgeResult<CSVMade>>()
+    val eraseAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
+    val weightStepAnswers = ConcurrentLinkedQueue<BridgeResult<WeightStepScreen>>()
     val detailAnswers = ConcurrentLinkedQueue<BridgeResult<SessionDetailScreen>>()
     val recordAnswers = ConcurrentLinkedQueue<BridgeResult<RecordAnswer>>()
 
@@ -80,6 +89,15 @@ class FakeLiftAppBridge(
     val shapeCalls = mutableListOf<String>()
     val scoreCalls = mutableListOf<String>()
     val measurementCalls = mutableListOf<MeasurementRequest>()
+    val settingCalls = mutableListOf<SettingRequest>()
+    val profileEditCalls = mutableListOf<ProfileEditRequest>()
+    val gymEditCalls = mutableListOf<GymEditRequest>()
+
+    /** The folders and files asked for. */
+    val backupCalls = mutableListOf<String>()
+    val restoreCalls = mutableListOf<String>()
+    val csvCalls = mutableListOf<String>()
+    val weightStepCalls = mutableListOf<WeightStepRequest>()
 
     /** Each photo sent, with its picture, and each picture asked for. */
     val addPhotoCalls = mutableListOf<Pair<PhotoRequest, ByteArray>>()
@@ -126,6 +144,20 @@ class FakeLiftAppBridge(
     /** What Body and the tape's sheet answer once their queues are dry. */
     var bodyNow: (() -> BridgeResult<BodyScreen>)? = null
     var measurementNow: ((MeasurementRequest) -> BridgeResult<MeasurementScreen>)? = null
+
+    /** And what the progress photos and a photo that's added do. */
+    var photosNow: (() -> BridgeResult<PhotosScreen>)? = null
+    var addPhotoNow: ((PhotoRequest) -> BridgeResult<AppStatus>)? = null
+
+    /** Holds the next photo that's added back until it completes. */
+    @Volatile var addPhotoHold: CompletableDeferred<Unit>? = null
+
+    /** What Settings and its pages answer once their queues are dry. */
+    var settingsNow: (() -> BridgeResult<SettingsScreen>)? = null
+    var settingNow: ((SettingRequest) -> BridgeResult<AppStatus>)? = null
+    var profileEditNow: ((ProfileEditRequest) -> BridgeResult<ProfileEditScreen>)? = null
+    var gymEditNow: ((GymEditRequest) -> BridgeResult<GymEditScreen>)? = null
+    var weightStepNow: ((WeightStepRequest) -> BridgeResult<WeightStepScreen>)? = null
 
     /** What History, a session's detail and a delete answer once their queues are dry. */
     var historyNow: ((Int) -> BridgeResult<HistoryScreen>)? = null
@@ -466,13 +498,117 @@ class FakeLiftAppBridge(
         )
     }
 
+    override suspend fun settings(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SettingsScreen> {
+        log += "settings"
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(settingsAnswers.poll() ?: checkNotNull(settingsNow?.invoke()) { "No Settings answer queued" })
+    }
+
+    override suspend fun setting(
+        request: SettingRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> {
+        log += "setting:${request.name}"
+        settingCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(
+            settingAnswers.poll() ?: checkNotNull(settingNow?.invoke(request)) { "No answer to a setting queued" },
+        )
+    }
+
+    override suspend fun profileEdit(
+        request: ProfileEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProfileEditScreen> {
+        log += "profileEdit"
+        profileEditCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(
+            profileEditAnswers.poll()
+                ?: checkNotNull(profileEditNow?.invoke(request)) { "No answer of the profile's page queued" },
+        )
+    }
+
+    override suspend fun gymEdit(
+        request: GymEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<GymEditScreen> {
+        log += "gymEdit"
+        gymEditCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(
+            gymEditAnswers.poll() ?: checkNotNull(gymEditNow?.invoke(request)) { "No answer of the gym's page queued" },
+        )
+    }
+
+    override suspend fun weightStep(
+        request: WeightStepRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<WeightStepScreen> {
+        log += "weightStep:${request.action}"
+        weightStepCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(
+            weightStepAnswers.poll() ?: checkNotNull(weightStepNow?.invoke(request)) { "No weight steps queued" },
+        )
+    }
+
+    override suspend fun makeBackup(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BackupMade> {
+        log += "makeBackup"
+        backupCalls += folder
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(checkNotNull(backupAnswers.poll()) { "No backup queued" })
+    }
+
+    override suspend fun restoreBackup(
+        path: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RestoreAnswer> {
+        log += "restoreBackup"
+        restoreCalls += path
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(checkNotNull(restoreAnswers.poll()) { "No restore queued" })
+    }
+
+    override suspend fun makeCsv(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<CSVMade> {
+        log += "makeCsv"
+        csvCalls += folder
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(checkNotNull(csvAnswers.poll()) { "No CSV files queued" })
+    }
+
+    override suspend fun debugErase(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> {
+        log += "debugErase"
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(checkNotNull(eraseAnswers.poll()) { "No erase queued" })
+    }
+
     override suspend fun photos(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<PhotosScreen> {
         log += "photos"
         moments += StatusCall(nowMillis, zoneId)
-        return checkNotNull(photosAnswers.poll()) { "No photos answer queued" }
+        return photosAnswers.poll() ?: checkNotNull(photosNow?.invoke()) { "No photos answer queued" }
     }
 
     override suspend fun photoSize(
@@ -492,7 +628,11 @@ class FakeLiftAppBridge(
         log += "addPhoto"
         addPhotoCalls += request to jpeg
         moments += StatusCall(nowMillis, zoneId)
-        return checkNotNull(addPhotoAnswers.poll()) { "No answer to an added photo queued" }
+        val gate = addPhotoHold
+        addPhotoHold = null
+        gate?.await()
+        return addPhotoAnswers.poll()
+            ?: checkNotNull(addPhotoNow?.invoke(request)) { "No answer to an added photo queued" }
     }
 
     override suspend fun photo(photoId: String): BridgeResult<ByteArray> {

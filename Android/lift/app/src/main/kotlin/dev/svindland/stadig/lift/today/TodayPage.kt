@@ -53,18 +53,21 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.NumeralText
+import dev.svindland.stadig.design.PAGE_WIDTH
 import dev.svindland.stadig.design.Ruler
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.dayNumber
 import dev.svindland.stadig.design.ignoringSecondTap
-import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.LaunchArguments
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.plan.NoBlockCard
 import dev.svindland.stadig.lift.rest.rememberNotificationAsk
+import dev.svindland.stadig.lift.shared.DayText
+import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.TodayEvent
 import dev.svindland.stadig.lift.shared.TodayLive
 import dev.svindland.stadig.lift.shared.TodayScreen
@@ -74,13 +77,9 @@ import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayText
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.shared.WeekDayView
-import java.time.LocalDate
 import java.util.Locale
 import dev.svindland.stadig.lift.shared.R as SharedR
 import java.time.format.TextStyle as DayStyle
-
-/** The widest the content gets: on a tablet, a desktop window or an unfolded phone it sits centred at this. */
-internal val MAX_CONTENT_WIDTH = 560.dp
 
 /** Whether the hero's minutes go under its eyebrow, Short on time's chips under its question and the scores in one column. */
 @Composable
@@ -96,9 +95,10 @@ private const val PERCENT = 100f
  * Today, for [model]: the date and Add, this week, the life modes in force, today's session with Start and Short on time (or, with one
  * running, its Resume) and the line under it, the scores, what's worth doing next, and the week's questions.
  *
- * [sheets] has the sheets over it; [launchSheet] is one a debug launch opens, and [onLaunched] says it has. [onOpenSession] opens the
- * session's page: when Start has begun one, and on Resume. [onOpenAssessment] opens the assessment's, and [onOpenProgress] Progress, which
- * has the scores in full.
+ * [sheets] has the sheets over it, and [tape] the one that opens over the check-in; [launchSheet] is one a debug launch opens, and
+ * [onLaunched] says it has. [onOpenSession] opens the session's page: when Start has begun one, and on Resume. [onOpenAssessment] opens
+ * the assessment's, [onOpenProgress] Progress, which has the scores in full, [onOpenBody] Body, for the tape, [onReplan] the sheet that
+ * rebuilds the plan, and [onSettings] Settings.
  *
  * Start asks for notifications the first time ([arguments] says when not to). While [asksRecovery], the gym's sauna question pops up
  * too; [onRecoveryAsked] is it being answered or put away.
@@ -111,9 +111,13 @@ private const val PERCENT = 100f
 fun TodayPage(
     model: TodayViewModel,
     sheets: TodaySheetsViewModel,
+    tape: MeasurementViewModel,
     onOpenSession: () -> Unit,
     onOpenAssessment: () -> Unit,
     onOpenProgress: () -> Unit,
+    onOpenBody: () -> Unit,
+    onReplan: () -> Unit,
+    onSettings: () -> Unit,
     arguments: LaunchArguments,
     asksRecovery: Boolean,
     onRecoveryAsked: () -> Unit,
@@ -140,6 +144,9 @@ fun TodayPage(
             onLaunched()
         }
     }
+    // As Plan's column, it has the place it was left at back with its first answer.
+    val answered = state.screen != null || state.problem != null
+    val scrolls = if (answered) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Box(
         modifier
             .fillMaxSize()
@@ -149,12 +156,12 @@ fun TodayPage(
         Column(
             Modifier
                 .safeDrawingPadding()
-                .widthIn(max = MAX_CONTENT_WIDTH)
+                .widthIn(max = PAGE_WIDTH)
                 .fillMaxSize()
                 .testTag("today.screen")
                 // Read at last, the cards take the place of Try again, and the second tap of two would land on them.
                 .ignoringSecondTap(state.problem != null, fromTheFirst = false)
-                .verticalScroll(rememberScrollState())
+                .then(scrolls)
                 .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -172,6 +179,9 @@ fun TodayPage(
                     onResume = onOpenSession,
                     onOpenAssessment = onOpenAssessment,
                     onOpenProgress = onOpenProgress,
+                    onOpenBody = onOpenBody,
+                    onReplan = onReplan,
+                    onSettings = onSettings,
                 )
             }
         }
@@ -187,7 +197,7 @@ fun TodayPage(
             onPutAway = onRecoveryAsked,
         )
     }
-    TodaySheets(sheets)
+    TodaySheets(sheets, tape)
 }
 
 /** The page's cards, in iOS's order. */
@@ -201,6 +211,9 @@ private fun TodayColumn(
     onResume: () -> Unit,
     onOpenAssessment: () -> Unit,
     onOpenProgress: () -> Unit,
+    onOpenBody: () -> Unit,
+    onReplan: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     // An answer takes its row away, and what's under it comes up under the finger: a double tap on Didn't would put the week away. So
     // does a sheet that's saved, at once on a phone whose animations are off.
@@ -208,7 +221,7 @@ private fun TodayColumn(
         Modifier.ignoringSecondTap(screen.places() to sheet, fromTheFirst = false),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TodayHeader(screen.today, onOpen)
+        TodayHeader(screen.today, onOpen, onSettings)
         WeekStrip(screen.week)
         for (banner in screen.banners) {
             LifeModeBanner(banner) { onOpen(TodaySheet.LifeMode(periodID = banner.id, choice = null)) }
@@ -230,8 +243,10 @@ private fun TodayColumn(
                 when (action.kind) {
                     "deloadEarly" -> model.deloadNow(action.id)
                     "checkIn" -> onOpen(TodaySheet.CheckIn)
+                    "measure" -> onOpenBody()
                 }
             },
+            onReplan = onReplan,
             onRooms = model::answerRecovery,
             onLog = { onOpen(TodaySheet.LogActivity(declaredID = it.recurringID, week = null)) },
         )
@@ -261,6 +276,7 @@ private fun TodayScreen.places(): List<Any?> =
         reentry,
         assessment != null,
         actions.map { it.id },
+        replan != null,
         recovery != null,
         quests.map { it.id },
         declared.map { it.recurringID },
@@ -295,7 +311,7 @@ private fun SessionHero(
     } else if (session != null) {
         Hero(session, screen, onPick, onStart)
     } else if (!screen.hasBlock) {
-        NoBlock()
+        NoBlockCard("today.noBlock", stringResource(SharedR.string.today_no_block_detail))
     }
 }
 
@@ -326,7 +342,7 @@ private fun DayCell(
     locale: Locale,
     modifier: Modifier,
 ) {
-    val date = remember(day.day) { LocalDate.parse(day.day) }
+    val date = remember(day.day) { DayText.read(day.day) }
     val name = remember(date, locale) { date.dayOfWeek.getDisplayName(DayStyle.NARROW, locale) }
     val dot =
         when {
@@ -589,22 +605,5 @@ private fun ShortOnTime(
             BasicText(question, style = words)
             chips()
         }
-    }
-}
-
-/** Without a block, the card says so; the Plan tab that iOS points to comes with M2d. */
-@Composable
-private fun NoBlock() {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .testTag("today.noBlock")
-            .inkCard()
-            .padding(18.dp),
-    ) {
-        BasicText(
-            stringResource(R.string.today_no_block),
-            style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink.text.resolve()),
-        )
     }
 }

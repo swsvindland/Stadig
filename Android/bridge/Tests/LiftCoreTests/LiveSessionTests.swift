@@ -23,12 +23,15 @@ extension LiftCoreSuites {
         static func request(
             _ action: String, set: String? = nil, item: String? = nil, rating: String? = nil, reps: Int? = nil, step: Int? = nil,
             text: String? = nil, minutes: Int? = nil, draft: String? = nil, part: Int? = nil, exercise: String? = nil, field: String? = nil,
-            place: Int? = nil, painful: Bool? = nil, look: String? = nil
+            place: Int? = nil, painful: Bool? = nil, look: String? = nil, session: String? = nil, tapped: Int64? = nil
         ) -> SessionRequest {
             SessionRequest(
-                action: action, itemID: item, setID: set, minutes: minutes, rating: rating, reps: reps, step: step, text: text, draft: draft,
-                part: part, exerciseID: exercise, field: field, place: place, painful: painful, look: look)
+                action: action, itemID: item, setID: set, sessionID: session, minutes: minutes, rating: rating, reps: reps, step: step, text: text,
+                draft: draft, part: part, exerciseID: exercise, field: field, place: place, painful: painful, look: look, tappedMillis: tapped)
         }
+
+        /// Throwing away the session that's running.
+        static func discard(_ app: LiftApp) -> SessionRequest { request("discard", session: app.live?.id.uuidString) }
 
         @discardableResult
         static func send(_ app: LiftApp, _ request: SessionRequest, at millis: Int64 = monday, zone: String = oslo) throws -> LiveSessionScreen {
@@ -63,6 +66,14 @@ extension LiftCoreSuites {
             } catch {
                 return false
             }
+        }
+
+        /// Runs `body` with nothing in `folder` writable, as when a phone's storage is full.
+        static func withNoWrites(in folder: URL, _ body: () throws -> Void) throws {
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+            try #require(!FileManager.default.isWritableFile(atPath: folder.path), "The folder is still writable (running as root?)")
+            try body()
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
         }
 
         /// Logs sets, skipping every rest, until the set in front is a rated one; returns that screen. `clock` is the seconds
@@ -129,8 +140,9 @@ extension LiftCoreSuites {
             return (app, try #require(start.live?.id), try Data(contentsOf: liveFile(folder)))
         }
 
-        static func finish(_ app: LiftApp, _ id: String, at millis: Int64, zone: String = oslo) throws -> FinishResult {
-            let request = FinishRequest(sessionID: id, energy: 4, soreness: 1, joints: ["knee"])
+        /// `tapped` is when Finish was tapped, where that isn't the moment it's sent.
+        static func finish(_ app: LiftApp, _ id: String, at millis: Int64, tapped: Int64? = nil, zone: String = oslo) throws -> FinishResult {
+            let request = FinishRequest(sessionID: id, energy: 4, soreness: 1, joints: ["knee"], tappedMillis: tapped ?? millis)
             return try JSONDecoder().decode(
                 FinishResult.self,
                 from: Data(app.finishSession(requestJSON: BridgeJSON.string(request), nowMillis: millis, zoneID: zone).utf8))
@@ -224,7 +236,7 @@ extension LiftCoreSuites {
             screen = try Self.send(app, Self.request("log", set: set.setID, rating: "orange"), at: Self.at(clock + 3))
             #expect(screen.live?.dock.kind == "rest")
             let logged = try #require(screen.live?.dock.rest?.logged)
-            #expect(logged.number == 1 && logged.rating == "orange" && logged.ratingLabel == "Just right" && logged.undoable)
+            #expect(logged.number == 1 && logged.rating == "orange" && logged.ratingLabel == "Just right" && logged.undoes == set.setID)
             let saved = try #require(Self.loggedSets(app).last)
             #expect(saved.reps == draft.reps && saved.loadKg == 45 && saved.rating == .orange)
             #expect(saved.date == Date(timeIntervalSince1970: Double(Self.at(clock + 3)) / 1000))
@@ -522,7 +534,8 @@ extension LiftCoreSuites {
             let rest = try #require(try Self.send(app, Self.request("log", set: first.setID), at: Self.at(10)).live?.dock.rest)
             #expect(rest.upNext == "Barbell Bench Press")
             #expect(
-                rest.logged == JustLoggedView(warmup: true, fast: false, number: 0, rating: nil, ratingLabel: nil, repOutReps: nil, undoable: true))
+                rest.logged
+                    == JustLoggedView(warmup: true, fast: false, number: 0, rating: nil, ratingLabel: nil, repOutReps: nil, undoes: first.setID))
             let next = try #require(rest.next)
             #expect(next.warmup && next.number == 2 && next.count == 2 && next.exercise == nil && next.repOut == false)
             #expect(
@@ -673,7 +686,7 @@ extension LiftCoreSuites {
             let screen = try Self.logEverything(app, from: start, clock: &clock)
             #expect(screen.live?.dock.kind == "done")
             let undo = try #require(screen.live?.dock.undo)
-            #expect(undo.undoable && undo.warmup == false && undo.number == 3 && undo.rating == "orange")
+            #expect(undo.undoes != nil && undo.warmup == false && undo.number == 3 && undo.rating == "orange")
             #expect(screen.live?.exercise == nil && screen.live?.options == nil)
             // The last exercise stays in front, with every set done.
             let focus = try #require(screen.live?.focus)
@@ -992,6 +1005,20 @@ extension LiftCoreSuites {
             }
         }
 
+        /// The file reads, with a date in it that's no time there is.
+        @Test(arguments: ["1e300", "-1e300"]) func aDateNobodyCouldHaveDoesntStopTheAppOpening(damaged: String) throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (_, _, file) = try Self.logged(in: folder)
+            let text = try #require(String(data: file, encoding: .utf8))
+            let started = try #require(text.firstMatch(of: /"startedAt"\s*:\s*(-?[0-9.]+)/))
+            try Data(text.replacingCharacters(in: started.output.1.startIndex..<started.output.1.endIndex, with: damaged).utf8)
+                .write(to: Self.liveFile(folder))
+            let reopened = try Self.openApp(folder)
+            _ = try LiftAppTests.status(reopened.statusJSON(nowMillis: Self.at(20), zoneID: Self.oslo))
+            _ = try Self.send(reopened, Self.request("show"), at: Self.at(20))
+        }
+
         @Test func anUnreadableLiveFileIsSetAside() throws {
             let folder = try TodayScreenTests.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }
@@ -1105,6 +1132,42 @@ extension LiftCoreSuites {
             #expect(try Self.records(app) == records)
         }
 
+        /// A set and a finish whose save was refused are sent again later, by a person who was done at the tap: neither the rest before the
+        /// next set nor the session is any longer for it.
+        @Test func whatIsSentAgainEndedWhenItWasTapped() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+                try? FileManager.default.removeItem(at: folder)
+            }
+            let (app, start) = try Self.started(in: folder)
+            let set = try Self.logger(start).setID
+            let log = Self.request("log", set: set, tapped: Self.at(10))
+            try Self.withNoWrites(in: folder) {
+                #expect(Self.isStorageProblem { try Self.send(app, log, at: Self.at(10)) })
+            }
+            let rest = try #require(try Self.send(app, log, at: Self.at(40)).live?.dock.rest)
+            #expect(rest.startedMillis == Self.at(10))
+            #expect(Self.loggedSets(app).last?.date == Date(timeIntervalSince1970: Double(Self.at(10)) / 1000))
+
+            let id = try #require(start.live?.id)
+            app.database.nextCommitFailure = .database(code: 13, message: "disk full")
+            #expect(Self.isStorageProblem { _ = try Self.finish(app, id, at: Self.at(100)) })
+            #expect(try Self.finish(app, id, at: Self.at(1900), tapped: Self.at(100)).summaryID == id)
+            #expect(try Self.records(app).first?.end == Date(timeIntervalSince1970: Double(Self.at(100)) / 1000))
+        }
+
+        /// The phone's clock can have been set between the tap and the save: nothing ends after now, or before what came ahead of it.
+        @Test func aTapIsNeitherLaterThanNowNorBeforeWhatCameAheadOfIt() throws {
+            for (tapped, ended) in [(5000, 1900), (-3600, 10)] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let (app, id, _) = try Self.logged(in: folder)
+                #expect(try Self.finish(app, id, at: Self.at(1900), tapped: Self.at(tapped)).summaryID == id)
+                #expect(try Self.records(app).first?.end == Date(timeIntervalSince1970: Double(Self.at(ended)) / 1000), "Tapped at \(tapped)")
+            }
+        }
+
         /// Nothing was logged, so nothing is saved, and a file that stayed would be a session running again on the next launch: it goes on,
         /// as after a discard that failed, for the finish to be tried again.
         @Test func anEmptySessionWhoseFileWontGoIsStillRunning() throws {
@@ -1134,7 +1197,7 @@ extension LiftCoreSuites {
             let first = try Self.send(app, Self.request("start"))
             let screen = try Self.send(app, Self.request("log", set: try Self.logger(first).setID), at: Self.at(1))
             #expect(screen.live?.dock.kind == "rest")
-            #expect(try Self.send(app, Self.request("discard"), at: Self.at(2)).live == nil)
+            #expect(try Self.send(app, Self.discard(app), at: Self.at(2)).live == nil)
         }
 
         @Test func aNonFiniteLoadIsAStorageProblem() throws {
@@ -1151,7 +1214,7 @@ extension LiftCoreSuites {
                 bodyweightKg: nil, stoppedAtFormBreakdown: false, restBeforeSeconds: nil, heartRatePeak: nil, seconds: nil, style: nil)
             #expect(Self.isStorageProblem { try Self.send(app, Self.request("show"), at: Self.at(1)) })
             // The person can still get out of a session the screen can't show.
-            #expect(try Self.send(app, Self.request("discard"), at: Self.at(2)).live == nil)
+            #expect(try Self.send(app, Self.discard(app), at: Self.at(2)).live == nil)
         }
 
         // MARK: Finishing
@@ -1222,7 +1285,7 @@ extension LiftCoreSuites {
             let first = try Self.send(app, Self.request("start"), at: Self.at(0))
             let id = try #require(first.live?.id)
             let logged = try Self.send(app, Self.request("log", set: try Self.logger(first).setID), at: Self.at(1))
-            let screen = try Self.send(app, Self.request("discard"), at: Self.at(2))
+            let screen = try Self.send(app, Self.discard(app), at: Self.at(2))
             #expect(screen.live == nil && screen.ended == nil && screen.status.summary == nil)
             #expect(screen.status.revision > logged.status.revision)
             #expect(try Self.records(app).isEmpty)
@@ -1233,10 +1296,55 @@ extension LiftCoreSuites {
             let next = try Self.send(app, Self.request("start"), at: Self.at(4))
             #expect(next.live != nil && next.live?.id != id)
             // With none running, discard does nothing.
-            _ = try Self.send(app, Self.request("discard"), at: Self.at(5))
-            #expect(
-                try Self.send(app, Self.request("discard"), at: Self.at(6)).status.revision
-                    == (try Self.send(app, Self.request("show"), at: Self.at(6)).status.revision))
+            let last = Self.discard(app)
+            let over = try Self.send(app, last, at: Self.at(5))
+            let again = try Self.send(app, last, at: Self.at(6))
+            #expect(again.live == nil && again.ended == nil && again.status == over.status)
+        }
+
+        /// Sent again late, when its answer had been lost, it finds another session running. That's another workout.
+        @Test func aDiscardLeavesAnotherSessionAlone() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            _ = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let discard = Self.discard(app)
+            _ = try Self.send(app, discard, at: Self.at(1))
+            let started = try Self.send(app, Self.request("start"), at: Self.at(2))
+            let next = try Self.send(app, Self.request("log", set: try Self.logger(started).setID), at: Self.at(3))
+            let late = try Self.send(app, discard, at: Self.at(4))
+            #expect(late.live != nil && late.live?.id == next.live?.id && late.ended == nil && late.saved == nil)
+            #expect(late.status == next.status)
+            #expect(Self.loggedSets(app).count == 1)
+            #expect(try Self.send(try Self.openApp(folder), Self.request("show"), at: Self.at(5)).live?.id == next.live?.id, "Nor is its file gone")
+        }
+
+        /// It was kept before the discard got here, so it's over with a summary, as a second finish finds it.
+        @Test func aDiscardOfAFinishedSessionFindsItsSummary() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Self.started(in: folder)
+            var clock = 0
+            let done = try Self.logEverything(app, from: start, clock: &clock)
+            let id = try #require(done.live?.id)
+            let discard = Self.discard(app)
+            #expect(try Self.finish(app, id, at: Self.at(clock + 60)).summaryID == id)
+            let late = try Self.send(app, discard, at: Self.at(clock + 61))
+            #expect(late.live == nil && late.ended == id)
+            #expect(try Self.records(app).count == 1)
+        }
+
+        /// One that names none would take whatever is running.
+        @Test func aDiscardHasToNameItsSession() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
+            _ = try Self.send(app, Self.request("start"))
+            for session in [nil, "abc"] {
+                #expect(throws: LiftCoreError.invalidRequest("Not a session's id: '\(session ?? "missing")'")) {
+                    try Self.send(app, Self.request("discard", session: session))
+                }
+            }
+            #expect(app.live != nil)
         }
 
         @Test func aFinishNeedsAnIdAndKnownJoints() throws {
@@ -1244,7 +1352,7 @@ extension LiftCoreSuites {
             _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
             #expect(throws: LiftCoreError.invalidRequest("Not an id: 'abc'")) { try Self.finish(app, "abc", at: Self.monday) }
             let id = try #require(try Self.send(app, Self.request("start")).live?.id)
-            let bad = FinishRequest(sessionID: id, energy: 3, soreness: 1, joints: ["elbow", "wing"])
+            let bad = FinishRequest(sessionID: id, energy: 3, soreness: 1, joints: ["elbow", "wing"], tappedMillis: Self.at(100))
             #expect(throws: LiftCoreError.invalidRequest("Unknown joint 'wing'")) {
                 try app.finishSession(requestJSON: BridgeJSON.string(bad), nowMillis: Self.monday, zoneID: Self.oslo)
             }

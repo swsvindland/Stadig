@@ -58,9 +58,22 @@ extension LiftCoreSuites {
             #expect(try Self.logged(try dock.send("log")) == dock.set)
             #expect(try Self.logged(try dock.send("undo", at: 1000)) == nil)
             #expect(try Self.logged(try dock.send("log", at: 2000)) == dock.set)
-            #expect(try Session.send(dock.app, Session.request("discard"), at: Session.at(dock.after + 3)).live == nil)
+            #expect(try Session.send(dock.app, Session.discard(dock.app), at: Session.at(dock.after + 3)).live == nil)
             let next = try Session.send(dock.app, Session.request("start"), at: Session.at(dock.after + 4))
             #expect(try Self.logged(next) == nil)
+        }
+
+        /// Undo says it's done by this one being gone, so a session that was opened again has it too.
+        @Test func aSessionOpenedAgainKnowsWhatUndoTakesBack() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (first, _, _) = try Session.logged(in: folder)
+            let set = try #require(first.live?.undoableSetID).uuidString
+            let app = try Session.openApp(folder)
+            let shown = try Session.send(app, Session.request("show"), at: Session.at(20))
+            #expect(try Self.logged(shown) == set)
+            #expect(try #require(shown.live).dock.rest?.logged?.undoes == set)
+            #expect(try Self.logged(try Session.send(app, Session.request("undo"), at: Session.at(21))) == nil)
         }
 
         /// A tap that logs says whether it's in: Swift answers one that isn't too, and the app can't take that for a set that was saved.
@@ -81,7 +94,7 @@ extension LiftCoreSuites {
             let dock = try Refused.front(.warmup, in: folder)
             #expect(try dock.send("skipItem").saved == nil)
             #expect(try dock.send("log", at: 1000).saved == false)
-            #expect(try Session.send(dock.app, Session.request("discard"), at: Session.at(dock.after + 3)).saved == nil)
+            #expect(try Session.send(dock.app, Session.discard(dock.app), at: Session.at(dock.after + 3)).saved == nil)
             #expect(try dock.send("log", at: 5000).saved == false, "Nor is one whose session is over")
         }
 

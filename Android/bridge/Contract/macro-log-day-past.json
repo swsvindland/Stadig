@@ -9,6 +9,19 @@
     "meals" : 2
   },
   "day" : "2026-12-13",
+  "dayState" : {
+    "choices" : [
+      {
+        "id" : "complete",
+        "label" : "Complete"
+      },
+      {
+        "id" : "partial",
+        "label" : "Partly logged"
+      }
+    ],
+    "day" : "2026-12-13"
+  },
   "items" : [
     {
       "chips" : [
@@ -176,6 +189,10 @@
         "kcal" : 95,
         "later" : false,
         "protein" : 4,
+        "save" : {
+          "state" : "alone",
+          "suggestedName" : "Apples"
+        },
         "startMillis" : 1797192600000,
         "title" : "Snack"
       },

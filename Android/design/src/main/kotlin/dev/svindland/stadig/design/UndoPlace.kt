@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,42 +26,86 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /** The places an app's snackbar can stand in, for [RootPage]'s [message], and the one that has it. */
 internal class UndoPlaces(
     val message: State<UndoMessage?>,
 ) {
+    private class Standing(
+        val isInFront: Boolean,
+        val shows: Boolean,
+    )
+
     /** Whether each is in the window in front, the newest last: one inside another comes after it, and a sheet's after its page's. */
-    private val inFront = linkedMapOf<Any, Boolean>()
+    private val places = linkedMapOf<Any, Standing>()
 
     var at by mutableStateOf<Any?>(null)
         private set
 
+    /** The one in front that has it wait, if none there shows it. */
+    var waitsAt by mutableStateOf<Any?>(null)
+        private set
+
+    /** What the newest message that has been up or been said is about. */
+    var told: Any? = null
+
     /** How many have been answered, wherever each stood: no place takes a tap that comes right after one. */
     var answers by mutableIntStateOf(0)
+
+    /** How many of those were by a button of the message's own, and not by a row's action. */
+    var presses by mutableIntStateOf(0)
+
+    /** The Undo of the message that's up, as an action that presses it: from the host it's on, null while there's none. */
+    var undo by mutableStateOf<(() -> CustomAccessibilityAction?)?>(null)
 
     fun put(
         place: Any,
         isInFront: Boolean,
+        shows: Boolean,
     ) {
-        inFront[place] = isInFront
+        places[place] = Standing(isInFront, shows)
         settle()
     }
 
     fun take(place: Any) {
-        inFront.remove(place)
+        places.remove(place)
         settle()
     }
 
     /** With none in front it stays where it was: a menu, or another app beside this one, leaves it in sight. */
     private fun settle() {
-        at = inFront.keys.lastOrNull { inFront[it] == true } ?: at?.takeIf { it in inFront }
+        val front = places.filterValues { it.isInFront }
+        at =
+            front.keys.lastOrNull { places[it]?.shows == true }
+                ?: at?.takeIf { front.isEmpty() && places[it]?.shows == true }
+        waitsAt = front.keys.lastOrNull().takeIf { at == null }
     }
 }
 
 internal val LocalUndoPlaces = staticCompositionLocalOf<UndoPlaces?> { null }
+
+/**
+ * How much of the foot of the [UndoPlace] around it the message covers now, in pixels: 0 without one. For what has to be clear of it, as a
+ * row that's brought into view. It's to be asked then and not as a page is composed, or a message coming or going has all of that done
+ * again.
+ */
+val LocalUndoHeight = compositionLocalOf<() -> Int> { { 0 } }
+
+/**
+ * The message's Undo as an action of a row's own, null without one. A screen reader has the message after all that's on the page, and from a
+ * row that took the place of a deleted one, Undo can be hundreds of rows away. It goes last of the row's actions, so the others stay where
+ * they were. It's to be asked for in the row's semantics and not as the row is composed, as [LocalUndoHeight] is.
+ */
+val LocalUndoAction = compositionLocalOf<() -> CustomAccessibilityAction?> { { null } }
 
 /**
  * Where the snackbar stands: over [content], on its foot. [RootPage] is one, and so is what [InkTabBar] holds, so most pages need no
@@ -82,24 +129,39 @@ internal val LocalUndoPlaces = staticCompositionLocalOf<UndoPlaces?> { null }
  * and the field:
  *
  *     UndoPlace { Column { Header(); UndoPlace(Modifier.weight(1f)) { Results() }; Field() } }
+ *
+ * A place that has better use for its room for now doesn't [show][shows] it, and is none: a message waits there, as under a sheet without
+ * one. A screen reader is told what one that comes meanwhile says, and hears it again with its button once that's up.
  */
 @Composable
 fun UndoPlace(
     modifier: Modifier = Modifier,
+    shows: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val places = LocalUndoPlaces.current
     val here = remember { Any() }
+    var covers by remember { mutableIntStateOf(0) }
     val inFront = LocalWindowInfo.current.isWindowFocused
-    SideEffect { places?.put(here, inFront) }
+    SideEffect { places?.put(here, inFront, shows) }
     DisposableEffect(places) { onDispose { places?.take(here) } }
     val bars = WindowInsets.safeDrawing
     Layout(
         content = {
-            Box(content = content)
+            CompositionLocalProvider(
+                LocalUndoHeight provides { covers },
+                LocalUndoAction provides { places?.undo?.invoke() },
+            ) {
+                Box {
+                    content()
+                    if (places != null && places.waitsAt === here) SaidMeanwhile(places)
+                }
+            }
             if (places != null && places.at === here) {
+                val about = places.message.value?.about
+                if (inFront) SideEffect { places.told = about }
                 val clearOfTheSides = Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal))
-                UndoSnackbarHost(places.message.value, inFront, onAnswer = { places.answers++ }, clearOfTheSides)
+                UndoSnackbarHost(places, inFront, clearOfTheSides)
             }
         },
         modifier = modifier.fillMaxWidth().ignoringSecondTap(places?.answers ?: 0, fromTheFirst = false),
@@ -108,7 +170,9 @@ fun UndoPlace(
         val snackbar = measurables.getOrNull(1)?.measure(Constraints(maxWidth = held.width))
         layout(held.width, held.height) {
             held.place(0, 0)
-            if (snackbar != null) {
+            if (snackbar == null) {
+                covers = 0
+            } else {
                 // By where the place is, and not by what has been padded for: a field under it can keep clear of the keyboard itself.
                 val under =
                     coordinates?.let {
@@ -117,7 +181,25 @@ fun UndoPlace(
                     }
                 val covered = maxOf(0, bars.getBottom(this@Layout) - (under ?: 0f).roundToInt())
                 snackbar.place((held.width - snackbar.width) / 2, held.height - covered - snackbar.height)
+                // Its host is there without a message too, with no height.
+                covers = if (snackbar.height > 0) covered + snackbar.height else 0
             }
         }
     }
+}
+
+/** The words of a message that waits, for a screen reader alone, if it hasn't been told of it. */
+@Composable
+private fun SaidMeanwhile(places: UndoPlaces) {
+    val message = places.message.value ?: return
+    val isNews = remember(message.about) { message.about != places.told }
+    if (!isNews) return
+    SideEffect { places.told = message.about }
+    Box(
+        // A reader passes over what has no size.
+        Modifier.size(1.dp).testTag("toast.said").semantics {
+            liveRegion = LiveRegionMode.Polite
+            contentDescription = message.words
+        },
+    )
 }
