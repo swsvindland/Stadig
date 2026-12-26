@@ -186,6 +186,7 @@ private fun HaveChip(
             .then(look)
             .testTag(tag)
             .toggleable(there, role = Role.Checkbox) { onClick() }
+            .spokenAs(label)
             // On the narrowest phones "Plate-loaded" has just this much room.
             .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),

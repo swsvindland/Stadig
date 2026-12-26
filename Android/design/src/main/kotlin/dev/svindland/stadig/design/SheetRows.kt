@@ -482,7 +482,7 @@ fun PickChip(
             .background(if (on) LocalAccent.current.resolve() else Ink.raised.resolve())
             .testTag(tag)
             .clickable(enabled = enabled, role = role, onClick = onClick)
-            .semantics { this.selected = on }
+            .spokenAs(label) { this.selected = on }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
