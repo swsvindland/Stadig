@@ -189,6 +189,7 @@ class NumbersInTextTest {
         val tray = screen.tray!!.copy(name = null, kcal = 1320)
         return mapOf(
             "LoggerText.eatenWhen" to listOf(LoggerText.eatenWhen(screen.time, strings, clock)),
+            "LoggerText.whatTime" to listOf(LoggerText.whatTime(screen.time, strings, clock)),
             "LoggerText.ago" to listOf(30, 60).map { LoggerText.ago(it, strings, locale) },
             "LoggerText.onTheClock" to listOf(LoggerText.onTheClock(screen.time, strings, clock)),
             "LoggerText.name" to listOf(LoggerText.name(quickAdd, strings, locale)),
@@ -225,6 +226,8 @@ class NumbersInTextTest {
             "ChooserText.detail",
             "ComposerText.tiles",
             "LoggerText.eatenAt",
+            "LoggerText.whichDay",
+            "LoggerText.addTo",
             "LoggerText.title",
             "LoggerText.mealsFoods",
         )

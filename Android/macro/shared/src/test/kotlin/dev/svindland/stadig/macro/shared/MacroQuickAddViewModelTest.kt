@@ -154,6 +154,23 @@ class MacroQuickAddViewModelTest {
         assertNull(model.problem.value)
     }
 
+    /** By Add, and by trying that again once the sheet has gone. */
+    @Test
+    fun whoeverOpenedItIsToldOnceItsIn() {
+        val quick = MacroQuickAddViewModel(model, SavedStateHandle())
+        var told = 0
+        fake.receipts += listOf(storage, receipt(MacroReceipts.LOGGED), receipt(MacroReceipts.LOGGED))
+        quick.open(mark = ".", kcal = "300") { told += 1 }
+        quick.add()
+        quick.close()
+        assertEquals(0, told)
+        model.tryAgain(assertNotNull(model.problem.value))
+        assertEquals(1, told)
+        quick.open(mark = ".", kcal = "300") { told += 10 }
+        quick.add()
+        assertEquals(11, told)
+    }
+
     @Test
     fun nothingToAddIsSaidAndStays() {
         val quick = adding()

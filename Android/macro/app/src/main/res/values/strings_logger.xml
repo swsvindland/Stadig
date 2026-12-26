@@ -12,6 +12,10 @@
     <string name="logger_quick_add">Quick add</string>
     <string name="logger_quick_add_spoken">Quick add calories</string>
     <string name="logger_problem">Couldn\'t look up your foods.</string>
+    <!-- A time that was picked in the row over the field or on the clock. iOS can't fail there. -->
+    <string name="logger_time_problem">Couldn\'t set that time.</string>
+    <!-- For a screen reader. %1$s is what the words may be going on to be: "chicken breast". -->
+    <string name="logger_search_for">Search for %1$s</string>
     <!-- The first of the times above the field. -->
     <string name="logger_now_chip">Now</string>
     <string name="logger_pick_time">Pick a time</string>

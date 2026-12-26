@@ -1,5 +1,6 @@
 package dev.svindland.stadig.macro.logger
 
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -46,8 +48,8 @@ import dev.svindland.stadig.macro.shared.MacroLoggerScreen
 
 /**
  * What there is to log, rising from the field: the likeliest group nearest it and the likeliest row first in each, each under its title.
- * [under] is what's said next to the field, and [over] what's above them all, each a stop of its own, where there's no room to keep them in
- * sight. With [isLow] there's room for the best match alone.
+ * What there's no room to keep in sight is in among them, each a stop of its own: [under] next to the field, [afterTheFirst] past the row
+ * next to it, which is what Return logs, and [over] above them all. With [isLow] there's room for that one row alone.
  *
  * It's at its foot for every new text: the best match is what the person typed for. It is too as something comes to be [said] there, or a tap
  * on a row further up would have failed unseen. At its foot it stays there, whatever comes in: the person's own foods are listed at once and
@@ -63,31 +65,52 @@ internal fun LoggerList(
     onQuickAdd: () -> Unit,
     said: Any?,
     under: (@Composable () -> Unit)?,
-    over: List<@Composable () -> Unit>,
+    afterTheFirst: (@Composable () -> Unit)?,
+    over: (@Composable () -> Unit)?,
     isLow: Boolean,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(screen.text) { list.scrollToItem(0) }
     LaunchedEffect(said) { if (said != null) list.scrollToItem(0) }
     // What comes in under the row it was at would be out of sight: a list keeps that one in its place.
-    DisposableEffect(screen, under != null) {
+    DisposableEffect(screen, under != null, afterTheFirst != null) {
         if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)
         onDispose {}
     }
+    // Only a finger's own: the list scrolls by itself for new words, and they're still being typed.
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(list, keyboard) {
+        list.interactionSource.interactions.collect { if (it is DragInteraction.Start) keyboard?.hide() }
+    }
+    val row: @Composable (MacroLoggerRow) -> Unit = {
+        LoggerRow(it, format, { onAdd(it) }, onOpen(it), Modifier.padding(horizontal = 12.dp), isLow)
+    }
+    // The room there is goes to the best match, which at twice the text needs all of it. The field has its own round it.
+    val edge =
+        when {
+            isLow -> 2.dp
+            afterTheFirst != null -> 0.dp
+            else -> 8.dp
+        }
     ClearOfTheComposer {
         LazyColumn(
             modifier.fillMaxSize().testTag("logger.results"),
             state = list,
             reverseLayout = true,
-            contentPadding = overTheUndo(if (isLow) 2.dp else 8.dp),
+            contentPadding = overTheUndo(edge),
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom),
         ) {
             if (under != null) item("under") { under() }
             if (screen.noMatches) item("none") { NoMatches(onQuickAdd) }
+            val first =
+                screen.groups
+                    .firstOrNull()
+                    ?.rows
+                    ?.firstOrNull()
+            if (first != null) item(first.key) { row(first) }
+            if (afterTheFirst != null) item("afterTheFirst") { afterTheFirst() }
             for ((at, group) in screen.groups.withIndex()) {
-                items(group.rows, key = { it.key }) { row ->
-                    LoggerRow(row, format, { onAdd(row) }, onOpen(row), Modifier.padding(horizontal = 12.dp), isLow)
-                }
+                items(if (at == 0) group.rows.drop(1) else group.rows, key = { it.key }) { row(it) }
                 val title = LoggerText.title(group, screen.time, format.strings, format.clock)
                 if (title != null) {
                     item("title.$at.${group.kind}") {
@@ -109,7 +132,7 @@ internal fun LoggerList(
                     }
                 }
             }
-            for ((at, piece) in over.withIndex()) item("over.$at") { piece() }
+            if (over != null) item("over") { over() }
         }
     }
 }

@@ -29,8 +29,10 @@ data class MacroLoggerState(
     val pickedMillis: Long? = null,
     /** What it lists, by the last answer: the rows stay while another is on its way, and where that failed ([problem]). */
     val screen: MacroLoggerScreen? = null,
-    /** What it couldn't be read for, or the time that was picked. */
+    /** What it couldn't be read for. */
     val problem: BridgeProblem? = null,
+    /** The time that was picked and couldn't be worked out: it logs at the one before still ([MacroLoggerViewModel.pickAgain]). */
+    val unpicked: MacroPickedTime? = null,
     /** The words that are in the log, which the field is to let go of ([MacroLoggerViewModel.took]). */
     val logged: String? = null,
     /** How many times something was logged from it: the rows change under the finger that did it. */
@@ -94,15 +96,17 @@ class MacroLoggerViewModel(
 
     /**
      * Opens it on [day] (null is today), for the time picked or, without one, for now, with [words] typed in it. Open already, it stays
-     * as it is.
+     * as it is, and hasn't taken the words: false.
      */
+    @IgnorableReturnValue
     fun open(
         day: String? = null,
         pickedMillis: Long? = null,
         words: String = "",
-    ) {
-        if (asked.value.opening != null) return
+    ): Boolean {
+        if (asked.value.opening != null) return false
         open(day, pickedMillis, words, today = (model.state.value as? MacroAppState.Ready)?.status?.today)
+        return true
     }
 
     private fun open(
@@ -142,6 +146,7 @@ class MacroLoggerViewModel(
         if (asked.today == today) return false
         val first = asked.today == null
         picking?.cancel()
+        letGoOfTheTime()
         this.asked.update {
             if (first) {
                 it.copy(
@@ -199,31 +204,35 @@ class MacroLoggerViewModel(
     }
 
     /** One of [MacroLoggerScreen.recent], from now. Said with no day: midnight may have passed since the page was told of it. */
-    fun pickAgo(minutes: Int) = pick(day = null, hour = null, minute = null, minutes)
+    fun pickAgo(minutes: Int) = pick(MacroPickedTime(day = null, hour = null, minute = null, minutes))
 
     /** One on the clock. */
     fun pick(
         hour: Int,
         minute: Int,
-    ) = pick(asked.value.day, hour, minute, ago = null)
+    ) = pick(MacroPickedTime(asked.value.day, hour, minute, ago = null))
 
-    private fun pick(
-        day: String?,
-        hour: Int?,
-        minute: Int?,
-        ago: Int?,
-    ) {
+    /** The [MacroLoggerState.unpicked] one once more: half an hour ago is that of now. */
+    fun pickAgain() {
+        mutableState.value.unpicked?.let(::pick)
+    }
+
+    /** The time it logs at is the one the person wants after all. */
+    fun letGoOfTheTime() = mutableState.update { it.copy(unpicked = null) }
+
+    private fun pick(time: MacroPickedTime) {
         picking?.cancel()
         picking =
             viewModelScope.launch {
-                when (val answer = model.loggerTime(MacroPickedTime(day, hour, minute, ago))) {
+                when (val answer = model.loggerTime(time)) {
                     is BridgeResult.Ok -> picked(answer.value.millis)
-                    is BridgeResult.Failed -> mutableState.update { it.copy(problem = answer.problem) }
+                    is BridgeResult.Failed -> mutableState.update { it.copy(unpicked = time) }
                 }
             }
     }
 
     private fun picked(millis: Long?) {
+        letGoOfTheTime()
         asked.update { it.copy(pickedMillis = millis) }
         save()
     }
@@ -267,7 +276,8 @@ class MacroLoggerViewModel(
                 asked.day,
                 asked.pickedMillis,
             )
-        val tap = lost.again(MacroSentTap(request, listOfNotNull(offered?.copy(id = "")), model.stretch))
+        // Return can be before there's a match for the words: then it's about them.
+        val tap = lost.again(MacroSentTap(request, listOf(offered?.copy(id = "") ?: text), model.stretch))
         logging = true
         viewModelScope.launch {
             var again = false
@@ -297,6 +307,23 @@ class MacroLoggerViewModel(
         // The row was listed too long ago for Swift to know it, or its meal has been deleted. The next answer has it anew.
         if (receipt.kind == MacroReceipts.TOO_LATE) return retry()
         if (receipt.canRetry != null || receipt.kind == MacroReceipts.NOTHING) return
+        isIn(text, asked, again)
+    }
+
+    /**
+     * For a sheet that's opened over it to log what [text] in the field found: what to call once that's in. That can be by trying it again
+     * once the sheet has gone, or the logger too, and is as a tap here that's tried again.
+     */
+    fun whenIn(text: String): () -> Unit {
+        val asked = asked.value
+        return { isIn(text, asked, again = true) }
+    }
+
+    private fun isIn(
+        text: String,
+        asked: Asked,
+        again: Boolean,
+    ) {
         val now = this.asked.value
         if (now.opening != asked.opening) return
         mutableState.update { it.copy(logs = it.logs + 1) }

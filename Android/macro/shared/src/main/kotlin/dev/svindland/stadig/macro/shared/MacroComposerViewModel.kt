@@ -90,6 +90,9 @@ class MacroComposerViewModel(
     /** Whether a log is out. */
     private var logging = false
 
+    /** What was logged with the [MacroComposerState.find] that's there, and leaves the field with it. */
+    private var finding: Logged? = null
+
     private val lost = MacroLostTaps(model, MacroComposerLog::action) { it.copy(action = "", pick = null) }
 
     /** Whether [MacroComposerState.tiles] are this keyboard's. */
@@ -103,6 +106,8 @@ class MacroComposerViewModel(
             combine(typed, model.state, mutableState.subscriptionCount.map { it > 0 }) { typed, app, shown ->
                 (app as? MacroAppState.Ready)?.takeIf { shown }?.let { typed to it.status }
             }.distinctUntilChanged().collectLatest { newest ->
+                // Shown again later, it would open the logger by itself, on whatever the person has come back for.
+                if (newest == null) mutableState.value.find?.let { found(it, opened = false) }
                 if (newest == null || newest == answered) return@collectLatest
                 answered = null
                 if (follow(newest.first)) answered = newest
@@ -264,7 +269,8 @@ class MacroComposerViewModel(
         tile: String? = null,
     ) {
         if (logging || (tile == null && text.isBlank())) return
-        if (lost.isTriedAgain) return
+        // Nor while the logger is to open with some of the words.
+        if (lost.isTriedAgain || finding != null) return
         // They have words in them that are in the log. What's left is asked for again, should that be what failed.
         if (tile == null && typed.value.logged != null) return retry()
         val request = MacroComposerLog(UUID.randomUUID().toString(), text, typed.value.day, pick, tile)
@@ -298,12 +304,40 @@ class MacroComposerViewModel(
         // ones in the field, though the day has turned since.
         val isForTheField = !again || (request.day == typed.value.day && sent.stretch == model.stretch)
         if (!isForTheField) return
-        if (answer.keeping != request.text) typed.update { it.copy(logged = Logged(request.text, answer.keeping)) }
-        if (answer.find != null) mutableState.update { it.copy(find = answer.find) }
+        val find = answer.find
+        val logged = Logged(request.text, answer.keeping)
+        if (find == null) return leaves(logged)
+        finding = logged
+        mutableState.update { it.copy(find = find) }
+        if (mutableState.subscriptionCount.value == 0) found(find, opened = false)
     }
 
-    /** The logger has opened with [words]. */
-    fun found(words: String) = mutableState.update { if (it.find == words) it.copy(find = null) else it }
+    /**
+     * The logger has [opened] with [words], or is open with others already. Then they stay in the field, before what stays there anyway, for
+     * the person to do with as they like.
+     */
+    fun found(
+        words: String,
+        opened: Boolean,
+    ) {
+        val logged = finding?.takeIf { mutableState.value.find == words } ?: return
+        finding = null
+        mutableState.update { it.copy(find = null) }
+        val kept =
+            if (opened) {
+                logged.keeping
+            } else {
+                listOf(
+                    words,
+                    logged.keeping,
+                ).filter { it.isNotEmpty() }.joinToString()
+            }
+        leaves(logged.copy(keeping = kept))
+    }
+
+    private fun leaves(logged: Logged) {
+        if (logged.keeping != logged.submitted) typed.update { it.copy(logged = logged) }
+    }
 
     private companion object {
         /** iOS's beat after the last key (TodayComposer.swift). */

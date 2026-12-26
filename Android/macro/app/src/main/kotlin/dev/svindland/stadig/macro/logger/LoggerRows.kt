@@ -83,6 +83,7 @@ internal fun LoggerRow(
             best = row.best,
             modifier = it,
             tight = tight,
+            isMeal = row.kind == MacroLoggerRows.USUAL || row.kind == MacroLoggerRows.MEAL,
         )
     }
     if (onOpen == null && !row.best) {

@@ -194,7 +194,8 @@ fun MainScreen(
 
 /**
  * A tab's first [page], over the composer that logs to [day], which is today without one. [named] is how Swift has that day named, one
- * of [MacroNamedDays]: null when it hasn't read the day. [onFind] opens the logger with words that the composer found nothing for.
+ * of [MacroNamedDays]: null when it hasn't read the day. [onFind] opens the logger with words that the composer found nothing for, and says
+ * whether it did.
  */
 @Composable
 private fun Tab(
@@ -202,7 +203,7 @@ private fun Tab(
     field: MacroComposerField,
     day: String? = null,
     named: String? = null,
-    onFind: (String) -> Unit,
+    onFind: (String) -> Boolean,
     page: @Composable () -> Unit,
 ) = TabPage {
     WithComposer(

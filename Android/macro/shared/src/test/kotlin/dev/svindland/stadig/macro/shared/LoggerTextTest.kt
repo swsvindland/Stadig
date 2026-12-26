@@ -48,6 +48,20 @@ class LoggerTextTest {
         assertEquals("Yesterday · 11:30 PM", eatenWhen(lastNight))
         val saturday = MacroRelativeDay("2026-12-12", MacroRelativeDays.DATE)
         assertEquals("Sat, Dec 12 · 11:30 PM", eatenWhen(lastNight.copy(day = saturday)))
+
+        fun apart(time: MacroLoggerTime) =
+            LoggerText.whichDay(time, strings, clock) to LoggerText.whatTime(time, strings, clock)
+        assertEquals("Today" to "Now", apart(now))
+        assertEquals("Yesterday" to "11:30 PM", apart(lastNight))
+    }
+
+    /** The empty field's, where the day has no other place. */
+    @Test
+    fun whereItAdds() {
+        fun addTo(day: MacroRelativeDay) = LoggerText.addTo(day, strings, clock)
+        assertNull(addTo(now.day))
+        assertEquals("Add to yesterday", addTo(lastNight.day))
+        assertEquals("Add to Sat, Dec 12", addTo(MacroRelativeDay("2026-12-12", MacroRelativeDays.DATE)))
     }
 
     @Test

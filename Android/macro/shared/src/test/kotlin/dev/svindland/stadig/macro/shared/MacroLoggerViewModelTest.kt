@@ -20,9 +20,11 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * The logger's ViewModel over a fake bridge: when it asks Swift, for which day and time, and what each tap logs and leaves in the field.
@@ -71,11 +73,11 @@ class MacroLoggerViewModelTest {
             val seen = show(viewModel)
             assertEquals(listOf(MacroLoggerRequest("flurbx", "2026-12-13", null, search = false)), asked)
             assertEquals("flurbx", viewModel.state.value.words)
-            viewModel.open(words = "eggs")
-            assertEquals(1, asked.size, "It's open")
+            assertFalse(viewModel.open(words = "eggs"), "It's open, and hasn't taken them")
+            assertEquals(1, asked.size)
             viewModel.close()
             assertEquals(MacroLoggerState(), viewModel.state.value)
-            viewModel.open()
+            assertTrue(viewModel.open())
             assertEquals(MacroLoggerRequest("", null, null, search = false), asked.last())
             assertEquals(2, viewModel.state.value.opening)
             seen.cancel()
@@ -160,20 +162,45 @@ class MacroLoggerViewModelTest {
             assertNull(asked.last().pickedMillis)
         }
 
-    /** It logs for now still, and what's said is over the rows, with a way to try again. */
+    /** It logs for now still, and says so whatever is looked up meanwhile. Trying again is for the time, and not for the rows. */
     @Test
-    fun aTimeThatCouldntBeWorkedOutIsSaid() =
+    fun aTimeThatCouldntBeWorkedOutIsSaidAndPickedAgain() =
         runTest {
             val viewModel = logger()
             val _ = show(viewModel)
             viewModel.open()
             fake.loggerTimeAnswers += lost
             viewModel.pickAgo(30)
-            assertEquals(MacroPickedTime(null, null, null, 30), fake.loggerTimeCalls.single().first)
-            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
-            assertNull(asked.last().pickedMillis)
-            viewModel.retry()
+            val picked = MacroPickedTime(null, null, null, 30)
+            assertEquals(picked, viewModel.state.value.unpicked)
             assertNull(viewModel.state.value.problem)
+            assertNull(asked.last().pickedMillis)
+            viewModel.type("ban")
+            assertEquals(picked, viewModel.state.value.unpicked)
+            fake.loggerTimeAnswers += BridgeResult.Ok(LoggerFixtures.AN_HOUR_AGO)
+            viewModel.pickAgain()
+            assertEquals(listOf(picked, picked), fake.loggerTimeCalls.map { it.first })
+            assertNull(viewModel.state.value.unpicked)
+            assertEquals(LoggerFixtures.AN_HOUR_AGO.millis, asked.last().pickedMillis)
+        }
+
+    /** By another time, by the person's word, and at midnight, which takes it to another day. */
+    @Test
+    fun aTimeThatCouldntBeWorkedOutIsOver() =
+        runTest {
+            val model = model(LogFixtures.STATUS.copy(revision = 9, today = "2026-12-15"))
+            val viewModel = logger(model)
+            val _ = show(viewModel)
+            viewModel.open()
+            val ends =
+                listOf(viewModel::pickNow, { viewModel.pick(5) }, viewModel::letGoOfTheTime, { model.refresh() })
+            for (end in ends) {
+                fake.loggerTimeAnswers += lost
+                viewModel.pick(hour = 8, minute = 0)
+                assertNotNull(viewModel.state.value.unpicked)
+                end()
+                assertNull(viewModel.state.value.unpicked)
+            }
         }
 
     /** Learned from what was logged elsewhere, or as an hour came round: what's worth logging again is another list by then. */
@@ -331,6 +358,58 @@ class MacroLoggerViewModelTest {
             viewModel.pick(5)
             viewModel.log(LoggerFixtures.YOGURT, text = "")
             assertEquals(3, sent.distinctBy { it.action }.size)
+        }
+
+    /** Return can be before anything is listed for the words, so it's them that couldn't be logged. Another food puts nothing right. */
+    @Test
+    fun whatFailedBeforeItWasListedIsntPutRightByAnother() =
+        runTest {
+            val model = model()
+            val viewModel = logger(model)
+            viewModel.open()
+            fake.receipts += listOf(lost, done, done)
+            viewModel.log("eggs")
+            viewModel.log("milk")
+            val problem = assertNotNull(model.problem.value, "The eggs aren't in")
+            model.tryAgain(problem)
+            assertEquals(listOf("eggs", "milk", "eggs"), sent.map { it.text })
+            assertEquals(sent[0], sent[2])
+            assertNull(model.problem.value)
+        }
+
+    /** A sheet over it logs what its words found, now or by trying again. They're in the log then, so the field lets go of them. */
+    @Test
+    fun whatASheetLoggedIsTheEndOfItsWords() =
+        runTest {
+            val viewModel = logger()
+            val _ = show(viewModel)
+            viewModel.open()
+            viewModel.type("rice")
+            val whenIn = viewModel.whenIn("rice")
+            assertNull(viewModel.state.value.logged)
+            whenIn()
+            assertEquals("rice", viewModel.state.value.logged)
+            assertEquals(1, viewModel.state.value.logs)
+        }
+
+    /** Tried again once it's another opening, or another day, the same words are there for something else. */
+    @Test
+    fun whatASheetLoggedLaterLeavesTheField() =
+        runTest {
+            val model = model(LogFixtures.STATUS.copy(revision = 9, today = "2026-12-15"))
+            val viewModel = logger(model)
+            val _ = show(viewModel)
+            viewModel.open()
+            val before = viewModel.whenIn("rice")
+            viewModel.close()
+            viewModel.open(words = "rice")
+            before()
+            assertNull(viewModel.state.value.logged)
+            assertEquals(0, viewModel.state.value.logs)
+            val lastNight = viewModel.whenIn("rice")
+            model.refresh()
+            lastNight()
+            assertNull(viewModel.state.value.logged)
         }
 
     /** Tried again once the logger has been closed, or for the day it was on, it's not for the words that are there by then. */

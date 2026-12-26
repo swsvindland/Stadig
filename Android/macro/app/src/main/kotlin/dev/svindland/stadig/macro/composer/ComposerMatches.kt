@@ -1,5 +1,6 @@
 package dev.svindland.stadig.macro.composer
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
@@ -28,6 +30,7 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.SpanStyle
@@ -47,6 +50,7 @@ import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.shared.ComposerText
 import dev.svindland.stadig.macro.shared.MacroComposerScreen
 import dev.svindland.stadig.macro.shared.MacroMatch
@@ -154,7 +158,8 @@ private fun Match(
 
 /**
  * What a food that could be meant is: its [marker], its [title] with the [rest] of its name, and what would be logged ([detail]). The
- * [best] one is on a card, and says which [key] logs it. A [tight] one is no higher than a fingertip.
+ * [best] one is on a card, and says which [key] logs it. A [tight] one is no higher than a fingertip. One that [isMeal], of several foods,
+ * has a fork and a knife for a marker.
  */
 @Composable
 internal fun MatchRow(
@@ -166,6 +171,7 @@ internal fun MatchRow(
     best: Boolean,
     modifier: Modifier = Modifier,
     tight: Boolean = false,
+    isMeal: Boolean = false,
 ) {
     val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
     Row(
@@ -176,7 +182,7 @@ internal fun MatchRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // On the ground a tile is the card's colour, and on the card the one set in it.
-        Marker(marker, if (best) Ink.raised else Ink.surface)
+        if (isMeal) MealMarker() else Marker(marker, if (best) Ink.raised else Ink.surface)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(
                 buildAnnotatedString {
@@ -227,6 +233,18 @@ internal fun Marker(
         )
     }
 }
+
+/** iOS's `MealTile`: a list of foods and of these stays in line. */
+@Composable
+private fun MealMarker() =
+    Box(Modifier.size(40.dp).background(Ink.raised.resolve(), TILE), Alignment.Center) {
+        Image(
+            painterResource(R.drawable.ic_tab_today),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(Ink.words(LocalAccent.current).resolve()),
+            modifier = Modifier.size(20.dp),
+        )
+    }
 
 /** The key that logs it: "return". */
 @Composable

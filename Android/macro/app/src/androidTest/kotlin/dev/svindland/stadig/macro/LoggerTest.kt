@@ -18,6 +18,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
@@ -58,6 +59,9 @@ import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroLoggerAdd
 import dev.svindland.stadig.macro.shared.MacroLoggerRequest
 import dev.svindland.stadig.macro.shared.MacroLoggerScreen
+import dev.svindland.stadig.macro.shared.MacroLoggerTime
+import dev.svindland.stadig.macro.shared.MacroPickedTime
+import dev.svindland.stadig.macro.shared.MacroQuickAddSave
 import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.swift.BridgeProblem
@@ -79,13 +83,14 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
-/** The app's own bridge, whose logger a test can hold and fail, and an amount's save. */
+/** The app's own bridge, whose logger a test can hold and fail, its times too, and an amount's save and a quick add's. */
 private class HeldLogger(
     private val real: MacroAppBridge,
 ) : MacroAppBridge by real {
     val failsAnAdd = AtomicBoolean(false)
     val failsToAnswer = AtomicBoolean(false)
     val failsASave = AtomicBoolean(false)
+    val failsATime = AtomicBoolean(false)
     val adds = ConcurrentLinkedQueue<MacroLoggerAdd>()
 
     /** The next adds each wait for one of these before they're made. */
@@ -144,6 +149,24 @@ private class HeldLogger(
         if (failsASave.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
         return real.saveAmount(save, nowMillis, zoneId)
     }
+
+    override suspend fun saveQuickAdd(
+        save: MacroQuickAddSave,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroReceipt> {
+        if (failsASave.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
+        return real.saveQuickAdd(save, nowMillis, zoneId)
+    }
+
+    override suspend fun loggerTime(
+        time: MacroPickedTime,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroLoggerTime> {
+        if (failsATime.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
+        return real.loggerTime(time, nowMillis, zoneId)
+    }
 }
 
 /**
@@ -184,10 +207,19 @@ class LoggerTest {
         waitForTheLogger()
     }
 
-    /** With the keyboard up: what's over and under the rows may go in among them as it comes. */
+    /**
+     * With the keyboard all the way up: what's over and under the rows may go in among them as it comes, and from under a tap. The one that's
+     * up at first can be the last test's, before this sheet has heard of any.
+     */
     private fun waitForTheLogger() {
         waitFor("logger.search")
-        waitUntil { isKeyboardUp() }
+        waitUntil { isKeyboardUp() && keyboardHeight() > 0 }
+        waitUntil {
+            nodes("logger")
+                .single()
+                .boundsInWindow.bottom
+                .roundToInt() == windowHeight() - keyboardHeight()
+        }
         waitForRows()
     }
 
@@ -205,6 +237,17 @@ class LoggerTest {
     private fun waitForRows() {
         waitUntil { bridge.found?.text == typed() }
         rule.letADoubleTapPass()
+    }
+
+    /** Swift says which time a chip is before it's picked. */
+    private fun pickTime(tag: String) {
+        press(tag)
+        waitUntilPicked(tag)
+    }
+
+    private fun waitUntilPicked(tag: String) {
+        bringIntoSight(tag)
+        waitUntil { nodes(tag).single().config[SemanticsProperties.Selected] }
     }
 
     /** With the space before "PM" as any other: Android's is narrow, and the app's own is one that no line breaks at. */
@@ -245,6 +288,23 @@ class LoggerTest {
         rule.onNodeWithTag(tag).performClick()
     }
 
+    /** The second tap of a double tap, on whatever is there by then: [at] is in the logger's window. */
+    private fun tapAtOnce(at: Offset) {
+        rule.onNode(isRoot() and hasAnyDescendant(hasTestTag("logger"))).performTouchInput { click(at) }
+        rule.waitForIdle()
+    }
+
+    /** What a tap at [at] is on: a row or its +, by its tag. */
+    private fun under(at: Offset): String? =
+        listOf(
+            "logger.addFood",
+            "logger.logMeal",
+            "logger.logAgain",
+            "logger.sameAsUsual",
+            "logger.food",
+            "logger.recent",
+        ).firstOrNull { tag -> nodes(tag).any { at in it.boundsInWindow } }
+
     /** What's over and under the rows goes with them where they have little room, as on the emulator with the keyboard up. */
     private fun bringIntoSight(tag: String) {
         val there = nodes(tag).singleOrNull()
@@ -252,16 +312,13 @@ class LoggerTest {
         rule.onNodeWithTag("logger.results").performScrollToNode(hasTestTag(tag))
     }
 
-    /** The day and the time it logs at, as the head has them. */
+    /** The day and the time it logs at, which are in sight. */
     private fun whenItLogs(): String {
-        // The head goes into the list as the keyboard comes up, and up out of sight.
-        var said: String? = null
         waitUntil {
-            bringIntoSight("logger.when")
-            said = nodes("logger.when").singleOrNull()?.said()
-            said != null
+            nodes("logger.when").singleOrNull()?.let { it.boundsInWindow.height.roundToInt() == it.size.height } ==
+                true
         }
-        return said.orEmpty()
+        return said("logger.when")
     }
 
     /** Taps the first hour that the Log tab of [TUESDAY] offers, and gives its time. */
@@ -337,7 +394,7 @@ class LoggerTest {
     fun aRowFurtherUpKeepsItsPlace() {
         val late = typeWithTheBestLate(withKeyboard = true)
         rule.onNodeWithTag("logger.results").performTouchInput { swipeDown() }
-        rule.waitForIdle()
+        waitUntilTheKeyboardIsDown()
         val read = nodes("logger.food").last()
         late.complete(Unit)
         waitForRows()
@@ -422,12 +479,121 @@ class LoggerTest {
         assertEquals("Trying again is the same tap", 1, bridge.adds.distinctBy { it.action }.size)
     }
 
+    /** The rows change by themselves as the last letter's answer comes, and hold a tap back for a moment. The arrow isn't one of them. */
+    @Test
+    fun theArrowLogsTheMomentTheWordsAreTyped() {
+        open()
+        val before = foods()
+        rule.onNodeWithTag("logger.search").performTextInput("banan")
+        // The arrow has come up by itself too, with the first letter.
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("logger.search").performTextInput("a")
+        waitUntil { bridge.found?.text == "banana" }
+        rule.onNodeWithTag("logger.send").performClick()
+        waitUntil { foods().size == before.size + 1 }
+        waitUntil { typed() == "" }
+        assertEquals("banana", bridge.adds.single().text)
+    }
+
+    /** What's said comes in over the field, and other rows are under the finger that tapped a + by the time it taps again. */
+    @Test
+    fun aDoubleTapThatFailsLogsNothingElse() {
+        open()
+        type("chicken")
+        back()
+        waitUntilTheKeyboardIsDown()
+        rule.letADoubleTapPass()
+        bridge.failsAnAdd.set(true)
+        val at = pluses().first()
+        tapAtOnce(at)
+        waitFor("logger.problem")
+        rule.waitForIdle()
+        assertNotNull("There's another row under the finger", under(at))
+        tapAtOnce(at)
+        assertEquals(1, bridge.adds.size)
+        assertEquals("and it didn't open", emptyList<SemanticsNode>(), nodes("amount.panel"))
+    }
+
+    /** With something said already: the words are others, and can be on more lines. */
+    @Test
+    fun aDoubleTapThatFailsAfterAnotherLogsNothingElse() {
+        open()
+        type("chicken")
+        back()
+        waitUntilTheKeyboardIsDown()
+        rule.letADoubleTapPass()
+        bridge.failsAnAdd.set(true)
+        tapAtOnce(pluses().first())
+        waitFor("logger.problem")
+        val first = said("logger.problem")
+        rule.letADoubleTapPass()
+        bridge.failsAnAdd.set(true)
+        val at = pluses().last()
+        tapAtOnce(at)
+        waitUntil { said("logger.problem") != first }
+        rule.waitForIdle()
+        assertNotNull("There's a row under the finger", under(at))
+        tapAtOnce(at)
+        assertEquals(2, bridge.adds.size)
+        assertEquals("and it didn't open", emptyList<SemanticsNode>(), nodes("amount.panel"))
+    }
+
+    /** Where the + of each food that's all in sight is. */
+    private fun pluses(): List<Offset> =
+        nodes("logger.addFood")
+            .filter { it.boundsInRoot.height.roundToInt() == it.size.height }
+            .map { it.boundsInWindow.center }
+
+    /** What was said goes, and the rows come down to where its buttons were. */
+    @Test
+    fun aDoubleTapOnDismissLogsNothing() {
+        open()
+        type("chicken")
+        bridge.failsAnAdd.set(true)
+        rule.onNodeWithTag("logger.search").performImeAction()
+        waitFor("logger.problem.dismiss")
+        bringIntoSight("logger.problem.dismiss")
+        rule.letADoubleTapPass()
+        val at = nodes("logger.problem.dismiss").single().boundsInWindow.center
+        tapAtOnce(at)
+        waitForNo("logger.problem")
+        rule.waitForIdle()
+        assertNotNull("There's a row under the finger", under(at))
+        tapAtOnce(at)
+        assertEquals(1, bridge.adds.size)
+        assertEquals("and it didn't open", emptyList<SemanticsNode>(), nodes("amount.panel"))
+    }
+
+    /** A time that couldn't be picked says so, and trying again picks it. It isn't the foods that couldn't be looked up. */
+    @Test
+    fun aTimeThatFailsIsPickedAgain() {
+        open()
+        bridge.failsATime.set(true)
+        press("logger.ago.60")
+        waitFor("logger.timeProblem")
+        assertEquals("Couldn't set that time.", said("logger.timeProblem"))
+        assertEquals(emptyList<SemanticsNode>(), nodes("logger.readProblem"))
+        assertEquals("Today · Now", whenItLogs())
+        press("logger.timeProblem.tryAgain")
+        waitForNo("logger.timeProblem")
+        waitUntil { whenItLogs() == "Today · 11:00 AM" }
+
+        bridge.failsATime.set(true)
+        press("logger.ago.30")
+        waitFor("logger.timeProblem")
+        press("logger.timeProblem.dismiss")
+        waitForNo("logger.timeProblem")
+        assertEquals("Today · 11:00 AM", whenItLogs())
+    }
+
     /** Of a row far up the list, whose + is out of sight of what's said over the field. */
     @Test
+    @TwiceTheText
     fun whatFailedIsSeenFromFurtherUp() {
         open()
         type("chicken")
         rule.onNodeWithTag("logger.results").performScrollToIndex(10)
+        assertFalse("The foot is out of sight", nodes("logger.now").any { it.boundsInRoot.height > 0 })
         bridge.failsAnAdd.set(true)
         rule.letADoubleTapPass()
         val whole = nodes("logger.addFood").indexOfFirst { it.boundsInRoot.height.roundToInt() == it.size.height }
@@ -564,7 +730,7 @@ class LoggerTest {
     @Test
     fun aRowOpensItsAmountAndTheSearchIsThereAfterIt() {
         open()
-        press("logger.ago.60")
+        pickTime("logger.ago.60")
         type("banana")
         openAmount()
         press("portion.close")
@@ -584,8 +750,7 @@ class LoggerTest {
         waitFor("toast.undo")
         val logged = (foods() - before.toSet()).single()
         assertEquals("An hour ago", app.now - 60 * 60_000L, logged.timeMillis)
-        bringIntoSight("logger.ago.60")
-        rule.onNodeWithTag("logger.ago.60").assertIsSelected()
+        waitUntilPicked("logger.ago.60")
         rule.onNodeWithTag("logger.now").assertIsNotSelected()
     }
 
@@ -607,9 +772,32 @@ class LoggerTest {
         press("logger.problem.tryAgain")
         waitForNo("logger.problem")
         assertEquals(before.size + 1, foods().size)
+        // Left there, the next Return would log it again.
+        waitUntil { typed() == "" }
     }
 
-    /** From the head, and with the calories in it when that's what is typed. */
+    /** As an amount does. */
+    @Test
+    fun aQuickAddThatFailedIsTheEndOfItsWordsOnceItsIn() {
+        open()
+        val before = foods()
+        type("300 kcal")
+        press("logger.quickAdd")
+        waitFor("quickAdd.add")
+        waitUntil { runCatching { rule.onNodeWithTag("quickAdd.add").assertIsEnabled() }.isSuccess }
+        bridge.failsASave.set(true)
+        press("quickAdd.add")
+        waitFor("quickAdd.problem")
+        press("quickAdd.cancel")
+        waitForTheSearch("quickAdd.sheet")
+        waitFor("logger.problem")
+        assertEquals("300 kcal", typed())
+        press("logger.problem.tryAgain")
+        waitUntil { typed() == "" }
+        assertEquals(before.size + 1, foods().size)
+    }
+
+    /** From its key over the rows, and with the calories in it when that's what is typed. */
     @Test
     fun quickAddOpensWithTheCaloriesTyped() {
         open()
@@ -678,11 +866,10 @@ class LoggerTest {
     @Test
     fun aTimePickedIsWhereItLogs() {
         open()
-        assertEquals("TODAY · NOW", whenItLogs())
+        assertEquals("Today · Now", whenItLogs())
         press("logger.ago.60")
         waitUntil { whenItLogs().endsWith("11:00 AM") }
-        bringIntoSight("logger.ago.60")
-        rule.onNodeWithTag("logger.ago.60").assertIsSelected()
+        waitUntilPicked("logger.ago.60")
 
         press("logger.pickTime")
         waitFor("timePicker.clock")
@@ -696,6 +883,8 @@ class LoggerTest {
         waitFor("logger.search")
         press("logger.pickTime")
         waitFor("timePicker.clock")
+        // A tap as the page comes in is held back.
+        rule.letADoubleTapPass()
         // Its first hour is the one it logs at now.
         rule.onAllNodes(hasContentDescription("8 o'clock")).onFirst().performClick()
         press("timePicker.done")
@@ -724,7 +913,7 @@ class LoggerTest {
         val hour = pressAnHour()
         waitForTheLogger()
         val time = DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(at(hour))
-        assertEquals("YESTERDAY · $time", whenItLogs())
+        assertEquals("Yesterday · $time", whenItLogs())
         type("banana")
         rule.onNodeWithTag("logger.search").performImeAction()
         waitUntil { foods(TUESDAY).size == before.size + 1 }
@@ -754,7 +943,7 @@ class LoggerTest {
         assertTrue(said("log.addToMeal"), said("log.addToMeal").startsWith("Add to "))
         press("log.addToMeal")
         waitFor("logger.meal")
-        assertTrue(whenItLogs(), whenItLogs().startsWith("YESTERDAY · "))
+        assertTrue(whenItLogs(), whenItLogs().startsWith("Yesterday · "))
         waitForRows()
         type("banana")
         rule.onNodeWithTag("logger.search").performImeAction()
@@ -775,8 +964,7 @@ class LoggerTest {
         waitFor("logger.search")
         waitForRows()
         assertEquals("banana", typed())
-        bringIntoSight("logger.ago.30")
-        rule.onNodeWithTag("logger.ago.30").assertIsSelected()
+        waitUntilPicked("logger.ago.30")
     }
 
     // MARK: How it's read and laid out
@@ -796,7 +984,8 @@ class LoggerTest {
      * and the field has kept the keyboard while it was given another place. The rest is a scroll away.
      */
     private fun theFieldAndTheBestMatchAreInSight() {
-        openOverTheKeyboard()
+        open()
+        assertEquals("Search foods", prompt())
         type("chicken")
         rule.waitForIdle()
         val field = nodes("logger.search").single()
@@ -814,9 +1003,7 @@ class LoggerTest {
         rule.onNodeWithTag("logger.search").assertIsFocused()
         assertTrue(isKeyboardUp())
 
-        press("logger.ago.60")
-        bringIntoSight("logger.ago.60")
-        waitUntil { nodes("logger.ago.60").single().config[SemanticsProperties.Selected] }
+        pickTime("logger.ago.60")
     }
 
     /** The rows are others with every answer, and hold a finger's tap back for a moment. The field is the same one, and takes it. */
@@ -826,7 +1013,7 @@ class LoggerTest {
 
     @Test
     fun aQuickTapOnTheFieldCounts() {
-        openOverTheKeyboard()
+        open()
         rule.onNodeWithTag("logger.search").performTextInput("chicken")
         waitUntil { nodes("logger.food").any { it.said().contains("Chicken") } }
         rule.onNodeWithTag("logger.search").performTouchInput { click(centerLeft.copy(x = 20.dp.toPx())) }
@@ -845,7 +1032,7 @@ class LoggerTest {
     fun onItsSideSoDoesTheRowBesideTheField() = aDragDownClosesIt { it.width / 3f }
 
     private fun aDragDownClosesIt(across: (sheet: Rect) -> Float) {
-        openOverTheKeyboard()
+        open()
         rule.letADoubleTapPass()
         val sheet = nodes("logger").single().boundsInWindow
         val from = Offset(sheet.left + across(sheet), sheet.top - with(rule.density) { 24.dp.toPx() })
@@ -861,7 +1048,7 @@ class LoggerTest {
     @Test
     @OnItsSide(640, 320)
     fun onItsSideTheUndoWaitsWhileWordsAreTyped() {
-        openOverTheKeyboard()
+        open()
         type("banana")
         rule.onNodeWithTag("logger.search").performImeAction()
         waitFor("toast.undo")
@@ -884,7 +1071,7 @@ class LoggerTest {
     @Test
     @OnItsSide(640, 320)
     fun onItsSideTheUndoIsOnThePageOnceItCloses() {
-        openOverTheKeyboard()
+        open()
         val before = foods()
         type("banana")
         rule.onNodeWithTag("logger.search").performImeAction()
@@ -903,7 +1090,7 @@ class LoggerTest {
     @Test
     @OnItsSide(640, 320)
     fun onItsSideWhatWasLoggedIsSaidThoughTheUndoWaits() {
-        openOverTheKeyboard()
+        open()
         val before = foods()
         type("banana")
         val hold = CompletableDeferred<Unit>().also(bridge.addHolds::add)
@@ -926,15 +1113,10 @@ class LoggerTest {
 
     private fun isALiveRegion() = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
 
-    /** The logger with the keyboard all the way up, and nothing over it that moves with it any more. */
-    private fun openOverTheKeyboard() {
-        open()
-        waitUntil {
-            nodes("logger")
-                .single()
-                .boundsInWindow.bottom
-                .roundToInt() == keyboardTop()
-        }
+    /** The keyboard is out of the way, with the sheet as low as it goes. */
+    private fun waitUntilTheKeyboardIsDown() {
+        waitUntil { !isKeyboardUp() }
+        waitUntil { nodes("logger.search").single().boundsInWindow.bottom > windowHeight() * 3 / 4 }
         rule.waitForIdle()
     }
 
@@ -947,7 +1129,13 @@ class LoggerTest {
 
     /** Where the keyboard starts, by what Android tells the sheet's window of it. */
     private fun keyboardTop(): Int {
-        val window = (nodes("logger").single().root as ViewRootForTest).view.rootView
+        val keyboard = keyboardHeight()
+        assertTrue("A real keyboard is over a third of ${windowHeight()}: $keyboard", keyboard > windowHeight() / 3)
+        return windowHeight() - keyboard
+    }
+
+    private fun keyboardHeight(): Int {
+        val window = window()
         var keyboard = 0
         rule.runOnUiThread {
             keyboard =
@@ -956,8 +1144,114 @@ class LoggerTest {
                     .getInsets(WindowInsetsCompat.Type.ime())
                     .bottom
         }
-        assertTrue("A real keyboard is over a third of ${window.height}: $keyboard", keyboard > window.height / 3)
-        return window.height - keyboard
+        return keyboard
+    }
+
+    private fun window() = (nodes("logger").single().root as ViewRootForTest).view.rootView
+
+    private fun windowHeight() = window().height
+
+    /** Yesterday's logger opens with the keyboard up, and says that it's yesterday's. Quick add is a tap away there. */
+    @Test
+    fun theDayTheTimeAndQuickAddAreInSightWithTheKeyboardUp() = theDayTheTimeAndQuickAddAreInSight()
+
+    @Test
+    @TwiceTheText
+    fun soTheyAreAtTwiceTheFont() = theDayTheTimeAndQuickAddAreInSight()
+
+    private fun theDayTheTimeAndQuickAddAreInSight() {
+        open("-tab", "log", "-daysAgo", "1")
+        assertEquals("The day is over the rows", "Search foods", prompt())
+        for (words in listOf("", "chicken")) {
+            if (words.isNotEmpty()) type(words)
+            assertTrue(whenItLogs(), whenItLogs().startsWith("Yesterday · "))
+            val key = nodes("logger.quickAdd").single()
+            assertIsWhole(key)
+            assertEquals("Quick add calories", key.said())
+            val apart =
+                listOf(
+                    key,
+                    nodes("logger.when").single(),
+                    nodes("logger.done").single(),
+                    nodes("logger.search").single(),
+                )
+            for ((at, one) in apart.withIndex()) {
+                for (other in apart.drop(at + 1)) {
+                    assertFalse("${one.said()} and ${other.said()}", one.boundsInWindow.overlaps(other.boundsInWindow))
+                }
+            }
+        }
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("logger.quickAdd").performClick()
+        waitFor("quickAdd.kcal")
+    }
+
+    /** What Return logs, whole, next to the field: with the last food's Undo waiting to be used too, where there's no room for both. */
+    @Test
+    fun theBestMatchIsInSightWithTheKeyboardUp() = theBestMatchIsInSight()
+
+    @Test
+    @TwiceTheText
+    fun soItIsAtTwiceTheFont() = theBestMatchIsInSight()
+
+    private fun theBestMatchIsInSight() {
+        open()
+        type("chicken")
+        assertTheBestMatchIsInSight()
+        rule.onNodeWithTag("logger.search").performImeAction()
+        waitUntil { typed() == "" }
+        waitFor("toast.undo")
+        type("egg")
+        assertTheBestMatchIsInSight()
+        // The foot is right after it.
+        bringIntoSight("logger.now")
+        rule.onNodeWithTag("logger.now").assertIsDisplayed()
+        press("logger.clearSearch")
+        waitFor("toast.undo")
+    }
+
+    private fun assertTheBestMatchIsInSight() {
+        rule.waitForIdle()
+        val best = nodes("logger.food").firstOrNull { it.said().contains("Return logs it") }
+        assertNotNull("The best match is there", best)
+        assertIsWhole(best!!)
+        val field = nodes("logger.search").single()
+        assertTrue(
+            "${best.boundsInWindow} over ${field.boundsInWindow}",
+            best.boundsInWindow.bottom <= field.boundsInWindow.top,
+        )
+        val message = nodes("toast").singleOrNull() ?: return
+        assertFalse("under ${message.boundsInWindow}", best.boundsInWindow.overlaps(message.boundsInWindow))
+    }
+
+    /** Where the field has the day's place, it says the day itself, and only for another than today. */
+    @Test
+    @OnItsSide(640, 320)
+    fun onItsSideTheFieldSaysWhichDayItAddsTo() {
+        open("-tab", "log", "-daysAgo", "1")
+        assertEquals("Add to yesterday", prompt())
+    }
+
+    /** As TalkBack says it, beside the words typed. */
+    private fun prompt() =
+        nodes("logger.search")
+            .single()
+            .config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            ?.joinToString()
+
+    /** A finger that goes through the list has the rest of it to see. The list goes by itself for new words, and that isn't one. */
+    @Test
+    fun aDragOfTheListPutsTheKeyboardAway() {
+        open()
+        type("chicken")
+        assertTrue("It scrolled by itself", isKeyboardUp())
+        rule.onNodeWithTag("logger.results").performTouchInput { swipeDown() }
+        waitUntilTheKeyboardIsDown()
+        assertEquals("chicken", typed())
+        rule.onNodeWithTag("logger.search").assertIsFocused()
+        rule.onNodeWithTag("logger.search").performClick()
+        waitUntil { isKeyboardUp() }
     }
 
     /** They stay in sight on a small phone as the keyboard comes up. */

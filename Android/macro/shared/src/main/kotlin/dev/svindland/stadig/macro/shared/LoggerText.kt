@@ -26,16 +26,38 @@ object LoggerText {
         time: MacroLoggerTime,
         strings: Strings,
         clock: LoggerClock,
-    ): String {
-        val day =
-            when (time.day.said) {
-                MacroRelativeDays.TODAY -> strings.get(R.string.logger_today)
-                MacroRelativeDays.YESTERDAY -> strings.get(R.string.logger_yesterday)
-                else -> clock.date(LocalDate.parse(time.day.day))
-            }
-        val at = if (time.kind == MacroLoggerTimes.NOW) strings.get(R.string.logger_now) else clock.time(time.millis)
-        return strings.get(R.string.log_beside, day, at)
-    }
+    ): String = strings.get(R.string.log_beside, whichDay(time, strings, clock), whatTime(time, strings, clock))
+
+    /** The day of that, for a line of its own: "Today", "Yesterday", "Sat, Dec 12". */
+    fun whichDay(
+        time: MacroLoggerTime,
+        strings: Strings,
+        clock: LoggerClock,
+    ): String =
+        when (time.day.said) {
+            MacroRelativeDays.TODAY -> strings.get(R.string.logger_today)
+            MacroRelativeDays.YESTERDAY -> strings.get(R.string.logger_yesterday)
+            else -> clock.date(LocalDate.parse(time.day.day))
+        }
+
+    /** And the time: "Now", "7:30 PM". */
+    fun whatTime(
+        time: MacroLoggerTime,
+        strings: Strings,
+        clock: LoggerClock,
+    ): String = if (time.kind == MacroLoggerTimes.NOW) strings.get(R.string.logger_now) else clock.time(time.millis)
+
+    /** What the empty field says where that's nowhere in sight: "Add to yesterday", and null for today. */
+    fun addTo(
+        day: MacroRelativeDay,
+        strings: Strings,
+        clock: LoggerClock,
+    ): String? =
+        if (day.said == MacroRelativeDays.TODAY) {
+            null
+        } else {
+            strings.get(R.string.log_add_to, LogText.relative(day, strings, clock.date))
+        }
 
     /** "30m ago", "2h ago". */
     fun ago(

@@ -40,6 +40,7 @@ import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.amount.AmountSheet
 import dev.svindland.stadig.macro.amount.QuickAddSheet
 import dev.svindland.stadig.macro.composer.ComposerFocus
+import dev.svindland.stadig.macro.shared.LoggerText
 import dev.svindland.stadig.macro.shared.MacroAmountViewModel
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroLoggerRow
@@ -57,13 +58,15 @@ private const val TIME = "time"
 /** How a food of the logger's was found, whichever row it's from, as iOS has it: what its save says for a source. */
 private const val FOUND = "search"
 
-/** About how high the head and the foot are, and what the rows are to have between the two, over the field: the best match and the next one. */
-private val HEAD = 160.dp
-private val FOOT = 60.dp
-private val ROWS = 150.dp
+/** About how high the field with what's round it and the foot are. Both are a fingertip's height or two, so larger text hardly shows. */
+private val FIELD_ROOM = 80.dp
+private val FOOT = 118.dp
 
-/** What of the foot is as high in larger text: its chips are a fingertip's already. */
-private val CHIPS = 100.dp
+/** And what does grow with it: what's left of the day, the best match with the next one, that match by itself, and an Undo of two lines. */
+private val HEAD = 80.dp
+private val ROWS = 130.dp
+private val BEST = 72.dp
+private val UNDO = 104.dp
 
 /** The field and a row, what's round them, and how wide a sheet has to be to have the field beside its handle. */
 private val FIELD_AND_ROW = 110.dp
@@ -105,7 +108,8 @@ internal fun LoggerSheet(
             quickAdd.close()
             model.close()
         }
-        // A food the catalog hasn't got closes as well, with nothing ever on its sheet: its words stay.
+        // By its sheet, also one that was there before the system ended the app; the model hears of one that's tried again after it
+        // (`whenIn`). A food the catalog hasn't got closes as well, with nothing ever on its sheet: its words stay.
         val isIn = calories?.done == true || amount?.let { it.done && it.screen != null } == true
         LaunchedEffect(isIn) { if (isIn) field.clearText() }
         val mark = MacroNumbers.mark(format.numbers)
@@ -154,7 +158,8 @@ internal fun LoggerSheet(
                     isCovered = amount != null || calories != null,
                     onClock = { page = TIME },
                     onAmount = { row, food ->
-                        amounts.openFood(food, row.fullName, FOUND, state.day, state.pickedMillis)
+                        val whenIn = model.whenIn(field.text.toString())
+                        amounts.openFood(food, row.fullName, FOUND, state.day, state.pickedMillis, whenIn)
                     },
                     onQuickAdd = {
                         // What's typed goes with it as far as it's calories.
@@ -165,6 +170,7 @@ internal fun LoggerSheet(
                             state.pickedMillis,
                             typed?.kcal.orEmpty(),
                             typed?.name.orEmpty(),
+                            model.whenIn(field.text.toString()),
                         )
                     },
                 )
@@ -176,9 +182,10 @@ internal fun LoggerSheet(
 }
 
 /**
- * What there is to log over the field. The head and the foot stay in sight where the rows have room between them. Else they're further up the
- * list, so that the best match is always next to the field. On a phone on its side the keyboard leaves about as much as one of the two, and
- * the field goes up beside the handle.
+ * What there is to log over the field. The day and the time, and Quick add, are always in sight. What's left of the day and the foot are where
+ * the rows have room for them, and else in among the rows. With words typed the best match is next to the field then: it's what Return logs,
+ * and goes before the foot, and before the last food's Undo, which waits. On a phone on its side the keyboard leaves about as much as the
+ * field, and it goes up beside the handle.
  */
 @Composable
 private fun SearchPage(
@@ -195,16 +202,19 @@ private fun SearchPage(
     val input = LocalInputModeManager.current
     val held = remember(input) { ComposerFocus(input) }
     val scale = LocalDensity.current.fontScale
-    val pinsFoot = maxHeight >= CHIPS + (FOOT + ROWS) * scale
-    val pinsHead = maxHeight >= CHIPS + (HEAD + FOOT + ROWS) * scale
-    val isLow = maxHeight < ROUND_THEM + FIELD_AND_ROW * scale && maxWidth >= WIDE_ENOUGH
     val list = rememberLazyListState()
     val screen = state.screen
-    val failed by app.problem.collectAsStateWithLifecycle()
-    val said = failed ?: state.problem
     val typed = field.text.isNotBlank()
-    val head: @Composable () -> Unit = { if (screen != null) LoggerHead(screen, format, onQuickAdd) }
-    val problems: @Composable () -> Unit = { LoggerProblems(state, app, format, model) }
+    val isLow = maxHeight < ROUND_THEM + FIELD_AND_ROW * scale && maxWidth >= WIDE_ENOUGH
+    val top = screen?.takeUnless { isLow }?.let { loggerWhen(it.time, format, maxWidth) }
+    val free = maxHeight - (top?.height ?: 0.dp) - FIELD_ROOM
+    val pinsFoot = free >= FOOT + ROWS * scale
+    val pinsHead = free >= FOOT + (ROWS + HEAD) * scale
+    val rowsRoom = if (pinsFoot) free - FOOT else free
+    val showsUndo = !typed || rowsRoom >= (BEST + UNDO) * scale
+    val failed by app.problem.collectAsStateWithLifecycle()
+    val problems = loggerProblems(state, failed, app, format, model)
+    val head: @Composable () -> Unit = { if (screen != null) LoggerHead(screen, format, onQuickAdd, isLow) }
     val foot: @Composable () -> Unit = {
         LoggerFoot(
             state,
@@ -218,11 +228,25 @@ private fun SearchPage(
             },
         )
     }
-    // With a row's room and no more, it's for what Return would log.
-    val showsUndo = !isLow || !typed
+    val footIsFirst = !typed && !isLow
+    val nextToTheField: @Composable () -> Unit = {
+        Column {
+            if (problems.isNotEmpty()) LoggerProblems(problems)
+            if (pinsFoot || footIsFirst) foot()
+        }
+    }
     val rows: @Composable () -> Unit = {
-        // They're others by themselves when an answer comes, and under the finger that logged one of them. The field isn't.
-        val step = listOf(screen?.groups?.map { group -> group.rows.map { it.key } }, state.logs, said != null, isLow)
+        // They're others by themselves when an answer comes, and under the finger that logged one of them or let go of what's said. What's over
+        // and beside them isn't, so the arrow logs the moment the last letter is typed.
+        val step =
+            listOf(
+                screen?.groups?.map { group ->
+                    group.rows.map { it.key }
+                },
+                state.logs,
+                problems.map { it.shape },
+                isLow,
+            )
         Column(Modifier.ignoringSecondTap(step, fromTheFirst = false)) {
             if (pinsHead) head()
             UndoPlace(Modifier.weight(1f), showsUndo) {
@@ -244,22 +268,29 @@ private fun SearchPage(
                             }
                         },
                         onQuickAdd,
-                        said,
-                        under = problems.takeUnless { pinsFoot || said == null },
-                        over = listOfNotNull(foot.takeUnless { pinsFoot }, head.takeUnless { pinsHead }),
+                        said = failed ?: state.unpicked ?: state.problem,
+                        under = nextToTheField.takeUnless { pinsFoot || (problems.isEmpty() && !footIsFirst) },
+                        afterTheFirst = foot.takeUnless { pinsFoot || footIsFirst },
+                        over = head.takeUnless { pinsHead },
                         isLow,
                     )
                 }
             }
-            if (pinsFoot) {
-                problems()
-                foot()
-            }
+            if (pinsFoot) nextToTheField()
         }
     }
+    // Beside the handle, where the day would be, the field says which one it adds to.
+    val prompt =
+        screen?.takeIf { isLow }?.let { LoggerText.addTo(it.time.day, format.strings, format.clock) }
+            ?: stringResource(R.string.logger_search)
     // One around it all: the rows' own can be too low for the message with the keyboard up.
     UndoPlace(Modifier.inTheField(held, isCovered), showsUndo) {
-        RowsAndField(isLow, rows) { LoggerField(field, held, onLog = model::log, isLow) }
+        Column(Modifier.fillMaxSize()) {
+            if (top != null) LoggerTop(top, onQuickAdd)
+            RowsAndField(isLow, rows, Modifier.weight(1f)) {
+                LoggerField(field, prompt, held, onLog = model::log, isLow)
+            }
+        }
     }
 }
 
@@ -272,8 +303,9 @@ private fun SearchPage(
 private fun RowsAndField(
     isLow: Boolean,
     rows: @Composable () -> Unit,
+    modifier: Modifier,
     field: @Composable () -> Unit,
-) = Layout(listOf(rows, field), Modifier.fillMaxSize()) { (rows, field), room ->
+) = Layout(listOf(rows, field), modifier.fillMaxSize()) { (rows, field), room ->
     val side = 16.dp.roundToPx()
     val across = if (isLow) (room.maxWidth - HANDLE_WIDTH.roundToPx()) / 2 - side else room.maxWidth - 2 * side
     val words = field.single().measure(Constraints(across, across, minHeight = 0, room.maxHeight))

@@ -145,7 +145,8 @@ private val WHOLE = object : BringIntoViewSpec {}
  * it ends what it scrolls with [LocalFootRoom], in a [ClearOfTheComposer]. The Undo snackbar stands over the composer.
  *
  * [tag] is where it is, for its test tags: "today" on Today and "tab" on the others. [onFind] opens the logger with words that nothing
- * was found for, by Return or by a tap on them: they go there, and the page is in sight again when that closes.
+ * was found for, by Return or by a tap on them: they go there, and the page is in sight again when that closes. It says whether it did:
+ * with the logger open already they stay here.
  */
 @Composable
 internal fun WithComposer(
@@ -154,7 +155,7 @@ internal fun WithComposer(
     placeholder: String,
     tag: String,
     modifier: Modifier = Modifier,
-    onFind: (String) -> Unit,
+    onFind: (String) -> Boolean,
     page: @Composable () -> Unit,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
@@ -181,9 +182,9 @@ internal fun WithComposer(
     LaunchedEffect(state.left) { state.left?.let { model.took(it, done = field.take(it)) } }
     LaunchedEffect(state.find) {
         val words = state.find ?: return@LaunchedEffect
-        close()
-        onFind(words)
-        model.found(words)
+        val opened = onFind(words)
+        if (opened) close()
+        model.found(words, opened)
     }
     WhenTheKeyboardGoes(held, close)
     LaunchedEffect(wayBack.isTaken) {

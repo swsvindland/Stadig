@@ -63,7 +63,8 @@ class MacroQuickAddViewModel(
 
     /**
      * Opens it for [day], or today without one, at [toMillis] if a time was picked. [mark] is the phone's decimal mark. [kcal] and
-     * [name] are what was typed already where it was opened from. Nothing happens while it's open.
+     * [name] are what was typed already where it was opened from. Once it's logged, by Add or by trying that again after the sheet has gone,
+     * [whenIn] is called. Nothing happens while it's open.
      */
     fun open(
         mark: String,
@@ -71,17 +72,19 @@ class MacroQuickAddViewModel(
         toMillis: Long? = null,
         kcal: String = "",
         name: String = "",
+        whenIn: () -> Unit = {},
     ) {
         if (open != null) return
         val typed = MacroQuickAdd(kcal, protein = "", carbs = "", fat = "", name, mark, day, toMillis)
         val record = newID()
         handle[RECORD] = record
-        start(record, MacroQuickAddShown(typed, comesTo = null, isIn = false))
+        start(record, MacroQuickAddShown(typed, comesTo = null, isIn = false), whenIn)
     }
 
     private fun start(
         record: String,
         before: MacroQuickAddShown,
+        whenIn: () -> Unit = {},
     ) {
         val about = QuickAddOf(record)
         lateinit var opening: MacroSheet<QuickAddAsk, MacroQuickAdd, MacroQuickAddShown>
@@ -96,7 +99,7 @@ class MacroQuickAddViewModel(
                         ?.let(::nameOf)
                 },
                 SheetCalls(
-                    ask = { ask(it, record, about, opening) },
+                    ask = { ask(it, record, about, opening, whenIn) },
                     draft = MacroQuickAddShown::typed,
                     with = { screen, typed -> screen.copy(typed = typed) },
                     done = MacroQuickAddShown::isIn,
@@ -127,6 +130,7 @@ class MacroQuickAddViewModel(
         record: String,
         about: Any,
         opening: MacroSheet<QuickAddAsk, MacroQuickAdd, MacroQuickAddShown>,
+        whenIn: () -> Unit,
     ): BridgeResult<MacroQuickAddShown> =
         when (what) {
             is QuickAddAsk.Show -> {
@@ -139,6 +143,7 @@ class MacroQuickAddViewModel(
             is QuickAddAsk.Save -> {
                 val save = MacroQuickAddSave(what.action, record, what.typed)
                 opening.outcome(model.saveQuickAdd(save, about)) {
+                    whenIn()
                     MacroQuickAddShown(what.typed, shown.value?.screen?.comesTo, isIn = true)
                 }
             }
