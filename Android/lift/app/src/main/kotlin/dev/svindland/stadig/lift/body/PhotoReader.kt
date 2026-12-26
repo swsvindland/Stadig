@@ -2,8 +2,11 @@ package dev.svindland.stadig.lift.body
 
 import android.content.ContentResolver
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.util.Log
@@ -33,7 +36,10 @@ internal class PhotoReader(
     private val resolver: ContentResolver,
     private val size: suspend (width: Int, height: Int) -> BridgeResult<PhotoSize>,
 ) {
-    /** Null for what can't be read. The picker gives the app this one picture, and it may have to come from the cloud first. */
+    /**
+     * Null for what can't be read, or that the phone has no memory left for. The picker gives the app this one picture, and it may have
+     * to come from the cloud first.
+     */
     suspend fun read(picked: Uri): ByteArray? =
         withContext(Dispatchers.IO) {
             try {
@@ -52,22 +58,39 @@ internal class PhotoReader(
                 jpeg(picture, quality)
             } catch (e: Exception) {
                 ensureActive()
-                // A picture's address, which the message can have, isn't for a log.
-                Log.w(TAG, "A picked photo couldn't be read: ${e.javaClass.simpleName}")
-                null
+                unread(e)
+            } catch (e: OutOfMemoryError) {
+                unread(e)
             }
         }
 
-    private fun jpeg(
+    /** A picture's address, which the message can have, isn't for a log. */
+    private fun unread(why: Throwable): ByteArray? {
+        Log.w(TAG, "A picked photo couldn't be read: ${why.javaClass.simpleName}")
+        return null
+    }
+
+    /** [read]'s last step, by itself for its test: a picture of ten bits to a colour comes in a HEIF, which a test can't make. */
+    fun jpeg(
         picture: Bitmap,
         quality: Int,
     ): ByteArray {
-        val plain =
-            if (picture.config == Bitmap.Config.ARGB_8888) picture else picture.copy(Bitmap.Config.ARGB_8888, false)
+        val isPlain = picture.config == Bitmap.Config.ARGB_8888 && !picture.hasAlpha()
+        val plain = if (isPlain) picture else onWhite(picture)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) plain.gainmap = null
         val out = ByteArrayOutputStream()
         if (!plain.compress(Bitmap.CompressFormat.JPEG, quality, out)) throw IOException("No JPEG came of it")
         return out.toByteArray()
+    }
+
+    /** As a JPEG can have it: eight bits to a colour, and white where it's seen through, as on iOS. Left alone, that would be black. */
+    private fun onWhite(picture: Bitmap): Bitmap {
+        val plain = Bitmap.createBitmap(picture.width, picture.height, Bitmap.Config.ARGB_8888, false)
+        Canvas(plain).apply {
+            drawColor(Color.WHITE)
+            drawBitmap(picture, null, Rect(0, 0, picture.width, picture.height), null)
+        }
+        return plain
     }
 }
 
@@ -91,36 +114,42 @@ internal class Pictures(
         size: IntSize,
     ): ImageBitmap? = drawn.get(id to size)
 
-    /** Null when it can't be read, or is gone. */
+    /** Null when it can't be read, is gone, or the phone has no memory left for it. */
     suspend fun draw(
         id: String,
         size: IntSize,
+    ): ImageBitmap? =
+        try {
+            read(id)?.let { jpeg ->
+                withContext(Dispatchers.Default) { covering(size, jpeg) }.also { drawn.put(id to size, it) }
+            }
+        } catch (e: IOException) {
+            undrawn(id, e)
+        } catch (e: OutOfMemoryError) {
+            undrawn(id, e)
+        }
+
+    private fun undrawn(
+        id: String,
+        why: Throwable,
     ): ImageBitmap? {
-        val jpeg = read(id) ?: return null
-        val picture = withContext(Dispatchers.Default) { covering(size, jpeg, id) } ?: return null
-        drawn.put(id to size, picture)
-        return picture
+        Log.w(TAG, "Photo $id can't be drawn: ${why.javaClass.simpleName}")
+        return null
     }
 
     /** [jpeg] at about the size it takes to cover [size], and no larger than it is. */
     private fun covering(
         size: IntSize,
         jpeg: ByteArray,
-        id: String,
-    ): ImageBitmap? =
-        try {
-            ImageDecoder
-                .decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(jpeg))) { decoder, info, _ ->
-                    val (width, height) = info.size.width.toDouble() to info.size.height.toDouble()
-                    val scale = maxOf(size.width / width, size.height / height)
-                    if (scale < 1) {
-                        decoder.setTargetSize(ceil(width * scale).toInt(), ceil(height * scale).toInt())
-                    }
-                }.asImageBitmap()
-        } catch (e: IOException) {
-            Log.w(TAG, "Photo $id can't be drawn: ${e.javaClass.simpleName}")
-            null
-        }
+    ): ImageBitmap =
+        ImageDecoder
+            .decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(jpeg))) { decoder, info, _ ->
+                val (width, height) = info.size.width.toDouble() to info.size.height.toDouble()
+                val scale = maxOf(size.width / width, size.height / height)
+                if (scale < 1) {
+                    decoder.setTargetSize(ceil(width * scale).toInt(), ceil(height * scale).toInt())
+                }
+            }.asImageBitmap()
 
     private companion object {
         /** Some fifteen of the large ones, or sixty of the strip's. */

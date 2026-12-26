@@ -618,7 +618,8 @@ class LiftAppModel(
     }
 
     /** Whether what failed was about a tap, which is answered whatever it runs after. */
-    private val Any.isATap get() = this is PlanAnswer || this is SettingRequest || this is RecordRequest
+    private val Any.isATap
+        get() = this is PlanAnswer || this is SettingRequest || this is RecordRequest || this is PhotoRequest
 
     /** The newest [limit] of History, 1 to 5000, as [plan]. A list that grows asks for the whole of it each time, to where it has come. */
     suspend fun history(limit: Int): BridgeResult<HistoryScreen> {

@@ -386,9 +386,9 @@ The test tags are iOS's (`body.screen`, `body.addMeasurements`, `body.latest`, `
 **Progress photos** (`PhotosPage`) are a page over Body, from its row there or the camera beside its title. "Never leave the app" holds from the picker on:
 
 - The phone's own picker shows the pictures (`PickVisualMedia`), so the app asks for no permission and sees only the one that's picked.
-- `PhotoReader` makes the picture into what's kept, in memory: upright, at the size `photoSizeJSON` gives, as a JPEG of the pixels alone. Where and when it was taken and with what aren't in it, nor the second picture an HDR one carries. No file is made of it, and `PhotosPageTest` compares the app's files before and after.
+- `PhotoReader` makes the picture into what's kept, in memory: upright, at the size `photoSizeJSON` gives, as a JPEG of the pixels alone, on white where the picture can be seen through. Where and when it was taken and with what aren't in it, nor the second picture an HDR one carries. No file is made of it, and `PhotosPageTest` compares the app's files before and after.
 - The pose and the id are the photo's from the moment the picker opens, and are in the saved state, since the system can stop the app behind the picker.
-- `PhotoAdds` is the app model's, so Back doesn't lose a picture that's still being fetched from the cloud. A save that fails is said at the root, and Try again sends the same bytes by the same id. A picture that can't be read is iOS's alert, over whichever page is up.
+- `PhotoAdds` is the app model's, so Back doesn't lose a picture that's still being fetched from the cloud. A save that fails is said at the root, and Try again sends the same bytes by the same id. A picture that can't be read, or that there's no memory for, is iOS's alert, over whichever page is up.
 - The page reads each photo's picture by itself and draws it at about the size it's shown at. The last 24 MB drawn are kept, in memory alone.
 
 Here they differ from iOS:

@@ -1,7 +1,9 @@
 package dev.svindland.stadig.lift
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.net.Uri
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -17,12 +19,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -66,6 +70,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -343,9 +348,10 @@ class PhotosPageTest {
         away: () -> Set<String> = { emptySet() },
         isReading: Boolean = false,
         onPhotos: OnPhotos = OnPhotos(),
+        picture: ByteArray? = null,
     ) = rule.setContent {
         StadigTheme(accent = Ink.lift) {
-            val pictures = remember { Pictures { null } }
+            val pictures = remember { Pictures { picture } }
             PhotosContent(PageState(PhotosScreen(photos), null), away(), "front", isReading, pictures, onPhotos)
         }
     }
@@ -355,6 +361,53 @@ class PhotosPageTest {
         content(emptyList(), isReading = true)
         rule.onNodeWithTag("body.addPhoto").assertIsNotEnabled()
     }
+
+    /** How wide and how high what's red in the first photo of the strip is, or null while none of it is. */
+    private fun red(): Pair<Int, Int>? {
+        val pixels =
+            rule
+                .onAllNodesWithTag("photos.photo")
+                .onFirst()
+                .captureToImage()
+                .toPixelMap()
+        val places =
+            (0 until pixels.height).flatMap { y ->
+                (0 until pixels.width)
+                    .filter { x -> pixels[x, y].let { it.red > 0.7f && it.blue < 0.4f } }
+                    .map { it to y }
+            }
+        if (places.isEmpty()) return null
+        val (across, down) = places.map { it.first } to places.map { it.second }
+        return across.max() - across.min() + 1 to down.max() - down.min() + 1
+    }
+
+    /**
+     * A picture lying down, [times] as high as its upright place, with a red circle of [CIRCLE] of its height in the middle. The place is
+     * 90 by 120 dp, and the picture covers it: as high as it is, and cut at the sides.
+     */
+    private fun drawsItsCircleRound(times: Float) {
+        val place = with(rule.density) { 120.dp.toPx() }
+        val height = place * times
+        val bitmap = Bitmap.createBitmap((height * 4 / 3).toInt(), height.toInt(), Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).apply {
+            drawColor(Color.WHITE)
+            drawCircle(width / 2f, height / 2, height * CIRCLE / 2, Paint().apply { color = Color.RED })
+        }
+        // Not a JPEG, whose colours are half as sharp as it is.
+        val picture = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        content(listOf(PhotoView("a", day = "2026-12-16", pose = "front")), picture = picture)
+        rule.waitUntil("It's drawn", 15_000) { red() != null }
+        val (across, down) = checkNotNull(red())
+        val expected = place * CIRCLE
+        assertEquals("How high", expected, down.toFloat(), expected * 0.05f)
+        assertEquals("How wide", expected, across.toFloat(), expected * 0.05f)
+    }
+
+    @Test
+    fun aPictureLargerThanItsPlaceIsDrawnInItsOwnShape() = drawsItsCircleRound(times = 4f)
+
+    @Test
+    fun aPictureSmallerThanItsPlaceIsDrawnInItsOwnShape() = drawsItsCircleRound(times = 0.5f)
 
     /** The next one has it, or from the end the one before, and with none left the button to add one. */
     @Test
@@ -415,5 +468,8 @@ class PhotosPageTest {
     private companion object {
         /** Noon in Oslo. */
         val NOON = Instant.parse("2026-12-16T11:00:00Z").toEpochMilli()
+
+        /** Of a picture's height. Its width in the place is 0.75 of that, so all of the circle is in it. */
+        const val CIRCLE = 0.6f
     }
 }

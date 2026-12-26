@@ -68,8 +68,8 @@ internal class PhotoAdds(
                 val answer = model.addPhoto(request, jpeg)
                 isOut = false
                 when (answer) {
-                    is BridgeResult.Ok -> model.settle(request.id)
-                    is BridgeResult.Failed -> if (!dismissed) model.say(request.id, problem(answer))
+                    is BridgeResult.Ok -> model.settle(request)
+                    is BridgeResult.Failed -> if (!dismissed) model.say(request, problem(answer))
                 }
             }
         }

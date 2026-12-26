@@ -9,8 +9,10 @@ import android.graphics.Paint
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import androidx.compose.ui.unit.IntSize
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.lift.body.PhotoReader
+import dev.svindland.stadig.lift.body.Pictures
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -133,6 +135,60 @@ class PhotoReaderTest {
         val jpeg = checkNotNull(read(file))
         assertFalse(jpeg.drawn().hasGainmap())
         assertFalse("hdrgm" in String(jpeg, Charsets.ISO_8859_1))
+    }
+
+    private fun png(
+        name: String,
+        bitmap: Bitmap,
+    ) = file(name).apply { outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+
+    /** Someone cut out of their background, say. A JPEG can't be seen through, and iOS has white there. */
+    @Test
+    fun whatsSeenThroughIsWhite() {
+        val bitmap = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
+        val half = Paint().apply { color = Color.argb(128, 255, 0, 0) }
+        Canvas(bitmap).drawRect(300f, 0f, 600f, 800f, half)
+        val kept = read(png("seen-through.png", bitmap)).drawn()
+        for ((x, expected) in listOf(100 to Color.WHITE, 500 to Color.rgb(255, 127, 127))) {
+            val there = kept.getPixel(x, 400)
+            for (part in listOf<(Int) -> Int>(Color::red, Color::green, Color::blue)) {
+                val (wanted, got) = part(expected).toFloat() to part(there).toFloat()
+                assertEquals("At $x: ${Integer.toHexString(there)}", wanted, got, 8f)
+            }
+        }
+    }
+
+    /** Sixteen bits to a colour, where a JPEG has eight. */
+    @Test
+    fun aDeepOneIsKeptAsAnyOther() {
+        val bitmap = Bitmap.createBitmap(600, 800, Bitmap.Config.RGBA_F16, false)
+        Canvas(bitmap).apply {
+            drawColor(Color.RED)
+            drawRect(300f, 0f, 600f, 800f, Paint().apply { color = Color.BLUE })
+        }
+        val file = png("deep.png", bitmap)
+        assertEquals("It's one", 16, file.readBytes()[24].toInt())
+        val kept = read(file).drawn()
+        assertEquals(600 to 800, kept.width to kept.height)
+        assertTrue(kept.isRed(100, 400))
+        assertEquals("Blue", 0f, Color.red(kept.getPixel(500, 400)).toFloat(), 20f)
+        assertEquals("Blue", 255f, Color.blue(kept.getPixel(500, 400)).toFloat(), 20f)
+    }
+
+    /** What a phone's camera can take in HDR, as Android hands it over from 13 on. */
+    @Test
+    fun aTenBitOneIsKeptAsAnyOther() {
+        assumeTrue("Android has them from 13", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        val bitmap = Bitmap.createBitmap(60, 80, Bitmap.Config.RGBA_1010102, false).apply { eraseColor(Color.RED) }
+        assertTrue(reader.jpeg(bitmap, quality = 70).drawn().isRed(30, 40))
+    }
+
+    /** A picture the phone has no room for is one that can't be read, and a photo there's no room to draw stays grey. */
+    @Test
+    fun withNoMemoryLeftTheAppGoesOn() {
+        val full = PhotoReader(context.contentResolver) { _, _ -> throw OutOfMemoryError("Full") }
+        assertNull(runBlocking { full.read(Uri.fromFile(picture(1200, 1600))) })
+        assertNull(runBlocking { Pictures { throw OutOfMemoryError("Full") }.draw("a", IntSize(90, 120)) })
     }
 
     @Test
