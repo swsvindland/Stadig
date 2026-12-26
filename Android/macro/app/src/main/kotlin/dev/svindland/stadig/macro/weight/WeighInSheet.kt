@@ -77,6 +77,7 @@ import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.isDoneTyping
 import dev.svindland.stadig.design.rememberRowsFocus
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.takesAKeyboardsFocus
 import dev.svindland.stadig.macro.NumeralField
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.RoundStep
@@ -200,7 +201,11 @@ internal fun WeighInSheet(
         val none = comesTo.recent.isEmpty()
         Footnote(
             stringResource(R.string.weigh_in_note),
-            Modifier.testTag("weighIn.note").inTheRowsPlace(focus, empty = none),
+            Modifier
+                .testTag("weighIn.note")
+                .inTheRowsPlace(focus, empty = none)
+                // Only for the focus of the last of them: with rows there it would be a stop on the way to them, with nothing to do.
+                .then(if (none) Modifier.takesAKeyboardsFocus() else Modifier),
         )
         if (!none) Recent(comesTo, focus, format, model)
         if (short) save()

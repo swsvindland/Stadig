@@ -1,18 +1,11 @@
 package dev.svindland.stadig.lift.history
 
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -20,7 +13,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalInputModeManager
+import dev.svindland.stadig.design.takesAKeyboardsFocus
 
 /**
  * For what has a menu and nothing else to it, an activity in the history or a photo: a long press opens it and, with a keyboard, Enter, as it's
@@ -42,14 +35,4 @@ internal fun Modifier.opensOnlyAMenu(onMenu: () -> Unit): Modifier {
             },
         )
     }
-}
-
-/** For what's no button. Like a button's, its focus is a keyboard's alone. */
-@Composable
-internal fun Modifier.takesAKeyboardsFocus(): Modifier {
-    val source = remember { MutableInteractionSource() }
-    val modes = LocalInputModeManager.current
-    return indication(source, LocalIndication.current)
-        .focusProperties { canFocus = modes.inputMode == InputMode.Keyboard }
-        .focusable(interactionSource = source)
 }

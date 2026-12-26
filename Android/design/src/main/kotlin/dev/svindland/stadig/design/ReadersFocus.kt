@@ -58,6 +58,8 @@ class ReadersFocus internal constructor(
      * Brings it back to the [place] that opens a menu or a sheet, once that has come up and gone. It's called as that's asked for. TalkBack
      * goes back by itself as long as nothing has changed there. Where what was done in the menu or the sheet has changed it, or a message
      * comes over it, the focus is on something else, or on the first thing there is.
+     *
+     * Not for a menu that opens a sheet: the page has the window's focus for a moment between the two, and it's done by then.
      */
     fun comesBackTo(place: String) {
         if (!isThere()) return
@@ -153,7 +155,8 @@ class ReadersFocus internal constructor(
 
     /**
      * Scrolls it in sight, and up from where the message comes. What that covers is off the page for a reader, whose focus would go
-     * elsewhere again.
+     * elsewhere again. Of what's taller than the room there is, the top is cut and stays so: brought in sight, it would have the foot back
+     * under the message.
      */
     private suspend fun bringInSight(there: SemanticsNode) {
         val around = generateSequence(there.parent) { it.parent }
@@ -161,7 +164,7 @@ class ReadersFocus internal constructor(
         val foot = page.positionInRoot.y + page.size.height - with(there.layoutInfo.density) { messageHeight().toPx() }
         val under = there.positionInRoot.y + there.size.height - foot
         val over = there.positionInRoot.y - page.positionInRoot.y
-        val by = if (under > 0) under else minOf(over, 0f)
+        val by = if (under > 0) under else minOf(maxOf(over, under), 0f)
         if (by == 0f) return
         val _ = page.config.getOrNull(SemanticsActions.ScrollByOffset)?.invoke(Offset(0f, by))
     }
