@@ -1,0 +1,1971 @@
+{
+  "app" : "macroTrack",
+  "created" : 1798317521926,
+  "format" : "system-backup",
+  "formatVersion" : 1,
+  "records" : [
+    {
+      "deleted" : false,
+      "kind" : "check-in",
+      "payload" : {
+        "carbs" : 360,
+        "day" : "2026-07-13",
+        "expenditure" : 2750,
+        "fat" : 92,
+        "graceWeeks" : 1,
+        "id" : "3B9F6E2C-8A41-4D7E-1290-1E6A9D4F2C87",
+        "kcal" : 2950,
+        "madeFor" : {
+          "kind" : "leanBulk",
+          "start" : "2026-06-01"
+        },
+        "protein" : 170,
+        "reason" : "Your lifts are climbing, so another week as you are.",
+        "status" : "holding",
+        "updatedAt" : 1783918800000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1783918800000,
+      "uuid" : "3B9F6E2C-8A41-4D7E-1290-1E6A9D4F2C87"
+    },
+    {
+      "deleted" : false,
+      "kind" : "check-in",
+      "payload" : {
+        "answers" : {
+          "hunger" : "some",
+          "keepGoing" : "yes",
+          "tiredness" : "fine"
+        },
+        "carbs" : 215,
+        "day" : "2026-10-12",
+        "expenditure" : 2700,
+        "fat" : 74,
+        "id" : "3B9F6E2C-8A41-4D7E-B791-1E6A9D4F2C87",
+        "kcal" : 2250,
+        "madeFor" : {
+          "kind" : "cut",
+          "start" : "2026-08-24"
+        },
+        "planCheck" : "Hold at maintenance for two weeks?",
+        "protein" : 180,
+        "reason" : "You're losing at the pace you chose.",
+        "status" : "updated",
+        "updatedAt" : 1791741600000,
+        "waist" : {
+          "cm" : 93.5,
+          "day" : "2026-10-11"
+        }
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1791741600000,
+      "uuid" : "3B9F6E2C-8A41-4D7E-B791-1E6A9D4F2C87"
+    },
+    {
+      "deleted" : false,
+      "kind" : "check-in",
+      "payload" : {
+        "answers" : {
+          "hunger" : "aLot",
+          "keepGoing" : "notSure"
+        },
+        "carbs" : 175,
+        "day" : "2026-10-19",
+        "expenditure" : 2650,
+        "fat" : 73,
+        "id" : "3B9F6E2C-8A41-4D7E-BC91-1E6A9D4F2C87",
+        "kcal" : 2100,
+        "madeFor" : {
+          "kind" : "cut",
+          "start" : "2026-08-24"
+        },
+        "plan" : {
+          "carbs" : 205,
+          "fat" : 73,
+          "kcal" : 2200,
+          "protein" : 180
+        },
+        "protein" : 185,
+        "reason" : "Your own targets.",
+        "status" : "manual",
+        "updatedAt" : 1792389600000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792389600000,
+      "uuid" : "3B9F6E2C-8A41-4D7E-BC91-1E6A9D4F2C87"
+    },
+    {
+      "deleted" : false,
+      "kind" : "custom-food",
+      "payload" : {
+        "food" : {
+          "barcode" : "02900004711040",
+          "basis" : "g",
+          "brand" : "Eksempelmeieriet",
+          "extras" : {
+            "iron" : 5.5
+          },
+          "id" : "custom:00000000-0000-0000-0000-000000000601",
+          "name" : "Knekkebrød \"med alt\" fra Ålesund",
+          "nutrients" : {
+            "carbs" : 46,
+            "fat" : 18,
+            "fiber" : 16.5,
+            "kcal" : 418,
+            "protein" : 12.5,
+            "saturatedFat" : 2.25,
+            "sodium" : 520,
+            "sugar" : 1.5
+          },
+          "popularity" : 0,
+          "portions" : [
+            {
+              "amount" : 13.5,
+              "label" : "1 skive"
+            }
+          ],
+          "processing" : 3,
+          "source" : "label",
+          "sourceVersion" : 1
+        },
+        "id" : "00000000-0000-0000-0000-000000000601",
+        "updatedAt" : 1791349200000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1791349200000,
+      "uuid" : "00000000-0000-0000-0000-000000000601"
+    },
+    {
+      "deleted" : false,
+      "kind" : "custom-food",
+      "payload" : {
+        "food" : {
+          "basis" : "serving",
+          "extras" : {
+
+          },
+          "id" : "custom:00000000-0000-0000-0000-000000000602",
+          "name" : "Kullsyrevann med lime 🫧",
+          "nutrients" : {
+            "carbs" : 0,
+            "fat" : 0,
+            "kcal" : 0,
+            "protein" : 0
+          },
+          "popularity" : 0,
+          "portions" : [
+
+          ],
+          "source" : "custom",
+          "sourceVersion" : 2
+        },
+        "id" : "00000000-0000-0000-0000-000000000602",
+        "updatedAt" : 1791435600000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1791435600000,
+      "uuid" : "00000000-0000-0000-0000-000000000602"
+    },
+    {
+      "deleted" : false,
+      "kind" : "day-status",
+      "payload" : {
+        "day" : "2026-10-11",
+        "id" : "00000000-0000-0000-0000-000000000453",
+        "state" : "fasting",
+        "updatedAt" : 1791781200000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1791781200000,
+      "uuid" : "00000000-0000-0000-0000-000000000453"
+    },
+    {
+      "deleted" : false,
+      "kind" : "day-status",
+      "payload" : {
+        "day" : "2026-10-19",
+        "id" : "00000000-0000-0000-0000-000000000451",
+        "state" : "complete",
+        "updatedAt" : 1792443600000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792443600000,
+      "uuid" : "00000000-0000-0000-0000-000000000451"
+    },
+    {
+      "deleted" : false,
+      "kind" : "day-status",
+      "payload" : {
+        "day" : "2026-10-20",
+        "id" : "00000000-0000-0000-0000-000000000452",
+        "state" : "partial",
+        "updatedAt" : 1792530000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792530000000,
+      "uuid" : "00000000-0000-0000-0000-000000000452"
+    },
+    {
+      "deleted" : false,
+      "kind" : "entry",
+      "payload" : {
+        "amountLabel" : "1 cup",
+        "count" : 1,
+        "date" : 1792389600000,
+        "day" : "2026-10-19",
+        "fluid" : 237,
+        "foodID" : "usda:171890",
+        "grams" : 237,
+        "id" : "00000000-0000-0000-0000-000000000101",
+        "micros" : {
+          "caffeine" : 95
+        },
+        "name" : "Coffee, brewed",
+        "nutrients" : {
+          "carbs" : 0,
+          "fat" : 0,
+          "kcal" : 2.5,
+          "protein" : 0.25
+        },
+        "processing" : 1,
+        "source" : "drink",
+        "unitID" : "portion:0",
+        "updatedAt" : 1792389600000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792389600000,
+      "uuid" : "00000000-0000-0000-0000-000000000101"
+    },
+    {
+      "deleted" : false,
+      "kind" : "entry",
+      "payload" : {
+        "amountLabel" : "140 g",
+        "count" : 140,
+        "date" : 1792407600000,
+        "day" : "2026-10-19",
+        "foodID" : "usda:175168",
+        "grams" : 140,
+        "id" : "00000000-0000-0000-0000-000000000121",
+        "micros" : {
+          "potassium" : 537.5,
+          "vitaminD" : 18.25
+        },
+        "name" : "Salmon fillets",
+        "nutrients" : {
+          "carbs" : 0,
+          "fat" : 17.25,
+          "kcal" : 288.5,
+          "protein" : 31,
+          "saturatedFat" : 3.5,
+          "sodium" : 85.5
+        },
+        "processing" : 1,
+        "source" : "plan",
+        "unitID" : "g",
+        "updatedAt" : 1792407600000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792407600000,
+      "uuid" : "00000000-0000-0000-0000-000000000121"
+    },
+    {
+      "deleted" : false,
+      "kind" : "entry",
+      "payload" : {
+        "amountLabel" : "180 g",
+        "count" : 180,
+        "date" : 1792407601000,
+        "day" : "2026-10-19",
+        "foodID" : "usda:168878",
+        "grams" : 180,
+        "id" : "00000000-0000-0000-0000-000000000122",
+        "name" : "White rice",
+        "nutrients" : {
+          "carbs" : 50.75,
+          "fat" : 0.5,
+          "fiber" : 0.75,
+          "kcal" : 234,
+          "protein" : 4.75
+        },
+        "processing" : 1,
+        "source" : "plan",
+        "unitID" : "g",
+        "updatedAt" : 1792407600000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792407600000,
+      "uuid" : "00000000-0000-0000-0000-000000000122"
+    },
+    {
+      "deleted" : false,
+      "kind" : "entry",
+      "payload" : {
+        "amountLabel" : "50 g",
+        "count" : 50,
+        "date" : 1792407602000,
+        "day" : "2026-10-19",
+        "fermented" : true,
+        "foodID" : "usda:170392",
+        "grams" : 50,
+        "id" : "00000000-0000-0000-0000-000000000123",
+        "name" : "Kimchi",
+        "nutrients" : {
+          "carbs" : 1.25,
+          "fat" : 0.25,
+          "kcal" : 7.5,
+          "protein" : 0.5
+        },
+        "processing" : 3,
+        "source" : "plan",
+        "unitID" : "g",
+        "updatedAt" : 1792407600000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792407600000,
+      "uuid" : "00000000-0000-0000-0000-000000000123"
+    },
+    {
+      "deleted" : false,
+      "kind" : "entry",
+      "payload" : {
+        "amountLabel" : "200 g",
+        "brand" : "Eksempelmeieriet",
+        "count" : 200,
+        "date" : 1792476000000,
+        "day" : "2026-10-20",
+        "fermented" : true,
+        "foodID" : "off:02900004711033",
+        "grams" : 200,
+        "id" : "00000000-0000-0000-0000-000000000111",
+        "micros" : {
+          "calcium" : 250,
+          "vitaminB12" : 1.5
+        },
+        "name" : "Skyr naturell",
+        "nutrients" : {
+          "carbs" : 7.5,
+          "fat" : 0.5,
+          "fiber" : 0,
+          "kcal" : 124,
+          "protein" : 22,
+          "saturatedFat" : 0.25,
+          "sodium" : 90,
+          "sugar" : 7.5
+        },
+        "processing" : 1,
+        "source" : "recipe",
+        "unitID" : "g",
+        "updatedAt" : 1792476000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792476000000,
+      "uuid" : "00000000-0000-0000-0000-000000000111"
+    },
+    {
+      "deleted" : false,
+      "kind" : "entry",
+      "payload" : {
+        "amountLabel" : "1 medium",
+        "count" : 1,
+        "date" : 1792476001000,
+        "day" : "2026-10-20",
+        "foodID" : "usda:173944",
+        "grams" : 118,
+        "id" : "00000000-0000-0000-0000-000000000112",
+        "micros" : {
+          "potassium" : 422.5
+        },
+        "name" : "Bananas, raw",
+        "nutrients" : {
+          "carbs" : 27,
+          "fat" : 0.5,
+          "fiber" : 3,
+          "kcal" : 105,
+          "protein" : 1.25
+        },
+        "processing" : 1,
+        "source" : "recipe",
+        "unitID" : "portion:2",
+        "updatedAt" : 1792476000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792476000000,
+      "uuid" : "00000000-0000-0000-0000-000000000112"
+    },
+    {
+      "deleted" : false,
+      "kind" : "entry",
+      "payload" : {
+        "amountLabel" : "1 porsjon",
+        "confidence" : 0.625,
+        "date" : 1792528200000,
+        "day" : "2026-10-20",
+        "id" : "00000000-0000-0000-0000-000000000102",
+        "loggedAt" : 1792529100000,
+        "name" : "Fiskegrateng \"fra mor\"",
+        "nutrients" : {
+          "carbs" : 48,
+          "fat" : 24.5,
+          "kcal" : 540,
+          "protein" : 31
+        },
+        "source" : "photo",
+        "updatedAt" : 1792562400000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792562400000,
+      "uuid" : "00000000-0000-0000-0000-000000000102"
+    },
+    {
+      "deleted" : false,
+      "kind" : "entry",
+      "payload" : {
+        "amountLabel" : "Quick add",
+        "date" : 1792576800000,
+        "day" : "2026-10-21",
+        "id" : "00000000-0000-0000-0000-000000000103",
+        "name" : "Blåbær 🫐 og fløte",
+        "nutrients" : {
+          "carbs" : 21,
+          "fat" : 24,
+          "kcal" : 310,
+          "protein" : 2
+        },
+        "source" : "quickAdd",
+        "updatedAt" : 1792576800000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792576800000,
+      "uuid" : "00000000-0000-0000-0000-000000000103"
+    },
+    {
+      "deleted" : true,
+      "kind" : "entry",
+      "schemaVersion" : 1,
+      "updatedAt" : 1792580400000,
+      "uuid" : "00000000-0000-0000-0000-000000000125"
+    },
+    {
+      "deleted" : false,
+      "kind" : "entry",
+      "payload" : {
+        "amountLabel" : "2 skive",
+        "brand" : "Eksempelmeieriet",
+        "count" : 2,
+        "date" : 1792594800000,
+        "day" : "2026-10-21",
+        "foodID" : "custom:00000000-0000-0000-0000-000000000601",
+        "grams" : 27,
+        "id" : "00000000-0000-0000-0000-000000000104",
+        "micros" : {
+          "iron" : 1.485
+        },
+        "name" : "Knekkebrød \"med alt\" fra Ålesund",
+        "nutrients" : {
+          "carbs" : 12.420000000000002,
+          "fat" : 4.86,
+          "fiber" : 4.455,
+          "kcal" : 112.86000000000001,
+          "protein" : 3.375,
+          "saturatedFat" : 0.6075,
+          "sodium" : 140.4,
+          "sugar" : 0.405
+        },
+        "processing" : 3,
+        "source" : "label",
+        "unitID" : "portion:0",
+        "updatedAt" : 1792594800000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792594800000,
+      "uuid" : "00000000-0000-0000-0000-000000000104"
+    },
+    {
+      "deleted" : false,
+      "kind" : "entry",
+      "payload" : {
+        "day" : "2026-10-21",
+        "id" : "00000000-0000-0000-0000-000000000190",
+        "plate" : [
+          {
+            "glass" : true,
+            "ml" : 200
+          }
+        ],
+        "title" : "Eplesaft"
+      },
+      "schemaVersion" : 99,
+      "updatedAt" : 1792605600000,
+      "uuid" : "00000000-0000-0000-0000-000000000190"
+    },
+    {
+      "deleted" : false,
+      "kind" : "entry",
+      "payload" : {
+        "amountLabel" : "1 beger",
+        "brand" : "Eksempelmeieriet",
+        "count" : 1,
+        "date" : 1792666800000,
+        "day" : "2026-10-22",
+        "fermented" : true,
+        "foodID" : "off:02900004711033",
+        "grams" : 160,
+        "id" : "00000000-0000-0000-0000-000000000105",
+        "micros" : {
+          "calcium" : 200,
+          "vitaminB12" : 1.2000000000000002
+        },
+        "name" : "Skyr naturell",
+        "nutrients" : {
+          "carbs" : 6,
+          "fat" : 0.4,
+          "fiber" : 0,
+          "kcal" : 99.2,
+          "protein" : 17.6,
+          "saturatedFat" : 0.2,
+          "sodium" : 72,
+          "sugar" : 6
+        },
+        "processing" : 1,
+        "source" : "barcode",
+        "unitID" : "portion:0",
+        "updatedAt" : 1792609200000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792609200000,
+      "uuid" : "00000000-0000-0000-0000-000000000105"
+    },
+    {
+      "deleted" : false,
+      "kind" : "fast",
+      "payload" : {
+        "end" : 1791743400000,
+        "goalHours" : 24,
+        "id" : "00000000-0000-0000-0000-000000000801",
+        "start" : 1791658800000,
+        "updatedAt" : 1791743400000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1791743400000,
+      "uuid" : "00000000-0000-0000-0000-000000000801"
+    },
+    {
+      "deleted" : false,
+      "kind" : "fast",
+      "payload" : {
+        "goalHours" : 16,
+        "id" : "00000000-0000-0000-0000-000000000802",
+        "start" : 1792607400000,
+        "updatedAt" : 1792607400000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792607400000,
+      "uuid" : "00000000-0000-0000-0000-000000000802"
+    },
+    {
+      "deleted" : false,
+      "kind" : "favorite",
+      "payload" : {
+        "foodID" : "usda:173944",
+        "id" : "49D29A54-14B9-5DF0-A270-965AA64B9CC7",
+        "updatedAt" : 1790658000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1790658000000,
+      "uuid" : "49D29A54-14B9-5DF0-A270-965AA64B9CC7"
+    },
+    {
+      "deleted" : false,
+      "kind" : "favorite",
+      "payload" : {
+        "foodID" : "off:02900004711033",
+        "id" : "EF755873-6606-5EF0-AEF7-E90A028F8765",
+        "updatedAt" : 1790658000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1790658000000,
+      "uuid" : "EF755873-6606-5EF0-AEF7-E90A028F8765"
+    },
+    {
+      "deleted" : false,
+      "kind" : "food-correction",
+      "payload" : {
+        "food" : {
+          "barcode" : "02900004711033",
+          "basis" : "g",
+          "brand" : "Eksempelmeieriet",
+          "extras" : {
+            "calcium" : 125,
+            "vitaminB12" : 0.75
+          },
+          "fermented" : true,
+          "id" : "off:02900004711033",
+          "name" : "Skyr naturell",
+          "nutrients" : {
+            "carbs" : 3.75,
+            "fat" : 0.25,
+            "fiber" : 0,
+            "kcal" : 62,
+            "protein" : 11,
+            "saturatedFat" : 0.125,
+            "sodium" : 45,
+            "sugar" : 3.75
+          },
+          "popularity" : 2.5,
+          "portions" : [
+            {
+              "amount" : 160,
+              "label" : "1 beger"
+            }
+          ],
+          "processing" : 1,
+          "source" : "off",
+          "sourceVersion" : 3
+        },
+        "id" : "7B683A04-7C08-5C2F-A97E-E149F624625E",
+        "updatedAt" : 1790744400000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1790744400000,
+      "uuid" : "7B683A04-7C08-5C2F-A97E-E149F624625E"
+    },
+    {
+      "deleted" : false,
+      "kind" : "food-correction",
+      "payload" : {
+        "food" : {
+          "basis" : "g",
+          "extras" : {
+            "iron" : 4.25
+          },
+          "id" : "usda:173904",
+          "name" : "Cereals, oats, regular and quick, not fortified, dry",
+          "nutrients" : {
+            "carbs" : 60,
+            "fat" : 7,
+            "fiber" : 10.5,
+            "kcal" : 375,
+            "protein" : 13.5
+          },
+          "popularity" : 0,
+          "portions" : [
+            {
+              "amount" : 81,
+              "label" : "1 cup"
+            }
+          ],
+          "processing" : 1,
+          "source" : "usda",
+          "sourceVersion" : 1
+        },
+        "id" : "E6226435-A861-5FF8-8945-8D05ACEBA13B",
+        "updatedAt" : 1790830800000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1790830800000,
+      "uuid" : "E6226435-A861-5FF8-8945-8D05ACEBA13B"
+    },
+    {
+      "deleted" : false,
+      "kind" : "life-mode",
+      "payload" : {
+        "id" : "00000000-0000-0000-0000-000000000851",
+        "period" : {
+          "createdBy" : "macroTrack",
+          "end" : "2026-09-13",
+          "id" : "00000000-0000-0000-0000-000000000851",
+          "kind" : {
+            "vacation" : {
+
+            }
+          },
+          "start" : "2026-09-07",
+          "updatedAt" : 1788066000000
+        },
+        "updatedAt" : 1788066000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1788066000000,
+      "uuid" : "00000000-0000-0000-0000-000000000851"
+    },
+    {
+      "deleted" : false,
+      "kind" : "life-mode",
+      "payload" : {
+        "id" : "00000000-0000-0000-0000-000000000852",
+        "period" : {
+          "createdBy" : "macroTrack",
+          "deletedAt" : 1791954000000,
+          "id" : "00000000-0000-0000-0000-000000000852",
+          "kind" : {
+            "illness" : {
+              "_0" : "aboveNeck"
+            }
+          },
+          "start" : "2026-10-13",
+          "updatedAt" : 1791954000000
+        },
+        "updatedAt" : 1791954000000
+      },
+      "schemaVersion" : 2,
+      "updatedAt" : 1791954000000,
+      "uuid" : "00000000-0000-0000-0000-000000000852"
+    },
+    {
+      "deleted" : false,
+      "kind" : "meal-plan",
+      "payload" : {
+        "checked" : [
+
+        ],
+        "createdAt" : 1791694800000,
+        "id" : "00000000-0000-0000-0000-000000000551",
+        "logged" : {
+
+        },
+        "meals" : [
+          {
+            "day" : "2026-10-12",
+            "recipeID" : "bowl:tex-mex:chicken-breast:rice-white:peppers",
+            "slot" : "lunch",
+            "storage" : "fridge"
+          },
+          {
+            "day" : "2026-10-12",
+            "recipeID" : "bowl:italian:beef:pasta:zucchini",
+            "slot" : "dinner",
+            "storage" : "fridge"
+          },
+          {
+            "day" : "2026-10-12",
+            "recipeID" : "template:kefir-banana",
+            "slot" : "snack",
+            "storage" : "onTheDay"
+          },
+          {
+            "day" : "2026-10-13",
+            "recipeID" : "bowl:tex-mex:chicken-breast:rice-white:peppers",
+            "slot" : "lunch",
+            "storage" : "fridge"
+          },
+          {
+            "day" : "2026-10-13",
+            "recipeID" : "bowl:italian:beef:pasta:zucchini",
+            "slot" : "dinner",
+            "storage" : "fridge"
+          },
+          {
+            "day" : "2026-10-13",
+            "recipeID" : "template:kefir-banana",
+            "slot" : "snack",
+            "storage" : "onTheDay"
+          },
+          {
+            "day" : "2026-10-14",
+            "recipeID" : "bowl:tex-mex:chicken-breast:rice-white:peppers",
+            "slot" : "lunch",
+            "storage" : "fridge"
+          },
+          {
+            "day" : "2026-10-14",
+            "recipeID" : "bowl:italian:beef:pasta:zucchini",
+            "slot" : "dinner",
+            "storage" : "fridge"
+          },
+          {
+            "day" : "2026-10-14",
+            "recipeID" : "template:kefir-banana",
+            "slot" : "snack",
+            "storage" : "onTheDay"
+          },
+          {
+            "day" : "2026-10-15",
+            "recipeID" : "bowl:tex-mex:chicken-breast:rice-white:peppers",
+            "slot" : "lunch",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-15",
+            "recipeID" : "bowl:italian:beef:pasta:zucchini",
+            "slot" : "dinner",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-15",
+            "recipeID" : "template:kefir-banana",
+            "slot" : "snack",
+            "storage" : "onTheDay"
+          },
+          {
+            "day" : "2026-10-16",
+            "recipeID" : "bowl:tex-mex:chicken-breast:rice-white:peppers",
+            "slot" : "lunch",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-16",
+            "recipeID" : "bowl:italian:beef:pasta:zucchini",
+            "slot" : "dinner",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-16",
+            "recipeID" : "template:kefir-banana",
+            "slot" : "snack",
+            "storage" : "onTheDay"
+          },
+          {
+            "day" : "2026-10-17",
+            "recipeID" : "bowl:tex-mex:chicken-breast:rice-white:peppers",
+            "slot" : "lunch",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-17",
+            "recipeID" : "bowl:italian:beef:pasta:zucchini",
+            "slot" : "dinner",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-17",
+            "recipeID" : "template:kefir-banana",
+            "slot" : "snack",
+            "storage" : "onTheDay"
+          },
+          {
+            "day" : "2026-10-18",
+            "recipeID" : "bowl:tex-mex:chicken-breast:rice-white:peppers",
+            "slot" : "lunch",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-18",
+            "recipeID" : "bowl:italian:beef:pasta:zucchini",
+            "slot" : "dinner",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-18",
+            "recipeID" : "template:kefir-banana",
+            "slot" : "snack",
+            "storage" : "onTheDay"
+          }
+        ],
+        "preferences" : {
+          "avoid" : [
+            "fish",
+            "tofu"
+          ],
+          "cheaper" : true,
+          "diet" : "everything",
+          "quicker" : false,
+          "slots" : [
+            "dinner",
+            "lunch",
+            "snack"
+          ],
+          "want" : [
+            "tex-mex"
+          ]
+        },
+        "recipes" : [
+          {
+            "freezes" : true,
+            "id" : "bowl:tex-mex:chicken-breast:rice-white:peppers",
+            "items" : [
+              {
+                "foodID" : "usda:171477",
+                "grams" : 170,
+                "ingredientID" : "chicken-breast",
+                "micros" : {
+                  "potassium" : 435
+                },
+                "name" : "Chicken breast",
+                "nutrients" : {
+                  "carbs" : 0,
+                  "fat" : 6,
+                  "kcal" : 280.5,
+                  "protein" : 52.5,
+                  "sodium" : 126
+                },
+                "onTheDay" : false,
+                "processing" : 1
+              },
+              {
+                "foodID" : "usda:168878",
+                "grams" : 180,
+                "ingredientID" : "rice-white",
+                "micros" : {
+
+                },
+                "name" : "White rice",
+                "nutrients" : {
+                  "carbs" : 50.75,
+                  "fat" : 0.5,
+                  "fiber" : 0.75,
+                  "kcal" : 234,
+                  "protein" : 4.75
+                },
+                "onTheDay" : false,
+                "processing" : 1
+              }
+            ],
+            "keeps" : 3,
+            "kind" : "bowl",
+            "profileID" : "tex-mex",
+            "servings" : 7,
+            "slots" : [
+              "lunch",
+              "dinner"
+            ],
+            "title" : "Tex-Mex chicken, rice and peppers"
+          },
+          {
+            "freezes" : true,
+            "id" : "bowl:italian:beef:pasta:zucchini",
+            "items" : [
+              {
+                "foodID" : "usda:174755",
+                "grams" : 150,
+                "ingredientID" : "beef",
+                "micros" : {
+
+                },
+                "name" : "Lean ground beef",
+                "nutrients" : {
+                  "carbs" : 0,
+                  "fat" : 14.25,
+                  "kcal" : 292.5,
+                  "protein" : 39,
+                  "saturatedFat" : 5.5
+                },
+                "onTheDay" : false,
+                "processing" : 1
+              },
+              {
+                "foodID" : "usda:168910",
+                "grams" : 160,
+                "ingredientID" : "pasta",
+                "micros" : {
+
+                },
+                "name" : "Whole-wheat pasta",
+                "nutrients" : {
+                  "carbs" : 48,
+                  "fat" : 2.75,
+                  "fiber" : 6.25,
+                  "kcal" : 238.5,
+                  "protein" : 9.5
+                },
+                "onTheDay" : false,
+                "processing" : 1
+              }
+            ],
+            "keeps" : 3,
+            "kind" : "bowl",
+            "profileID" : "italian",
+            "servings" : 7,
+            "slots" : [
+              "lunch",
+              "dinner"
+            ],
+            "title" : "Italian beef, pasta and zucchini"
+          },
+          {
+            "freezes" : false,
+            "id" : "template:kefir-banana",
+            "items" : [
+              {
+                "fermented" : true,
+                "foodID" : "usda:170904",
+                "grams" : 250,
+                "ingredientID" : "kefir",
+                "micros" : {
+                  "calcium" : 325
+                },
+                "name" : "Plain kefir",
+                "nutrients" : {
+                  "carbs" : 12,
+                  "fat" : 2.5,
+                  "kcal" : 102.5,
+                  "protein" : 9.5
+                },
+                "onTheDay" : true,
+                "processing" : 1
+              }
+            ],
+            "keeps" : 0,
+            "kind" : "template",
+            "servings" : 7,
+            "slots" : [
+              "snack"
+            ],
+            "templateID" : "kefir-banana",
+            "title" : "Kefir and a banana"
+          }
+        ],
+        "start" : "2026-10-12",
+        "targets" : {
+          "carbs" : 215,
+          "fat" : 74,
+          "kcal" : 2250,
+          "protein" : 180
+        },
+        "updatedAt" : 1791694800000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1791694800000,
+      "uuid" : "00000000-0000-0000-0000-000000000551"
+    },
+    {
+      "deleted" : false,
+      "kind" : "meal-plan",
+      "payload" : {
+        "checked" : [
+          "broccoli",
+          "rice-white",
+          "salmon"
+        ],
+        "createdAt" : 1792299600000,
+        "id" : "00000000-0000-0000-0000-000000000552",
+        "logged" : {
+          "2026-10-19.lunch" : [
+            "00000000-0000-0000-0000-000000000121",
+            "00000000-0000-0000-0000-000000000122",
+            "00000000-0000-0000-0000-000000000123"
+          ],
+          "2026-10-21.lunch" : [
+            "00000000-0000-0000-0000-000000000125"
+          ]
+        },
+        "meals" : [
+          {
+            "day" : "2026-10-19",
+            "recipeID" : "bowl:teriyaki:salmon:rice-white:broccoli",
+            "slot" : "lunch",
+            "storage" : "fridge"
+          },
+          {
+            "day" : "2026-10-19",
+            "recipeID" : "bowl:teriyaki:salmon:rice-white:broccoli",
+            "slot" : "dinner",
+            "storage" : "fridge"
+          },
+          {
+            "day" : "2026-10-20",
+            "recipeID" : "bowl:teriyaki:salmon:rice-white:broccoli",
+            "slot" : "lunch",
+            "storage" : "fridge"
+          },
+          {
+            "day" : "2026-10-20",
+            "recipeID" : "bowl:teriyaki:salmon:rice-white:broccoli",
+            "slot" : "dinner",
+            "storage" : "fridge"
+          },
+          {
+            "day" : "2026-10-21",
+            "recipeID" : "bowl:teriyaki:salmon:rice-white:broccoli",
+            "slot" : "lunch",
+            "storage" : "fridge"
+          },
+          {
+            "day" : "2026-10-21",
+            "recipeID" : "bowl:japanese-curry:tofu:rice-white:carrots",
+            "slot" : "dinner",
+            "storage" : "fridge"
+          },
+          {
+            "day" : "2026-10-22",
+            "recipeID" : "bowl:japanese-curry:tofu:rice-white:carrots",
+            "slot" : "lunch",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-22",
+            "recipeID" : "bowl:japanese-curry:tofu:rice-white:carrots",
+            "slot" : "dinner",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-23",
+            "recipeID" : "bowl:japanese-curry:tofu:rice-white:carrots",
+            "slot" : "lunch",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-23",
+            "recipeID" : "bowl:japanese-curry:tofu:rice-white:carrots",
+            "slot" : "dinner",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-24",
+            "recipeID" : "bowl:japanese-curry:tofu:rice-white:carrots",
+            "slot" : "lunch",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-24",
+            "recipeID" : "bowl:japanese-curry:tofu:rice-white:carrots",
+            "slot" : "dinner",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-25",
+            "recipeID" : "bowl:japanese-curry:tofu:rice-white:carrots",
+            "slot" : "lunch",
+            "storage" : "freezer"
+          },
+          {
+            "day" : "2026-10-25",
+            "recipeID" : "bowl:japanese-curry:tofu:rice-white:carrots",
+            "slot" : "dinner",
+            "storage" : "freezer"
+          }
+        ],
+        "preferences" : {
+          "avoid" : [
+            "shellfish"
+          ],
+          "cheaper" : false,
+          "diet" : "pescatarian",
+          "oneDish" : true,
+          "quicker" : true,
+          "slots" : [
+            "dinner",
+            "lunch"
+          ],
+          "want" : [
+            "japanese-curry",
+            "tofu"
+          ]
+        },
+        "recipes" : [
+          {
+            "freezes" : true,
+            "id" : "bowl:japanese-curry:tofu:rice-white:carrots",
+            "items" : [
+              {
+                "foodID" : "usda:172448",
+                "grams" : 220,
+                "ingredientID" : "tofu",
+                "micros" : {
+                  "calcium" : 1502.5
+                },
+                "name" : "Firm tofu",
+                "nutrients" : {
+                  "carbs" : 6,
+                  "fat" : 19,
+                  "fiber" : 5,
+                  "kcal" : 316.5,
+                  "protein" : 38
+                },
+                "onTheDay" : false
+              },
+              {
+                "foodID" : "usda:168878",
+                "grams" : 200,
+                "ingredientID" : "rice-white",
+                "micros" : {
+
+                },
+                "name" : "White rice",
+                "nutrients" : {
+                  "carbs" : 56.5,
+                  "fat" : 0.5,
+                  "fiber" : 0.75,
+                  "kcal" : 260,
+                  "protein" : 5.25
+                },
+                "onTheDay" : false,
+                "processing" : 1
+              }
+            ],
+            "keeps" : 3,
+            "kind" : "bowl",
+            "profileID" : "japanese-curry",
+            "servings" : 9,
+            "slots" : [
+              "lunch",
+              "dinner"
+            ],
+            "title" : "Japanese curry tofu, rice and carrots"
+          },
+          {
+            "freezes" : true,
+            "id" : "bowl:teriyaki:salmon:rice-white:broccoli",
+            "items" : [
+              {
+                "foodID" : "usda:175168",
+                "grams" : 140,
+                "ingredientID" : "salmon",
+                "micros" : {
+                  "potassium" : 537.5,
+                  "vitaminD" : 18.25
+                },
+                "name" : "Salmon fillets",
+                "nutrients" : {
+                  "carbs" : 0,
+                  "fat" : 17.25,
+                  "kcal" : 288.5,
+                  "protein" : 31,
+                  "saturatedFat" : 3.5,
+                  "sodium" : 85.5
+                },
+                "onTheDay" : false,
+                "processing" : 1
+              },
+              {
+                "foodID" : "usda:168878",
+                "grams" : 180,
+                "ingredientID" : "rice-white",
+                "micros" : {
+
+                },
+                "name" : "White rice",
+                "nutrients" : {
+                  "carbs" : 50.75,
+                  "fat" : 0.5,
+                  "fiber" : 0.75,
+                  "kcal" : 234,
+                  "protein" : 4.75
+                },
+                "onTheDay" : false,
+                "processing" : 1
+              },
+              {
+                "fermented" : true,
+                "foodID" : "usda:170392",
+                "grams" : 50,
+                "ingredientID" : "kimchi",
+                "micros" : {
+
+                },
+                "name" : "Kimchi",
+                "nutrients" : {
+                  "carbs" : 1.25,
+                  "fat" : 0.25,
+                  "kcal" : 7.5,
+                  "protein" : 0.5
+                },
+                "onTheDay" : true,
+                "processing" : 3
+              }
+            ],
+            "keeps" : 3,
+            "kind" : "bowl",
+            "profileID" : "teriyaki",
+            "servings" : 5,
+            "slots" : [
+              "lunch",
+              "dinner"
+            ],
+            "title" : "Teriyaki salmon, rice and broccoli"
+          }
+        ],
+        "start" : "2026-10-19",
+        "targets" : {
+          "carbs" : 175,
+          "fat" : 73,
+          "kcal" : 2100,
+          "protein" : 185
+        },
+        "updatedAt" : 1792584000000
+      },
+      "schemaVersion" : 2,
+      "updatedAt" : 1792584000000,
+      "uuid" : "00000000-0000-0000-0000-000000000552"
+    },
+    {
+      "deleted" : false,
+      "kind" : "plan",
+      "payload" : {
+        "arc" : "Lean by winter, then build slowly.",
+        "breakWeek" : {
+          "end" : "2026-10-04",
+          "start" : "2026-09-28"
+        },
+        "confidence" : "Early days: the first weeks say how fast.",
+        "created" : 1785128400000,
+        "decision" : {
+          "cause" : "none",
+          "deload" : {
+            "end" : "2026-10-04",
+            "start" : "2026-09-28"
+          },
+          "keptCutting" : true,
+          "offerDeclined" : false,
+          "outcome" : "carryOn",
+          "reason" : "You're on pace and said you can keep going."
+        },
+        "goals" : [
+          "leaner",
+          "stronger"
+        ],
+        "headline" : "Twelve weeks down, then hold",
+        "id" : "00000000-0000-0000-0000-000000000201",
+        "managed" : true,
+        "phases" : [
+          {
+            "endedEarly" : "2026-08-23",
+            "id" : "00000000-0000-0000-0000-000000000203",
+            "kind" : "maintenance",
+            "ratePerWeek" : 0,
+            "start" : "2026-07-27",
+            "weeks" : 6
+          },
+          {
+            "id" : "00000000-0000-0000-0000-000000000202",
+            "kind" : "cut",
+            "ratePerWeek" : -0.005,
+            "start" : "2026-08-24",
+            "weeks" : 12
+          },
+          {
+            "id" : "00000000-0000-0000-0000-000000000204",
+            "kind" : "maintenance",
+            "ratePerWeek" : 0,
+            "start" : "2026-11-16",
+            "weeks" : 4
+          }
+        ],
+        "reasons" : [
+          "Your waist has the most to give.",
+          "The pace is one you can keep."
+        ],
+        "updatedAt" : 1787547600000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1787547600000,
+      "uuid" : "00000000-0000-0000-0000-000000000201"
+    },
+    {
+      "deleted" : false,
+      "kind" : "profile",
+      "payload" : {
+        "id" : "00000000-0000-0000-0000-00000000F11E",
+        "profile" : {
+          "birthYear" : 1988,
+          "createdAt" : 1783746000000,
+          "createdBy" : "macroTrack",
+          "equipment" : "homeGym",
+          "experience" : "intermediate",
+          "goals" : [
+            "leaner",
+            "stronger"
+          ],
+          "heightCm" : 182.5,
+          "recurring" : [
+            {
+              "activity" : "bjj",
+              "id" : "00000000-0000-0000-0000-000000000901",
+              "intensity" : 7,
+              "minutes" : 90,
+              "timeOfDay" : "evening",
+              "weekdays" : [
+                2
+              ]
+            }
+          ],
+          "schedule" : {
+            "daysPerWeek" : 3,
+            "minutesPerSession" : 60,
+            "preferredDays" : [
+              1,
+              3,
+              5
+            ]
+          },
+          "sex" : "male",
+          "units" : {
+            "length" : "cm",
+            "weight" : "kg"
+          },
+          "updatedAt" : 1783746000000
+        },
+        "updatedAt" : 1783746000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1783746000000,
+      "uuid" : "00000000-0000-0000-0000-00000000F11E"
+    },
+    {
+      "deleted" : false,
+      "kind" : "saved-meal",
+      "payload" : {
+        "foods" : [
+          {
+            "amountLabel" : "200 g",
+            "brand" : "Eksempelmeieriet",
+            "count" : 200,
+            "date" : 1792476000000,
+            "day" : "2026-10-20",
+            "fermented" : true,
+            "foodID" : "off:02900004711033",
+            "grams" : 200,
+            "id" : "00000000-0000-0000-0000-000000000511",
+            "micros" : {
+              "calcium" : 250,
+              "vitaminB12" : 1.5
+            },
+            "name" : "Skyr naturell",
+            "nutrients" : {
+              "carbs" : 7.5,
+              "fat" : 0.5,
+              "fiber" : 0,
+              "kcal" : 124,
+              "protein" : 22,
+              "saturatedFat" : 0.25,
+              "sodium" : 90,
+              "sugar" : 7.5
+            },
+            "processing" : 1,
+            "source" : "favorite",
+            "unitID" : "g",
+            "updatedAt" : 1792476000000
+          },
+          {
+            "amountLabel" : "1 medium",
+            "count" : 1,
+            "date" : 1792476001000,
+            "day" : "2026-10-20",
+            "foodID" : "usda:173944",
+            "grams" : 118,
+            "id" : "00000000-0000-0000-0000-000000000512",
+            "micros" : {
+              "potassium" : 422.5
+            },
+            "name" : "Bananas, raw",
+            "nutrients" : {
+              "carbs" : 27,
+              "fat" : 0.5,
+              "fiber" : 3,
+              "kcal" : 105,
+              "protein" : 1.25
+            },
+            "processing" : 1,
+            "source" : "search",
+            "unitID" : "portion:2",
+            "updatedAt" : 1792476000000
+          }
+        ],
+        "id" : "00000000-0000-0000-0000-000000000501",
+        "name" : "Frokost på hytta ⛺️",
+        "updatedAt" : 1792479600000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792479600000,
+      "uuid" : "00000000-0000-0000-0000-000000000501"
+    },
+    {
+      "deleted" : false,
+      "kind" : "score-day",
+      "payload" : {
+        "day" : "2026-10-21",
+        "id" : "CE82F388-67E5-5A03-A285-EE81D798AF42",
+        "scores" : {
+          "discipline" : 88.25,
+          "physique" : 64,
+          "vitality" : 71.5
+        },
+        "updatedAt" : 1792609200000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792609200000,
+      "uuid" : "CE82F388-67E5-5A03-A285-EE81D798AF42"
+    },
+    {
+      "deleted" : false,
+      "kind" : "settings",
+      "payload" : {
+        "allowCloudAI" : true,
+        "assessmentStart" : "2026-07-11",
+        "dietHistory" : "bulking",
+        "id" : "00000000-0000-0000-0000-000000000001",
+        "onboardedAt" : 1783746000000,
+        "saveToHealth" : true,
+        "showAllMacros" : true,
+        "updatedAt" : 1783746000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1783746000000,
+      "uuid" : "00000000-0000-0000-0000-000000000001"
+    },
+    {
+      "deleted" : false,
+      "kind" : "settings",
+      "payload" : {
+        "allowCloudAI" : false,
+        "assessmentStart" : "2026-09-19",
+        "caffeineCutBack" : {
+          "from" : 450,
+          "goal" : 200,
+          "start" : "2026-10-12"
+        },
+        "caffeineLimit" : 300,
+        "checkInPutAway" : "2026-10-12",
+        "dietHistory" : "recentCut",
+        "doseTimes" : {
+          "bedtime" : 1335,
+          "morning" : 435
+        },
+        "fastAlerts" : false,
+        "fastingScreenSeen" : 1790226000000,
+        "finishWaistCm" : 88.5,
+        "id" : "00000000-0000-5000-8000-000000005E77",
+        "logFirstHour" : 5,
+        "logLastHour" : 23,
+        "onboardedAt" : 1789794000000,
+        "phaseOverride" : "cut",
+        "saveToHealth" : false,
+        "showAllMacros" : false,
+        "supplementReminders" : true,
+        "tracksDrinks" : true,
+        "tracksMealTiming" : true,
+        "tracksSupplements" : true,
+        "updatedAt" : 1792213200000,
+        "waterTarget" : 2750
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792213200000,
+      "uuid" : "00000000-0000-5000-8000-000000005E77"
+    },
+    {
+      "deleted" : false,
+      "kind" : "step-goal",
+      "payload" : {
+        "id" : "00000000-0000-0000-0000-000000000951",
+        "note" : "på jobb 🚶",
+        "share" : -0.5,
+        "steps" : 9000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792558800000,
+      "uuid" : "00000000-0000-0000-0000-000000000951"
+    },
+    {
+      "deleted" : false,
+      "kind" : "supplement",
+      "payload" : {
+        "doses" : [
+          {
+            "count" : 1,
+            "days" : {
+              "everyDay" : {
+
+              }
+            },
+            "id" : "00000000-0000-0000-0000-000000000721",
+            "time" : "morning"
+          }
+        ],
+        "facts" : {
+          "barcode" : "02900004711057",
+          "brand" : "Eksempelmeieriet",
+          "id" : "custom:00000000-0000-0000-0000-000000000711",
+          "ingredients" : [
+            {
+              "amount" : 20,
+              "key" : "vitaminD",
+              "name" : "Vitamin D3",
+              "unit" : "mcg",
+              "value" : 20
+            }
+          ],
+          "name" : "Vitamin D3",
+          "servingCount" : 1,
+          "source" : "label",
+          "unit" : "tablet"
+        },
+        "id" : "00000000-0000-0000-0000-000000000701",
+        "paused" : false,
+        "updatedAt" : 1787202000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1787202000000,
+      "uuid" : "00000000-0000-0000-0000-000000000701"
+    },
+    {
+      "deleted" : false,
+      "kind" : "supplement",
+      "payload" : {
+        "doses" : [
+          {
+            "count" : 1,
+            "days" : {
+              "trainingDays" : {
+
+              }
+            },
+            "id" : "00000000-0000-0000-0000-000000000724",
+            "time" : "afternoon"
+          },
+          {
+            "count" : 1,
+            "days" : {
+              "restDays" : {
+
+              }
+            },
+            "id" : "00000000-0000-0000-0000-000000000725",
+            "time" : "bedtime"
+          }
+        ],
+        "facts" : {
+          "id" : "custom:00000000-0000-0000-0000-000000000713",
+          "ingredients" : [
+            {
+              "amount" : 120,
+              "key" : "kcal",
+              "name" : "Calories",
+              "unit" : "kcal",
+              "value" : 120
+            },
+            {
+              "amount" : 24,
+              "key" : "protein",
+              "name" : "Protein",
+              "unit" : "g",
+              "value" : 24
+            },
+            {
+              "amount" : 3,
+              "key" : "carbs",
+              "name" : "Total Carbohydrate",
+              "unit" : "g",
+              "value" : 3
+            },
+            {
+              "amount" : 1.5,
+              "key" : "fat",
+              "name" : "Total Fat",
+              "unit" : "g",
+              "value" : 1.5
+            }
+          ],
+          "name" : "Proteinpulver",
+          "servingCount" : 1,
+          "source" : "custom",
+          "unit" : "scoop"
+        },
+        "id" : "00000000-0000-0000-0000-000000000703",
+        "paused" : false,
+        "updatedAt" : 1787288400000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1787288400000,
+      "uuid" : "00000000-0000-0000-0000-000000000703"
+    },
+    {
+      "deleted" : false,
+      "kind" : "supplement",
+      "payload" : {
+        "doses" : [
+          {
+            "count" : 5,
+            "days" : {
+              "weekdays" : {
+                "_0" : [
+                  1,
+                  4
+                ]
+              }
+            },
+            "id" : "00000000-0000-0000-0000-000000000722",
+            "time" : "midday"
+          },
+          {
+            "count" : 2.5,
+            "days" : {
+              "everyOtherDay" : {
+                "from" : "2026-08-20"
+              }
+            },
+            "id" : "00000000-0000-0000-0000-000000000723",
+            "time" : "evening"
+          }
+        ],
+        "facts" : {
+          "id" : "custom:00000000-0000-0000-0000-000000000712",
+          "ingredients" : [
+            {
+              "amount" : 400,
+              "key" : "epa",
+              "name" : "EPA",
+              "unit" : "mg",
+              "value" : 0.4
+            },
+            {
+              "amount" : 600,
+              "key" : "dha",
+              "name" : "DHA",
+              "unit" : "mg",
+              "value" : 0.6
+            },
+            {
+              "amount" : 5000000000,
+              "name" : "Lactobacillus",
+              "unit" : "CFU"
+            },
+            {
+              "name" : "Rosemary extract",
+              "unit" : ""
+            }
+          ],
+          "name" : "Tran \"som i gamle dager\"",
+          "servingCount" : 5,
+          "source" : "custom",
+          "unit" : "ml"
+        },
+        "id" : "00000000-0000-0000-0000-000000000702",
+        "paused" : true,
+        "updatedAt" : 1791522000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1791522000000,
+      "uuid" : "00000000-0000-0000-0000-000000000702"
+    },
+    {
+      "deleted" : false,
+      "kind" : "supplement-log",
+      "payload" : {
+        "amounts" : {
+          "vitaminD" : 20
+        },
+        "count" : 1,
+        "date" : 1792389600000,
+        "day" : "2026-10-19",
+        "doseID" : "00000000-0000-0000-0000-000000000721",
+        "id" : "00000000-0000-0000-0000-000000000751",
+        "name" : "Vitamin D3",
+        "supplementID" : "00000000-0000-0000-0000-000000000701",
+        "taken" : true,
+        "unit" : "tablet",
+        "updatedAt" : 1792389600000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792389600000,
+      "uuid" : "00000000-0000-0000-0000-000000000751"
+    },
+    {
+      "deleted" : false,
+      "kind" : "supplement-log",
+      "payload" : {
+        "amounts" : {
+
+        },
+        "count" : 1.5,
+        "date" : 1792422000000,
+        "day" : "2026-10-19",
+        "id" : "00000000-0000-0000-0000-000000000753",
+        "name" : "Proteinpulver",
+        "nutrients" : {
+          "carbs" : 4.5,
+          "fat" : 2.25,
+          "kcal" : 180,
+          "protein" : 36
+        },
+        "supplementID" : "00000000-0000-0000-0000-000000000703",
+        "taken" : true,
+        "unit" : "scoop",
+        "updatedAt" : 1792422000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792422000000,
+      "uuid" : "00000000-0000-0000-0000-000000000753"
+    },
+    {
+      "deleted" : false,
+      "kind" : "supplement-log",
+      "payload" : {
+        "amounts" : {
+
+        },
+        "count" : 1,
+        "date" : 1792476000000,
+        "day" : "2026-10-20",
+        "doseID" : "00000000-0000-0000-0000-000000000721",
+        "id" : "00000000-0000-0000-0000-000000000752",
+        "name" : "Vitamin D3",
+        "supplementID" : "00000000-0000-0000-0000-000000000701",
+        "taken" : false,
+        "unit" : "tablet",
+        "updatedAt" : 1792479600000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792479600000,
+      "uuid" : "00000000-0000-0000-0000-000000000752"
+    },
+    {
+      "deleted" : false,
+      "kind" : "water",
+      "payload" : {
+        "date" : 1792389600000,
+        "day" : "2026-10-19",
+        "id" : "00000000-0000-0000-0000-000000000301",
+        "ml" : 350,
+        "updatedAt" : 1792389600000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792389600000,
+      "uuid" : "00000000-0000-0000-0000-000000000301"
+    },
+    {
+      "deleted" : false,
+      "kind" : "water",
+      "payload" : {
+        "date" : 1792569600000,
+        "day" : "2026-10-21",
+        "id" : "00000000-0000-0000-0000-000000000302",
+        "ml" : 473.176,
+        "updatedAt" : 1792569600000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792569600000,
+      "uuid" : "00000000-0000-0000-0000-000000000302"
+    },
+    {
+      "deleted" : true,
+      "kind" : "water",
+      "schemaVersion" : 1,
+      "updatedAt" : 1792584000000,
+      "uuid" : "00000000-0000-0000-0000-000000000303"
+    },
+    {
+      "deleted" : false,
+      "kind" : "weigh-in",
+      "payload" : {
+        "date" : 1792385100000,
+        "excluded" : false,
+        "id" : "00000000-0000-0000-0000-000000000401",
+        "kg" : 86.4,
+        "source" : {
+          "health" : {
+            "_0" : "00000000-0000-0000-0000-000000000411"
+          }
+        },
+        "updatedAt" : 1792386000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792386000000,
+      "uuid" : "00000000-0000-0000-0000-000000000401"
+    },
+    {
+      "deleted" : false,
+      "kind" : "weigh-in",
+      "payload" : {
+        "date" : 1792472400000,
+        "excluded" : false,
+        "id" : "00000000-0000-0000-0000-000000000402",
+        "kg" : 86.15,
+        "source" : {
+          "manual" : {
+
+          }
+        },
+        "updatedAt" : 1792472400000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792472400000,
+      "uuid" : "00000000-0000-0000-0000-000000000402"
+    },
+    {
+      "deleted" : false,
+      "kind" : "weigh-in",
+      "payload" : {
+        "date" : 1792526400000,
+        "excluded" : true,
+        "id" : "00000000-0000-0000-0000-000000000403",
+        "kg" : 88.9,
+        "source" : {
+          "manual" : {
+
+          }
+        },
+        "updatedAt" : 1792530000000
+      },
+      "schemaVersion" : 1,
+      "updatedAt" : 1792530000000,
+      "uuid" : "00000000-0000-0000-0000-000000000403"
+    }
+  ],
+  "shared" : {
+    "core/life-modes.json" : {
+      "payload" : [
+        {
+          "createdBy" : "macroTrack",
+          "end" : "2026-09-13",
+          "id" : "00000000-0000-0000-0000-000000000851",
+          "kind" : {
+            "vacation" : {
+
+            }
+          },
+          "start" : "2026-09-07",
+          "updatedAt" : 1788066000000
+        },
+        {
+          "createdBy" : "macroTrack",
+          "deletedAt" : 1791954000000,
+          "id" : "00000000-0000-0000-0000-000000000852",
+          "kind" : {
+            "illness" : {
+              "_0" : "aboveNeck"
+            }
+          },
+          "start" : "2026-10-13",
+          "updatedAt" : 1791954000000
+        }
+      ],
+      "schemaVersion" : 2,
+      "writtenAt" : 1791954000000,
+      "writtenBy" : "macroTrack"
+    },
+    "core/profile.json" : {
+      "payload" : {
+        "birthYear" : 1988,
+        "createdAt" : 1783746000000,
+        "createdBy" : "macroTrack",
+        "equipment" : "homeGym",
+        "experience" : "intermediate",
+        "goals" : [
+          "leaner",
+          "stronger"
+        ],
+        "heightCm" : 182.5,
+        "recurring" : [
+          {
+            "activity" : "bjj",
+            "id" : "00000000-0000-0000-0000-000000000901",
+            "intensity" : 7,
+            "minutes" : 90,
+            "timeOfDay" : "evening",
+            "weekdays" : [
+              2
+            ]
+          }
+        ],
+        "schedule" : {
+          "daysPerWeek" : 3,
+          "minutesPerSession" : 60,
+          "preferredDays" : [
+            1,
+            3,
+            5
+          ]
+        },
+        "sex" : "male",
+        "units" : {
+          "length" : "cm",
+          "weight" : "kg"
+        },
+        "updatedAt" : 1783746000000
+      },
+      "schemaVersion" : 1,
+      "writtenAt" : 1791954000000,
+      "writtenBy" : "macroTrack"
+    }
+  }
+}

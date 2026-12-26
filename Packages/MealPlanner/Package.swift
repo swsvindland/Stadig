@@ -10,10 +10,20 @@ let package = Package(
     products: [.library(name: "MealPlanner", targets: ["MealPlanner"])],
     dependencies: [
         .package(path: "../SystemCore"), .package(path: "../SystemRecords"), .package(path: "../NutritionEngine"), .package(path: "../FoodDatabase"),
+        // The tests' alone: a backup has the person's own foods in it too, and this package knows every other kind there is.
+        .package(path: "../FoodLogging"),
     ],
     targets: [
         .target(name: "MealPlanner", dependencies: ["SystemCore", "SystemRecords", "NutritionEngine", "FoodDatabase"]),
-        .testTarget(name: "MealPlannerTests", dependencies: ["MealPlanner", "NutritionEngine", "FoodDatabase", "SystemCore", "SystemRecords"]),
+        // Fixtures: a backup from each platform, which every later version must still read.
+        .testTarget(
+            name: "MealPlannerTests",
+            dependencies: [
+                "MealPlanner", "NutritionEngine", "FoodDatabase", "FoodLogging", "SystemCore", "SystemRecords",
+                .product(name: "SQLiteStore", package: "SystemRecords"),
+                .product(name: "CSQLite", package: "SystemRecords", condition: .when(platforms: [.android, .linux])),
+            ],
+            resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]
 )
