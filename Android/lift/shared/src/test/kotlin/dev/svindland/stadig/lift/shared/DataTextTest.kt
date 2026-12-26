@@ -64,11 +64,11 @@ class DataTextTest {
         assertEquals("The backup wasn't saved.", said(DataMessage.NotSaved(Made.BACKUP, partLeft = false)))
         assertEquals("The CSV files weren't saved.", said(DataMessage.NotSaved(Made.TABLES, partLeft = false)))
         assertEquals(
-            "The backup wasn't saved. The file that's there isn't complete: delete it.",
+            "The backup wasn't saved. The file that's there may not be complete: delete it.",
             said(DataMessage.NotSaved(Made.BACKUP, partLeft = true)),
         )
         assertEquals(
-            "The CSV files weren't saved. What's there of them isn't complete: delete it.",
+            "The CSV files weren't saved. What's there of them may not be complete: delete it.",
             said(DataMessage.NotSaved(Made.TABLES, partLeft = true)),
         )
         val replaced = DataMessage.NotSaved(Made.BACKUP, partLeft = false, oldGone = true)

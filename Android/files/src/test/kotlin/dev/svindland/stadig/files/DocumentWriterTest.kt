@@ -141,6 +141,22 @@ class DocumentWriterTest {
             }
         }
 
+    /** It was the person's as it was picked, and nothing that the app has done since made it the app's. */
+    @Test
+    fun whatWasEmptiedMeanwhileIsLeftAlone() =
+        runTest {
+            fun emptied(opens: Boolean): Kept {
+                var looks = 0
+                return Kept(looks = { Contents(if (looks++ == 0) 9 else 0, isFile = true) }, opens = opens)
+            }
+            val unmade = emptied(opens = true)
+            assertTrue(writer.letGo(writer.pick(unmade)))
+            assertEquals(emptyList(), unmade.did.toList())
+            val shut = emptied(opens = false)
+            assertEquals(SaveResult.NotSaved(partLeft = false), save(made(), shut))
+            assertEquals(listOf("open"), shut.did.toList())
+        }
+
     /** What was there can't be put back, so it isn't emptied for nothing. */
     @Test
     fun anOldFileStaysUntilTheNewOneCanTakeItsPlace() =
@@ -278,6 +294,10 @@ class DocumentWriterTest {
                 assertEquals(null, documents[0].bytes)
                 assertContentEquals(old, documents[1].bytes)
             }
+            val full = Kept(old, hasRoom = false)
+            assertEquals(SaveResult.NotSaved(partLeft = false), writer.saveAll(files.take(1)) { full })
+            assertEquals(emptyList(), full.did.toList())
+            assertContentEquals(old, full.bytes)
             // Once it's been written over, what's in it is no more than a part of what was to be saved.
             val written = Kept(old, { Contents.UNKNOWN }, keeps = { it.copyOf(10) })
             assertEquals(SaveResult.NotSaved(partLeft = false), writer.saveAll(files.take(1)) { written })

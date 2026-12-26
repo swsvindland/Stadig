@@ -22,6 +22,7 @@ import java.io.OutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -546,6 +547,34 @@ class DataWorkTest {
             data.lookBack(files)
             advanceUntilIdle()
             assertEquals(DataMessage.CutOff(Made.BACKUP), shown().message)
+        }
+
+    /** A backup and the CSV files can both have been cut off: each is said, and what becomes of one says nothing of the other. */
+    @Test
+    fun eachIsNotedForItself() =
+        runTest(dispatcher) {
+            open()
+            backup()
+
+            fun noted() = Made.entries.filter { File(folder.root, "kept/saving.$it").exists() }
+            for (what in Made.entries) files.noteSaving(what.name)
+            val said =
+                Made.entries.map {
+                    data.lookBack(files)
+                    advanceUntilIdle()
+                    val message = assertIs<DataMessage.CutOff>(shown().message)
+                    data.read(files)
+                    advanceUntilIdle()
+                    assertFalse(message.what in noted())
+                    message.what
+                }
+            assertEquals(Made.entries.toSet(), said.toSet())
+            assertEquals(emptyList(), noted())
+            for (what in Made.entries) files.noteSaving(what.name)
+            data.saveBackup(files, writer, Kept())
+            advanceUntilIdle()
+            assertEquals(DataMessage.Saved(Made.BACKUP), shown().message)
+            assertEquals(listOf(Made.TABLES), noted())
         }
 
     /** Each is of the records as they were, and has all the photos. */

@@ -165,7 +165,7 @@ class PickedFolder(
     private val resolver: ContentResolver,
     private val tree: Uri,
 ) {
-    /** Another by that name stays as it is, and the new one is given a number by the folder's app. */
+    /** A new one: the folder's app is to leave another by that name as it is, and give this one a number. Not every app does. */
     fun create(
         name: String,
         type: String,

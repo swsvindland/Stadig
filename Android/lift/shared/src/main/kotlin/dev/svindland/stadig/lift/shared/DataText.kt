@@ -75,7 +75,7 @@ object DataText {
         when {
             partLeft -> what.of(R.string.data_backup_part_left, R.string.data_tables_part_left)
 
-            // The CSV files replace nothing: a folder gives another by that name a number.
+            // Nobody was asked whether the CSV files may replace any: each was asked for as a new one.
             oldGone -> what.of(R.string.data_backup_old_gone, R.string.data_tables_not_saved)
 
             else -> what.of(R.string.data_backup_not_saved, R.string.data_tables_not_saved)
