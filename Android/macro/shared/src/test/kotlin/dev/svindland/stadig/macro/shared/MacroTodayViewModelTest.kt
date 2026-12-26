@@ -20,8 +20,10 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Today's ViewModel over a fake bridge: when it asks Swift for the screen, and what a failure leaves. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -318,6 +320,7 @@ class MacroTodayViewModelTest {
             val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
             val viewModel = evening(receipt(revision = 2))
             repeat(2) { viewModel.log(dinner) }
+            assertTrue(viewModel.state.value.holdsFits)
             hold.complete(Unit)
             assertEquals(listOf(dinner.id), fake.writes.map { (it.first as MacroFitsRequest).id })
         }
@@ -332,6 +335,7 @@ class MacroTodayViewModelTest {
             written = 2
             viewModel.log(dinner)
             assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+            assertTrue(viewModel.state.value.holdsFits, "Its button takes no tap, and says so")
             viewModel.log(dinner)
             assertEquals(1, dinners().size, "The row is from before it")
 
@@ -339,8 +343,35 @@ class MacroTodayViewModelTest {
             read = 3
             fake.moreAnswers.clear()
             viewModel.retry()
+            assertFalse(viewModel.state.value.holdsFits)
             viewModel.log(dinner)
             assertEquals(2, dinners().distinct().size)
+        }
+
+    /** What was there to eat has been eaten by another device. Nothing is written by finding that out, so nothing else asks. */
+    @Test
+    fun aDinnerThatsTooLateHasThePageReadAgain() =
+        runTest {
+            val late = LogFixtures.DELETED.copy(kind = MacroReceipts.TOO_LATE, canRetry = false, undo = null)
+            val viewModel = evening(BridgeResult.Ok(late.copy(status = status(revision = 1).value)))
+            val asked = fake.moreCalls.size
+            fake.moreOf = { NOTHING_WAITS }
+            viewModel.log(dinner)
+            assertEquals(asked + 1, fake.moreCalls.size)
+            assertEquals(NOTHING_WAITS, viewModel.state.value.more)
+            assertFalse(viewModel.state.value.holdsFits)
+        }
+
+    /** Something else has been written since the page was read. No tap is on its way, so the button isn't seen to go off and on. */
+    @Test
+    fun anotherWriteDoesntHoldWhatFits() =
+        runTest {
+            val viewModel = evening()
+            written = 2
+            model.refresh()
+            assertFalse(viewModel.state.value.holdsFits)
+            viewModel.log(dinner)
+            assertEquals(emptyList(), dinners())
         }
 
     /** With an action of its own the second tap could log it twice, and Undo take back only the last. */
@@ -350,6 +381,7 @@ class MacroTodayViewModelTest {
             val failed = BridgeResult.Failed(BridgeProblem.Storage)
             val viewModel = evening(failed, failed, failed)
             repeat(2) { viewModel.log(dinner) }
+            assertFalse(viewModel.state.value.holdsFits)
             assertEquals(2 to 1, dinners().size to dinners().distinct().size)
             model.dismiss(assertNotNull(model.problem.value))
             viewModel.log(dinner)

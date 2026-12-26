@@ -227,6 +227,8 @@ data class MacroWeighInScreen(
     val canSave: Boolean,
     /** Whether that's a time to come, which is why it can't be saved. */
     val later: Boolean,
+    /** Whether what's in the field is no weight a person could have, which is another reason. An empty one says nothing yet. */
+    val refused: Boolean,
     /** The last ones kept or ignored, the newest first. */
     val recent: List<MacroWeighInRow>,
 )
@@ -256,9 +258,13 @@ data class MacroWeighInSave(
      * lost, takes the place of what the first one saved.
      */
     val record: String?,
-    /** For [MacroWeighIns.SAVE]: the three of the [MacroWeighInRequest] on screen, with the text as it's in the field. */
+    /** For [MacroWeighIns.SAVE]: the day of the [MacroWeighInRequest] on screen, and the text as it's in the field. */
     val day: String?,
     val text: String?,
+    /**
+     * For [MacroWeighIns.SAVE]: the time picked, or the [MacroWeighInScreen.dateMillis] that was on screen when Save was pressed. Null is
+     * the moment it gets to Swift.
+     */
     val dateMillis: Long?,
     /**
      * For [MacroWeighIns.SAVE]: the [MacroWeighInScreen.unit] that was beside the text, which is what the number is in. The person's can

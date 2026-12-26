@@ -30,6 +30,7 @@ import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.log.LogFormat
 import dev.svindland.stadig.macro.log.logFormat
 import dev.svindland.stadig.macro.paceColor
+import dev.svindland.stadig.macro.rememberReadersReturn
 import dev.svindland.stadig.macro.shared.MacroNumbers
 import dev.svindland.stadig.macro.shared.MacroWeight
 import dev.svindland.stadig.macro.shared.MacroWeightTile
@@ -38,6 +39,9 @@ import dev.svindland.stadig.macro.shared.TodayMoreText
 
 /** The size of a tile's number (iOS's `Measure`). */
 private const val READING = 30f
+
+/** About what the message that says it's in takes over the page's foot: it's to be clear of it before that's there to be measured. */
+private val MESSAGE = 72.dp
 
 /** The card's own corners (`inkCard`), which a press keeps to. */
 private val CARD_SHAPE = RoundedCornerShape(22.dp)
@@ -57,14 +61,18 @@ internal fun WeightTile(
     val name = stringResource(R.string.weight_title)
     val words = words(tile, format, stringResource(R.string.weight_weigh_in))
     val spoken = listOfNotNull(name, words.said, words.under).joinToString(", ")
+    val back = rememberReadersReturn(clearOf = MESSAGE)
     Column(
         modifier
             .fillMaxWidth()
             .testTag("today.glance.weight")
+            .then(back.place)
             .inkCard()
             .clip(CARD_SHAPE)
-            .clickable(role = Role.Button, onClick = onOpen)
-            .spokenAs(nameAndHint(spoken, stringResource(R.string.weight_hint)))
+            .clickable(role = Role.Button) {
+                back.leaves()
+                onOpen()
+            }.spokenAs(nameAndHint(spoken, stringResource(R.string.weight_hint)))
             .heightIn(min = 88.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.SpaceBetween,

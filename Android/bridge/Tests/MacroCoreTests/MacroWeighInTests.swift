@@ -93,7 +93,7 @@ extension MacroCoreSuites {
             try MacroAppTests.finish(app, answers)
             #expect(try HandLog.more(app).weight == MacroWeightTile(kind: "weighIn"))
             let sheet = try HandLog.sheet(app)
-            #expect(sheet.text == "" && !sheet.canSave && !sheet.later && sheet.recent.isEmpty)
+            #expect(sheet.text == "" && !sheet.canSave && !sheet.later && !sheet.refused && sheet.recent.isEmpty)
         }
 
         @Test func theTileIsntThereWhileAway() throws {
@@ -133,6 +133,7 @@ extension MacroCoreSuites {
             let app = try Self.weighedDaily()
             let sheet = try HandLog.sheet(app)
             #expect(sheet.text == "80.5" && sheet.unit == "kg" && sheet.dateMillis == HandLog.now && sheet.canSave && !sheet.later)
+            #expect(!sheet.refused)
             #expect(sheet.recent.count == 10 && sheet.recent.map(\.day) == (1...10).map { HandPlan.day(-$0).iso })
         }
 
@@ -146,20 +147,22 @@ extension MacroCoreSuites {
             #expect(try HandLog.sheet(app, "82", nudge: 3).text == "82.3")
             #expect(try HandLog.sheet(app, "82.9", nudge: 1).text == "83")
             #expect(try HandLog.sheet(app, "0", nudge: -1).text == "0")
+            #expect(try HandLog.sheet(app, "20.2", nudge: -1).refused == false && HandLog.sheet(app, "20.1", nudge: -2).refused)
         }
 
         @Test(arguments: ["82,5", "82.5", " 82.5 ", "82½", "٨٢٫٥", "82."]) func whatsTypedStaysAsItWasTyped(text: String) throws {
             let app = try Self.weighedDaily()
             let sheet = try HandLog.sheet(app, text)
-            #expect(sheet.text == nil && sheet.canSave)
+            #expect(sheet.text == nil && sheet.canSave && !sheet.refused)
             try HandLog.weighIn(app, text)
             #expect(try HandLog.weights(app).last?.kg == (text == "82." ? 82 : 82.5))
         }
 
-        @Test(arguments: ["", "82.5.1", "82 kg", "-82", "8", "900", "1e2"]) func aWeightNobodyHasCantBeSaved(text: String) throws {
+        @Test(arguments: ["", " ", "82.5.1", "82 kg", "-82", "8", "900", "1e2"]) func aWeightNobodyHasCantBeSaved(text: String) throws {
             let app = try Self.weighedDaily()
             let sheet = try HandLog.sheet(app, text)
             #expect(sheet.text == nil && !sheet.canSave && !sheet.later)
+            #expect(sheet.refused == !["", " "].contains(text), "an empty field says nothing yet")
             let refused = try HandLog.weighIn(app, text)
             #expect(refused.kind == "notSaved" && refused.weight == nil && refused.canRetry == false)
             #expect(try HandLog.weights(app).count == Self.kept)
@@ -214,8 +217,11 @@ extension MacroCoreSuites {
             #expect(try HandLog.weights(app).last?.date == MacroAppTests.date(HandLog.at(9, 12)))
 
             let ahead = try HandLog.sheet(app, "80.4", picked: HandLog.now + 60_000)
-            #expect(ahead.later && !ahead.canSave && ahead.dateMillis == HandLog.now + 60_000)
+            #expect(ahead.later && !ahead.canSave && !ahead.refused && ahead.dateMillis == HandLog.now + 60_000)
             #expect(try HandLog.sheet(app, on: "2026-12-15").later)
+            // Two reasons, and each is said.
+            let both = try HandLog.sheet(app, "8", picked: HandLog.now + 60_000)
+            #expect(both.later && both.refused)
             #expect(try HandLog.weighIn(app, "80.4", picked: HandLog.now + 60_000).kind == "notSaved")
             #expect(try HandLog.weighIn(app, "80.4", on: "2026-12-15").kind == "notSaved")
             #expect(try HandLog.weights(app).count == Self.kept + 1)

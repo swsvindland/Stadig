@@ -191,8 +191,10 @@ private fun DayList(
     val step = remember(items, mark) { items.flatMap { it.pieces() } + listOfNotNull(mark?.chosen) }
     val steady = if (screen == null) Modifier else Modifier.ignoringSecondTap(step, fromTheFirst = false)
     ClearOfTheComposer {
+        val foot = LocalFootRoom.current
         LazyColumn(
             Modifier
+                .padding(foot.composer)
                 .fillMaxSize()
                 .testTag("log.list")
                 .then(steady),
@@ -203,7 +205,7 @@ private fun DayList(
                     end = SIDE,
                     top = 4.dp,
                     bottom = 16.dp,
-                ) + LocalFootRoom.current,
+                ) + foot.fade,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (over != null) item("over") { over(Modifier) }

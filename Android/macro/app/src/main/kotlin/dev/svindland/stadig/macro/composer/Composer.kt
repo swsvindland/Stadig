@@ -97,28 +97,36 @@ private val FADE = 40.dp
 /** What a page is to have over the composer: its heading, clear of the bars and of the fade. */
 private val HEADING = 148.dp
 
-/** The room at the foot of a tab's page that the composer stands on: what the page scrolls ends clear of it. Nothing without one. */
-internal val LocalFootRoom = compositionLocalOf { PaddingValues() }
+/**
+ * The foot of a tab's page. What the page scrolls stands over the [composer], and not under it: what's there is in sight to a screen
+ * reader, which would stop at what nobody can see. In it, the last thing ends clear of the [fade]. Neither is any room without a composer.
+ */
+internal class FootRoom(
+    val composer: PaddingValues = PaddingValues(),
+    val fade: PaddingValues = PaddingValues(),
+)
+
+internal val LocalFootRoom = compositionLocalOf { FootRoom() }
 
 /**
- * For what scrolls a tab's page: what gets the focus in [content] is brought clear of the composer and of the Undo message over it, and
- * not only into the page, which goes on under them. What scrolls by itself inside of it, sideways or in a menu, is in a [ScrollsByItself].
+ * For what scrolls a tab's page: what gets the focus in [content] is brought clear of the page's fade and of the Undo message, which are
+ * over its foot. What scrolls by itself inside of it, sideways or in a menu, is in a [ScrollsByItself].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ClearOfTheComposer(content: @Composable () -> Unit) {
-    val room = LocalFootRoom.current
+    val fade = LocalFootRoom.current.fade
     val message = LocalUndoHeight.current
     val density = LocalDensity.current
     val clear =
-        remember(room, message, density) {
+        remember(fade, message, density) {
             object : BringIntoViewSpec {
                 override fun calculateScrollDistance(
                     offset: Float,
                     size: Float,
                     containerSize: Float,
                 ): Float {
-                    val foot = with(density) { room.calculateBottomPadding().toPx() } + message()
+                    val foot = with(density) { fade.calculateBottomPadding().toPx() } + message()
                     return super.calculateScrollDistance(offset, size, maxOf(0f, containerSize - foot))
                 }
             }
@@ -142,7 +150,7 @@ private val WHOLE = object : BringIntoViewSpec {}
  * use ([ComposerFocus]) the page gives way to what's left of the day now and after what's typed, the same on every tab.
  *
  * The page keeps its room and its place while it's covered, whatever the keyboard does, and is under the composer the rest of the time:
- * it ends what it scrolls with [LocalFootRoom], in a [ClearOfTheComposer]. The Undo snackbar stands over the composer.
+ * what it scrolls ends as [LocalFootRoom] has it, in a [ClearOfTheComposer]. The Undo snackbar stands over the composer.
  *
  * [tag] is where it is, for its test tags: "today" on Today and "tab" on the others. [onFind] opens the logger with words that nothing
  * was found for, by Return or by a tap on them: they go there, and the page is in sight again when that closes. It says whether it did:
@@ -437,7 +445,7 @@ private fun Page(
     content = {
         // It hears nothing of the keyboard: its room is what it was before that came.
         Box(Modifier.consumeWindowInsets(WindowInsets.ime)) {
-            CompositionLocalProvider(LocalFootRoom provides room.underThePage, content = page)
+            CompositionLocalProvider(LocalFootRoom provides room.atTheFoot, content = page)
         }
         if (covered) TypingCover(state, onClose)
     },
@@ -532,24 +540,28 @@ internal fun Modifier.atTheFoot(): Modifier =
         .fillMaxWidth()
         .padding(horizontal = 16.dp)
 
-/** The room a page has under a composer, in pixels: as tall as it was before the keyboard came, and what it leaves free at its foot. */
+/** The room a page has under a composer, in pixels: as tall as it was before the keyboard came, and how much of that the composer is over. */
 private class ComposerRoom(
     density: Density,
 ) {
     var height by mutableIntStateOf(0)
-    var foot by mutableIntStateOf(0)
+    var covered by mutableIntStateOf(0)
 
-    /** Read as the page is laid out, so that it's in step with the composer. */
-    val underThePage =
-        object : PaddingValues {
-            override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp
+    /** The composer's is read as the page is laid out, so that it's in step with it. */
+    val atTheFoot =
+        FootRoom(
+            composer =
+                object : PaddingValues {
+                    override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp
 
-            override fun calculateTopPadding() = 0.dp
+                    override fun calculateTopPadding() = 0.dp
 
-            override fun calculateRightPadding(layoutDirection: LayoutDirection) = 0.dp
+                    override fun calculateRightPadding(layoutDirection: LayoutDirection) = 0.dp
 
-            override fun calculateBottomPadding() = with(density) { foot.toDp() }
-        }
+                    override fun calculateBottomPadding() = with(density) { covered.toDp() }
+                },
+            fade = PaddingValues(bottom = FADE),
+        )
 }
 
 /**
@@ -595,7 +607,7 @@ private class ComposerLayout(
             }
         val rows = over?.measure(wide.copy(maxHeight = most))
         val taken = field.height + (rows?.height ?: 0)
-        if (!typing) room.foot = taken + FADE.roundToPx()
+        if (!typing) room.covered = taken
 
         val top = height - taken
         val behind = checkNotNull(ground).measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight - top))

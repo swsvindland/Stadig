@@ -92,6 +92,9 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
         )
     private var saying: List<Job> = emptyList()
 
+    /** What the last [finish] is to be told as its button is pressed, also by Try again. */
+    private var press: () -> Unit = {}
+
     /** What's said about what's saved here, by whichever opening of a sheet for it failed last. */
     private var saidLast: MacroProblem? = null
 
@@ -140,26 +143,30 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
      */
     fun tryAgain(problem: MacroProblem) {
         val own = latest?.problem
-        if (problem.tap?.doing == MacroDoing.SAVE && latest?.waiting == true) {
-            editor.sendAgain()
-        } else if (own != null && sheets.problems.said(own) == null && problem === saidLast) {
-            own.again()
-        } else {
-            sheets.model.tryAgain(problem)
-        }
+        val said = sheets.problems.said(own)
+        val isUnderAnOlder = own != null && said == null && problem === saidLast
+        if (problem.tap?.doing == MacroDoing.SAVE && latest?.waiting == true) return editor.sendAgain()
+        if (own?.write == true && latest?.saving == false && (said === problem || isUnderAnOlder)) press()
+        if (isUnderAnOlder) own.again() else sheets.model.tryAgain(problem)
     }
 
     /**
      * What the sheet is for, or its Delete. [request] is given the id of the action: a new one for each tap, also for Try again on the
      * open sheet, which saves what the sheet has by then. Once the sheet has closed it's sent again as it was, with the id it had. So the
      * id is kept here, with the save it's of, and not where a newer opening's would take its place.
+     *
+     * [press] is for what goes with it of the sheet as it is then. By the time it's sent, or sent again, the sheet can show something else,
+     * or have closed.
      */
     fun finish(
         doing: MacroDoing,
+        press: () -> Unit = {},
         request: (Draft, action: String) -> Request,
     ) {
         if (isDone || latest?.saving == true) return
         sheets.problems.asked(about, MacroTap(doing, name()))
+        this.press = press
+        press()
         var action = ""
         editor.finish { draft, again ->
             if (!again) action = newID()

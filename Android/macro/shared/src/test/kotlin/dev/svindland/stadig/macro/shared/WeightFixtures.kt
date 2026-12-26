@@ -152,6 +152,7 @@ object WeightFixtures {
             dateMillis = YESTERDAY_AT_SEVEN,
             canSave = true,
             later = false,
+            refused = false,
             recent =
                 listOf(
                     MacroWeighInRow(

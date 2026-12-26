@@ -182,6 +182,8 @@ struct MacroWeighInScreen: Codable, Equatable {
     var canSave: Bool
     /// Whether that's a time to come, which is why it can't be saved.
     var later: Bool
+    /// Whether what's in the field is no weight a person could have, which is another reason. An empty one says nothing yet.
+    var refused: Bool
     /// The last ones kept or ignored, the newest first.
     var recent: [MacroWeighInRow]
 }
@@ -207,7 +209,8 @@ struct MacroWeighInSave: Codable, Equatable {
     /// For "save": the id the sheet has had for its reading since it opened, so that Save pressed again, when an answer was lost, takes the
     /// place of what the first one saved.
     var record: String?
-    /// For "save": the three of the `MacroWeighInRequest` on screen, with the text as it's in the field.
+    /// For "save": the day of the `MacroWeighInRequest` on screen, the text as it's in the field, and the moment that was beside it when
+    /// Save was pressed, picked or not. Without one it's saved at now.
     var day: String?
     var text: String?
     var dateMillis: Int64?
