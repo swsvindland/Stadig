@@ -168,13 +168,13 @@ struct MealPlansTests {
     // MARK: When
 
     @Test func planningOverTheClocksChange() throws {
-        let newYork = Self.calendar("America/New_York")
-        // Weeks that end on the Sundays the clocks change, 1 November 2026 and 14 March 2027.
-        for (start, before, after) in [(Day(year: 2026, month: 10, day: 26), 4, 5), (Day(year: 2027, month: 3, day: 8), 5, 4)] {
+        let oslo = Self.calendar("Europe/Oslo")
+        // Weeks that end on the Sundays the clocks change, 25 October 2026 and 28 March 2027.
+        for (start, before, after) in [(Day(year: 2026, month: 10, day: 19), -2, -1), (Day(year: 2027, month: 3, day: 22), -1, -2)] {
             let plan = week(from: start)
             #expect(plan.days.count == 7 && Set(plan.meals.map(\.day)) == Set(plan.days))
             for (day, offset) in [(plan.end.adding(days: -1), before), (plan.end, after)] {
-                let times = plan.meals(on: day).map { $0.time(calendar: newYork) }
+                let times = plan.meals(on: day).map { $0.time(calendar: oslo) }
                 #expect(
                     times
                         == [8.0, 12.5, 15.5, 18.5].map { day.date(calendar: Self.calendar("UTC")).addingTimeInterval(($0 + Double(offset)) * 3_600) },
@@ -307,7 +307,7 @@ struct MealPlansTests {
     }
 
     @Test func upNextHasTheDaysMealsAndNoOther() throws {
-        let zone = Self.calendar("America/New_York")
+        let zone = Self.calendar("Asia/Tokyo")
         var plan = week(from: monday)
         let breakfast = plan.meals(on: monday)[0]
         let entry = MealPlans.entry(
@@ -322,5 +322,8 @@ struct MealPlansTests {
             #expect(shown.name == recipe.title && shown.nutrients == recipe.nutrients)
         }
         #expect(MealPlans.upNext(on: monday.adding(days: -1), in: [plan], entries: [entry], calendar: zone).isEmpty)
+        // Its entry deleted, breakfast is still to come.
+        let deleted = MealPlans.upNext(on: monday, in: [plan], entries: [], calendar: zone)
+        #expect(deleted.map(\.id) == next.map(\.id) && deleted.map(\.logged) == [false, false, false, false])
     }
 }

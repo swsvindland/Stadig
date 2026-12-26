@@ -70,9 +70,10 @@ struct PlanFactsTests {
         #expect(facts(.onTheDay, snack) == ["banana"])
     }
 
-    /// A chip that says "Peanuts" and leaves nothing out would be believed.
+    /// A chip that says "Peanuts" and leaves nothing out would be believed, and somebody allergic to them looks for one.
     @Test func whatCanBeLeftOutIsLeftOut() {
-        #expect(Set(PlanPreferences.leaveOut.map(\.word)).count == PlanPreferences.leaveOut.count)
+        #expect(
+            PlanPreferences.leaveOut.map(\.word) == ["fish", "shellfish", "pork", "beef", "dairy", "eggs", "gluten", "nuts", "peanuts", "soy"])
         for (word, label) in PlanPreferences.leaveOut {
             let tags = PlanPreferences(avoid: [word]).excludedTags
             #expect(!tags.isEmpty && label.lowercased() == word, "\(word)")
