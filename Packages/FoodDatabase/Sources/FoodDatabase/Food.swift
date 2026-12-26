@@ -17,6 +17,16 @@ public struct Portion: Hashable, Codable, Sendable {
     }
 }
 
+extension Portion {
+    /// As it was written, but for an amount no portion has, which is from a damaged backup: within a million grams, millilitres or
+    /// servings, and under a thousandth of one none (`Nutrients.heldAmount`), which isn't offered. A food's units are divided by it.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        label = try c.decode(String.self, forKey: .label)
+        amount = max(0, Nutrients.heldAmount(try c.decode(Double.self, forKey: .amount)))
+    }
+}
+
 public enum FoodSource: String, Codable, Sendable {
     case usda, off, custom, recipe, label
 }
@@ -87,7 +97,8 @@ public struct Food: Hashable, Codable, Sendable, Identifiable {
     /// The food with its calories and macros as the package in front of the person gives them for
     /// `count` of `unit`: "1 slice (28 g) is 70 kcal" makes it 250 kcal per 100 g. Everything else
     /// (fiber, sodium, vitamins, portions, barcode, processing) stays as it was. Nil for an amount
-    /// nothing can be worked out from: none, or one counted in calories, which are what's changing.
+    /// nothing can be worked out from: none, one counted in calories, which are what's changing, or so
+    /// little of it that a number comes to more than a million, which isn't read back as it's written.
     public func correcting(kcal: Double, protein: Double, carbs: Double, fat: Double, count: Double, unit: PortionUnit) -> Food? {
         guard unit.kind != .energy else { return nil }
         let amount = FoodUnits.amount(count, unit)
@@ -98,7 +109,30 @@ public struct Food: Hashable, Codable, Sendable, Identifiable {
         food.nutrients.protein = protein * factor
         food.nutrients.carbs = carbs * factor
         food.nutrients.fat = fat * factor
-        return food
+        let n = food.nutrients
+        return [n.kcal, n.protein, n.carbs, n.fat].allSatisfy { Nutrients.held($0) == $0 } ? food : nil
+    }
+}
+
+extension Food {
+    /// As it was written, but for numbers past any a food has, which are from a damaged backup: its nutrients and vitamins are held as a
+    /// logged food's are, and `popularity`, which searches are ranked by, to a hundred, which is a logarithm and past everybody there
+    /// is. A version too large for a phone of 32 bits is the most there is there, and doesn't lose the food.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        brand = try c.decodeIfPresent(String.self, forKey: .brand)
+        barcode = try c.decodeIfPresent(String.self, forKey: .barcode)
+        basis = try c.decode(FoodBasis.self, forKey: .basis)
+        nutrients = try c.decode(Nutrients.self, forKey: .nutrients)
+        extras = try c.decode([String: Double].self, forKey: .extras).mapValues(Nutrients.held)
+        portions = try c.decode([Portion].self, forKey: .portions)
+        source = try c.decode(FoodSource.self, forKey: .source)
+        sourceVersion = Int(clamping: try c.decode(Int64.self, forKey: .sourceVersion))
+        popularity = clamp(try c.decode(Double.self, forKey: .popularity), 0, 100)
+        processing = try c.decodeIfPresent(Processing.self, forKey: .processing)
+        fermented = try c.decodeIfPresent(Bool.self, forKey: .fermented)
     }
 }
 

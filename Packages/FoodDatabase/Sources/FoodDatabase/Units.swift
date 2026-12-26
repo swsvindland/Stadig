@@ -456,7 +456,8 @@ struct UnitTable {
         {
             units.insert(PortionUnit(id: "serving", label: "serving", kind: .serving, amount: serving.amount), at: measured)
         }
-        if food.nutrients.kcal > 0 { add("kcal", (food.basis == .serving ? 1 : 100) / food.nutrients.kcal, .energy) }
+        // Under a thousandth of a calorie is none, as for an amount (`Nutrients.heldAmount`): one calorie of it would be over 100 kg.
+        if food.nutrients.kcal >= 0.001 { add("kcal", (food.basis == .serving ? 1 : 100) / food.nutrients.kcal, .energy) }
         self.units = units
     }
 }

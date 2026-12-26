@@ -55,4 +55,17 @@ struct CorrectionTests {
         #expect(bread.correcting(kcal: -5, protein: 2, carbs: 13, fat: 1, count: 28, unit: grams) == nil)
         #expect(bread.correcting(kcal: .nan, protein: 2, carbs: 13, fat: 1, count: 28, unit: grams) == nil)
     }
+
+    @Test("so little of it that 100 g comes to more than a million corrects nothing, whichever number it is")
+    func pastAny() throws {
+        let bread = UnitsTests.bread
+        let grams = try unit(bread, "g")
+        for (kcal, protein, carbs, fat) in [(70, 0, 0, 0), (0, 70, 0, 0), (0, 0, 70, 0), (0, 0, 0, 70)] as [(Double, Double, Double, Double)] {
+            func corrected(_ count: Double) -> Food? {
+                bread.correcting(kcal: kcal, protein: protein, carbs: carbs, fat: fat, count: count, unit: grams)
+            }
+            #expect(corrected(1e-300) == nil && corrected(0.006) == nil)
+            #expect(corrected(0.007) != nil && corrected(100) != nil)
+        }
+    }
 }

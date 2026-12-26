@@ -164,7 +164,8 @@ public struct SupplementFacts: Hashable, Codable, Sendable, Identifiable {
     public var nutrients: Nutrients? {
         var values: [String: Double] = [:]
         for ingredient in ingredients {
-            guard let key = ingredient.key, SupplementIngredients.macroKeys.contains(key), let value = ingredient.value else { continue }
+            guard let key = ingredient.key, SupplementIngredients.macroKeys.contains(key), let value = ingredient.value, value.isFinite, value >= 0
+            else { continue }
             values[key] = (values[key] ?? 0) + value
         }
         guard !values.isEmpty else { return nil }

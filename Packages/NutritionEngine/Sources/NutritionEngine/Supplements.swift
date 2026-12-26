@@ -104,12 +104,12 @@ public struct Dose: Hashable, Codable, Sendable, Identifiable {
 }
 
 extension Dose {
-    /// As it was written, within a million of the label's units: more is from a damaged backup (`Nutrients.held`).
+    /// As it was written, within a million of the label's units and no less than none: the rest is from a damaged backup.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         time = try c.decode(DoseTime.self, forKey: .time)
-        count = Nutrients.heldAmount(try c.decode(Double.self, forKey: .count))
+        count = max(0, Nutrients.heldAmount(try c.decode(Double.self, forKey: .count)))
         days = try c.decode(DoseDays.self, forKey: .days)
     }
 }
@@ -201,7 +201,8 @@ public struct SupplementLog: Hashable, Codable, Sendable, Identifiable {
 }
 
 extension SupplementLog {
-    /// As it was written, within a million of the label's units, as a dose is.
+    /// As it was written, within a million of the label's units and no less than none, as a dose is, and what it held with it: five scoops
+    /// fewer than none took their iron away from the day.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -210,12 +211,21 @@ extension SupplementLog {
         day = try c.decode(Day.self, forKey: .day)
         date = try c.decode(Date.self, forKey: .date)
         name = try c.decode(String.self, forKey: .name)
-        count = Nutrients.heldAmount(try c.decode(Double.self, forKey: .count))
+        count = max(0, Nutrients.heldAmount(try c.decode(Double.self, forKey: .count)))
         unit = try c.decode(String.self, forKey: .unit)
         taken = try c.decode(Bool.self, forKey: .taken)
-        amounts = try c.decode([String: Double].self, forKey: .amounts)
-        nutrients = try c.decodeIfPresent(Nutrients.self, forKey: .nutrients)
+        amounts = try c.decode([String: Double].self, forKey: .amounts).mapValues { max(0, $0) }
+        nutrients = try c.decodeIfPresent(Nutrients.self, forKey: .nutrients)?.orNone
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
+}
+
+extension Nutrients {
+    /// Nothing of what there's less than nothing of.
+    fileprivate var orNone: Nutrients {
+        Nutrients(
+            kcal: max(0, kcal), protein: max(0, protein), carbs: max(0, carbs), fat: max(0, fat), fiber: fiber.map { max(0, $0) },
+            sugar: sugar.map { max(0, $0) }, saturatedFat: saturatedFat.map { max(0, $0) }, sodium: sodium.map { max(0, $0) })
     }
 }
 
