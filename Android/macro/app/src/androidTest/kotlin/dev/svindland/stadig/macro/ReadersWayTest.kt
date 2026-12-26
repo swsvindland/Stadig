@@ -86,9 +86,11 @@ class ReadersWayTest {
         }
         assertEquals(emptyList<String>(), under)
         assertTrue("${seen.size} things", seen.size >= atLeast)
-        val last = there().maxOf { it.positionInWindow.y + it.size.height }
+        // The card the last words are in, where there's one, has room of its own under them.
+        val all = rule.onAllNodes(hasAnyAncestor(hasTestTag(page))).fetchSemanticsNodes()
+        val last = all.maxOf { it.positionInWindow.y + it.size.height }
         val left = with(rule.density) { (top() - last).toDp() }
-        assertTrue("With nothing faded the page goes down to the composer: $left is left", left < 40.dp)
+        assertTrue("With nothing faded the page goes down to the composer: $left is left", left >= 0.dp && left < 40.dp)
     }
 
     @Test

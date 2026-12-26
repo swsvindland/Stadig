@@ -155,6 +155,23 @@ class MacroFinishLineViewModelTest {
         assertTrue(sheet.now.done)
     }
 
+    /** It failed in centimetres, and the person's units moved: what's typed since is in inches, and that's how it's saved. */
+    @Test
+    fun triedAgainTheUnitIsTheOneThatsShownThen() {
+        val sheet = opened()
+        fake.changeAnswers += listOf(BridgeResult.Failed(BridgeProblem.Storage), result(MacroPlanResults.SAVED))
+        sheet.type("86")
+        sheet.save()
+        line = LifeFixtures.DEFAULT.copy(waist = "32.75", unit = MacroLengths.INCHES, standard = "32.75")
+        sheet.type("41")
+        sheet.tryAgain(checkNotNull(sheet.now.problem))
+        assertEquals(
+            listOf("86" to MacroLengths.CENTIMETRES, "41" to MacroLengths.INCHES),
+            saves.map { it.text to it.unit },
+        )
+        assertTrue(sheet.now.done)
+    }
+
     /** Pulled down before Swift had said so: the page says it, with nothing to try again. */
     @Test
     fun aRefusedWaistFromAClosedSheetIsntTriedAgain() {

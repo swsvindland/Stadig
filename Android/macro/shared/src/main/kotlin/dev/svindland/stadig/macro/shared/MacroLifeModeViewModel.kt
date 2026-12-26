@@ -91,6 +91,7 @@ class MacroLifeModeViewModel(
     ) {
         val about = ChangingLife(on.key)
         val show = { draft: MacroLifeDraft? -> draft?.let { LifeAsk.Show(it) } ?: LifeAsk.Open(on) }
+        var last = before?.screen
         lateinit var opening: MacroSheet<LifeAsk, MacroLifeDraft?, MacroLifeShown>
         opening =
             MacroSheet(
@@ -98,7 +99,11 @@ class MacroLifeModeViewModel(
                 about,
                 name = { null },
                 SheetCalls(
-                    ask = { ask(it, about, opening) },
+                    ask = { what ->
+                        ask(what, about, last, opening).also {
+                            last = (it as? BridgeResult.Ok)?.value?.screen ?: last
+                        }
+                    },
                     draft = { it.screen?.draft },
                     with = { shown, draft -> shown.with(draft) },
                     done = MacroLifeShown::isIn,
@@ -137,15 +142,17 @@ class MacroLifeModeViewModel(
     private suspend fun ask(
         what: LifeAsk,
         about: ChangingLife,
+        last: MacroLifeScreen?,
         opening: MacroSheet<LifeAsk, MacroLifeDraft?, MacroLifeShown>,
     ): BridgeResult<MacroLifeShown> =
         when (what) {
             is LifeAsk.Open -> {
-                read(MacroLifeRequest(what.on.id, what.on.choice, draft = null, moved = null))
+                read(MacroLifeRequest(what.on.id, what.on.choice, draft = null, moved = null), asSet = null, opening)
             }
 
             is LifeAsk.Show -> {
-                read(MacroLifeRequest(id = null, choice = null, what.draft, what.moved))
+                val request = MacroLifeRequest(id = null, choice = null, what.draft, what.moved)
+                read(request, asSet = last?.copy(draft = what.draft), opening)
             }
 
             is LifeAsk.Save -> {
@@ -155,10 +162,25 @@ class MacroLifeModeViewModel(
             }
         }
 
-    private suspend fun read(request: MacroLifeRequest): BridgeResult<MacroLifeShown> =
+    /** [asSet] is the period as it was, with the dates that are asked about. */
+    private suspend fun read(
+        request: MacroLifeRequest,
+        asSet: MacroLifeScreen?,
+        opening: MacroSheet<LifeAsk, MacroLifeDraft?, MacroLifeShown>,
+    ): BridgeResult<MacroLifeShown> =
         when (val answer = model.lifeMode(request)) {
-            is BridgeResult.Ok -> BridgeResult.Ok(MacroLifeShown(answer.value.screen))
-            is BridgeResult.Failed -> answer
+            is BridgeResult.Ok -> {
+                val screen = answer.value.screen
+                // It has gone, and the sheet goes with it, and with that what was pressed meanwhile: there's nothing left to do it to. Closed
+                // already, a save that was asked for goes with what was set, to which Swift has nothing to do either: let go of here, a Try
+                // again of it on the page would never be answered.
+                if (screen == null && opening.isOpen) opening.letGoOfTheRest()
+                BridgeResult.Ok(MacroLifeShown(screen ?: asSet.takeIf { !opening.isOpen }))
+            }
+
+            is BridgeResult.Failed -> {
+                answer
+            }
         }
 
     /** Moves the first day. An end it passes goes along, which is Swift's to say. */
@@ -190,7 +212,8 @@ class MacroLifeModeViewModel(
 
     private fun finish(kind: String) {
         if (shown.value?.screen?.screen == null) return
-        open?.finish(MacroDoing.CHANGE) { draft, action ->
+        val doing = if (kind == MacroLifeSaves.DELETE) MacroDoing.DELETE else MacroDoing.CHANGE
+        open?.finish(doing) { draft, action ->
             LifeAsk.Save(checkNotNull(draft) { "It has nothing to save" }, kind, action)
         }
     }

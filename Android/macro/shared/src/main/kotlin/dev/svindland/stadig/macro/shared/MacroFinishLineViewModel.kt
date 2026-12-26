@@ -35,7 +35,7 @@ private sealed interface FinishLineAsk {
     /** Sets the line to what's typed, or to the default when it [isDefault]. */
     data class Save(
         val draft: FinishLineDraft,
-        /** The unit beside the number when Save was pressed, and the number there while nothing has been typed. */
+        /** The unit beside the number when Save was pressed, or Try again, and the number there while nothing has been typed. */
         val line: MacroFinishLine,
         val action: String,
         val isDefault: Boolean,
@@ -149,13 +149,19 @@ class MacroFinishLineViewModel(
     fun useDefault() = finish(isDefault = true)
 
     private fun finish(isDefault: Boolean) {
-        val line =
-            shown.value
-                ?.screen
-                ?.comesTo
-                ?.line ?: return
-        open?.finish(MacroDoing.CHANGE) { draft, action -> FinishLineAsk.Save(draft, line, action, isDefault) }
+        var line = shownLine() ?: return
+        open?.finish(
+            MacroDoing.CHANGE,
+            // By Try again it can be another, in another unit.
+            press = { line = shownLine() ?: line },
+        ) { draft, action -> FinishLineAsk.Save(draft, line, action, isDefault) }
     }
+
+    private fun shownLine(): MacroFinishLine? =
+        shown.value
+            ?.screen
+            ?.comesTo
+            ?.line
 
     fun tryAgain(problem: MacroProblem) = open?.tryAgain(problem) ?: model.tryAgain(problem)
 

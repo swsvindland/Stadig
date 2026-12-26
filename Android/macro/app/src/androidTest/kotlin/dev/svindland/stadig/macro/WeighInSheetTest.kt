@@ -26,10 +26,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
@@ -283,6 +286,25 @@ class WeighInSheetTest {
         waitUntilGone("weighIn.sheet")
         assertEquals("81.5", recent.first().weight.text)
         assertEquals(1, bridge.saves.size)
+    }
+
+    /** A step pressed while they're in the field makes the number longer: a caret at its end is at the end of that, and one inside it stays. */
+    @Test
+    fun afterAStepTheCaretIsWhereItWasInTheNumber() {
+        open()
+        val field = rule.onNodeWithTag("weighIn.value")
+        type("82")
+        rule.waitForTheKeyboard("weighIn.sheet")
+        rule.onNodeWithTag("weighIn.heavier").performClick()
+        waitUntil { typed == "82.1" }
+        field.performTextInput("5")
+        waitUntil { typed == "82.15" }
+        type("82")
+        field.performTextInputSelection(TextRange(1))
+        rule.onNodeWithTag("weighIn.heavier").performClick()
+        waitUntil { typed == "82.1" }
+        field.performTextInput("5")
+        waitUntil { typed == "852.1" }
     }
 
     /** With a comma, and typed on a phone whose own mark is one. */

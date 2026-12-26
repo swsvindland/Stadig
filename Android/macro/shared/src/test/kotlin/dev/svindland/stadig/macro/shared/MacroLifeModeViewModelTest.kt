@@ -10,6 +10,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -160,6 +161,78 @@ class MacroLifeModeViewModelTest {
         assertNull(row.now.screen?.screen)
     }
 
+    /** An illness whose end was picked and then this [press]ed, both behind a read that says it was deleted on another device. */
+    private fun gone(
+        press: MacroLifeModeViewModel.() -> Unit,
+        meanwhile: MacroLifeModeViewModel.() -> Unit = {},
+    ): MacroLifeModeViewModel {
+        stored = LifeFixtures.ILL
+        val sheet = opened()
+        stored = null
+        val hold = CompletableDeferred<Unit>().also { fake.lifeModeHold = it }
+        sheet.moveEnd("2026-12-18")
+        sheet.press()
+        assertTrue(sheet.now.saving)
+        sheet.meanwhile()
+        hold.complete(Unit)
+        return sheet
+    }
+
+    /** `runTest` fails with what's thrown where nobody catches it, which would end the app. */
+    @Test
+    fun aButtonBehindTheReadGoesWithThePeriod() =
+        runTest {
+            for ((press, _) in buttons) {
+                val sheet = gone(press)
+                assertTrue(sheet.now.done)
+                assertEquals("Illness", sheet.screen.label)
+                assertEquals(emptyList(), saves)
+                assertNull(model.problem.value)
+            }
+        }
+
+    /** Closed, nobody sees that it's gone: what was asked for goes as it was set, and Swift has nothing to do it to. */
+    @Test
+    fun aButtonPressedBeforeItWasClosedStillGoes() =
+        runTest {
+            for ((press, kind) in buttons) {
+                fake.changeAnswers += result(MacroPlanResults.NOTHING)
+                gone(press) { close() }
+                assertEquals(kind to "2026-12-18", saves.last().let { it.kind to it.draft.end })
+                assertNull(model.problem.value)
+            }
+            assertEquals(buttons.size, saves.size)
+        }
+
+    /** A save that failed is still the page's to try again, once the sheet has gone with the period. Swift has nothing to do it to. */
+    @Test
+    fun aSaveThatFailedBeforeItWentIsOverOnceItsTriedAgain() =
+        runTest {
+            val sheet = opened()
+            fake.changeAnswers += listOf(storage, result(MacroPlanResults.NOTHING))
+            sheet.save()
+            stored = null
+            sheet.moveEnd("2026-12-18")
+            assertTrue(sheet.now.done)
+            sheet.close()
+            model.tryAgain(assertNotNull(model.problem.value))
+            assertEquals(listOf<String?>(null, null), saves.map { it.draft.end }, "As it was")
+            assertNull(model.problem.value)
+        }
+
+    @Test
+    fun whatFailedIsSaidAsItsButton() {
+        for ((press, kind) in buttons) {
+            val sheet = opened()
+            fake.changeAnswers += storage
+            sheet.press()
+            val doing = if (kind == MacroLifeSaves.DELETE) MacroDoing.DELETE else MacroDoing.CHANGE
+            assertEquals(MacroTap(doing, null), assertNotNull(sheet.now.problem).tap)
+            sheet.dismiss(checkNotNull(sheet.now.problem))
+            sheet.close()
+        }
+    }
+
     @Test
     fun aSaveThatFailedIsTriedAgainAsItIsByThen() {
         val sheet = started()
@@ -205,5 +278,11 @@ class MacroLifeModeViewModelTest {
 
     private companion object {
         const val SETTLES = 6
+        val buttons: List<Pair<MacroLifeModeViewModel.() -> Unit, String>> =
+            listOf(
+                MacroLifeModeViewModel::save to MacroLifeSaves.SAVE,
+                MacroLifeModeViewModel::endToday to MacroLifeSaves.END_TODAY,
+                MacroLifeModeViewModel::delete to MacroLifeSaves.DELETE,
+            )
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -15,9 +16,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
@@ -263,6 +266,22 @@ class TargetsSheetTest {
         waitUntil { typed("kcal") == "2,050" }
         press("targets.kcal.less")
         waitUntil { typed("kcal") == "2,000" }
+    }
+
+    /** A step makes the number longer while nobody is in its field. Who comes to that without a tap, as by Tab, types after it. */
+    @Test
+    fun afterAStepAFieldIsEnteredAtItsEnd() {
+        open("-seedPlan", shows = "plan.adjust")
+        onPlan("plan.adjust")
+        waitFor("targets.protein")
+        rule.letADoubleTapPass()
+        type("protein", "95")
+        press("targets.protein.more")
+        waitUntil { typed("protein") == "100" }
+        val field = rule.onNodeWithTag("targets.protein").performScrollTo()
+        field.assertIsNotFocused().requestFocus()
+        field.performTextInput("5")
+        waitUntil { typed("protein") == "1005" }
     }
 
     /** The first of them brings the way to start again, further down. That isn't a reason to hold the next one back. */

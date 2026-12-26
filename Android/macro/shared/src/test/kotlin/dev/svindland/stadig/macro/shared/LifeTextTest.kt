@@ -45,12 +45,6 @@ class LifeTextTest {
     }
 
     @Test
-    fun whatCanBeStarted() {
-        val choices = listOf(MacroLifeChoices.VACATION, MacroLifeChoices.ILL, MacroLifeChoices.CRUNCH)
-        assertEquals(listOf("Vacation", "Ill", "Crunch"), choices.map { LifeText.choice(it, strings) })
-    }
-
-    @Test
     fun whatEachIsFor() {
         assertEquals("Life mode · new", LifeText.eyebrow(LifeFixtures.VACATION, strings))
         assertEquals("Life mode", LifeText.eyebrow(LifeFixtures.ILL, strings))

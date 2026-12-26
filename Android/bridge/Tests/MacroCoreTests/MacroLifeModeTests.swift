@@ -194,7 +194,9 @@ extension MacroCoreSuites {
             #expect(try HandLife.save(app, HandLife.sheet(app, id: id).draft, "endToday") == "saved")
             #expect(try HandLife.stored(app).map(\.end) == [HandPlan.day(0)])
             #expect(try HandLife.save(app, HandLife.sheet(app, id: id).draft, "delete") == "saved")
-            #expect(try HandLife.stored(app).map(\.isDeleted) == [true])
+            // When it was deleted is when the copy that says so was made, though the clock is behind the one it takes the place of.
+            let gone = try #require(try HandLife.stored(app).first)
+            #expect(gone.deletedAt == gone.updatedAt && gone.updatedAt > MacroAppTests.date(HandLog.now + HandLog.hour))
         }
 
         /// Only the dates are the sheet's: which illness it is, a crunch's dials and whose it is were set in Stadig Lift.

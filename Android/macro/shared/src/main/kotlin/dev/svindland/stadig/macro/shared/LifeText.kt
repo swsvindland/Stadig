@@ -75,19 +75,6 @@ object LifeText {
         row.end?.let { strings.get(R.string.life_mode_until, DayText.weekdayAndDay(it, patterns, words)) }
             ?: strings.get(R.string.life_mode_ongoing)
 
-    /** What's started, in the menu. */
-    fun choice(
-        choice: String,
-        strings: Strings,
-    ): String =
-        strings.get(
-            when (choice) {
-                MacroLifeChoices.VACATION -> R.string.life_mode_vacation
-                MacroLifeChoices.ILL -> R.string.life_mode_ill
-                else -> R.string.life_mode_crunch
-            },
-        )
-
     /** Over the sheet's title. */
     fun eyebrow(
         screen: MacroLifeScreen,

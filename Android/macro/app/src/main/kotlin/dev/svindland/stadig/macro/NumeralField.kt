@@ -122,8 +122,11 @@ internal fun NumberField(
     // It's after it here, as on iOS.
     var field by remember { mutableStateOf(TextFieldValue(shown, TextRange(shown.length))) }
     var told by remember(shown) { mutableStateOf(shown) }
+    // The model can make the number longer or shorter, by a step. A caret at its end is at the end of the new one, and one inside it stays.
+    val end = field.text.length
+    val moved = { at: Int -> if (at == end) shown.length else at }
     BasicTextField(
-        field.copy(text = shown),
+        field.copy(shown, TextRange(moved(field.selection.start), moved(field.selection.end))),
         onValueChange = {
             field = it
             if (it.text != told) {

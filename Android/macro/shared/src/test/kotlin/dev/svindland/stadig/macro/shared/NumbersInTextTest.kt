@@ -304,7 +304,6 @@ class NumbersInTextTest {
             "LifeText.whose",
             "LifeText.field",
             "LifeText.until",
-            "LifeText.choice",
             "LifeText.eyebrow",
             "LifeText.purpose",
         )

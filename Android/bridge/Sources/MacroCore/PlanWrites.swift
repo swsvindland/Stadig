@@ -368,7 +368,8 @@ extension MacroApp {
             settings.updatedAt = try later(than: MacroSettings.self, id: settings.id, moment.now)
             return try save([settings], moment)[settings.id] == .written
         case .life(var period):
-            period.updatedAt = try later(than: LifeModeRecord.self, id: period.id, moment.now)
+            let stamp = try later(than: LifeModeRecord.self, id: period.id, moment.now)
+            if period.isDeleted { period = period.deleted(at: stamp) } else { period.updatedAt = stamp }
             return try save([LifeModeRecord(period)], moment)[period.id] == .written
         }
     }
