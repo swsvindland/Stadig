@@ -13,6 +13,17 @@ public struct CardioNumbers: Codable, Hashable, Sendable {
     }
 }
 
+extension CardioNumbers {
+    /// As they were written, within a million of anything a machine counts: they're said as whole numbers, and more is from a damaged file.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        intensity = Self.held(try c.decode(Double.self, forKey: .intensity))
+        amount = Self.held(try c.decode(Double.self, forKey: .amount))
+    }
+
+    static func held(_ value: Double) -> Double { clamp(value, 0, 1_000_000) }
+}
+
 /// What today's cardio piece asks for, worked out from the piece's own logs and never stored beyond the session.
 public struct CardioTarget: Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable {
@@ -61,6 +72,36 @@ public struct CardioTarget: Codable, Hashable, Sendable {
 
     /// Whether it counts toward the next target: a baseline sets one and a progress piece moves it; a held or easy piece neither.
     public var counts: Bool { kind == .baseline || kind == .progress }
+}
+
+extension CardioTarget {
+    /// As it was written, its numbers held as `CardioNumbers` are and its minutes to a day. Steps or ends no machine has can't be read,
+    /// which leaves the piece for its minutes (`ConditioningPlan`): with a step of next to nothing there's no end of them to go through.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(Kind.self, forKey: .kind)
+        spec = try c.decode(CardioSpec.self, forKey: .spec)
+        guard spec.intensity.isAMachines, spec.amount.isAMachines else {
+            throw DecodingError.dataCorruptedError(forKey: .spec, in: c, debugDescription: "Not in any machine's steps")
+        }
+        distance = try c.decode(DistanceUnit.self, forKey: .distance)
+        intensity = try c.decodeIfPresent(Double.self, forKey: .intensity).map(CardioNumbers.held)
+        amount = try c.decodeIfPresent(Double.self, forKey: .amount).map(CardioNumbers.held)
+        setting = try c.decodeIfPresent(Double.self, forKey: .setting).map(CardioNumbers.held)
+        let day = 0...24 * 60
+        slice = clamp(try c.decode(Int.self, forKey: .slice), day.lowerBound, day.upperBound)
+        window = try c.decode(ClosedRange<Int>.self, forKey: .window).clamped(to: day)
+    }
+}
+
+extension CardioMeasure {
+    /// Whether it steps by something and stays where a number can be said.
+    fileprivate var isAMachines: Bool {
+        let steps = 0.001...1_000_000.0
+        let values = 0...1_000_000.0
+        return steps.contains(step) && mileStep.map(steps.contains) ?? true && values.contains(start) && values.contains(range.lowerBound)
+            && values.contains(range.upperBound)
+    }
 }
 
 /// What the person confirmed after a piece.

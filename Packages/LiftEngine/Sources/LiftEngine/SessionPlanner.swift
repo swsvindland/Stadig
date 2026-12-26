@@ -69,7 +69,8 @@ extension PlannedItem {
         sets = try c.decodeIfPresent([SetPrescription].self, forKey: .sets) ?? []
         repRange = try c.decode(RepRange.self, forKey: .repRange)
         rest = try c.decode(RestPlan.self, forKey: .rest)
-        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds)
+        // Within a day, as the slot it's from is.
+        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds).map { clamp($0, 0, 86_400) }
         conditioning = try c.decodeIfPresent(ConditioningPlan.self, forKey: .conditioning)
         supersetGroup = try c.decodeIfPresent(Int.self, forKey: .supersetGroup)
         restFiller = try c.decodeIfPresent(String.self, forKey: .restFiller)
@@ -173,7 +174,8 @@ extension SessionPlan {
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
         mesocycleID = try c.decodeIfPresent(UUID.self, forKey: .mesocycleID)
         dayID = try c.decodeIfPresent(UUID.self, forKey: .dayID)
-        week = try c.decodeIfPresent(Int.self, forKey: .week)
+        // Said counted from 1, which the most a whole number holds can't be.
+        week = try c.decodeIfPresent(Int.self, forKey: .week).map { clamp($0, 0, 10_000) }
         deload = try c.decodeIfPresent(Bool.self, forKey: .deload) ?? false
         reentry = try c.decodeIfPresent(Bool.self, forKey: .reentry)
         checkIn = try c.decodeIfPresent(Bool.self, forKey: .checkIn) ?? false
@@ -182,7 +184,7 @@ extension SessionPlan {
         items = try c.decodeIfPresent([PlannedItem].self, forKey: .items) ?? []
         notes = try c.decodeIfPresent([String].self, forKey: .notes) ?? []
         quests = try c.decodeIfPresent([Quest].self, forKey: .quests) ?? []
-        minutesBudget = try c.decodeIfPresent(Int.self, forKey: .minutesBudget)
+        minutesBudget = try c.decodeIfPresent(Int.self, forKey: .minutesBudget).map { clamp($0, 0, 24 * 60) }
     }
 }
 
