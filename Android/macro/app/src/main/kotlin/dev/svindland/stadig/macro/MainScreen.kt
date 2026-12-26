@@ -62,9 +62,11 @@ import dev.svindland.stadig.macro.shared.MacroQuickAddViewModel
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
 import dev.svindland.stadig.macro.shared.MacroWeekAnswersViewModel
+import dev.svindland.stadig.macro.shared.MacroWeighInViewModel
 import dev.svindland.stadig.macro.shared.loggerTime
 import dev.svindland.stadig.macro.shared.plan
 import dev.svindland.stadig.macro.today.TodayPage
+import dev.svindland.stadig.macro.weight.WeighInSheet
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -107,19 +109,29 @@ fun MainScreen(
     // The logger's own: the others open over the page behind it.
     val loggersAmount = viewModel(key = "logger.amount") { MacroAmountViewModel(model, createSavedStateHandle()) }
     val loggersQuickAdd = viewModel(key = "logger.quickAdd") { MacroQuickAddViewModel(model, createSavedStateHandle()) }
+    val weighIn = viewModel { MacroWeighInViewModel(model, createSavedStateHandle()) }
     val tabs = rememberMainTabs(asked = MacroTab.named(arguments.tab), log, lastTab)
     val planShows = tabs.shown == MacroTab.PLAN && tabs.atRoot
     SideEffect { onPlanShows(planShows) }
     TellOfTimeAway(log, clock)
     OpenOnTheDayAsked(model, log, arguments)
-    OpenTheSheetAsked(model, sheets, arguments)
+    OpenTheSheetAsked(model, sheets, weighIn, arguments)
     OpenTheLoggerAsked(model, log, logger, quickAdd, arguments)
 
     val pages =
         entryProvider<NavKey> {
             entry<TodayKey> {
                 Tab(model, MacroComposerField.TODAY, onFind = { logger.open(words = it) }) {
-                    TodayPage(viewModel { MacroTodayViewModel(model) }, onOpenDay = tabs::showInLog)
+                    TodayPage(
+                        viewModel { MacroTodayViewModel(model) },
+                        changing,
+                        week,
+                        onOpenDay = tabs::showInLog,
+                        onWeight = { weighIn.open() },
+                        onPlan = { tabs.choose(MacroTab.PLAN) },
+                        onReplan = sheets::replan,
+                        onLogger = { logger.open() },
+                    )
                 }
             }
             entry<LogKey>(metadata = AT_ONCE) {
@@ -189,6 +201,7 @@ fun MainScreen(
         PlanSheets(sheets)
         LoggerSheet(logger, loggersAmount, loggersQuickAdd, model, opensOnTime = arguments.sheet == "time")
         QuickAddSheet(quickAdd)
+        WeighInSheet(weighIn, clock)
     }
 }
 
@@ -256,13 +269,14 @@ private fun OpenOnTheDayAsked(
 }
 
 /**
- * A debug launch's `-sheet replan`, or `-sheet phase`: the phases over what's on offer, and on to a mini-cut's length with
+ * A debug launch's `-sheet weighIn`, `-sheet replan`, or `-sheet phase`: the phases over what's on offer, and on to a mini-cut's length with
  * `-miniCutLength`. Once, as [OpenOnTheDayAsked].
  */
 @Composable
 private fun OpenTheSheetAsked(
     model: MacroAppModel,
     sheets: MacroPlanSheetsViewModel,
+    weighIn: MacroWeighInViewModel,
     arguments: LaunchArguments,
 ) {
     val sheet = arguments.sheet ?: return
@@ -271,6 +285,10 @@ private fun OpenTheSheetAsked(
         if (done) return@LaunchedEffect
         done = true
         when (sheet) {
+            "weighIn" -> {
+                weighIn.open()
+            }
+
             "replan" -> {
                 sheets.replan()
             }

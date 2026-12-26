@@ -86,7 +86,7 @@ class RestoredPageTest {
     @Test
     fun todayKeepsItsPlace() =
         assertKeepsItsPlace(read { today() }, "today.screen") {
-            TodayContent(MacroTodayState(it, null), onRetry = {}, onOpenDay = {})
+            TodayContent(MacroTodayState(it, null), emptySet(), emptyMap(), todayTaps())
         }
 
     @Test

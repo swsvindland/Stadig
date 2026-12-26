@@ -1502,7 +1502,7 @@ class ComposerTest {
         assertTrue("$header over $best", header.height > 0 && header.bottom <= best.top)
     }
 
-    /** The last food comes clear of the field, however large the type. */
+    /** The last food comes clear of the field, however large the type, and so does a past day's mark under it. */
     @Test
     fun theLastFoodIsClearOfTheField() = lastFood(fontScale = 1f)
 
@@ -1512,11 +1512,15 @@ class ComposerTest {
     private fun lastFood(fontScale: Float) {
         openLog(daysAgo = 1, fontScale = fontScale)
         val last = foods(TUESDAY).last()
-        val row = hasTestTag("log.entry") and hasText("${last.fullName}, ${last.caption}", substring = true)
-        rule.onNodeWithTag("log.list").performScrollToNode(row)
-        repeat(3) { swipeUpOn("log.list") }
-        val food = rule.onNode(row).fetchSemanticsNode().boundsInRoot
-        assertTrue("$food over ${bounds("tab.composer")}", food.bottom <= bounds("tab.composer").top)
+        val food = hasTestTag("log.entry") and hasText("${last.fullName}, ${last.caption}", substring = true)
+        for (row in listOf(food, hasText(rule.activity.getString(R.string.day_state_note)))) {
+            rule.onNodeWithTag("log.list").performScrollToNode(row)
+            val field = bounds("tab.composer")
+
+            fun there() = rule.onNode(row).fetchSemanticsNode().boundsInRoot
+            repeat(3) { if (there().bottom > field.top) swipeUpOn("log.list") }
+            assertTrue("${there()} over $field", there().bottom <= field.top)
+        }
     }
 
     /** What's typed, what it could be and the day after it; then the one-tap foods. */

@@ -873,8 +873,7 @@ class LogPageTest {
         app.seed("-seedSampleData", "-seedPlan")
         show(1f) { RootScreen(app.model, LaunchArguments.NONE, clock = { app.now }) }
         waitFor("today.thisWeek")
-        rule.onNodeWithTag("today.screen").performTouchInput { swipeUp(startY = centerY) }
-        rule.waitForIdle()
+        rule.reachOnToday("today.thisWeek.day.0")
         assertTrue(said("today.thisWeek.day.0").single().endsWith(". Opens the day on Log"))
         rule.onNodeWithTag("today.thisWeek.day.0").performClick()
         waitForDay(MONDAY)

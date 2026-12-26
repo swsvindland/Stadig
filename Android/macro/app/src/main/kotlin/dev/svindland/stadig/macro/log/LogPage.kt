@@ -51,6 +51,7 @@ import dev.svindland.stadig.macro.shared.MacroDayItems
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroLogState
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
+import dev.svindland.stadig.macro.today.DayState
 
 /** With less height than this (a phone on its side), the week and the day's line would leave the day itself next to none. */
 private val ROOM_FOR_THE_WEEK = 480.dp
@@ -153,8 +154,8 @@ private fun WeekAndLine(
 }
 
 /**
- * The day's meals, and what's waiting between them, opened at the hour the day opens on. [over] is what goes with the list where it
- * has no room to stand over it.
+ * The day's meals, and what's waiting between them, opened at the hour the day opens on, with a past day's mark under them. [over] is
+ * what goes with the list where it has no room to stand over it.
  */
 @Composable
 private fun DayList(
@@ -186,7 +187,8 @@ private fun DayList(
         }
     }
     // What a tap can take from under the finger, or put there. Before the first day there's nothing for one to have been on.
-    val step = remember(items) { items.flatMap { it.pieces() } }
+    val mark = screen?.dayState
+    val step = remember(items, mark) { items.flatMap { it.pieces() } + listOfNotNull(mark?.chosen) }
     val steady = if (screen == null) Modifier else Modifier.ignoringSecondTap(step, fromTheFirst = false)
     ClearOfTheComposer {
         LazyColumn(
@@ -207,6 +209,9 @@ private fun DayList(
             if (over != null) item("over") { over(Modifier) }
             items(items, key = state::key, contentType = { it.kind }) { item ->
                 Piece(item, state::isGoing, model, format, onOpen, onAdd)
+            }
+            if (mark != null) {
+                item("dayState") { DayState(mark, isToday = false, onChoose = { model.mark(mark, it) }) }
             }
         }
     }

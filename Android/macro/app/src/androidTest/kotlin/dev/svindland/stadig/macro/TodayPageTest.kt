@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.catalog.CatalogFile
 import dev.svindland.stadig.macro.shared.MacroAppModel
+import dev.svindland.stadig.macro.shared.MacroChangePlanViewModel
 import dev.svindland.stadig.macro.shared.MacroKinds
 import dev.svindland.stadig.macro.shared.MacroReadings
 import dev.svindland.stadig.macro.shared.MacroTimings
@@ -36,6 +37,7 @@ import dev.svindland.stadig.macro.shared.MacroTodayScreen
 import dev.svindland.stadig.macro.shared.MacroTodayState
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
 import dev.svindland.stadig.macro.shared.MacroTodayWeek
+import dev.svindland.stadig.macro.shared.MacroWeekAnswersViewModel
 import dev.svindland.stadig.macro.shared.MacroWeekAverage
 import dev.svindland.stadig.macro.shared.MacroWeekDay
 import dev.svindland.stadig.macro.shared.MacroWeekLine
@@ -105,7 +107,20 @@ class TodayPageTest {
         width: Int? = null,
     ) {
         val viewModel = MacroTodayViewModel(model)
-        show(fontScale, width) { TodayPage(viewModel, onOpenDay = {}) }
+        val changing = MacroChangePlanViewModel(model)
+        val week = MacroWeekAnswersViewModel(model)
+        show(fontScale, width) {
+            TodayPage(
+                viewModel,
+                changing,
+                week,
+                onOpenDay = {},
+                onWeight = {},
+                onPlan = {},
+                onReplan = {},
+                onLogger = {},
+            )
+        }
         // The first call loads the Swift libraries: a slow emulator takes a while.
         rule.waitUntil(timeoutMillis = 60_000) { count("today.calories") == 1 }
     }
@@ -115,7 +130,11 @@ class TodayPageTest {
         fontScale: Float = 1f,
         width: Int? = null,
         locale: Locale = Locale.US,
-    ) = show(fontScale, width, locale) { TodayContent(MacroTodayState(screen, null), onRetry = {}, onOpenDay = {}) }
+    ) = show(
+        fontScale,
+        width,
+        locale,
+    ) { TodayContent(MacroTodayState(screen, null), emptySet(), emptyMap(), todayTaps()) }
 
     /** [content] on an American phone, at a font scale and, for a small phone, no wider than [width]. */
     private fun show(
@@ -284,7 +303,15 @@ class TodayPageTest {
     fun aFailureKeepsThePageAndOffersToTryAgain() {
         var tries = 0
         show(fontScale = 1f, width = null) {
-            TodayContent(MacroTodayState(OVER, BridgeProblem.Unexpected), onRetry = { tries += 1 }, onOpenDay = {})
+            TodayContent(
+                MacroTodayState(OVER, BridgeProblem.Unexpected),
+                emptySet(),
+                emptyMap(),
+                todayTaps(retry = {
+                    tries +=
+                        1
+                }),
+            )
         }
         assertEquals("12,345 kcal over", heard("today.calories"))
         rule.onNodeWithTag("today.retry").performClick()
