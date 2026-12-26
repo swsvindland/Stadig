@@ -2,12 +2,9 @@ package dev.svindland.stadig.lift.onboarding
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -18,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSegmented
-import dev.svindland.stadig.design.InkTextField
 import dev.svindland.stadig.design.StepHeading
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
@@ -137,10 +133,6 @@ private class Shown(
     val refused: String?,
 )
 
-/**
- * One field. While it has focus (and until Swift has answered the last thing typed) it shows what the person typed;
- * after, the text Swift refused with its message, or Swift's value.
- */
 @Composable
 private fun BodyField(
     shown: Shown,
@@ -152,32 +144,15 @@ private fun BodyField(
     placeholder: String = "—",
     screen: OnboardingScreen,
     viewModel: OnboardingViewModel,
-) {
-    var focused by remember { mutableStateOf(false) }
-    var typed by remember { mutableStateOf("") }
-    // The screen on show when the text was typed: while it still is, Swift hasn't answered it, so the field shows the
-    // typed text. Any answer is a new screen, so this ends however quickly busy came and went.
-    var typedOn by remember { mutableStateOf<OnboardingScreen?>(null) }
-    val waiting = typedOn != null && typedOn === screen
-    val atRest = shown.refused ?: shown.value
-    InkTextField(
-        value = if (focused || waiting) typed else atRest,
-        onValueChange = {
-            typed = it
-            typedOn = screen
-            viewModel.typed(shown.field, it)
-        },
-        label = label,
-        invalid = shown.refused != null,
-        keyboard = keyboard,
-        testTag = testTag,
-        suffix = suffix,
-        message = if (shown.refused != null) message else null,
-        placeholder = placeholder,
-        onFocusChange = { has ->
-            if (has && !focused) typed = atRest
-            focused = has
-        },
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
+) = MeasureField(
+    shown.value,
+    shown.refused,
+    screen,
+    label,
+    testTag,
+    keyboard,
+    suffix,
+    message,
+    placeholder,
+    onType = { viewModel.typed(shown.field, it) },
+)

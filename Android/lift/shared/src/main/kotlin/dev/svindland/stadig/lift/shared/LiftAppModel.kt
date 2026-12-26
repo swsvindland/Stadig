@@ -105,7 +105,9 @@ class LiftAppModel(
     val problem: StateFlow<AppProblem?> = said.asStateFlow()
 
     private val planTaps = Taps(scope, this, PlanAnswer::about, ::planAnswer)
-    private val settingTaps = Taps(scope, this, SettingRequest::about, ::setting)
+
+    // The areas to bring up have a limit between them.
+    private val settingTaps = Taps(scope, this, SettingRequest::about, ::setting, line = SettingRequest::name)
     private val deletes = Deletes(scope, this)
 
     /**
@@ -469,6 +471,33 @@ class LiftAppModel(
      * [problem], and can be tried again there, until one about the same works or the person dismisses it. A double tap goes once.
      */
     fun tap(answer: PlanAnswer): Tap<PlanAnswer> = planTaps.send(answer)
+
+    /** About you and Outside the gym, each with what was changed on it until that's saved, also once the page has gone. */
+    private val profilePages: Map<ProfilePage, EditedProfile> =
+        ProfilePage.entries.associateWith { page ->
+            EditedPage(
+                scope,
+                this,
+                profileCalls(page),
+                opening = ProfileEditRequest(save = false, original = null, draft = null, NOTHING_TYPED),
+                save = { it.request(save = true) },
+                ProfileEditScreen.serializer(),
+            )
+        }
+
+    /** The gym's page, as [profilePages]. */
+    internal val gymPage: EditedGym =
+        EditedPage(
+            scope,
+            this,
+            gymCalls(),
+            OPEN_GYM,
+            save = { it.request(save = true) },
+            GymEditScreen.serializer(),
+            tapped = GymTap::about,
+        )
+
+    internal fun profilePage(page: ProfilePage): EditedProfile = profilePages.getValue(page)
 
     /** A setting as it should be from now on, as [tap]. */
     fun set(request: SettingRequest): Tap<SettingRequest> = settingTaps.send(request)

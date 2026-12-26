@@ -12,6 +12,7 @@ import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.MenuRow
 import dev.svindland.stadig.design.SwitchRow
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.ChoiceOption
 import dev.svindland.stadig.lift.shared.SettingsScreen
@@ -21,17 +22,19 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** The pages Settings opens. */
 internal class OnSettings(
+    val profile: () -> Unit,
+    val outside: () -> Unit,
+    val gym: () -> Unit,
     val sources: () -> Unit,
     val focus: () -> Unit,
     val back: () -> Unit,
 )
 
-/** Settings, over the tab it was opened from. Each is saved as it's set. [onTop] is as [DrawingCredit] has it. */
+/** Settings, over the tab it was opened from. Each is saved as it's set. */
 @Composable
 internal fun SettingsPage(
     model: SettingsViewModel,
     onSettings: OnSettings,
-    onTop: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
@@ -45,6 +48,30 @@ internal fun SettingsPage(
         modifier = modifier,
     ) {
         val screen = state.screen ?: return@SettingsColumn
+        screen.profile?.let { profile ->
+            SettingsSection(stringResource(SharedR.string.settings_about_you)) {
+                PageRow(
+                    stringResource(SharedR.string.settings_profile),
+                    SettingsText.profile(profile, strings()),
+                    "settings.profile",
+                    onSettings.profile,
+                )
+                PageRow(
+                    stringResource(SharedR.string.settings_outside_row),
+                    SettingsText.outside(profile, strings(), textLocale()),
+                    "settings.outside",
+                    onSettings.outside,
+                )
+            }
+        }
+        SettingsSection(stringResource(SharedR.string.settings_gym)) {
+            PageRow(
+                stringResource(SharedR.string.settings_gym_row),
+                SettingsText.gym(screen.gym, strings()),
+                "settings.gym",
+                onSettings.gym,
+            )
+        }
         SettingsSection(stringResource(SharedR.string.settings_numbers)) {
             PageRow(
                 stringResource(SharedR.string.settings_sources),
@@ -57,7 +84,7 @@ internal fun SettingsPage(
         Physique(screen, model, onSettings.focus)
         Footnote(stringResource(SharedR.string.settings_family))
         SettingsSection(stringResource(SharedR.string.settings_credits)) {
-            DrawingCredit(onTop, Modifier.padding(vertical = 12.dp))
+            DrawingCredit(Modifier.padding(vertical = 12.dp))
         }
     }
 }

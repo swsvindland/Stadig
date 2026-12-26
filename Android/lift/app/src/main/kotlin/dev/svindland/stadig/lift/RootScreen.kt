@@ -41,6 +41,9 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.onboarding.OnboardingFlow
 import dev.svindland.stadig.lift.settings.FocusKey
+import dev.svindland.stadig.lift.settings.GymKey
+import dev.svindland.stadig.lift.settings.OutsideKey
+import dev.svindland.stadig.lift.settings.ProfileKey
 import dev.svindland.stadig.lift.settings.SettingsKey
 import dev.svindland.stadig.lift.settings.SourcesKey
 import dev.svindland.stadig.lift.shared.AppState
@@ -197,8 +200,13 @@ internal fun LaunchArguments.firstPages(): List<NavKey> =
         // Last of the tabs' pages: the last is the one that shows.
         if (openSettings) {
             add(SettingsKey)
-            if (settingsPage == "focus") add(FocusKey(fromPlan = false))
-            if (settingsPage == "sources") add(SourcesKey)
+            when (settingsPage) {
+                "profile" -> add(ProfileKey)
+                "outside" -> add(OutsideKey(adding = addActivity))
+                "gym" -> add(GymKey)
+                "focus" -> add(FocusKey(fromPlan = false))
+                "sources" -> add(SourcesKey)
+            }
         }
         if (startSession && sessionAt != "summary") add(SessionKey)
     }

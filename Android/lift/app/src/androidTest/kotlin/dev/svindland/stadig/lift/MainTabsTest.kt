@@ -533,7 +533,7 @@ class MainTabsTest {
         rule.mainClock.autoAdvance = false
         rule.onNodeWithTag("session.confirmDiscard").performClick()
         frames("Another can be started") { exists("today.startSession") }
-        assertTrue("The last one's page is still there", exists("session.screen"))
+        assertTrue("The last one's page is still there", exists("page.leaving"))
         rule.onNodeWithTag("today.startSession").performSemanticsAction(SemanticsActions.OnClick)
         frames("It has opened") { !exists("tab.plan") }
         rule.mainClock.autoAdvance = true

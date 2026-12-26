@@ -17,6 +17,8 @@ import androidx.navigation3.runtime.NavKey
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.exercise.ExerciseKey
+import dev.svindland.stadig.lift.settings.GymKey
+import dev.svindland.stadig.lift.settings.ProfileKey
 import dev.svindland.stadig.lift.settings.SettingsKey
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
@@ -155,6 +157,12 @@ class BackStaysTest {
 
     @Test
     fun onSettings() = staysOn("settings.screen", "settings.back", TodayKey, SettingsKey)
+
+    @Test
+    fun onAboutYou() = staysOn("settings.profilePage", "settings.back", TodayKey, SettingsKey, ProfileKey)
+
+    @Test
+    fun onTheGym() = staysOn("settings.gymPage", "settings.back", TodayKey, SettingsKey, GymKey)
 
     private companion object {
         /** More words than a heading has: the page's own are there. */

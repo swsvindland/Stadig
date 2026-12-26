@@ -73,8 +73,10 @@ data class LaunchArguments(
     val proportions: Boolean = false,
     /** `-openSettings`: open Settings, over Today. */
     val openSettings: Boolean = false,
-    /** `-settingsPage <page>`: with `-openSettings`, open that page over it (`focus`, `sources`). */
+    /** `-settingsPage <page>`: with `-openSettings`, open that page over it (`profile`, `outside`, `gym`, `focus`, `sources`). */
     val settingsPage: String? = null,
+    /** `-addActivity`: with `-settingsPage outside`, open a new activity's sheet. */
+    val addActivity: Boolean = false,
 ) {
     /** What to have Swift move the app to before the first screen; null when nothing here asks for it. */
     val debugSession: DebugSession?
@@ -195,6 +197,7 @@ data class LaunchArguments(
                 proportions = "-proportions" in args,
                 openSettings = "-openSettings" in args,
                 settingsPage = valueAfter("-settingsPage", args),
+                addActivity = "-addActivity" in args,
             )
         }
 

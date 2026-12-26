@@ -35,6 +35,8 @@ import dev.svindland.stadig.lift.shared.ActivityScreen
 import dev.svindland.stadig.lift.shared.AppStatus
 import dev.svindland.stadig.lift.shared.CheckInRequest
 import dev.svindland.stadig.lift.shared.CheckInScreen
+import dev.svindland.stadig.lift.shared.GymEditRequest
+import dev.svindland.stadig.lift.shared.GymEditScreen
 import dev.svindland.stadig.lift.shared.LifeModeRequest
 import dev.svindland.stadig.lift.shared.LifeModeScreen
 import dev.svindland.stadig.lift.shared.LiftAppBridge
@@ -44,6 +46,8 @@ import dev.svindland.stadig.lift.shared.NextBlockRequest
 import dev.svindland.stadig.lift.shared.NextBlockScreen
 import dev.svindland.stadig.lift.shared.PlanAnswer
 import dev.svindland.stadig.lift.shared.PlanScreen
+import dev.svindland.stadig.lift.shared.ProfileEditRequest
+import dev.svindland.stadig.lift.shared.ProfileEditScreen
 import dev.svindland.stadig.lift.shared.ProgramSwapRequest
 import dev.svindland.stadig.lift.shared.ProgramSwapScreen
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
@@ -163,6 +167,18 @@ internal class SheetsBridge(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<AppStatus> = answer(request) { real.setting(request, nowMillis, zoneId) }
+
+    override suspend fun profileEdit(
+        request: ProfileEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProfileEditScreen> = answer(request) { real.profileEdit(request, nowMillis, zoneId) }
+
+    override suspend fun gymEdit(
+        request: GymEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<GymEditScreen> = answer(request) { real.gymEdit(request, nowMillis, zoneId) }
 
     override suspend fun checkIn(
         request: CheckInRequest,

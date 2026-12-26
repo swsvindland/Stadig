@@ -95,6 +95,22 @@ extension LiftCoreSuites {
             #expect(back.draft.name == "The other one" && !back.isChanged)
         }
 
+        /// The system ends the app as it's left. The page was held before that save was answered, and is made again from it. The tap that
+        /// takes the change back can be the first that's asked of it.
+        @Test(arguments: [true, false]) func whatWasSavedAfterThePageWasHeldCanBeTakenBack(asked: Bool) throws {
+            let app = try Today.setUp()
+            var page = try Self.tap(app, Self.open(app), "fixture", "rack", on: false)
+            try Self.save(app, page)
+            if asked {
+                page = try Self.page(app, GymEditRequest(save: false, original: page.original, draft: page.draft, tap: nil))
+                #expect(!page.isChanged && !page.draft.apparatus.contains("rack"))
+            }
+            page = try Self.tap(app, page, "fixture", "rack", on: true)
+            #expect(page.isChanged && page.draft.apparatus.contains("rack"))
+            try Self.save(app, page)
+            #expect(try Self.stored(app).apparatus.contains(.rack))
+        }
+
         // MARK: Taps
 
         @Test func changingTheUnitBringsItsPlates() throws {

@@ -28,9 +28,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.Announcement
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.NumeralText
+import dev.svindland.stadig.design.Said
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.MobilityTestView

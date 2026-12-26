@@ -262,6 +262,27 @@ fun ValueRow(
     }
 }
 
+/** A row that does something when it's tapped, anywhere on it out to the edges of its card: opens a page, say. It says so in [content]. */
+@Composable
+fun ActionRow(
+    tag: String,
+    onClick: () -> Unit,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val leaveField = rememberLeavingAField()
+    val tapped =
+        Modifier.testTag(tag).clickable(role = Role.Button) {
+            leaveField()
+            onClick()
+        }
+    Row(
+        Modifier.row(LocalCardRoom.current, tapped).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
+}
+
 /** A [ValueRow] that opens a menu of [options], each a value with its words and its [mark] if they have them, the one [selected] in bold. */
 @Composable
 fun <T> MenuRow(
@@ -363,6 +384,24 @@ fun StepperRow(
     lowerLabel: String,
     higherLabel: String,
     onChange: (Int) -> Unit,
+) = StepperRow(
+    text,
+    tagPrefix,
+    lowerLabel,
+    higherLabel,
+    onLower = { onChange(maxOf(range.first, value - step)) }.takeIf { value > range.first },
+    onHigher = { onChange(minOf(range.last, value + step)) }.takeIf { value < range.last },
+)
+
+/** The same row where what a step comes to isn't known here. [onLower] or [onHigher] is null at that end, and its button dimmed. */
+@Composable
+fun StepperRow(
+    text: String,
+    tagPrefix: String,
+    lowerLabel: String,
+    higherLabel: String,
+    onLower: (() -> Unit)?,
+    onHigher: (() -> Unit)?,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = LocalCardRoom.current.over).heightIn(min = 52.dp),
@@ -374,12 +413,8 @@ fun StepperRow(
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
             style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()),
         )
-        StepButton("−", lowerLabel, text, "$tagPrefix.down", value > range.first) {
-            onChange(maxOf(range.first, value - step))
-        }
-        StepButton("+", higherLabel, text, "$tagPrefix.up", value < range.last) {
-            onChange(minOf(range.last, value + step))
-        }
+        StepButton("−", lowerLabel, text, "$tagPrefix.down", onLower)
+        StepButton("+", higherLabel, text, "$tagPrefix.up", onHigher)
     }
 }
 
@@ -389,21 +424,18 @@ private fun StepButton(
     description: String,
     current: String,
     testTag: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
 ) {
     val pressed =
-        if (enabled) {
-            Modifier.repeatingClickable(
-                onClick,
-            )
+        if (onClick != null) {
+            Modifier.repeatingClickable(onClick)
         } else {
             Modifier.clickable(enabled = false, role = Role.Button) {}
         }
     Box(
         Modifier
             .size(48.dp)
-            .alpha(if (enabled) 1f else 0.4f)
+            .alpha(if (onClick != null) 1f else 0.4f)
             .clip(CircleShape)
             .background(Ink.raised.resolve())
             .testTag(testTag)
