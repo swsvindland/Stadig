@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What's waiting on Today, its Weight tile, the weigh-in and the day's mark, in iOS's words (UpNextSection.swift, GlanceTiles.swift,
+     TodayView.swift, Editors.swift). The sentences with numbers in them are :macro:shared's. -->
+<resources>
+    <string name="up_next_title">Up next</string>
+    <!-- A row as a screen reader says it: what it is, and the line under it. -->
+    <string name="up_next_spoken">%1$s. %2$s</string>
+
+    <string name="weight_title">Weight</string>
+    <string name="weight_weigh_in">Weigh in</string>
+    <string name="weight_hint">Opens the weigh-in</string>
+
+    <string name="weigh_in_today">Today</string>
+    <string name="weigh_in_cancel">Cancel</string>
+    <string name="weigh_in_ok">OK</string>
+    <string name="weigh_in_save">Save</string>
+    <!-- What the field is, and − and +, for a screen reader. -->
+    <string name="weigh_in_value">Weight</string>
+    <string name="weigh_in_lighter">Lighter</string>
+    <string name="weigh_in_heavier">Heavier</string>
+    <string name="weigh_in_when">When</string>
+    <string name="weigh_in_note">Daily, first thing, after the bathroom and before eating. Single readings are mostly water; the trend is what counts.</string>
+    <!-- Android's own: iOS's clock stops at now, and the one here doesn't. -->
+    <string name="weigh_in_later">That\'s later than now.</string>
+    <string name="weigh_in_recent">Recent</string>
+    <string name="weigh_in_swipe">Swipe to ignore one</string>
+    <string name="weigh_in_ignore">Ignore</string>
+    <string name="weigh_in_use">Use</string>
+    <string name="weigh_in_delete">Delete</string>
+    <!-- Android's own: one that's struck through, as a screen reader says it. -->
+    <string name="weigh_in_ignored">Ignored</string>
+
+    <!-- Under a day's food. The first is the question with an answer, for a screen reader, which comes to each answer by itself. -->
+    <string name="day_state_spoken">%1$s %2$s</string>
+    <string name="day_state_note">Complete days teach your maintenance estimate. Partly logged days are left out, never counted as eating less.</string>
+</resources>

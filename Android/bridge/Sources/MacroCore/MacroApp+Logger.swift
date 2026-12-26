@@ -57,7 +57,7 @@ extension MacroApp {
                     return MacroLoggerGroup(group, rows: Array(rows.prefix(group.items.count)), moment)
                 },
                 noMatches: groups.isEmpty && found != nil && words?.text.isEmpty != true,
-                completions: words.map { $0.quickAdd == nil ? LoggerWords.completions(for: $0.text, in: foods) : [] } ?? [],
+                completions: words.map { $0.quickAdd == nil ? Self.completions(for: $0.text, among: foods) : [] } ?? [],
                 quickAdd: words?.quickAdd.map(MacroQuickAddDraft.init), tray: meal.map { MacroMealTray($0, records) }))
     }
 
@@ -120,6 +120,11 @@ extension MacroApp {
             now: day == moment.today && picked == nil ? ranking(records, moment) : nil, moment)
         loggerSuggestions = made
         return made
+    }
+
+    /// As many as iOS has in its row of them (`SearchCompletionChips`).
+    private static func completions(for text: String, among foods: [FoodMatch]) -> [String] {
+        Array(LoggerWords.completions(for: text, in: foods).prefix(FoodCompletions.shown))
     }
 
     private static func clockShows(_ time: MacroLoggerTime, picked: Date?, among usual: [Date]) -> Bool {

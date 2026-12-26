@@ -37,6 +37,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.macro.plan.CheckInsContent
@@ -235,6 +236,19 @@ class CheckInsPageTest {
         systemBack()
         rule.waitUntil { !exists("checkIns.screen") }
         rule.onNodeWithTag("tab.plan").assertIsSelected()
+    }
+
+    /** However far down they've read, as in iOS's bar. */
+    @Test
+    fun backStaysInReach() {
+        open()
+        val back = bounds("checkIns.back")
+        val list = rule.onNodeWithTag("checkIns.list")
+        list.performTouchInput { swipeUp() }
+        rule.waitForIdle()
+        val down = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        assertTrue("It scrolls", down.value() > 0f)
+        assertEquals(back, bounds("checkIns.back"))
     }
 
     /** One page opens, and the second tap answers nothing on it; and one is left, not Plan after it. */

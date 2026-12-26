@@ -2,6 +2,8 @@ package dev.svindland.stadig.macro
 
 import android.app.LocaleManager
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
 import androidx.activity.compose.setContent
@@ -11,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -84,17 +87,25 @@ class PhoneLanguageTest {
         phoneIn("")
     }
 
-    private fun phoneIn(tag: String) {
-        languages.applicationLocales = LocaleList.forLanguageTags(tag)
-        val own = tag.ifEmpty { languages.systemLocales[0].toLanguageTag() }
+    private fun phoneIn(tags: String) {
+        val asked = LocaleList.forLanguageTags(tags)
+        languages.applicationLocales = asked
         // On the device's clock: the test's stands still while there's no page.
         val end = System.currentTimeMillis() + 15_000
-        while (context.resources.configuration.locales[0]
-                .toLanguageTag() != own
-        ) {
-            assertTrue("The app hears of $own within 15 seconds", System.currentTimeMillis() < end)
+        while (!hasHeardOf(asked)) {
+            assertTrue("The app hears of $tags within 15 seconds", System.currentTimeMillis() < end)
             Thread.sleep(50)
         }
+    }
+
+    /** Android puts English before a language that nothing in the app has. None are the phone's own again. */
+    private fun hasHeardOf(asked: LocaleList): Boolean {
+        val heard = context.resources.configuration.locales
+        if (asked.isEmpty) {
+            return heard.size() == languages.systemLocales.size() &&
+                heard[0] == languages.systemLocales[0]
+        }
+        return asked.indexOf(heard[0]) >= 0 && heard.indexOf(asked[0]) >= 0
     }
 
     private fun launch(vararg args: String) {
@@ -124,16 +135,16 @@ class PhoneLanguageTest {
         rule.waitUntil(timeoutMillis = 30_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
 
     private fun assertInBothWindows(vararg expected: String) {
-        for (window in listOf("page", "sheet")) {
-            val said =
-                rule
-                    .onNodeWithTag(window)
-                    .fetchSemanticsNode()
-                    .config[SemanticsProperties.Text]
-                    .joinToString { it.text }
-            assertEquals("In the $window", expected.toList(), said.split("\n"))
-        }
+        for (window in WINDOWS) assertEquals("In the $window", expected.toList(), saidIn(window))
     }
+
+    private fun saidIn(window: String): List<String> =
+        rule
+            .onNodeWithTag(window)
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.Text]
+            .joinToString { it.text }
+            .split("\n")
 
     @Test
     fun countsAndDaysAreEnglishWhateverThePhonesLanguage() {
@@ -168,6 +179,50 @@ class PhoneLanguageTest {
             assertInBothWindows(number)
             scenario?.close()
         }
+    }
+
+    /**
+     * The activity takes a turn itself, so the language it was given as it was made has to last: on the page and in the sheet that's open. One
+     * phone has a language that nothing here is in, with another behind it, and one has digits of its own.
+     */
+    @Test
+    fun aTurnChangesNoWordAndNoNumber() {
+        for (phone in listOf("nn-NO,en-US", "ar-EG")) {
+            phoneIn(phone)
+            launch()
+            show {
+                listOf(
+                    if (LocalConfiguration.current.orientation ==
+                        Configuration.ORIENTATION_LANDSCAPE
+                    ) {
+                        SIDE
+                    } else {
+                        UPRIGHT
+                    },
+                    pluralStringResource(SharedR.plurals.onboarding_days_a_week, 0, 0),
+                    DayOfWeek.MONDAY.getDisplayName(TextStyle.FULL, textLocale()),
+                    MacroNumbers.whole(2670, numberLocale()),
+                    textLocale().toLanguageTag(),
+                    numberLocale().toLanguageTag(),
+                )
+            }
+            val words = saidIn("page").drop(1)
+            assertEquals("On $phone", listOf("0 days a week", "Monday", "2,670"), words.take(3))
+            assertInBothWindows(UPRIGHT, *words.toTypedArray())
+            turnTo(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, SIDE)
+            assertInBothWindows(SIDE, *words.toTypedArray())
+            turnTo(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, UPRIGHT)
+            assertInBothWindows(UPRIGHT, *words.toTypedArray())
+            scenario?.close()
+        }
+    }
+
+    private fun turnTo(
+        orientation: Int,
+        says: String,
+    ) {
+        checkNotNull(scenario).onActivity { it.requestedOrientation = orientation }
+        rule.waitUntil(timeoutMillis = 30_000) { WINDOWS.all { saidIn(it).first() == says } }
     }
 
     /** `-locale` is a phone's language for a test or a picture, so it goes wherever the phone's does. */
@@ -255,5 +310,13 @@ class PhoneLanguageTest {
             model.close()
             scope.cancel()
         }
+    }
+
+    private companion object {
+        /** The app's own, and a sheet's over it. */
+        val WINDOWS = listOf("page", "sheet")
+
+        const val UPRIGHT = "Upright"
+        const val SIDE = "On its side"
     }
 }

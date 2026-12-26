@@ -5,7 +5,10 @@ import android.os.Build
 import android.os.LocaleList
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalConfiguration
@@ -54,6 +57,7 @@ import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.MacroQuickAdd
+import dev.svindland.stadig.macro.shared.MacroQuickAddSave
 import dev.svindland.stadig.macro.shared.MacroQuickAddScreen
 import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.amount
@@ -62,6 +66,7 @@ import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.macro.shared.undo
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -75,6 +80,7 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** The real bridge, with a save, a key or a number of a quick add that fails when a test asks for one. */
 private class Amounts(
@@ -84,6 +90,13 @@ private class Amounts(
     val failsAKey = AtomicBoolean(false)
     val failsANumber = AtomicBoolean(false)
     val saves = CopyOnWriteArrayList<MacroAmountSave>()
+    val adds = CopyOnWriteArrayList<MacroQuickAddSave>()
+
+    /** What quick add had each time it was read. */
+    val read = CopyOnWriteArrayList<MacroQuickAdd>()
+
+    /** With one, the next quick add is out until it's done, and fails then. */
+    val failsAnAddLate = AtomicReference<CompletableDeferred<Unit>?>(null)
 
     override suspend fun amount(
         request: MacroAmountRequest,
@@ -100,7 +113,19 @@ private class Amounts(
         zoneId: String,
     ): BridgeResult<MacroQuickAddScreen> {
         if (failsANumber.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
+        read += typed
         return real.quickAdd(typed, nowMillis, zoneId)
+    }
+
+    override suspend fun saveQuickAdd(
+        save: MacroQuickAddSave,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroReceipt> {
+        adds += save
+        val late = failsAnAddLate.getAndSet(null) ?: return real.saveQuickAdd(save, nowMillis, zoneId)
+        late.await()
+        return BridgeResult.Failed(BridgeProblem.Storage)
     }
 
     override suspend fun saveAmount(
@@ -140,12 +165,16 @@ class AmountSheetTest {
         rule.letADoubleTapPass()
     }
 
+    /** The phone's language once it has been changed with the app open. */
+    private var phonesOwn by mutableStateOf<Locale?>(null)
+
     private fun show(
         locale: Locale = Locale.US,
         content: @Composable () -> Unit,
     ) = rule.setContent {
         val base = LocalConfiguration.current
-        val phones = remember(base) { Configuration(base).apply { setLocales(LocaleList(locale)) } }
+        val now = phonesOwn ?: locale
+        val phones = remember(base, now) { Configuration(base).apply { setLocales(LocaleList(now)) } }
         CompositionLocalProvider(LocalConfiguration provides phones) { MacroTheme { content() } }
     }
 
@@ -597,7 +626,7 @@ class AmountSheetTest {
         val log = MacroLogViewModel(app.model, SavedStateHandle())
         val amount = MacroAmountViewModel(app.model, SavedStateHandle())
         rule.runOnUiThread { log.show(MONDAY) }
-        show { LogPage(log, amount) }
+        show { LogPage(log, amount, onAdd = {}) }
         waitFor("log.entry")
         rule.letADoubleTapPass()
         assertFalse(log.midway)
@@ -669,6 +698,62 @@ class AmountSheetTest {
         assertEquals("150 g", food(food.id).caption)
     }
 
+    /** A key that brought the amount back into sight would move with it, and a quick second nought would be an 8. */
+    @Test
+    @InAShortSplitScreen
+    fun aKeyStaysUnderTheFingerInAShortSplitScreen() {
+        open()
+        openByItsAction(inGrams())
+        assertAKeyStays()
+    }
+
+    /** So would one that an amount pushed down by going on to another line, as it can with a long unit and large text. */
+    @Test
+    @InASplitScreen
+    @TwiceTheText
+    fun aKeyStaysUnderTheFingerAsTheAmountGetsLong() {
+        open()
+        val food = foods().maxBy { amount(it).units.size }
+        val units = amount(food).units
+        assertTrue("Only $units", units.size > 2)
+        for (at in units.indices) {
+            openByItsAction(food)
+            rule.onAllNodesWithTag("portion.unit")[at].performSemanticsAction(SemanticsActions.OnClick)
+            rule.waitForIdle()
+            rule.letADoubleTapPass()
+            assertAKeyStays()
+            press("entryEditor.cancel")
+            waitUntilGone("amount.panel")
+            rule.letADoubleTapPass()
+        }
+    }
+
+    /** In a window this low the composer is over the row. */
+    private fun openByItsAction(food: MacroFoodRow) {
+        rule.onNode(hasScrollToNodeAction() and hasTestTag("log.list")).performScrollToNode(row(food))
+        rule.onAllNodes(row(food))[0].performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("amount.summary")
+        rule.letADoubleTapPass()
+    }
+
+    /** The nought does, from 1 to 1000 in the unit that's chosen. */
+    private fun assertAKeyStays() {
+        type("1")
+        val key = rule.onNodeWithTag("amount.key.0")
+        key.performScrollTo()
+        rule.waitForIdle()
+        val before = key.fetchSemanticsNode().boundsInRoot
+        val amount = rule.onNodeWithTag("amount.quantity").fetchSemanticsNode().boundsInRoot
+        for (typed in listOf("10", "100", "1000")) {
+            key.performTouchInput { click() }
+            waitUntil { spoken("amount.quantity").orEmpty().startsWith("$typed ") }
+            rule.waitForIdle()
+            assertEquals("0 at ${spoken("amount.quantity")}", before, key.fetchSemanticsNode().boundsInRoot)
+            rule.onNodeWithTag("amount.quantity").assertIsDisplayed()
+        }
+        assertTrue("Under the amount at $amount, and not behind it: $before", before.top >= amount.bottom)
+    }
+
     /** All of it is in sight, and it's as tall as it should be. */
     private fun assertWhole(
         tag: String,
@@ -715,7 +800,66 @@ class AmountSheetTest {
         assertEquals(listOf(300), foods().filter { it.fullName == "Airport lunch" }.map { it.kcal })
     }
 
+    /** As the amount's: where a tap on Add does nothing, neither does Return. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun aKeyboardsReturnAddsTheQuickAdd() {
+        open("-tab", "log", "-daysAgo", "2", "-log", "quickAdd", shows = "quickAdd.kcal")
+        val before = foods().size
+        val field = rule.onNodeWithTag("quickAdd.kcal")
+        field.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        rule.waitForIdle()
+        assertEquals("With nothing typed", 0, bridge.adds.size)
+        rule.letADoubleTapPass()
+        field.performTextInput("310")
+        waitUntil { runCatching { rule.onNodeWithTag("quickAdd.add").assertIsEnabled() }.isSuccess }
+        field.performKeyInput { pressKey(Key.Enter) }
+        waitUntilGone("quickAdd.sheet")
+        assertEquals(before + 1, foods().size)
+        assertEquals(1, bridge.adds.size)
+    }
+
+    /** Quick add with 300 kcal typed and its Add out, which fails once what's given back is done. */
+    private fun anAddThatFailsLate(): CompletableDeferred<Unit> {
+        open("-tab", "log", "-log", "quickAdd", shows = "quickAdd.kcal")
+        rule.onNodeWithTag("quickAdd.kcal").performTextInput("300")
+        waitUntil { runCatching { rule.onNodeWithTag("quickAdd.add").assertIsEnabled() }.isSuccess }
+        val late = CompletableDeferred<Unit>()
+        bridge.failsAnAddLate.set(late)
+        press("quickAdd.add")
+        waitUntil { runCatching { rule.onNodeWithTag("quickAdd.kcal").assertIsNotEnabled() }.isSuccess }
+        return late
+    }
+
+    /** Nothing typed is taken while the Add is out, so nobody can type then. Once it has failed what's there can be typed on. */
+    @Test
+    fun anAddThatFailsLeavesWhatsTypedToGoOnWith() {
+        val late = anAddThatFailsLate()
+        rule.onNodeWithTag("quickAdd.name").assertIsNotEnabled()
+        late.complete(Unit)
+        waitFor("quickAdd.problem")
+        val field = rule.onNodeWithTag("quickAdd.kcal")
+        waitUntil { runCatching { field.assertIsEnabled() }.isSuccess }
+        field.performTextInput("5")
+        val more = hasTestTag("quickAdd.add") and hasText("Add 3,005 kcal")
+        waitUntil { rule.onAllNodes(more).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(more).assertIsEnabled()
+    }
+
+    /** The phone's decimal mark changed while the Add was out: what's typed is read by it once that has failed. */
+    @Test
+    fun anotherMarkMeanwhileIsReadOnceTheAddHasFailed() {
+        val late = anAddThatFailsLate()
+        rule.runOnUiThread { phonesOwn = Locale.GERMANY }
+        rule.waitForIdle()
+        assertEquals(".", bridge.read.last().mark)
+        late.complete(Unit)
+        waitUntil { bridge.read.last().mark == "," }
+        rule.onNodeWithTag("quickAdd.problem").assertExists()
+    }
+
     /** The button says "Add 4 kcal" until 42 has been read. */
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun aNumberThatCouldntBeReadHoldsAddBack() {
         open("-tab", "log", "-log", "quickAdd", shows = "quickAdd.kcal")
@@ -727,6 +871,10 @@ class AmountSheetTest {
         field.performTextInput("2")
         waitFor("quickAdd.problem")
         add.assertIsNotEnabled()
+        rule.letADoubleTapPass()
+        field.performKeyInput { pressKey(Key.Enter) }
+        rule.waitForIdle()
+        assertEquals("By Return no more than by a tap", 0, bridge.adds.size)
         rule.letADoubleTapPass()
         rule.onNodeWithTag("quickAdd.dismiss").performScrollTo().performClick()
         waitUntil { runCatching { add.assertIsEnabled() }.isSuccess }

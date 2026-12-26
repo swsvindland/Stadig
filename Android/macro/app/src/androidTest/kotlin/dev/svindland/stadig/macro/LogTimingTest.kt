@@ -23,7 +23,9 @@ import dev.svindland.stadig.macro.shared.MacroLoggerAdd
 import dev.svindland.stadig.macro.shared.MacroLoggerRequest
 import dev.svindland.stadig.macro.shared.MacroPickedTime
 import dev.svindland.stadig.macro.shared.MacroQuickAdd
+import dev.svindland.stadig.macro.shared.MacroTodayMoreRequest
 import dev.svindland.stadig.macro.shared.MacroTodayScreen
+import dev.svindland.stadig.macro.shared.MacroWeighInRequest
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftHandle
@@ -93,6 +95,8 @@ class LogTimingTest {
             bridge(store) { it.debugSeed(seed, NOW, OSLO).ok() }
             // Opened again, as a launch does.
             bridge(store) { measure(it) }
+            // Before anything is logged past it.
+            bridge(store) { measureTheEvening(it) }
             // And once more, for the first search there is to find nothing warm.
             bridge(store) { measureTheComposer(it) }
             bridge(store) { measureTheAmount(it) }
@@ -127,6 +131,7 @@ class LogTimingTest {
             time(DAY_AGAIN) { bridge.logDay(today, now, OSLO) }
             time(PAST_DAY) { bridge.logDay(yesterday, now, OSLO) }
             time(TODAY) { bridge.today(now, OSLO) }
+            time(MORE) { bridge.todayMore(NOTHING_AWAY, now, OSLO) }
             time(UNDO) { bridge.undo(requireNotNull(logged.undo), now, OSLO) }
 
             val another = again.copy(action = newAction())
@@ -254,6 +259,18 @@ class LogTimingTest {
         }
     }
 
+    /** What's waiting on Today once it looks for food to finish the day with, over eight weeks of the log, and a weigh-in's sheet and its keys. */
+    private suspend fun measureTheEvening(bridge: RealMacroAppBridge) {
+        val _ = bridge.status(EVENING, OSLO).ok()
+        for (run in 0 until RUNS) {
+            val at = EVENING + run * 60_000L
+            time(MORE_IN_THE_EVENING) { bridge.todayMore(NOTHING_AWAY, at, OSLO) }
+            val opened = MacroWeighInRequest(day = null, text = null, nudge = 0, dateMillis = null)
+            time(WEIGH_IN_SHEET) { bridge.weighIn(opened, at, OSLO) }
+            time(WEIGH_IN_KEY) { bridge.weighIn(opened.copy(text = "82.5"), at, OSLO) }
+        }
+    }
+
     /**
      * What else is saved from the Log and Today pages, and the call after each: a page asks for itself again as soon as the status
      * moves. They have no calls of their own yet, so these go to Swift's debug entry, and the time is Swift's.
@@ -355,8 +372,12 @@ class LogTimingTest {
 
         /** 12 December 2026, 10:00 in Oslo. */
         const val NOW = 1_797_066_000_000L
+
+        /** The same day at 18:00. */
+        const val EVENING = NOW + 8 * 3_600_000L
         const val YESTERDAY = "2026-12-11"
         const val OSLO = "Europe/Oslo"
+        val NOTHING_AWAY = MacroTodayMoreRequest(hidden = emptyList())
 
         const val LAUNCH = "the first status"
         const val LOG = "log one food"
@@ -365,6 +386,10 @@ class LogTimingTest {
         const val DAY_AGAIN = "the day once settled"
         const val PAST_DAY = "a past day"
         const val TODAY = "Today"
+        const val MORE = "what's waiting on Today"
+        const val MORE_IN_THE_EVENING = "what's waiting in the evening"
+        const val WEIGH_IN_SHEET = "the weigh-in opened"
+        const val WEIGH_IN_KEY = "a key in the weigh-in"
         const val UNDO = "undo it"
         const val DELETE = "delete one"
         const val FIRST_FIELD = "the empty field, the first time"
@@ -454,6 +479,7 @@ class LogTimingTest {
                     QUICK_ADD,
                     PASTE_KEY,
                 ) +
+                listOf(MORE, MORE_IN_THE_EVENING, WEIGH_IN_SHEET, WEIGH_IN_KEY) +
                 listOf(LOGGER_FIRST, LOGGER_KEY, LOGGER_SEARCH, LOGGER_TIME, LOGGER_LIST, LOGGER_ADD) +
                 listOf(WEIGH_IN, MARK).flatMap { listOf(it.save, it.after, it.settle) }
 

@@ -252,6 +252,7 @@ object LogFixtures {
                     ),
                 ),
             opening = "now-1797256800.0",
+            dayState = null,
         )
 
     /** The Sunday before, with its usual breakfast and lunch still to catch up, for a person who has carbs and fat hidden. */
@@ -349,6 +350,7 @@ object LogFixtures {
                     ),
                 ),
             opening = "meal-00000000-0000-0000-0000-000000000001",
+            dayState = WeightFixtures.dayState(day = "2026-12-13", chosen = null),
         )
 
     private fun id(number: Int) = "00000000-0000-0000-0000-%012X".format(number)

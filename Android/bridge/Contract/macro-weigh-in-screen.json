@@ -1,0 +1,31 @@
+{
+  "canSave" : true,
+  "dateMillis" : 1797163200000,
+  "later" : false,
+  "recent" : [
+    {
+      "canDelete" : true,
+      "day" : "2026-12-12",
+      "health" : false,
+      "id" : "00000000-0000-0000-0000-000000000001",
+      "ignored" : false,
+      "weight" : {
+        "text" : "81.4",
+        "unit" : "kg"
+      }
+    },
+    {
+      "canDelete" : false,
+      "day" : "2026-12-10",
+      "health" : true,
+      "id" : "00000000-0000-0000-0000-000000000002",
+      "ignored" : true,
+      "weight" : {
+        "text" : "86",
+        "unit" : "kg"
+      }
+    }
+  ],
+  "text" : "82.3",
+  "unit" : "kg"
+}

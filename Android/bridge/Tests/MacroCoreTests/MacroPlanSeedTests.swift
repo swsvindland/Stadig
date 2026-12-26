@@ -100,6 +100,20 @@ extension MacroCoreSuites {
             }
         }
 
+        /// A lean bulk of the person's own, ten days in and gaining faster than it's paced for.
+        @Test func theWeeksCheckInFindsAChange() throws {
+            for at in Self.evenings {
+                let (app, stored) = try sample(at: at) { $0.planCheck = true }
+                let today = today(at)
+                let plan = try #require(stored.plans.first, "\(today)")
+                #expect(stored.plans.count == 1 && !plan.isManaged && plan.phases.map(\.kind) == [.leanBulk], "\(today)")
+                #expect(plan.phases.first?.start == today.adding(days: -10) && stored.checkIns.count == 2, "\(today)")
+                let check = try #require(try HandPlan.plan(app, at: at).check, "\(today)")
+                #expect(check.headline == "Weight is rising faster than planned, so the surplus comes down a little.", "\(today)")
+                #expect(check.checkIn == stored.checkIns.last?.id.uuidString, "\(today)")
+            }
+        }
+
         @Test func aTripIsOfferedToAMiniCut() throws {
             for at in Self.evenings {
                 let (app, _) = try sample(at: at) { $0.trip = true }

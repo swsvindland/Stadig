@@ -104,7 +104,10 @@ class ComposerTextTest {
             "Quick add 500 kcal" to "Just the number, no food",
             match(ComposerFixtures.QUICK_ADD.copy(kcal = 500)),
         )
-        assertEquals("flurbx" to "Not in your foods or the catalog.", match(ComposerFixtures.UNMATCHED))
+        assertEquals(
+            "Find “flurbx”" to "Not in your foods or the catalog. Find it in the logger.",
+            match(ComposerFixtures.UNMATCHED),
+        )
         assertEquals(
             "Greek yogurt, lowfat, plain, 1 container · 200 g · 146 kcal · 20 P",
             ComposerText.spokenMatch(ComposerFixtures.YOGURT, hasCatalog = true, strings, us),
@@ -115,9 +118,9 @@ class ComposerTextTest {
     @Test
     fun wordsNothingIsFoundForWithNoCatalog() {
         val said = "Not in your foods. Its calories can still be logged: type “300 kcal”."
-        assertEquals("flurbx" to said, match(ComposerFixtures.UNMATCHED, hasCatalog = false))
+        assertEquals("Find “flurbx”" to said, match(ComposerFixtures.UNMATCHED, hasCatalog = false))
         assertEquals(
-            "flurbx, $said",
+            "Find “flurbx”, $said",
             ComposerText.spokenMatch(ComposerFixtures.UNMATCHED, hasCatalog = false, strings, us),
         )
         assertEquals(match(ComposerFixtures.YOGURT), match(ComposerFixtures.YOGURT, hasCatalog = false))
@@ -129,7 +132,7 @@ class ComposerTextTest {
         val words = "word ".repeat(100).trim()
         val start = "word ".repeat(16).trim() + "…"
         val match = ComposerFixtures.UNMATCHED.copy(name = words)
-        assertEquals(start, ComposerText.title(match, strings, us))
+        assertEquals("Find “$start”", ComposerText.title(match, strings, us))
         val part =
             ComposerFixtures.TYPED.earlier
                 .last()
@@ -138,9 +141,9 @@ class ComposerTextTest {
         assertEquals("≈ $start", ComposerText.part(part.copy(unmatched = true), strings, us))
         assertEquals("Also logging, $start", ComposerText.spokenParts(listOf(part), strings, us))
         val eggs = match.copy(name = "a" + "🥚".repeat(100))
-        assertEquals("a" + "🥚".repeat(39) + "…", ComposerText.title(eggs, strings, us))
+        assertEquals("Find “a" + "🥚".repeat(39) + "…”", ComposerText.title(eggs, strings, us))
         val whole = match.copy(name = "a".repeat(80))
-        assertEquals(whole.name, ComposerText.title(whole, strings, us))
+        assertEquals("Find “${whole.name}”", ComposerText.title(whole, strings, us))
     }
 
     private fun key(
@@ -156,11 +159,12 @@ class ComposerTextTest {
         assertEquals("return" to "Return logs it", key(ComposerFixtures.QUICK_ADD, 1))
     }
 
-    /** Return leaves the words, and logs the foods before them. */
+    /** Return opens the logger with the words, and logs the foods before them. */
     @Test
     fun whatReturnDoesWithWordsNothingIsFoundFor() {
-        assertEquals(null to null, key(ComposerFixtures.UNMATCHED, 0))
-        assertEquals("return · logs 1" to "Return logs the 1 typed before it", key(ComposerFixtures.UNMATCHED, 1))
+        assertEquals("return" to "Return finds it in the logger", key(ComposerFixtures.UNMATCHED, 0))
+        val one = "return · logs 1" to "Return logs the 1 typed before it, and finds it in the logger"
+        assertEquals(one, key(ComposerFixtures.UNMATCHED, 1))
     }
 
     // The one-tap foods

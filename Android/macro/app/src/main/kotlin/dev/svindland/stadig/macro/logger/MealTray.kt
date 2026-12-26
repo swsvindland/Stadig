@@ -1,0 +1,61 @@
+package dev.svindland.stadig.macro.logger
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.macro.shared.LoggerText
+import dev.svindland.stadig.macro.shared.MacroMealTray
+
+private val TRAY = RoundedCornerShape(16.dp)
+
+/** The meal that what's logged now would join: what it is, its foods and their calories. For a reader it's one stop. */
+@Composable
+internal fun MealTray(
+    meal: MacroMealTray,
+    format: LoggerFormat,
+    modifier: Modifier = Modifier,
+) {
+    val spoken = LoggerText.spokenMeal(meal, format.strings, format.numbers, format.clock)
+    val title =
+        TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink.text.resolve())
+    Row(
+        modifier
+            .fillMaxWidth()
+            .testTag("logger.meal")
+            .clearAndSetSemantics { text = AnnotatedString(spoken) }
+            .background(Ink.surface.resolve(), TRAY)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            BasicText(LoggerText.meal(meal, format.strings, format.numbers, format.clock), style = title)
+            BasicText(
+                LoggerText.mealsFoods(meal, format.strings),
+                style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = Ink.text2.resolve()),
+            )
+        }
+        BasicText(
+            LoggerText.mealsCalories(meal, format.strings, format.numbers),
+            style = title.copy(fontFeatureSettings = "tnum"),
+        )
+    }
+}

@@ -854,6 +854,27 @@ class SheetEditorTest {
             assertTrue(waiting.isEmpty() && place.said.isEmpty())
         }
 
+    /** The day turned behind the first of two saves. It's the second that's told of, and what has moved is asked for all the same. */
+    @Test
+    fun whatHasMovedBehindAPageKeptTwiceIsAskedFor() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            takesThePages()
+            keeps(editor)
+            editor.ask()
+            editor.add("b")
+            keeps(editor)
+            fails()
+            assertEquals("show" to "a", last)
+            answers(BridgeResult.Ok(Screen("a", says = "toward Tuesday")))
+            assertEquals("add" to "ab", last)
+            takesThePages()
+            assertEquals("ab", shown?.screen?.draft)
+            assertEquals(1, place.said.size)
+        }
+
     /** The same with the page still open: what has moved and what was changed go on, and neither save does by itself. */
     @Test
     fun aPageKeptTwiceAndStillOpenGoesOn() =

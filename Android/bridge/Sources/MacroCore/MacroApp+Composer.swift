@@ -257,16 +257,15 @@ struct TypedFoods {
     var unread: String?
     var before = ""
 
-    /// What was logged, as `receipt` has it. What the store refused was typed all the same, so the field stays as it is. With nothing to
-    /// log, what hasn't been read goes first, for the next Return to read, and all the rest after it.
+    /// What was logged, as `receipt` has it. What the store refused was typed all the same, so the field stays as it is. So it does with
+    /// nothing in it to log or to find, but that what hasn't been read goes first, for the next Return to read, and all the rest after it.
     func logged(_ receipt: MacroReceipt, from text: String) -> MacroComposerLogged {
         guard receipt.wrote || entries.isEmpty else { return MacroComposerLogged(receipt: receipt, keeping: text) }
         let find = unmatched.isEmpty ? nil : unmatched.joined(separator: ", ")
-        guard receipt.wrote else {
-            return MacroComposerLogged(receipt: receipt, keeping: unread.map { "\($0), \(before)" } ?? text, find: find)
+        guard receipt.wrote || find != nil else {
+            return MacroComposerLogged(receipt: receipt, keeping: unread.map { "\($0), \(before)" } ?? text)
         }
-        // The words nothing was found for are left in the field while there's no logger to open with them.
-        let left = [unread, find, unfinished].compactMap { $0 }.filter { !$0.isEmpty }
+        let left = [unread, unfinished].compactMap { $0 }.filter { !$0.isEmpty }
         return MacroComposerLogged(receipt: receipt, keeping: left.joined(separator: ", "), find: find)
     }
 

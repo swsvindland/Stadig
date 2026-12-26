@@ -21,8 +21,12 @@
         tools:targetApi="33">
         <!-- adjustResize: the page makes its own room for the keyboard (safeDrawing), and left to choose, Android slid the whole window
              up as well for a field low on the page, taking the bar off the top. -->
+        <!-- It takes a turn, another size and a keyboard put on or taken off itself: Compose lays all of it out again. Made again for a turn it
+             lost the phone's keyboard, which goes full screen on its side while no field has the focus yet, finds no text there and hides,
+             after the new field has asked for it. Another language or the night still has it made again. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

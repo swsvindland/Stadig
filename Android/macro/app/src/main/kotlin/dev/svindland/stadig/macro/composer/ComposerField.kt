@@ -44,6 +44,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
@@ -59,7 +60,7 @@ import dev.svindland.stadig.macro.shared.MacroComposerPart
 import kotlinx.coroutines.delay
 
 /** iOS's composer: 54 high, with round ends. In larger type it's as tall as its words. */
-private val HEIGHT = 54.dp
+internal val FIELD = 54.dp
 
 /**
  * The one field: what was eaten, typed or said to the keyboard. Return logs it ([onLog], with the words there are) and leaves the
@@ -76,20 +77,73 @@ internal fun ComposerField(
     modifier: Modifier = Modifier,
 ) {
     val blank = field.text.isBlank()
+    val typing = held.isInUse
+    WordsField(field, placeholder, "$tag.composer", held, onLog, onEmpty = onClose, modifier, typing) {
+        // One stands where the other was.
+        Box(Modifier.ignoringSecondTap(blank, fromTheFirst = false).onFocusChanged { held.isBeside(it.hasFocus) }) {
+            if (!blank) {
+                SendKey("$tag.send") {
+                    held.backToTheField()
+                    onLog(field.text.toString())
+                }
+            } else if (typing) {
+                RoundKey(
+                    R.drawable.ic_close_keyboard,
+                    stringResource(R.string.composer_close_keyboard),
+                    "$tag.closeKeyboard",
+                    Ink.text2.resolve(),
+                    onClick = onClose,
+                )
+            }
+        }
+    }
+}
+
+/** The key that logs what's typed, as Return does. */
+@Composable
+internal fun SendKey(
+    tag: String,
+    onClick: () -> Unit,
+) = RoundKey(
+    R.drawable.ic_send,
+    stringResource(R.string.composer_send),
+    tag,
+    MaterialTheme.colorScheme.onPrimary,
+    fill = LocalAccent.current.resolve(),
+    onClick,
+)
+
+/**
+ * A round-ended field for a food's words, the composer's and the logger's: [placeholder] says what it's for, and [keys] stand in its end.
+ * Return is [onReturn] with what's typed, or [onEmpty] without anything; the second of two is neither ([ComposerFocus.presses]). [inUse]
+ * has the accent's line around it. It's [least] high, or as high as larger text has it.
+ */
+@Composable
+internal fun WordsField(
+    field: TextFieldState,
+    placeholder: String,
+    tag: String,
+    held: ComposerFocus,
+    onReturn: (String) -> Unit,
+    onEmpty: () -> Unit,
+    modifier: Modifier = Modifier,
+    inUse: Boolean = held.isInField,
+    least: Dp = FIELD,
+    keys: @Composable () -> Unit,
+) {
     val twice = LocalViewConfiguration.current.doubleTapTimeoutMillis
     LaunchedEffect(held.presses) {
         if (held.presses == 0) return@LaunchedEffect
         delay(twice)
         held.presses = 0
     }
-    val typing = held.isInUse
-    val line = if (typing) LocalAccent.current else Ink.hairline
+    val line = if (inUse) LocalAccent.current else Ink.hairline
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = HEIGHT)
+            .heightIn(min = least)
             .background(Ink.surface.resolve(), CircleShape)
-            .border(if (typing) 1.5.dp else 1.dp, line.resolve(), CircleShape)
+            .border(if (inUse) 1.5.dp else 1.dp, line.resolve(), CircleShape)
             .padding(end = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -98,7 +152,7 @@ internal fun ComposerField(
             modifier =
                 Modifier
                     .weight(1f)
-                    .testTag("$tag.composer")
+                    .testTag(tag)
                     // Where it logs to, which it says when it's empty. TalkBack reads the words in a field and then this. Not its
                     // state: Compose writes over that of a text field before Android gets it.
                     .semantics { contentDescription = placeholder }
@@ -121,9 +175,9 @@ internal fun ComposerField(
                     held.presses += 1
                 } else if (field.text.isNotBlank()) {
                     held.presses += 1
-                    onLog(field.text.toString())
+                    onReturn(field.text.toString())
                 } else {
-                    onClose()
+                    onEmpty()
                 }
             },
             lineLimits = TextFieldLineLimits.SingleLine,
@@ -131,7 +185,7 @@ internal fun ComposerField(
             decorator = { inner ->
                 // All of it, to its ends, is where a finger puts the caret.
                 Box(
-                    Modifier.heightIn(min = HEIGHT).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    Modifier.heightIn(min = least).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (field.text.isEmpty()) {
@@ -145,35 +199,13 @@ internal fun ComposerField(
                 }
             },
         )
-        // One stands where the other was.
-        Box(Modifier.ignoringSecondTap(blank, fromTheFirst = false).onFocusChanged { held.isBeside(it.hasFocus) }) {
-            if (!blank) {
-                RoundKey(
-                    R.drawable.ic_send,
-                    stringResource(R.string.composer_send),
-                    "$tag.send",
-                    MaterialTheme.colorScheme.onPrimary,
-                    fill = LocalAccent.current.resolve(),
-                ) {
-                    held.backToTheField()
-                    onLog(field.text.toString())
-                }
-            } else if (typing) {
-                RoundKey(
-                    R.drawable.ic_close_keyboard,
-                    stringResource(R.string.composer_close_keyboard),
-                    "$tag.closeKeyboard",
-                    Ink.text2.resolve(),
-                    onClick = onClose,
-                )
-            }
-        }
+        keys()
     }
 }
 
 /** A button in the field's end: [fill] 40 dp across, in a fingertip to hit. */
 @Composable
-private fun RoundKey(
+internal fun RoundKey(
     @DrawableRes icon: Int,
     description: String,
     tag: String,

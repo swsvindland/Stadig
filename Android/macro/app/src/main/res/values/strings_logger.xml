@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logger (LoggerSheet.swift, LoggerSearch.swift, LoggerComposer.swift); the sentences with numbers or times in them are :macro:shared's. -->
+<resources>
+    <string name="logger_done">Done</string>
+    <string name="logger_search">Search foods</string>
+    <string name="logger_clear">Clear</string>
+    <string name="logger_no_matches">No matches</string>
+    <!-- iOS has "scan the barcode, or describe it" here, which this app can't do yet. -->
+    <string name="logger_no_matches_detail">Try fewer words, or add just the calories.</string>
+    <!-- After what a search found, or didn't. iOS looks them up here. -->
+    <string name="logger_packaged">Packaged foods aren\'t in this version. Quick add takes the numbers on a label.</string>
+    <string name="logger_quick_add">Quick add</string>
+    <string name="logger_quick_add_spoken">Quick add calories</string>
+    <string name="logger_problem">Couldn\'t look up your foods.</string>
+    <!-- A time that was picked in the row over the field or on the clock. iOS can't fail there. -->
+    <string name="logger_time_problem">Couldn\'t set that time.</string>
+    <!-- For a screen reader. %1$s is what the words may be going on to be: "chicken breast". -->
+    <string name="logger_search_for">Search for %1$s</string>
+    <!-- The first of the times above the field. -->
+    <string name="logger_now_chip">Now</string>
+    <string name="logger_pick_time">Pick a time</string>
+    <!-- Over "Eaten at", where a time is picked. -->
+    <string name="logger_logging">Logging</string>
+</resources>

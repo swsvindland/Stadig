@@ -41,6 +41,7 @@ import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.Measure
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.dayPatterns
+import dev.svindland.stadig.macro.paceColor
 import dev.svindland.stadig.macro.shared.MacroKinds
 import dev.svindland.stadig.macro.shared.MacroNextWeek
 import dev.svindland.stadig.macro.shared.MacroNumbers
@@ -48,7 +49,6 @@ import dev.svindland.stadig.macro.shared.MacroOwnLine
 import dev.svindland.stadig.macro.shared.MacroTargetsCard
 import dev.svindland.stadig.macro.shared.MacroTodayText
 import dev.svindland.stadig.macro.shared.MacroTrend
-import dev.svindland.stadig.macro.shared.MacroVerdicts
 import dev.svindland.stadig.macro.shared.PlanText
 
 private val MACRO_GAP = 14.dp
@@ -212,7 +212,7 @@ private fun Trend(
 ) {
     val words = PlanText.trend(trend, strings(), numberLocale())
     val quiet = Ink.text2.resolve()
-    val verdict = trend.verdict?.let { Ink.words(color(it)).resolve() } ?: quiet
+    val verdict = trend.verdict?.let { Ink.words(paceColor(it)).resolve() } ?: quiet
     val line =
         buildAnnotatedString {
             words.lead?.let {
@@ -227,10 +227,3 @@ private fun Trend(
         }
     BasicText(line, modifier.testTag("plan.trend"), style = bodyStyle().copy(color = Ink.text.resolve()))
 }
-
-private fun color(verdict: String): InkColor =
-    when (verdict) {
-        MacroVerdicts.ON_PACE -> Ink.good
-        MacroVerdicts.OFF_COURSE -> Ink.bad
-        else -> Ink.ok
-    }

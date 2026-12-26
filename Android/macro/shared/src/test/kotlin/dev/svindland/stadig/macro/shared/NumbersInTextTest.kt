@@ -97,7 +97,7 @@ class NumbersInTextTest {
             "MacroNumbers.whole" to listOf(MacroNumbers.whole(2670, locale)),
             "MacroNumbers.marked" to
                 listOf(MacroNumbers.marked("1200.5", locale), MacroNumbers.marked("1200", locale, grouped = true)),
-        ) + plansWords() + composersWords()
+        ) + plansWords() + todaysWords() + composersWords() + loggersWords()
     }
 
     /** Plan's, by the same rule: its days and months are in the text's language, and so are their digits. */
@@ -179,6 +179,43 @@ class NumbersInTextTest {
         )
     }
 
+    /** The logger's, which has its times and dates written for it. */
+    private fun loggersWords(): Map<String, List<Any?>> {
+        val clock = LoggerClock(time = { "9:00" }, date = { "$it" }, weekday = { "Sat" })
+        val screen = LoggerFixtures.TYPED
+        val food = LoggerFixtures.YOGURT.copy(kcal = 1146)
+        val quickAdd = food.copy(kind = MacroLoggerRows.QUICK_ADD)
+        val meal = food.copy(kind = MacroLoggerRows.MEAL, foods = 12)
+        val tray = screen.tray!!.copy(name = null, kcal = 1320)
+        return mapOf(
+            "LoggerText.eatenWhen" to listOf(LoggerText.eatenWhen(screen.time, strings, clock)),
+            "LoggerText.whatTime" to listOf(LoggerText.whatTime(screen.time, strings, clock)),
+            "LoggerText.ago" to listOf(30, 60).map { LoggerText.ago(it, strings, locale) },
+            "LoggerText.onTheClock" to listOf(LoggerText.onTheClock(screen.time, strings, clock)),
+            "LoggerText.name" to listOf(LoggerText.name(quickAdd, strings, locale)),
+            "LoggerText.detail" to listOf(food, meal).map { LoggerText.detail(it, strings, locale, clock) },
+            "LoggerText.spoken" to listOf(LoggerText.spoken(food, strings, locale, clock)),
+            "LoggerText.spokenAdd" to listOf(quickAdd, meal).map { LoggerText.spokenAdd(it, strings, locale) },
+            "LoggerText.meal" to listOf(LoggerText.meal(tray, strings, locale, clock)),
+            "LoggerText.mealsCalories" to listOf(LoggerText.mealsCalories(tray, strings, locale)),
+            "LoggerText.spokenMeal" to listOf(LoggerText.spokenMeal(tray, strings, locale, clock)),
+        )
+    }
+
+    /** What waits on Today, the weight and the day's mark. A weight comes as Swift wrote it. */
+    private fun todaysWords(): Map<String, List<Any?>> {
+        val more = WeightFixtures.MORE
+        val fits = more.upNext[1].copy(kcal = 1225, leaves = 1035, onTarget = false)
+        val tile = more.weight!!
+        return mapOf(
+            "TodayMoreText.words" to
+                listOf(fits, more.upNext[3]).map { TodayMoreText.words(it, strings, locale, textLocale("en", phone)) },
+            "TodayMoreText.last" to listOf(TodayMoreText.last(tile, strings, locale) { "yesterday" }),
+            "TodayMoreText.pace" to listOf(TodayMoreText.pace(tile, strings, locale)),
+            "TodayMoreText.weight" to listOf(TodayMoreText.weight(tile.weight!!, strings, locale)),
+        )
+    }
+
     /** Those with no number of their own: a time, a date and an amount come to them written. */
     private val withoutNumbers =
         setOf(
@@ -201,7 +238,14 @@ class NumbersInTextTest {
             "PlanText.until",
             "ChooserText.explanation",
             "ChooserText.detail",
+            "TodayMoreText.dayStateTitle",
+            "TodayMoreText.failed",
             "ComposerText.tiles",
+            "LoggerText.eatenAt",
+            "LoggerText.whichDay",
+            "LoggerText.addTo",
+            "LoggerText.title",
+            "LoggerText.mealsFoods",
         )
 
     private fun refused(): MacroProblem {
@@ -253,6 +297,7 @@ class NumbersInTextTest {
                 Pair::class.java,
                 NextWeekWords::class.java,
                 TrendWords::class.java,
+                UpNextWords::class.java,
             )
         val functions =
             listOf(
@@ -264,10 +309,14 @@ class NumbersInTextTest {
                 DayText,
                 PlanText,
                 ChooserText,
+                TodayMoreText,
                 ComposerText,
+                LoggerText,
             ).flatMap { sentences ->
+                // What's internal is part of another, and has a "$" in its name here.
                 sentences.javaClass.declaredMethods
                     .filter { Modifier.isPublic(it.modifiers) && !it.isSynthetic && it.returnType in types }
+                    .filter { '$' !in it.name }
                     .map { "${sentences.javaClass.simpleName}.${it.name}" }
             }
         assertEquals((said.keys + withoutNumbers).sorted(), functions.distinct().sorted())

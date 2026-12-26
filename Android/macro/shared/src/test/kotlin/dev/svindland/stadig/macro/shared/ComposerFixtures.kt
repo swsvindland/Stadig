@@ -25,7 +25,7 @@ object ComposerFixtures {
             tile = "00000000-0000-0000-0000-000000000001-1765537500000",
         )
 
-    val LOGGED = MacroComposerLogged(receipt = LogFixtures.EVERY_FIELD, keeping = "flurbx, t", find = "flurbx")
+    val LOGGED = MacroComposerLogged(receipt = LogFixtures.EVERY_FIELD, keeping = "t", find = "flurbx")
 
     val YOGURT =
         MacroMatch(

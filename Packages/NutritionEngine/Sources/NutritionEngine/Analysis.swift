@@ -562,6 +562,15 @@ public enum MacroAnalyst {
 
     // MARK: Actions
 
+    /// From this hour a day that's short of protein says so (`MacroAction.Kind.protein`). Before it there's most of a day to eat it in.
+    static let proteinHour = 15
+
+    /// Whether an analysis made at `made` would say more at `now`, later the same day, with nothing written since: the protein still to
+    /// go comes with the hour.
+    public static func isDueByTheHour(since made: Date, at now: Date, calendar: Calendar) -> Bool {
+        calendar.component(.hour, from: made) < proteinHour && calendar.component(.hour, from: now) >= proteinHour
+    }
+
     static func actions(_ state: MacroState, _ a: MacroAnalysis, calendar: Calendar) -> [MacroAction] {
         var list: [MacroAction] = []
         let today = state.today
@@ -585,7 +594,7 @@ public enum MacroAnalyst {
         }
         // Protein short late in the day.
         let hour = calendar.component(.hour, from: state.now)
-        if let target = a.targets.protein, a.todayIntake.kcal > 0, hour >= 15, a.fast == nil {
+        if let target = a.targets.protein, a.todayIntake.kcal > 0, hour >= proteinHour, a.fast == nil {
             let gap = target - a.todayIntake.protein
             if gap >= 25 {
                 list.append(
