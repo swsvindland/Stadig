@@ -118,10 +118,7 @@ internal fun PlanPage(
         sheet,
     )
     // A life mode's is the only one of Today's sheets that opens here.
-    if (sheet != null) {
-        CoversThePage()
-        LifeModeSheet(sheets)
-    }
+    if (sheet != null) LifeModeSheet(sheets)
 }
 
 /** What a tap on Plan does. */

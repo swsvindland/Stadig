@@ -25,7 +25,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
@@ -65,7 +64,6 @@ private const val GUIDE = "guide"
 @Composable
 internal fun MeasurementSheet(tape: MeasurementViewModel) {
     val state = tape.sheet.collectAsStateWithLifecycle().value ?: return
-    CoversThePage()
     val typed by tape.typed.collectAsStateWithLifecycle()
     var guide by rememberSaveable(state.opening) { mutableStateOf(false) }
     val refused = remember { BringIntoViewRequester() }

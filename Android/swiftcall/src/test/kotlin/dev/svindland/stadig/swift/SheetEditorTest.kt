@@ -131,6 +131,10 @@ class SheetEditorTest {
     private fun SheetEditor<Request, String, Screen, Tap>.add(text: String) =
         change({ it + text }) { Request("add", it) }
 
+    /** Only Swift knows what it comes to: the draft doesn't show it. */
+    private fun SheetEditor<Request, String, Screen, Tap>.press(key: String) =
+        change({ it }) { Request("key $key", it) }
+
     private fun SheetEditor<Request, String, Screen, Tap>.save() =
         finish { draft, again -> Request("save", draft, again) }
 
@@ -251,6 +255,158 @@ class SheetEditorTest {
             repeat(4) { takes() }
             assertEquals(listOf("squat true", "row true", "squat false", "squat true"), asked.map { it.what })
             assertEquals(emptyList(), taps)
+        }
+
+    /** The change isn't what failed. Left in line it would be in the next save with the sheet never having shown what came of it. */
+    @Test
+    fun whatsChangedBehindASaveThatFailsGoesOn() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            takes()
+            editor.save()
+            runCurrent()
+            editor.add("b")
+            fails()
+            assertEquals(Request("add", "ab"), asked.last())
+            takes()
+            assertFalse(checkNotNull(shown).waiting)
+            assertTrue(checkNotNull(shown?.problem).write, "It's still not saved")
+            assertEquals(3, asked.size)
+        }
+
+    /** What only Swift could have made of them never comes. What the sheet has shown since they were made is still there. */
+    @Test
+    fun whatsLetGoOfIsntSentUnderTheNextChange() =
+        runTest {
+            val editor = editor()
+            editor.press("7")
+            runCurrent()
+            editor.add("a")
+            editor.press("8")
+            fails()
+            assertTrue(checkNotNull(shown).stuck)
+            editor.letGoOfWaiting()
+            assertFalse(checkNotNull(shown).stuck)
+            assertFalse(checkNotNull(shown).waiting)
+            assertEquals("a", shown?.screen?.draft)
+            editor.press("9")
+            runCurrent()
+            assertEquals(listOf(Request("key 7", ""), Request("key 9", "a")), asked)
+        }
+
+    /** Waiting is one thing, and waiting for the person another. */
+    @Test
+    fun whatFailedIsStuckUntilItsOnItsWayAgain() =
+        runTest {
+            val editor = editor()
+
+            fun assertStuck(isStuck: Boolean) {
+                assertTrue(checkNotNull(shown).waiting)
+                assertEquals(isStuck, shown?.stuck)
+            }
+            editor.press("7")
+            assertStuck(false)
+            runCurrent()
+            fails()
+            assertStuck(true)
+            editor.sendAgain()
+            assertStuck(false)
+            runCurrent()
+            fails()
+            assertStuck(true)
+            editor.press("8")
+            assertStuck(false)
+            runCurrent()
+            takes()
+            takes()
+            assertFalse(checkNotNull(shown).waiting)
+            assertEquals(listOf("key 7", "key 7", "key 7", "key 8"), asked.map { it.what })
+        }
+
+    /** The key failed, and what's said is that it isn't saved. */
+    @Test
+    fun aChangeWithASaveBehindItIsStuckToo() =
+        runTest {
+            val editor = editor()
+            editor.press("7")
+            editor.save()
+            runCurrent()
+            fails()
+            assertTrue(checkNotNull(shown?.problem).write)
+            assertTrue(checkNotNull(shown).stuck)
+        }
+
+    /** A day turned while a save was out: that's no change of anyone's to bring it back later. */
+    @Test
+    fun whatHasMovedBehindASaveThatFailsIsAskedFor() =
+        runTest {
+            val editor = editor()
+            editor.save()
+            runCurrent()
+            editor.ask()
+            fails()
+            assertEquals(listOf("save", "show"), asked.map { it.what })
+            answers(BridgeResult.Ok(Screen("", says = "toward Tuesday")))
+            assertEquals("toward Tuesday", shown?.screen?.says)
+            assertTrue(checkNotNull(shown?.problem).write, "It's still not saved")
+            assertFalse(checkNotNull(shown).waiting)
+        }
+
+    @Test
+    fun onlyAnAskThatKeepsIsStuck() =
+        runTest {
+            for (keeps in listOf(false, true)) {
+                asked.clear()
+                val editor = editor()
+                editor.ask(keeps)
+                runCurrent()
+                fails()
+                assertEquals(keeps, shown?.stuck)
+                editor.sendAgain()
+                runCurrent()
+                assertEquals(if (keeps) 2 else 1, asked.size)
+                if (keeps) takes()
+                editor.close()
+            }
+        }
+
+    /** It's shown when it's answered, as what's behind it is. */
+    @Test
+    fun whatsOnItsWayIsntLetGoOf() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            editor.add("b")
+            editor.letGoOfWaiting()
+            takes()
+            takes()
+            assertEquals("ab", shown?.screen?.draft)
+        }
+
+    /** What Swift is being asked about has gone, so the changes behind it have nothing to be made to, and nor has the save. */
+    @Test
+    fun whatsBehindOneThatsGoneIsLetGo() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            editor.add("b")
+            editor.save()
+            assertTrue(checkNotNull(shown).saving)
+            assertTrue(editor.letGoOfTheRest())
+            assertFalse(checkNotNull(shown).saving)
+            assertFalse(editor.letGoOfTheRest())
+            takes()
+            assertEquals(Request("show", "a"), asked.last(), "What has moved meanwhile was theirs to bring back")
+            takes()
+            assertFalse(checkNotNull(shown).waiting)
+            assertEquals("a", shown?.screen?.draft)
+            editor.save()
+            runCurrent()
+            assertEquals(Request("save", "a"), asked.last())
         }
 
     /** On the sheet it's of what is there by then: a new one, which mustn't be taken for the last one's answer. */
@@ -691,6 +847,31 @@ class SheetEditorTest {
             savesThePage()
             assertEquals("ab", stored)
             assertTrue(waiting.isEmpty() && place.said.isEmpty())
+        }
+
+    /** The same with the page still open: what has moved and what was changed go on, and neither save does by itself. */
+    @Test
+    fun aPageKeptTwiceAndStillOpenGoesOn() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            takesThePages()
+            keeps(editor)
+            editor.ask()
+            editor.add("b")
+            keeps(editor)
+            fails()
+            assertEquals("show" to "a", last)
+            takesThePages()
+            assertEquals("add" to "ab", last)
+            takesThePages()
+            assertTrue(waiting.isEmpty() && !checkNotNull(shown).saving && !checkNotNull(shown).stuck)
+            triesAgain()
+            assertEquals("save" to "ab", last)
+            savesThePage()
+            assertEquals("ab", stored)
+            assertTrue(place.said.isEmpty())
         }
 
     /** Nothing is unsaved any more, so nothing is said to be. */

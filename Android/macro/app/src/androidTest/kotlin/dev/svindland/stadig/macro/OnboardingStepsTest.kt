@@ -262,6 +262,19 @@ class OnboardingStepsTest {
         tag("onboarding.birthYear.1990").assertIsDisplayed()
     }
 
+    /** Born just before the height's keyboard is up. It stayed over the page, and the years came by themselves whenever it went. */
+    @Test
+    fun aKeyboardThatComesOverTheYearsIsSentAway() {
+        val keyboard = aboutYouWithAKeyboard()
+        tap("onboarding.height")
+        tap("onboarding.birthYear")
+        waitFor("onboarding.birthYears")
+        keyboard(200)
+        tag("onboarding.height").assertIsNotFocused()
+        keyboard(0)
+        waitFor("onboarding.birthYears")
+    }
+
     /** Born, then the height again before the keyboard has gone: the height is what's wanted now, and the years stay shut. */
     @Test
     fun theHeightTakenUpAgainDropsTheYears() {

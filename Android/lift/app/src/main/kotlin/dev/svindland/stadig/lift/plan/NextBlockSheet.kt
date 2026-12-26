@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.ChoiceCard
-import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.PageSheet
@@ -79,7 +78,6 @@ internal fun NextBlockSheet(model: NextBlockViewModel) {
         return
     }
     key(state.opening) {
-        CoversThePage()
         Sheet(state, replan, model, onClose = { model.close(state.opening) })
     }
 }

@@ -557,6 +557,7 @@ class DockTest {
         assertEquals("SAUNA AND STEAM", words("sources.topic"))
         click("sources.done")
         waitGone("sources.sheet")
+        rule.letADoubleTapPass()
         click("heat.start")
         waitFor("heat.done")
         passTheDoubleTap()
