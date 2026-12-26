@@ -607,7 +607,9 @@ public enum SessionPlanner {
     /// Each slot's exercise for today, in order: the planned one, or the best stand-in when the gym,
     /// an injury or the avoid list rules it out (never one already used today). Blocks the day leaves
     /// out are skipped (all but the main lifts at the minimum dose; accessories and conditioning
-    /// when ill), and so is a slot with nothing suitable, with a note saying so.
+    /// when ill), and so is a slot with nothing suitable, with a note saying so. A day with no main
+    /// lift keeps its first two accessories then, or the first after them that can be done today when
+    /// neither can.
     static func resolveSlots(
         _ day: PlannedDay, med: Bool, light: Bool, availability: Availability, context: PlanningContext,
         notes: inout [String]
@@ -616,10 +618,13 @@ public enum SessionPlanner {
         let life = context.life
         var used = Set<String>()
         var resolved: [ResolvedSlot] = []
+        let instead = med || light ? day.inPlaceOfMain : []
         for planBlock in day.blocks {
             if med, planBlock.kind != .main { continue }
             if light, planBlock.kind == .conditioning || planBlock.kind == .accessory { continue }
-            for slot in med ? day.bigLifts(catalog: catalog) : planBlock.slots {
+            let noMain = planBlock.kind == .main && !instead.isEmpty
+            for (index, slot) in (noMain ? instead : med ? day.bigLifts(catalog: catalog) : planBlock.slots).enumerated() {
+                if noMain, index >= PlannedDay.mostInPlaceOfMain, resolved.contains(where: { $0.block == .main }) { break }
                 var exercise = catalog.resolve(slot.exerciseID)
                 var substitutedFor: String?
                 if !availability.allows(exercise) || life.excludes(exercise) || context.settings.avoid.contains(exercise.id) {

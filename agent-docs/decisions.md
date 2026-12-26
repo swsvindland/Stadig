@@ -2,6 +2,10 @@
 
 Product calls an agent made without your sign-off, newest first: what was decided, why when it isn't obvious, and what's still open. "You" is the owner. A call that's settled, superseded or no longer true is changed or deleted, not kept as history: git has every older version, including the 445 KB one this was compacted from on 2026-11-30.
 
+- **A day with no main lift keeps two of its lifts in crunch mode and with a head cold** (2026-12-26, `claude/android-apps`, both platforms). With "Bodyweight only" and 3 to 6 days a week, one to three days of the week have accessories only, since nothing there is an incline press or a vertical pull. Crunch mode and a cold keep a day's main lifts and leave the rest, so those sessions were empty, couldn't be done, and the program stood still on them until the mode was over. Now the day's first two lifts stand in for its main ones.
+  - **Two, in the day's own order,** because other days keep one or two. Crunch mode's 15 minutes usually leave room for one, as they do on the other days. If wrong, one number (`PlannedDay.mostInPlaceOfMain`).
+  - **What an injury or the avoid list rules out stays out,** and when neither of the two can be done it's the next that can.
+  - **Open: a severe injury can still empty a day,** with any equipment, and the program stands still on it the same way. In a full gym a shoulder does it to most upper-body days, without crunch mode or a cold. Not changed.
 - **Android M5b: a food's amount and quick add in Stadig Macro's logger** (2026-12-26, `claude/android-apps`). Where they aren't iOS's.
   - **Return on a keyboard adds a quick add,** from any of its fields, and refuses what a tap on Add would. The amount's Return saves on both, but iOS's quick add has no default button. If wrong, one line; if right, iOS could have it too.
   - **They're pages of the logger's sheet, so a swipe down closes all of it.** On iOS the amount is a sheet over the logger, and the swipe goes back to the search. Close, Cancel and Back do that here. If wrong, a swipe that goes back a page.
