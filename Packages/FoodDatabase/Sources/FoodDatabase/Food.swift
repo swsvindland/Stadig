@@ -10,7 +10,7 @@ public enum FoodBasis: String, Codable, Sendable {
 public struct Portion: Hashable, Codable, Sendable {
     public var label: String
     /// 0 for one that says nothing, which isn't offered.
-    public var amount: Double
+    public let amount: Double
 
     /// With an amount no portion has, it says nothing: a food's units are divided by it, and its calories come from it.
     public init(label: String, amount: Double) {
@@ -18,9 +18,9 @@ public struct Portion: Hashable, Codable, Sendable {
         self.amount = Self.amounts.contains(amount) ? amount : 0
     }
 
-    /// From a thousandth of a gram, a millilitre or a serving to a million. Some packaged foods' entries have another in grams (a barcode's
-    /// digits, or "120 µg"), and a damaged backup can have any.
-    private static let amounts = 0.001...1_000_000.0
+    /// From the least an amount reads as more than "0" (two decimals) to a million, in grams, millilitres or servings. Some packaged foods'
+    /// entries have another in grams (a barcode's digits, or "3mg"), and a damaged backup can have any.
+    private static let amounts = 0.005...1_000_000.0
 }
 
 extension Portion {

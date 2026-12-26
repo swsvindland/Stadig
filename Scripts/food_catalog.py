@@ -372,8 +372,8 @@ def served_quantity(raw, basis):
 
 def is_serving(amount):
     """Whether anything is served by so many grams or ml. The app takes one outside these for none
-    (Portion in Food.swift): a barcode's digits in grams, or a supplement's "120µg"."""
-    return amount is not None and 0.001 <= rounded(amount) <= 1_000_000
+    (Portion in Food.swift): a barcode's digits in grams, or a supplement's "3mg", which reads as 0 g."""
+    return amount is not None and 0.005 <= rounded(amount) <= 1_000_000
 
 
 def serving_portion(raw, basis):
@@ -440,6 +440,8 @@ SERVING_SAMPLES = [
     ({"serving_size": "54575576461643245458484875725451g"}, "g", []),
     ({"serving_size": "120µg", "serving_quantity": "0.00012", "serving_quantity_unit": "g"}, "g", []),
     ({"serving_size": "1 bar", "serving_quantity": "3760275860057", "serving_quantity_unit": "g"}, "g", []),
+    ({"serving_size": "3mg", "serving_quantity": "0.003", "serving_quantity_unit": "g"}, "g", []),
+    ({"serving_size": "1 tablet", "serving_quantity": "0.015", "serving_quantity_unit": "g"}, "g", [("1 tablet", 0.015)]),
     ({"serving_size": "860922797g", "serving_size_imported": "1 bar (40 g)"}, "g", [("1 bar (40 g)", 40)]),
     ({"serving_size": "1 bar", "serving_size_imported": "3760275860057 g"}, "g", []),
 ]

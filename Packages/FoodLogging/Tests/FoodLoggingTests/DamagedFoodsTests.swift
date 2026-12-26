@@ -14,7 +14,7 @@ struct DamagedFoodsTests {
     // MARK: What there is
 
     /// Down to a pinch, and up to a tonne.
-    @Test(arguments: [0.001, 0.25, 1, 28.35, 240, 1_500, 1_000_000]) func aPortionIsKept(amount: Double) throws {
+    @Test(arguments: [0.005, 0.25, 1, 28.35, 240, 1_500, 1_000_000]) func aPortionIsKept(amount: Double) throws {
         #expect(try read(cup, "amount", amount).amount == amount)
     }
 
@@ -45,7 +45,7 @@ struct DamagedFoodsTests {
     // MARK: What there isn't
 
     /// It says nothing, as in a catalog's row: held at a million grams it would be offered.
-    @Test(arguments: [1e300, 5e18, 1_000_001, 1e-300, 0.0009, -1e300, -28]) func aPortionPastAnySaysNothing(damaged: Double) throws {
+    @Test(arguments: [1e300, 5e18, 1_000_001, 1e-300, 0.0049, -1e300, -28]) func aPortionPastAnySaysNothing(damaged: Double) throws {
         #expect(try read(cup, "amount", damaged).amount == 0)
     }
 

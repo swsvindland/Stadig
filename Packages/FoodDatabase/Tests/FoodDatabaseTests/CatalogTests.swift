@@ -45,7 +45,7 @@ struct CatalogTests {
     /// Open Food Facts has a dozen: a barcode's digits typed as the serving's grams, and a supplement's micrograms.
     @Test(
         "a serving nobody has isn't offered, whichever way the row is written, and the food starts at 100 g",
-        arguments: ["5.458e+31", "2147000000", "1001000", "0.0004", "0.0001", "0", "-28"])
+        arguments: ["5.458e+31", "2147000000", "1001000", "1000001", "0.0049", "0.003", "0.001", "0.0001", "0", "-28"])
     func aServingNobodyHas(amount: String) throws {
         let rows = [
             try #require(RowData(data: #"["g",[384.6,5.128,87.18,3.846],[["30 pieces (\#(amount)g)",\#(amount)]]]"#, order: Self.order)),
@@ -71,11 +71,15 @@ struct CatalogTests {
         }
     }
 
-    @Test("the least and the most a serving can be are kept", arguments: ["0.001", "0.5", "28.35", "1000000"])
+    /// A sweetener tablet is 0.015 g and a drop of vitamin D 0.024 g. The least there is still reads as something.
+    @Test("the least and the most a serving can be are kept", arguments: ["0.005", "0.015", "0.024", "0.5", "28.35", "1000000"])
     func aServingThereCanBe(amount: String) throws {
         let row = try #require(RowData(data: #"["g",[1,1,1,1],[["1 jar",\#(amount)]]]"#, order: Self.order))
         #expect(row.portions == [Portion(label: "1 jar", amount: try #require(Double(amount)))])
         #expect(row.portions.first?.amount == Double(amount))
+        let food = Food(id: "off:1", name: "Tablets", basis: .g, nutrients: .zero, portions: row.portions, source: .off)
+        let grams = try #require(FoodUnits.units(for: food).first { $0.id == "g" })
+        #expect(FoodUnits.format(try #require(Double(amount)), grams) != "0")
     }
 
     @Test("numbers parse exactly as JSON writes them")
