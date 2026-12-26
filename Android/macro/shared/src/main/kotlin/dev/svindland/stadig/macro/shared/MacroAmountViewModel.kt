@@ -72,6 +72,12 @@ private data class AmountDraft(
     val isAnother: Boolean = false,
 )
 
+/** The day and the time that a food goes to. */
+private data class LogsAt(
+    val day: String?,
+    val toMillis: Long?,
+)
+
 private sealed interface AmountAsk {
     data class Show(
         val draft: AmountDraft,
@@ -103,6 +109,9 @@ class MacroAmountViewModel(
     private val shown = MutableStateFlow<MacroSheetState<MacroAmountShown>?>(null)
     private val sheets = MacroSheets(model, viewModelScope)
     private var open: MacroSheet<AmountAsk, AmountDraft, MacroAmountShown>? = null
+
+    /** What its page last said a food to log goes to ([logAt]). A change that takes it there can wait behind what Swift lets go of. */
+    private var logsAt: LogsAt? = null
 
     /** The food whose sheet is open, the way down included; null for none. */
     val sheet: StateFlow<MacroAmountSheet?> = opened.asStateFlow()
@@ -172,6 +181,7 @@ class MacroAmountViewModel(
         whenIn: () -> Unit = {},
     ) {
         opened.value = sheet
+        logsAt = null
         lateinit var opening: MacroSheet<AmountAsk, AmountDraft, MacroAmountShown>
         opening =
             MacroSheet(
@@ -276,8 +286,8 @@ class MacroAmountViewModel(
         }
 
     /**
-     * The food as it is now, in the place of what was set on it as it was: one that's logged at its own time, and one to log at the [draft]'s,
-     * which midnight may have moved since it was opened ([logAt]).
+     * The food as it is now, in the place of what was set on it as it was: one that's logged at its own time, and one to log at its page's by
+     * now ([logsAt]), or at the [draft]'s while that has said none. Midnight may have moved it since it was opened.
      */
     private fun opened(
         amount: MacroAmount?,
@@ -285,7 +295,8 @@ class MacroAmountViewModel(
         draft: AmountDraft,
         hasChanged: Boolean,
     ) = if (sheet.food != null) {
-        MacroAmountShown(amount, draft.day, draft.toMillis, isIn = false, hasChanged)
+        val at = logsAt ?: LogsAt(draft.day, draft.toMillis)
+        MacroAmountShown(amount, at.day, at.toMillis, isIn = false, hasChanged)
     } else {
         MacroAmountShown(amount, sheet.day, sheet.toMillis, isIn = false, hasChanged)
     }
@@ -357,6 +368,7 @@ class MacroAmountViewModel(
         toMillis: Long?,
     ) {
         if (opened.value?.food == null) return
+        logsAt = LogsAt(day, toMillis)
         val screen = shown.value?.screen ?: return
         if (screen.day == day && screen.toMillis == toMillis) return
         open?.change({ it.copy(day = day, toMillis = toMillis) }) { AmountAsk.Show(it, key = null) }

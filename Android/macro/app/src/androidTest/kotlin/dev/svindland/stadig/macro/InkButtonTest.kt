@@ -73,14 +73,10 @@ class InkButtonTest {
         return read.single()
     }
 
-    /** Their size as it's drawn, in dp. */
-    private fun size(at: Int): Float {
-        val input = words(at).layoutInput
-        return with(input.density) {
-            input.style.fontSize
-                .toDp()
-                .value
-        }
+    /** How high the first of their lines is, in dp, which goes with their size as it's drawn. The layout only says which they were asked in. */
+    private fun line(at: Int): Float {
+        val words = words(at)
+        return with(words.layoutInput.density) { (words.getLineBottom(0) - words.getLineTop(0)).toDp().value }
     }
 
     /** What a button's words are by the text size alone, which Android doesn't make large text of twice. */
@@ -94,27 +90,36 @@ class InkButtonTest {
         assertEquals("The longest is on two lines", 2, words(2).lineCount)
         assertTrue("${heights()}", heights()[2] > 52)
         at(2f)
-        for (words in WORDS.indices) assertEquals(usual(), size(words), 0.1f)
+        for (words in WORDS.indices) assertEquals(usual() * LINE, line(words), 1f)
         assertTrue("${heights()}", heights()[0] < heights()[2])
     }
 
-    /** One that keys stand over is as tall for all of them, at any size of text, and nothing it says is cut or smaller than usual. */
+    /**
+     * One that keys stand over is as tall for all of them, at any size of text. Nothing it says is cut, smaller than usual or larger than
+     * the phone's own, and what has to shrink for its line does no more than it has to.
+     */
     @Test
     fun aSteadyOneIsAsTallWhateverItSays() {
         show(steady = true)
-        for (text in listOf(1f, 1.5f, 2f)) {
+        for (text in listOf(0.85f, 1f, 1.5f, 2f)) {
             at(text)
             assertEquals("At $text: ${heights()}", 1, heights().distinct().size)
             assertTrue("At $text: ${heights()}, with room for a line", heights()[0] >= usual() + 28)
-            assertEquals("At $text, on its line", usual(), size(0), 0.1f)
+            assertEquals("At $text, on its line", usual() * LINE, line(0), 1f)
             assertEquals("At $text", listOf(1, 1, 2), WORDS.indices.map { words(it).lineCount })
-            assertTrue("At $text: ${WORDS.indices.map(::size)}", WORDS.indices.all { size(it) >= 16.9f })
+            val lines = WORDS.indices.map(::line)
+            assertTrue("At $text: $lines", lines.all { it >= minOf(17f, usual()) * LINE - 1 && it <= line(0) })
+            // At 17 dp the middle one is 207 dp wide, of the 248 there are.
+            if (text > 1f) assertEquals("At $text, all along its line", 17f * 248 / 207 * LINE, line(1), 1.5f)
             rule.assertNothingIsCut(atLeast = WORDS.size)
         }
     }
 
     private companion object {
+        /** Roboto's line by its size. */
+        const val LINE = 1.17f
+
         val WORDS =
-            listOf("Add · 1 kcal", "Add at 12:30 PM · 130 kcal", "Add at 12:30 PM · 888,888,888,888 kcal")
+            listOf("Add · 1 kcal", "Add at 12:30 PM · 130 kcal", "Add at 12:30 PM · 888,888,888,888,888 kcal")
     }
 }

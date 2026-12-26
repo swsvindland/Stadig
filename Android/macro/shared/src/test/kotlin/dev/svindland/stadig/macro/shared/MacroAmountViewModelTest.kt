@@ -849,6 +849,24 @@ class MacroAmountViewModelTest {
         assertNull(amount.now.screen?.toMillis)
     }
 
+    /** Midnight comes while the food is being read, and Swift lets go of it as it was: the new day waits behind that read, and isn't lost. */
+    @Test
+    fun aDayThatWaitsBehindWhatsLetGoOfStays() {
+        val amount = viewModel()
+        amount.openFood("usda:168878", NAME, "search", day = "2026-12-14", LATER)
+        val hold = CompletableDeferred<Unit>().also { keypad.hold = it }
+        moves(revision = 3)
+        amount.logAt(day = null, toMillis = null)
+        keypad.food = changed
+        hold.complete(Unit)
+        assertEquals("2", amount.text)
+        assertNull(amount.now.screen?.day)
+        assertNull(amount.now.screen?.toMillis)
+        amount.save()
+        assertEquals(listOf<String?>(null), saves.map { it.day })
+        assertEquals(listOf<Long?>(null), saves.map { it.toMillis })
+    }
+
     /** By a save that comes too late as well. */
     @Test
     fun aSaveThatsTooLateStaysOnItsDay() {
