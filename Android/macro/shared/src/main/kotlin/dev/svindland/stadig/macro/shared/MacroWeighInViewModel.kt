@@ -49,6 +49,9 @@ private data class ReadingOf(
     val id: String,
 )
 
+/** What a weigh-in is called, of its weight and when it was. The screen has the words for it. */
+typealias MacroWeighInName = (weight: MacroWeight, dateMillis: Long) -> String
+
 /** What the sheet said as Save was pressed. That's what's saved, whenever it gets to Swift: tried again the next morning it's this morning's. */
 private data class PressedOn(
     val text: String?,
@@ -63,11 +66,17 @@ private class WeighInOpening(
 ) {
     lateinit var sheet: MacroSheet<WeighInAsk, MacroWeighInDraft, MacroWeighInShown>
 
-    /** What's said of it if it can't be saved: there can be another day's that couldn't either. */
-    var name: String? = null
+    /** For what's said of it if it can't be saved: there can be another day's that couldn't either. */
+    var named: MacroWeighInName? = null
 
     var pressed: PressedOn? = null
         private set
+
+    /** What one that was [pressed] is called, with the [text] it goes with. */
+    fun name(
+        pressed: PressedOn,
+        text: String? = pressed.text,
+    ): String? = named?.invoke(MacroWeight(text.orEmpty(), pressed.unit), pressed.dateMillis)
 
     /** Save is pressed on what the sheet has [shown]. */
     fun press(shown: MacroWeighInShown?) {
@@ -160,7 +169,7 @@ class MacroWeighInViewModel(
             MacroSheet(
                 sheets,
                 opening,
-                name = { opening.name },
+                name = { opening.pressed?.let(opening::name) },
                 SheetCalls(
                     ask = { ask(it, opening) },
                     draft = MacroWeighInShown::draft,
@@ -224,6 +233,7 @@ class MacroWeighInViewModel(
                         pressed.unit,
                         id = null,
                     )
+                opening.sheet.isCalled(opening.name(pressed, save.text))
                 val answer = model.saveWeighIn(save, opening)
                 opening.sheet
                     .outcome(answer) { MacroWeighInShown(draft, shown.value?.screen?.comesTo, isIn = true) }
@@ -279,13 +289,13 @@ class MacroWeighInViewModel(
     }
 
     /**
-     * Saves what the sheet shows, at the moment and in the unit it shows, as iOS does: open since seven, it's a weigh-in at seven. [name] is
-     * what it's called if that fails.
+     * Saves what the sheet shows, at the moment and in the unit it shows, as iOS does: open since seven, it's a weigh-in at seven. [named]
+     * is for what's said if that fails.
      */
-    fun save(name: String) {
+    fun save(named: MacroWeighInName) {
         val opening = open ?: return
         if (shown.value?.screen?.comesTo == null) return
-        opening.name = name
+        opening.named = named
         opening.sheet.finish(MacroDoing.SAVE, press = { opening.press(shown.value?.screen) }) { draft, action ->
             WeighInAsk.Save(draft, checkNotNull(opening.pressed), action)
         }
@@ -311,13 +321,13 @@ class MacroWeighInViewModel(
         viewModelScope.launch { model.changeReading(MacroWeighIns.DELETE, row, name) }
     }
 
-    /** Try again, for the sheet's own [problem]. A save goes as the sheet is by now, which [name] is of. */
+    /** Try again, for the sheet's own [problem]. A save goes as the sheet is by now, and is [named] by that. */
     fun tryAgain(
         problem: MacroProblem,
-        name: String,
+        named: MacroWeighInName,
     ) {
         val opening = open ?: return model.tryAgain(problem)
-        opening.name = name
+        opening.named = named
         opening.sheet.tryAgain(problem)
     }
 

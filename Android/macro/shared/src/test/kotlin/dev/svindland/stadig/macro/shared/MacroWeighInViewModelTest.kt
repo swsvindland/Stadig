@@ -68,10 +68,21 @@ class MacroWeighInViewModelTest {
     private fun weighing(handle: SavedStateHandle = SavedStateHandle()) =
         MacroWeighInViewModel(model, handle).also { it.open() }
 
-    /** As the sheet does it, which says what the weigh-in is called. */
-    private fun MacroWeighInViewModel.save() = save("that one")
+    /** As the sheet does it, which has the words for what a weigh-in is called. */
+    private fun MacroWeighInViewModel.save() = save(::called)
 
-    private fun MacroWeighInViewModel.tryAgain(problem: MacroProblem) = tryAgain(problem, "that one")
+    private fun MacroWeighInViewModel.tryAgain(problem: MacroProblem) = tryAgain(problem, ::called)
+
+    private fun called(
+        weight: MacroWeight,
+        millis: Long,
+    ) = "${weight.text} ${weight.unit} at ${millis / HOUR}"
+
+    private val saidAtTheRoot
+        get() =
+            model.problem.value
+                ?.tap
+                ?.name
 
     private val MacroWeighInViewModel.now get() = checkNotNull(state.value)
     private val MacroWeighInViewModel.draft get() = checkNotNull(now.screen).draft
@@ -299,16 +310,11 @@ class MacroWeighInViewModelTest {
         model.tryAgain(assertNotNull(model.problem.value))
         sheet.open()
         sheet.type("81")
-        sheet.save("the last one")
+        sheet.save()
         sheet.close()
         hold.complete(Unit)
         assertEquals(listOf("82.3", "82.3", "81"), saves.map { it.text })
-        assertEquals(
-            "the last one",
-            model.problem.value
-                ?.tap
-                ?.name,
-        )
+        assertEquals("81 kg at 7", saidAtTheRoot)
     }
 
     /** It's all there is of that day. */
@@ -435,30 +441,36 @@ class MacroWeighInViewModelTest {
     fun oneThatCouldntBeSavedSaysWhichItIs() {
         val sheet = weighing()
         fake.receipts += List(3) { storage }
-        sheet.save("Wed, Dec 16, 82.3 kg")
-        assertEquals(MacroTap(MacroDoing.SAVE, "Wed, Dec 16, 82.3 kg"), sheet.now.problem?.tap)
+        sheet.save()
+        assertEquals(MacroTap(MacroDoing.SAVE, "82.3 kg at 7"), sheet.now.problem?.tap)
         sheet.type("81")
-        sheet.tryAgain(assertNotNull(sheet.now.problem), "Wed, Dec 16, 81 kg")
+        sheet.tryAgain(assertNotNull(sheet.now.problem))
         sheet.close()
-        assertEquals(
-            "Wed, Dec 16, 81 kg",
-            model.problem.value
-                ?.tap
-                ?.name,
-        )
+        assertEquals("81 kg at 7", saidAtTheRoot)
         itIsNow(31 * HOUR, "2026-12-17")
         sheet.open()
-        sheet.save("Thu, Dec 17, 82.3 kg")
+        sheet.save()
         sheet.close()
-        val newest = assertNotNull(model.problem.value)
-        assertEquals("Thu, Dec 17, 82.3 kg", newest.tap?.name)
-        model.dismiss(newest)
-        assertEquals(
-            "Wed, Dec 16, 81 kg",
-            model.problem.value
-                ?.tap
-                ?.name,
-        )
+        assertEquals("82.3 kg at 31", saidAtTheRoot)
+        model.dismiss(assertNotNull(model.problem.value))
+        assertEquals("81 kg at 7", saidAtTheRoot)
+    }
+
+    /** Save is pressed before Swift has said what the step comes to. What's said to have failed is what Try again saves. */
+    @Test
+    fun aStepThatWasOnItsWayIsInTheName() {
+        val sheet = weighing()
+        fake.receipts += List(2) { storage }
+        sheet.type("81.5")
+        val hold = CompletableDeferred<Unit>().also { fake.weighInHold = it }
+        sheet.nudge(1)
+        sheet.save()
+        sheet.close()
+        hold.complete(Unit)
+        assertEquals("81.5+ kg at 7", saidAtTheRoot)
+        model.tryAgain(assertNotNull(model.problem.value))
+        assertEquals("81.5+ kg at 7", saidAtTheRoot)
+        assertEquals(listOf<String?>("81.5+", "81.5+"), saves.map { it.text })
     }
 
     /** An answer that was lost, and Save again with another weight: it takes the first one's place. */
@@ -468,7 +480,7 @@ class MacroWeighInViewModelTest {
         fake.receipts +=
             listOf(storage, receipt(MacroReceipts.WEIGHED_IN), receipt(MacroReceipts.WEIGHED_IN, revision = 3))
         sheet.save()
-        assertEquals(MacroTap(MacroDoing.SAVE, "that one"), sheet.now.problem?.tap)
+        assertEquals(MacroTap(MacroDoing.SAVE, "82.3 kg at 7"), sheet.now.problem?.tap)
         assertNull(model.problem.value, "The root is behind the sheet")
         sheet.type("81")
         sheet.save()

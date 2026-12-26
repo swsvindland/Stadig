@@ -538,6 +538,55 @@ class WeighInSheetTest {
         waitForTheReaderOn(row)
     }
 
+    /** From its menu, which goes first. What had TalkBack's focus was gone with the row, and it was left on Cancel here too. */
+    @Test
+    fun afterDeleteAReaderIsOnTheNextOne() {
+        open()
+        reader.turn(true)
+        val rows = rule.onAllNodesWithTag("weighIn.recent")
+        val said = { at: Int ->
+            rows[at]
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .single()
+                .text
+        }
+        val row = rows[1].performScrollTo()
+        val next = said(2)
+        reader.goTo(row)
+        waitForTheReaderOn(row)
+        row.performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("weighIn.recent.delete")
+        val delete = rule.onNodeWithTag("weighIn.recent.delete")
+        reader.goTo(delete)
+        delete.performSemanticsAction(SemanticsActions.OnClick)
+        waitUntilGone("weighIn.recent.delete")
+        waitUntil { said(1) == next }
+        waitForTheReaderOn(rows[1])
+    }
+
+    /** The first day's, by the row's own action. The rows go with it, their heading too, and what stood over them is there still. */
+    @Test
+    fun afterDeletingTheOnlyOneAReaderIsWhereItWas() {
+        open(seeds = emptyArray())
+        waitForTheKeyboard()
+        type("81")
+        saveComesOn()
+        rule.onNodeWithTag("weighIn.save").performClick()
+        waitUntilGone("weighIn.sheet")
+        rule.letADoubleTapPass()
+        press("today.glance.weight")
+        waitFor("weighIn.recent")
+        reader.turn(true)
+        val row = rule.onNodeWithTag("weighIn.recent").performScrollTo()
+        reader.goTo(row)
+        waitForTheReaderOn(row)
+        val delete = row.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Delete" }
+        rule.runOnUiThread { assertTrue(delete.action()) }
+        waitUntilGone("weighIn.recent")
+        waitForTheReaderOn(rule.onNodeWithTag("weighIn.note"))
+    }
+
     /** The tile says another weight by then, and the message is over it. */
     @Test
     fun afterSaveAReaderIsBackOnTheTile() {

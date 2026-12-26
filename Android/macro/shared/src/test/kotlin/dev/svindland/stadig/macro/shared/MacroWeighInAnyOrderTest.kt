@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 /**
  * The weigh-in with everything in any order: typed, stepped, picked and saved, closed and opened again, over answers that are slow or don't
  * come, past midnight and with the unit changed. What's saved is what the sheet said as the button was pressed, however late it goes, and
- * one that couldn't be saved is there to try again until its day has another.
+ * one that couldn't be saved is there to try again until its day has another, and is called what it's saved as.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MacroWeighInAnyOrderTest {
@@ -76,6 +76,7 @@ class MacroWeighInAnyOrderTest {
                     zoneId: String,
                 ) = fake.saveWeighIn(save, nowMillis, zoneId).also {
                     answers += checkNotNull(save.record) to (it is BridgeResult.Ok)
+                    if (it is BridgeResult.Failed) failedAs[save.record] = called(save.text, save.unit, save.dateMillis)
                 }
             }
         private val model = MacroAppModel(bridge, { clock }, MutableStateFlow("UTC"), {}, CoroutineScope(dispatcher))
@@ -86,7 +87,10 @@ class MacroWeighInAnyOrderTest {
         private val opened = mutableListOf<String>()
         private var record = ""
         private var checked = 0
-        private var steps = false
+
+        /** What each that was sent and has failed was, since its button was last pressed. */
+        private val failedAs = mutableMapOf<String, String>()
+        private var misnamed: String? = null
 
         private fun status() = MacroAppStatus(onboarded = true, revision = revision, analysis = 1, today = today)
 
@@ -104,7 +108,7 @@ class MacroWeighInAnyOrderTest {
         fun live(steps: Int): String? {
             repeat(steps) {
                 act()
-                (wrong() ?: lost())?.let { return "$it after ${story.joinToString()}" }
+                (wrong() ?: lost() ?: misnamed)?.let { return "$it after ${story.joinToString()}" }
             }
             return null
         }
@@ -166,7 +170,7 @@ class MacroWeighInAnyOrderTest {
                 }
 
                 else -> {
-                    model.problem.value?.let { said -> told("again at the root") { model.tryAgain(said) } }
+                    model.problem.value?.let(::atTheRoot)
                 }
             }
             if (sheet.state.value?.done == true) told("went down") { sheet.close() }
@@ -227,7 +231,23 @@ class MacroWeighInAnyOrderTest {
         private fun saves(shown: MacroSheetState<MacroWeighInShown>) {
             if (shown.saving || !shown.showsAllThatsSet || shown.screen?.comesTo == null) return
             sees(shown)
-            told("saved") { sheet.save("it") }
+            told("saved") { sheet.save { weight, millis -> called(weight.text, weight.unit, millis) } }
+        }
+
+        private fun called(
+            text: String?,
+            unit: String?,
+            millis: Long?,
+        ) = "$text $unit $millis"
+
+        /** One that was never sent, since a step before it couldn't be read, can only be called what the sheet had. */
+        private fun atTheRoot(said: MacroProblem) {
+            val before = fake.writes.size
+            val was = failedAs.toMap()
+            told("again at the root") { model.tryAgain(said) }
+            val again = fake.writes.getOrNull(before)?.first as MacroWeighInSave? ?: return
+            val failed = was[again.record] ?: return
+            if (said.tap?.name != failed) misnamed = "${said.tap?.name} for $failed"
         }
 
         /** Try again is the button of what's on the sheet then, unless there's something behind it to be read first. */
@@ -236,13 +256,16 @@ class MacroWeighInAnyOrderTest {
             problem: MacroProblem,
         ) {
             if (problem.tap != null && !shown.waiting && !shown.saving) sees(shown)
-            told("again on the sheet") { sheet.tryAgain(problem, "it") }
+            told(
+                "again on the sheet",
+            ) { sheet.tryAgain(problem) { weight, millis -> called(weight.text, weight.unit, millis) } }
         }
 
         private fun sees(shown: MacroSheetState<MacroWeighInShown>) {
             val screen = checkNotNull(shown.screen)
             val comesTo = checkNotNull(screen.comesTo)
             val moment = screen.draft.pickedMillis ?: comesTo.dateMillis
+            failedAs -= record
             seen[record] = Seen(moment, screen.draft.text, comesTo.unit, shown.waiting)
         }
 

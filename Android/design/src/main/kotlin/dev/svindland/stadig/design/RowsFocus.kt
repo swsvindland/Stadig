@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -13,8 +12,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
@@ -47,6 +44,9 @@ class RowsFocus internal constructor(
             row = null
         }
     }
+
+    /** Called as the row with [id] opens a menu of its own: the reader's is back on it once that has gone, unless the row is to [leave]. */
+    fun opens(id: String) = reader.comesBackTo(id)
 
     /**
      * Called before the row with [id] goes from [rows], which are in their order: takes the focus on to the next, or from the last back.
@@ -120,11 +120,9 @@ private const val IN_THEIR_PLACE = "in the rows' place"
 @Composable
 fun rememberRowsFocus(): RowsFocus {
     val page = LocalFocusManager.current
-    val view = LocalView.current
-    val window = LocalWindowInfo.current
-    val scope = rememberCoroutineScope()
+    val reader = rememberReadersFocus()
     val places = LocalUndoPlaces.current
-    val focus = remember(page, view, window) { RowsFocus(page, ReadersFocus(view, window, scope)) }
+    val focus = remember(page, reader) { RowsFocus(page, reader) }
     if (places != null) {
         LaunchedEffect(focus, places) {
             snapshotFlow { places.press }.drop(1).filterNotNull().collect { focus.answered(it.row) }

@@ -63,6 +63,7 @@ import dev.svindland.stadig.design.MomentRow
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.PickerWords
 import dev.svindland.stadig.design.RefusalSaid
+import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.SheetCard
 import dev.svindland.stadig.design.SheetHeading
@@ -70,8 +71,11 @@ import dev.svindland.stadig.design.SheetProblem
 import dev.svindland.stadig.design.SheetSave
 import dev.svindland.stadig.design.SwipeAction
 import dev.svindland.stadig.design.SwipedRow
+import dev.svindland.stadig.design.followedBy
+import dev.svindland.stadig.design.inTheRowsPlace
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.isDoneTyping
+import dev.svindland.stadig.design.rememberRowsFocus
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.NumeralField
 import dev.svindland.stadig.macro.R
@@ -79,7 +83,6 @@ import dev.svindland.stadig.macro.RoundStep
 import dev.svindland.stadig.macro.amount.isWindowShort
 import dev.svindland.stadig.macro.log.LogFormat
 import dev.svindland.stadig.macro.log.logFormat
-import dev.svindland.stadig.macro.rememberReadersReturn
 import dev.svindland.stadig.macro.rememberTyping
 import dev.svindland.stadig.macro.savesOnEnter
 import dev.svindland.stadig.macro.shared.MacroNumbers
@@ -87,7 +90,6 @@ import dev.svindland.stadig.macro.shared.MacroProblem
 import dev.svindland.stadig.macro.shared.MacroWeighInDraft
 import dev.svindland.stadig.macro.shared.MacroWeighInRow
 import dev.svindland.stadig.macro.shared.MacroWeighInScreen
-import dev.svindland.stadig.macro.shared.MacroWeighInShown
 import dev.svindland.stadig.macro.shared.MacroWeighInViewModel
 import dev.svindland.stadig.macro.shared.MacroWeight
 import dev.svindland.stadig.macro.shared.TodayMoreText
@@ -116,7 +118,9 @@ internal fun WeighInSheet(
     val canSave = comesTo?.canSave == true && state.showsAllThatsSet && !state.saving
     // With the keyboard up there's little left on a phone on its side, so there Save comes last in what scrolls.
     val short = isWindowShort()
-    val onSave = { model.save(screen.name(format)) }
+    // It's asked for what's called this as it goes, which can be after the sheet has gone.
+    val called = { weight: MacroWeight, millis: Long -> called(weight, millis, format) }
+    val onSave = { model.save(called) }
     val save: @Composable () -> Unit = {
         SheetSave(stringResource(R.string.weigh_in_save), "weighIn.save", enabled = canSave, onSave = onSave)
     }
@@ -130,6 +134,8 @@ internal fun WeighInSheet(
         step = listOf(state.problem, ofARow, comesTo?.recent?.map { it.id }),
         foot = { if (!short) save() },
     ) { close ->
+        // Out here, since the last of the rows takes what they're in along.
+        val focus = rememberRowsFocus()
         val day = screen.draft.day
         SheetHeading(
             eyebrow = if (day == null) stringResource(R.string.weigh_in_today) else shortDate(day, format.words),
@@ -141,7 +147,7 @@ internal fun WeighInSheet(
                 "weighIn",
                 state.saving,
                 format,
-                onTryAgain = { model.tryAgain(problem, screen.name(format)) },
+                onTryAgain = { model.tryAgain(problem, called) },
                 // Before there's anything else on the sheet, that's what there is to let go of.
                 onDismiss = { if (comesTo == null) close(model::close) else model.dismiss(problem) },
             )
@@ -191,22 +197,27 @@ internal fun WeighInSheet(
                 style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
             )
         }
-        Footnote(stringResource(R.string.weigh_in_note))
-        if (comesTo.recent.isNotEmpty()) Recent(comesTo, format, model)
+        val none = comesTo.recent.isEmpty()
+        Footnote(
+            stringResource(R.string.weigh_in_note),
+            Modifier.testTag("weighIn.note").inTheRowsPlace(focus, empty = none),
+        )
+        if (!none) Recent(comesTo, focus, format, model)
         if (short) save()
     }
 }
 
 /** "Wed, Dec 16, 81 kg", as the recent ones are read: what it says of the one it's for, if that can't be saved. */
-private fun MacroWeighInShown.name(format: LogFormat): String {
-    val comesTo = comesTo ?: return ""
-    val weight = MacroWeight(draft.text.orEmpty(), comesTo.unit)
-    return format.strings.get(
+private fun called(
+    weight: MacroWeight,
+    millis: Long,
+    format: LogFormat,
+): String =
+    format.strings.get(
         R.string.weigh_in_reading,
-        format.day(draft.pickedMillis ?: comesTo.dateMillis),
+        format.day(millis),
         TodayMoreText.weight(weight, format.strings, format.numbers),
     )
-}
 
 /** What went wrong, with what the sheet is for or with one of the recent ones. [of] is which, for the test tags: they can both be there. */
 @Composable
@@ -321,6 +332,7 @@ private fun Weight(
 @Composable
 private fun Recent(
     screen: MacroWeighInScreen,
+    focus: RowsFocus,
     format: LogFormat,
     model: MacroWeighInViewModel,
 ) {
@@ -353,11 +365,15 @@ private fun Recent(
                 val spoken = stringResource(R.string.weigh_in_reading, day, weight)
                 Reading(
                     row,
+                    focus,
                     day,
                     weight,
                     spoken,
                     onIgnoreOrUse = { model.ignoreOrUse(row, spoken) },
-                    onDelete = { model.delete(row, spoken) },
+                    onDelete = {
+                        focus.leave(row.id, screen.recent.map { it.id })
+                        model.delete(row, spoken)
+                    },
                 )
             }
         }
@@ -371,6 +387,7 @@ private fun Recent(
 @Composable
 private fun Reading(
     row: MacroWeighInRow,
+    focus: RowsFocus,
     day: String,
     weight: String,
     spoken: String,
@@ -378,7 +395,6 @@ private fun Reading(
     onDelete: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    val back = rememberReadersReturn()
     val change = if (row.ignored) R.string.weigh_in_use else R.string.weigh_in_ignore
     val changeWords = stringResource(change)
     val delete = stringResource(R.string.weigh_in_delete)
@@ -407,9 +423,9 @@ private fun Reading(
                 .fillMaxWidth()
                 .background(Ink.surface.resolve())
                 .testTag("weighIn.recent")
-                .then(back.place)
+                .followedBy(focus, row.id)
                 .clickable(role = Role.Button) {
-                    back.leaves()
+                    focus.opens(row.id)
                     open = true
                 }.clearAndSetSemantics {
                     text = AnnotatedString(spoken)

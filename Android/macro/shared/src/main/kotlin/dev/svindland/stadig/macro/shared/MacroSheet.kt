@@ -176,6 +176,12 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
         }
     }
 
+    /**
+     * What's sent now is called [name], if that's only known as it goes: a step that was still on its way as the button was pressed is in it
+     * by then.
+     */
+    fun isCalled(name: String?) = sheets.problems.isCalled(about, name)
+
     /** What Swift [answered] to that, as the editor has it: [screen] when it's in, and a refusal is a failure with nothing to try again. */
     fun outcome(
         answered: BridgeResult<MacroReceipt>,
@@ -238,6 +244,13 @@ internal class MacroSheetProblems(
         tap: MacroTap,
     ) {
         taps[about] = tap
+    }
+
+    fun isCalled(
+        about: Any,
+        name: String?,
+    ) {
+        taps.computeIfPresent(about) { _, tap -> tap.copy(name = name) }
     }
 
     fun <Screen> outcome(
