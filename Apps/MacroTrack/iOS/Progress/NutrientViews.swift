@@ -111,7 +111,7 @@ struct NutrientsCard: View {
                     "Daily, from the last \(report.days.count) complete days. Packaged foods often list only what the label must, so a nutrient they skip is shown as unknown rather than low."
                 )
                 .font(.caption).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
-                SourcesLink([MacroSources.nutrients], screen: "progress.nutrients")
+                SourcesLink(.progressNutrients)
             }
         }
         .card()
@@ -155,7 +155,7 @@ struct NutrientTableCard: View {
                 }
                 Text("Packaged foods often list only what the label must, so a nutrient they skip is shown as unknown rather than low.")
                     .font(.caption).foregroundStyle(.secondary)
-                SourcesLink([MacroSources.nutrients], screen: "progress.nutrients")
+                SourcesLink(.progressNutrients)
             }
         }
         .card()
@@ -234,7 +234,7 @@ struct AllNutrientsView: View {
                 )
                 .font(.caption).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
-                SourcesLink([MacroSources.nutrients], screen: "progress.allNutrients").padding(.horizontal, 4)
+                SourcesLink(.progressAllNutrients).padding(.horizontal, 4)
             }
             .padding(.horizontal, 16)
             .padding(.top, wide ? 16 : 0)

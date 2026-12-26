@@ -781,7 +781,7 @@ extension LiftApp {
             try LiveSessionFile.write(session, to: liveURL)
             staleFileRemains = false
         } catch {
-            Self.log.error("Couldn't save the session in progress: \(error.localizedDescription)")
+            Self.log.error("Couldn't save the session in progress: \(LogWords.of(error), privacy: .public)")
             throw .storage("Couldn't save the session in progress: \(error.localizedDescription)")
         }
     }
@@ -793,7 +793,8 @@ extension LiftApp {
             try writeLive(nil)
         } catch {
             staleFileRemains = true
-            Self.log.error("Couldn't remove the closed session's file: \(error)")
+            // Why is on the line before (`writeLive`).
+            Self.log.error("Couldn't remove the closed session's file, and will try again")
         }
     }
 
@@ -821,6 +822,7 @@ extension LiftApp {
             // Unless a call before this one closed a session and then failed (`close`): this one answers for it.
             closed = pendingSummary.flatMap(UUID.init)
         case .unreadable(let reason, let setAside):
+            // The system's own sentence, which can hold a file's name and more: private.
             Self.log.error("Couldn't read the session left open: \(reason)")
             if !setAside { Self.log.error("Couldn't move the unreadable session aside") }
         case .open(let session), .left(let session):
@@ -867,7 +869,7 @@ extension LiftApp {
             // Not a deletion, which `over` has seen, whatever the store calls it: it says "not newer" of a newer app version's copy too. So
             // the file may be the only copy that can be read. It stays for the next launch to try again, and the app opens. A session
             // started before then is written over it.
-            Self.log.error("The session left open isn't kept, and its file stays: \(refusal)")
+            Self.log.error("The session left open isn't kept, and its file stays: \(String(describing: refusal), privacy: .public)")
             return nil
         }
         removeStaleFile()

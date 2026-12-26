@@ -302,7 +302,8 @@ public struct MacroSettings: Hashable, Codable, Sendable, Identifiable {
 
 extension MacroSettings {
     /// As they were written, but for limits, times and hours no control sets, which are from a damaged backup: held to the nearest one
-    /// does, and a waist nobody has is as though none was set.
+    /// does, and a waist nobody has is as though none was set. The caffeine limit goes to 1,000 mg at the most, so that a day can still be
+    /// over it.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -314,7 +315,7 @@ extension MacroSettings {
         allowCloudAI = try c.decode(Bool.self, forKey: .allowCloudAI)
         saveToHealth = try c.decode(Bool.self, forKey: .saveToHealth)
         tracksDrinks = try c.decodeIfPresent(Bool.self, forKey: .tracksDrinks)
-        caffeineLimit = try c.decodeIfPresent(Double.self, forKey: .caffeineLimit).map { clamp($0, 0, 1_000_000) }
+        caffeineLimit = try c.decodeIfPresent(Double.self, forKey: .caffeineLimit).map { clamp($0, 0, 1_000) }
         caffeineCutBack = try c.decodeIfPresent(CaffeineCutBack.self, forKey: .caffeineCutBack)
         waterTarget = try c.decodeIfPresent(Double.self, forKey: .waterTarget).map { clamp($0, 0, 1_000_000) }
         doseTimes = try c.decodeIfPresent([DoseTime: Int].self, forKey: .doseTimes)?.mapValues { clamp($0, 0, 24 * 60 - 1) }

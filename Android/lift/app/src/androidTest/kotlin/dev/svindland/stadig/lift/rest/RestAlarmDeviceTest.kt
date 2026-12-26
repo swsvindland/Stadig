@@ -73,7 +73,7 @@ class RestAlarmDeviceTest {
 
     private fun realModel(): LiftAppModel =
         LiftAppModel(
-            bridge = RealLiftAppBridge("", inMemory = true),
+            bridge = RealLiftAppBridge("", "", inMemory = true),
             clock = { System.currentTimeMillis() + offset },
             zone = MutableStateFlow(OSLO),
             checkZone = {},
@@ -87,7 +87,7 @@ class RestAlarmDeviceTest {
         runBlocking {
             val probe =
                 LiftAppModel(
-                    RealLiftAppBridge("", inMemory = true),
+                    RealLiftAppBridge("", "", inMemory = true),
                     { PROBE_NOW },
                     MutableStateFlow(OSLO),
                     {},

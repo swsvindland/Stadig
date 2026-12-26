@@ -117,6 +117,14 @@ public enum LogHours {
     }
 }
 
+/// The last meal as "since" is followed by it: "since lunch", but "since your snack", which isn't the day's only one.
+public enum SinceMeal: Hashable, Sendable {
+    /// A meal known by its name alone, in lower case.
+    case named(String)
+    /// One that takes a "your", in lower case.
+    case your(String)
+}
+
 /// What a meal is called on its card, from when it was and how much it was.
 public enum MealName {
     /// Under this, a meal at any hour is a snack.
@@ -130,6 +138,15 @@ public enum MealName {
         case 11..<15: return "Lunch"
         case 16..<22: return "Dinner"
         default: return "Snack"
+        }
+    }
+
+    /// The meal by its name on the Log tab's cards, after "since".
+    public static func since(_ meal: Moment, calendar: Calendar = .current) -> SinceMeal {
+        let name = of(meal, calendar: calendar)
+        switch name {
+        case "Breakfast", "Lunch", "Dinner": return .named(name.lowercased())
+        default: return .your(name.lowercased())
         }
     }
 }

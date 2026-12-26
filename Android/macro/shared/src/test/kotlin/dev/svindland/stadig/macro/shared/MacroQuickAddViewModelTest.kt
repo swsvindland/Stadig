@@ -154,6 +154,25 @@ class MacroQuickAddViewModelTest {
         assertNull(model.problem.value)
     }
 
+    /** As an amount. */
+    @Test
+    fun itsLoggedWhereItsPageLogsByThen() {
+        val quick = MacroQuickAddViewModel(model, SavedStateHandle())
+        quick.open(mark = ".", day = "2026-12-14", toMillis = 1_000, kcal = "300")
+        val read = asked.size
+        quick.logAt("2026-12-14", 1_000)
+        assertEquals(read, asked.size)
+        quick.logAt(day = null, toMillis = 1_000)
+        assertEquals(read + 1, asked.size, "The day alone")
+        quick.logAt(day = null, toMillis = null)
+        assertEquals(read + 2, asked.size, "And the time")
+        assertEquals("300", quick.typed.kcal)
+        fake.receipts += receipt(MacroReceipts.LOGGED)
+        quick.add()
+        assertNull(saves.single().typed.day)
+        assertNull(saves.single().typed.toMillis)
+    }
+
     /** By Add, and by trying that again once the sheet has gone. */
     @Test
     fun whoeverOpenedItIsToldOnceItsIn() {

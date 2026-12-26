@@ -122,12 +122,15 @@ public struct SupplementFacts: Hashable, Codable, Sendable, Identifiable {
         name = try c.decode(String.self, forKey: .name)
         brand = try c.decodeIfPresent(String.self, forKey: .brand)
         barcode = try c.decodeIfPresent(String.self, forKey: .barcode)
-        let serving = try c.decode(Double.self, forKey: .servingCount)
-        servingCount = (0.001...1_000_000).contains(serving) ? serving : 1
+        servingCount = Self.heldServing(try c.decode(Double.self, forKey: .servingCount))
         unit = try c.decode(String.self, forKey: .unit)
         ingredients = try c.decode([SupplementIngredient].self, forKey: .ingredients)
         source = try c.decode(Source.self, forKey: .source)
     }
+
+    /// A serving a label could have, else one: what a dose holds is its count divided by this, so next to nothing would make a dose
+    /// thousands of times the label. Neither a number that isn't one nor one without end can be saved.
+    public static func heldServing(_ count: Double) -> Double { (0.001...1_000_000).contains(count) ? count : 1 }
 
     public var form: SupplementForm { SupplementForm(unit: unit) }
 
@@ -281,13 +284,16 @@ public enum SupplementServing {
 
     /// "2 softgels", "1 gummy", "0.5 tsp", "10 g".
     public static func label(_ count: Double, _ unit: String) -> String {
-        let number = count.formatted(.number.precision(.fractionLength(0...2)))
+        "\(count.formatted(.number.precision(.fractionLength(0...2)))) \(word(count, unit))"
+    }
+
+    /// The unit as it's said of that many: "softgels", "gummy", "tsp".
+    public static func word(_ count: Double, _ unit: String) -> String {
         switch unit {
-        case "g", "ml", "tsp", "tbsp", "mg": return "\(number) \(unit)"
+        case "g", "ml", "tsp", "tbsp", "mg": return unit
         default:
             let one = abs(count - 1) < 0.001
-            let word = one || count < 1 ? unit : (unit.hasSuffix("y") && unit != "spray" ? "\(unit.dropLast())ies" : "\(unit)s")
-            return "\(number) \(word)"
+            return one || count < 1 ? unit : (unit.hasSuffix("y") && unit != "spray" ? "\(unit.dropLast())ies" : "\(unit)s")
         }
     }
 }

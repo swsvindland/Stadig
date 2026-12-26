@@ -185,6 +185,28 @@ class ForgetTest {
             assertNotNull(model.problem.value)
         }
 
+    /** A photo that wasn't kept, and is being tried again: its picture is held here alone, and would be gone with nothing said. */
+    @Test
+    fun aPhotoOutDuringARestoreIsAnswered() =
+        runTest {
+            open()
+            model.dismiss()
+            fake.addPhotoAnswers += List(2) { STORAGE }
+            model.keepPhoto(PhotoRequest("p", "front")) { byteArrayOf(1) }
+            advanceUntilIdle()
+            val hold = CompletableDeferred<Unit>()
+            fake.addPhotoHold = hold
+            model.tryAgain()
+            advanceUntilIdle()
+            fake.restoreAnswers += restored()
+            model.restoreBackup("/cache/restore/picked")
+            assertNull(model.problem.value)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(2, fake.addPhotoCalls.size)
+            assertTrue(assertNotNull(model.problem.value).canTryAgain)
+        }
+
     /** Its answer comes after the restore, so its failure is news, also of one that had failed before and was tried again. Erasing is the same. */
     @Test
     fun whatFailsAfterARestoreIsSaid() {

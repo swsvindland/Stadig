@@ -199,6 +199,24 @@ struct SupplementsTabTests {
         #expect(none.times.isEmpty)
     }
 
+    private func editor(_ lines: [(String, Double?, String)]) -> SupplementEditor {
+        let facts = SupplementFacts(
+            id: "custom:1", name: "Night mix", servingCount: 1, unit: "softgel",
+            ingredients: lines.map { SupplementIngredient(name: $0.0, amount: $0.1, unit: $0.2) }, source: .custom)
+        return SupplementEditor(supplement: Supplement(facts: facts), isNew: true)
+    }
+
+    @Test func theEditorsFooter() {
+        #expect(
+            editor([("Calories", 10, "kcal"), ("Vitamin D3", 1_000, "IU"), ("Ashwagandha", 600, "mg")]).countedSummary
+                == "Each serving counts as 10 kcal, 25 µg vitamin D.")
+        #expect(editor([("Calories", 10, "kcal")]).countedSummary == "Each serving counts as 10 kcal.")
+        #expect(editor([("Zinc", 11, "mg"), ("Calories", 0.5, "kcal")]).countedSummary == "Each serving counts as 11 mg zinc.")
+        #expect(
+            editor([("Ashwagandha", 600, "mg")]).countedSummary
+                == "Nothing on this label is a nutrient Stadig Macro tracks, so doses are ticked off but add no numbers.")
+    }
+
     @Test func theRemindersRowSaysWhen() {
         let model = model()
         model.save(supplement: supplement(doses: [Dose(time: .morning, count: 1), Dose(time: .evening, count: 1), Dose(time: .bedtime, count: 1)]))

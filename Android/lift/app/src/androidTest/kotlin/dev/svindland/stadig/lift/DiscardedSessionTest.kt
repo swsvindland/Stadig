@@ -61,7 +61,7 @@ private class Unheard(
  */
 class DiscardedSessionTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val bridge = Unheard(RealLiftAppBridge("", inMemory = true))
+    private val bridge = Unheard(RealLiftAppBridge("", "", inMemory = true))
     private val model =
         LiftAppModel(bridge, { NOON }, MutableStateFlow("Europe/Oslo"), {}, scope, RestAlarm.None, { true })
 

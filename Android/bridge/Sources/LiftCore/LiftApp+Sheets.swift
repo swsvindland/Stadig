@@ -2,6 +2,7 @@ import BridgeSupport
 import Foundation
 import LiftEngine
 import SystemCore
+import SystemRecords
 
 // The sheets Today opens: a life mode, an activity and the check-in. The drafts and their rules are LiftEngine's, as iOS's sheets use
 // them; what's here is which of them a request asks for, and which records a save lands in.
@@ -43,9 +44,9 @@ extension LiftApp {
                 period.moveEnd(to: day)
             }
         }
-        // A Save or an End that was sent before the delete was answered: it would put a live period over the tombstone.
-        var late = false
-        if stored == nil, action == .save || action == .end { late = try isDeleted(lifeMode: id) }
+        // A Save or an End that was sent before the delete was answered, or for a period Stadig Macro has deleted meanwhile: it would put a
+        // live one over the tombstone.
+        let late = stored == nil && (action == .save || action == .end) && state.allLifeModes.contains { $0.id == id && $0.isDeleted }
         let done =
             switch action {
             case .show: false
@@ -88,7 +89,7 @@ extension LiftApp {
     func save(lifeMode period: LifeModePeriod, _ moment: Moment) throws(LiftCoreError) -> Bool {
         var period = period.normalized()
         guard period.isValid else { return false }
-        period.updatedAt = moment.now
+        period.updatedAt = stamp(lifeMode: period.id, moment)
         try save([LifeModeRecord(period)])
         return true
     }
@@ -113,15 +114,15 @@ extension LiftApp {
         }
     }
 
-    /// Whether the store has the period's tombstone, which tells one that was deleted from a new one: neither is among those in force.
-    private func isDeleted(lifeMode id: UUID) throws(LiftCoreError) -> Bool {
-        try all(LifeModeRecord.self).contains { $0.period.id == id && $0.period.isDeleted }
-    }
-
     /// Leaves a tombstone of the period as it was stored, for the delete to spread. Whether it's gone, which one that isn't there is.
     private func delete(lifeMode stored: LifeModePeriod?, _ moment: Moment) throws(LiftCoreError) -> Bool {
-        if let stored { try save([LifeModeRecord(stored.deleted(at: moment.now))]) }
+        if let stored { try save([LifeModeRecord(stored.deleted(at: stamp(lifeMode: stored.id, moment)))]) }
         return true
+    }
+
+    /// When a period is changed: past the copy that was changed, which can be Stadig Macro's and not yet in this app's own store.
+    private func stamp(lifeMode id: UUID, _ moment: Moment) -> Date {
+        RecordRules.changeStamp(now: moment.now, after: read?.allLifeModes.first { $0.id == id }?.updatedAt)
     }
 
     // MARK: An activity

@@ -156,6 +156,127 @@ struct ContractTests {
             ])
     }
 
+    /// The regions in a summary's sessions are a list of name and cost by turns, whatever the order: that's how every version wrote it. It's
+    /// written in one order now, however the dictionary was filled, or the same summary would be another file at every launch.
+    @Test func aSessionsFatigueIsWrittenInOneOrder() throws {
+        let costs: [(Muscle.Region, Double)] = [(.push, 1), (.pull, 2), (.legs, 3), (.core, 4)]
+        let written = #"{"local":["core",4,"legs",3,"pull",2,"push",1],"systemic":5}"#
+        for room in 0..<64 {
+            var local = [Muscle.Region: Double](minimumCapacity: room * 4)
+            for (region, cost) in room.isMultiple(of: 2) ? costs : costs.reversed() { local[region] = cost }
+            #expect(String(decoding: try ContractJSON.encoder.encode(FatigueLoad(systemic: 5, local: local)), as: UTF8.self) == written)
+        }
+        let load = FatigueLoad(systemic: 5, local: Dictionary(uniqueKeysWithValues: costs))
+        #expect(try decode(FatigueLoad.self, written) == load)
+        #expect(try decode(FatigueLoad.self, #"{"local":["pull",2,"push",1,"core",4,"legs",3],"systemic":5}"#) == load)
+        #expect(String(decoding: try ContractJSON.encoder.encode(FatigueLoad.zero), as: UTF8.self) == #"{"local":[],"systemic":0}"#)
+    }
+
+    /// A file is written again when its bytes differ, so all the apps share is written in one order, however its dictionaries were filled.
+    /// One whose key is text to the encoder (`CodingKeyRepresentable`) becomes an object, whose keys are sorted. Any other becomes a list in
+    /// the dictionary's own order, as a set does: a new field with one has to be written as `FatigueLoad` is. Every field is filled here.
+    @Test func whatIsSharedIsWrittenInOneOrder() throws {
+        let id = UUID()
+        let first = everythingShared(id, room: 0)
+        for (name, payload) in first { #expect(Self.unsettled(payload, name) == []) }
+        for room in 1..<32 {
+            for ((name, payload), (_, other)) in zip(first, everythingShared(id, room: room)) {
+                #expect(try ContractJSON.encoder.encode(payload) == ContractJSON.encoder.encode(other), "\(name)")
+            }
+        }
+    }
+
+    /// Every payload, with nothing left out. The dictionaries have `room`, and are filled from one end or the other: their order turns on both.
+    private func everythingShared(_ id: UUID, room: Int) -> [(name: String, payload: any Encodable)] {
+        func filled<Key: Hashable, Value>(_ pairs: [(Key, Value)]) -> [Key: Value] {
+            var dictionary = [Key: Value](minimumCapacity: room * 4)
+            for (key, value) in room.isMultiple(of: 2) ? pairs : pairs.reversed() { dictionary[key] = value }
+            return dictionary
+        }
+        let day = Day(year: 2026, month: 3, day: 2)
+        let week = DayRange(day, day.adding(days: 6))
+        let phase = NutritionPhase(kind: .cut, ratePerWeek: 0.5, plannedWeeks: 8, start: day, source: .macroTrack)
+        let summary = AppSummary(
+            app: .liftTrack, updated: at,
+            stats: StatKind.allCases.map { StatReading(stat: $0, score: 61, label: "Intermediate", trend: .onPace, updated: at) },
+            sessions: [
+                SessionSummary(
+                    id: id, app: .liftTrack, kind: .activity, activity: .bjj, start: at, minutes: 60,
+                    metrics: filled([("sets", 18), ("volumeKg", 4_000), ("intensity", 7), ("nutritionKnown", 1)]),
+                    fatigue: FatigueLoad(systemic: 4, local: filled([(.push, 1), (.pull, 2), (.legs, 3), (.core, 4)])),
+                    statCredit: filled(StatKind.allCases.map { ($0, 0.5) }), planned: false)
+            ],
+            quests: [
+                Quest(id: "a", title: "Walk", detail: "Outside", stat: .vitality, source: .liftTrack, minutes: 20, day: day, timeOfDay: .evening)
+            ],
+            strength: StrengthProfile(
+                categories: StrengthCategory.allCases.map {
+                    CategoryScore(category: $0, oneRepMaxKg: 100, score: 60, exerciseID: "barbell-bench-press", day: day)
+                }, bodyweightKg: 80, sex: .male),
+            fatigue: .productive,
+            discipline: DisciplineScore(window: week, planned: 4, completed: 3, unknown: 1, exemptDays: 1, rate: 0.75),
+            measurements: BodyMeasurements(
+                id: id, day: day, weightKg: 80, bodyFatPercent: 15, neckCm: 39, shouldersCm: 120, chestCm: 100, waistCm: 84, naturalWaistCm: 80,
+                hipsCm: 98, glutesCm: 100, armCm: 36, armLeftCm: 36, armRightCm: 36, thighCm: 58, thighLeftCm: 58, thighRightCm: 58, calfCm: 38,
+                calfLeftCm: 38, calfRightCm: 38, note: "Morning"),
+            physique: PhysiqueDirection(
+                targets: .vTaper, fatLoss: 0.4, build: 0.6, buildRegions: [.shoulders, .back], atLeanFloor: false, waistToHeight: 0.46,
+                bodyFatPercent: 15, normalizedFFMI: 21, ffmiBand: .someRoom, fatLossReasons: ["Waist"], buildReasons: ["Shoulders"]),
+            mobility: MobilityTest.allCases.map { MobilityResult(id: id, test: $0, day: day, value: 2) },
+            benchmarks: [BenchmarkResult(id: id, benchmark: .row2k, day: day, value: 420, averageHeartRate: 170)],
+            stalls: [
+                StallReport(
+                    exerciseID: "barbell-bench-press", weeks: 4, bestE1RM: 120, since: day, reading: .programming,
+                    suggestion: SetPrescription(
+                        kind: .fast, loadKg: 102.5, targetReps: 5, targetRIR: 1, seconds: 30, style: .dropSet,
+                        parts: [SetPart(loadKg: 80, reps: 5)]),
+                    suggestedSets: 3)
+            ],
+            phaseUsed: phase, steps: StepSummary(days: [StepDay(day: day, steps: 9_000)], aim: 10_000, baseline: 8_000))
+        let injury = Injury(
+            parts: [InjuredPart(.shoulder, side: .left)], severity: .moderate, note: "Pressing", allowed: ["a"], removed: ["b"])
+        let kinds: [LifeModeKind] = [.vacation, .crunch(CrunchDials()), .injury(injury), .illness(.systemic)]
+        return [
+            ("summary", summary),
+            ("scores", ScoreHistory(app: .liftTrack, stats: filled(StatKind.allCases.map { ($0, [ScorePoint(day: day, score: 61)]) }))),
+            ("calendar", SystemCalendar(currentBlock: week, deloads: [week], checkIns: [day], updated: at, publishedBy: .liftTrack)),
+            (
+                "nutrition",
+                NutritionSummary(
+                    phase: phase, upcoming: [phase], maintenanceKcal: 2_600,
+                    days: [NutritionDay(day: day, logged: true, proteinHit: true, caloriesHit: false)], fast: PublishedFast(start: at, goalHours: 16),
+                    updated: at)
+            ),
+            (
+                "profile",
+                SharedProfile(
+                    goals: OutcomeGoal.allCases, schedule: TrainingSchedule(daysPerWeek: 3, preferredDays: [.monday, .friday]),
+                    recurring: [RecurringActivity(id: id, activity: .bjj, weekdays: Weekday.allCases)], birthYear: 1990, heightCm: 180,
+                    createdBy: .liftTrack, createdAt: at, updatedAt: at)
+            ),
+            ("life modes", kinds.map { LifeModePeriod(id: id, kind: $0, start: day, end: day, createdBy: .liftTrack, updatedAt: at, deletedAt: at) }),
+        ]
+    }
+
+    /// Where in `value` something would be written in an order of its own, or isn't there to be looked at.
+    private static func unsettled(_ value: Any, _ path: String) -> [String] {
+        // Written in the regions' order by `FatigueLoad` itself.
+        if value is [Muscle.Region: Double] { return [] }
+        let mirror = Mirror(reflecting: value)
+        switch mirror.displayStyle {
+        case .optional, .collection, .dictionary: if mirror.children.isEmpty { return ["\(path) isn't filled"] }
+        case .set: return ["\(path) is a set"]
+        default: break
+        }
+        return mirror.children.flatMap { child -> [String] in
+            let place = "\(path).\(child.label ?? "")"
+            guard mirror.displayStyle == .dictionary else { return unsettled(child.value, place) }
+            let pair = Mirror(reflecting: child.value).children.map(\.value)
+            guard pair.first is any CodingKeyRepresentable else { return ["\(path) is a list in its own order"] }
+            return pair.dropFirst().flatMap { unsettled($0, place) }
+        }
+    }
+
     /// Each app's score history, the file beside its summary: a reading a day for each stat.
     @Test func scoreHistory() throws {
         let json =

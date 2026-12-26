@@ -23,6 +23,12 @@ public final class LiftApp {
     /// What the store held when it was last read, and the analysis made from it. Nil until the first call needs it.
     var read: ReadState?
 
+    /// The files this app shares with Stadig Macro, in a folder of its own, and what this handle has written of them (`LiftApp+Shared.swift`).
+    let sharedFiles: SharedFiles
+    var publishing = Publishing()
+    /// The folder of a store in memory, which goes with the handle.
+    private let temporaryFolder: URL?
+
     // MARK: The live session
 
     /// The live session's file, `LiveSessionFile.name` beside the store; none for a store in memory. Kotlin never reads it.
@@ -100,7 +106,7 @@ public final class LiftApp {
 
     /// When each record this handle has was made, by kind and id: as `read` has it, or as this handle has saved it since. What `save`
     /// stamps a change past.
-    private var copies: [String: [UUID: Date]] = [:]
+    var copies: [String: [UUID: Date]] = [:]
 
     /// The days' scores that couldn't be saved, tried again by each call until they are (`keepScores`), or until the day has a newer copy.
     /// Kept here, in memory: one that never gets there is a day the changes aren't measured from, and nothing a person is told of.
@@ -123,13 +129,22 @@ public final class LiftApp {
     /// Opens the store: the SQLite file at `path` (made, with its folder, if it isn't there), or a database that lives
     /// as long as the handle when `inMemory`, which ignores `path`. A file a newer version of the app wrote is
     /// `.newerData` and is left as it was; anything else SQLite or the file system refuses is `.storage`.
-    public init(path: String, inMemory: Bool) throws(LiftCoreError) {
+    ///
+    /// `sharedPath` is the folder of the files shared with Stadig Macro, made on the first write. It's ignored too when `inMemory`: that
+    /// handle has a fresh one under the temporary folder, for as long as it lives.
+    public init(path: String, sharedPath: String, inMemory: Bool) throws(LiftCoreError) {
+        temporaryFolder = inMemory ? Self.temporaryFolder() : nil
+        sharedFiles = Self.files(at: temporaryFolder ?? URL(fileURLWithPath: sharedPath, isDirectory: true))
         liveURL = inMemory ? nil : URL(fileURLWithPath: path).deletingLastPathComponent().appending(path: LiveSessionFile.name)
         do {
             database = inMemory ? try RecordDatabase.inMemory() : try RecordDatabase(url: URL(fileURLWithPath: path))
         } catch {
             throw LiftCoreError(error)
         }
+    }
+
+    deinit {
+        if let temporaryFolder { try? FileManager.default.removeItem(at: temporaryFolder) }
     }
 
     /// Whether the person has set up, as `BridgeJSON` of an `AppStatus`.
@@ -209,7 +224,7 @@ public final class LiftApp {
             return BridgeJSON.string(status(moment))
         }
         self.setup = setup
-        try save([ProfileRecord(records.profile)])
+        try save(profile: records.profile, moment)
         try save(measured: records, over: setup.measurements, before, moment)
         try reload(moment)
         let state = try current(moment)
@@ -326,7 +341,12 @@ public final class LiftApp {
         var benchmarks: [BenchmarkResult]
         var mesocycles: [Mesocycle]
         var weeks: [WeekAnswers]
-        var lifeModes: [LifeModePeriod]
+        /// Both apps' that are in force, and all of them, the tombstones of those that were deleted too (`syncLifeModes`).
+        var lifeModes: [LifeModePeriod] = []
+        var allLifeModes: [LifeModePeriod] = []
+        /// What the files shared with Stadig Macro say, and its plan of them while that says something about now, which goes by the day.
+        var shared = SharedState()
+        var nutrition: NutritionSummary?
         /// The scores of each day there are any for, as the store has them (`ScoreHistory`).
         var scoreDays: [ScoreDayRecord]
         var analysis: LiftAnalysis?
@@ -415,7 +435,7 @@ public final class LiftApp {
         }
         let (gym, gymIsSaved) = LiftReading.gym(
             try noted(Gym.self), settings: settings, profile: profile, units: profile?.units ?? UnitPreference())
-        read = ReadState(
+        var state = ReadState(
             profile: profile, settings: settings, gym: gym, gymIsSaved: gymIsSaved,
             sessions: LiftReading.sessions(try noted(SessionRecord.self)),
             activities: LiftReading.activities(try noted(ActivityRecord.self)),
@@ -423,10 +443,13 @@ public final class LiftApp {
             mobility: LiftReading.mobility(try noted(MobilityRecord.self)),
             benchmarks: LiftReading.benchmarks(try noted(BenchmarkRecord.self)),
             mesocycles: LiftReading.mesocycles(try noted(Mesocycle.self)), weeks: LiftReading.weeks(try noted(WeekAnswers.self)),
-            lifeModes: LiftReading.lifeModesInForce(LifeModePeriod.merge([try noted(LifeModeRecord.self).map(\.period)])),
             scoreDays: scoreDays,
             analysedOn: moment.today, analysedIn: moment.zone)
+        let ownLifeModes = try noted(LifeModeRecord.self).map(\.period)
         self.copies = copies
+        // After the copies are noted, which what comes in is added to.
+        merge(shared: ownLifeModes, into: &state, moment)
+        read = state
         // What waits was made past the copy there was then, so one it isn't past is another device's, and later.
         unsavedScores = unsavedScores.filter { _, record in
             guard let copy = copies[ScoreDayRecord.kind]?[record.id] else { return true }
@@ -437,20 +460,22 @@ public final class LiftApp {
         try recompute(moment)
     }
 
-    /// The records as LiftEngine's analysis and a session's lessons read them: with what Health and Stadig Macro add left out.
+    /// The records as LiftEngine's analysis and a session's lessons read them: with what Health adds left out.
     func liftState(_ state: ReadState, profile: SharedProfile, _ moment: Moment) -> LiftState {
         LiftState(
             profile: profile, settings: state.settings, gym: state.gym, catalog: catalog, sessions: state.sessions,
             activities: state.activities, measurements: state.measurements, mobility: state.mobility, benchmarks: state.benchmarks,
-            mesocycles: state.mesocycles, lifeModes: state.lifeModes, weeks: state.weeks, today: moment.today, now: moment.now)
+            mesocycles: state.mesocycles, lifeModes: state.lifeModes, nutrition: state.nutrition, weeks: state.weeks,
+            today: moment.today, now: moment.now)
     }
 
-    /// Analyses the records for the moment's day, as iOS's `recompute` does with what Health and Stadig Macro add left
-    /// out: no recovery, steps, vitals or nutrition until the Android app has them.
-    private func recompute(_ moment: Moment) throws(LiftCoreError) {
+    /// Analyses the records for the moment's day, as iOS's `recompute` does with what Health adds left out: no recovery, steps or vitals
+    /// until the Android app has them. What Stadig Macro reads of it is published on the way (`publish`).
+    func recompute(_ moment: Moment) throws(LiftCoreError) {
         guard var state = read else { throw .storage("The store was not read") }
         state.analysedOn = moment.today
         state.analysedIn = moment.zone
+        state.nutrition = state.shared.plan?.inForce(today: moment.today, now: moment.now, timeZone: moment.zone)
         defer { read = state }
         guard let profile = state.profile else {
             state.analysis = nil
@@ -468,12 +493,12 @@ public final class LiftApp {
         let analysis = Analyst.analyse(input)
         state.analysis = analysis
         let snapshot = LiftSnapshot(
-            profile: profile, settings: state.settings, gym: state.gym, catalog: catalog, mesocycles: state.mesocycles, nutrition: nil,
+            profile: profile, settings: state.settings, gym: state.gym, catalog: catalog, mesocycles: state.mesocycles, nutrition: state.nutrition,
             analysis: analysis, bodyweightKg: input.effectiveBodyweight, today: moment.today)
         state.snapshot = snapshot
         state.replanFound = Replan.target(
             current: analysis.mesocycle, block: analysis.block, upcoming: analysis.upcoming, sessions: state.sessions,
-            schedule: profile.schedule, phases: [], settings: state.settings, today: moment.today)
+            schedule: profile.schedule, phases: state.nutrition?.plan ?? [], settings: state.settings, today: moment.today)
         state.heatOffer = HeatDose.offer(
             catalog: catalog.all, availability: snapshot.gymForToday.availability, history: analysis.heat,
             fahrenheit: LiveSessionBuilder.fahrenheit(snapshot))
@@ -481,10 +506,12 @@ public final class LiftApp {
         // It's made now, and the board leaves out one a month old by its own stamp, which would be the machine's clock.
         summary.updated = moment.now
         let history = recordScores(summary.stats, &state.scoreDays, moment)
-        // Nothing of Stadig Macro's until the apps share a container on Android (P131).
         state.standings = ScoreStandings(
-            lines: StatsBoard.lines(lift: summary, macro: nil, histories: [history], today: moment.today, timeZone: moment.zone),
+            lines: StatsBoard.lines(
+                lift: summary, macro: state.shared.macroSummary, histories: [history] + [state.shared.macroScores].compactMap(\.self),
+                today: moment.today, timeZone: moment.zone),
             today: moment.today)
+        publish(&state, summary: summary, calendar: analysis.calendar, scores: history, moment)
     }
 
     /// Lets go of all this handle has of the records, for a restore or an erase, which puts others in their place: what was deleted,
@@ -492,6 +519,9 @@ public final class LiftApp {
     func forgetRecords() {
         // With none, the next call reads everything, the days' scores too, whatever was stale, and has other `copies` and analysis of it.
         read = nil
+        publishing.scores = nil
+        publishing.summary = nil
+        publishing.calendar = nil
         unsavedScores = [:]
         unsavedScoresLogged = false
         setup = nil
@@ -549,9 +579,11 @@ public final class LiftApp {
                 days.append(record)
             }
         } catch {
-            refusal = String(describing: error)
+            refusal = LogWords.of(error)
         }
-        if let refusal, !unsavedScoresLogged { Self.log.error("Couldn't save the day's scores, and will try again: \(refusal)") }
+        if let refusal, !unsavedScoresLogged {
+            Self.log.error("Couldn't save the day's scores, and will try again: \(refusal, privacy: .public)")
+        }
         unsavedScoresLogged = refusal != nil
     }
 

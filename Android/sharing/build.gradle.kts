@@ -16,6 +16,13 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    sourceSets {
+        // The lists of files as Swift's ContractTests write them (shared-files.json).
+        getByName("test") {
+            resources.directories.add(rootDir.resolve("bridge/Contract").path)
+        }
+    }
 }
 
 dependencies {

@@ -113,8 +113,10 @@ struct RatingsView: Codable, Equatable {
 struct ShapeScreen: Codable, Equatable {
     /// As Progress's.
     var range: String
-    /// Whether the sixth waits for Stadig Macro.
+    /// Whether Vitality waits for Stadig Macro to be set up.
     var waiting: Bool
+    /// How many scores are known so far; nil when it's all of them, or none, and there's nothing to count.
+    var known: Int?
     /// In the figure's order, clockwise from the top. Empty before onboarding.
     var rows: [ShapeRowView]
     /// The figure as it was, dashed behind; nil when nothing was kept before this month.
@@ -331,12 +333,16 @@ extension ShapeScreen {
     static let order: [StatKind] = [.strength, .endurance, .agility, .vitality, .discipline, .physique]
 
     init(_ state: LiftApp.ReadState, range: ProgressRange) {
-        self.init(range: range.rawValue, waiting: false, rows: [], earlier: nil)
+        self.init(range: range.rawValue, waiting: false, known: nil, rows: [], earlier: nil)
         guard let analysis = state.analysis, let standings = state.standings else { return }
         let lines = standings.lines
-        // Nothing of Stadig Macro's is read on Android yet.
-        let (macroSetUp, changes) = (false, standings.changes(over: range))
+        let macroSetUp = StatsBoard.isSetUp(state.shared.macroSummary, today: state.analysedOn, timeZone: state.analysedIn)
+        let changes = standings.changes(over: range)
         waiting = ProgressFacts.waitsForMacro(lines, macroSetUp: macroSetUp)
+        switch ProgressFacts.intro(lines, macroSetUp: macroSetUp) {
+        case .whole: known = nil
+        case .some(let count), .waiting(let count): known = count
+        }
         rows = Self.order.compactMap { stat in
             lines.first { $0.stat == stat }.map { line in
                 ShapeRowView(

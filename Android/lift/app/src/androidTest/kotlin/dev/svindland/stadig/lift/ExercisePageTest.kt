@@ -66,7 +66,7 @@ class ExercisePageTest {
 
     /** Each call is a second after the last, so a newer write is newer. */
     private val clock = AtomicLong(Instant.parse("2026-12-16T11:00:00Z").toEpochMilli())
-    private val bridge = Answers(RealLiftAppBridge("", inMemory = true))
+    private val bridge = Answers(RealLiftAppBridge("", "", inMemory = true))
     private val model =
         LiftAppModel(
             bridge,

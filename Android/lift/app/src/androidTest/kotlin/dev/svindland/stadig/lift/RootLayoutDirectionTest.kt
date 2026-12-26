@@ -44,7 +44,7 @@ class RootLayoutDirectionTest {
     fun anArabicPhoneShowsTheRootLeftToRight() {
         val built =
             LiftAppModel(
-                RealLiftAppBridge("", inMemory = true),
+                RealLiftAppBridge("", "", inMemory = true),
                 System::currentTimeMillis,
                 DeviceZone.zone,
                 { DeviceZone.check().join() },

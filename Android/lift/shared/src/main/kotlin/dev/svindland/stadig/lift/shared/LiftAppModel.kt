@@ -109,6 +109,7 @@ class LiftAppModel(
     // The areas to bring up have a limit between them.
     private val settingTaps = Taps(scope, this, SettingRequest::about, ::setting, line = SettingRequest::name)
     private val deletes = Deletes(scope, this)
+    private val photoAdds = PhotoAdds(scope, this)
 
     /**
      * What was deleted last and can be put back, for the root to say with an Undo, wherever the person is. It's here until it's answered
@@ -118,6 +119,12 @@ class LiftAppModel(
 
     /** The ids a list leaves out: those of what was deleted, from the tap on, until it's put back or the delete fails. */
     val away: StateFlow<Set<String>> get() = deletes.away
+
+    /** How many pictures that were picked are being read ([keepPhoto]). */
+    val photosBeingRead: StateFlow<Int> get() = photoAdds.reading
+
+    /** Whether a picture that was picked couldn't be read, until the person has seen so ([photoUnreadSeen]). */
+    val photoUnread: StateFlow<Boolean> get() = photoAdds.unread
 
     private val unheard = MutableStateFlow<List<SessionNews>>(emptyList())
 
@@ -665,7 +672,8 @@ class LiftAppModel(
     }
 
     /** Whether what failed was about a tap, which is answered whatever it runs after. */
-    private val Any.isATap get() = this is PlanAnswer || this is SettingRequest || this is RecordRequest
+    private val Any.isATap
+        get() = this is PlanAnswer || this is SettingRequest || this is RecordRequest || this is PhotoRequest
 
     /** The newest [limit] of History, 1 to 5000, as [plan]. A list that grows asks for the whole of it each time, to where it has come. */
     suspend fun history(limit: Int): BridgeResult<HistoryScreen> {
@@ -694,6 +702,17 @@ class LiftAppModel(
     /** [deleted] has been said for long enough. A newer one stays. */
     fun gone(deleted: Deleted) = deletes.gone(deleted)
 
+    /**
+     * Keeps a picture as today's photo of a pose, once [read] has made it: null for one that can't be read ([photoUnread]). It's the model's
+     * from here, and the page can go. One that isn't saved is said by [problem].
+     */
+    fun keepPhoto(
+        request: PhotoRequest,
+        read: suspend () -> ByteArray?,
+    ) = photoAdds.add(request, read)
+
+    fun photoUnreadSeen() = photoAdds.seen()
+
     /** Every progress photo, without its picture, as [plan]. */
     suspend fun photos(): BridgeResult<PhotosScreen> {
         val zoneId = knownZone()
@@ -707,10 +726,10 @@ class LiftAppModel(
     ): BridgeResult<PhotoSize> = bridge.photoSize(width, height)
 
     /**
-     * Keeps [jpeg] as today's photo of a pose. An answer sets the state with its status, so the pages that count photos ask again. After
-     * a failure the same request can be sent again: it's kept once.
+     * What [keepPhoto] asks, once there's a [jpeg]. An answer sets the state with its status, so the pages that count photos ask again.
+     * After a failure the same request can be sent again: it's kept once.
      */
-    suspend fun addPhoto(
+    internal suspend fun addPhoto(
         request: PhotoRequest,
         jpeg: ByteArray,
     ): BridgeResult<AppStatus> {

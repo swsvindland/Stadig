@@ -212,6 +212,7 @@ extension LiftCoreSuites {
         @Test func vitalityWaitsForMacro() throws {
             let shape = try Self.shape(try Plan.seeded())
             #expect(shape.waiting && shape.rows.filter(\.getMacro).map(\.line.stat) == ["vitality"])
+            #expect(shape.known == shape.rows.filter { $0.line.score != nil }.count)
             let vitality = try Self.row(shape, "vitality")
             #expect(vitality.line.score == nil && vitality.opens == nil)
             // The app that would measure it, for its chip: nothing has yet.
@@ -339,7 +340,7 @@ extension LiftCoreSuites {
             #expect(
                 try Self.progress(app)
                     == ProgressScreen(range: "month", block: nil, strength: nil, others: [], ratings: nil, sessions: 0, activities: 0))
-            #expect(try Self.shape(app, "year") == ShapeScreen(range: "year", waiting: false, rows: [], earlier: nil))
+            #expect(try Self.shape(app, "year") == ShapeScreen(range: "year", waiting: false, known: nil, rows: [], earlier: nil))
             for (stat, label) in [("endurance", "Endurance"), ("agility", "Agility"), ("discipline", "Discipline")] {
                 #expect(try Self.score(app, stat) == ScoreScreen(stat: stat, label: label, endurance: nil, agility: nil, discipline: nil))
             }

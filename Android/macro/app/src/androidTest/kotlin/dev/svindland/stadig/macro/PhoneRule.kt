@@ -17,6 +17,12 @@ import kotlin.math.roundToInt
 @Target(AnnotationTarget.FUNCTION)
 annotation class TwiceTheText
 
+/** The same at another [scale]. */
+@Target(AnnotationTarget.FUNCTION)
+annotation class TextAt(
+    val scale: Float,
+)
+
 /** The phone in the language [tag], for the test this is on: a sheet's numbers go by it as its text does by [TwiceTheText]. From Android 13. */
 @Target(AnnotationTarget.FUNCTION)
 annotation class PhoneIn(
@@ -41,10 +47,14 @@ annotation class Upright(
 @Target(AnnotationTarget.FUNCTION)
 annotation class InASplitScreen
 
+/** The same with the other app's part the larger, 320 dp down. */
+@Target(AnnotationTarget.FUNCTION)
+annotation class InAShortSplitScreen
+
 /**
- * Sets the phone as a test's [TwiceTheText], [PhoneIn], [OnItsSide], [Upright] and [InASplitScreen] say, and puts it back after. It goes
- * before the Compose rule, whose activity would be made again by the change. The language is set as the app's own, so nothing else on the
- * device changes.
+ * Sets the phone as a test's [TwiceTheText], [TextAt], [PhoneIn], [OnItsSide], [Upright], [InASplitScreen] and [InAShortSplitScreen] say, and puts it
+ * back after. It goes before the Compose rule, whose activity would be made again by the change. The language is set as the app's own, so
+ * nothing else on the device changes.
  *
  * If a run is killed meanwhile: `adb shell settings put system font_scale 1.0`, and `adb shell wm size reset`.
  */
@@ -61,9 +71,12 @@ class PhoneRule : TestWatcher() {
     private var usualHeight: Int? = null
 
     override fun starting(description: Description) {
-        if (description.getAnnotation(TwiceTheText::class.java) != null) {
+        val scale =
+            2f.takeIf { description.getAnnotation(TwiceTheText::class.java) != null }
+                ?: description.getAnnotation(TextAt::class.java)?.scale
+        if (scale != null) {
             usualSize = context.resources.configuration.fontScale
-            size(2f)
+            size(scale)
         }
         description.getAnnotation(PhoneIn::class.java)?.let {
             isInALanguage = true
@@ -77,6 +90,10 @@ class PhoneRule : TestWatcher() {
         if (description.getAnnotation(InASplitScreen::class.java) != null) {
             resize(360, 390)
             waitFor("The app has a part of the phone") { screenHeightDp <= 390 }
+        }
+        if (description.getAnnotation(InAShortSplitScreen::class.java) != null) {
+            resize(360, 320)
+            waitFor("The app has a small part of the phone") { screenHeightDp <= 320 }
         }
     }
 

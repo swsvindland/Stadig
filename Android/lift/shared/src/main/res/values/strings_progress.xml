@@ -69,6 +69,9 @@
     <!-- Your shape. -->
     <string name="shape_intro">Six scores, one figure. It grows where you do the work.</string>
     <string name="shape_intro_waiting">Five scores so far. The sixth is measured by Stadig Macro.</string>
+    <!-- Fewer of the six than that: %1$d is a count. Vitality is a score, as on its row. -->
+    <string name="shape_intro_waiting_some">%1$d of six scores so far. Stadig Macro measures Vitality, and the rest fill in as you train.</string>
+    <string name="shape_intro_some">%1$d of six scores so far. The rest fill in as you log and train.</string>
     <string name="shape_waiting">Waiting on Stadig Macro</string>
     <string name="shape_get_macro">Get it</string>
     <!-- Which app measures a score, in a chip. It's for the eye. -->

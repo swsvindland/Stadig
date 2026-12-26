@@ -1293,6 +1293,30 @@ struct FatigueTests {
         #expect(assessment.budgetFactor < 1)
     }
 
+    /// A sum of doubles turns on its order in the last bit, and the lifts come out of a dictionary: at a limit, an early deload would too.
+    @Test func theTrendIsTheSameInAnyOrderOfLifts() {
+        let series = [0.31, -0.72, 1.13, -1.94, 2.35, 0.96, -3.17].map { gain in
+            (0..<4).map { week in (day: today.adding(days: 7 * (week - 3)), e1rm: 100 + gain * Double(week)) }
+        }
+        let trend = FatigueBudget.performanceTrend(series, today: today)
+        for turn in 1..<series.count {
+            let turned = Array(series[turn...] + series[..<turn])
+            #expect(FatigueBudget.performanceTrend(turned, today: today) == trend, "from the \(turn)th")
+            #expect(FatigueBudget.performanceTrend(turned.reversed(), today: today) == trend, "back from the \(turn)th")
+        }
+    }
+
+    @Test func aLoadsRegionsAddUpInTheirOwnOrder() {
+        for n in 1...40 {
+            let loads = (1...4).map { Double((n * 37 + $0 * 61) % 211) / 7 }
+            // Room for more puts a dictionary's keys in another order.
+            var local = [Muscle.Region: Double](minimumCapacity: n * 8)
+            for (region, load) in zip(Muscle.Region.allCases, loads).reversed() { local[region] = load }
+            #expect(FatigueLoad(local: local).totalLocal == loads.reduce(0, +))
+        }
+        #expect(FatigueLoad(local: [.legs: 2.5]).totalLocal == 2.5 && FatigueLoad.zero.totalLocal == 0)
+    }
+
     @Test func failureSetsCostMoreOnDeadlifts() {
         let normal = FatigueBudget.cost(
             of: LoggedSet(exerciseID: "d", kind: .working, loadKg: 150, reps: 5, rating: .orange), exercise: TestExercise.deadlift)

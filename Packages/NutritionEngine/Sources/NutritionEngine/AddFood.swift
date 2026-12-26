@@ -411,7 +411,9 @@ public enum GoesWith {
         let earliest = today.adding(days: -180)
         let byDay = Dictionary(grouping: entries.filter { $0.day < today && $0.day > earliest }, by: \.day)
         var scores: [String: (score: Double, count: Int, latest: FoodEntry)] = [:]
-        for (day, list) in byDay {
+        // From the first day on: in a dictionary's order the last bit of a score would differ from one launch to the next, and with it the
+        // order of two foods that are level.
+        for (day, list) in byDay.sorted(by: { $0.key < $1.key }) {
             let recency = pow(0.5, Double(day.days(until: today)) / LogAgain.halfLife)
             for moment in Timeline.moments(list) where moment.entries.contains(where: { keys.contains(LogAgain.key($0)) }) {
                 var seen = Set<String>()

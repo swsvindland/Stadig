@@ -101,7 +101,8 @@ fun TrendLine(
     val widest = numbers.maxOfOrNull { it.size.width } ?: 0
     val room = if (widest > 0) with(density) { widest.toDp() } + NUMBERS_GAP else 0.dp
     Column(
-        modifier.fillMaxWidth().semantics {
+        // With what's under it: apart from that, TalkBack has the line before everything else on the page.
+        modifier.fillMaxWidth().semantics(mergeDescendants = true) {
             contentDescription = name
             if (value != null) stateDescription = value
         },

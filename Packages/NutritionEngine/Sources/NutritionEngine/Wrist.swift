@@ -174,7 +174,8 @@ public struct WristToday: Hashable, Sendable {
         let training = SupplementPlan.isTrainingDay(today, profile: state.profile, lift: state.lift)
         let supplementsOn = state.settings.supplements(hasStack: !state.supplements.isEmpty)
         let due =
-            supplementsOn ? SupplementPlan.due(on: today, stack: state.supplements, logs: state.supplementLogs, training: training) : []
+            supplementsOn
+            ? SupplementPlan.due(on: today, stack: state.supplements, logs: state.supplementLogs, training: training, calendar: calendar) : []
         let clock = calendar.dateComponents([.hour, .minute], from: state.now)
         let now = SupplementPlan.dueNow(due, minutes: (clock.hour ?? 0) * 60 + (clock.minute ?? 0), times: state.settings.doseTimes ?? [:])
         doses = now.now

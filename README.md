@@ -93,6 +93,8 @@ flowchart TB
   end
 
   LiftEngine --> SystemRecords
+  NutritionEngine --> SystemRecords
+  FoodLogging --> SystemRecords
   Lift --> training
   Lift --> shared
   Macro --> nutrition

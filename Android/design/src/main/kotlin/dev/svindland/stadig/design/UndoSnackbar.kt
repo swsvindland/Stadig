@@ -1,11 +1,13 @@
 package dev.svindland.stadig.design
 
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -18,6 +20,7 @@ import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -64,8 +67,8 @@ private class Showing(
 }
 
 /**
- * Shows [message], one at a time: a newer one takes the place of the one that's up, and null takes it down. [onAnswer] is called as one
- * of its buttons is pressed, before anything comes of it.
+ * Shows the message of the [places], one at a time: a newer one takes the place of the one that's up, and null takes it down. They're
+ * told as one of its buttons is pressed, before anything comes of it, and have its Undo to press for as long as it's up.
  *
  * It comes up once it's [seen], and goes by itself after [timeToAct] in sight. While something covers it no time runs, and then it has
  * all of it again: nobody knows how much of the first was seen.
@@ -78,11 +81,11 @@ private class Showing(
  */
 @Composable
 internal fun UndoSnackbarHost(
-    message: UndoMessage?,
+    places: UndoPlaces,
     seen: Boolean,
-    onAnswer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val message = places.message.value
     val state = remember { SnackbarHostState() }
     val inSight by rememberUpdatedState(seen)
     if (message != null) {
@@ -117,22 +120,42 @@ internal fun UndoSnackbarHost(
             }
         }
     }
+
+    fun answer(
+        data: SnackbarData,
+        act: (UndoMessage) -> Unit,
+    ): Boolean {
+        val showing = data.visuals as Showing
+        if (!showing.open) return false
+        showing.open = false
+        places.answers++
+        val up = showing.latest.value
+        act(up)
+        up.onGone()
+        data.dismiss()
+        return true
+    }
+    DisposableEffect(places) {
+        val undo = {
+            state.currentSnackbarData?.let { data ->
+                val label = (data.visuals as Showing).latest.value.undo
+                label?.let { CustomAccessibilityAction(it) { answer(data) { up -> up.onUndo() } } }
+            }
+        }
+        places.undo = undo
+        onDispose { if (places.undo === undo) places.undo = null }
+    }
     // Material's host has a timer of its own, and asks Android how long that should run. The time is settled above.
     CompositionLocalProvider(LocalAccessibilityManager provides null) {
         SnackbarHost(state, modifier) { data ->
             val showing = data.visuals as Showing
             val up = showing.latest.value
 
-            fun answer(act: () -> Unit) {
-                if (!showing.open) return
-                showing.open = false
-                onAnswer()
-                act()
-                up.onGone()
-                data.dismiss()
+            fun press(act: (UndoMessage) -> Unit) {
+                if (answer(data, act)) places.presses++
             }
-            val dismiss = MessageButton(up.dismiss, "toast.dismiss") { answer {} }
-            val undo = up.undo?.let { label -> MessageButton(label, "toast.undo") { answer(up.onUndo) } }
+            val dismiss = MessageButton(up.dismiss, "toast.dismiss") { press {} }
+            val undo = up.undo?.let { label -> MessageButton(label, "toast.undo") { press { it.onUndo() } } }
             Message(
                 up.words,
                 listOfNotNull(dismiss.takeIf { showing.waits }, undo),

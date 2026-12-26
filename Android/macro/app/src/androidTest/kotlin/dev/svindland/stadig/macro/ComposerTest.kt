@@ -673,6 +673,8 @@ class ComposerTest {
         open()
         startTyping()
         waitUntil { keyboardHeight() > 0 }
+        // Until the page has it up too: one that comes and goes within a frame was never there for it.
+        rule.waitForIdle()
         rule.runOnUiThread {
             val window = rule.activity.window
             WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())

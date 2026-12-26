@@ -115,7 +115,7 @@ private struct QualityCardContent: View {
                     Divider()
                     NutrientBar(reading: fiber)
                 }
-                SourcesLink([MacroSources.quality], screen: "progress.quality")
+                SourcesLink(.progressQuality)
             }
         }
         .card()

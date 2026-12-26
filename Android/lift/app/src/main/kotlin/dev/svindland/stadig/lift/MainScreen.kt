@@ -34,6 +34,8 @@ import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.body.BodyPage
 import dev.svindland.stadig.lift.body.MeasurementSheet
+import dev.svindland.stadig.lift.body.PhotoNotAdded
+import dev.svindland.stadig.lift.body.PhotosPage
 import dev.svindland.stadig.lift.body.ProportionsPage
 import dev.svindland.stadig.lift.exercise.ExerciseEntry
 import dev.svindland.stadig.lift.exercise.ExerciseKey
@@ -64,6 +66,7 @@ import dev.svindland.stadig.lift.shared.LiveBarViewModel
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
 import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.NextBlockViewModel
+import dev.svindland.stadig.lift.shared.PhotosViewModel
 import dev.svindland.stadig.lift.shared.PlanDayViewModel
 import dev.svindland.stadig.lift.shared.PlanViewModel
 import dev.svindland.stadig.lift.shared.ProgressRange
@@ -361,6 +364,7 @@ fun MainScreen(
                         BodyPage(
                             body,
                             onProportions = { stacks.open(ProportionsKey, from = BodyKey) },
+                            onPhotos = { stacks.open(PhotosKey, from = BodyKey) },
                             onMeasure = { if (stacks.top == BodyKey) tape.open(it) },
                             onRetry = {
                                 body.retry()
@@ -377,6 +381,12 @@ fun MainScreen(
                     )
                 }
                 settingsEntries(model, stacks)
+                entry<PhotosKey> {
+                    PhotosPage(
+                        viewModel { PhotosViewModel(model, createSavedStateHandle()) },
+                        onBack = { stacks.close(PhotosKey) },
+                    )
+                }
                 entry<ExerciseKey> { ExerciseEntry(model, stacks, it) }
                 entry<SessionKey> {
                     val session =
@@ -433,6 +443,7 @@ fun MainScreen(
         CompositionLocalProvider(LocalCovers provides covers) {
             NavDisplay(entries, onBack = stacks::back)
             NextBlockSheet(nextBlock)
+            PhotoNotAdded(model)
             MeasurementSheet(tape)
         }
     }

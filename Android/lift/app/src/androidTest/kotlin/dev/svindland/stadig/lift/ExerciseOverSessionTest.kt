@@ -122,7 +122,7 @@ class ExerciseOverSessionTest {
         }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val bridge = UnderThePage(RealLiftAppBridge("", inMemory = true))
+    private val bridge = UnderThePage(RealLiftAppBridge("", "", inMemory = true))
     private val model =
         LiftAppModel(
             bridge,

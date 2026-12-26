@@ -124,8 +124,10 @@ data class RatingsView(
 data class ShapeScreen(
     /** As [ProgressScreen.range]. */
     val range: String,
-    /** Whether the sixth waits for Stadig Macro. */
+    /** Whether Vitality waits for Stadig Macro to be set up. */
     val waiting: Boolean,
+    /** How many scores are known so far; null when it's all of them, or none, and there's nothing to count. */
+    val known: Int?,
     /** In the figure's order, clockwise from the top. Empty before onboarding. */
     val rows: List<ShapeRowView>,
     /** The figure as it was, dashed behind; null when nothing was kept before this month. */
