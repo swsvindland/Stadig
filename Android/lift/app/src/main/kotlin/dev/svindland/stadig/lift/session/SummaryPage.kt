@@ -47,6 +47,7 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.TIGHT_CARD_RADIUS
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.numeralStyle
@@ -476,7 +477,7 @@ private fun Lessons(lessons: List<LessonView>) {
     Column(
         Modifier
             .fillMaxWidth()
-            .inkCard()
+            .inkCard(TIGHT_CARD_RADIUS)
             .padding(horizontal = 14.dp, vertical = 2.dp)
             .testTag("summary.lessons"),
     ) {

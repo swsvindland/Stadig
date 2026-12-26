@@ -56,18 +56,23 @@ internal fun SemanticsNodeInteractionsProvider.rowWords(
 internal fun ComposeTestRule.fieldGiven(): Pair<List<String>, String> {
     waitForIdle()
 
-    fun parts(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
+    fun parts(
+        node: AccessibilityNodeInfo,
+        into: (AccessibilityNodeInfo) -> Boolean = { true },
+    ): List<AccessibilityNodeInfo> {
         node.refresh()
-        return listOf(node) + (0 until node.childCount).mapNotNull(node::getChild).flatMap(::parts)
+        return listOf(node) +
+            (0 until node.childCount).mapNotNull(node::getChild).filter(into).flatMap { parts(it, into) }
     }
     val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
     var field: AccessibilityNodeInfo? = null
     // A screen that's just shown isn't Android's active window yet. One look at the window can take five seconds.
     waitUntil("Android has one field to type in", 15_000) {
-        field = automation.rootInActiveWindow?.let(::parts)?.singleOrNull { it.isEditable }
+        field = automation.rootInActiveWindow?.let { parts(it) }?.singleOrNull { it.isEditable }
         field != null
     }
-    val names = parts(checkNotNull(field)).mapNotNull { it.contentDescription?.toString() }
+    // A button in the field, as Clear is, has a stop of its own.
+    val names = parts(checkNotNull(field)) { !it.isClickable }.mapNotNull { it.contentDescription?.toString() }
     return names to field?.text?.toString().orEmpty()
 }
 

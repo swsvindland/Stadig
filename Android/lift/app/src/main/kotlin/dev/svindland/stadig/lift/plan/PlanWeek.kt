@@ -26,8 +26,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -53,7 +55,7 @@ internal fun ThisWeekCard(
         buildList<@Composable () -> Unit> {
             for (row in week.rows) add { SessionRow(row, onDay) }
             add {
-                PlanRow(
+                CardRow(
                     Modifier.testTag("plan.allDays").clickable(role = Role.Button, onClick = onEveryDay),
                     minHeight = 48.dp,
                 ) {
@@ -134,7 +136,7 @@ private fun SessionRow(
                 .clickable(role = Role.Button) { onDay(dayID) }
                 .semantics { stateDescription = spoken }
         }
-    PlanRow(press, minHeight = 48.dp) {
+    CardRow(press, minHeight = 48.dp) {
         if (stacksForLargeText()) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 name(Modifier)
@@ -169,7 +171,7 @@ internal fun LifeCard(
         stringResource(SharedR.string.plan_life),
         life.map { row ->
             {
-                PlanRow(Modifier.testTag("plan.lifeMode").clickable(role = Role.Button) { onOpen(row.periodID) }) {
+                CardRow(Modifier.testTag("plan.lifeMode").clickable(role = Role.Button) { onOpen(row.periodID) }) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         RowName(PlanText.lifeName(row.kind, strings))
                         Caption(PlanText.lifeDays(row, strings, patterns, locale))

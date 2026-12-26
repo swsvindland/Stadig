@@ -90,15 +90,18 @@ fun ScheduleStep(
     }
 }
 
-/** Monday first: the short names for the chips and the full ones for TalkBack, in the locale of the resources. */
+/** Monday first: "Mo" for its chip and "Monday" for a screen reader, in the locale of the resources. */
 @Composable
 internal fun rememberWeekdayNames(): Pair<List<String>, List<String>> {
     val locale = textLocale()
     return remember(locale) {
-        DayOfWeek.entries.map { it.getDisplayName(DayStyle.SHORT, locale) } to
+        DayOfWeek.entries.map { it.getDisplayName(DayStyle.SHORT, locale).take(CHIP_LETTERS) } to
             DayOfWeek.entries.map { it.getDisplayName(DayStyle.FULL, locale) }
     }
 }
+
+/** Seven chips share a phone's width: two letters of a day are what fits, as on iOS. */
+private const val CHIP_LETTERS = 2
 
 /** A card with its title and what the title counts, and the controls under them. */
 @Composable
@@ -131,6 +134,9 @@ internal fun Block(
 }
 
 @Composable
-internal fun Caption(text: String) {
-    BasicText(text, style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = Ink.text3.resolve()))
+internal fun Caption(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    BasicText(text, modifier, style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = Ink.text3.resolve()))
 }

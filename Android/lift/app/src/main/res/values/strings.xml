@@ -335,6 +335,7 @@
     <!-- The swap sheet (SetLogger.swift's SwapSheet). -->
     <string name="swap_eyebrow">Swap · for this session</string>
     <string name="swap_search">Search exercises</string>
+    <string name="search_clear">Clear</string>
     <string name="swap_best">Best fits in this gym</string>
     <string name="swap_matches">Matches</string>
     <string name="swap_cancel">Cancel</string>

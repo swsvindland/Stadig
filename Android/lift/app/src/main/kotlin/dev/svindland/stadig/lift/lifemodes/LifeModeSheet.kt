@@ -12,12 +12,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -27,22 +27,23 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.Mark
 import dev.svindland.stadig.design.NoteField
+import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.PickChip
 import dev.svindland.stadig.design.RowDetail
 import dev.svindland.stadig.design.SheetCard
 import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.SwitchRow
+import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.plan.Caption
-import dev.svindland.stadig.lift.plan.OpensMark
-import dev.svindland.stadig.lift.plan.PlanRow
 import dev.svindland.stadig.lift.plan.RowCard
 import dev.svindland.stadig.lift.plan.RowName
 import dev.svindland.stadig.lift.session.Choices
@@ -281,14 +282,14 @@ private fun InjuryForm(
         }
     }
     screen.setAside?.let { count ->
-        val focus = LocalFocusManager.current
+        val leaveField = rememberLeavingAField()
         RowCard(
             title = null,
             listOf({
-                PlanRow(
+                CardRow(
                     Modifier.testTag("$TAG.injuryExercises").clickable(role = Role.Button) {
                         // The note is let go of: the keyboard would come back over the form with it.
-                        focus.clearFocus()
+                        leaveField()
                         sheets.openInjuryList()
                     },
                 ) {
@@ -301,7 +302,7 @@ private fun InjuryForm(
             }),
         )
         Footnote(stringResource(SharedR.string.life_mode_injury_footer))
-        SourcesLink("$TAG.injury")
+        SourcesLink("$TAG.injury", Modifier.padding(horizontal = 4.dp))
     }
 }
 
@@ -362,5 +363,5 @@ private fun Illness(
             ?.let { RowDetail(it) }
     }
     Footnote(stringResource(SharedR.string.life_mode_illness_footer))
-    SourcesLink("$TAG.illness")
+    SourcesLink("$TAG.illness", Modifier.padding(horizontal = 4.dp))
 }

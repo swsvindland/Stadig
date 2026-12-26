@@ -9,7 +9,9 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -120,6 +122,23 @@ class OnboardingFinishTest {
             rule.onAllNodesWithTag("outside.activity").fetchSemanticsNodes().size ==
                 1
         }
+    }
+
+    /** The sheet's parts are found by their headings, as a page's are, and a day's chip is two letters that are read as the day. */
+    @Test
+    fun theSheetsPartsHaveHeadings() {
+        host("outside")
+        waitFor("outside.add")
+        tap("outside.add")
+        waitFor("recurring.save")
+        for (title in listOf("DAYS", "TIME OF DAY")) rule.onNode(hasText(title) and isHeading()).assertExists()
+        assertEquals(
+            "Mo",
+            rule
+                .layoutOf("Mo")
+                .layoutInput.text.text,
+        )
+        assertEquals("Monday", rule.rowWords("recurring.weekday1").words.first())
     }
 
     /** Save is where the step's Continue is: the second tap of a double tap went on to the next step. */

@@ -3,9 +3,6 @@ package dev.svindland.stadig.lift.onboarding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,18 +18,24 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.Mark
+import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.StepHeading
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.activities.activityMark
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.OnboardingState
 import dev.svindland.stadig.lift.shared.OnboardingText
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
 import dev.svindland.stadig.lift.shared.RecurringAnswer
+import dev.svindland.stadig.design.R as DesignR
 
 /**
  * Classes and sport outside the gym, each a row that opens its sheet, and Add under them. The activities are
@@ -55,25 +58,24 @@ fun OutsideStep(
                 val label = screen.activities.firstOrNull { it.id == item.activity }?.label ?: item.activity
                 val time = screen.timesOfDay.firstOrNull { it.id == item.timeOfDay }?.label ?: item.timeOfDay
                 val caption = OnboardingText.recurringCaption(item.weekdays, item.minutes, time, strings, locale)
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .testTag("outside.activity")
-                        .clickable(role = Role.Button) { editing = item }
-                        .padding(vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                CardRow(
+                    Modifier.testTag("outside.activity").clickable(role = Role.Button) { editing = item },
+                    minHeight = 56.dp,
                 ) {
-                    BasicText(
-                        label,
-                        style =
-                            TextStyle(
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Ink.text.resolve(),
-                            ),
-                    )
-                    Caption(caption)
+                    Mark(activityMark(item.activity), LocalAccent.current.resolve(), 22.sp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BasicText(
+                            label,
+                            style =
+                                TextStyle(
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Ink.text.resolve(),
+                                ),
+                        )
+                        Caption(caption)
+                    }
+                    OpensMark()
                 }
             }
         }
@@ -81,6 +83,7 @@ fun OutsideStep(
     InkSecondaryButton(
         stringResource(R.string.outside_add),
         testTag = "outside.add",
+        icon = DesignR.drawable.ic_plus,
         // "Add" starts from what Swift sends for a new one, whose id is fresh on every answer: while a change that used it
         // is out or failed, the id is spent, and a second activity under it would replace the first.
         enabled = screen.newActivity.id !in state.draftActivityIds,

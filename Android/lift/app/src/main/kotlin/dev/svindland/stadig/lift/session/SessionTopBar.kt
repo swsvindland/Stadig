@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -262,19 +261,10 @@ internal fun ItemMenuItems(
         action: String,
     ) {
         if (!offered) return
-        DropdownMenuItem(
-            text = {
-                BasicText(
-                    stringResource(words),
-                    style = TextStyle(fontSize = 16.sp, color = Ink.text.resolve()),
-                )
-            },
-            onClick = {
-                dismiss()
-                send(SessionRequest.of(action, itemID = itemId))
-            },
-            modifier = Modifier.testTag(tag),
-        )
+        MenuItem(words, tag) {
+            dismiss()
+            send(SessionRequest.of(action, itemID = itemId))
+        }
     }
     item(options.doNow, R.string.session_do_now, "session.itemDoNow", SessionActions.DO_NOW)
     if (options.swap) {

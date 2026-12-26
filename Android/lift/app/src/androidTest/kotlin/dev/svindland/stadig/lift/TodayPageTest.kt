@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -17,6 +19,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -57,6 +60,7 @@ import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.shared.WeekDayView
 import dev.svindland.stadig.lift.today.AssessmentCard
+import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.lift.today.TodayPage
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.DeviceZone
@@ -506,6 +510,44 @@ class TodayPageTest {
         for (room in listOf("Sauna", "SteamRoom")) rule.onNodeWithTag("today.recovery$room").assertExists()
         tap("today.recoveryNeither")
         waitFor("today.recoveryQuestion", shown = false)
+    }
+
+    /** A thumb comes in from the side of the phone, and the card's edge is part of its row. */
+    @Test
+    fun aRowTakesATapAtTheCardsEdge() {
+        hostSeeded()
+        rule.onNodeWithTag("today.assessment").performScrollTo()
+        rule.letADoubleTapPass()
+        val row = rule.onNodeWithTag("today.assessment").fetchSemanticsNode().boundsInRoot
+        val card = rule.onNodeWithTag("today.next").fetchSemanticsNode().boundsInRoot
+        rule.onNodeWithTag("today.next").performTouchInput { click(Offset(3f, row.center.y - card.top)) }
+        waitFor("today.assessmentPage")
+    }
+
+    /** iOS's `PageTitle`: 32 points, and no more than half again however large the text. Android itself has large text grow less than small. */
+    @Test
+    fun aTitleIsIOSsSizeAndGrowsNoMoreThanHalfAgain() {
+        val scale = mutableStateOf(1f)
+        rule.setContent {
+            // A phone makes the page anew for another text size.
+            key(scale.value) {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale.value)) {
+                    StadigTheme(accent = Ink.lift) { PageHeading(null, "Settings") }
+                }
+            }
+        }
+        for ((asked, least, most) in listOf(Triple(1f, 32f, 32f), Triple(2f, 36f, 48f))) {
+            rule.runOnIdle { scale.value = asked }
+            rule.waitForIdle()
+            val input = rule.layoutOf("Settings").layoutInput
+            val size =
+                with(input.density) {
+                    input.style.fontSize
+                        .toDp()
+                        .value
+                }
+            assertTrue("$size at $asked", size in least - 0.1f..most + 0.1f)
+        }
     }
 
     @Test

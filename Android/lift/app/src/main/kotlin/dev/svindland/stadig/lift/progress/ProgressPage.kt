@@ -18,7 +18,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.InkSegmented
+import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.nameAndHint
@@ -26,9 +28,7 @@ import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.plan.Caption
-import dev.svindland.stadig.lift.plan.OpensMark
 import dev.svindland.stadig.lift.plan.PlanColumn
-import dev.svindland.stadig.lift.plan.PlanRow
 import dev.svindland.stadig.lift.plan.RowCard
 import dev.svindland.stadig.lift.plan.RowName
 import dev.svindland.stadig.lift.shared.PageState
@@ -190,7 +190,7 @@ private fun LinkRow(
     tag: String,
     onOpen: () -> Unit,
 ) {
-    PlanRow(Modifier.testTag(tag).clickable(role = Role.Button, onClick = onOpen)) {
+    CardRow(Modifier.testTag(tag).clickable(role = Role.Button, onClick = onOpen)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             RowName(title)
             Caption(caption)

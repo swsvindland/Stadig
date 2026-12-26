@@ -48,6 +48,7 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSmallButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.RoundButton
+import dev.svindland.stadig.design.TIGHT_CARD_RADIUS
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.nameAndHint
@@ -255,7 +256,7 @@ private fun StandingCard(
     Column(
         modifier
             .fillMaxWidth()
-            .inkCard()
+            .inkCard(TIGHT_CARD_RADIUS)
             .padding(14.dp)
             .testTag("library.standing"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -343,7 +344,7 @@ private fun BestSets(
     Column(
         modifier
             .fillMaxWidth()
-            .inkCard()
+            .inkCard(TIGHT_CARD_RADIUS)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("library.bestSets"),
     ) {

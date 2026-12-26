@@ -18,23 +18,21 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
-import dev.svindland.stadig.design.RoundButton
+import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.SheetCard
 import dev.svindland.stadig.design.resolve
-import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.plan.BackBar
 import dev.svindland.stadig.lift.plan.Caption
-import dev.svindland.stadig.lift.plan.OpensMark
 import dev.svindland.stadig.lift.plan.PlanColumn
-import dev.svindland.stadig.lift.plan.PlanRow
 import dev.svindland.stadig.lift.today.PageHeading
-import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
-/** Settings, or a page of it: Back, and its [title] under [eyebrow], which says what app or page it's in. [detail] is what it's for. */
+/** Settings, or a page of it: Back over it, and its [title] under [eyebrow], which says what app or page it's in. [detail] is what it's for. */
 @Composable
 internal fun SettingsColumn(
     tag: String,
@@ -48,13 +46,7 @@ internal fun SettingsColumn(
     problemWords: String = stringResource(SharedR.string.settings_problem),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PlanColumn(tag, problem, modifier) {
-        RoundButton(
-            icon = DesignR.drawable.ic_chevron_left,
-            description = stringResource(R.string.session_back),
-            tag = "settings.back",
-            onClick = onBack,
-        )
+    PlanColumn(tag, problem, modifier, bar = { BackBar("settings.back", onBack) }) {
         PageHeading(eyebrow, title)
         if (detail != null) {
             BasicText(
@@ -99,7 +91,7 @@ internal fun PageRow(
     caption: String,
     tag: String,
     onOpen: () -> Unit,
-) = PlanRow(Modifier.testTag(tag).clickable(role = Role.Button, onClick = onOpen)) {
+) = CardRow(Modifier.testTag(tag).clickable(role = Role.Button, onClick = onOpen)) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         BasicText(title, style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()))
         Caption(caption)

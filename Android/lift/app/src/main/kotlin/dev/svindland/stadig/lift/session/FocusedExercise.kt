@@ -70,6 +70,7 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.LocalIncreasedContrast
+import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
@@ -908,12 +909,7 @@ private fun OpensExercise(
             Done()
         }
         // Its room stays on the one that shows, so the column lines up.
-        Image(
-            painterResource(DesignR.drawable.ic_chevron_right),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(Ink.text3.resolve()),
-            modifier = Modifier.size(16.dp).alpha(if (row.shown) 0f else 1f),
-        )
+        OpensMark(Modifier.alpha(if (row.shown) 0f else 1f))
     }
 }
 
