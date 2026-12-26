@@ -626,6 +626,60 @@ class MacroAmountViewModelTest {
         assertNotNull(model.problem.value)
     }
 
+    /** Midnight comes with the food's sheet open. What it can't log then is the new day's, and so it's put right by the same food on that day. */
+    @Test
+    fun aFoodThatsOpenOverMidnightIsTheNewDays() {
+        val amount = adding()
+        moves(revision = 1, today = "2026-12-17")
+        fake.receipts += listOf(storage, receipt(MacroReceipts.LOGGED))
+        amount.save()
+        assertNotNull(amount.now.problem)
+        amount.close()
+        assertNotNull(model.problem.value)
+        amount.openFood("usda:168878", NAME, "search", day = null, toMillis = null)
+        assertNull(model.problem.value, "It's this sheet's to say, or to put right")
+        amount.save()
+        amount.close()
+        assertEquals(2, saves.size)
+        assertNull(model.problem.value, "There's nothing left to try again: that would log another")
+    }
+
+    /** So is one that the page has taken from another day to today, where the same food is opened next. */
+    @Test
+    fun aFoodItsPageTookToTodayIsTodays() {
+        val amount = viewModel()
+        amount.openFood("usda:168878", NAME, "search", day = "2026-12-14", LATER)
+        amount.logAt(day = null, toMillis = null)
+        fake.receipts += listOf(storage, receipt(MacroReceipts.LOGGED))
+        amount.save()
+        amount.close()
+        amount.openFood("usda:168878", NAME, "search", day = null, toMillis = null)
+        amount.save()
+        amount.close()
+        assertEquals(2, saves.size)
+        assertNull(model.problem.value)
+    }
+
+    /** Try again on the sheet is another Add, and so the new day's too. What failed on the day before is over with it, and not said twice. */
+    @Test
+    fun whatsTriedAgainOnTheSheetAfterMidnightIsTheNewDays() {
+        val amount = adding()
+        fake.receipts += listOf(storage, storage, receipt(MacroReceipts.LOGGED))
+        amount.save()
+        moves(revision = 1, today = "2026-12-17")
+        val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+        amount.tryAgain(checkNotNull(amount.now.problem))
+        assertNull(model.problem.value, "It's the sheet's to say for as long as that's open")
+        hold.complete(Unit)
+        amount.close()
+        assertNotNull(model.problem.value)
+        amount.openFood("usda:168878", NAME, "search", day = null, toMillis = null)
+        amount.save()
+        amount.close()
+        assertEquals(3, saves.size)
+        assertNull(model.problem.value)
+    }
+
     @Test
     fun whatsDismissedIsNeverSent() {
         val amount = adding()

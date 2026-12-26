@@ -56,12 +56,12 @@ internal class MacroSheets(
 /**
  * One opening of a sheet: a [SheetEditor], with what failed in the words Macro says it in.
  *
- * [about] is what's saved here, the same as the save itself is said to be about ([MacroAppModel.write]): that settles what an earlier
+ * [opensAbout] is what's saved here, the same as the save itself is said to be about ([MacroAppModel.write]): that settles what an earlier
  * opening of a sheet for the same couldn't save. While it's open the root says nothing of it, nor of what the sheet couldn't read.
  */
 internal class MacroSheet<Request, Draft, Screen : Any>(
     private val sheets: MacroSheets,
-    private val about: Any,
+    opensAbout: Any,
     /** What it's of, for the words of what fails: "Couldn't save Oats". Null without a name. */
     private val name: () -> String?,
     calls: SheetCalls<Request, Draft, Screen>,
@@ -74,6 +74,10 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
 ) {
     private var latest: SheetState<Screen>? = null
     private var isDone = false
+
+    /** What's saved here by now ([isNowAbout]). */
+    var about: Any = opensAbout
+        private set
 
     /** Whether the person still has it in front of them. */
     val isOpen: Boolean get() = !isDone
@@ -100,19 +104,32 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
 
     /** Shows it, and asks for it. One that was open before the process was ended is asked for again, since what it's of may have moved. */
     fun open() {
-        // What's said of either has come or gone when this is told, after the editor has shown the rest.
-        saying =
-            listOf(about, editor).map { what ->
-                sheets.scope.launch {
-                    sheets.model.sheetProblem(what).collect {
-                        if (what == about) saidLast = it
-                        publish()
-                    }
-                }
-            }
+        listen(about)
+        listen(editor)
         editor.open()
         // Until it's read, nobody knows whether what it had then is still what comes of it.
         if (before != null) editor.ask(keeps = true)
+    }
+
+    /** What's said of either has come or gone when this is told, after the editor has shown the rest. */
+    private fun listen(what: Any) {
+        saying +=
+            sheets.scope.launch {
+                sheets.model.sheetProblem(what).collect {
+                    if (what == about) saidLast = it
+                    publish()
+                }
+            }
+    }
+
+    /**
+     * What's saved from here on is about [what]: midnight can make it another day's than the one the sheet was opened for. It's told as the
+     * button is pressed ([finish]), and never while something is out. What failed here before that is still the sheet's to say.
+     */
+    fun isNowAbout(what: Any) {
+        if (what == about) return
+        about = what
+        listen(what)
     }
 
     /**
