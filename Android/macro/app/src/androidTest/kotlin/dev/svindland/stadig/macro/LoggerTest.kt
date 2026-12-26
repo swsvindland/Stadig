@@ -50,6 +50,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.svindland.stadig.design.HANDLE_ROW
+import dev.svindland.stadig.design.HANDLE_WIDTH
 import dev.svindland.stadig.design.forgetEnters
 import dev.svindland.stadig.macro.shared.MacroAmountSave
 import dev.svindland.stadig.macro.shared.MacroAppBridge
@@ -1162,6 +1164,8 @@ class LoggerTest {
     private fun theDayTheTimeAndQuickAddAreInSight() {
         open("-tab", "log", "-daysAgo", "1")
         assertEquals("The day is over the rows", "Search foods", prompt())
+        val day = nodes("logger.when").single().boundsInWindow
+        assertFalse("The day at $day is clear of the handle at ${handle()}", day.overlaps(handle()))
         for (words in listOf("", "chicken")) {
             if (words.isNotEmpty()) type(words)
             assertTrue(whenItLogs(), whenItLogs().startsWith("Yesterday · "))
@@ -1184,6 +1188,27 @@ class LoggerTest {
         rule.letADoubleTapPass()
         rule.onNodeWithTag("logger.quickAdd").performClick()
         waitFor("quickAdd.kcal")
+    }
+
+    /** The sheet's own, in the middle of the row over what it holds. */
+    private fun handle(): Rect {
+        val sheet = nodes("logger").single().boundsInWindow
+        return with(rule.density) {
+            val left = sheet.center.x - HANDLE_WIDTH.toPx() / 2
+            Rect(left, sheet.top - HANDLE_ROW.toPx(), left + HANDLE_WIDTH.toPx(), sheet.top)
+        }
+    }
+
+    /** As low as a phone on its side, and too narrow for the field to go beside the handle. */
+    @Test
+    @InASplitScreen
+    fun inASplitScreenTheFieldIsAcrossTheSheet() {
+        open()
+        val field = nodes("logger.search").single()
+        assertIsWhole(field)
+        val sheet = nodes("logger").single().boundsInWindow
+        assertTrue("${field.boundsInWindow} in $sheet", field.boundsInWindow.width > sheet.width / 2)
+        assertFalse("and clear of the handle", field.boundsInWindow.overlaps(handle()))
     }
 
     /** What Return logs, whole, next to the field: with the last food's Undo waiting to be used too, where there's no room for both. */
