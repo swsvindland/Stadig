@@ -25,18 +25,19 @@ import org.junit.Assert.assertTrue
  * Every text on the page, brought into view where it scrolls, is laid out whole and none of it is hidden by what holds it.
  * [atLeast] is how many there are to find, so a page that drew nothing doesn't pass.
  *
- * A sheet is a window of its own, and [sheet] its tag. It's looked at at twice the text, which only [TwiceTheText] gives it: with a density
- * for the page alone, what's in the sheet would pass at its usual size.
+ * A sheet is a window of its own, and [sheet] its tag. It's looked at at twice the text, or at another [size] that's asked for, which only
+ * the phone's own setting gives it ([TwiceTheText]): with a density for the page alone, what's in the sheet would pass at its usual size.
  */
 fun ComposeTestRule.assertNothingIsCut(
     atLeast: Int,
     sheet: String? = null,
+    size: Float = 2f,
 ) {
     waitForIdle()
     val here = if (sheet == null) hasLayout else hasLayout and hasAnyAncestor(hasTestTag(sheet))
     val texts = onAllNodes(here, useUnmergedTree = true).fetchSemanticsNodes()
     val page = (if (sheet == null) onRoot() else onNodeWithTag(sheet)).fetchSemanticsNode().boundsInRoot
-    if (sheet != null) assertEquals("How large the sheet's text is", 2f, scale(texts.first()))
+    if (sheet != null) assertEquals("How large the sheet's text is", size, scale(texts.first()))
     // One that goes meanwhile, as what's typed is looked up, isn't there to be read.
     val read = texts.count { assertWhole(it.id, page) }
     assertTrue("Only $read texts on the page", read >= atLeast)

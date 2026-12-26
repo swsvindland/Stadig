@@ -319,6 +319,27 @@ extension MacroCoreSuites {
             #expect(BridgeJSON.string(back) == #"{"action":"a","checkIn":"b","question":"hunger"}"#)
         }
 
+        /// The person's own targets: over the plan's as the calories are typed, ones that can't be saved, and setup's.
+        @Test func ownTargetsMatchTheContract() throws {
+            try check(MacroTargetsRequest.contractTyping, against: "macro-targets-request.json")
+            let app = try HandPlan.cutting()
+            #expect(try HandTargets.save(app, HandTargets.coach) == "saved")
+            let opened = try HandTargets.sheet(app)
+            let typed = try HandTargets.sheet(app, opened.draft, HandTargets.type("kcal", "2400"))
+            #expect(typed.draft.base != nil && typed.canGoBack && typed.canStartFrom)
+            try check(typed, against: "macro-targets.json")
+            let refused = try HandTargets.sheet(app, opened.draft, HandTargets.type("kcal", "900"))
+            #expect(refused.problem != nil && !refused.canSave)
+            try check(refused, against: "macro-targets-refused.json")
+            try check(try HandTargets.sheet(app, setup: .contractPerson), against: "macro-targets-setup.json")
+            try check(MacroTargetsSave.contractCoach, against: "macro-targets-save.json")
+            #expect(BridgeJSON.string(MacroTargetsSave(action: "a", numbers: nil)) == #"{"action":"a"}"#)
+            try check(MacroOnboardingFinish.contractCoach, against: "macro-onboarding-finish.json")
+            try check(MacroTargetsEditKind.allCases.map(\.rawValue), against: "macro-targets-edits.json")
+            try check(TargetsDraft.Field.allCases.map(\.rawValue), against: "macro-targets-fields.json")
+            try check([OwnTargets.Source.plan, .maintenance, .startingPoint].map(\.rawValue), against: "macro-targets-sources.json")
+        }
+
         @Test func checkInsMatchTheContract() throws {
             let page = try MacroCheckInsScreen.contractAsking()
             #expect(page.maintenance != nil && page.rows.contains { $0.own } && page.rows.contains { $0.said != nil })
@@ -1071,4 +1092,20 @@ extension MacroChooserScreen {
         screen.over = contractID(1).uuidString
         return screen
     }
+}
+
+extension MacroTargetsRequest {
+    static let contractTyping = MacroTargetsRequest(
+        setup: .contractPerson,
+        draft: MacroTargetsDraft(
+            numbers: MacroTargetNumbers(kcal: 2_460, protein: 180, carbs: 285, fat: 67), base: HandTargets.coach, field: "kcal", text: "2460"),
+        edit: MacroTargetsEdit(kind: "nudge", field: "protein", text: "178", direction: -1))
+}
+
+extension MacroTargetsSave {
+    static let contractCoach = MacroTargetsSave(action: "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21", numbers: HandTargets.coach)
+}
+
+extension MacroOnboardingFinish {
+    static let contractCoach = MacroOnboardingFinish(answers: .contractPerson, own: HandTargets.coach)
 }

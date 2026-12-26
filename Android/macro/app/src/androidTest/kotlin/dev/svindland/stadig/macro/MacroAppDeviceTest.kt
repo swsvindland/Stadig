@@ -22,6 +22,7 @@ import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroNowChips
 import dev.svindland.stadig.macro.shared.MacroOffers
 import dev.svindland.stadig.macro.shared.MacroOnboardingAnswers
+import dev.svindland.stadig.macro.shared.MacroOnboardingFinish
 import dev.svindland.stadig.macro.shared.MacroOnboardingRequest
 import dev.svindland.stadig.macro.shared.MacroPlanChange
 import dev.svindland.stadig.macro.shared.MacroPlanChanges
@@ -103,7 +104,7 @@ class MacroAppDeviceTest {
                     val start = bridge.onboarding(request("weight", "nb-NO", answers, move = 1), NOW, OSLO).ok()
                     assertEquals("start", start.step)
                     assertTrue("A starting point of ${start.start}", (start.start?.kcal ?: 0) > 1000)
-                    val done = bridge.completeOnboarding(answers, NOW, OSLO).ok()
+                    val done = bridge.completeOnboarding(MacroOnboardingFinish(answers, own = null), NOW, OSLO).ok()
                     assertTrue(done.onboarded)
                     assertEquals(TODAY, done.today)
                     assertTrue("Swift wrote nothing", done.revision > 0)
@@ -118,7 +119,8 @@ class MacroAppDeviceTest {
                 assertEquals(done.today, again.today)
                 // Finishing again over a store that is set up saves nothing more.
                 val answers = reopened.onboarding(request("welcome", "nb-NO"), NOW, OSLO).ok().answers
-                val twice = reopened.completeOnboarding(answers.copy(goals = listOf("fitter")), NOW, OSLO).ok()
+                val finish = MacroOnboardingFinish(answers.copy(goals = listOf("fitter")), own = null)
+                val twice = reopened.completeOnboarding(finish, NOW, OSLO).ok()
                 assertTrue(twice.onboarded)
                 assertEquals(0L, twice.revision)
             }
@@ -356,7 +358,7 @@ class MacroAppDeviceTest {
         runBlocking {
             bridge(inMemory = true) { bridge ->
                 val noGoal = bridge.onboarding(request("welcome", "nb-NO"), NOW, OSLO).ok().answers
-                val refused = bridge.completeOnboarding(noGoal, NOW, OSLO)
+                val refused = bridge.completeOnboarding(MacroOnboardingFinish(noGoal, own = null), NOW, OSLO)
                 assertEquals(BridgeResult.Failed(BridgeProblem.InvalidInput), refused)
                 assertFalse(bridge.status(NOW, OSLO).ok().onboarded)
             }

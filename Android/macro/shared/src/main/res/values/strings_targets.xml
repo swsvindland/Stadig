@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The targets sheet's sentences (TargetsSheet.swift), in iOS's words. -->
+<resources>
+    <!-- Whose the numbers beside the person's own are. The first three head the card with them; %1$s in targets_in_step is one of them. -->
+    <string name="targets_the_plans">The plan\'s</string>
+    <string name="targets_maintenance">Maintenance so far</string>
+    <string name="targets_starting_point">Your starting point</string>
+    <string name="targets_about_the_plans">What the plan sets today. Its weekly check-in keeps working these out under yours, so going back picks up where it would be.</string>
+    <string name="targets_about_maintenance">The assessment sets no calories: this is your maintenance so far, split as the plan would. It keeps learning under your targets.</string>
+    <string name="targets_about_starting_point">The formula\'s first guess at your maintenance. The assessment learns the real one from what you log, whatever you eat to.</string>
+    <!-- Under the calories: "Protein, carbs and fat add up to this. The plan's: 2,150 kcal." -->
+    <string name="targets_in_step">Protein, carbs and fat add up to this. %1$s: %2$s kcal.</string>
+    <!-- The person's own calories against those: "Yours: 150 under". -->
+    <string name="targets_same">The same as these</string>
+    <string name="targets_under">Yours: %1$s under</string>
+    <string name="targets_over">Yours: %1$s over</string>
+    <!-- The way back from the person's own targets, on the sheet and on Plan. -->
+    <string name="targets_use_the_plans">Use the plan\'s targets</string>
+    <string name="targets_eat_as_usual">Back to eating as usual</string>
+    <!-- − and + as a screen reader says them: "Less calories", "More protein". -->
+    <string name="targets_less">Less %1$s</string>
+    <string name="targets_more">More %1$s</string>
+    <string name="targets_calories_in_a_sentence">calories</string>
+    <string name="macro_protein_in_a_sentence">protein</string>
+    <string name="macro_carbs_in_a_sentence">carbs</string>
+    <string name="macro_fat_in_a_sentence">fat</string>
+    <!-- The fields as a screen reader says them: "Protein, grams a day", "150 grams, 28% of calories". -->
+    <string name="targets_kcal_a_day">Calories a day</string>
+    <string name="targets_grams_a_day_of">%1$s, grams a day</string>
+    <plurals name="targets_grams_and_share">
+        <item quantity="one">%1$s gram, %2$s of calories</item>
+        <item quantity="other">%1$s grams, %2$s of calories</item>
+    </plurals>
+</resources>

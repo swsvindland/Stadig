@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The targets sheet (TargetsSheet.swift) and what opens it, in iOS's words. -->
+<resources>
+    <string name="targets_title">Your targets</string>
+    <string name="targets_detail">A coach\'s, a dietitian\'s or your own. The weekly check-in leaves them as they are.</string>
+    <string name="targets_from_plan">Plan</string>
+    <string name="targets_from_setup">Your starting point</string>
+    <string name="targets_cancel">Cancel</string>
+    <string name="targets_use_these">Use these targets</string>
+    <string name="targets_kcal">kcal</string>
+    <string name="targets_grams">g</string>
+    <string name="targets_grams_a_day">Grams a day</string>
+    <string name="targets_share">Share of calories</string>
+    <string name="targets_follow">Change the calories and carbs and fat move to fit them; protein stays where you put it.</string>
+    <string name="targets_start_from_these">Start from these</string>
+    <!-- Android's own: the sheet couldn't be read. -->
+    <string name="targets_problem">Couldn\'t load your targets.</string>
+    <!-- On Plan and at the end of setup. -->
+    <string name="targets_adjust">Adjust</string>
+    <string name="targets_adjust_spoken">Adjust targets</string>
+    <string name="targets_set_own">Set my own targets</string>
+</resources>

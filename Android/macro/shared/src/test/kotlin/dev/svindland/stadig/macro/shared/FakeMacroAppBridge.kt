@@ -28,7 +28,7 @@ class FakeMacroAppBridge : MacroAppBridge {
     val startAnswers = ArrayDeque<BridgeResult<MacroPlanResult>>()
     val checkInsAnswers = ArrayDeque<BridgeResult<MacroCheckInsScreen>>()
 
-    /** The answers of [changePlan] and [answerWeek], in the order they're called. */
+    /** The answers of [changePlan], [answerWeek] and [saveTargets], in the order they're called. */
     val changeAnswers = ArrayDeque<BridgeResult<MacroPlanResult>>()
 
     val composerAnswers = ArrayDeque<BridgeResult<MacroComposerScreen>>()
@@ -72,6 +72,9 @@ class FakeMacroAppBridge : MacroAppBridge {
     val statusCalls = mutableListOf<CallMoment>()
     val onboardingCalls = mutableListOf<MacroOnboardingRequest>()
     val completeCalls = mutableListOf<MacroOnboardingAnswers>()
+
+    /** The person's own targets that came with each of [completeCalls]. */
+    val completedOwn = mutableListOf<MacroTargetNumbers?>()
     val seedCalls = mutableListOf<Pair<MacroDebugSeed, CallMoment>>()
     val todayCalls = mutableListOf<CallMoment>()
     val settleCalls = mutableListOf<CallMoment>()
@@ -83,7 +86,14 @@ class FakeMacroAppBridge : MacroAppBridge {
     val startCalls = mutableListOf<Pair<MacroPlanStart, CallMoment>>()
     val checkInsCalls = mutableListOf<CallMoment>()
 
-    /** What [changePlan] and [answerWeek] were called with, in order, and when. */
+    /** What a [targets] call answers, and what they were called with. */
+    var targetsOf: ((MacroTargetsRequest) -> MacroTargetsScreen)? = null
+    val targetsCalls = mutableListOf<Pair<MacroTargetsRequest, CallMoment>>()
+
+    /** The next [targets] waits for it before it returns its answer; then it clears. */
+    var targetsHold: CompletableDeferred<Unit>? = null
+
+    /** What [changePlan], [answerWeek] and [saveTargets] were called with, in order, and when. */
     val changeCalls = mutableListOf<Pair<Any, CallMoment>>()
 
     val composerCalls = mutableListOf<Pair<MacroComposerRequest, CallMoment>>()
@@ -161,7 +171,7 @@ class FakeMacroAppBridge : MacroAppBridge {
     /** Every call for Replan's plan or the phases waits for it, for as long as it's here. */
     var sheetHold: CompletableDeferred<Unit>? = null
 
-    /** The same for the next [changePlan] or [answerWeek]. */
+    /** The same for the next [changePlan], [answerWeek] or [saveTargets]. */
     var changeHold: CompletableDeferred<Unit>? = null
 
     /** The next write waits for it before it returns its answer (chosen when the call arrives); then it clears. */
@@ -199,11 +209,12 @@ class FakeMacroAppBridge : MacroAppBridge {
     }
 
     override suspend fun completeOnboarding(
-        answers: MacroOnboardingAnswers,
+        finish: MacroOnboardingFinish,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MacroAppStatus> {
-        completeCalls += answers
+        completeCalls += finish.answers
+        completedOwn += finish.own
         onboardingMoments += CallMoment(nowMillis, zoneId)
         val gate = completeHold
         completeHold = null
@@ -530,6 +541,25 @@ class FakeMacroAppBridge : MacroAppBridge {
         nowMillis: Long,
         zoneId: String,
     ) = change(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun saveTargets(
+        save: MacroTargetsSave,
+        nowMillis: Long,
+        zoneId: String,
+    ) = change(save, CallMoment(nowMillis, zoneId))
+
+    override suspend fun targets(
+        request: MacroTargetsRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroTargetsScreen> {
+        targetsCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = targetsHold
+        targetsHold = null
+        val answer = checkNotNull(targetsOf) { "No answer for the targets" }(request)
+        gate?.await()
+        return BridgeResult.Ok(answer)
+    }
 
     private suspend fun change(
         what: Any,

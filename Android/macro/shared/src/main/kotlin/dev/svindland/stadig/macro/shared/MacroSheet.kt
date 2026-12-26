@@ -145,7 +145,11 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
         val own = latest?.problem
         val said = sheets.problems.said(own)
         val isUnderAnOlder = own != null && said == null && problem === saidLast
-        if (problem.tap?.doing == MacroDoing.SAVE && latest?.waiting == true) return editor.sendAgain()
+        if (problem.tap != null && problem.tap.doing != MacroDoing.DELETE &&
+            latest?.waiting == true
+        ) {
+            return editor.sendAgain()
+        }
         if (own?.write == true && latest?.saving == false && (said === problem || isUnderAnOlder)) press()
         if (isUnderAnOlder) own.again() else sheets.model.tryAgain(problem)
     }
@@ -187,6 +191,12 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
         answered: BridgeResult<MacroReceipt>,
         screen: () -> Screen,
     ): BridgeResult<Screen> = sheets.problems.outcome(about, answered, screen)
+
+    /** The same of a change to the plan: it's in when it's in force, by this or by the same before it. */
+    fun planOutcome(
+        answered: BridgeResult<MacroPlanResult>,
+        screen: () -> Screen,
+    ): BridgeResult<Screen> = sheets.problems.planOutcome(about, answered, screen)
 
     /** What it's of has gone: it goes down. What was asked of it still comes to something, and the root says that. */
     fun goes() {
@@ -234,7 +244,7 @@ internal class MacroSheetProblems(
     private val model: MacroAppModel,
 ) : ProblemPlace {
     private val taps = mutableMapOf<Any, MacroTap>()
-    private val refusals = mutableMapOf<Any, MacroReceipt>()
+    private val refusals = mutableMapOf<Any, MacroRefusal>()
 
     /** As it was said to the model, by what the editor said. */
     private val held = mutableMapOf<AppProblem, MacroProblem>()
@@ -269,6 +279,26 @@ internal class MacroSheetProblems(
                 refusals[about] = answered.value
                 // The one of the editor's own that has no Try again.
                 BridgeResult.Failed(if (canRetry) BridgeProblem.Unexpected else BridgeProblem.InvalidInput)
+            }
+        }
+    }
+
+    /** The same of a change to the plan. One that's refused would be again. */
+    fun <Screen> planOutcome(
+        about: Any,
+        answered: BridgeResult<MacroPlanResult>,
+        screen: () -> Screen,
+    ): BridgeResult<Screen> {
+        refusals -= about
+        return when (answered) {
+            is BridgeResult.Failed -> {
+                answered
+            }
+
+            is BridgeResult.Ok -> {
+                val refusal = answered.value.refusal() ?: return BridgeResult.Ok(screen())
+                refusals[about] = refusal
+                BridgeResult.Failed(BridgeProblem.InvalidInput)
             }
         }
     }

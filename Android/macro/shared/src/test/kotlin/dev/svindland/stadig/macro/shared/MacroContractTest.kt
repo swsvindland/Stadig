@@ -142,6 +142,19 @@ class MacroContractTest {
         assertMatches("macro-weigh-in-save.json", WeightFixtures.SAVE)
     }
 
+    @Test
+    fun theTargetsMatch() {
+        assertMatches("macro-targets-request.json", TargetsFixtures.TYPING)
+        assertMatches("macro-targets.json", TargetsFixtures.TYPED)
+        assertMatches("macro-targets-refused.json", TargetsFixtures.REFUSED)
+        assertMatches("macro-targets-setup.json", TargetsFixtures.SETUP)
+        assertMatches("macro-targets-save.json", TargetsFixtures.SAVE)
+        assertMatches(
+            "macro-onboarding-finish.json",
+            MacroOnboardingFinish(OnboardingFixtures.ANSWERS, TargetsFixtures.COACH),
+        )
+    }
+
     /**
      * Every kind Swift has, by the names [MacroReceipts], [MacroAgain], [MacroRelativeDays], [MacroNamedDays], [MacroPlacedDays],
      * [MacroPlaceIntents], [MacroMealStates], [MacroMealChanges], [MacroAmountKeys] and the logger's [MacroLoggerTimes],
@@ -183,6 +196,12 @@ class MacroContractTest {
         assertEquals(tiles.toSet(), names(MacroWeightTiles::class.java))
         val weighIns = BridgeJson.decodeFromString<List<String>>(resource("macro-weigh-in-kinds.json"))
         assertEquals(weighIns.toSet(), names(MacroWeighIns::class.java))
+        val edits = BridgeJson.decodeFromString<List<String>>(resource("macro-targets-edits.json"))
+        assertEquals(edits.toSet(), names(MacroTargetsEdits::class.java))
+        val fields = BridgeJson.decodeFromString<List<String>>(resource("macro-targets-fields.json"))
+        assertEquals(fields.toSet(), names(MacroTargetFields::class.java))
+        val sources = BridgeJson.decodeFromString<List<String>>(resource("macro-targets-sources.json"))
+        assertEquals(sources.toSet(), names(MacroTargetSources::class.java))
     }
 
     /** The values of an object's string constants. */
@@ -507,6 +526,12 @@ class MacroContractTest {
                 "macro-weigh-in-request.json" to typeOf<MacroWeighInRequest>(),
                 "macro-weigh-in-screen.json" to typeOf<MacroWeighInScreen>(),
                 "macro-weigh-in-save.json" to typeOf<MacroWeighInSave>(),
+                "macro-targets-request.json" to typeOf<MacroTargetsRequest>(),
+                "macro-targets.json" to typeOf<MacroTargetsScreen>(),
+                "macro-targets-refused.json" to typeOf<MacroTargetsScreen>(),
+                "macro-targets-setup.json" to typeOf<MacroTargetsScreen>(),
+                "macro-targets-save.json" to typeOf<MacroTargetsSave>(),
+                "macro-onboarding-finish.json" to typeOf<MacroOnboardingFinish>(),
             )
     }
 }

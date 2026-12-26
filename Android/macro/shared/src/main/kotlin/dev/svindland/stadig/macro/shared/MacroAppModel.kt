@@ -561,14 +561,23 @@ class MacroAppModel(
         ask { nowMillis, zoneId -> onboarding(request, nowMillis, zoneId) }
 
     /**
-     * Finishes setup; when it works, the state is [MacroAppState.Ready] with the new status. A failure leaves the state as it
+     * Finishes setup, with the person's [own] targets if they set any; when it works, the state is [MacroAppState.Ready] with the new status. A failure leaves the state as it
      * was. It runs in the model's own scope, and the caller only waits for it: a screen that goes meanwhile doesn't take the
      * answer with it, which would leave the state saying not set up over a store that is.
      */
-    suspend fun completeOnboarding(answers: MacroOnboardingAnswers): BridgeResult<MacroAppStatus> =
+    suspend fun completeOnboarding(
+        answers: MacroOnboardingAnswers,
+        own: MacroTargetNumbers? = null,
+    ): BridgeResult<MacroAppStatus> =
         scope
             .async {
-                val result = ask { nowMillis, zoneId -> completeOnboarding(answers, nowMillis, zoneId) }
+                val result =
+                    ask {
+                        nowMillis,
+                        zoneId,
+                        ->
+                        completeOnboarding(MacroOnboardingFinish(answers, own), nowMillis, zoneId)
+                    }
                 if (result is BridgeResult.Ok) ready(result.value)
                 result
             }.await()

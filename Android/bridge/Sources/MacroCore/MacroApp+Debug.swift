@@ -99,13 +99,8 @@ extension MacroApp {
         guard let analysis = analysed.analysis else { return }
         let coach = MacroTargets.grams(protein: 180, carbs: 210, fat: 60)
         if read.plan != nil {
-            var own = OwnTargets.record(coach, analysis, today: moment.today)
-            own.updatedAt = moment.now
-            _ = try save(CheckInSaves.own(own, stored: try all(CheckIn.self)), moment)
-            var settings = read.settings
-            settings.checkInPutAway = CheckInSaves.weekCheckInDay(try all(CheckIn.self), today: moment.today)
-            settings.updatedAt = PlanEdits.stamp(moment.now, after: settings.updatedAt)
-            try fill([settings], moment)
+            let save = BridgeJSON.string(MacroTargetsSave(action: UUID().uuidString, numbers: MacroTargetNumbers(coach)))
+            _ = try saveTargetsJSON(requestJSON: save, nowMillis: moment.now.wholeMilliseconds, zoneID: moment.zone.identifier)
         } else if let start = read.settings.assessmentStart {
             // As if set at onboarding, so the assessment ran under them.
             var own = OwnTargets.record(coach, on: start, expenditure: analysis.maintenance.formula, plan: nil)

@@ -318,5 +318,5 @@ internal val BridgeResult<MacroPlanResult>.isIn: Boolean
         return result == MacroPlanResults.SAVED || result == MacroPlanResults.NOTHING
     }
 
-private fun MacroPlanResult.refusal(): MacroPlanResult? =
+internal fun MacroPlanResult.refusal(): MacroPlanResult? =
     takeIf { result == MacroPlanResults.CHANGED || result == MacroPlanResults.NOT_SAVED }

@@ -135,8 +135,8 @@ internal fun NumberField(
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         cursorBrush = SolidColor(LocalAccent.current.resolve()),
         decorationBox = { inner ->
-            // Room for the caret after the last digit.
-            Box(Modifier.padding(end = 3.dp)) {
+            // Room for the caret after the last digit. In a field as tall as a finger needs, the number is in the middle.
+            Box(Modifier.padding(end = 3.dp), contentAlignment = Alignment.CenterStart) {
                 if (shown.isEmpty()) BasicText(nothing, style = style.copy(color = Ink.text3.resolve()))
                 inner()
             }
@@ -166,7 +166,8 @@ internal fun NumeralField(
     val unitStyle = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink.text2.resolve())
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val shown = (typing.text ?: value).ifEmpty { nothing }
-        val beside = measurer.measure(unit, unitStyle).size.width + with(LocalDensity.current) { 8.dp.roundToPx() }
+        // Between them are the gap, the caret's room and the caret.
+        val beside = measurer.measure(unit, unitStyle).size.width + with(LocalDensity.current) { 12.dp.roundToPx() }
         val takes = measurer.measure(shown, whole, softWrap = false, maxLines = 1).size.width
         val fits = ((constraints.maxWidth - beside).toFloat() / takes).coerceIn(SMALLEST, 1f)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -180,7 +181,12 @@ internal fun NumeralField(
                 enabled,
                 typing,
                 onType,
-                field.width(IntrinsicSize.Max).alignByBaseline(),
+                // The unit has its room first, or a number a hair too wide would break it in two.
+                Modifier
+                    .weight(1f, fill = false)
+                    .then(field)
+                    .width(IntrinsicSize.Max)
+                    .alignByBaseline(),
                 onFocus,
             )
             BasicText(unit, Modifier.alignByBaseline(), style = unitStyle)

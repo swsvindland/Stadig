@@ -47,7 +47,10 @@ import dev.svindland.stadig.macro.shared.MacroPlanSheetsViewModel
 import dev.svindland.stadig.macro.shared.MacroPlanState
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
+import dev.svindland.stadig.macro.shared.MacroTargetsCard
+import dev.svindland.stadig.macro.shared.MacroTargetsViewModel
 import dev.svindland.stadig.macro.shared.PlanText
+import dev.svindland.stadig.macro.shared.USING_THE_PLANS
 import dev.svindland.stadig.macro.shared.heldOn
 
 /** What the buttons on Plan do. */
@@ -58,12 +61,16 @@ class PlanTaps(
     val replan: () -> Unit,
     /** Keep my plan and Keep cutting. */
     val change: (MacroChangingPlan) -> Unit,
+    /** Adjust, and Set my own targets. */
+    val setTargets: () -> Unit,
+    /** Back from the person's own targets. */
+    val usePlansTargets: () -> Unit,
     val openCheckIns: () -> Unit,
 )
 
 /**
- * The Plan tab: the assessment while it runs, then a plan to start, then the plan in force. [sheets] has what its buttons open, and
- * [starting] and [changing] do what the others ask for.
+ * The Plan tab: the assessment while it runs, then a plan to start, then the plan in force. [sheets] and [targets] have what its buttons
+ * open, and [starting] and [changing] do what the others ask for.
  */
 @Composable
 fun PlanPage(
@@ -71,6 +78,7 @@ fun PlanPage(
     starting: MacroStartPlanViewModel,
     changing: MacroChangePlanViewModel,
     sheets: MacroPlanSheetsViewModel,
+    targets: MacroTargetsViewModel,
     onOpenCheckIns: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -88,6 +96,8 @@ fun PlanPage(
             choose = sheets::chooseOver,
             replan = sheets::replan,
             change = { changing.change(it, revision, onRefused = model::readAgain) },
+            setTargets = { targets.open() },
+            usePlansTargets = { changing.usePlansTargets(revision, onRefused = model::readAgain) },
             openCheckIns = onOpenCheckIns,
         ),
         modifier,
@@ -162,6 +172,8 @@ private fun MacroPlanState.places(): Any =
     listOf(
         problem,
         screen?.canReplan,
+        // The person's own targets have a line and a button of their own, and in the assessment a card.
+        screen?.targets?.own != null,
         screen?.goals,
         screen?.decision,
         screen?.check?.id,
@@ -201,6 +213,14 @@ private fun Cards(
             onChoose = { taps.choose(offer.id) },
         )
     }
+    val targetsCard: @Composable (MacroTargetsCard) -> Unit = {
+        TargetsCard(
+            it,
+            goingBack = USING_THE_PLANS in held,
+            onAdjust = taps.setTargets,
+            onGoBack = taps.usePlansTargets,
+        )
+    }
     if (screen.canReplan) {
         screen.goals?.let { GoalsChangedCard(it, taps.replan) }
         screen.decision?.let {
@@ -210,14 +230,14 @@ private fun Cards(
         screen.check?.let { PlanCheck(it, sent, held, taps) }
         screen.next?.let { offerCard(it) }
         screen.phase?.let { PhaseCard(it) }
-        screen.targets?.let { TargetsCard(it) }
+        screen.targets?.let { targetsCard(it) }
         screen.year?.let { YearCard(it) }
         screen.nextCheckIn?.let { CheckInRow(it, onOpen = taps.openCheckIns) }
         screen.maintenance?.let { MaintenanceCard(it) }
     } else {
         // The person's own through the assessment, which runs under them all the same.
-        screen.targets?.let { TargetsCard(it) }
-        screen.assessment?.let { AssessmentCard(it) }
+        screen.targets?.let { targetsCard(it) }
+        screen.assessment?.let { AssessmentCard(it, onSetTargets = taps.setTargets) }
         screen.maintenance?.let { MaintenanceCard(it) }
         screen.recommendation?.let { offerCard(it) }
     }

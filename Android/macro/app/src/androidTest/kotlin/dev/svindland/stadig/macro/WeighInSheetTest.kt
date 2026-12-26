@@ -8,7 +8,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -32,7 +31,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowInsetsCompat
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.shared.MacroAppBridge
@@ -54,7 +52,6 @@ import org.junit.Test
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.roundToInt
 
 /** The real bridge, with a save that fails when a test asks for one, or a sheet that can't be read. */
 private class Weighings(
@@ -139,20 +136,6 @@ class WeighInSheetTest {
     private fun press(tag: String) = rule.onNodeWithTag(tag).performScrollTo().performClick()
 
     private fun type(text: String) = rule.onNodeWithTag("weighIn.value").performTextReplacement(text)
-
-    /** With the keyboard all the way up: as it comes it takes Save and the rows along, from under a finger. */
-    private fun waitForTheKeyboard() =
-        waitUntil {
-            val sheet = rule.onNodeWithTag("weighIn.sheet").fetchSemanticsNode()
-            var over = -1
-            rule.runOnUiThread {
-                val window = (sheet.root as ViewRootForTest).view.rootView
-                val insets = WindowInsetsCompat.toWindowInsetsCompat(window.rootWindowInsets)
-                val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-                if (keyboard > 0) over = window.height - keyboard
-            }
-            sheet.boundsInWindow.bottom.roundToInt() == over
-        }
 
     private val typed: String
         get() =
@@ -323,7 +306,7 @@ class WeighInSheetTest {
         open()
         type("81.5")
         saveComesOn()
-        waitForTheKeyboard()
+        rule.waitForTheKeyboard("weighIn.sheet")
         bridge.failsASave.set(true)
         rule.onNodeWithTag("weighIn.save").performClick()
         waitFor("weighIn.problem")
@@ -350,7 +333,7 @@ class WeighInSheetTest {
         open()
         type("81.5")
         saveComesOn()
-        waitForTheKeyboard()
+        rule.waitForTheKeyboard("weighIn.sheet")
         bridge.failsASave.set(true)
         rule.onNodeWithTag("weighIn.save").performClick()
         waitFor("weighIn.problem")
@@ -429,7 +412,7 @@ class WeighInSheetTest {
         open()
         val first = recent.first()
         type("70")
-        waitForTheKeyboard()
+        rule.waitForTheKeyboard("weighIn.sheet")
         val row = rule.onAllNodesWithTag("weighIn.recent")[0]
         row.performScrollTo().performTouchInput { swipeLeft() }
         waitUntil { recent.first().ignored }
@@ -569,7 +552,7 @@ class WeighInSheetTest {
     @Test
     fun afterDeletingTheOnlyOneAReaderIsWhereItWas() {
         open(seeds = emptyArray())
-        waitForTheKeyboard()
+        rule.waitForTheKeyboard("weighIn.sheet")
         type("81")
         saveComesOn()
         rule.onNodeWithTag("weighIn.save").performClick()

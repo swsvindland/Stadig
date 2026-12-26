@@ -32,9 +32,11 @@ extension MacroCoreSuites {
 
         @discardableResult
         static func finish(
-            _ app: MacroApp, _ answers: MacroOnboardingAnswers = answers, _ nowMillis: Int64 = now, zone: String = newYork
+            _ app: MacroApp, _ answers: MacroOnboardingAnswers = answers, _ nowMillis: Int64 = now, zone: String = newYork,
+            own: MacroTargetNumbers? = nil
         ) throws -> MacroAppStatus {
-            let json = try app.completeOnboarding(answersJSON: BridgeJSON.string(answers), nowMillis: nowMillis, zoneID: zone)
+            let request = BridgeJSON.string(MacroOnboardingFinish(answers: answers, own: own))
+            let json = try app.completeOnboarding(requestJSON: request, nowMillis: nowMillis, zoneID: zone)
             return try JSONDecoder().decode(MacroAppStatus.self, from: Data(json.utf8))
         }
 
@@ -311,12 +313,13 @@ extension MacroCoreSuites {
         @Test func anAnswerThatCantBeReadIsNamedByItsPlace() throws {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             func refused(_ year: String, _ words: String) {
-                let json = BridgeJSON.string(Self.answers).replacing(#""birthYear":1990"#, with: #""birthYear":\#(year)"#)
+                let json = BridgeJSON.string(MacroOnboardingFinish(answers: Self.answers, own: nil))
+                    .replacing(#""birthYear":1990"#, with: #""birthYear":\#(year)"#)
                 #expect(throws: MacroCoreError.invalidRequest(words)) {
-                    try app.completeOnboarding(answersJSON: json, nowMillis: Self.now, zoneID: Self.newYork)
+                    try app.completeOnboarding(requestJSON: json, nowMillis: Self.now, zoneID: Self.newYork)
                 }
             }
-            refused(#""long ago""#, "typeMismatch(Int) at birthYear")
+            refused(#""long ago""#, "typeMismatch(Int) at answers.birthYear")
             // Swift gives no place for a number that doesn't fit its field, only the number.
             refused("1990.5", "dataCorrupted")
         }
@@ -325,7 +328,7 @@ extension MacroCoreSuites {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             func refused(_ json: String) {
                 let error = #expect(throws: MacroCoreError.self) {
-                    try app.completeOnboarding(answersJSON: json, nowMillis: Self.now, zoneID: Self.newYork)
+                    try app.completeOnboarding(requestJSON: json, nowMillis: Self.now, zoneID: Self.newYork)
                 }
                 guard case .invalidRequest = error else {
                     Issue.record("Expected .invalidRequest, got \(String(describing: error))")
@@ -335,13 +338,13 @@ extension MacroCoreSuites {
             refused("{}")
             var answers = Self.answers
             answers.goals = ["thinner"]
-            refused(BridgeJSON.string(answers))
+            refused(BridgeJSON.string(MacroOnboardingFinish(answers: answers, own: nil)))
             // What setup's own button wouldn't take: no goal, and a weight nobody has.
             answers.goals = []
-            refused(BridgeJSON.string(answers))
+            refused(BridgeJSON.string(MacroOnboardingFinish(answers: answers, own: nil)))
             answers = Self.answers
             answers.weightText = "8"
-            refused(BridgeJSON.string(answers))
+            refused(BridgeJSON.string(MacroOnboardingFinish(answers: answers, own: nil)))
             #expect(try app.database.all(ProfileRecord.self).isEmpty && app.revision == 0)
         }
 

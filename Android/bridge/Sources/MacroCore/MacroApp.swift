@@ -85,7 +85,7 @@ public final class MacroApp {
 
     /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
     /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
-    /// can, has to put both back to false and `setupsWeighIn` to nil, or the setup after it would save nothing. It has to empty
+    /// can, has to put both back to false, and `setupsWeighIn` and `setupsTargets` to nil, or the setup after it would save nothing. It has to empty
     /// `actions`, `nowChips`, `usualOffers`, `tileOffers`, `matchOffers`, `fitsOffers`, `loggerOffers`, `loggerSuggestions`, `failedTaps` and
     /// `openedFoods` as well, which hold food as it was logged and offered: an Undo, a chip, a usual meal, a tile, a match, what fits tonight,
     /// a row of the logger's or a Try again from before would bring some of it back.
@@ -98,6 +98,9 @@ public final class MacroApp {
 
     /// The weigh-in a half-done finish saved, which the next one puts right.
     private var setupsWeighIn: UUID?
+
+    /// The person's own targets it saved, the same.
+    private var setupsTargets: UUID?
 
     /// Whether something was written that `records` isn't kept in step with, so the next call reads them all again: a retry never
     /// works from what was there before the write that did land.
@@ -151,19 +154,29 @@ public final class MacroApp {
             MacroOnboardingScreen(step: try records.moved(from: step, by: request.move), records: records, today: moment.today))
     }
 
-    /// Saves what setup collected (a `MacroOnboardingAnswers`) as iOS does: the profile, the settings that start the
-    /// assessment, then the first weigh-in, each unless the store already has it (`MacroSetup.finishing`). Returns the status
-    /// after it. Answers setup wouldn't go on with (no goal, a weight nobody has) are `.invalidRequest`, and nothing is saved.
+    /// Saves what setup collected (a `MacroOnboardingFinish`) as iOS does: the profile, the settings that start the
+    /// assessment, then the first weigh-in, each unless the store already has it (`MacroSetup.finishing`), and the person's own targets
+    /// when they set any, for the assessment to run under. Returns the status after it. Answers setup wouldn't go on with (no goal, a
+    /// weight nobody has) are `.invalidRequest`, as targets the sheet can't save are, and nothing is saved.
     ///
     /// Finishing again saves nothing more. A finish that failed part-way, or whose reading after it did, carries on from where it
     /// stopped with the answers it's given now: the profile is saved again, and a weigh-in it had saved takes the new weight (and
-    /// stays as it is when there's none now).
-    public func completeOnboarding(answersJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
+    /// stays as it is when there's none now). Its own targets are saved again too, or go when the person has none by then.
+    ///
+    /// An app that's ended between two of these saves has a person who's set up without the later ones. It's one call, so that's within
+    /// milliseconds of the tap, and iOS has the same.
+    public func completeOnboarding(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
-        let answers: MacroOnboardingAnswers = try Self.decode(answersJSON)
-        let records = try OnboardingRecords(answers, now: moment.now)
+        let request: MacroOnboardingFinish = try Self.decode(requestJSON)
+        let records = try OnboardingRecords(request.answers, now: moment.now)
         if let step = [MacroOnboardingStep.about, .weight].first(where: { !records.canContinue($0) }) {
             throw .invalidRequest("Setup can't finish with these answers to '\(step.rawValue)'")
+        }
+        var own: CheckIn?
+        if let sent = request.own {
+            // The maintenance under them starts where the starting point did, and there's no plan yet to carry.
+            let start = try records.startingPoint(today: moment.today)
+            own = OwnTargets.record(try Self.targets(sent), on: moment.today, expenditure: start.kcal, plan: nil)
         }
         if !finishedSetup {
             let answered = records.answered(today: moment.today)
@@ -190,11 +203,23 @@ public final class MacroApp {
                 weighIn.updatedAt = try later(than: WeighIn.self, id: weighIn.id, moment.now)
                 if try save([weighIn], moment)[weighIn.id] == .written { setupsWeighIn = weighIn.id }
             }
+            try saveSetups(own, moment)
         }
         try analysed(at: moment, settling: true)
         // Not before the reading: when that fails the person is still in setup, and can change their answers.
         finishedSetup = true
         return BridgeJSON.string(status(moment))
+    }
+
+    /// Saves the person's own targets from the end of setup, in place of any that a finish which failed had saved.
+    private func saveSetups(_ own: CheckIn?, _ moment: Moment) throws(MacroCoreError) {
+        if let before = setupsTargets, before != own?.id {
+            try delete(CheckIn.self, ids: [before], moment)
+            setupsTargets = nil
+        }
+        guard let own else { return }
+        setupsTargets = own.id
+        guard try saveOwn(own, moment) else { throw .storage("Setup's own targets weren't saved") }
     }
 
     // MARK: The moment

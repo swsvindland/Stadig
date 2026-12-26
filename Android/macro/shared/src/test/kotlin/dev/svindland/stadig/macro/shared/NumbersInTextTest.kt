@@ -91,13 +91,17 @@ class NumbersInTextTest {
             "MacroTodayText.proteinNote" to listOf(MacroTodayText.proteinNote(1180, strings)),
             "MacroOnboardingText.daysAWeek" to listOf(MacroOnboardingText.daysAWeek(4, strings)),
             "MacroOnboardingText.heightRefused" to listOf(MacroOnboardingText.heightRefused("cm", 50, 300, strings)),
-            "MacroOnboardingText.split" to listOf(MacroOnboardingText.split(OnboardingFixtures.START, strings, locale)),
+            "MacroOnboardingText.split" to
+                listOf(
+                    MacroOnboardingText.split(OnboardingFixtures.START, strings, locale),
+                    MacroOnboardingText.split(31, 41, 28, strings, locale),
+                ),
             "MacroOnboardingText.estimate" to listOf(MacroOnboardingText.estimate(21, strings).second),
             "MacroOnboardingText.percent" to listOf(MacroOnboardingText.percent(22, locale)),
             "MacroNumbers.whole" to listOf(MacroNumbers.whole(2670, locale)),
             "MacroNumbers.marked" to
                 listOf(MacroNumbers.marked("1200.5", locale), MacroNumbers.marked("1200", locale, grouped = true)),
-        ) + plansWords() + todaysWords() + composersWords() + loggersWords()
+        ) + plansWords() + todaysWords() + composersWords() + loggersWords() + targetsWords()
     }
 
     /** Plan's, by the same rule: its days and months are in the text's language, and so are their digits. */
@@ -216,6 +220,17 @@ class NumbersInTextTest {
         )
     }
 
+    /** The targets sheet's: calories by the phone's marks. */
+    private fun targetsWords(): Map<String, List<Any?>> {
+        val sheet = TargetsFixtures.OPENED
+        return mapOf(
+            "TargetsText.note" to listOf(TargetsText.note(sheet, strings, locale)),
+            "TargetsText.difference" to listOf(-1150, 1150).map { TargetsText.difference(it, strings, locale) },
+            "TargetsText.spoken" to sheet.fields.drop(1).map { TargetsText.spoken(it, strings, locale) },
+            "TargetsText.now" to sheet.fields.map { TargetsText.now(it, strings, locale) },
+        )
+    }
+
     /** Those with no number of their own: a time, a date and an amount come to them written. */
     private val withoutNumbers =
         setOf(
@@ -247,6 +262,12 @@ class NumbersInTextTest {
             "LoggerText.addTo",
             "LoggerText.title",
             "LoggerText.mealsFoods",
+            "TargetsText.reference",
+            "TargetsText.about",
+            "TargetsText.back",
+            "TargetsText.step",
+            "TargetsText.inASentence",
+            "TargetsText.label",
         )
 
     private fun refused(): MacroProblem {
@@ -313,6 +334,7 @@ class NumbersInTextTest {
                 TodayMoreText,
                 ComposerText,
                 LoggerText,
+                TargetsText,
             ).flatMap { sentences ->
                 // What's internal is part of another, and has a "$" in its name here.
                 sentences.javaClass.declaredMethods
