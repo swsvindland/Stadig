@@ -57,7 +57,7 @@ class OnboardingStepsTest {
     private fun host(firstStep: String) {
         val built =
             LiftAppModel(
-                RealLiftAppBridge("", inMemory = true),
+                RealLiftAppBridge("", "", inMemory = true),
                 System::currentTimeMillis,
                 DeviceZone.zone,
                 { DeviceZone.check().join() },

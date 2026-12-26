@@ -110,7 +110,7 @@ class HistoryPageTest {
     val rule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val bridge = HistoryMade(RealLiftAppBridge("", inMemory = true))
+    private val bridge = HistoryMade(RealLiftAppBridge("", "", inMemory = true))
 
     /** Each call is a second after the last, so a newer write is newer. */
     private val clock = AtomicLong(NOON)

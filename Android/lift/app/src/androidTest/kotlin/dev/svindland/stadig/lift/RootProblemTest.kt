@@ -176,7 +176,7 @@ class RootProblemTest {
     val rule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val bridge = FailsOnce(RealLiftAppBridge("", inMemory = true))
+    private val bridge = FailsOnce(RealLiftAppBridge("", "", inMemory = true))
     private val model =
         LiftAppModel(
             bridge,
