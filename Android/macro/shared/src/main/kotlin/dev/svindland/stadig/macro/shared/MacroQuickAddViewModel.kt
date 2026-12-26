@@ -174,6 +174,15 @@ class MacroQuickAddViewModel(
         }
     }
 
+    /** As [MacroAmountViewModel.logAt]. */
+    fun logAt(
+        day: String?,
+        toMillis: Long?,
+    ) {
+        val typed = shown.value?.screen?.typed ?: return
+        if (typed.day != day || typed.toMillis != toMillis) change(DAY) { it.copy(day = day, toMillis = toMillis) }
+    }
+
     private fun change(
         kind: Any,
         change: (MacroQuickAdd) -> MacroQuickAdd,
@@ -213,6 +222,7 @@ class MacroQuickAddViewModel(
         const val RECORD = "quickAdd.record"
         const val SHOWN = "quickAdd.shown"
         const val MARK = "mark"
+        const val DAY = "day"
 
         fun nameOf(typed: MacroQuickAdd): String? = typed.name.trim().ifEmpty { null }
     }

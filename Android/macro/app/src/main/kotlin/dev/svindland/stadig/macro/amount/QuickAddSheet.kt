@@ -25,8 +25,9 @@ import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.InkTextField
 import dev.svindland.stadig.design.MessageButton
-import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SheetCard
+import dev.svindland.stadig.design.SheetColumn
+import dev.svindland.stadig.design.SheetFrame
 import dev.svindland.stadig.design.SheetProblem
 import dev.svindland.stadig.design.SheetSave
 import dev.svindland.stadig.design.numberLocale
@@ -43,8 +44,25 @@ import dev.svindland.stadig.macro.shared.R as SharedR
 /** Calories and protein when that's all there is: a restaurant guess, a snack on the go. Nothing while [model] hasn't one open. */
 @Composable
 internal fun QuickAddSheet(model: MacroQuickAddViewModel) {
-    val state = model.state.collectAsStateWithLifecycle().value ?: return
-    val screen = state.screen ?: return
+    val page = quickAddPage(model) ?: return
+    SheetFrame(
+        tag = "quickAdd.sheet",
+        barLabel = page.barLabel,
+        barTag = page.barTag,
+        onBar = model::close,
+        onDismiss = model::close,
+        done = page.done,
+        step = page.step,
+        onKey = page.onKey,
+        foot = { page.foot(this) },
+    ) { page.body(this) }
+}
+
+/** The same for any sheet to have as a page; null while [model] hasn't one open. */
+@Composable
+internal fun quickAddPage(model: MacroQuickAddViewModel): SheetPage? {
+    val state = model.state.collectAsStateWithLifecycle().value ?: return null
+    val screen = state.screen ?: return null
     val strings = strings()
     val numbers = numberLocale()
     val mark = MacroNumbers.mark(numbers)
@@ -71,6 +89,7 @@ internal fun QuickAddSheet(model: MacroQuickAddViewModel) {
     }
     // With the keyboard up there's a field's height left on a phone on its side, so there they come last in what scrolls.
     val short = isWindowShort()
+    val canAdd = screen.comesTo?.canAdd == true && state.showsAllThatsSet && !state.saving
     val actions: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // A number pad has no key for the next field.
@@ -87,59 +106,64 @@ internal fun QuickAddSheet(model: MacroQuickAddViewModel) {
                 SheetSave(
                     AmountText.quickAdd(screen.comesTo, strings, numbers),
                     "quickAdd.add",
-                    enabled = screen.comesTo?.canAdd == true && state.showsAllThatsSet && !state.saving,
+                    enabled = canAdd,
                     onSave = model::add,
                 )
             }
         }
     }
-    PageSheet(
-        tag = "quickAdd.sheet",
+    return SheetPage(
         barLabel = stringResource(R.string.amount_cancel),
         barTag = "quickAdd.cancel",
-        onBar = model::close,
-        onDismiss = model::close,
         done = state.done,
+        isOut = state.saving,
         step = listOf(state.problem),
+        onKey = { returned(it) { if (canAdd) model.add() } },
         foot = { if (!short) actions() },
-    ) {
-        // Typing starts in the calories, or in the protein when they're there already: once, and not again as the screen is made again. It's
-        // begun in the sheet, as the fields are: that's a window of its own, which isn't there yet when the page's effects run.
-        LaunchedEffect(Unit) {
-            if (begun) return@LaunchedEffect
-            begun = true
-            val first = if (screen.typed.kcal.isEmpty()) MacroQuickAddField.KCAL else MacroQuickAddField.PROTEIN
-            focus.getValue(first).requestFocus()
-        }
-        state.problem?.let { problem ->
-            val tryAgain =
-                MessageButton(stringResource(R.string.try_again), "quickAdd.tryAgain") { model.tryAgain(problem) }
-            SheetProblem(
-                about = problem,
-                words = AmountText.failed(problem, strings),
-                testTag = "quickAdd.problem",
-                trying = state.saving,
-                tryAgain = tryAgain.takeIf { problem.again != null },
-                dismiss =
-                    MessageButton(
-                        stringResource(R.string.root_dismiss),
-                        "quickAdd.dismiss",
-                    ) { model.dismiss(problem) },
-            )
-        }
-        SheetCard(ofRows = true) {
-            row(MacroQuickAddField.KCAL)
-            row(MacroQuickAddField.PROTEIN)
-        }
-        screen.comesTo?.let { Footnote(AmountText.note(logFormat().relative(it.day), strings)) }
-        Eyebrow(stringResource(R.string.quick_add_optional), Modifier.padding(start = 4.dp, top = 8.dp))
-        SheetCard(ofRows = true) {
-            row(MacroQuickAddField.CARBS)
-            row(MacroQuickAddField.FAT)
-            row(MacroQuickAddField.NAME)
-        }
-        if (short) actions()
-    }
+        body = {
+            SheetColumn {
+                // Typing starts in the calories, or in the protein when they're there already: once, and not again as the screen is made again. It's
+                // begun in the sheet, as the fields are: that's a window of its own, which isn't there yet when the page's effects run.
+                LaunchedEffect(Unit) {
+                    if (begun) return@LaunchedEffect
+                    begun = true
+                    val first = if (screen.typed.kcal.isEmpty()) MacroQuickAddField.KCAL else MacroQuickAddField.PROTEIN
+                    focus.getValue(first).requestFocus()
+                }
+                state.problem?.let { problem ->
+                    val tryAgain =
+                        MessageButton(
+                            stringResource(R.string.try_again),
+                            "quickAdd.tryAgain",
+                        ) { model.tryAgain(problem) }
+                    SheetProblem(
+                        about = problem,
+                        words = AmountText.failed(problem, strings),
+                        testTag = "quickAdd.problem",
+                        trying = state.saving,
+                        tryAgain = tryAgain.takeIf { problem.again != null },
+                        dismiss =
+                            MessageButton(
+                                stringResource(R.string.root_dismiss),
+                                "quickAdd.dismiss",
+                            ) { model.dismiss(problem) },
+                    )
+                }
+                SheetCard(ofRows = true) {
+                    row(MacroQuickAddField.KCAL)
+                    row(MacroQuickAddField.PROTEIN)
+                }
+                screen.comesTo?.let { Footnote(AmountText.note(logFormat().relative(it.day), strings)) }
+                Eyebrow(stringResource(R.string.quick_add_optional), Modifier.padding(start = 4.dp, top = 8.dp))
+                SheetCard(ofRows = true) {
+                    row(MacroQuickAddField.CARBS)
+                    row(MacroQuickAddField.FAT)
+                    row(MacroQuickAddField.NAME)
+                }
+                if (short) actions()
+            }
+        },
+    )
 }
 
 /**

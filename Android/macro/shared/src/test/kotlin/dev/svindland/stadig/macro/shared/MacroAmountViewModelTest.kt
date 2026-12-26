@@ -573,6 +573,37 @@ class MacroAmountViewModelTest {
         assertNotNull(model.problem.value)
     }
 
+    /** Midnight takes the logger it was opened from to today, and drops the time that was picked there. What's keyed stays. */
+    @Test
+    fun aFoodIsLoggedWhereItsPageLogsByThen() {
+        val amount = viewModel()
+        amount.openFood("usda:168878", NAME, "search", day = "2026-12-14", LATER)
+        amount.type("150")
+        val keyed = amount.now.screen?.amount
+        amount.logAt("2026-12-14", LATER)
+        val asked = keypad.asked.size
+        amount.logAt(day = null, toMillis = null)
+        assertEquals(asked + 1, keypad.asked.size, "The first was no change")
+        assertEquals(keyed, amount.now.screen?.amount)
+        fake.receipts += receipt(MacroReceipts.LOGGED)
+        amount.save()
+        assertNull(saves.single().day)
+        assertNull(saves.single().toMillis)
+    }
+
+    /** The day and the time of a food that's logged are its own. */
+    @Test
+    fun aFoodThatsLoggedStaysWhereItIs() {
+        val amount = editing()
+        val asked = keypad.asked.size
+        amount.logAt("2026-12-14", LATER)
+        assertEquals(asked, keypad.asked.size)
+        fake.receipts += receipt(MacroReceipts.SAVED)
+        amount.save()
+        assertNull(saves.single().day)
+        assertNull(saves.single().toMillis)
+    }
+
     /** Without a day it's for today, by its date: what couldn't be logged before midnight isn't put right by a food logged after it. */
     @Test
     fun theSameFoodTomorrowIsAnother() {

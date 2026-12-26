@@ -90,6 +90,7 @@ private class Amounts(
     val failsAKey = AtomicBoolean(false)
     val failsANumber = AtomicBoolean(false)
     val saves = CopyOnWriteArrayList<MacroAmountSave>()
+    val adds = CopyOnWriteArrayList<MacroQuickAddSave>()
 
     /** What quick add had each time it was read. */
     val read = CopyOnWriteArrayList<MacroQuickAdd>()
@@ -121,6 +122,7 @@ private class Amounts(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MacroReceipt> {
+        adds += save
         val late = failsAnAddLate.getAndSet(null) ?: return real.saveQuickAdd(save, nowMillis, zoneId)
         late.await()
         return BridgeResult.Failed(BridgeProblem.Storage)
@@ -696,6 +698,62 @@ class AmountSheetTest {
         assertEquals("150 g", food(food.id).caption)
     }
 
+    /** A key that brought the amount back into sight would move with it, and a quick second nought would be an 8. */
+    @Test
+    @InAShortSplitScreen
+    fun aKeyStaysUnderTheFingerInAShortSplitScreen() {
+        open()
+        openByItsAction(inGrams())
+        assertAKeyStays()
+    }
+
+    /** So would one that an amount pushed down by going on to another line, as it can with a long unit and large text. */
+    @Test
+    @InASplitScreen
+    @TwiceTheText
+    fun aKeyStaysUnderTheFingerAsTheAmountGetsLong() {
+        open()
+        val food = foods().maxBy { amount(it).units.size }
+        val units = amount(food).units
+        assertTrue("Only $units", units.size > 2)
+        for (at in units.indices) {
+            openByItsAction(food)
+            rule.onAllNodesWithTag("portion.unit")[at].performSemanticsAction(SemanticsActions.OnClick)
+            rule.waitForIdle()
+            rule.letADoubleTapPass()
+            assertAKeyStays()
+            press("entryEditor.cancel")
+            waitUntilGone("amount.panel")
+            rule.letADoubleTapPass()
+        }
+    }
+
+    /** In a window this low the composer is over the row. */
+    private fun openByItsAction(food: MacroFoodRow) {
+        rule.onNode(hasScrollToNodeAction() and hasTestTag("log.list")).performScrollToNode(row(food))
+        rule.onAllNodes(row(food))[0].performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("amount.summary")
+        rule.letADoubleTapPass()
+    }
+
+    /** The nought does, from 1 to 1000 in the unit that's chosen. */
+    private fun assertAKeyStays() {
+        type("1")
+        val key = rule.onNodeWithTag("amount.key.0")
+        key.performScrollTo()
+        rule.waitForIdle()
+        val before = key.fetchSemanticsNode().boundsInRoot
+        val amount = rule.onNodeWithTag("amount.quantity").fetchSemanticsNode().boundsInRoot
+        for (typed in listOf("10", "100", "1000")) {
+            key.performTouchInput { click() }
+            waitUntil { spoken("amount.quantity").orEmpty().startsWith("$typed ") }
+            rule.waitForIdle()
+            assertEquals("0 at ${spoken("amount.quantity")}", before, key.fetchSemanticsNode().boundsInRoot)
+            rule.onNodeWithTag("amount.quantity").assertIsDisplayed()
+        }
+        assertTrue("Under the amount at $amount, and not behind it: $before", before.top >= amount.bottom)
+    }
+
     /** All of it is in sight, and it's as tall as it should be. */
     private fun assertWhole(
         tag: String,
@@ -742,6 +800,25 @@ class AmountSheetTest {
         assertEquals(listOf(300), foods().filter { it.fullName == "Airport lunch" }.map { it.kcal })
     }
 
+    /** As the amount's: where a tap on Add does nothing, neither does Return. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun aKeyboardsReturnAddsTheQuickAdd() {
+        open("-tab", "log", "-daysAgo", "2", "-log", "quickAdd", shows = "quickAdd.kcal")
+        val before = foods().size
+        val field = rule.onNodeWithTag("quickAdd.kcal")
+        field.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        rule.waitForIdle()
+        assertEquals("With nothing typed", 0, bridge.adds.size)
+        rule.letADoubleTapPass()
+        field.performTextInput("310")
+        waitUntil { runCatching { rule.onNodeWithTag("quickAdd.add").assertIsEnabled() }.isSuccess }
+        field.performKeyInput { pressKey(Key.Enter) }
+        waitUntilGone("quickAdd.sheet")
+        assertEquals(before + 1, foods().size)
+        assertEquals(1, bridge.adds.size)
+    }
+
     /** Quick add with 300 kcal typed and its Add out, which fails once what's given back is done. */
     private fun anAddThatFailsLate(): CompletableDeferred<Unit> {
         open("-tab", "log", "-log", "quickAdd", shows = "quickAdd.kcal")
@@ -782,6 +859,7 @@ class AmountSheetTest {
     }
 
     /** The button says "Add 4 kcal" until 42 has been read. */
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun aNumberThatCouldntBeReadHoldsAddBack() {
         open("-tab", "log", "-log", "quickAdd", shows = "quickAdd.kcal")
@@ -793,6 +871,10 @@ class AmountSheetTest {
         field.performTextInput("2")
         waitFor("quickAdd.problem")
         add.assertIsNotEnabled()
+        rule.letADoubleTapPass()
+        field.performKeyInput { pressKey(Key.Enter) }
+        rule.waitForIdle()
+        assertEquals("By Return no more than by a tap", 0, bridge.adds.size)
         rule.letADoubleTapPass()
         rule.onNodeWithTag("quickAdd.dismiss").performScrollTo().performClick()
         waitUntil { runCatching { add.assertIsEnabled() }.isSuccess }

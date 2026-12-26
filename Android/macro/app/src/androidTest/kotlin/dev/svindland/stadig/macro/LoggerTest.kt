@@ -55,6 +55,7 @@ import dev.svindland.stadig.design.HANDLE_WIDTH
 import dev.svindland.stadig.design.forgetEnters
 import dev.svindland.stadig.macro.shared.MacroAmountSave
 import dev.svindland.stadig.macro.shared.MacroAppBridge
+import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogRequest
@@ -522,7 +523,7 @@ class LoggerTest {
         assertNotNull("There's another row under the finger", under(at))
         tapAtOnce(at)
         assertEquals(1, bridge.adds.size)
-        assertEquals("and it didn't open", emptyList<SemanticsNode>(), nodes("amount.panel"))
+        assertEquals("and it didn't open", 1, nodes("logger.search").size)
     }
 
     /** With something said already: the words are others, and can be on more lines. */
@@ -546,7 +547,7 @@ class LoggerTest {
         assertNotNull("There's a row under the finger", under(at))
         tapAtOnce(at)
         assertEquals(2, bridge.adds.size)
-        assertEquals("and it didn't open", emptyList<SemanticsNode>(), nodes("amount.panel"))
+        assertEquals("and it didn't open", 1, nodes("logger.search").size)
     }
 
     /** The same food twice, so in the same words. The list goes to what's said for each of them, away from under the finger. */
@@ -566,7 +567,7 @@ class LoggerTest {
         assertNotNull("There's another row under the finger", under(at))
         tapAtOnce(at)
         assertEquals(2, bridge.adds.size)
-        assertEquals("and it didn't open", emptyList<SemanticsNode>(), nodes("amount.panel"))
+        assertEquals("and it didn't open", 1, nodes("logger.search").size)
     }
 
     /** Taps the same + up the list each time, whose food isn't logged, and gives where that was. */
@@ -605,7 +606,7 @@ class LoggerTest {
         assertNotNull("There's a row under the finger", under(at))
         tapAtOnce(at)
         assertEquals(1, bridge.adds.size)
-        assertEquals("and it didn't open", emptyList<SemanticsNode>(), nodes("amount.panel"))
+        assertEquals("and it didn't open", 1, nodes("logger.search").size)
     }
 
     /** A time that couldn't be picked says so, and trying again picks it. It isn't the foods that couldn't be looked up. */
@@ -747,25 +748,27 @@ class LoggerTest {
         press("logger.noMatchesQuickAdd")
         waitFor("quickAdd.kcal")
         press("quickAdd.cancel")
-        waitForNo("quickAdd.sheet")
+        waitForTheSearch()
         assertEquals("zzzz", typed())
         press("logger.clearSearch")
         waitUntil { typed() == "" }
         rule.onNodeWithTag("logger.search").assertIsFocused()
     }
 
-    // MARK: The sheets over it
+    // MARK: The pages over the search
 
     /** Opens the amount of the best match for what's typed. */
     private fun openAmount() {
         rule.letADoubleTapPass()
         rule.onAllNodesWithTag("logger.food").onFirst().performClick()
         waitFor("amount.summary")
+        assertEquals("One sheet, and not one over it", emptyList<SemanticsNode>(), nodes("logger.search"))
     }
 
-    /** The search again, with the keyboard, once the sheet with this [tag] has gone. */
-    private fun waitForTheSearch(tag: String) {
-        waitForNo(tag)
+    /** The search again, with the keyboard. */
+    private fun waitForTheSearch() {
+        waitFor("logger.search")
+        waitForRows()
         waitUntil { isKeyboardUp() }
         rule.onNodeWithTag("logger.search").assertIsFocused()
     }
@@ -778,18 +781,18 @@ class LoggerTest {
         type("banana")
         openAmount()
         press("portion.close")
-        waitForTheSearch("amount.panel")
+        waitForTheSearch()
         assertEquals("banana", typed())
         openAmount()
         back()
-        waitForTheSearch("amount.panel")
+        waitForTheSearch()
         assertEquals("banana", typed())
 
         val before = foods()
         openAmount()
         press("amount.plus")
         press("portion.add")
-        waitForTheSearch("amount.panel")
+        waitForTheSearch()
         waitUntil { typed() == "" }
         waitFor("toast.undo")
         val logged = (foods() - before.toSet()).single()
@@ -798,7 +801,23 @@ class LoggerTest {
         rule.onNodeWithTag("logger.now").assertIsNotSelected()
     }
 
-    /** By its sheet, and over the field once that has gone, where trying again logs it. */
+    /** Midnight takes the logger from yesterday to today, and an amount that's open over its search goes there too. */
+    @Test
+    fun anAmountOpenPastMidnightIsLoggedToday() {
+        open("-tab", "log", "-daysAgo", "1")
+        type("banana")
+        openAmount()
+        val before = foods(TUESDAY)
+        app.now += 13 * 60 * 60_000L
+        rule.runOnUiThread { app.model.refresh() }
+        waitUntil { (app.model.state.value as? MacroAppState.Ready)?.status?.today == "2026-12-17" }
+        press("portion.add")
+        waitForTheSearch()
+        assertEquals(before, foods(TUESDAY))
+        assertEquals(1, foods("2026-12-17").size)
+    }
+
+    /** On its page, and over the field once that has gone, where trying again logs it. */
     @Test
     fun anAmountThatFailedIsSaidInOnePlace() {
         open()
@@ -810,7 +829,7 @@ class LoggerTest {
         waitFor("amount.problem")
         assertEquals(emptyList<SemanticsNode>(), nodes("logger.problem"))
         press("portion.close")
-        waitForTheSearch("amount.panel")
+        waitForTheSearch()
         waitFor("logger.problem")
         assertEquals("banana", typed())
         press("logger.problem.tryAgain")
@@ -833,7 +852,7 @@ class LoggerTest {
         press("quickAdd.add")
         waitFor("quickAdd.problem")
         press("quickAdd.cancel")
-        waitForTheSearch("quickAdd.sheet")
+        waitForTheSearch()
         waitFor("logger.problem")
         assertEquals("300 kcal", typed())
         press("logger.problem.tryAgain")
@@ -842,6 +861,7 @@ class LoggerTest {
     }
 
     /** From its key over the rows, and with the calories in it when that's what is typed. */
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun quickAddOpensWithTheCaloriesTyped() {
         open()
@@ -849,7 +869,7 @@ class LoggerTest {
         waitFor("quickAdd.kcal")
         rule.onNodeWithTag("quickAdd.kcal").assertIsFocused()
         press("quickAdd.cancel")
-        waitForTheSearch("quickAdd.sheet")
+        waitForTheSearch()
 
         val before = foods()
         type("300 kcal")
@@ -858,11 +878,38 @@ class LoggerTest {
         waitFor("quickAdd.protein")
         rule.onNodeWithTag("quickAdd.protein").assertIsFocused()
         rule.onNodeWithTag("quickAdd.protein").performTextInput("20")
-        press("quickAdd.add")
-        waitForTheSearch("quickAdd.sheet")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("quickAdd.protein").performKeyInput { pressKey(Key.Enter) }
+        waitForTheSearch()
         waitUntil { typed() == "" }
         val logged = (foods() - before.toSet()).single()
         assertEquals(300, logged.kcal)
+    }
+
+    /** A food further up the list was looked at: the next one there is a finger's width away. The drag there puts the keyboard away. */
+    @Test
+    fun theRowsAreWhereTheyWereLeft() {
+        open()
+        type("chicken")
+        rule.onNodeWithTag("logger.results").performTouchInput {
+            swipeDown(startY = 10f, endY = bottom - 10f, durationMillis = 600)
+        }
+        waitUntilTheKeyboardIsDown()
+        rule.letADoubleTapPass()
+        val before = nodes("logger.food").map { it.said() }
+        assertTrue("The best match is out of sight: $before", before.none { it.contains("Return logs it") })
+        rule.onAllNodesWithTag("logger.food")[1].performClick()
+        waitFor("amount.summary")
+        press("portion.close")
+        waitForTheSearch()
+        waitUntil { isKeyboardUp() && keyboardHeight() > 0 }
+        rule.waitForIdle()
+        assertEquals("The lowest is", before.first(), nodes("logger.food").first().said())
+
+        // Another search is at its foot, on the best match.
+        rule.onNodeWithTag("logger.search").performTextInput(" soup")
+        waitForRows()
+        waitUntil { nodes("logger.food").any { it.said().contains("Return logs it") } }
     }
 
     /** A tap on a row while the logger is going down after Done: the next one opens on its search. */
@@ -886,7 +933,7 @@ class LoggerTest {
         pressAnHour()
         waitFor("logger.search")
         waitForRows()
-        assertEquals(emptyList<SemanticsNode>(), nodes("amount.panel"))
+        assertEquals(emptyList<SemanticsNode>(), nodes("amount.summary"))
         assertEquals("", typed())
     }
 

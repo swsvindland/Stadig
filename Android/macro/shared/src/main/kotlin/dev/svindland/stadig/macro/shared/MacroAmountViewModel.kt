@@ -49,6 +49,8 @@ data class AmountOf(
 data class MacroAmountShown(
     /** Null when the food has gone. */
     val amount: MacroAmount?,
+    /** The day it's logged on, for one to log; null is today. */
+    val day: String?,
     /** When it was eaten, if the person has picked a time; null keeps the food's own, or is now for one to log. */
     val toMillis: Long?,
     /** Whether it's saved, logged or deleted. */
@@ -63,6 +65,7 @@ data class MacroAmountShown(
 /** What a change on the sheet is made to. */
 private data class AmountDraft(
     val state: MacroAmountState?,
+    val day: String?,
     val toMillis: Long?,
     val hasChanged: Boolean = false,
     /** Whether the amount is another than it opened at. */
@@ -177,13 +180,26 @@ class MacroAmountViewModel(
                 name = { sheet.name },
                 SheetCalls(
                     ask = { ask(it, sheet, opening, whenIn) },
-                    draft = { AmountDraft(it.amount?.state, it.toMillis, it.hasChanged, it.amount?.changed == true) },
-                    with = { screen, draft -> screen.copy(toMillis = draft.toMillis, hasChanged = draft.hasChanged) },
+                    draft = {
+                        AmountDraft(
+                            it.amount?.state,
+                            it.day,
+                            it.toMillis,
+                            it.hasChanged,
+                            it.amount?.changed == true,
+                        )
+                    },
+                    with = {
+                        screen,
+                        draft,
+                        ->
+                        screen.copy(day = draft.day, toMillis = draft.toMillis, hasChanged = draft.hasChanged)
+                    },
                     done = MacroAmountShown::isIn,
                     show = { AmountAsk.Show(it, key = null) },
                     about = { sheet.about },
                 ),
-                opening = AmountAsk.Show(AmountDraft(state = null, sheet.toMillis), key = null),
+                opening = AmountAsk.Show(AmountDraft(state = null, sheet.day, sheet.toMillis), key = null),
                 before,
                 isGone = { it.amount == null },
                 show = { show(it) },
@@ -237,7 +253,7 @@ class MacroAmountViewModel(
                 val now = answer.value.amount
                 BridgeResult.Ok(
                     if (!answer.value.letGo) {
-                        MacroAmountShown(now, draft.toMillis, isIn = false, draft.hasChanged)
+                        MacroAmountShown(now, draft.day, draft.toMillis, isIn = false, draft.hasChanged)
                     } else if (opening.isOpen) {
                         val isSet = draft.isAnother || draft.toMillis != sheet.toMillis || key != null
                         val pressed = opening.letGoOfTheRest()
@@ -247,7 +263,7 @@ class MacroAmountViewModel(
                         // Nobody sees what's there now. A save that was asked for goes with what was set on the food as it was, which Swift
                         // refuses and the root says, and a delete goes too.
                         val asSet = now?.copy(state = draft.state ?: now.state)
-                        MacroAmountShown(asSet, draft.toMillis, isIn = false, draft.hasChanged)
+                        MacroAmountShown(asSet, draft.day, draft.toMillis, isIn = false, draft.hasChanged)
                     },
                 )
             }
@@ -262,9 +278,9 @@ class MacroAmountViewModel(
         amount: MacroAmount?,
         sheet: MacroAmountSheet,
         hasChanged: Boolean,
-    ) = MacroAmountShown(amount, sheet.toMillis, isIn = false, hasChanged)
+    ) = MacroAmountShown(amount, sheet.day, sheet.toMillis, isIn = false, hasChanged)
 
-    private fun done() = MacroAmountShown(amount = null, toMillis = null, isIn = true, hasChanged = false)
+    private fun done() = MacroAmountShown(amount = null, day = null, toMillis = null, isIn = true, hasChanged = false)
 
     /**
      * The food as it is now, when the save [answered] that something else has changed it, for the sheet to go on with. Null for any other
@@ -292,7 +308,7 @@ class MacroAmountViewModel(
         MacroAmountRequest(sheet.entry, sheet.food, meal = null, what.draft.state, key = null),
         sheet.record,
         what.draft.toMillis,
-        sheet.day,
+        what.draft.day,
         sheet.source,
     )
 
@@ -319,6 +335,20 @@ class MacroAmountViewModel(
     /** When it was eaten, which can be later than now: food planned. */
     fun setTime(millis: Long) {
         open?.change({ it.copy(toMillis = millis, hasChanged = false) }) { AmountAsk.Show(it, key = null) }
+    }
+
+    /**
+     * The day and the time that a food to log goes to are others by now, as at midnight: they're those of the page it was opened from when it's
+     * added, and not when it was opened.
+     */
+    fun logAt(
+        day: String?,
+        toMillis: Long?,
+    ) {
+        if (opened.value?.food == null) return
+        val screen = shown.value?.screen ?: return
+        if (screen.day == day && screen.toMillis == toMillis) return
+        open?.change({ it.copy(day = day, toMillis = toMillis) }) { AmountAsk.Show(it, key = null) }
     }
 
     /** Save, or Add for a food to log. */

@@ -15,7 +15,11 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -53,7 +57,8 @@ import dev.svindland.stadig.macro.shared.MacroLoggerScreen
  *
  * It's at its foot for every new text: the best match is what the person typed for. It is too as something comes to be [said] there, or a tap
  * on a row further up would have failed unseen. At its foot it stays there, whatever comes in: the person's own foods are listed at once and
- * the catalog's a beat later, with a better match. Further up a row that's the same in the next answer keeps its place, by its key.
+ * the catalog's a beat later, with a better match. Further up a row that's the same in the next answer keeps its place, by its key. Come back
+ * to from a page over it, it's where it was left.
  */
 @Composable
 internal fun LoggerList(
@@ -70,7 +75,12 @@ internal fun LoggerList(
     isLow: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(screen.text) { list.scrollToItem(0) }
+    var at by rememberSaveable { mutableStateOf(screen.text) }
+    LaunchedEffect(screen.text) {
+        if (at == screen.text) return@LaunchedEffect
+        at = screen.text
+        list.scrollToItem(0)
+    }
     LaunchedEffect(said) { if (said != null) list.scrollToItem(0) }
     // What comes in under the row it was at would be out of sight: a list keeps that one in its place.
     DisposableEffect(screen, under != null, afterTheFirst != null) {
