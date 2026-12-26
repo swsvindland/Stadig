@@ -28,7 +28,7 @@ class FakeMacroAppBridge : MacroAppBridge {
     val startAnswers = ArrayDeque<BridgeResult<MacroPlanResult>>()
     val checkInsAnswers = ArrayDeque<BridgeResult<MacroCheckInsScreen>>()
 
-    /** The answers of [changePlan], [answerWeek] and [saveTargets], in the order they're called. */
+    /** The answers of those, in the order they're called. */
     val changeAnswers = ArrayDeque<BridgeResult<MacroPlanResult>>()
 
     val composerAnswers = ArrayDeque<BridgeResult<MacroComposerScreen>>()
@@ -93,7 +93,15 @@ class FakeMacroAppBridge : MacroAppBridge {
     /** The next [targets] waits for it before it returns its answer; then it clears. */
     var targetsHold: CompletableDeferred<Unit>? = null
 
-    /** What [changePlan], [answerWeek] and [saveTargets] were called with, in order, and when. */
+    /** The same of the finish line and the life modes. */
+    var finishLineOf: ((MacroFinishLineRequest) -> MacroFinishLineScreen)? = null
+    val finishLineCalls = mutableListOf<Pair<MacroFinishLineRequest, CallMoment>>()
+    var finishLineHold: CompletableDeferred<Unit>? = null
+    var lifeModeOf: ((MacroLifeRequest) -> MacroLifeAnswer)? = null
+    val lifeModeCalls = mutableListOf<Pair<MacroLifeRequest, CallMoment>>()
+    var lifeModeHold: CompletableDeferred<Unit>? = null
+
+    /** What [changePlan], [answerWeek], [saveTargets], [saveFinishLine] and [saveLifeMode] were called with, in order, and when. */
     val changeCalls = mutableListOf<Pair<Any, CallMoment>>()
 
     val composerCalls = mutableListOf<Pair<MacroComposerRequest, CallMoment>>()
@@ -171,7 +179,7 @@ class FakeMacroAppBridge : MacroAppBridge {
     /** Every call for Replan's plan or the phases waits for it, for as long as it's here. */
     var sheetHold: CompletableDeferred<Unit>? = null
 
-    /** The same for the next [changePlan], [answerWeek] or [saveTargets]. */
+    /** The same for the next of those that change the plan. */
     var changeHold: CompletableDeferred<Unit>? = null
 
     /** The next write waits for it before it returns its answer (chosen when the call arrives); then it clears. */
@@ -557,6 +565,44 @@ class FakeMacroAppBridge : MacroAppBridge {
         val gate = targetsHold
         targetsHold = null
         val answer = checkNotNull(targetsOf) { "No answer for the targets" }(request)
+        gate?.await()
+        return BridgeResult.Ok(answer)
+    }
+
+    override suspend fun saveFinishLine(
+        save: MacroFinishLineSave,
+        nowMillis: Long,
+        zoneId: String,
+    ) = change(save, CallMoment(nowMillis, zoneId))
+
+    override suspend fun finishLine(
+        request: MacroFinishLineRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroFinishLineScreen> {
+        finishLineCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = finishLineHold
+        finishLineHold = null
+        val answer = checkNotNull(finishLineOf) { "No answer for the finish line" }(request)
+        gate?.await()
+        return BridgeResult.Ok(answer)
+    }
+
+    override suspend fun saveLifeMode(
+        save: MacroLifeSave,
+        nowMillis: Long,
+        zoneId: String,
+    ) = change(save, CallMoment(nowMillis, zoneId))
+
+    override suspend fun lifeMode(
+        request: MacroLifeRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroLifeAnswer> {
+        lifeModeCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = lifeModeHold
+        lifeModeHold = null
+        val answer = checkNotNull(lifeModeOf) { "No answer for a life mode" }(request)
         gate?.await()
         return BridgeResult.Ok(answer)
     }

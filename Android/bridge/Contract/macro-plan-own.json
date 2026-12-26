@@ -21,6 +21,9 @@
       "Your goal is a leaner look."
     ]
   },
+  "life" : [
+
+  ],
   "maintenance" : {
     "bar" : {
       "formula" : 0.5,

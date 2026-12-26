@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Where cutting stops: a chequered flag, drawn in black to be tinted. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M5,21V4H19.5V14.5H5"
+        android:strokeColor="#000000"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M5,4h3.6v3.5h-3.6zM12.2,4h3.6v3.5h-3.6zM8.6,7.5h3.6v3.5h-3.6zM15.8,7.5h3.7v3.5h-3.7zM5,11h3.6v3.5h-3.6zM12.2,11h3.6v3.5h-3.6z" />
+</vector>

@@ -41,6 +41,8 @@ import dev.svindland.stadig.macro.composer.WithComposer
 import dev.svindland.stadig.macro.log.LogPage
 import dev.svindland.stadig.macro.logger.LoggerSheet
 import dev.svindland.stadig.macro.plan.CheckInsPage
+import dev.svindland.stadig.macro.plan.FinishLineSheet
+import dev.svindland.stadig.macro.plan.LifeModeSheet
 import dev.svindland.stadig.macro.plan.PlanPage
 import dev.svindland.stadig.macro.plan.PlanSheets
 import dev.svindland.stadig.macro.plan.TargetsSheet
@@ -52,6 +54,9 @@ import dev.svindland.stadig.macro.shared.MacroChangePlanViewModel
 import dev.svindland.stadig.macro.shared.MacroCheckInsViewModel
 import dev.svindland.stadig.macro.shared.MacroComposerField
 import dev.svindland.stadig.macro.shared.MacroComposerViewModel
+import dev.svindland.stadig.macro.shared.MacroFinishLineViewModel
+import dev.svindland.stadig.macro.shared.MacroLifeChoices
+import dev.svindland.stadig.macro.shared.MacroLifeModeViewModel
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.MacroLoggerViewModel
 import dev.svindland.stadig.macro.shared.MacroNamedDays
@@ -113,12 +118,21 @@ fun MainScreen(
     val loggersQuickAdd = viewModel(key = "logger.quickAdd") { MacroQuickAddViewModel(model, createSavedStateHandle()) }
     val weighIn = viewModel { MacroWeighInViewModel(model, createSavedStateHandle()) }
     val targets = viewModel { MacroTargetsViewModel(model, createSavedStateHandle()) }
+    val finishLine = viewModel { MacroFinishLineViewModel(model, createSavedStateHandle()) }
+    val life = viewModel { MacroLifeModeViewModel(model, createSavedStateHandle()) }
     val tabs = rememberMainTabs(asked = MacroTab.named(arguments.tab), log, lastTab)
     val planShows = tabs.shown == MacroTab.PLAN && tabs.atRoot
     SideEffect { onPlanShows(planShows) }
     TellOfTimeAway(log, clock)
     OpenOnTheDayAsked(model, log, arguments)
-    OpenTheSheetAsked(model, sheets, weighIn, targets, arguments)
+    OpenTheSheetAsked(model, sheets, arguments) { sheet ->
+        when (sheet) {
+            "weighIn" -> weighIn.open()
+            "targets" -> targets.open()
+            "finishLine" -> finishLine.open()
+            "lifeMode" -> life.begin(MacroLifeChoices.VACATION)
+        }
+    }
     OpenTheLoggerAsked(model, log, logger, quickAdd, arguments)
 
     val pages =
@@ -164,6 +178,8 @@ fun MainScreen(
                         changing,
                         sheets,
                         targets,
+                        finishLine,
+                        life,
                         onOpenCheckIns = { tabs.open(CheckInsKey, from = PlanKey) },
                     )
                 }
@@ -207,6 +223,8 @@ fun MainScreen(
         QuickAddSheet(quickAdd)
         WeighInSheet(weighIn, clock)
         TargetsSheet(targets)
+        FinishLineSheet(finishLine)
+        LifeModeSheet(life)
     }
 }
 
@@ -274,16 +292,15 @@ private fun OpenOnTheDayAsked(
 }
 
 /**
- * A debug launch's `-sheet weighIn`, `-sheet targets`, `-sheet replan`, or `-sheet phase`: the phases over what's on offer, and on to a
- * mini-cut's length with `-miniCutLength`. Once, as [OpenOnTheDayAsked].
+ * A debug launch's `-sheet replan`, or `-sheet phase`: the phases over what's on offer, and on to a mini-cut's length with
+ * `-miniCutLength`. The rest are for [open], which knows them by name. Once, as [OpenOnTheDayAsked].
  */
 @Composable
 private fun OpenTheSheetAsked(
     model: MacroAppModel,
     sheets: MacroPlanSheetsViewModel,
-    weighIn: MacroWeighInViewModel,
-    targets: MacroTargetsViewModel,
     arguments: LaunchArguments,
+    open: (sheet: String) -> Unit,
 ) {
     val sheet = arguments.sheet ?: return
     var done by rememberSaveable { mutableStateOf(false) }
@@ -291,14 +308,6 @@ private fun OpenTheSheetAsked(
         if (done) return@LaunchedEffect
         done = true
         when (sheet) {
-            "weighIn" -> {
-                weighIn.open()
-            }
-
-            "targets" -> {
-                targets.open()
-            }
-
             "replan" -> {
                 sheets.replan()
             }
@@ -308,6 +317,10 @@ private fun OpenTheSheetAsked(
                 val offer = page?.recommendation ?: page?.next ?: return@LaunchedEffect
                 sheets.chooseOver(offer.id)
                 if (arguments.miniCutLength) sheets.askLength()
+            }
+
+            else -> {
+                open(sheet)
             }
         }
     }

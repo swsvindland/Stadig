@@ -155,6 +155,22 @@ class MacroContractTest {
         )
     }
 
+    @Test
+    fun theFinishLineMatches() {
+        assertMatches("macro-finish-line.json", LifeFixtures.LINE)
+        assertMatches("macro-finish-line-refused.json", LifeFixtures.REFUSED)
+        assertMatches("macro-finish-line-request.json", LifeFixtures.TYPED)
+        assertMatches("macro-finish-line-save.json", LifeFixtures.SET)
+    }
+
+    @Test
+    fun theLifeModesMatch() {
+        assertMatches("macro-life-new.json", MacroLifeAnswer(LifeFixtures.VACATION))
+        assertMatches("macro-life-ill.json", MacroLifeAnswer(LifeFixtures.ILL))
+        assertMatches("macro-life-request.json", LifeFixtures.MOVED)
+        assertMatches("macro-life-save.json", LifeFixtures.ENDED)
+    }
+
     /**
      * Every kind Swift has, by the names [MacroReceipts], [MacroAgain], [MacroRelativeDays], [MacroNamedDays], [MacroPlacedDays],
      * [MacroPlaceIntents], [MacroMealStates], [MacroMealChanges], [MacroAmountKeys] and the logger's [MacroLoggerTimes],
@@ -202,6 +218,16 @@ class MacroContractTest {
         assertEquals(fields.toSet(), names(MacroTargetFields::class.java))
         val sources = BridgeJson.decodeFromString<List<String>>(resource("macro-targets-sources.json"))
         assertEquals(sources.toSet(), names(MacroTargetSources::class.java))
+        val lengths = BridgeJson.decodeFromString<List<String>>(resource("macro-length-units.json"))
+        assertEquals(lengths.toSet(), names(MacroLengths::class.java))
+        val choices = BridgeJson.decodeFromString<List<String>>(resource("macro-life-choices.json"))
+        assertEquals(choices.toSet(), names(MacroLifeChoices::class.java))
+        val lives = BridgeJson.decodeFromString<List<String>>(resource("macro-life-kinds.json"))
+        assertEquals(lives.toSet(), names(MacroLifeKinds::class.java))
+        val saves = BridgeJson.decodeFromString<List<String>>(resource("macro-life-saves.json"))
+        assertEquals(saves.toSet(), names(MacroLifeSaves::class.java))
+        val dates = BridgeJson.decodeFromString<List<String>>(resource("macro-life-dates.json"))
+        assertEquals(dates.toSet(), names(MacroLifeDates::class.java))
     }
 
     /** The values of an object's string constants. */
@@ -531,6 +557,14 @@ class MacroContractTest {
                 "macro-targets-refused.json" to typeOf<MacroTargetsScreen>(),
                 "macro-targets-setup.json" to typeOf<MacroTargetsScreen>(),
                 "macro-targets-save.json" to typeOf<MacroTargetsSave>(),
+                "macro-finish-line.json" to typeOf<MacroFinishLineScreen>(),
+                "macro-finish-line-refused.json" to typeOf<MacroFinishLineScreen>(),
+                "macro-finish-line-request.json" to typeOf<MacroFinishLineRequest>(),
+                "macro-finish-line-save.json" to typeOf<MacroFinishLineSave>(),
+                "macro-life-new.json" to typeOf<MacroLifeAnswer>(),
+                "macro-life-ill.json" to typeOf<MacroLifeAnswer>(),
+                "macro-life-request.json" to typeOf<MacroLifeRequest>(),
+                "macro-life-save.json" to typeOf<MacroLifeSave>(),
                 "macro-onboarding-finish.json" to typeOf<MacroOnboardingFinish>(),
             )
     }

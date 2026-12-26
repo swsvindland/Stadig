@@ -101,7 +101,7 @@ class NumbersInTextTest {
             "MacroNumbers.whole" to listOf(MacroNumbers.whole(2670, locale)),
             "MacroNumbers.marked" to
                 listOf(MacroNumbers.marked("1200.5", locale), MacroNumbers.marked("1200", locale, grouped = true)),
-        ) + plansWords() + todaysWords() + composersWords() + loggersWords() + targetsWords()
+        ) + plansWords() + todaysWords() + composersWords() + loggersWords() + targetsWords() + lifeWords()
     }
 
     /** Plan's, by the same rule: its days and months are in the text's language, and so are their digits. */
@@ -220,6 +220,16 @@ class NumbersInTextTest {
         )
     }
 
+    /** The finish line's: a waist by the phone's mark. */
+    private fun lifeWords(): Map<String, List<Any?>> {
+        val line = MacroFinishLine(waist = "33.25", unit = MacroLengths.INCHES, isDefault = false, standard = "32.75")
+        return mapOf(
+            "LifeText.finishLine" to listOf(LifeText.finishLine(line, strings, locale)),
+            "LifeText.note" to listOf(LifeText.note(line, strings, locale)),
+            "LifeText.useDefault" to listOf(LifeText.useDefault(line, strings, locale)),
+        )
+    }
+
     /** The targets sheet's: calories by the phone's marks. */
     private fun targetsWords(): Map<String, List<Any?>> {
         val sheet = TargetsFixtures.OPENED
@@ -268,6 +278,12 @@ class NumbersInTextTest {
             "TargetsText.step",
             "TargetsText.inASentence",
             "TargetsText.label",
+            "LifeText.whose",
+            "LifeText.field",
+            "LifeText.until",
+            "LifeText.choice",
+            "LifeText.eyebrow",
+            "LifeText.purpose",
         )
 
     private fun refused(): MacroProblem {
@@ -335,6 +351,7 @@ class NumbersInTextTest {
                 ComposerText,
                 LoggerText,
                 TargetsText,
+                LifeText,
             ).flatMap { sentences ->
                 // What's internal is part of another, and has a "$" in its name here.
                 sentences.javaClass.declaredMethods

@@ -35,9 +35,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -116,11 +118,19 @@ internal fun NumberField(
     onFocus: (Boolean) -> Unit = {},
 ) {
     val shown = typing.text ?: value
+    // The field of plain text that Compose has begins with the caret before the number, where whoever comes to it without a tap would type.
+    // It's after it here, as on iOS.
+    var field by remember { mutableStateOf(TextFieldValue(shown, TextRange(shown.length))) }
+    var told by remember(shown) { mutableStateOf(shown) }
     BasicTextField(
-        shown,
+        field.copy(text = shown),
         onValueChange = {
-            typing.typed(it)
-            onType(it)
+            field = it
+            if (it.text != told) {
+                told = it.text
+                typing.typed(it.text)
+                onType(it.text)
+            }
         },
         modifier =
             modifier

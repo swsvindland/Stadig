@@ -48,6 +48,10 @@ struct PlanSteps {
         case putWeekAway
         /// The profile, with its goals changed.
         case profile(SharedProfile)
+        /// The person's own finish line in centimetres, or nil for the default, and nothing else of the settings.
+        case finishLine(Double?)
+        /// A life mode with its new dates, or the copy of one that says it's deleted.
+        case life(LifeModePeriod)
 
         /// For the log.
         var name: String {
@@ -59,6 +63,8 @@ struct PlanSteps {
             case .settings, .putAway, .putAwayAnswered, .putWeekAway: "settings"
             case .ownTargets, .withoutOwnTargets: "own targets"
             case .profile: "profile"
+            case .finishLine: "finish line"
+            case .life: "life mode"
             }
         }
 
@@ -356,6 +362,14 @@ extension MacroApp {
         case .profile(var profile):
             profile.updatedAt = try later(than: ProfileRecord.self, id: ProfileRecord.singletonID, moment.now)
             return try save([ProfileRecord(profile)], moment)[ProfileRecord.singletonID] == .written
+        case .finishLine(let cm):
+            var settings = MacroReading.settings(try all(MacroSettings.self))
+            settings.finishWaistCm = cm
+            settings.updatedAt = try later(than: MacroSettings.self, id: settings.id, moment.now)
+            return try save([settings], moment)[settings.id] == .written
+        case .life(var period):
+            period.updatedAt = try later(than: LifeModeRecord.self, id: period.id, moment.now)
+            return try save([LifeModeRecord(period)], moment)[period.id] == .written
         }
     }
 

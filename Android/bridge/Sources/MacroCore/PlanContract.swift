@@ -26,9 +26,13 @@ struct MacroPlanScreen: Codable, Equatable {
     var targets: MacroTargetsCard?
     var year: MacroYear?
     var nextCheckIn: MacroNextCheckIn?
+    /// The waist cuts run to, with Leaner among the goals and a tape to tell how far it is.
+    var finishLine: MacroFinishLine?
     var assessment: MacroAssessment?
     var maintenance: MacroMaintenance?
     var recommendation: MacroOffer?
+    /// The life modes that run or are ahead, with a plan and without. Nil before setup.
+    var life: [MacroLifeRow]?
 }
 
 /// What the line over the page's title says.

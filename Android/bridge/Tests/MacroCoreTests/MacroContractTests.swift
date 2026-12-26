@@ -279,6 +279,7 @@ extension MacroCoreSuites {
             let running = try MacroPlanScreen.contractRunning()
             #expect(running.goals != nil && running.decision != nil && running.phase?.next != nil && running.phase?.progress != nil)
             #expect(running.targets?.nextWeek?.carbs != nil && running.targets?.trend.verdict != nil && running.year?.until != nil)
+            #expect(running.finishLine != nil && running.life == [])
             try check(running, against: "macro-plan-running.json")
             #expect(try keys("macro-plan-running.json")["check"] == nil, "left out, not null")
 
@@ -288,6 +289,7 @@ extension MacroCoreSuites {
 
             let finished = try MacroPlanScreen.contractFinished()
             #expect(finished.next != nil && finished.targets?.note != nil)
+            #expect(finished.life?.map { $0.end != nil } == [false, true], "until it's better, and until a day")
             try check(finished, against: "macro-plan-finished.json")
         }
 
@@ -338,6 +340,48 @@ extension MacroCoreSuites {
             try check(MacroTargetsEditKind.allCases.map(\.rawValue), against: "macro-targets-edits.json")
             try check(TargetsDraft.Field.allCases.map(\.rawValue), against: "macro-targets-fields.json")
             try check([OwnTargets.Source.plan, .maintenance, .startingPoint].map(\.rawValue), against: "macro-targets-sources.json")
+        }
+
+        /// The finish line's sheet: the default, a person's own in inches as they're typing, and a waist nobody has.
+        @Test func theFinishLineMatchesTheContract() throws {
+            let app = try HandPlan.deciding()
+            try check(try HandFinishLine.sheet(app), against: "macro-finish-line.json")
+            #expect(try HandFinishLine.save(app, "86") == "saved")
+            let refused = try HandFinishLine.sheet(app, "8")
+            #expect(!refused.canSave && !refused.line.isDefault)
+            try check(refused, against: "macro-finish-line-refused.json")
+            try check(MacroFinishLineRequest(text: "32,75"), against: "macro-finish-line-request.json")
+            try check(MacroFinishLineSave(action: contractAction, text: "32,75", unit: "in"), against: "macro-finish-line-save.json")
+            #expect(BridgeJSON.string(MacroFinishLineSave(action: "a", text: nil, unit: "cm")) == #"{"action":"a","unit":"cm"}"#)
+            try check(LengthUnit.allCases.map(\.symbol), against: "macro-length-units.json")
+        }
+
+        /// A new vacation and an illness that runs, as their sheets have them.
+        @Test func lifeModesMatchTheContract() throws {
+            let app = try HandPlan.cutting()
+            var away = try HandLife.sheet(app, start: "vacation")
+            #expect(away.isNew && away.canSave && !away.allowsOpenEnd)
+            away.draft.id = contractAction
+            try check(MacroLifeAnswer(screen: away), against: "macro-life-new.json")
+            #expect(BridgeJSON.string(MacroLifeAnswer(screen: nil)) == "{}")
+            let ill = LifeModePeriod(
+                id: try #require(UUID(uuidString: contractAction)), kind: .illness(.systemic), start: HandPlan.day(-2), createdBy: .macroTrack,
+                updatedAt: MacroAppTests.date(HandLog.now))
+            try app.database.save([LifeModeRecord(ill)])
+            app.records = nil
+            let opened = try HandLife.sheet(app, id: contractAction)
+            #expect(opened.canEndToday && opened.allowsOpenEnd && opened.draft.openEnded)
+            try check(MacroLifeAnswer(screen: opened), against: "macro-life-ill.json")
+            let moved = MacroLifeRequest(id: contractAction, choice: "vacation", draft: away.draft, moved: "start")
+            try check(moved, against: "macro-life-request.json")
+            try check(MacroLifeSave(action: contractAction, kind: "endToday", draft: away.draft), against: "macro-life-save.json")
+            try check(MacroLifeSaveKind.allCases.map(\.rawValue), against: "macro-life-saves.json")
+            try check(MacroLifeModes.allCases.map(\.rawValue), against: "macro-life-choices.json")
+            try check(MacroLifeDate.allCases.map(\.rawValue), against: "macro-life-dates.json")
+            let kinds: [LifeModeKind] = [
+                .vacation, .crunch(CrunchDials()), .injury(Injury(parts: [], severity: .mild)), .illness(.systemic),
+            ]
+            try check(kinds.map(\.name), against: "macro-life-kinds.json")
         }
 
         @Test func checkInsMatchTheContract() throws {
@@ -1063,7 +1107,10 @@ extension MacroPlanScreen {
         let ill = LifeModePeriod(
             id: contractID(3), kind: .illness(.aboveNeck), start: HandPlan.day(-1), createdBy: .macroTrack,
             updatedAt: HandPlan.MacroAppTests.date(HandLog.now))
-        try app.database.save([LifeModeRecord(ill)])
+        let away = LifeModePeriod(
+            id: contractID(4), kind: .vacation, start: HandPlan.day(21), end: HandPlan.day(27), createdBy: .macroTrack,
+            updatedAt: HandPlan.MacroAppTests.date(HandLog.now))
+        try app.database.save([LifeModeRecord(ill), LifeModeRecord(away)])
         return try HandPlan.plan(app).pinned()
     }
 }
@@ -1109,3 +1156,6 @@ extension MacroTargetsSave {
 extension MacroOnboardingFinish {
     static let contractCoach = MacroOnboardingFinish(answers: .contractPerson, own: HandTargets.coach)
 }
+
+/// The id of an action, and of what it's for, in the files.
+private let contractAction = "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21"
