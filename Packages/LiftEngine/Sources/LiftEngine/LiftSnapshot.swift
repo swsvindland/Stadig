@@ -193,6 +193,18 @@ public struct LiftSnapshot: Sendable {
         return lines
     }
 
+    /// A day of a block fitted to other minutes, for a look at it before the day comes: the same
+    /// fatigue and priorities a new block weighs, in the person's usual gym.
+    /// Nothing is saved; Today's "Short on time?" is what refits a session.
+    public func refitted(_ day: PlannedDay, of mesocycle: Mesocycle, minutes: Int) -> PlannedDay? {
+        guard let analysis else { return nil }
+        var input = generatorInput(
+            profile: profile, gym: gym, kind: mesocycle.block.kind, start: mesocycle.block.start, loadingWeeks: mesocycle.block.loadingWeeks,
+            phase: analysis.phase)
+        input.profile.schedule.minutesPerSession = minutes
+        return ProgramGenerator.refit(day, minutes: minutes, input: input)
+    }
+
     /// Replacements for a slot's exercise for the rest of the block: the same movement first,
     /// filtered by the gym, any injury and the exercises set aside.
     public func swapCandidates(for exerciseID: String, limit: Int = 20) -> [Exercise] {

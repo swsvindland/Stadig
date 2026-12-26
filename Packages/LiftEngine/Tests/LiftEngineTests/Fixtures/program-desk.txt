@@ -1,0 +1,1269 @@
+# assessment, week 1, 2026-11-04
+lit 0 · kg · heat none
+Week 1 | 2026-11-02 – 2026-11-08 | Now | load 1.00 | now
+Week 2 | 2026-11-09 – 2026-11-15 | - | load 1.00
+Week 3 | 2026-11-16 – 2026-11-22 | - | load 1.00
+Week 4 | 2026-11-23 – 2026-11-29 | - | load 1.00
+Full body A | 3 lifts · 9 sets · ~57 min | +9 min mobility | 3 lifts · 9 sets · ~57 min · +9 min mobility | next -
+  days: 2026-11-02 | - | - | -
+  Barbell Back Squat (barbell-back-squat) | Main lifts | 3·3·3·3 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 62.17 · estimate 128.33 · bars 1.00 1.00 1.00 1.00
+    loading(0): done 3 × 7, 102.50 kg, green green orange
+    loading(1): planned 3 × 5–8
+    loading(2): planned 3 × 5–8
+    loading(3): planned 3 × 5–8
+  Barbell Bench Press (barbell-bench-press) | Main lifts | 3·3·3·3 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 48.84 · estimate 84.38 · bars 1.00 1.00 1.00 1.00
+    loading(0): done 3 × 7, 67.50 kg, green green orange
+    loading(1): planned 3 × 5–8
+    loading(2): planned 3 × 5–8
+    loading(3): planned 3 × 5–8
+  Pull-Up (pull-up) | Accessories | 3·3·3·3 | 6–10 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score 54.20 · estimate 102.67 · bars 1.00 1.00 1.00 1.00
+    loading(0): done 3 × 8, 0.00 kg, orange orange orange
+    loading(1): planned 3 × 6–10
+    loading(2): planned 3 × 6–10
+    loading(3): planned 3 × 6–10
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+Full body B | 3 lifts · 9 sets · ~60 min | +9 min mobility | 3 lifts · 9 sets · ~60 min · +9 min mobility | next 47 min
+  days: - next | - | - | -
+  Conventional Deadlift (conventional-deadlift) | Main lifts | 3·3·3·3 | 5–8 | rest 3 min | A main lift: the day's heaviest work, progressed first.
+    score - · estimate - · bars 1.00 1.00 1.00 1.00
+    loading(0): next 3 × 7
+    loading(1): planned 3 × 5–8
+    loading(2): planned 3 × 5–8
+    loading(3): planned 3 × 5–8
+  Overhead Press (barbell-overhead-press) | Main lifts | 3·3·3·3 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score - · estimate - · bars 1.00 1.00 1.00 1.00
+    loading(0): next 3 × 7
+    loading(1): planned 3 × 5–8
+    loading(2): planned 3 × 5–8
+    loading(3): planned 3 × 5–8
+  Barbell Row (barbell-row) | Accessories | 3·3·3·3 | 6–10 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate - · bars 1.00 1.00 1.00 1.00
+    loading(0): next 3 × 8
+    loading(1): planned 3 × 6–10
+    loading(2): planned 3 × 6–10
+    loading(3): planned 3 × 6–10
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Figure-4 Glute Stretch (figure-four-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Supine Spinal Twist (supine-spinal-twist) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+Full body C | 4 lifts · 11 sets · ~60 min | +9 min mobility | 4 lifts · 11 sets · ~60 min · +9 min mobility | next -
+  days: - | - | - | -
+  Incline Barbell Bench Press (barbell-incline-bench-press) | Main lifts | 3·3·3·3 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score - · estimate - · bars 1.00 1.00 1.00 1.00
+    loading(0): planned 3 × 5–8
+    loading(1): planned 3 × 5–8
+    loading(2): planned 3 × 5–8
+    loading(3): planned 3 × 5–8
+  Dumbbell Reverse Lunge (db-reverse-lunge) | Accessories | 3·3·3·3 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate - · bars 1.00 1.00 1.00 1.00
+    loading(0): planned 3 × 8–12
+    loading(1): planned 3 × 8–12
+    loading(2): planned 3 × 8–12
+    loading(3): planned 3 × 8–12
+  Lat Pulldown (lat-pulldown) | Accessories | 3·3·3·3 | 8–12 | rest 2 min | A safe exercise to rep out on: it calibrates your ratings.
+    score - · estimate - · bars 1.00 1.00 1.00 1.00
+    loading(0): planned 3 × 8–12
+    loading(1): planned 3 × 8–12
+    loading(2): planned 3 × 8–12
+    loading(3): planned 3 × 8–12
+  Reverse Pec Deck (reverse-pec-deck) | Accessories | 2·2·2·2 | 12–20 | rest 1 min | A safe exercise to rep out on: it calibrates your ratings.
+    score - · estimate - · bars 1.00 1.00 1.00 1.00
+    loading(0): planned 2 × 12–20
+    loading(1): planned 2 × 12–20
+    loading(2): planned 2 × 12–20
+    loading(3): planned 2 × 12–20
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+order: barbell-back-squat, barbell-bench-press, pull-up, stairmaster-zone-2, mobility-test-hip9090, conventional-deadlift, barbell-overhead-press, barbell-row, stairmaster-zone-2, mobility-test-hip9090, barbell-incline-bench-press, db-reverse-lunge, lat-pulldown, reverse-pec-deck, stairmaster-zone-2, mobility-test-hip9090
+
+# assessment, week 4, 2026-11-26
+lit 3 · kg · heat none
+Week 1 | 2026-11-02 – 2026-11-08 | Done | load 1.00 | done
+Week 2 | 2026-11-09 – 2026-11-15 | Done | load 1.00 | done
+Week 3 | 2026-11-16 – 2026-11-22 | Done | load 1.00 | done
+Week 4 | 2026-11-23 – 2026-11-29 | Now | load 1.00 | now
+Full body A | 3 lifts · 9 sets · ~57 min | +9 min mobility | 3 lifts · 9 sets · ~57 min · +9 min mobility | next -
+  days: 2026-11-02 | 2026-11-09 | 2026-11-16 | 2026-11-23
+  Barbell Back Squat (barbell-back-squat) | Main lifts | 3·3·3·3 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 68.22 · estimate 140.45 · bars 1.00 1.00 1.00 1.00
+    loading(0): done 3 × 7, 102.50 kg, green green orange
+    loading(1): done 3 × 7, 105.00 kg, change 2.50, green orange green
+    loading(2): done 3 × 7, 107.50 kg, change 2.50, green orange green
+    loading(3): done 3 × 7, 110.00 kg, change 2.50, green orange orange
+  Barbell Bench Press (barbell-bench-press) | Main lifts | 3·3·3·3 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 54.06 · estimate 91.69 · bars 1.00 1.00 1.00 1.00
+    loading(0): done 3 × 7, 67.50 kg, green green orange
+    loading(1): done 3 × 7, 70.00 kg, change 2.50, green orange orange
+    loading(2): done 3 × 7, 72.50 kg, change 2.50, green orange orange
+    loading(3): done 3 × 5, 75.00 kg, change 2.50, orange green orange
+  Pull-Up (pull-up) | Accessories | 3·3·3·3 | 6–10 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score 61.17 · estimate 109.17 · bars 1.00 1.00 1.00 1.00
+    loading(0): done 3 × 8, 0.00 kg, orange orange orange
+    loading(1): done 3 × 9, 0.00 kg, change 0.00, orange orange
+    loading(2): done 3 × 10, 0.00 kg, change 0.00, orange orange
+    loading(3): done 3 × 6, 2.50 kg, change 2.50, green orange
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+Full body B | 3 lifts · 9 sets · ~60 min | +9 min mobility | 3 lifts · 9 sets · ~60 min · +9 min mobility | next -
+  days: 2026-11-04 | 2026-11-11 | 2026-11-18 | 2026-11-25
+  Conventional Deadlift (conventional-deadlift) | Main lifts | 3·3·3·3 | 5–8 | rest 3 min | A main lift: the day's heaviest work, progressed first.
+    score 66.63 · estimate 166.58 · bars 1.00 1.00 1.00 1.00
+    loading(0): done 3 × 7, 120.00 kg, green green orange
+    loading(1): done 3 × 7, 125.00 kg, change 5.00, green green orange
+    loading(2): done 3 × 7, 127.50 kg, change 2.50, green orange green
+    loading(3): done 3 × 7, 130.00 kg, change 2.50, green orange green
+  Overhead Press (barbell-overhead-press) | Main lifts | 3·3·3·3 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 51.94 · estimate 56.91 · bars 1.00 1.00 1.00 1.00
+    loading(0): done 3 × 7, 42.50 kg, green green orange
+    loading(1): done 3 × 7, 42.50 kg, change 0.00, orange orange orange
+    loading(2): done 3 × 5, 45.00 kg, change 2.50, orange green orange
+    loading(3): done 3 × 7, 45.00 kg, change 0.00, green orange orange
+  Barbell Row (barbell-row) | Accessories | 3·3·3·3 | 6–10 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score 60.94 · estimate 81.12 · bars 1.00 1.00 1.00 1.00
+    loading(0): done 3 × 8, 60.00 kg, green green orange
+    loading(1): done 3 × 6, 62.50 kg, change 2.50, orange green orange
+    loading(2): done 3 × 8, 62.50 kg, change 0.00, green orange orange
+    loading(3): done 3 × 6, 65.00 kg, change 2.50, orange green orange
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Figure-4 Glute Stretch (figure-four-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Supine Spinal Twist (supine-spinal-twist) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+Full body C | 4 lifts · 11 sets · ~60 min | +9 min mobility | 4 lifts · 11 sets · ~60 min · +9 min mobility | next 45 min
+  days: 2026-11-06 | 2026-11-13 | 2026-11-20 | - next
+  Incline Barbell Bench Press (barbell-incline-bench-press) | Main lifts | 3·3·3·3 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 57.00 · estimate 79.04 · bars 1.00 1.00 1.00 1.00
+    loading(0): done 3 × 7, 57.50 kg, green green orange
+    loading(1): done 3 × 7, 60.00 kg, change 2.50, green orange orange
+    loading(2): done 3 × 7, 62.50 kg, change 2.50, green orange orange
+    loading(3): next 3 × 7, 62.50 kg, change 0.00
+  Dumbbell Reverse Lunge (db-reverse-lunge) | Accessories | 3·3·3·3 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 32.75 · bars 1.00 1.00 1.00 1.00
+    loading(0): done 3 × 9, 24.00 kg, green red green
+    loading(1): done 3 × 9, 24.00 kg, change 0.00, orange green orange
+    loading(2): done 3 × 10, 24.00 kg, change 0.00, orange orange green
+    loading(3): next 3 × 11, 24.00 kg, change 0.00
+  Lat Pulldown (lat-pulldown) | Accessories | 3·3·3·3 | 8–12 | rest 2 min | A safe exercise to rep out on: it calibrates your ratings.
+    score - · estimate 114.51 · bars 1.00 1.00 1.00 1.00
+    loading(0): done 3 × 10, 80.00 kg, green orange orange
+    loading(1): done 3 × 11, 80.00 kg, change 0.00, orange orange
+    loading(2): done 3 × 12, 80.00 kg, change 0.00, orange orange
+    loading(3): next 3 × 8, 85.00 kg, change 5.00
+  Reverse Pec Deck (reverse-pec-deck) | Accessories | 2·2·2·2 | 12–20 | rest 1 min | A safe exercise to rep out on: it calibrates your ratings.
+    score - · estimate 61.25 · bars 1.00 1.00 1.00 1.00
+    loading(0): done 2 × 15, 40.00 kg, red green
+    loading(1): done 2 × 15, 40.00 kg, change 0.00, orange
+    loading(2): done 2 × 16, 40.00 kg, change 0.00, orange
+    loading(3): next 2 × 17, 40.00 kg, change 0.00
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+order: barbell-back-squat, barbell-bench-press, pull-up, stairmaster-zone-2, mobility-test-hip9090, conventional-deadlift, barbell-overhead-press, barbell-row, stairmaster-zone-2, mobility-test-hip9090, barbell-incline-bench-press, db-reverse-lunge, lat-pulldown, reverse-pec-deck, stairmaster-zone-2, mobility-test-hip9090
+
+# first loading week, 2026-12-02
+lit 0 · kg · heat none
+Week 1 | 2026-11-30 – 2026-12-06 | Now | load 0.94 | now
+Week 2 | 2026-12-07 – 2026-12-13 | - | load 0.94
+Week 3 | 2026-12-14 – 2026-12-20 | Heaviest | load 1.00
+Week 4 | 2026-12-21 – 2026-12-27 | - | load 1.00
+Deload | 2026-12-28 – 2027-01-03 | Deload | load 0.65
+Full body A | 3 lifts · 9 sets · ~72 min | +9 min mobility | 3 lifts · 9 sets · ~72 min · +9 min mobility | next -
+  days: 2026-11-30 | - | - | - | -
+  Barbell Back Squat (barbell-back-squat) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 68.32 · estimate 140.63 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 110.00 kg, green green orange
+    loading(1): planned 3 × 5–8
+    loading(2): planned 3 × 5–8
+    loading(3): planned 3 × 5–8
+    deload: planned 2 × 5–8
+  Barbell Bench Press (barbell-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 54.05 · estimate 91.67 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 70.00 kg, green green orange
+    loading(1): planned 3 × 6–10
+    loading(2): planned 3 × 6–10
+    loading(3): planned 3 × 6–10
+    deload: planned 2 × 6–10
+  Pull-Up (pull-up) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score 61.16 · estimate 109.16 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 10, 0.00 kg, green orange orange
+    loading(1): planned 3 × 6–10
+    loading(2): planned 3 × 6–10, restPause
+    loading(3): planned 3 × 6–10, restPause
+    deload: planned 2 × 6–10
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+  Recovery:
+    Sauna (sauna) [no lift] | Recovery |  | 15 min | rest  | Heat after training, outside the session's time.
+Full body B | 4 lifts · 12 sets · ~63 min | +9 min mobility | 4 lifts · 12 sets · ~63 min · +9 min mobility | next 56 min
+  days: - next | - | - | - | -
+  Conventional Deadlift (conventional-deadlift) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 3 min | A main lift: the day's heaviest work, progressed first.
+    score 66.73 · estimate 166.80 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): next 3 × 7, 125.00 kg
+    loading(1): planned 3 × 5–8
+    loading(2): planned 3 × 5–8
+    loading(3): planned 3 × 5–8
+    deload: planned 2 × 5–8
+  Overhead Press (barbell-overhead-press) | Main lifts | 4·4·5·5 · 3 | 6–10 | rest 2 min | Overhead press is the weakest lift relative to the rest.
+    score 51.93 · estimate 56.90 · bars 0.80 0.80 1.00 1.00 0.60
+    loading(0): next 4 × 8, 40.00 kg
+    loading(1): planned 4 × 6–10
+    loading(2): planned 5 × 6–10
+    loading(3): planned 5 × 6–10
+    deload: planned 3 × 6–10
+  Barbell Row (barbell-row) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | Kept so every scored lift is trained each week. In the rests: Pigeon Stretch.
+    score 60.93 · estimate 81.11 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): next 3 × 8, 57.50 kg
+    loading(1): planned 3 × 6–10
+    loading(2): planned 3 × 6–10
+    loading(3): planned 3 × 6–10
+    deload: planned 2 × 6–10
+  Plank (plank) | Accessories | 2·2·3·3 · 2 | 1 | rest 45 s | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate - · bars 0.67 0.67 1.00 1.00 0.67
+    loading(0): next 2 × 1
+    loading(1): planned 2 × 1, 40 s
+    loading(2): planned 3 × 1, 40 s
+    loading(3): planned 3 × 1, 40 s
+    deload: planned 2 × 1, 40 s
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 22 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Figure-4 Glute Stretch (figure-four-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Cobra Stretch (cobra-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Supine Spinal Twist (supine-spinal-twist) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+Full body C | 4 lifts · 11 sets · ~59 min | +9 min mobility | 4 lifts · 11 sets · ~59 min · +9 min mobility | next -
+  days: - | - | - | - | -
+  Incline Barbell Bench Press (barbell-incline-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 56.99 · estimate 79.03 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): planned 3 × 6–10
+    loading(1): planned 3 × 6–10
+    loading(2): planned 3 × 6–10
+    loading(3): planned 3 × 6–10
+    deload: planned 2 × 6–10
+  Dumbbell Reverse Lunge (db-reverse-lunge) [A] | Accessories | 3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 33.55 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): planned 3 × 8–12
+    loading(1): planned 3 × 8–12
+    loading(2): planned 3 × 8–12
+    loading(3): planned 3 × 8–12
+    deload: planned 2 × 8–12
+  Lat Pulldown (lat-pulldown) [A] | Accessories | 3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 114.49 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): planned 3 × 8–12
+    loading(1): planned 3 × 8–12
+    loading(2): planned 3 × 8–12, restPause
+    loading(3): planned 3 × 8–12, restPause
+    deload: planned 2 × 8–12
+  Machine Crunch (machine-crunch) | Accessories | 2·2·2·2 · 1 | 10–15 | rest 1 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate - · bars 1.00 1.00 1.00 1.00 0.50
+    loading(0): planned 2 × 10–15
+    loading(1): planned 2 × 10–15
+    loading(2): planned 2 × 10–15
+    loading(3): planned 2 × 10–15
+    deload: planned 1 × 10–15
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+order: barbell-back-squat, barbell-bench-press, pull-up, stairmaster-zone-2, mobility-test-hip9090, sauna, conventional-deadlift, barbell-overhead-press, barbell-row, plank, stairmaster-zone-2, mobility-test-hip9090, barbell-incline-bench-press, db-reverse-lunge, lat-pulldown, machine-crunch, stairmaster-zone-2, mobility-test-hip9090
+
+# last loading week, 2026-12-25
+lit 3 · kg · heat none
+Week 1 | 2026-11-30 – 2026-12-06 | Done | load 0.94 | done
+Week 2 | 2026-12-07 – 2026-12-13 | Done | load 0.94 | done
+Week 3 | 2026-12-14 – 2026-12-20 | Done | load 1.00 | done
+Week 4 | 2026-12-21 – 2026-12-27 | Now | load 1.00 | now
+Deload | 2026-12-28 – 2027-01-03 | Deload | load 0.65
+Full body A | 3 lifts · 9 sets · ~72 min | +9 min mobility | 3 lifts · 9 sets · ~72 min · +9 min mobility | next -
+  days: 2026-11-30 | 2026-12-07 | 2026-12-16 | 2026-12-23 | -
+  Barbell Back Squat (barbell-back-squat) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 72.25 · estimate 148.49 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 110.00 kg, green green orange
+    loading(1): done 3 × 7, 112.50 kg, change 2.50, green orange orange
+    loading(2): done 3 × 7, 115.00 kg, change 2.50, green orange orange
+    loading(3): done 3 × 7, 117.50 kg, change 2.50, orange orange green
+    deload: planned 2 × 5–8
+  Barbell Bench Press (barbell-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 58.08 · estimate 97.31 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 70.00 kg, green green orange
+    loading(1): done 3 × 8, 72.50 kg, change 2.50, green orange orange
+    loading(2): done 3 × 6, 75.00 kg, change 2.50, orange green orange
+    loading(3): done 3 × 8, 75.00 kg, change 0.00, green orange orange
+    deload: planned 2 × 6–10
+  Pull-Up (pull-up) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score 62.74 · estimate 110.74 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 10, 0.00 kg, green orange orange
+    loading(1): done 3 × 6, 3.75 kg, change 3.75, green green orange
+    loading(2): done 3 × 8, 3.75 kg, change 0.00, restPause, green orange
+    loading(3): done 3 × 8, 5.00 kg, change 1.25, restPause, orange green
+    deload: planned 2 × 6–10
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+  Recovery:
+    Sauna (sauna) [no lift] | Recovery |  | 15 min | rest  | Heat after training, outside the session's time.
+Full body B | 4 lifts · 12 sets · ~63 min | +9 min mobility | 4 lifts · 12 sets · ~63 min · +9 min mobility | next 56 min
+  days: 2026-12-02 | 2026-12-09 | 2026-12-18 | - next | -
+  Conventional Deadlift (conventional-deadlift) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 3 min | A main lift: the day's heaviest work, progressed first.
+    score 69.74 · estimate 173.43 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 130.00 kg, green green orange
+    loading(1): done 3 × 7, 132.50 kg, change 2.50, green orange green
+    loading(2): done 3 × 7, 135.00 kg, change 2.50, green orange orange
+    loading(3): next 3 × 7, 137.50 kg, change 2.50
+    deload: planned 2 × 5–8
+  Overhead Press (barbell-overhead-press) | Main lifts | 4·4·5·5 · 3 | 6–10 | rest 2 min | Overhead press is the weakest lift relative to the rest.
+    score 53.60 · estimate 58.37 · bars 0.80 0.80 1.00 1.00 0.60
+    loading(0): done 4 × 6, 45.00 kg, green orange green orange
+    loading(1): done 4 × 8, 45.00 kg, change 0.00, green orange orange orange
+    loading(2): done 5 × 8, 45.00 kg, change 0.00, orange orange green orange orange
+    loading(3): next 5 × 8, 45.00 kg, change 0.00
+    deload: planned 3 × 6–10
+  Barbell Row (barbell-row) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | Kept so every scored lift is trained each week. In the rests: Pigeon Stretch.
+    score 63.59 · estimate 84.31 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 62.50 kg, green green orange
+    loading(1): done 3 × 6, 65.00 kg, change 2.50, orange green orange
+    loading(2): done 3 × 8, 65.00 kg, change 0.00, green orange orange
+    loading(3): next 3 × 8, 65.00 kg, change 0.00
+    deload: planned 2 × 6–10
+  Plank (plank) | Accessories | 2·2·3·3 · 2 | 1 | rest 45 s | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate - · bars 0.67 0.67 1.00 1.00 0.67
+    loading(0): done 2 × 1, 5.00 kg, 30 s, green orange
+    loading(1): done 2 × 3, 0.00 kg, change -5.00, green green
+    loading(2): done 3 × 4, 0.00 kg, change 0.00, green green green
+    loading(3): next 3 × 1, 0.00 kg, change 0.00
+    deload: planned 2 × 1, 40 s
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 22 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Figure-4 Glute Stretch (figure-four-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Cobra Stretch (cobra-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Supine Spinal Twist (supine-spinal-twist) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+Full body C | 4 lifts · 11 sets · ~59 min | +9 min mobility | 4 lifts · 11 sets · ~59 min · +9 min mobility | next -
+  days: 2026-12-04 | - missed | 2026-12-14 | 2026-12-21 | -
+  Incline Barbell Bench Press (barbell-incline-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 58.81 · estimate 81.07 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 60.00 kg, green orange green
+    loading(1): missed 3 × 6–10
+    loading(2): done 3 × 8, 62.50 kg, change 2.50, green orange orange
+    loading(3): done 3 × 6, 65.00 kg, change 2.50, orange green orange
+    deload: planned 2 × 6–10
+  Dumbbell Reverse Lunge (db-reverse-lunge) [A] | Accessories | 3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 34.59 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 12, 24.00 kg, orange orange orange
+    loading(1): missed 3 × 8–12
+    loading(2): done 3 × 8, 26.00 kg, change 2.00, orange green red
+    loading(3): done 3 × 9, 26.00 kg, change 0.00, orange green orange
+    deload: planned 2 × 8–12
+  Lat Pulldown (lat-pulldown) [A] | Accessories | 3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 115.92 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 10, 80.00 kg, green orange green
+    loading(1): missed 3 × 8–12
+    loading(2): done 3 × 10, 85.00 kg, change 5.00, restPause, green red
+    loading(3): done 3 × 10, 85.00 kg, change 0.00, restPause, orange green
+    deload: planned 2 × 8–12
+  Machine Crunch (machine-crunch) | Accessories | 2·2·2·2 · 1 | 10–15 | rest 1 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 64.37 · bars 1.00 1.00 1.00 1.00 0.50
+    loading(0): missed 0 × 10–15
+    loading(1): missed 2 × 10–15
+    loading(2): done 2 × 11, 45.00 kg, dropSet, orange
+    loading(3): done 2 × 12, 45.00 kg, change 0.00, dropSet, orange
+    deload: planned 1 × 10–15
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+order: barbell-back-squat, barbell-bench-press, pull-up, stairmaster-zone-2, mobility-test-hip9090, sauna, conventional-deadlift, barbell-overhead-press, barbell-row, plank, stairmaster-zone-2, mobility-test-hip9090, barbell-incline-bench-press, db-reverse-lunge, lat-pulldown, machine-crunch, stairmaster-zone-2, mobility-test-hip9090
+
+# deload, 2026-12-30
+lit 4 · kg · heat none
+Week 1 | 2026-11-30 – 2026-12-06 | Done | load 0.94 | done
+Week 2 | 2026-12-07 – 2026-12-13 | Done | load 0.94 | done
+Week 3 | 2026-12-14 – 2026-12-20 | Done | load 1.00 | done
+Week 4 | 2026-12-21 – 2026-12-27 | Done | load 1.00 | done
+Deload | 2026-12-28 – 2027-01-03 | Now | load 0.65 | now
+Full body A | 3 lifts · 9 sets · ~72 min | +9 min mobility | 3 lifts · 9 sets · ~72 min · +9 min mobility | next 32 min
+  days: 2026-11-30 | 2026-12-07 | 2026-12-16 | 2026-12-23 | - next
+  Barbell Back Squat (barbell-back-squat) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 72.25 · estimate 148.49 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 110.00 kg, green green orange
+    loading(1): done 3 × 7, 112.50 kg, change 2.50, green orange orange
+    loading(2): done 3 × 7, 115.00 kg, change 2.50, green orange orange
+    loading(3): done 3 × 7, 117.50 kg, change 2.50, orange orange green
+    deload: next 2 × 7, 102.50 kg, change -15.00
+  Barbell Bench Press (barbell-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 58.08 · estimate 97.31 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 70.00 kg, green green orange
+    loading(1): done 3 × 8, 72.50 kg, change 2.50, green orange orange
+    loading(2): done 3 × 6, 75.00 kg, change 2.50, orange green orange
+    loading(3): done 3 × 8, 75.00 kg, change 0.00, green orange orange
+    deload: next 2 × 8, 65.00 kg, change -10.00
+  Pull-Up (pull-up) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score 62.74 · estimate 110.74 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 10, 0.00 kg, green orange orange
+    loading(1): done 3 × 6, 3.75 kg, change 3.75, green green orange
+    loading(2): done 3 × 8, 3.75 kg, change 0.00, restPause, green orange
+    loading(3): done 3 × 8, 5.00 kg, change 1.25, restPause, orange green
+    deload: next 2 × 8, 0.00 kg, change -5.00
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+  Recovery:
+    Sauna (sauna) [no lift] | Recovery |  | 15 min | rest  | Heat after training, outside the session's time.
+Full body B | 4 lifts · 12 sets · ~63 min | +9 min mobility | 4 lifts · 12 sets · ~63 min · +9 min mobility | next -
+  days: 2026-12-02 | 2026-12-09 | 2026-12-18 | 2026-12-25 | -
+  Conventional Deadlift (conventional-deadlift) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 3 min | A main lift: the day's heaviest work, progressed first.
+    score 69.89 · estimate 173.77 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 130.00 kg, green green orange
+    loading(1): done 3 × 7, 132.50 kg, change 2.50, green orange green
+    loading(2): done 3 × 7, 135.00 kg, change 2.50, green orange orange
+    loading(3): done 3 × 5, 140.00 kg, change 5.00, orange green orange
+    deload: planned 2 × 5–8
+  Overhead Press (barbell-overhead-press) | Main lifts | 4·4·5·5 · 3 | 6–10 | rest 2 min | Overhead press is the weakest lift relative to the rest.
+    score 53.69 · estimate 58.45 · bars 0.80 0.80 1.00 1.00 0.60
+    loading(0): done 4 × 6, 45.00 kg, green orange green orange
+    loading(1): done 4 × 8, 45.00 kg, change 0.00, green orange orange orange
+    loading(2): done 5 × 8, 45.00 kg, change 0.00, orange orange green orange orange
+    loading(3): done 5 × 6, 47.50 kg, change 2.50, orange green orange orange orange
+    deload: planned 3 × 6–10
+  Barbell Row (barbell-row) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | Kept so every scored lift is trained each week. In the rests: Pigeon Stretch.
+    score 63.59 · estimate 84.31 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 62.50 kg, green green orange
+    loading(1): done 3 × 6, 65.00 kg, change 2.50, orange green orange
+    loading(2): done 3 × 8, 65.00 kg, change 0.00, green orange orange
+    loading(3): done 3 × 6, 67.50 kg, change 2.50, orange green orange
+    deload: planned 2 × 6–10
+  Plank (plank) | Accessories | 2·2·3·3 · 2 | 1 | rest 45 s | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate - · bars 0.67 0.67 1.00 1.00 0.67
+    loading(0): done 2 × 1, 5.00 kg, 30 s, green orange
+    loading(1): done 2 × 3, 0.00 kg, change -5.00, green green
+    loading(2): done 3 × 4, 0.00 kg, change 0.00, green green green
+    loading(3): done 3 × 4, 0.00 kg, change 0.00, green green green
+    deload: planned 2 × 1, 40 s
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 22 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Figure-4 Glute Stretch (figure-four-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Cobra Stretch (cobra-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Supine Spinal Twist (supine-spinal-twist) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+Full body C | 4 lifts · 11 sets · ~59 min | +9 min mobility | 4 lifts · 11 sets · ~59 min · +9 min mobility | next -
+  days: 2026-12-04 | - missed | 2026-12-14 | 2026-12-21 | 2026-12-28
+  Incline Barbell Bench Press (barbell-incline-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 58.81 · estimate 81.07 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 60.00 kg, green orange green
+    loading(1): missed 3 × 6–10
+    loading(2): done 3 × 8, 62.50 kg, change 2.50, green orange orange
+    loading(3): done 3 × 6, 65.00 kg, change 2.50, orange green orange
+    deload: done 2 × 6, 55.00 kg, change -10.00, green green
+  Dumbbell Reverse Lunge (db-reverse-lunge) [A] | Accessories | 3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 34.59 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 12, 24.00 kg, orange orange orange
+    loading(1): missed 3 × 8–12
+    loading(2): done 3 × 8, 26.00 kg, change 2.00, orange green red
+    loading(3): done 3 × 9, 26.00 kg, change 0.00, orange green orange
+    deload: done 2 × 9, 22.00 kg, change -4.00, green green
+  Lat Pulldown (lat-pulldown) [A] | Accessories | 3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 115.92 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 10, 80.00 kg, green orange green
+    loading(1): missed 3 × 8–12
+    loading(2): done 3 × 10, 85.00 kg, change 5.00, restPause, green red
+    loading(3): done 3 × 10, 85.00 kg, change 0.00, restPause, orange green
+    deload: done 2 × 10, 70.00 kg, change -15.00, green green
+  Machine Crunch (machine-crunch) | Accessories | 2·2·2·2 · 1 | 10–15 | rest 1 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 64.37 · bars 1.00 1.00 1.00 1.00 0.50
+    loading(0): missed 0 × 10–15
+    loading(1): missed 2 × 10–15
+    loading(2): done 2 × 11, 45.00 kg, dropSet, orange
+    loading(3): done 2 × 12, 45.00 kg, change 0.00, dropSet, orange
+    deload: done 1 × 12, 35.00 kg, change -10.00, green
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+order: barbell-back-squat, barbell-bench-press, pull-up, stairmaster-zone-2, mobility-test-hip9090, sauna, conventional-deadlift, barbell-overhead-press, barbell-row, plank, stairmaster-zone-2, mobility-test-hip9090, barbell-incline-bench-press, db-reverse-lunge, lat-pulldown, machine-crunch, stairmaster-zone-2, mobility-test-hip9090
+
+# deload that came early, 2026-12-16
+lit 4 · kg · heat none
+Week 1 | 2026-11-30 – 2026-12-06 | Done | load 0.92 | done
+Week 2 | 2026-12-07 – 2026-12-13 | Done | load 0.92 | done
+Week 3 | 2026-12-13 – 2026-12-14 | Done | load 1.00 | done
+Week 4 | 2026-12-13 – 2026-12-21 | - | load 1.00
+Deload | 2026-12-14 – 2026-12-20 | Now | load 0.65 | now
+Full body A | 3 lifts · 9 sets · ~72 min | +9 min mobility | 3 lifts · 9 sets · ~72 min · +9 min mobility | next 32 min
+  days: 2026-11-30 | 2026-12-07 | - missed | - missed | - next
+  Barbell Back Squat (barbell-back-squat) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 69.99 · estimate 143.98 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 110.00 kg, green green orange
+    loading(1): done 3 × 7, 112.50 kg, change 2.50, green orange orange
+    loading(2): missed 3 × 5–8
+    loading(3): missed 3 × 5–8
+    deload: next 2 × 7, 97.50 kg, change -15.00
+  Barbell Bench Press (barbell-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 55.74 · estimate 94.04 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 70.00 kg, green green orange
+    loading(1): done 3 × 8, 72.50 kg, change 2.50, green orange orange
+    loading(2): missed 3 × 6–10
+    loading(3): missed 3 × 6–10
+    deload: next 2 × 8, 62.50 kg, change -10.00
+  Pull-Up (pull-up) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score 61.10 · estimate 109.10 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 10, 0.00 kg, green orange orange
+    loading(1): done 3 × 6, 3.75 kg, change 3.75, green green orange
+    loading(2): missed 3 × 6–10
+    loading(3): missed 3 × 6–10
+    deload: next 2 × 6, 0.00 kg, change -3.75
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+  Recovery:
+    Sauna (sauna) [no lift] | Recovery |  | 15 min | rest  | Heat after training, outside the session's time.
+Full body B | 4 lifts · 12 sets · ~63 min | +9 min mobility | 4 lifts · 12 sets · ~63 min · +9 min mobility | next -
+  days: 2026-12-02 | 2026-12-09 | - missed | - missed | -
+  Conventional Deadlift (conventional-deadlift) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 3 min | A main lift: the day's heaviest work, progressed first.
+    score 68.26 · estimate 170.16 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 130.00 kg, green green orange
+    loading(1): done 3 × 7, 132.50 kg, change 2.50, green orange green
+    loading(2): missed 3 × 5–8
+    loading(3): missed 3 × 5–8
+    deload: planned 2 × 5–8
+  Overhead Press (barbell-overhead-press) | Main lifts | 4·4·5·5 · 3 | 6–10 | rest 2 min | Overhead press is the weakest lift relative to the rest.
+    score 53.60 · estimate 58.37 · bars 0.80 0.80 1.00 1.00 0.60
+    loading(0): done 4 × 6, 45.00 kg, green orange green orange
+    loading(1): done 4 × 8, 45.00 kg, change 0.00, green orange orange orange
+    loading(2): missed 5 × 6–10
+    loading(3): missed 5 × 6–10
+    deload: planned 3 × 6–10
+  Barbell Row (barbell-row) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | Kept so every scored lift is trained each week. In the rests: Pigeon Stretch.
+    score 60.89 · estimate 81.07 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 62.50 kg, green green orange
+    loading(1): done 3 × 6, 65.00 kg, change 2.50, orange green orange
+    loading(2): missed 3 × 6–10
+    loading(3): missed 3 × 6–10
+    deload: planned 2 × 6–10
+  Plank (plank) | Accessories | 2·2·3·3 · 2 | 1 | rest 45 s | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate - · bars 0.67 0.67 1.00 1.00 0.67
+    loading(0): done 2 × 1, 5.00 kg, 30 s, green orange
+    loading(1): done 2 × 3, 0.00 kg, change -5.00, green green
+    loading(2): missed 3 × 1, 40 s
+    loading(3): missed 3 × 1, 40 s
+    deload: planned 2 × 1, 40 s
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 22 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Figure-4 Glute Stretch (figure-four-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Cobra Stretch (cobra-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Supine Spinal Twist (supine-spinal-twist) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+Full body C | 1 lift · 3 sets · ~36 min | +8 min mobility | 1 lift · 3 sets · ~36 min · +8 min mobility | next -
+  days: 2026-12-04 | - missed | - missed | - missed | 2026-12-14
+  Incline Barbell Bench Press (barbell-incline-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 58.81 · estimate 81.07 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 60.00 kg, green orange green
+    loading(1): missed 3 × 6–10
+    loading(2): missed 3 × 6–10
+    loading(3): missed 3 × 6–10
+    deload: done 3 × 8, 62.50 kg, change 2.50, green orange orange
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Biceps Wall Stretch (biceps-wall-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+order: barbell-back-squat, barbell-bench-press, pull-up, stairmaster-zone-2, mobility-test-hip9090, sauna, conventional-deadlift, barbell-overhead-press, barbell-row, plank, stairmaster-zone-2, mobility-test-hip9090, barbell-incline-bench-press, stairmaster-zone-2, mobility-test-hip9090
+
+# next block, 2026-12-31
+lit none · kg · heat none
+Week 1 | 2027-01-04 – 2027-01-10 | - | load 0.97
+Week 2 | 2027-01-11 – 2027-01-17 | - | load 0.97
+Week 3 | 2027-01-18 – 2027-01-24 | Heaviest | load 1.00
+Week 4 | 2027-01-25 – 2027-01-31 | - | load 1.00
+Week 5 | 2027-02-01 – 2027-02-07 | - | load 1.00
+Deload | 2027-02-08 – 2027-02-14 | Deload | load 0.66
+Full body A | 3 lifts · 9 sets · ~60 min | +9 min mobility | 3 lifts · 9 sets · ~60 min · +9 min mobility | next -
+  days: - | - | - | - | - | -
+  Barbell Back Squat (barbell-back-squat) | Main lifts | 3·3·3·3·3 · 2 | 3–6 | rest 2 min | A main lift: the day's heaviest work, progressed first. Then 2 fast sets of 3.
+    score 72.25 · estimate 148.49 · bars 1.00 1.00 1.00 1.00 1.00 0.67
+    loading(0): planned 3 × 3–6
+    loading(1): planned 3 × 3–6
+    loading(2): planned 3 × 3–6
+    loading(3): planned 3 × 3–6
+    loading(4): planned 3 × 3–6
+    deload: planned 2 × 3–6
+  Barbell Bench Press (barbell-bench-press) | Main lifts | 3·3·3·3·3 · 2 | 3–6 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 58.08 · estimate 97.31 · bars 1.00 1.00 1.00 1.00 1.00 0.67
+    loading(0): planned 3 × 3–6
+    loading(1): planned 3 × 3–6
+    loading(2): planned 3 × 3–6
+    loading(3): planned 3 × 3–6
+    loading(4): planned 3 × 3–6
+    deload: planned 2 × 3–6
+  Pull-Up (pull-up) | Accessories | 3·3·3·3·3 · 2 | 6–10 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score 62.74 · estimate 110.74 · bars 1.00 1.00 1.00 1.00 1.00 0.67
+    loading(0): planned 3 × 6–10
+    loading(1): planned 3 × 6–10
+    loading(2): planned 3 × 6–10
+    loading(3): planned 3 × 6–10, restPause
+    loading(4): planned 3 × 6–10, restPause
+    deload: planned 2 × 6–10
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+Full body B | 3 lifts · 10 sets · ~59 min | +9 min mobility | 3 lifts · 10 sets · ~59 min · +9 min mobility | next -
+  days: - | - | - | - | - | -
+  Conventional Deadlift (conventional-deadlift) | Main lifts | 3·3·3·3·3 · 2 | 3–6 | rest 3 min | A main lift: the day's heaviest work, progressed first. Then 2 fast sets of 3.
+    score 69.89 · estimate 173.77 · bars 1.00 1.00 1.00 1.00 1.00 0.67
+    loading(0): planned 3 × 3–6
+    loading(1): planned 3 × 3–6
+    loading(2): planned 3 × 3–6
+    loading(3): planned 3 × 3–6
+    loading(4): planned 3 × 3–6
+    deload: planned 2 × 3–6
+  Overhead Press (barbell-overhead-press) | Main lifts | 4·4·5·5·5 · 3 | 3–6 | rest 2 min | Overhead press is the weakest lift relative to the rest.
+    score 53.69 · estimate 58.45 · bars 0.80 0.80 1.00 1.00 1.00 0.60
+    loading(0): planned 4 × 3–6
+    loading(1): planned 4 × 3–6
+    loading(2): planned 5 × 3–6
+    loading(3): planned 5 × 3–6
+    loading(4): planned 5 × 3–6
+    deload: planned 3 × 3–6
+  Barbell Row (barbell-row) | Accessories | 3·3·3·3·3 · 2 | 6–10 | rest 2 min | Kept so every scored lift is trained each week.
+    score 63.59 · estimate 84.31 · bars 1.00 1.00 1.00 1.00 1.00 0.67
+    loading(0): planned 3 × 6–10
+    loading(1): planned 3 × 6–10
+    loading(2): planned 3 × 6–10
+    loading(3): planned 3 × 6–10
+    loading(4): planned 3 × 6–10
+    deload: planned 2 × 6–10
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 19 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Figure-4 Glute Stretch (figure-four-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Supine Spinal Twist (supine-spinal-twist) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+Full body C | 3 lifts · 9 sets · ~59 min | +9 min mobility | 3 lifts · 9 sets · ~59 min · +9 min mobility | next -
+  days: - | - | - | - | - | -
+  Incline Barbell Bench Press (barbell-incline-bench-press) | Main lifts | 3·3·3·3·3 · 2 | 3–6 | rest 2 min | A main lift: the day's heaviest work, progressed first. Then 2 fast sets of 3.
+    score 58.81 · estimate 81.07 · bars 1.00 1.00 1.00 1.00 1.00 0.67
+    loading(0): planned 3 × 3–6
+    loading(1): planned 3 × 3–6
+    loading(2): planned 3 × 3–6
+    loading(3): planned 3 × 3–6
+    loading(4): planned 3 × 3–6
+    deload: planned 2 × 3–6
+  Dumbbell Reverse Lunge (db-reverse-lunge) | Accessories | 3·3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 34.59 · bars 1.00 1.00 1.00 1.00 1.00 0.67
+    loading(0): planned 3 × 8–12
+    loading(1): planned 3 × 8–12
+    loading(2): planned 3 × 8–12
+    loading(3): planned 3 × 8–12
+    loading(4): planned 3 × 8–12
+    deload: planned 2 × 8–12
+  Lat Pulldown (lat-pulldown) | Accessories | 3·3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 115.92 · bars 1.00 1.00 1.00 1.00 1.00 0.67
+    loading(0): planned 3 × 8–12
+    loading(1): planned 3 × 8–12
+    loading(2): planned 3 × 8–12
+    loading(3): planned 3 × 8–12, restPause
+    loading(4): planned 3 × 8–12, restPause
+    deload: planned 2 × 8–12
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+order: barbell-back-squat, barbell-bench-press, pull-up, stairmaster-zone-2, mobility-test-hip9090, conventional-deadlift, barbell-overhead-press, barbell-row, stairmaster-zone-2, mobility-test-hip9090, barbell-incline-bench-press, db-reverse-lunge, lat-pulldown, stairmaster-zone-2, mobility-test-hip9090
+
+# supersets off, 2026-12-09
+lit 1 · kg · heat none
+Week 1 | 2026-11-30 – 2026-12-06 | Done | load 0.94 | done
+Week 2 | 2026-12-07 – 2026-12-13 | Now | load 0.94 | now
+Week 3 | 2026-12-14 – 2026-12-20 | Heaviest | load 1.00
+Week 4 | 2026-12-21 – 2026-12-27 | - | load 1.00
+Deload | 2026-12-28 – 2027-01-03 | Deload | load 0.65
+Full body A | 3 lifts · 9 sets · ~72 min | - | 3 lifts · 9 sets · ~72 min | next -
+  days: 2026-11-30 | 2026-12-07 | - | - | -
+  Barbell Back Squat (barbell-back-squat) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 69.95 · estimate 143.91 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 110.00 kg, green green orange
+    loading(1): done 3 × 7, 112.50 kg, change 2.50, green orange orange
+    loading(2): planned 3 × 5–8
+    loading(3): planned 3 × 5–8
+    deload: planned 2 × 5–8
+  Barbell Bench Press (barbell-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 55.78 · estimate 94.09 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 70.00 kg, green green orange
+    loading(1): done 3 × 8, 72.50 kg, change 2.50, green orange orange
+    loading(2): planned 3 × 6–10
+    loading(3): planned 3 × 6–10
+    deload: planned 2 × 6–10
+  Pull-Up (pull-up) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score 61.16 · estimate 109.16 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 10, 0.00 kg, green orange orange
+    loading(1): done 3 × 6, 3.75 kg, change 3.75, green green orange
+    loading(2): planned 3 × 6–10, restPause
+    loading(3): planned 3 × 6–10, restPause
+    deload: planned 2 × 6–10
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Recovery:
+    Sauna (sauna) [no lift] | Recovery |  | 15 min | rest  | Heat after training, outside the session's time.
+Full body B | 4 lifts · 12 sets · ~63 min | - | 4 lifts · 12 sets · ~63 min | next 60 min
+  days: 2026-12-02 | - next | - | - | -
+  Conventional Deadlift (conventional-deadlift) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 3 min | A main lift: the day's heaviest work, progressed first.
+    score 66.73 · estimate 166.80 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 130.00 kg, green green orange
+    loading(1): next 3 × 7, 130.00 kg, change 0.00
+    loading(2): planned 3 × 5–8
+    loading(3): planned 3 × 5–8
+    deload: planned 2 × 5–8
+  Overhead Press (barbell-overhead-press) | Main lifts | 4·4·5·5 · 3 | 6–10 | rest 2 min | Overhead press is the weakest lift relative to the rest.
+    score 51.93 · estimate 56.90 · bars 0.80 0.80 1.00 1.00 0.60
+    loading(0): done 4 × 6, 45.00 kg, green orange green orange
+    loading(1): next 4 × 8, 42.50 kg, change -2.50
+    loading(2): planned 5 × 6–10
+    loading(3): planned 5 × 6–10
+    deload: planned 3 × 6–10
+  Barbell Row (barbell-row) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | Kept so every scored lift is trained each week. In the rests: Pigeon Stretch.
+    score 60.93 · estimate 81.11 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 62.50 kg, green green orange
+    loading(1): next 3 × 8, 62.50 kg, change 0.00
+    loading(2): planned 3 × 6–10
+    loading(3): planned 3 × 6–10
+    deload: planned 2 × 6–10
+  Plank (plank) | Accessories | 2·2·3·3 · 2 | 1 | rest 45 s | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate - · bars 0.67 0.67 1.00 1.00 0.67
+    loading(0): done 2 × 1, 5.00 kg, 30 s, green orange
+    loading(1): next 2 × 1, 0.00 kg, change -5.00
+    loading(2): planned 3 × 1, 40 s
+    loading(3): planned 3 × 1, 40 s
+    deload: planned 2 × 1, 40 s
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 22 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+Full body C | 4 lifts · 11 sets · ~59 min | - | 4 lifts · 11 sets · ~59 min | next -
+  days: 2026-12-04 | - | - | - | -
+  Incline Barbell Bench Press (barbell-incline-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 56.99 · estimate 79.03 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 60.00 kg, green orange green
+    loading(1): planned 3 × 6–10
+    loading(2): planned 3 × 6–10
+    loading(3): planned 3 × 6–10
+    deload: planned 2 × 6–10
+  Dumbbell Reverse Lunge (db-reverse-lunge) | Accessories | 3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 34.35 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 12, 24.00 kg, orange orange orange
+    loading(1): planned 3 × 8–12
+    loading(2): planned 3 × 8–12
+    loading(3): planned 3 × 8–12
+    deload: planned 2 × 8–12
+  Lat Pulldown (lat-pulldown) | Accessories | 3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 114.49 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 10, 80.00 kg, green orange green
+    loading(1): planned 3 × 8–12
+    loading(2): planned 3 × 8–12, restPause
+    loading(3): planned 3 × 8–12, restPause
+    deload: planned 2 × 8–12
+  Machine Crunch (machine-crunch) | Accessories | 2·2·2·2 · 1 | 10–15 | rest 1 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate - · bars 1.00 1.00 1.00 1.00 0.50
+    loading(0): missed 0 × 10–15
+    loading(1): planned 2 × 10–15
+    loading(2): planned 2 × 10–15
+    loading(3): planned 2 × 10–15
+    deload: planned 1 × 10–15
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+order: barbell-back-squat, barbell-bench-press, pull-up, stairmaster-zone-2, sauna, conventional-deadlift, barbell-overhead-press, barbell-row, plank, stairmaster-zone-2, barbell-incline-bench-press, db-reverse-lunge, lat-pulldown, machine-crunch, stairmaster-zone-2
+
+# lift set aside, 2026-12-18
+lit 2 · kg · heat none
+Week 1 | 2026-11-30 – 2026-12-06 | Done | load 0.94 | done
+Week 2 | 2026-12-07 – 2026-12-13 | Done | load 0.94 | done
+Week 3 | 2026-12-14 – 2026-12-20 | Now | load 1.00 | now
+Week 4 | 2026-12-21 – 2026-12-27 | - | load 1.00
+Deload | 2026-12-28 – 2027-01-03 | Deload | load 0.65
+Full body A | 3 lifts · 9 sets · ~72 min | +9 min mobility | 3 lifts · 9 sets · ~72 min · +9 min mobility | next -
+  days: 2026-11-30 | 2026-12-07 | 2026-12-16 | - | -
+  Barbell Back Squat (barbell-back-squat) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 71.63 · estimate 147.26 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 110.00 kg, green green orange
+    loading(1): done 3 × 7, 112.50 kg, change 2.50, green orange orange
+    loading(2): done 3 × 7, 115.00 kg, change 2.50, green orange orange
+    loading(3): planned 3 × 5–8
+    deload: planned 2 × 5–8
+  Barbell Bench Press (barbell-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 55.74 · estimate 94.04 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 70.00 kg, green green orange
+    loading(1): done 3 × 8, 72.50 kg, change 2.50, green orange orange
+    loading(2): done 3 × 6, 75.00 kg, change 2.50, orange green orange
+    loading(3): planned 3 × 6–10
+    deload: planned 2 × 6–10
+  Pull-Up (pull-up) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score 62.74 · estimate 110.74 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 10, 0.00 kg, green orange orange
+    loading(1): done 3 × 6, 3.75 kg, change 3.75, green green orange
+    loading(2): done 3 × 8, 3.75 kg, change 0.00, restPause, green orange
+    loading(3): planned 3 × 6–10, restPause
+    deload: planned 2 × 6–10
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+  Recovery:
+    Sauna (sauna) [no lift] | Recovery |  | 15 min | rest  | Heat after training, outside the session's time.
+Full body B | 4 lifts · 12 sets · ~63 min | +9 min mobility | 4 lifts · 12 sets · ~63 min · +9 min mobility | next 52 min
+  days: 2026-12-02 | 2026-12-09 | - next | - | -
+  Conventional Deadlift (conventional-deadlift) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 3 min | A main lift: the day's heaviest work, progressed first.
+    score 68.26 · estimate 170.16 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 130.00 kg, green green orange
+    loading(1): done 3 × 7, 132.50 kg, change 2.50, green orange green
+    loading(2): next 3 × 7, 132.50 kg, change 0.00
+    loading(3): planned 3 × 5–8
+    deload: planned 2 × 5–8
+  Overhead Press (barbell-overhead-press) | Main lifts | 4·4·5·5 · 3 | 6–10 | rest 2 min | Overhead press is the weakest lift relative to the rest.
+    score 53.60 · estimate 58.37 · bars 0.80 0.80 1.00 1.00 0.60
+    loading(0): done 4 × 6, 45.00 kg, green orange green orange
+    loading(1): done 4 × 8, 45.00 kg, change 0.00, green orange orange orange
+    loading(2): next 5 × 8, 45.00 kg, change 0.00
+    loading(3): planned 5 × 6–10
+    deload: planned 3 × 6–10
+  Barbell Row (barbell-row) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | Kept so every scored lift is trained each week. In the rests: Pigeon Stretch.
+    score 60.89 · estimate 81.07 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 62.50 kg, green green orange
+    loading(1): done 3 × 6, 65.00 kg, change 2.50, orange green orange
+    loading(2): next 3 × 8, 62.50 kg, change -2.50
+    loading(3): planned 3 × 6–10
+    deload: planned 2 × 6–10
+  Plank (plank) | Accessories | 2·2·3·3 · 2 | 1 | rest 45 s | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate - · bars 0.67 0.67 1.00 1.00 0.67
+    loading(0): done 2 × 1, 5.00 kg, 30 s, green orange
+    loading(1): done 2 × 3, 0.00 kg, change -5.00, green green
+    loading(2): next 3 × 1, 0.00 kg, change 0.00
+    loading(3): planned 3 × 1, 40 s
+    deload: planned 2 × 1, 40 s
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 22 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Figure-4 Glute Stretch (figure-four-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Cobra Stretch (cobra-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Supine Spinal Twist (supine-spinal-twist) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+Full body C | 4 lifts · 11 sets · ~59 min | +9 min mobility | 4 lifts · 11 sets · ~59 min · +9 min mobility | next -
+  days: 2026-12-04 | - missed | 2026-12-14 | - | -
+  Incline Barbell Bench Press (barbell-incline-bench-press) [set aside] | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 58.81 · estimate 81.07 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 60.00 kg, green orange green
+    loading(1): missed 3 × 6–10
+    loading(2): done 3 × 8, 62.50 kg, change 2.50, green orange orange
+    loading(3): planned 3 × 6–10
+    deload: planned 2 × 6–10
+  Dumbbell Reverse Lunge (db-reverse-lunge) [A] | Accessories | 3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 34.33 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 12, 24.00 kg, orange orange orange
+    loading(1): missed 3 × 8–12
+    loading(2): done 3 × 8, 26.00 kg, change 2.00, orange green red
+    loading(3): planned 3 × 8–12
+    deload: planned 2 × 8–12
+  Lat Pulldown (lat-pulldown) [A] | Accessories | 3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 115.38 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 10, 80.00 kg, green orange green
+    loading(1): missed 3 × 8–12
+    loading(2): done 3 × 10, 85.00 kg, change 5.00, restPause, green red
+    loading(3): planned 3 × 8–12, restPause
+    deload: planned 2 × 8–12
+  Machine Crunch (machine-crunch) | Accessories | 2·2·2·2 · 1 | 10–15 | rest 1 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 62.87 · bars 1.00 1.00 1.00 1.00 0.50
+    loading(0): missed 0 × 10–15
+    loading(1): missed 2 × 10–15
+    loading(2): done 2 × 11, 45.00 kg, dropSet, orange
+    loading(3): planned 2 × 10–15, dropSet
+    deload: planned 1 × 10–15
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+order: barbell-back-squat, barbell-bench-press, pull-up, stairmaster-zone-2, mobility-test-hip9090, sauna, conventional-deadlift, barbell-overhead-press, barbell-row, plank, stairmaster-zone-2, mobility-test-hip9090, barbell-incline-bench-press, db-reverse-lunge, lat-pulldown, machine-crunch, stairmaster-zone-2, mobility-test-hip9090
+
+# hour with a sauna, 2026-12-14
+lit 2 · lb · heat sauna 10 min
+Week 1 | 2026-11-30 – 2026-12-06 | Done | load 0.94 | done
+Week 2 | 2026-12-07 – 2026-12-13 | Done | load 0.94 | done
+Week 3 | 2026-12-14 – 2026-12-20 | Now | load 1.00 | now
+Week 4 | 2026-12-21 – 2026-12-27 | - | load 1.00
+Deload | 2026-12-28 – 2027-01-03 | Deload | load 0.65
+Full body A | 3 lifts · 9 sets · ~72 min | +9 min mobility | 3 lifts · 9 sets · ~72 min · +9 min mobility | next -
+  days: 2026-11-30 | 2026-12-07 | - | - | -
+  Barbell Back Squat (barbell-back-squat) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 69.95 · estimate 143.91 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 110.00 kg, green green orange
+    loading(1): done 3 × 7, 112.50 kg, change 2.50, green orange orange
+    loading(2): planned 3 × 5–8
+    loading(3): planned 3 × 5–8
+    deload: planned 2 × 5–8
+  Barbell Bench Press (barbell-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 55.78 · estimate 94.09 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 70.00 kg, green green orange
+    loading(1): done 3 × 8, 72.50 kg, change 2.50, green orange orange
+    loading(2): planned 3 × 6–10
+    loading(3): planned 3 × 6–10
+    deload: planned 2 × 6–10
+  Pull-Up (pull-up) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score 61.16 · estimate 109.16 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 10, 0.00 kg, green orange orange
+    loading(1): done 3 × 6, 3.75 kg, change 3.75, green green orange
+    loading(2): planned 3 × 6–10, restPause
+    loading(3): planned 3 × 6–10, restPause
+    deload: planned 2 × 6–10
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+  Recovery:
+    Sauna (sauna) [no lift] | Recovery |  | 15 min | rest  | Heat after training, outside the session's time.
+Full body B | 4 lifts · 12 sets · ~63 min | +9 min mobility | 4 lifts · 12 sets · ~63 min · +9 min mobility | next -
+  days: 2026-12-02 | 2026-12-09 | - | - | -
+  Conventional Deadlift (conventional-deadlift) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 3 min | A main lift: the day's heaviest work, progressed first.
+    score 68.21 · estimate 170.07 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 130.00 kg, green green orange
+    loading(1): done 3 × 7, 132.50 kg, change 2.50, green orange green
+    loading(2): planned 3 × 5–8
+    loading(3): planned 3 × 5–8
+    deload: planned 2 × 5–8
+  Overhead Press (barbell-overhead-press) | Main lifts | 4·4·5·5 · 3 | 6–10 | rest 2 min | Overhead press is the weakest lift relative to the rest.
+    score 53.64 · estimate 58.40 · bars 0.80 0.80 1.00 1.00 0.60
+    loading(0): done 4 × 6, 45.00 kg, green orange green orange
+    loading(1): done 4 × 8, 45.00 kg, change 0.00, green orange orange orange
+    loading(2): planned 5 × 6–10
+    loading(3): planned 5 × 6–10
+    deload: planned 3 × 6–10
+  Barbell Row (barbell-row) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | Kept so every scored lift is trained each week. In the rests: Pigeon Stretch.
+    score 60.93 · estimate 81.11 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 62.50 kg, green green orange
+    loading(1): done 3 × 6, 65.00 kg, change 2.50, orange green orange
+    loading(2): planned 3 × 6–10
+    loading(3): planned 3 × 6–10
+    deload: planned 2 × 6–10
+  Plank (plank) | Accessories | 2·2·3·3 · 2 | 1 | rest 45 s | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate - · bars 0.67 0.67 1.00 1.00 0.67
+    loading(0): done 2 × 1, 5.00 kg, 30 s, green orange
+    loading(1): done 2 × 3, 0.00 kg, change -5.00, green green
+    loading(2): planned 3 × 1, 40 s
+    loading(3): planned 3 × 1, 40 s
+    deload: planned 2 × 1, 40 s
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 22 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Figure-4 Glute Stretch (figure-four-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Cobra Stretch (cobra-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Supine Spinal Twist (supine-spinal-twist) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+Full body C | 4 lifts · 11 sets · ~59 min | +9 min mobility | 4 lifts · 11 sets · ~59 min · +9 min mobility | next 50 min
+  days: 2026-12-04 | - missed | - next | - | -
+  Incline Barbell Bench Press (barbell-incline-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 56.99 · estimate 79.03 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 60.00 kg, green orange green
+    loading(1): missed 3 × 6–10
+    loading(2): next 3 × 8, 60.00 kg, change 0.00
+    loading(3): planned 3 × 6–10
+    deload: planned 2 × 6–10
+  Dumbbell Reverse Lunge (db-reverse-lunge) [A] | Accessories | 3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 34.35 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 12, 24.00 kg, orange orange orange
+    loading(1): missed 3 × 8–12
+    loading(2): next 3 × 10, 24.00 kg, change 0.00
+    loading(3): planned 3 × 8–12
+    deload: planned 2 × 8–12
+  Lat Pulldown (lat-pulldown) [A] | Accessories | 3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 114.49 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 10, 80.00 kg, green orange green
+    loading(1): missed 3 × 8–12
+    loading(2): next 3 × 10, 80.00 kg, change 0.00, restPause
+    loading(3): planned 3 × 8–12, restPause
+    deload: planned 2 × 8–12
+  Machine Crunch (machine-crunch) | Accessories | 2·2·2·2 · 1 | 10–15 | rest 1 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate - · bars 1.00 1.00 1.00 1.00 0.50
+    loading(0): missed 0 × 10–15
+    loading(1): missed 2 × 10–15
+    loading(2): next 2 × 13
+    loading(3): planned 2 × 10–15
+    deload: planned 1 × 10–15
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+order: barbell-back-squat, barbell-bench-press, pull-up, stairmaster-zone-2, mobility-test-hip9090, sauna, conventional-deadlift, barbell-overhead-press, barbell-row, plank, stairmaster-zone-2, mobility-test-hip9090, barbell-incline-bench-press, db-reverse-lunge, lat-pulldown, machine-crunch, stairmaster-zone-2, mobility-test-hip9090
+
+# block that's over, 2027-01-07
+lit none · kg · heat none
+Week 1 | 2026-11-30 – 2026-12-06 | Done | load 0.94 | done
+Week 2 | 2026-12-07 – 2026-12-13 | Done | load 0.94 | done
+Week 3 | 2026-12-14 – 2026-12-20 | Done | load 1.00 | done
+Week 4 | 2026-12-21 – 2026-12-27 | Done | load 1.00 | done
+Deload | 2026-12-28 – 2027-01-03 | Done | load 0.65 | done
+Full body A | 3 lifts · 9 sets · ~72 min | +9 min mobility | 3 lifts · 9 sets · ~72 min · +9 min mobility | next -
+  days: 2026-11-30 | 2026-12-07 | 2026-12-16 | 2026-12-23 | 2026-12-30
+  Barbell Back Squat (barbell-back-squat) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 72.25 · estimate 148.49 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 110.00 kg, green green orange
+    loading(1): done 3 × 7, 112.50 kg, change 2.50, green orange orange
+    loading(2): done 3 × 7, 115.00 kg, change 2.50, green orange orange
+    loading(3): done 3 × 7, 117.50 kg, change 2.50, orange orange green
+    deload: done 2 × 7, 102.50 kg, change -15.00, green green
+  Barbell Bench Press (barbell-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 58.08 · estimate 97.31 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 70.00 kg, green green orange
+    loading(1): done 3 × 8, 72.50 kg, change 2.50, green orange orange
+    loading(2): done 3 × 6, 75.00 kg, change 2.50, orange green orange
+    loading(3): done 3 × 8, 75.00 kg, change 0.00, green orange orange
+    deload: done 2 × 8, 65.00 kg, change -10.00, green green
+  Pull-Up (pull-up) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score 62.74 · estimate 110.74 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 10, 0.00 kg, green orange orange
+    loading(1): done 3 × 6, 3.75 kg, change 3.75, green green orange
+    loading(2): done 3 × 8, 3.75 kg, change 0.00, restPause, green orange
+    loading(3): done 3 × 8, 5.00 kg, change 1.25, restPause, orange green
+    deload: done 2 × 8, 0.00 kg, change -5.00, green green
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+  Recovery:
+    Sauna (sauna) [no lift] | Recovery |  | 15 min | rest  | Heat after training, outside the session's time.
+Full body B | 4 lifts · 12 sets · ~63 min | +9 min mobility | 4 lifts · 12 sets · ~63 min · +9 min mobility | next -
+  days: 2026-12-02 | 2026-12-09 | 2026-12-18 | 2026-12-25 | 2027-01-01
+  Conventional Deadlift (conventional-deadlift) | Main lifts | 3·3·3·3 · 2 | 5–8 | rest 3 min | A main lift: the day's heaviest work, progressed first.
+    score 69.89 · estimate 173.77 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 7, 130.00 kg, green green orange
+    loading(1): done 3 × 7, 132.50 kg, change 2.50, green orange green
+    loading(2): done 3 × 7, 135.00 kg, change 2.50, green orange orange
+    loading(3): done 3 × 5, 140.00 kg, change 5.00, orange green orange
+    deload: done 2 × 5, 122.50 kg, change -17.50, green green
+  Overhead Press (barbell-overhead-press) | Main lifts | 4·4·5·5 · 3 | 6–10 | rest 2 min | Overhead press is the weakest lift relative to the rest.
+    score 53.69 · estimate 58.45 · bars 0.80 0.80 1.00 1.00 0.60
+    loading(0): done 4 × 6, 45.00 kg, green orange green orange
+    loading(1): done 4 × 8, 45.00 kg, change 0.00, green orange orange orange
+    loading(2): done 5 × 8, 45.00 kg, change 0.00, orange orange green orange orange
+    loading(3): done 5 × 6, 47.50 kg, change 2.50, orange green orange orange orange
+    deload: done 3 × 6, 40.00 kg, change -7.50, green green green
+  Barbell Row (barbell-row) | Accessories | 3·3·3·3 · 2 | 6–10 | rest 2 min | Kept so every scored lift is trained each week. In the rests: Pigeon Stretch.
+    score 63.59 · estimate 84.31 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 62.50 kg, green green orange
+    loading(1): done 3 × 6, 65.00 kg, change 2.50, orange green orange
+    loading(2): done 3 × 8, 65.00 kg, change 0.00, green orange orange
+    loading(3): done 3 × 6, 67.50 kg, change 2.50, orange green orange
+    deload: done 2 × 6, 57.50 kg, change -10.00, green green
+  Plank (plank) | Accessories | 2·2·3·3 · 2 | 1 | rest 45 s | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate - · bars 0.67 0.67 1.00 1.00 0.67
+    loading(0): done 2 × 1, 5.00 kg, 30 s, green orange
+    loading(1): done 2 × 3, 0.00 kg, change -5.00, green green
+    loading(2): done 3 × 4, 0.00 kg, change 0.00, green green green
+    loading(3): done 3 × 4, 0.00 kg, change 0.00, green green green
+    deload: done 2 × 1, 0.00 kg, change 0.00, green green
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 22 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Figure-4 Glute Stretch (figure-four-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Cobra Stretch (cobra-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Supine Spinal Twist (supine-spinal-twist) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+Full body C | 4 lifts · 11 sets · ~59 min | +9 min mobility | 4 lifts · 11 sets · ~59 min · +9 min mobility | next 42 min
+  days: 2026-12-04 | - missed | 2026-12-14 | 2026-12-21 | 2026-12-28
+  Incline Barbell Bench Press (barbell-incline-bench-press) | Main lifts | 3·3·3·3 · 2 | 6–10 | rest 2 min | A main lift: the day's heaviest work, progressed first.
+    score 58.81 · estimate 81.07 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 8, 60.00 kg, green orange green
+    loading(1): missed 3 × 6–10
+    loading(2): done 3 × 8, 62.50 kg, change 2.50, green orange orange
+    loading(3): done 3 × 6, 65.00 kg, change 2.50, orange green orange
+    deload: done 2 × 6, 55.00 kg, change -10.00, green green
+  Dumbbell Reverse Lunge (db-reverse-lunge) [A] | Accessories | 3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 34.59 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 12, 24.00 kg, orange orange orange
+    loading(1): missed 3 × 8–12
+    loading(2): done 3 × 8, 26.00 kg, change 2.00, orange green red
+    loading(3): done 3 × 9, 26.00 kg, change 0.00, orange green orange
+    deload: done 2 × 9, 22.00 kg, change -4.00, green green
+  Lat Pulldown (lat-pulldown) [A] | Accessories | 3·3·3·3 · 2 | 8–12 | rest 2 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 115.92 · bars 1.00 1.00 1.00 1.00 0.67
+    loading(0): done 3 × 10, 80.00 kg, green orange green
+    loading(1): missed 3 × 8–12
+    loading(2): done 3 × 10, 85.00 kg, change 5.00, restPause, green red
+    loading(3): done 3 × 10, 85.00 kg, change 0.00, restPause, orange green
+    deload: done 2 × 10, 70.00 kg, change -15.00, green green
+  Machine Crunch (machine-crunch) | Accessories | 2·2·2·2 · 1 | 10–15 | rest 1 min | An accessory: volume for the muscles the main lifts leave short.
+    score - · estimate 64.37 · bars 1.00 1.00 1.00 1.00 0.50
+    loading(0): missed 0 × 10–15
+    loading(1): missed 2 × 10–15
+    loading(2): done 2 × 11, 45.00 kg, dropSet, orange
+    loading(3): done 2 × 12, 45.00 kg, change 0.00, dropSet, orange
+    deload: done 1 × 12, 35.00 kg, change -10.00, green
+  StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 25 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
+  Mobility:
+    90/90 hip switch (mobility-test-hip9090) [no lift] | Mobility |  |  | rest  | Not tested yet: hips.
+    90/90 Hip Switches (hip-90-90-switches) [no lift] | Mobility |  |  | rest  | For the area tested: hips.
+    Pigeon Stretch (pigeon-stretch) [no lift] | Mobility |  | 45 s | rest  | For the area tested: hips.
+    Doorway Chest Stretch (doorway-chest-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Standing Quad Stretch (standing-quad-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Kneeling Hip Flexor Stretch (kneeling-hip-flexor-stretch) [no lift] | Mobility |  | 30 s | rest  | Stretches for what you trained, after your hour.
+    Light Band Pull-Aparts (band-pull-apart-warmup) [no lift] | Mobility |  |  | rest  | Light band work for the shoulders, after a day of upper-body lifting.
+    Wrist Circles (wrist-circles) [no lift] | Mobility |  |  | rest  | For the wrists, after a day of pressing.
+order: barbell-back-squat, barbell-bench-press, pull-up, stairmaster-zone-2, mobility-test-hip9090, sauna, conventional-deadlift, barbell-overhead-press, barbell-row, plank, stairmaster-zone-2, mobility-test-hip9090, barbell-incline-bench-press, db-reverse-lunge, lat-pulldown, machine-crunch, stairmaster-zone-2, mobility-test-hip9090
+

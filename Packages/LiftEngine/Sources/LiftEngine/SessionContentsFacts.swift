@@ -13,7 +13,8 @@ public struct SessionContentsFacts: Equatable, Sendable {
         public var id: UUID { item.id }
         public var block: SessionBlockKind { item.block }
         public var firstSet: SetPrescription? { item.workSets.first }
-        /// One of its sets is rest-pause or a drop set, which its line says.
+        /// One of its sets is rest-pause or a drop set, which its line says. Fast sets don't count here, though `ItemLine`'s `styled`
+        /// has the words of either.
         public var styled: Bool { item.workSets.contains { $0.style != nil } }
     }
 

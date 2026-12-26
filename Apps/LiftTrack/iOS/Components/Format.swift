@@ -108,14 +108,7 @@ enum Format {
         "\(HeatEntry.shown(celsius, fahrenheit: fahrenheit))°\(fahrenheit ? "F" : "C")"
     }
 
-    static func duration(_ seconds: Int) -> String {
-        if seconds >= 60 {
-            let m = seconds / 60
-            let s = seconds % 60
-            return s == 0 ? "\(m) min" : "\(m):\(String(format: "%02d", s))"
-        }
-        return "\(seconds) s"
-    }
+    static func duration(_ seconds: Int) -> String { DurationWords.of(seconds) }
 
     static func clock(_ seconds: Int) -> String {
         let s = max(0, seconds)

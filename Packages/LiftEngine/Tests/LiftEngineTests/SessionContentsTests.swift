@@ -24,7 +24,9 @@ struct SessionContentsTests {
 
     var warmup: PlannedItem { item(.warmup, "wall-slides", role: .mobility) }
     var bench: PlannedItem {
-        DockSupport.item("barbell-bench-press", [DockSupport.set(.warmup, 40, 8), DockSupport.set(.working, 80, 6)], block: .main)
+        DockSupport.item(
+            "barbell-bench-press", [DockSupport.set(.warmup, 40, 8), DockSupport.set(.working, 80, 6), DockSupport.set(.working, 85, 5)],
+            block: .main)
     }
     var bike: PlannedItem {
         var bike = item(.conditioning, CardioSwapTests.bike, role: .conditioning)
@@ -35,13 +37,14 @@ struct SessionContentsTests {
     func sauna(_ seconds: Int?) -> PlannedItem { item(.recovery, "sauna", role: .recovery, seconds: seconds) }
 
     @Test func splitsAPlanAsTodayDoes() {
-        let items = [warmup, bench, DockSupport.curl(), DockSupport.pulldown(), bike, stretch, sauna(900)]
+        // An accessory before the main lift, as someone who dragged it there has it.
+        let items = [warmup, DockSupport.curl(), bench, DockSupport.pulldown(), bike, stretch, sauna(900)]
         let all = contents(items)
         #expect(all.lifts.map(\.id) == [items[1].id, items[2].id, items[3].id], "the lifts, in the session's order")
-        #expect(all.lifts.map(\.exercise.id) == ["barbell-bench-press", "seated-leg-curl", "lat-pulldown"])
-        #expect(all.lifts.map(\.block) == [.main, .accessory, .accessory])
-        #expect(all.lifts.map(\.styled) == [false, true, true], "a rest-pause or drop set makes its line another one")
-        #expect(all.lifts.map(\.firstSet?.loadKg) == [80, 45, 60], "the first work set's, after its warm-up")
+        #expect(all.lifts.map(\.exercise.id) == ["seated-leg-curl", "barbell-bench-press", "lat-pulldown"])
+        #expect(all.lifts.map(\.block) == [.accessory, .main, .accessory])
+        #expect(all.lifts.map(\.styled) == [true, false, true], "a rest-pause or drop set makes its line another one")
+        #expect(all.lifts.map(\.firstSet?.loadKg) == [45, 80, 60], "the first work set's, after its warm-up")
         #expect(all.mobilityMinutes == DockSupport.session(items).plan.mobilityMinutes)
         #expect(all.heat.map(\.id) == [items[6].id])
         #expect(all.others == [.warmup, .conditioning])
@@ -82,8 +85,10 @@ struct SessionContentsTests {
     @Test func aLiftsLineIsItsSetsAndTheFirstOnesWeight() {
         let bench = "barbell-bench-press"
         let warm = DockSupport.set(.warmup, 40, 8)
+        // The lightest of them, as when the weight goes up from set to set: it still speaks for all.
         let first = DockSupport.set(.working, 80, 6)
-        #expect(line(bench, [warm, warm, first, first, first]) == .sets(count: 3, reps: 6, styled: nil, load: .external(80)))
+        let heavier = DockSupport.set(.working, 90, 4)
+        #expect(line(bench, [warm, warm, first, heavier, heavier]) == .sets(count: 3, reps: 6, styled: nil, load: .external(80)))
         #expect(line(bench, [first, DockSupport.set(.working, 70, 9)]) == .sets(count: 2, reps: 6, styled: nil, load: .external(80)))
         #expect(line("db-curl", [DockSupport.set(.working, 12, 10)]) == .sets(count: 1, reps: 10, styled: nil, load: .perHand(12)))
         #expect(line("pull-up", [DockSupport.set(.working, 0, 6)]) == .sets(count: 1, reps: 6, styled: nil, load: .bodyweight))

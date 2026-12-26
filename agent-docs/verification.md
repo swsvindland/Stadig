@@ -381,6 +381,11 @@ Today's session and the session's outline, whose rows moved into LiftEngine (M3b
 - The iPad (`-seedSampleData`), against the build before the move, the same words in the same places: Today's "In today's session" with a rest-pause or drop set, fast sets, mobility and a sauna (`-gymSauna`) in it, and in `-startSession` the outline, with an exercise skipped and cardio in it, and the card of one that's swapped in ("Instead of …").
 - The iPhone's session page: the line of the exercise after this one, and the rows of the whole session.
 
+The program desk, whose rules moved into LiftEngine (M3b, 2026-12-26, `claude/android-apps`), owed by eye on the Mac and the iPad, as only the tests and the builds have run. Against the build before the move, the same picture each time:
+
+- `-seedSampleData -tab program`: the weeks over the columns, each day's header, its lifts across the weeks with their scores and changes, the cardio and the lines of drills, and the next block beside it, offered and planned (Plan the Next Block).
+- `-programLift <exercise id>`: the lift grown on the desk, with its share of the estimate, and its inspector: what's next, its rest, what's done in it and its superset, and its day at 30, 45, 60 and 90 minutes.
+
 Android's Progress, history, Body and photos (M2e, 2026-12-25, `claude/android-apps`), owed with the milestone's gate, once the lines are joined:
 
 - Everything once from clean: `STRICT=1` tests of every package, both apps' unit tests on the iPhone and hosted in the Mac apps, every Apple build, `android-packages` for all three ABIs, `android-test`, and `android-connected` for every module.

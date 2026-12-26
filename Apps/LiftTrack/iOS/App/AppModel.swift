@@ -409,8 +409,9 @@ final class AppModel {
             today: today)
     }
 
-    func recompute() {
-        today = .today
+    /// A `day` other than today is a test's.
+    func recompute(on day: Day = .today) {
+        today = day
         guard let state else {
             analysis = nil
             snapshot = nil
@@ -795,12 +796,7 @@ final class AppModel {
     /// fatigue and priorities a new block weighs, in the person's usual gym.
     /// Nothing is saved; Today's "Short on time?" is what refits a session.
     func refitted(_ day: PlannedDay, of mesocycle: Mesocycle, minutes: Int) -> PlannedDay? {
-        guard let profile, let analysis else { return nil }
-        var input = generatorInput(
-            profile: profile, gym: gym, kind: mesocycle.block.kind, start: mesocycle.block.start, loadingWeeks: mesocycle.block.loadingWeeks,
-            phase: analysis.phase)
-        input.profile.schedule.minutesPerSession = minutes
-        return ProgramGenerator.refit(day, minutes: minutes, input: input)
+        snapshot?.refitted(day, of: mesocycle, minutes: minutes)
     }
 
     // MARK: Library

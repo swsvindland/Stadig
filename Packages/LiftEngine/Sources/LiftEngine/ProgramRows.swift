@@ -1,43 +1,42 @@
 import ExerciseLibrary
 import Foundation
-import LiftEngine
 import SystemCore
 
 /// One slot of a block as the Program table shows it, its columns already worked out.
-struct ProgramRow: Identifiable, Hashable {
+public struct ProgramRow: Identifiable, Hashable, Sendable {
     /// The slot's id: unique across every block, so one selection serves two tables side by side.
-    let id: UUID
-    let dayID: UUID
-    let exerciseID: String
-    let exercise: String
-    let role: String
-    let blockKind: SessionBlockKind
+    public let id: UUID
+    public let dayID: UUID
+    public let exerciseID: String
+    public let exercise: String
+    public let role: String
+    public let blockKind: SessionBlockKind
     /// "3·3·4·4 · 2"; conditioning's minutes and kind; empty for drills and the sauna.
-    let sets: String
-    let reps: String
-    let rest: String
+    public let sets: String
+    public let reps: String
+    public let rest: String
     /// "A", "B": slots that share a letter are done as a superset.
-    let superset: String
-    let why: String
+    public let superset: String
+    public let why: String
     /// Set aside in Library: today's session swaps it out.
-    let setAside: Bool
-    let isStrength: Bool
+    public let setAside: Bool
+    public let isStrength: Bool
 }
 
 /// A day of the block and its rows.
-struct ProgramDay: Identifiable, Hashable {
-    let id: UUID
-    let name: String
-    let minutes: Int
-    let isNext: Bool
-    let rows: [ProgramRow]
+public struct ProgramDay: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public let name: String
+    public let minutes: Int
+    public let isNext: Bool
+    public let rows: [ProgramRow]
 }
 
-enum ProgramRows {
+public enum ProgramRows {
     /// Every day of a block and its slots, in the order each session runs them: `days` are the
-    /// block's days as `AppModel.inSessionOrder(_:minutes:)` gives them, which keeps every day's and slot's id
+    /// block's days as `LiftSnapshot.shown(_:minutes:)` gives them, which keeps every day's and slot's id
     /// and pairs nothing while supersets are off, so no slot gets a letter then.
-    static func days(
+    public static func days(
         _ days: [PlannedDay], of mesocycle: Mesocycle, nextDayID: UUID?, catalog: ExerciseCatalog, avoid: Set<String>
     ) -> [ProgramDay] {
         days.map { day in
@@ -51,7 +50,7 @@ enum ProgramRows {
         }
     }
 
-    static func row(
+    public static func row(
         _ slot: SlotPlan, in kind: SessionBlockKind, day: PlannedDay, block: TrainingBlock, groups: [Int], catalog: ExerciseCatalog,
         avoid: Set<String>
     ) -> ProgramRow {
@@ -60,7 +59,7 @@ enum ProgramRows {
         let reps: String =
             switch slot.amount {
             case .sets(_, _, let reps): reps
-            case .seconds(let seconds): Format.duration(seconds)
+            case .seconds(let seconds): DurationWords.of(seconds)
             case .conditioning, nil: ""
             }
         let letter = slot.supersetGroup.flatMap { groups.firstIndex(of: $0) }.map { String(UnicodeScalar(UInt8(65 + $0 % 26))) } ?? ""
@@ -70,12 +69,12 @@ enum ProgramRows {
         return ProgramRow(
             id: slot.id, dayID: day.id, exerciseID: exercise.id, exercise: exercise.name, role: kind.label, blockKind: kind,
             sets: slot.conditioning?.summary ?? ProgramLayout.summary(ProgramLayout.setsByWeek(slot, block: block)), reps: reps,
-            rest: slot.isLift && slot.restSeconds > 0 ? Format.duration(slot.startingRest(exercise)) : "", superset: letter, why: why,
+            rest: slot.isLift && slot.restSeconds > 0 ? DurationWords.of(slot.startingRest(exercise)) : "", superset: letter, why: why,
             setAside: avoid.contains(exercise.id), isStrength: slot.isLift)
     }
 
     /// What a slot is for when the generator gave no reason of its own.
-    static func defaultReason(_ role: SlotRole) -> String {
+    public static func defaultReason(_ role: SlotRole) -> String {
         switch role {
         case .main: "A main lift: the day's heaviest work, progressed first."
         case .accessory: "An accessory: volume for the muscles the main lifts leave short."

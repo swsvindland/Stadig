@@ -1,3 +1,4 @@
+import ExerciseLibrary
 import Foundation
 import SystemCore
 
@@ -35,6 +36,13 @@ extension ProgramLayout {
         public var changeKg: Double?
         /// Rest-pause or a drop set: done with its parts, in the next session, or planned by the rule.
         public var style: SetStyle?
+    }
+
+    /// How a cell's load moved from the week before.
+    public enum LedgerChange: Hashable, Sendable {
+        case same
+        /// In the gym's unit, less than nothing for a lighter one.
+        case by(Double)
     }
 
     /// A day of the block in one week: done on a day, the next session, or to come.
@@ -167,5 +175,19 @@ extension ProgramLayout {
         case .deload: 1_000
         case .after: 2_000
         }
+    }
+}
+
+extension ProgramLayout.LedgerCell {
+    /// How the load moved: under a hundredth of a kilogram either way is the same load. Nil with nothing to compare it with.
+    public func change(unit: WeightUnit) -> ProgramLayout.LedgerChange? {
+        guard let changeKg else { return nil }
+        return abs(changeKg) < 0.01 ? .same : .by(unit.fromKilograms(changeKg))
+    }
+
+    /// The load as a share of the estimated one-rep max, for a lift loaded as the estimate is.
+    public func share(ofEstimateKg estimateKg: Double?, basis: LoadBasis) -> Double? {
+        guard let loadKg, let estimateKg, estimateKg > 0, basis == .external else { return nil }
+        return loadKg / estimateKg
     }
 }

@@ -67,7 +67,7 @@ struct TodayAndShapeTests {
         let bench = "barbell-bench-press"
         #expect(line(bench, sets(2, 40, 8, kind: .warmup) + sets(3, 70, 7)) == "3 × 7 · 70 kg")
         #expect(line(bench, sets(3, 45.359237, 7), unit: .lb) == "3 × 7 · 100 lb")
-        #expect(line(bench, sets(1, 70, 7) + sets(2, 65, 9)) == "3 × 7 · 70 kg", "the first set's reps and weight speak for all")
+        #expect(line(bench, sets(1, 65, 9) + sets(2, 70, 7)) == "3 × 9 · 65 kg", "the first set's reps and weight speak for all")
         #expect(line(bench, sets(3, nil, 8)) == "3 × 8", "no weight to work from yet")
         #expect(line("db-curl", sets(3, 12, 10)) == "3 × 10 · 12 kg each")
         #expect(line("pull-up", sets(3, 0, 6)) == "3 × 6 · Bodyweight")
@@ -86,6 +86,19 @@ struct TodayAndShapeTests {
         #expect(line("band-row", sets(3, 20, 10)) == "3 × 10")
         #expect(line(bench, sets(2, 40, 8, kind: .warmup)) == nil, "no work sets")
         #expect(line(bench, []) == nil)
+    }
+
+    /// The session's rows: what an exercise is while it's still to do, and how far along it is.
+    @Test("An exercise in the session says its cardio, its block or how many of its sets are done")
+    func anExerciseInTheSession() {
+        #expect(Format.words(ItemLine.conditioning("20 min · steady"), unit: .kg) == "20 min · steady")
+        #expect(Format.words(ItemLine.block(.cooldown), unit: .kg) == "Mobility")
+        #expect(Format.words(ItemProgress.sets(done: 2, of: 4)) == "2 of 4 sets")
+        #expect(Format.words(ItemProgress.sets(done: 1, of: 1)) == "1 of 1 set")
+        #expect(Format.words(ItemProgress.sets(done: 0, of: 2)) == "0 of 2 sets")
+        #expect(Format.words(ItemProgress.block(.accessory)) == "Accessories")
+        #expect(Format.words(ItemProgress.conditioning("Level 8 · 50 floors · 25 min")) == "Level 8 · 50 floors · 25 min")
+        #expect(Format.words(ItemProgress.skipped) == "Skipped")
     }
 
     @Test("Your shape has Stadig Lift's scores, and Stadig Macro's once it publishes")

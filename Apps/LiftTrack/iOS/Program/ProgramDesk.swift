@@ -639,9 +639,9 @@ private struct LedgerCellView: View {
                     }
                 }
             case .next:
-                if let change = cell.changeKg {
-                    Text(changeText(change)).font(.system(size: 11.5, weight: change == 0 ? .regular : .semibold))
-                        .foregroundStyle(change == 0 ? Ink.text3 : Ink.text2)
+                if let change = cell.change(unit: unit) {
+                    Text(words(change)).font(.system(size: 11.5, weight: cell.changeKg == 0 ? .regular : .semibold))
+                        .foregroundStyle(cell.changeKg == 0 ? Ink.text3 : Ink.text2)
                         .fixedSize()
                 }
             case .planned:
@@ -661,16 +661,14 @@ private struct LedgerCellView: View {
         }
     }
 
-    private func changeText(_ kg: Double) -> String {
-        if abs(kg) < 0.01 { return "same" }
-        return (kg > 0 ? "+" : "−") + Format.number(unit.fromKilograms(abs(kg)), digits: 2)
+    private func words(_ change: ProgramLayout.LedgerChange) -> String {
+        switch change {
+        case .same: "same"
+        case .by(let amount): (amount > 0 ? "+" : "−") + Format.number(abs(amount), digits: 2)
+        }
     }
 
-    /// The load as a share of the estimated one-rep max, for a lift loaded as the estimate is.
-    private var fraction: Double? {
-        guard let kg = cell.loadKg, let estimateKg, estimateKg > 0, exercise.loadBasis == .external else { return nil }
-        return kg / estimateKg
-    }
+    private var fraction: Double? { cell.share(ofEstimateKg: estimateKg, basis: exercise.loadBasis) }
 
     private var accessibilityText: String {
         var parts: [String] = []
@@ -684,7 +682,7 @@ private struct LedgerCellView: View {
         if let style = cell.style { parts.append(style.label) }
         if let kg = cell.loadKg { parts.append(Format.load(kg, unit: unit, basis: exercise.loadBasis)) }
         if !cell.ratings.isEmpty { parts.append(cell.ratings.map(\.label).joined(separator: ", ")) }
-        if let change = cell.changeKg { parts.append(changeText(change)) }
+        if let change = cell.change(unit: unit) { parts.append(words(change)) }
         return parts.joined(separator: ", ")
     }
 }
