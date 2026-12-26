@@ -227,7 +227,10 @@ class ReceiptTextTest {
         }
     }
 
-    /** A button on a card, and an answer to the week. Neither opens a plan to be shown "as it stands today". */
+    /**
+     * A button on a card, an answer to the week, and a life mode's Delete, which is only ever refused for a newer version's sake. None opens
+     * a plan to be shown "as it stands today".
+     */
     @Test
     fun aCardOrAnAnswerThatWasRefusedSaysWhy() {
         fun line(
@@ -242,7 +245,7 @@ class ReceiptTextTest {
             "That check-in can't be answered now, so your answer wasn't saved.",
             line(MacroDoing.ANSWER, MacroPlanResults.CHANGED),
         )
-        for (doing in listOf(MacroDoing.CHANGE, MacroDoing.ANSWER)) {
+        for (doing in listOf(MacroDoing.CHANGE, MacroDoing.ANSWER, MacroDoing.DELETE)) {
             assertEquals(
                 "Couldn't save that. A newer version of Stadig Macro has changed it.",
                 line(doing, MacroPlanResults.NOT_SAVED),

@@ -45,7 +45,7 @@ object ReceiptText {
         planShows: Boolean,
         strings: Strings,
     ): String {
-        val onAPage = doing == MacroDoing.CHANGE || doing == MacroDoing.ANSWER
+        val onAPage = doing in listOf(MacroDoing.CHANGE, MacroDoing.ANSWER, MacroDoing.DELETE)
         val notSaved = answer.result == MacroPlanResults.NOT_SAVED
         return strings.get(
             when {
