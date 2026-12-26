@@ -67,6 +67,30 @@ internal fun QuickAddSheet(model: MacroQuickAddViewModel) {
             Modifier.focusRequester(focus.getValue(field)),
         )
     }
+    // With the keyboard up there's a field's height left on a phone on its side, so there they come last in what scrolls.
+    val short = isWindowShort()
+    val actions: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // A number pad has no key for the next field.
+            typingIn?.next?.let { next ->
+                InkSecondaryButton(
+                    stringResource(R.string.quick_add_next),
+                    "quickAdd.next",
+                    onClick = { focus.getValue(next).requestFocus() },
+                    // As wide as its word, which a third of a narrow sheet broke in two.
+                    Modifier.width(IntrinsicSize.Max),
+                )
+            }
+            Row(Modifier.weight(1f)) {
+                SheetSave(
+                    AmountText.quickAdd(screen.comesTo, strings, numbers),
+                    "quickAdd.add",
+                    enabled = screen.comesTo?.canAdd == true && state.showsAllThatsSet && !state.saving,
+                    onSave = model::add,
+                )
+            }
+        }
+    }
     PageSheet(
         tag = "quickAdd.sheet",
         barLabel = stringResource(R.string.amount_cancel),
@@ -75,28 +99,7 @@ internal fun QuickAddSheet(model: MacroQuickAddViewModel) {
         onDismiss = model::close,
         done = state.done,
         step = listOf(state.problem),
-        foot = {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // A number pad has no key for the next field.
-                typingIn?.next?.let { next ->
-                    InkSecondaryButton(
-                        stringResource(R.string.quick_add_next),
-                        "quickAdd.next",
-                        onClick = { focus.getValue(next).requestFocus() },
-                        // As wide as its word, which a third of a narrow sheet broke in two.
-                        Modifier.width(IntrinsicSize.Max),
-                    )
-                }
-                Row(Modifier.weight(1f)) {
-                    SheetSave(
-                        AmountText.quickAdd(screen.comesTo, strings, numbers),
-                        "quickAdd.add",
-                        enabled = screen.comesTo?.canAdd == true && !state.saving,
-                        onSave = model::add,
-                    )
-                }
-            }
-        },
+        foot = { if (!short) actions() },
     ) {
         // Typing starts in the calories, or in the protein when they're there already: once, and not again as the screen is made again. It's
         // begun in the sheet, as the fields are: that's a window of its own, which isn't there yet when the page's effects run.
@@ -133,6 +136,7 @@ internal fun QuickAddSheet(model: MacroQuickAddViewModel) {
             row(MacroQuickAddField.FAT)
             row(MacroQuickAddField.NAME)
         }
+        if (short) actions()
     }
 }
 

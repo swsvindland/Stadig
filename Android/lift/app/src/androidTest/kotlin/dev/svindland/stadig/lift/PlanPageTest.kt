@@ -83,7 +83,7 @@ class PlanPageTest {
     val rule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val bridge = PlanFails(RealLiftAppBridge("", inMemory = true))
+    private val bridge = PlanFails(RealLiftAppBridge("", "", inMemory = true))
 
     /** Each call is a second after the last, so a newer write is newer. */
     private val clock = AtomicLong(NOON)
@@ -143,7 +143,8 @@ class PlanPageTest {
         scrolls: Boolean = true,
     ) {
         val node = rule.onAllNodesWithTag(tag)[index]
-        if (scrolls) node.performScrollTo()
+        // Back stands over what scrolls.
+        if (scrolls && isScrolled(node.fetchSemanticsNode())) node.performScrollTo()
         rule.letADoubleTapPass()
         node.performClick()
         rule.waitForIdle()

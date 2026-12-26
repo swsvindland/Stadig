@@ -43,12 +43,14 @@ private const val LAST_FRACTION = "⅓"
 
 /**
  * The keys an amount is typed on, as iOS's: digits, the phone's own decimal mark, delete, and the fractions beside them, which are off
- * where [fractions] says that nobody halves what's counted. [onKey] gets one of [MacroAmountKeys] and what's on the key.
+ * where [fractions] says that nobody halves what's counted. [onKey] gets one of [MacroAmountKeys] and what's on the key. With less room
+ * than its rows want they share what there is, or the last of them would be out of it.
  */
 @Composable
 internal fun AmountKeypad(
     fractions: Boolean,
     onKey: (kind: String, value: String?) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val digit: @Composable (String, Modifier) -> Unit = { value, modifier ->
         TextKey(value, value, modifier) { onKey(MacroAmountKeys.DIGIT, value) }
@@ -56,14 +58,14 @@ internal fun AmountKeypad(
     val fraction: @Composable (String, Modifier) -> Unit = { glyph, modifier ->
         TextKey(glyph, glyph, modifier, quiet = true, enabled = fractions) { onKey(MacroAmountKeys.FRACTION, glyph) }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(GAP)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(GAP)) {
         for ((digits, glyph) in ROWS) {
-            Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {
+            Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(GAP)) {
                 for (value in digits) digit(value, Modifier.weight(1f))
                 fraction(glyph, Modifier.weight(1f))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {
+        Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(GAP)) {
             TextKey(
                 MacroNumbers.mark(numberLocale()),
                 "point",

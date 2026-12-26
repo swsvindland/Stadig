@@ -19,18 +19,20 @@ import kotlinx.coroutines.launch
  * What the session page shows: Swift's [screen] as it last sent it (null before the first answer; without a correction that was
  * cancelled, though Swift may not know yet), [problem] when the newest request failed, or the Cancel of a correction still hasn't got
  * through (the screen before it is kept), [unsaved] when that's something of the session that isn't saved, on this page or one before it,
- * which [LiveSessionViewModel.retry] sends again and not only reads, [finishing] while Finish is out, and [ended] once the page has nothing left to show.
+ * which [LiveSessionViewModel.retry] sends again and not only reads, [lost] when it's something the person did that didn't happen and
+ * that is theirs to do again (Undo, Skip, a swap), [finishing] while Finish is out, and [ended] once the page has nothing left to show.
  */
 data class LiveSessionState(
     val screen: LiveSessionScreen?,
     val problem: BridgeProblem?,
     val unsaved: Boolean,
+    val lost: Boolean,
     val finishing: Boolean,
     val ended: Ended?,
 ) {
     /** Whether [LiveSessionViewModel.retry] can come to anything. If not, there's only to dismiss [problem], on a page that has more on it. */
     val canTryAgain: Boolean
-        get() = problem?.canPass ?: false
+        get() = !lost && problem?.canPass ?: false
 }
 
 /** Why the session page has gone: there is a summary to open, or there is nothing left to show. */
@@ -76,7 +78,14 @@ class LiveSessionViewModel(
 ) : ViewModel() {
     private val mutableState =
         MutableStateFlow(
-            LiveSessionState(screen = null, problem = null, unsaved = false, finishing = false, ended = null),
+            LiveSessionState(
+                screen = null,
+                problem = null,
+                unsaved = false,
+                lost = false,
+                finishing = false,
+                ended = null,
+            ),
         )
     val state: StateFlow<LiveSessionState> = mutableState.asStateFlow()
 
@@ -104,8 +113,11 @@ class LiveSessionViewModel(
     private var hold: Job? = null
     private var holdEnds: Long? = null
 
-    /** The newest failure, if it was of a read or of a number that moved. What's to be saved is the model's to keep. */
+    /** The newest failure, if it was of a read or of a number that moved. What's to be saved is the model's to keep, and the rest [lost]. */
     private var unread: BridgeProblem? = null
+
+    /** Why the last thing they did that isn't sent again didn't happen ([SessionActions.CHANGING]), until they've dismissed it or gone on. */
+    private var lost: BridgeProblem? = null
 
     init {
         model.unsaved.opened(this)
@@ -122,7 +134,7 @@ class LiveSessionViewModel(
     fun send(request: SessionRequest) {
         if (left) return
         if (request.action == SessionActions.TEST_STOP) hold?.cancel()
-        val act = model.unsaved.does(request)
+        val act = model.unsaved.does(request, clock())
         queue(if (act == null) Work.Request(request) else Work.Save(act))
     }
 
@@ -144,7 +156,14 @@ class LiveSessionViewModel(
         val id = current.screen?.live?.id ?: return
         if (current.finishing || left) return
         mutableState.value = current.copy(finishing = true)
-        val request = FinishRequest(sessionID = id, energy = energy, soreness = soreness, joints = joints)
+        val request =
+            FinishRequest(
+                sessionID = id,
+                energy = energy,
+                soreness = soreness,
+                joints = joints,
+                tappedMillis = clock(),
+            )
         queue(Work.Save(model.unsaved.finishes(request)))
     }
 
@@ -167,6 +186,7 @@ class LiveSessionViewModel(
         if (mutableState.value.unsaved) return model.unsaved.letGoOfTheHopeless()
         failedLook = null
         unread = null
+        lost = null
         sayWhatFailed()
     }
 
@@ -282,7 +302,7 @@ class LiveSessionViewModel(
         saves: Boolean = false,
     ): BridgeResult<LiveSessionScreen> {
         failedLook = null
-        return model.session(request.copy(look = look)).also { answered(it, saves) }
+        return model.session(request.copy(look = look)).also { answered(request, it, saves) }
     }
 
     /**
@@ -306,8 +326,9 @@ class LiveSessionViewModel(
     private fun LiveSessionScreen.withoutCancelled(): LiveSessionScreen =
         if (edit != null && edit.setID == model.untoldCancel?.setID) copy(edit = null) else this
 
-    /** What Swift says to a request. That one which [saves] failed is told by [SessionUnsaved], for as long as it isn't in. */
+    /** What Swift says to [request]. That one which [saves] failed is told by [SessionUnsaved], for as long as it isn't in. */
     private fun answered(
+        request: SessionRequest,
         answer: BridgeResult<LiveSessionScreen>,
         saves: Boolean,
     ) {
@@ -321,6 +342,8 @@ class LiveSessionViewModel(
                 val ended = if (screen.live == null) before.ended ?: endedBy(screen) else null
                 // Another request getting through doesn't put right a Cancel that hasn't: it stays said until it's in.
                 unread = unread.takeIf { model.untoldCancel != null }
+                // A read that comes by itself, as at a rest's end, isn't them going on: what didn't happen would go unread.
+                if (request.action != SessionActions.SHOW) lost = null
                 mutableState.value = before.copy(screen = screen, ended = ended)
                 sayWhatFailed()
                 if (before.ended == null && ended != null) model.tell(SessionNews.Over(ended))
@@ -331,7 +354,11 @@ class LiveSessionViewModel(
             is BridgeResult.Failed -> {
                 val before = mutableState.value
                 mutableState.value = before.copy(screen = before.screen?.withoutCancelled())
-                if (!saves) unread = answer.problem
+                if (request.action in SessionActions.CHANGING) {
+                    lost = answer.problem
+                } else if (!saves) {
+                    unread = answer.problem
+                }
                 sayWhatFailed()
             }
         }
@@ -344,6 +371,7 @@ class LiveSessionViewModel(
                 ownStatus = answer.value.status.mark
                 val ended = before.ended ?: answer.value.summaryID?.let { Ended.Summary(it) } ?: Ended.Gone
                 unread = null
+                lost = null
                 mutableState.value = before.copy(finishing = false, ended = ended)
                 sayWhatFailed()
                 if (before.ended == null) model.tell(SessionNews.Over(ended))
@@ -357,17 +385,20 @@ class LiveSessionViewModel(
         }
     }
 
-    /** The page's message: what wasn't saved comes before what wasn't read, as at the root. A finish that's out has the page wait for it. */
+    /**
+     * The page's message: what wasn't saved comes before what wasn't read, as at the root, and what can be sent again before what can't. A
+     * finish that's out has the page wait for it.
+     */
     internal fun sayWhatFailed() {
-        val lost = model.unsaved.onThePage
+        val unsaved = model.unsaved.onThePage
         mutableState.update {
             if (it.finishing) {
-                it.copy(problem = null, unsaved = false)
+                it.copy(problem = null, unsaved = false, lost = false)
             } else {
                 it.copy(
-                    problem = lost ?: unread,
-                    unsaved =
-                        lost != null,
+                    problem = unsaved ?: lost ?: unread,
+                    unsaved = unsaved != null,
+                    lost = unsaved == null && lost != null,
                 )
             }
         }

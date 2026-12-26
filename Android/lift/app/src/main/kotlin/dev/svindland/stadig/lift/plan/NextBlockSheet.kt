@@ -36,8 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.ChoiceCard
-import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.PageSheet
@@ -78,7 +78,6 @@ internal fun NextBlockSheet(model: NextBlockViewModel) {
         return
     }
     key(state.opening) {
-        CoversThePage()
         Sheet(state, replan, model, onClose = { model.close(state.opening) })
     }
 }
@@ -241,7 +240,7 @@ private fun EachWeek(days: List<NextBlockDayView>) {
         stringResource(SharedR.string.next_block_each_week),
         days.map { day ->
             {
-                PlanRow(Modifier.testTag("$TAG.day").semantics(mergeDescendants = true) {}) {
+                CardRow(Modifier.testTag("$TAG.day").semantics(mergeDescendants = true) {}) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         FlowRow(
                             Modifier.fillMaxWidth(),

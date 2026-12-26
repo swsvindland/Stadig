@@ -160,14 +160,7 @@ fun StepHeading(
         BasicText(
             text = title,
             modifier = Modifier.semantics { heading() },
-            style =
-                TextStyle(
-                    fontSize = 34.sp,
-                    lineHeight = 38.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp,
-                    color = Ink.text.resolve(),
-                ),
+            style = titleStyle(SETUP_TITLE_SIZE),
         )
         if (detail != null) {
             BasicText(detail, style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.text2.resolve()))
@@ -449,7 +442,7 @@ fun InkButton(
 /**
  * A choice beside the screen's one action: full width on the raised grey, its words in the text colour (or in red when it
  * [destructive]ly removes something), as iOS's secondary button sets them. A disabled one is dimmed and says so.
- * [description], when given, is what a screen reader says for it in place of its words.
+ * [description], when given, is what a screen reader says for it in place of its words, and [icon] a mark in front of them for the eye.
  */
 @Composable
 fun InkSecondaryButton(
@@ -460,8 +453,10 @@ fun InkSecondaryButton(
     enabled: Boolean = true,
     destructive: Boolean = false,
     description: String? = null,
+    icon: Int? = null,
 ) {
-    Box(
+    val ink = (if (destructive) Ink.bad else Ink.text).resolve()
+    Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
@@ -472,15 +467,18 @@ fun InkSecondaryButton(
             .pressable(enabled, onClick)
             .then(if (description != null) Modifier.spokenAs(description) else Modifier)
             .padding(horizontal = 20.dp, vertical = 14.dp),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
+        if (icon != null) Mark(icon, ink, 18.sp)
         BasicText(
             text,
+            modifier = Modifier.weight(1f, fill = false),
             style =
                 TextStyle(
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (destructive) Ink.bad.resolve() else Ink.text.resolve(),
+                    color = ink,
                     textAlign = TextAlign.Center,
                 ),
         )

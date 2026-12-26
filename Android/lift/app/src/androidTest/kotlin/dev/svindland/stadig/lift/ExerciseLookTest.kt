@@ -56,6 +56,7 @@ class ExerciseLookTest {
 
     private fun click(tag: String) {
         waitFor(tag)
+        rule.letADoubleTapPass()
         rule.onNodeWithTag(tag).performClick()
     }
 

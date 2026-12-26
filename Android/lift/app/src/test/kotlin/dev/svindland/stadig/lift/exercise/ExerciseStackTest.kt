@@ -7,6 +7,7 @@ import dev.svindland.stadig.lift.BodyKey
 import dev.svindland.stadig.lift.HistoryKey
 import dev.svindland.stadig.lift.MainStacks
 import dev.svindland.stadig.lift.MainTab
+import dev.svindland.stadig.lift.PhotosKey
 import dev.svindland.stadig.lift.PlanDayKey
 import dev.svindland.stadig.lift.PlanKey
 import dev.svindland.stadig.lift.ProgressKey
@@ -62,7 +63,7 @@ class ExerciseStackTest {
 
     @Test
     fun bodysPagesAreOnItsTab() {
-        for (page in listOf(BodyKey, ProportionsKey)) assertEquals("$page", MainTab.BODY, page.tab)
+        for (page in listOf(BodyKey, ProportionsKey, PhotosKey)) assertEquals("$page", MainTab.BODY, page.tab)
     }
 
     private val today = NavBackStack<NavKey>(TodayKey)

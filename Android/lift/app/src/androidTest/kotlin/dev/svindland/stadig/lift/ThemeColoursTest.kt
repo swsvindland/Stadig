@@ -3,6 +3,8 @@ package dev.svindland.stadig.lift
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TimePickerColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -19,8 +21,10 @@ import dev.svindland.stadig.design.ChoiceCard
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkColor
+import dev.svindland.stadig.design.PickChip
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.WeekdayChips
+import dev.svindland.stadig.design.clockColors
 import dev.svindland.stadig.design.contrastRatio
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.session.HurtRow
@@ -82,6 +86,32 @@ class ThemeColoursTest {
     fun aThemesOwnColourReachesAPickedDay() {
         host { WeekdayChips(listOf("Mon", "Tue"), selected = setOf(1), testTagPrefix = "day", onToggle = {}) }
         assertOwn("day1")
+    }
+
+    @Test
+    fun aThemesOwnColourReachesAPickedChip() {
+        host { PickChip("Knee", on = true, tag = "chip", onClick = {}) }
+        assertOwn("chip")
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun aThemesOwnColourReachesTheClock() {
+        lateinit var colours: TimePickerColors
+        host { colours = clockColors() }
+        rule.runOnIdle {
+            val own = Color(0xFF000000L or OWN.light)
+            assertEquals(
+                listOf(own, own, own),
+                colours.run {
+                    listOf(
+                        clockDialSelectedContentColor,
+                        periodSelectorSelectedContentColor,
+                        timeSelectorSelectedContentColor,
+                    )
+                },
+            )
+        }
     }
 
     @Test

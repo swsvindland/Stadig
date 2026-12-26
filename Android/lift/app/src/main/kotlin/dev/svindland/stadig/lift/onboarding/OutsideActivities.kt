@@ -3,10 +3,7 @@ package dev.svindland.stadig.lift.onboarding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,19 +14,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.Mark
+import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.activities.activityMark
+import dev.svindland.stadig.lift.plan.RowCard
+import dev.svindland.stadig.lift.plan.RowName
 import dev.svindland.stadig.lift.shared.ActivityChoices
 import dev.svindland.stadig.lift.shared.OnboardingText
 import dev.svindland.stadig.lift.shared.RecurringAnswer
+import dev.svindland.stadig.design.R as DesignR
 
 /**
  * What's done every week outside the gym, for setup and for Settings: each a row that opens its sheet, and Add under them, which opens it
@@ -47,18 +49,25 @@ internal fun OutsideActivities(
     var editing by rememberSaveable(stateSaver = EditingSaver) {
         mutableStateOf<RecurringAnswer?>(choices.newActivity.takeIf { adding })
     }
-    if (recurring.isNotEmpty()) {
-        Block(stringResource(R.string.outside_every_week), null) {
-            for (item in recurring) ActivityRow(item, choices) { editing = item }
-        }
-    }
+    RowCard(
+        stringResource(R.string.outside_every_week),
+        recurring.map { item ->
+            {
+                ActivityRow(item, choices) {
+                    editing =
+                        item
+                }
+            }
+        },
+    )
     InkSecondaryButton(
         stringResource(R.string.outside_add),
         testTag = "outside.add",
+        icon = DesignR.drawable.ic_plus,
         enabled = canAdd,
         onClick = { editing = choices.newActivity },
     )
-    if (recurring.isEmpty()) Caption(stringResource(R.string.outside_none))
+    if (recurring.isEmpty()) Caption(stringResource(R.string.outside_none), Modifier.padding(horizontal = 4.dp))
     editing?.let { item ->
         RecurringSheet(
             choices = choices,
@@ -87,20 +96,13 @@ private fun ActivityRow(
 ) {
     val label = choices.activities.firstOrNull { it.id == item.activity }?.label ?: item.activity
     val time = choices.timesOfDay.firstOrNull { it.id == item.timeOfDay }?.label ?: item.timeOfDay
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .testTag("outside.activity")
-            .clickable(role = Role.Button, onClick = onOpen)
-            .padding(vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        BasicText(
-            label,
-            style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink.text.resolve()),
-        )
-        Caption(OnboardingText.recurringCaption(item.weekdays, item.minutes, time, strings(), textLocale()))
+    CardRow(Modifier.testTag("outside.activity").clickable(role = Role.Button, onClick = onOpen), minHeight = 56.dp) {
+        Mark(activityMark(item.activity), LocalAccent.current.resolve(), 22.sp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            RowName(label)
+            Caption(OnboardingText.recurringCaption(item.weekdays, item.minutes, time, strings(), textLocale()))
+        }
+        OpensMark()
     }
 }
 

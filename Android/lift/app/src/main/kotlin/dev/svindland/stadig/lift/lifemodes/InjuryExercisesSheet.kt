@@ -1,19 +1,15 @@
 package dev.svindland.stadig.lift.lifemodes
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,19 +26,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.svindland.stadig.design.CARD_RADIUS
+import dev.svindland.stadig.design.CardLine
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.SheetFrame
 import dev.svindland.stadig.design.SheetHeading
+import dev.svindland.stadig.design.TightCard
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.plan.Caption
-import dev.svindland.stadig.lift.plan.PlanRow
 import dev.svindland.stadig.lift.plan.RowName
 import dev.svindland.stadig.lift.shared.InjuryExerciseView
 import dev.svindland.stadig.lift.shared.LifeModeScreen
@@ -130,28 +126,14 @@ internal fun InjuryExercisesSheet(
             }
             val rows = list.exercises.orEmpty()
             itemsIndexed(rows, key = { _, row -> row.exerciseID }) { index, row ->
-                Column(Modifier.inTheCard(first = index == 0, last = index == rows.lastIndex)) {
-                    if (index > 0) Hairline()
+                TightCard(first = index == 0, last = index == rows.lastIndex) {
+                    if (index > 0) CardLine()
                     ExerciseRow(row) { sheets.ruleOut(row.exerciseID, out = !row.out) }
                 }
             }
         }
     }
 }
-
-/** One card made of the list's rows: its corners are the first's and the last's. */
-@Composable
-private fun Modifier.inTheCard(
-    first: Boolean,
-    last: Boolean,
-): Modifier {
-    fun corner(on: Boolean): Dp = if (on) CARD_RADIUS else 0.dp
-    val shape = RoundedCornerShape(corner(first), corner(first), corner(last), corner(last))
-    return fillMaxWidth().background(Ink.surface.resolve(), shape).padding(horizontal = 14.dp)
-}
-
-@Composable
-private fun Hairline() = Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.hairline.resolve()))
 
 /**
  * An exercise, how hard it loads what hurts, and whether it's set aside. It's as Swift has it: the second tap of two finds the first one's
@@ -178,7 +160,7 @@ private fun ExerciseRow(
                 ),
         )
     }
-    PlanRow(
+    CardRow(
         Modifier
             .testTag("injury.exercise")
             .ignoringSecondTap(row.out, fromTheFirst = false)

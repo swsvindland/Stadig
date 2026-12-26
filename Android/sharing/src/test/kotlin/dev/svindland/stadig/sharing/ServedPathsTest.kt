@@ -6,29 +6,21 @@ import kotlin.test.assertNull
 
 /** What each app serves, and to whom. */
 class ServedPathsTest {
-    /** As `SharedExchange.served(by:)` has them: a path only one side knows is a file that never arrives. */
+    /** By the file Swift writes of `SharedExchange.served(by:)`: a path only one side knows is a file that never arrives. */
     @Test
     fun eachAppServesWhatItWrites() {
-        assertEquals(
-            listOf(
-                "core/profile.json",
-                "core/life-modes.json",
-                "core/calendar.json",
-                "apps/liftTrack/summary.json",
-                "apps/liftTrack/scores.json",
-            ),
-            Family.lift.served,
-        )
-        assertEquals(
-            listOf(
-                "core/profile.json",
-                "core/life-modes.json",
-                "apps/macroTrack/nutrition.json",
-                "apps/macroTrack/summary.json",
-                "apps/macroTrack/scores.json",
-            ),
-            Family.macro.served,
-        )
+        assertEquals(contract("liftTrack"), Family.lift.served)
+        assertEquals(contract("macroTrack"), Family.macro.served)
+    }
+
+    /** One app's list in `Contract/shared-files.json`, a list of plain names: this module has nothing that reads JSON. */
+    private fun contract(app: String): List<String> {
+        val file =
+            checkNotNull(
+                javaClass.getResource("/shared-files.json"),
+            ) { "Contract/shared-files.json isn't in the tests' resources" }
+        val list = checkNotNull(Regex("\"$app\"\\s*:\\s*\\[([^]]*)]").find(file.readText())) { "No list for $app" }
+        return Regex("\"([^\"]+)\"").findAll(list.groupValues[1]).map { it.groupValues[1].replace("\\/", "/") }.toList()
     }
 
     /** The manifests make both from the application id, so a name off by a letter would find nobody. */

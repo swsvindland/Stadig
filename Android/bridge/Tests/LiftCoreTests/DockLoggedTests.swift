@@ -63,6 +63,19 @@ extension LiftCoreSuites {
             #expect(try Self.logged(next) == nil)
         }
 
+        /// Undo says it's done by this one being gone, so a session that was opened again has it too.
+        @Test func aSessionOpenedAgainKnowsWhatUndoTakesBack() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (first, _, _) = try Session.logged(in: folder)
+            let set = try #require(first.live?.undoableSetID).uuidString
+            let app = try Session.openApp(folder)
+            let shown = try Session.send(app, Session.request("show"), at: Session.at(20))
+            #expect(try Self.logged(shown) == set)
+            #expect(try #require(shown.live).dock.rest?.logged?.undoes == set)
+            #expect(try Self.logged(try Session.send(app, Session.request("undo"), at: Session.at(21))) == nil)
+        }
+
         /// A tap that logs says whether it's in: Swift answers one that isn't too, and the app can't take that for a set that was saved.
         @Test(arguments: Refused.Kind.allCases) func aTapSaysWhetherItsIn(_ kind: Refused.Kind) throws {
             let folder = try TodayScreenTests.makeFolder()

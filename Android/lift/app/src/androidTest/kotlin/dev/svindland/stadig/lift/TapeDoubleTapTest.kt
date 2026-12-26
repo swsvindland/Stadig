@@ -6,7 +6,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import dev.svindland.stadig.lift.shared.CheckInRequest
@@ -84,7 +83,7 @@ class TapeDoubleTapTest {
     @Test
     fun onSaveLeavesBody() {
         host.launch("-tab", "body", first = "body.addMeasurements")
-        rule.onNodeWithTag("body.screen").performScrollToNode(hasTestTag("body.measurement"))
+        rule.listIn("body.screen").performScrollToNode(hasTestTag("body.measurement"))
         rule.letADoubleTapPass()
         rule.onAllNodesWithTag("body.measurement").onFirst().performClick()
         host.waitForEnabled("measurements.save")

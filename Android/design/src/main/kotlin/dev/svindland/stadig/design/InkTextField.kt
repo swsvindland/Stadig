@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.sp
  * width it can always be ([stacked]). [onFocusChange] says when the field gains or loses focus, so a caller can show
  * what was typed while it has it and its own formatting after. [written] is how a number is written while nobody is in
  * the field, where that's with marks [value] doesn't have ("5,400").
+ * Not [enabled], nobody can be in it. A caller that can't take an edit for now says so here: the field doesn't tell of the same text twice
+ * running, so a key that was refused does nothing when it's pressed again.
  * TalkBack reads the label with the value, and the problem as the field's error.
  */
 @Composable
@@ -64,6 +66,7 @@ fun InkTextField(
     placeholder: String = "—",
     written: String = value,
     stacked: Boolean = LocalDensity.current.fontScale >= LARGE_FONT_SCALE,
+    enabled: Boolean = true,
     onFocusChange: (Boolean) -> Unit = {},
 ) {
     val problem = if (invalid) message else null
@@ -80,6 +83,7 @@ fun InkTextField(
             suffix,
             placeholder,
             stacked,
+            enabled,
             onFocusChange,
         )
         if (message != null) {
@@ -114,6 +118,7 @@ private fun Field(
     suffix: String?,
     placeholder: String,
     stacked: Boolean,
+    enabled: Boolean,
     onFocusChange: (Boolean) -> Unit,
 ) {
     val typed = remember { BringIntoViewRequester() }
@@ -133,6 +138,7 @@ private fun Field(
                     focused = it.isFocused
                     onFocusChange(it.isFocused)
                 },
+        enabled = enabled,
         singleLine = true,
         textStyle =
             TextStyle(

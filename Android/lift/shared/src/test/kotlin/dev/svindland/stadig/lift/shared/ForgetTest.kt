@@ -125,7 +125,8 @@ class ForgetTest {
     /** A set that isn't in, which the root says as the session's page isn't up. */
     private fun loseASet(): AppProblem {
         model.unsaved.sessionIs("a session")
-        val set = checkNotNull(model.unsaved.does(SessionRequest.of(SessionActions.LOG, itemID = "i", setID = "s")))
+        val set =
+            checkNotNull(model.unsaved.does(SessionRequest.of(SessionActions.LOG, itemID = "i", setID = "s"), now = 0))
         model.unsaved.answered(set, STORAGE)
         return checkNotNull(set.problem)
     }
@@ -182,6 +183,28 @@ class ForgetTest {
             advanceUntilIdle()
             assertEquals(listOf(SETTING, SETTING), fake.settingCalls)
             assertNotNull(model.problem.value)
+        }
+
+    /** A photo that wasn't kept, and is being tried again: its picture is held here alone, and would be gone with nothing said. */
+    @Test
+    fun aPhotoOutDuringARestoreIsAnswered() =
+        runTest {
+            open()
+            model.dismiss()
+            fake.addPhotoAnswers += List(2) { STORAGE }
+            model.keepPhoto(PhotoRequest("p", "front")) { byteArrayOf(1) }
+            advanceUntilIdle()
+            val hold = CompletableDeferred<Unit>()
+            fake.addPhotoHold = hold
+            model.tryAgain()
+            advanceUntilIdle()
+            fake.restoreAnswers += restored()
+            model.restoreBackup("/cache/restore/picked")
+            assertNull(model.problem.value)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(2, fake.addPhotoCalls.size)
+            assertTrue(assertNotNull(model.problem.value).canTryAgain)
         }
 
     /** Its answer comes after the restore, so its failure is news, also of one that had failed before and was tried again. Erasing is the same. */
@@ -285,7 +308,7 @@ class ForgetTest {
             assertEquals(emptyList(), model.sessionNews.value)
             fake.log.clear()
             fake.finishAnswers += STORAGE
-            model.finish(FinishRequest("session-1", 3, 3, emptyList()))
+            model.finish(FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0))
             assertEquals(listOf("alarm.cancel", "finish"), fake.log)
         }
 

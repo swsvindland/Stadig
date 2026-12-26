@@ -40,7 +40,8 @@ class FieldOverTheKeyboardTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private var taken by mutableStateOf(0.dp)
+    /** Never nothing: a foot takes room round it as well once it has anything in it, which isn't the keyboard's doing. */
+    private var taken by mutableStateOf(LEAST)
     private val scrolls = hasScrollAction() and hasAnyAncestor(hasTestTag("sheet"))
 
     @OptIn(ExperimentalComposeUiApi::class)
@@ -75,7 +76,7 @@ class FieldOverTheKeyboardTest {
         val whole = height()
         val left = with(rule.density) { room.roundToPx() }
         for (part in listOf(3, 2, 1)) {
-            rule.runOnIdle { taken = with(rule.density) { ((whole - left) / part).toDp() } }
+            rule.runOnIdle { taken = LEAST + with(rule.density) { ((whole - left) / part).toDp() } }
             rule.waitForIdle()
         }
         assertEquals("What's left to scroll in", left, height())
@@ -99,3 +100,5 @@ class FieldOverTheKeyboardTest {
         assertEquals("The number is cut", unclipped(field).bottom, field.boundsInRoot.bottom)
     }
 }
+
+private val LEAST = 1.dp

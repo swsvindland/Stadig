@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkTextField
 import dev.svindland.stadig.design.LocalAccent
@@ -49,7 +50,6 @@ import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.onboarding.Block
 import dev.svindland.stadig.lift.onboarding.UnitChoice
 import dev.svindland.stadig.lift.plan.Caption
-import dev.svindland.stadig.lift.plan.PlanRow
 import dev.svindland.stadig.lift.shared.ChoiceOption
 import dev.svindland.stadig.lift.shared.GymEditScreen
 import dev.svindland.stadig.lift.shared.GymEditViewModel
@@ -271,7 +271,7 @@ private fun Fact(
     label: String,
     value: String,
     tag: String,
-) = PlanRow(Modifier.testTag(tag).semantics(mergeDescendants = true) {}) {
+) = CardRow(Modifier.testTag(tag).semantics(mergeDescendants = true) {}) {
     BasicText(label, style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()))
     BasicText(
         value,
@@ -302,7 +302,7 @@ private fun OwnStep(
     step: OwnStepView,
     text: String,
     onRemove: () -> Unit,
-) = PlanRow {
+) = CardRow {
     BasicText(text, Modifier.weight(1f), style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()))
     val description = stringResource(SharedR.string.gym_own_step_remove, step.name)
     Box(

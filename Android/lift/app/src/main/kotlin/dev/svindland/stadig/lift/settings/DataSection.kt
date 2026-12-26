@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.ActionRow
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
@@ -28,7 +29,6 @@ import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.BuildConfig
-import dev.svindland.stadig.lift.plan.PlanRow
 import dev.svindland.stadig.lift.shared.DataState
 import dev.svindland.stadig.lift.shared.DataText
 import dev.svindland.stadig.lift.shared.DataWork
@@ -168,7 +168,7 @@ internal fun DataRow(
 /** Said once by a screen reader, as it comes. */
 @Composable
 internal fun Working(modifier: Modifier = Modifier) =
-    PlanRow(
+    CardRow(
         modifier.testTag("settings.working").semantics(mergeDescendants = true) {
             liveRegion = LiveRegionMode.Polite
         },

@@ -1,24 +1,13 @@
 package dev.svindland.stadig.lift.onboarding
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.InkSegmented
@@ -26,10 +15,9 @@ import dev.svindland.stadig.design.MenuRow
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SheetCard
 import dev.svindland.stadig.design.SheetHeading
-import dev.svindland.stadig.design.inkCard
-import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.activities.activityMark
+import dev.svindland.stadig.lift.session.SectionEyebrow
 import dev.svindland.stadig.lift.shared.ActivityChoices
 import dev.svindland.stadig.lift.shared.OnboardingText
 import dev.svindland.stadig.lift.shared.RecurringAnswer
@@ -91,14 +79,16 @@ fun RecurringSheet(
                 mark = ::activityMark,
             ) { edit { a -> a.copy(activity = it) } }
         }
-        Section(stringResource(R.string.recurring_days)) {
+        SheetCard {
+            SectionEyebrow(stringResource(R.string.recurring_days))
             WeekdayChoice(
                 item.weekdays,
                 "recurring.weekday",
             ) { change -> edit { it.copy(weekdays = change(it.weekdays)) } }
         }
         val time = stringResource(R.string.recurring_time_of_day)
-        Section(time) {
+        SheetCard {
+            SectionEyebrow(time)
             InkSegmented(
                 options = choices.timesOfDay.map { it.id to it.label },
                 selected = item.timeOfDay,
@@ -107,10 +97,7 @@ fun RecurringSheet(
                 groupLabel = time,
             )
         }
-        Column(
-            Modifier.fillMaxWidth().inkCard().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+        SheetCard(ofRows = true) {
             StepperRow(
                 text = pluralStringResource(R.plurals.recurring_minutes, item.minutes, item.minutes),
                 bounds = choices.minutes,
@@ -138,25 +125,5 @@ fun RecurringSheet(
                 destructive = true,
             )
         }
-    }
-}
-
-@Composable
-private fun Section(
-    title: String,
-    content: @Composable () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BasicText(
-            title.uppercase(),
-            style =
-                TextStyle(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp,
-                    color = Ink.text3.resolve(),
-                ),
-        )
-        content()
     }
 }

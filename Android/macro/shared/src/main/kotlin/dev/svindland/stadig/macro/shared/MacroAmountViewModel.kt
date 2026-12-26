@@ -54,8 +54,8 @@ data class MacroAmountShown(
     /** Whether it's saved, logged or deleted. */
     val isIn: Boolean,
     /**
-     * Something else has changed the food since the sheet opened, so what was set on it wasn't saved, and [amount] is of the food as it is
-     * now. The sheet says so until the person sets another.
+     * Something else has changed the food since the sheet opened, so what was set on it is lost, and [amount] is of the food as it is now.
+     * The sheet says so until the person sets another.
      */
     val hasChanged: Boolean,
 )
@@ -65,6 +65,8 @@ private data class AmountDraft(
     val state: MacroAmountState?,
     val toMillis: Long?,
     val hasChanged: Boolean = false,
+    /** Whether the amount is another than it opened at. */
+    val isAnother: Boolean = false,
 )
 
 private sealed interface AmountAsk {
@@ -169,7 +171,7 @@ class MacroAmountViewModel(
                 name = { sheet.name },
                 SheetCalls(
                     ask = { ask(it, sheet, opening) },
-                    draft = { AmountDraft(it.amount?.state, it.toMillis, it.hasChanged) },
+                    draft = { AmountDraft(it.amount?.state, it.toMillis, it.hasChanged, it.amount?.changed == true) },
                     with = { screen, draft -> screen.copy(toMillis = draft.toMillis, hasChanged = draft.hasChanged) },
                     done = MacroAmountShown::isIn,
                     show = { AmountAsk.Show(it, key = null) },
@@ -203,7 +205,7 @@ class MacroAmountViewModel(
     ): BridgeResult<MacroAmountShown> =
         when (what) {
             is AmountAsk.Show -> {
-                show(what.draft, what.key, sheet)
+                show(what.draft, what.key, sheet, opening)
             }
 
             is AmountAsk.Save -> {
@@ -221,16 +223,39 @@ class MacroAmountViewModel(
         draft: AmountDraft,
         key: MacroAmountKey?,
         sheet: MacroAmountSheet,
+        opening: MacroSheet<AmountAsk, AmountDraft, MacroAmountShown>,
     ): BridgeResult<MacroAmountShown> =
         when (val answer = model.amount(MacroAmountRequest(sheet.entry, sheet.food, meal = null, draft.state, key))) {
             is BridgeResult.Ok -> {
-                BridgeResult.Ok(MacroAmountShown(answer.value.amount, draft.toMillis, isIn = false, draft.hasChanged))
+                val now = answer.value.amount
+                BridgeResult.Ok(
+                    if (!answer.value.letGo) {
+                        MacroAmountShown(now, draft.toMillis, isIn = false, draft.hasChanged)
+                    } else if (opening.isOpen) {
+                        val isSet = draft.isAnother || draft.toMillis != sheet.toMillis || key != null
+                        val pressed = opening.letGoOfTheRest()
+                        // With nothing set on it there's nothing lost, and the sheet only shows what's there now.
+                        opened(now, sheet, hasChanged = draft.hasChanged || isSet || pressed)
+                    } else {
+                        // Nobody sees what's there now. A save that was asked for goes with what was set on the food as it was, which Swift
+                        // refuses and the root says, and a delete goes too.
+                        val asSet = now?.copy(state = draft.state ?: now.state)
+                        MacroAmountShown(asSet, draft.toMillis, isIn = false, draft.hasChanged)
+                    },
+                )
             }
 
             is BridgeResult.Failed -> {
                 answer
             }
         }
+
+    /** The food as it is now, at the time its sheet was opened for, in the place of what was set on it as it was. */
+    private fun opened(
+        amount: MacroAmount?,
+        sheet: MacroAmountSheet,
+        hasChanged: Boolean,
+    ) = MacroAmountShown(amount, sheet.toMillis, isIn = false, hasChanged)
 
     private fun done() = MacroAmountShown(amount = null, toMillis = null, isIn = true, hasChanged = false)
 
@@ -244,10 +269,12 @@ class MacroAmountViewModel(
         opening: MacroSheet<AmountAsk, AmountDraft, MacroAmountShown>,
     ): BridgeResult<MacroAmountShown>? {
         if ((answered as? BridgeResult.Ok)?.value?.kind != MacroReceipts.TOO_LATE || !opening.isOpen) return null
-        val now = show(AmountDraft(state = null, toMillis = null, hasChanged = true), key = null, sheet)
+        val now = model.amount(MacroAmountRequest(sheet.entry, sheet.food, meal = null, state = null, key = null))
         if (now !is BridgeResult.Ok) return null
         if (now.value.amount == null) opening.goes()
-        return now.takeIf { opening.isOpen }
+        if (!opening.isOpen) return null
+        opening.letGoOfTheRest()
+        return BridgeResult.Ok(opened(now.value.amount, sheet, hasChanged = true))
     }
 
     private fun save(
@@ -297,9 +324,13 @@ class MacroAmountViewModel(
         open?.finish(MacroDoing.DELETE) { _, action -> AmountAsk.Delete(action) }
     }
 
-    fun tryAgain(problem: MacroProblem) = model.tryAgain(problem)
+    fun tryAgain(problem: MacroProblem) = open?.tryAgain(problem) ?: model.tryAgain(problem)
 
-    fun dismiss(problem: MacroProblem) = model.dismiss(problem)
+    /** With the keys that couldn't be read: the sheet doesn't show them, so the next one isn't pressed on top of them. */
+    fun dismiss(problem: MacroProblem) {
+        open?.letGoOfWaiting()
+        model.dismiss(problem)
+    }
 
     /** The sheet was closed, or has gone down by itself. */
     fun close() {

@@ -28,7 +28,11 @@ class BackupDeviceTest {
 
     private fun bridge(name: String): RealLiftAppBridge {
         val place = File(folder, name).also { check(it.mkdirs()) }
-        return RealLiftAppBridge(File(place, "lift.sqlite").path, inMemory = false).also(bridges::add)
+        return RealLiftAppBridge(
+            File(place, "lift.sqlite").path,
+            File(place, "shared").path,
+            inMemory = false,
+        ).also(bridges::add)
     }
 
     /** The kept backup called [name], with [changed] made of its text, where Swift can read it. */

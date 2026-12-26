@@ -9,6 +9,10 @@
         <item quantity="other">%1$d percent</item>
     </plurals>
 
+    <!-- A page's bar: its way back to the page under it, and away from one that's over something else, as a session is. -->
+    <string name="page_back">Back</string>
+    <string name="page_close">Close</string>
+
     <!-- Onboarding's bar: the back button, and how far along. The spoken form says it in full. -->
     <string name="step_bar_back">Back</string>
     <string name="step_bar_count">%1$d of %2$d</string>

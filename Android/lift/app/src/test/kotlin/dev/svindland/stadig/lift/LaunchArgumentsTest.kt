@@ -144,6 +144,7 @@ class LaunchArgumentsTest {
         fun body(vararg args: String) = LaunchArguments.parse(listOf("-tab", "body", *args), debug = true)
         assertEquals(listOf(TodayKey, BodyKey), body().firstPages())
         assertEquals(listOf(TodayKey, BodyKey, ProportionsKey), body("-proportions").firstPages())
+        assertEquals(listOf(TodayKey, BodyKey, PhotosKey), body("-photos").firstPages())
         assertFalse(body().measures)
         assertTrue(body("-sheet", "measurements").measures)
         assertNull("It's Body's, not Today's", body("-sheet", "measurements").todaySheet)

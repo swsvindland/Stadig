@@ -25,11 +25,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.InkTextField
+import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.SheetCard
 import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.numberLocale
@@ -38,7 +38,6 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.dayPatterns
-import dev.svindland.stadig.lift.plan.OpensMark
 import dev.svindland.stadig.lift.session.CorrectionSave
 import dev.svindland.stadig.lift.session.SectionEyebrow
 import dev.svindland.stadig.lift.shared.BodyText
@@ -65,7 +64,6 @@ private const val GUIDE = "guide"
 @Composable
 internal fun MeasurementSheet(tape: MeasurementViewModel) {
     val state = tape.sheet.collectAsStateWithLifecycle().value ?: return
-    CoversThePage()
     val typed by tape.typed.collectAsStateWithLifecycle()
     var guide by rememberSaveable(state.opening) { mutableStateOf(false) }
     val refused = remember { BringIntoViewRequester() }
@@ -115,6 +113,7 @@ private fun Sizes(
             screen,
             typed[field.field],
             tape,
+            enabled = !ending,
             if (first) Modifier.bringIntoViewRequester(refused) else Modifier,
         )
     }
@@ -129,6 +128,7 @@ private fun Sizes(
             screen.draft.day,
             "$TAG.day",
             last = screen.latestDay,
+            enabled = !ending,
             onPick = tape::pickDay,
         )
     }
@@ -200,6 +200,7 @@ private fun SizeField(
     screen: MeasurementScreen,
     typed: String?,
     tape: MeasurementViewModel,
+    enabled: Boolean,
     modifier: Modifier,
 ) {
     val locale = numberLocale()
@@ -214,6 +215,7 @@ private fun SizeField(
         suffix = field.unit(screen),
         message = if (field.refused) stringResource(SharedR.string.measurements_refused) else null,
         written = typed ?: BodyText.written(field.value, locale),
+        enabled = enabled,
         onFocusChange = { has -> if (!has) tape.leave(field.field) },
     )
 }

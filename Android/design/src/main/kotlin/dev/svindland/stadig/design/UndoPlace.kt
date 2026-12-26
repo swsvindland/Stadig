@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.unit.Constraints
 import kotlin.math.roundToInt
 
@@ -40,6 +41,9 @@ internal class UndoPlaces(
 
     /** How many have been answered, wherever each stood: no place takes a tap that comes right after one. */
     var answers by mutableIntStateOf(0)
+
+    /** The Undo of the message that's up, as an action that presses it: from the host it's on, null while there's none. */
+    var undo by mutableStateOf<(() -> CustomAccessibilityAction?)?>(null)
 
     fun put(
         place: Any,
@@ -68,6 +72,13 @@ internal val LocalUndoPlaces = staticCompositionLocalOf<UndoPlaces?> { null }
  * again.
  */
 val LocalUndoHeight = compositionLocalOf<() -> Int> { { 0 } }
+
+/**
+ * The message's Undo as an action of a row's own, null without one. A screen reader has the message after all that's on the page, and from a
+ * row that took the place of a deleted one, Undo can be hundreds of rows away. It goes last of the row's actions, so the others stay where
+ * they were. It's to be asked for in the row's semantics and not as the row is composed, as [LocalUndoHeight] is.
+ */
+val LocalUndoAction = compositionLocalOf<() -> CustomAccessibilityAction?> { { null } }
 
 /**
  * Where the snackbar stands: over [content], on its foot. [RootPage] is one, and so is what [InkTabBar] holds, so most pages need no
@@ -106,10 +117,15 @@ fun UndoPlace(
     val bars = WindowInsets.safeDrawing
     Layout(
         content = {
-            CompositionLocalProvider(LocalUndoHeight provides { covers }) { Box(content = content) }
+            CompositionLocalProvider(
+                LocalUndoHeight provides { covers },
+                LocalUndoAction provides { places?.undo?.invoke() },
+            ) {
+                Box(content = content)
+            }
             if (places != null && places.at === here) {
                 val clearOfTheSides = Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal))
-                UndoSnackbarHost(places.message.value, inFront, onAnswer = { places.answers++ }, clearOfTheSides)
+                UndoSnackbarHost(places, inFront, clearOfTheSides)
             }
         },
         modifier = modifier.fillMaxWidth().ignoringSecondTap(places?.answers ?: 0, fromTheFirst = false),

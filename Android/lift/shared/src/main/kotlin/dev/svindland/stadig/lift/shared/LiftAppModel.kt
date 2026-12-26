@@ -109,6 +109,7 @@ class LiftAppModel(
     // The areas to bring up have a limit between them.
     private val settingTaps = Taps(scope, this, SettingRequest::about, ::setting, line = SettingRequest::name)
     private val deletes = Deletes(scope, this)
+    private val photoAdds = PhotoAdds(scope, this)
 
     /** The person's files, made, saved and restored: here, so it goes on when the page that asked for it is left. */
     val data = DataWork(scope, this)
@@ -121,6 +122,12 @@ class LiftAppModel(
 
     /** The ids a list leaves out: those of what was deleted, from the tap on, until it's put back or the delete fails. */
     val away: StateFlow<Set<String>> get() = deletes.away
+
+    /** How many pictures that were picked are being read ([keepPhoto]). */
+    val photosBeingRead: StateFlow<Int> get() = photoAdds.reading
+
+    /** Whether a picture that was picked couldn't be read, until the person has seen so ([photoUnreadSeen]). */
+    val photoUnread: StateFlow<Boolean> get() = photoAdds.unread
 
     private val unheard = MutableStateFlow<List<SessionNews>>(emptyList())
 
@@ -140,10 +147,13 @@ class LiftAppModel(
     private var lastScreen: LiveSessionScreen? = null
 
     /**
-     * The alarm last set for a rest, until it is taken back: tells a rest that ran out from one cut short. A rest that ran
-     * out with the app in the background keeps it, so every later answer with no rest leaves the alarm too.
+     * When the rest ends that an alarm was last set for, until it is taken back: tells a rest that ran out from one cut short. A
+     * rest that ran out with the app in the background keeps it, so every later answer with no rest leaves the alarm too.
      */
-    private var armed: RestAlarmRequest? = null
+    private var armed: Long? = null
+
+    /** Whether there can be an alarm that [armed] says nothing of, from before the app was closed. The first answer about the session tells. */
+    private var fromBefore = true
 
     /**
      * The Cancel of a correction that failed, until Swift has had it or the session is over. The correction's sheet is down before
@@ -519,7 +529,29 @@ class LiftAppModel(
     /** The session in progress for the bar over the tabs, as [plan]. */
     suspend fun liveBar(): BridgeResult<LiveBarScreen> {
         val zoneId = knownZone()
-        return bridge.liveBar(clock(), zoneId)
+        val result = bridge.liveBar(clock(), zoneId)
+        if (fromBefore && result is BridgeResult.Ok) {
+            val ends = result.value.live?.restEndsAtMillis
+            if (ends != null) {
+                fromBefore = false
+                armed = ends
+            } else if (inFront()) {
+                fromBefore = false
+                restAlarm.cancel()
+            }
+        }
+        return result
+    }
+
+    /**
+     * The app is about to leave the front. A rest whose end has come was seen out, on whichever page they were, and only the session's own
+     * page takes its alarm back: an inexact one could still come, minutes later, to say what they know.
+     */
+    fun leavesTheFront() {
+        val ends = armed ?: return
+        if (clock() < ends) return
+        armed = null
+        restAlarm.cancel()
     }
 
     /** Progress, with its changes over [range], "month" or "year", as [plan]. */
@@ -643,7 +675,8 @@ class LiftAppModel(
     }
 
     /** Whether what failed was about a tap, which is answered whatever it runs after. */
-    private val Any.isATap get() = this is PlanAnswer || this is SettingRequest || this is RecordRequest
+    private val Any.isATap
+        get() = this is PlanAnswer || this is SettingRequest || this is RecordRequest || this is PhotoRequest
 
     /** The newest [limit] of History, 1 to 5000, as [plan]. A list that grows asks for the whole of it each time, to where it has come. */
     suspend fun history(limit: Int): BridgeResult<HistoryScreen> {
@@ -672,6 +705,17 @@ class LiftAppModel(
     /** [deleted] has been said for long enough. A newer one stays. */
     fun gone(deleted: Deleted) = deletes.gone(deleted)
 
+    /**
+     * Keeps a picture as today's photo of a pose, once [read] has made it: null for one that can't be read ([photoUnread]). It's the model's
+     * from here, and the page can go. One that isn't saved is said by [problem].
+     */
+    fun keepPhoto(
+        request: PhotoRequest,
+        read: suspend () -> ByteArray?,
+    ) = photoAdds.add(request, read)
+
+    fun photoUnreadSeen() = photoAdds.seen()
+
     /** Every progress photo, without its picture, as [plan]. */
     suspend fun photos(): BridgeResult<PhotosScreen> {
         val zoneId = knownZone()
@@ -685,10 +729,10 @@ class LiftAppModel(
     ): BridgeResult<PhotoSize> = bridge.photoSize(width, height)
 
     /**
-     * Keeps [jpeg] as today's photo of a pose. An answer sets the state with its status, so the pages that count photos ask again. After
-     * a failure the same request can be sent again: it's kept once.
+     * What [keepPhoto] asks, once there's a [jpeg]. An answer sets the state with its status, so the pages that count photos ask again.
+     * After a failure the same request can be sent again: it's kept once.
      */
-    suspend fun addPhoto(
+    internal suspend fun addPhoto(
         request: PhotoRequest,
         jpeg: ByteArray,
     ): BridgeResult<AppStatus> {
@@ -801,19 +845,19 @@ class LiftAppModel(
         screen: LiveSessionScreen,
         at: Long,
     ) {
+        fromBefore = false
         val live = screen.live
         val rest = live?.dock?.rest
         if (live != null && rest != null) {
-            val request = RestAlarmRequest(live.id, rest.endsAtMillis, rest.upNext)
-            armed = request
-            restAlarm.set(request)
+            armed = rest.endsAtMillis
+            restAlarm.set(RestAlarmRequest(live.id, rest.endsAtMillis, rest.upNext))
             return
         }
         // The screen asks again just after a rest's end and finds no rest: that is the rest running out. If the app is in
         // front the person saw it end, and the alarm has nothing left to say. If it isn't, the alarm is what tells them, and an
         // inexact one can come late, so it is left (and stays armed, for the answers that follow) until it rings.
         val ranOut = armed
-        if (ranOut != null && at >= ranOut.endsAtMillis && !inFront()) return
+        if (ranOut != null && at >= ranOut && !inFront()) return
         armed = null
         restAlarm.cancel()
     }

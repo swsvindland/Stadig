@@ -121,7 +121,8 @@ internal fun CheckInSheet(
             title = stringResource(SharedR.string.check_in_title),
             detail = stringResource(SharedR.string.check_in_detail),
         )
-        Tape(screen.measured) { tape.open(null) }
+        // Opened while the Save is out, it would be there still the next time this one is opened.
+        Tape(screen.measured, enabled = !state.isEnding) { tape.open(null) }
         for ((test, entry) in screen.tests.zip(screen.draft.tests)) {
             // What was tapped is in the draft at once, and Swift's page of it only once it has answered.
             key(test.test) { Test(test.copy(rating = entry.rating, painful = entry.painful), sheets) }
@@ -137,6 +138,7 @@ internal fun CheckInSheet(
                 BenchmarkValue(
                     screen,
                     typed ?: sent.takeIf { state.waiting },
+                    enabled = !state.isEnding,
                     onType = {
                         // An emptied field is known at once for what it is, and there may be nothing left to save.
                         if (it.isBlank()) send(it)
@@ -160,6 +162,7 @@ internal fun CheckInSheet(
 @Composable
 private fun Tape(
     measured: String?,
+    enabled: Boolean,
     onMeasure: () -> Unit,
 ) {
     val leaveField = rememberLeavingAField()
@@ -176,7 +179,7 @@ private fun Tape(
             Modifier
                 .fillMaxWidth()
                 .testTag("$TAG.tape")
-                .clickable(role = Role.Button) {
+                .clickable(enabled = enabled, role = Role.Button) {
                     leaveField()
                     onMeasure()
                 }.heightIn(min = 48.dp),
@@ -343,6 +346,7 @@ private fun Part(
 private fun BenchmarkValue(
     screen: CheckInScreen,
     typed: String?,
+    enabled: Boolean,
     onType: (String) -> Unit,
     onLeave: () -> Unit,
     modifier: Modifier,
@@ -363,6 +367,7 @@ private fun BenchmarkValue(
         modifier = modifier,
         message = if (screen.benchmarkRefused) stringResource(R.string.logger_refused) else null,
         written = typed ?: CheckInText.value(value, locale),
+        enabled = enabled,
         onFocusChange = { has -> if (!has) onLeave() },
     )
 }

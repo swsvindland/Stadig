@@ -103,6 +103,10 @@ data object BodyKey : NavKey
 @Serializable
 data object ProportionsKey : NavKey
 
+/** The progress photos, over Body. */
+@Serializable
+data object PhotosKey : NavKey
+
 /**
  * The main screen's back stacks: one for each of the [tabs], which keeps its pages while another shows, and one [over] them all for the
  * session and its summary, which belong to none. What shows is Today's, then the tab's when it's another, then the one over them; so back
@@ -250,6 +254,6 @@ internal val NavKey.tab: MainTab?
             is SettingsKey, is ProfileKey, is OutsideKey, is GymKey, is FocusKey, is SourcesKey -> MainTab.TODAY
             is PlanWhyKey, is PlanDaysKey, is PlanDayKey, is ExerciseKey -> MainTab.PLAN
             is ShapeKey, is ScoreKey, is RatingsKey, is HistoryKey -> MainTab.PROGRESS
-            is ProportionsKey -> MainTab.BODY
+            is ProportionsKey, is PhotosKey -> MainTab.BODY
             else -> null
         }

@@ -69,13 +69,16 @@ internal fun ActivityLogSheet(sheets: TodaySheetsViewModel) {
             title = stringResource(SharedR.string.activity_title),
             detail = ActivityText.counts(screen.credits, strings()),
         )
-        SheetCard(ofRows = true) { WhatAndWhen(screen, sheets) }
+        SheetCard(ofRows = true) { WhatAndWhen(screen, sheets, enabled = !state.isEnding) }
         SheetCard { Effort(screen, sheets) }
         if (screen.martialArt) SheetCard { MartialArtsClass(screen, sheets) }
         SheetCard {
-            NoteField(screen.draft.note, stringResource(SharedR.string.activity_note), "$TAG.note") { note ->
-                sheets.editActivity { it.copy(note = note) }
-            }
+            NoteField(
+                screen.draft.note,
+                stringResource(SharedR.string.activity_note),
+                "$TAG.note",
+                enabled = !state.isEnding,
+            ) { note -> sheets.editActivity { it.copy(note = note) } }
         }
     }
 }
@@ -84,6 +87,7 @@ internal fun ActivityLogSheet(sheets: TodaySheetsViewModel) {
 private fun WhatAndWhen(
     screen: ActivityScreen,
     sheets: TodaySheetsViewModel,
+    enabled: Boolean,
 ) {
     val draft = screen.draft
     val zone by sheets.zone.collectAsStateWithLifecycle()
@@ -101,6 +105,7 @@ private fun WhatAndWhen(
         latest = screen.latestStartMillis,
         zone = zone,
         tag = "$TAG.when",
+        enabled = enabled,
     ) { start -> sheets.editActivity { it.copy(startMillis = start) } }
     StepperRow(
         ActivityText.minutes(draft.minutes, strings()),

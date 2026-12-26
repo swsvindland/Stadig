@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
@@ -80,7 +81,7 @@ private fun Why(block: PlanBlockView) {
             BasicText(it, style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Ink.text3.resolve()))
         }
     }
-    SourcesLink("plan.why")
+    SourcesLink("plan.why", Modifier.padding(horizontal = 4.dp))
     val facts =
         listOf(
             stringResource(
@@ -98,7 +99,7 @@ private fun Fact(
     label: String,
     value: String,
 ) {
-    PlanRow(Modifier.semantics(mergeDescendants = true) {}) {
+    CardRow(Modifier.semantics(mergeDescendants = true) {}) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             CardText(label, Modifier.padding(end = 12.dp))
             BasicText(

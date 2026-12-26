@@ -145,7 +145,7 @@ class MainTabsTest {
     val rule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val bridge = Watched(RealLiftAppBridge("", inMemory = true))
+    private val bridge = Watched(RealLiftAppBridge("", "", inMemory = true))
 
     /** Noon on Wednesday 16 December 2026 in Oslo as the test starts, and running on from there: a rest is counted down. */
     private val started = SystemClock.elapsedRealtime()

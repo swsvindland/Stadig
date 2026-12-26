@@ -21,11 +21,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.BackBar
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.Mark
-import dev.svindland.stadig.design.RoundButton
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
@@ -46,7 +46,6 @@ import dev.svindland.stadig.lift.shared.SidesView
 import dev.svindland.stadig.lift.sources.SourcesLink
 import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.lift.today.stacksForLargeText
-import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** The ratios against their targets, left against right and what the program does about them, over Body and from the same screen. */
@@ -69,13 +68,7 @@ internal fun ProportionsContent(
     onMeasure: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    PlanColumn("body.proportionsPage", state, modifier) {
-        RoundButton(
-            icon = DesignR.drawable.ic_chevron_left,
-            description = stringResource(R.string.session_back),
-            tag = "body.back",
-            onClick = onBack,
-        )
+    PlanColumn("body.proportionsPage", state, bar = { BackBar("body.back", onBack) }, modifier) {
         PageHeading(stringResource(SharedR.string.body_title), stringResource(SharedR.string.body_proportions))
         if (state.problem != null) BodyProblem(onRetry)
         val screen = state.screen ?: return@PlanColumn
@@ -266,7 +259,7 @@ private fun Advice(line: AdviceLineView) =
         line.title?.let { RowName(it) }
         Caption(line.finding, ink = Ink.text2.resolve())
         line.action?.let {
-            Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp)) {
                 Mark(R.drawable.ic_do_next, Ink.text.resolve(), 15.sp)
                 Caption(it, ink = Ink.text.resolve())
             }

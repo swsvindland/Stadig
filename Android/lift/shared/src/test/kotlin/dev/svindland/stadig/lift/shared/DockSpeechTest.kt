@@ -23,7 +23,8 @@ class DockSpeechTest {
     private fun said(
         from: LiveView,
         to: LiveView,
-    ) = DockSpeech.said(DockSpeech.place(from), to)
+        undoing: String? = null,
+    ) = DockSpeech.said(DockSpeech.place(from), to, undoing)
 
     @Test
     fun eachOfCardiosQuestionsIsSaidAsItsAsked() {
@@ -65,7 +66,20 @@ class DockSpeechTest {
         assertNull(said(live(cardio), live(bike)))
     }
 
-    /** Taken back it isn't logged any more, which Undo's own words say. Logged again, it's news again. */
+    /** Undo says so once the set is open again. One that failed leaves the dock as it was, or the rest it was in runs out. */
+    @Test
+    fun aSetIsSaidToBeUndoneOnceItIs() {
+        assertEquals(DockSaying.Undone, said(live(stretch, "set-1"), live(set), undoing = "set-1"))
+        assertEquals(DockSaying.Undone, said(live(null, "set-1"), live(set), undoing = "set-1"))
+        // It goes back to the rest before it, with no set in the dock.
+        val rest = LiveFixtures.live(LiveFixtures.dock(DockKind.Rest, rest = LiveFixtures.rest(endsAtMillis = 5_000)))
+        assertEquals(DockSaying.Undone, said(live(null, "set-1"), rest, undoing = "set-1"))
+        assertNull(said(live(null, "set-1"), live(null, "set-1"), undoing = "set-1"))
+        val next = LiveFixtures.logger(setID = "set-2", itemID = "squat")
+        assertNull(said(live(null, "set-1"), live(next, "set-1"), undoing = "set-1"))
+    }
+
+    /** Taken back it isn't logged any more. Logged again, it's news again. */
     @Test
     fun aSetTakenBackAndLoggedAgainIsSaidAgain() {
         assertNull(said(live(stretch, "set-1"), live(set)))

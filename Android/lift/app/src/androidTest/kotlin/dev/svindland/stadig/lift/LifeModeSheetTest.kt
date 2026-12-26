@@ -271,6 +271,18 @@ class LifeModeSheetTest {
         )
     }
 
+    /** What's typed or picked by then would go with the sheet. */
+    @Test
+    fun nothingIsTypedOrPickedWhileItsSaveIsOut() {
+        host.page(open = new("injury"))
+        host.tap("lifeMode.jointKnee")
+        val waiting = listOf("lifeMode.note", "lifeMode.from")
+        host.failToSave("lifeMode.save", { it is LifeModeRequest && it.action == "save" }) {
+            for (tag in waiting) assertFalse(tag, host.isEnabled(tag))
+        }
+        for (tag in waiting) assertTrue(tag, host.isEnabled(tag))
+    }
+
     /** Swift refuses it every time: there's only to put it away, and the root doesn't say it after that. */
     @Test
     fun aSaveThatCantWorkIsPutAway() {

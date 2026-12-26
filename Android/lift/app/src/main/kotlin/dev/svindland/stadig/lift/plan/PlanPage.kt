@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,17 +24,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSwitch
+import dev.svindland.stadig.design.MENU_MARK
+import dev.svindland.stadig.design.Mark
+import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.RoundButton
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.menuStyle
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.tellsOfEnter
@@ -117,10 +118,7 @@ internal fun PlanPage(
         sheet,
     )
     // A life mode's is the only one of Today's sheets that opens here.
-    if (sheet != null) {
-        CoversThePage()
-        LifeModeSheet(sheets)
-    }
+    if (sheet != null) LifeModeSheet(sheets)
 }
 
 /** What a tap on Plan does. */
@@ -148,7 +146,7 @@ internal fun PlanContent(
     sheet: TodaySheet? = null,
 ) {
     val screen = state.screen
-    PlanColumn("plan.screen", state, modifier) {
+    PlanColumn("plan.screen", state, bar = null, modifier) {
         // Nothing before the first answer: the title would move down as what goes over it came.
         if (screen != null || state.problem != null) {
             PageHeading(
@@ -235,18 +233,13 @@ private fun OptionsMenu(
         mark: Int,
         tag: String,
         onPick: () -> Unit,
-    ) = DropdownMenuItem(
-        text = { BasicText(words, style = TextStyle(fontSize = 16.sp, color = Ink.text.resolve())) },
+    ) = MenuItem(words, tag, mark = mark) {
         // On its way out it's still there to be tapped.
-        onClick = {
-            if (open) {
-                open = false
-                onPick()
-            }
-        },
-        modifier = Modifier.testTag(tag),
-        leadingIcon = { LineMark(mark, 22.sp, Ink.text.resolve()) },
-    )
+        if (open) {
+            open = false
+            onPick()
+        }
+    }
 
     @Composable
     fun lifeMode(
@@ -299,10 +292,11 @@ private fun OptionsMenu(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Mark(R.drawable.ic_prioritise, Ink.text.resolve(), MENU_MARK)
                 BasicText(
                     stringResource(SharedR.string.plan_prioritise),
                     modifier = Modifier.weight(1f, fill = false),
-                    style = TextStyle(fontSize = 16.sp, color = Ink.text.resolve()),
+                    style = menuStyle(),
                 )
                 InkSwitch(options.autoPrioritise)
             }

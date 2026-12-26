@@ -69,6 +69,9 @@ class LiftAppDeviceTest {
     private val folder = File(context.noBackupFilesDir, "lift-session-test-${UUID.randomUUID()}")
     private val sessionFile = File(folder, "lift.sqlite")
 
+    /** The files shared with Stadig Macro, which every handle here has of its own too: the app's are what it serves. */
+    private val shared = File(folder, "shared")
+
     /** The zone the process had when the test began, which a test that changes the phone's zone puts back. */
     private var zoneBefore: String? = null
 
@@ -86,7 +89,10 @@ class LiftAppDeviceTest {
         folder.deleteRecursively()
     }
 
-    private fun sessionBridge() = RealLiftAppBridge(sessionFile.path, inMemory = false).also { folder.mkdirs() }
+    private fun sessionBridge() =
+        RealLiftAppBridge(sessionFile.path, shared.path, inMemory = false).also {
+            folder.mkdirs()
+        }
 
     /** Onboards a fresh store, so there is a block to start a session of. */
     private suspend fun onboard(bridge: RealLiftAppBridge) {
@@ -189,7 +195,7 @@ class LiftAppDeviceTest {
                 val finished =
                     bridge
                         .finishSession(
-                            FinishRequest(id, 3, 3, emptyList()),
+                            FinishRequest(id, 3, 3, emptyList(), TOKYO_START + HOUR),
                             TOKYO_START + HOUR,
                             "Asia/Tokyo",
                         ).ok()
@@ -211,7 +217,13 @@ class LiftAppDeviceTest {
                     val id = startAndLogSome(first, START, OSLO).id
                     assertEquals(
                         id,
-                        first.finishSession(FinishRequest(id, 3, 3, emptyList()), START + HOUR, OSLO).ok().summaryID,
+                        first
+                            .finishSession(
+                                FinishRequest(id, 3, 3, emptyList(), START + HOUR),
+                                START + HOUR,
+                                OSLO,
+                            ).ok()
+                            .summaryID,
                     )
                     id
                 } finally {
@@ -260,7 +272,7 @@ class LiftAppDeviceTest {
     @Test
     fun onboardingEndToEnd() =
         runBlocking {
-            val bridge = RealLiftAppBridge(file.path, inMemory = false)
+            val bridge = RealLiftAppBridge(file.path, shared.path, inMemory = false)
             val status =
                 try {
                     assertEquals(
@@ -279,7 +291,7 @@ class LiftAppDeviceTest {
                     close(bridge)
                 }
 
-            val reopened = RealLiftAppBridge(file.path, inMemory = false)
+            val reopened = RealLiftAppBridge(file.path, shared.path, inMemory = false)
             try {
                 val again = reopened.status(NOW, OSLO).ok()
                 assertTrue(again.onboarded)
@@ -297,7 +309,7 @@ class LiftAppDeviceTest {
     @Test
     fun theLocaleSetsTheUnitsOnTheDevice() =
         runBlocking {
-            val bridge = RealLiftAppBridge(file.path, inMemory = true)
+            val bridge = RealLiftAppBridge(file.path, shared.path, inMemory = true)
             try {
                 val us = bridge.onboarding(request("body", localeID = "en-US"), NOW, OSLO).ok()
                 assertEquals("lb", us.answers.weightUnit)
@@ -344,7 +356,7 @@ class LiftAppDeviceTest {
     @Test
     fun typedNumbersAreReadWholeOnTheDevice() =
         runBlocking {
-            val bridge = RealLiftAppBridge(file.path, inMemory = true)
+            val bridge = RealLiftAppBridge(file.path, shared.path, inMemory = true)
             try {
                 val kilograms = bridge.onboarding(request("body", localeID = "nb-NO"), NOW, OSLO).ok().answers
 
@@ -390,7 +402,7 @@ class LiftAppDeviceTest {
     @Test
     fun todaysAnswerAndItsSheetsCrossTheBridge() =
         runBlocking {
-            val bridge = RealLiftAppBridge(file.path, inMemory = true)
+            val bridge = RealLiftAppBridge(file.path, shared.path, inMemory = true)
             try {
                 onboard(bridge)
                 var revision = bridge.status(NOW, OSLO).ok().revision
@@ -522,14 +534,14 @@ class LiftAppDeviceTest {
         runBlocking {
             val jpeg = ByteArray(PHOTO_BYTES) { (it * 31 + it / 256).toByte() }
             val photo = PhotoRequest(id = UUID.randomUUID().toString().uppercase(), pose = "side")
-            val first = RealLiftAppBridge(file.path, inMemory = false)
+            val first = RealLiftAppBridge(file.path, shared.path, inMemory = false)
             val added = first.addPhoto(photo, jpeg, NOW, OSLO).ok()
             assertArrayEquals(jpeg, first.photo(photo.id).ok())
             // Its answer lost, it's sent again, and kept once.
             assertEquals(added, first.addPhoto(photo, ByteArray(3), NOW + MINUTE, OSLO).ok())
             close(first)
 
-            val second = RealLiftAppBridge(file.path, inMemory = false)
+            val second = RealLiftAppBridge(file.path, shared.path, inMemory = false)
             val screen = second.photos(NOW + MINUTE, OSLO).ok()
             val kept = screen.photos.single()
             assertEquals(Triple(photo.id, TODAY, "side"), Triple(kept.id, kept.day, kept.pose))
@@ -545,7 +557,7 @@ class LiftAppDeviceTest {
     fun badRequestIsInvalidInput() =
         runBlocking {
             // The bridge sends typed answers, so a bad request goes to LiftApp directly, through the same swiftCall.
-            val app = SwiftHandle(open = { arena -> LiftApp.init(file.path, true, arena) })
+            val app = SwiftHandle(open = { arena -> LiftApp.init(file.path, shared.path, true, arena) })
             try {
                 val result = swiftCall("LiftAppDeviceTest") { app.use { it.completeOnboarding("{", NOW, OSLO) } }
                 assertEquals(BridgeResult.Failed(BridgeProblem.InvalidInput), result)
@@ -561,7 +573,7 @@ class LiftAppDeviceTest {
             SQLiteDatabase.openOrCreateDatabase(file, null).use { it.version = 2 }
             val before = file.readBytes()
 
-            val bridge = RealLiftAppBridge(file.path, inMemory = false)
+            val bridge = RealLiftAppBridge(file.path, shared.path, inMemory = false)
             try {
                 assertEquals(BridgeResult.Failed(BridgeProblem.NewerData), bridge.status(NOW, OSLO))
                 // Asking again fails the same way, and the file is as it was.

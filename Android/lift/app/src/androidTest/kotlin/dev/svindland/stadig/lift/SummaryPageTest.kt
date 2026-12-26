@@ -113,7 +113,7 @@ class SummaryPageTest {
 
     /** An onboarded model whose session was finished at its end: the summary waits in the status. */
     private fun built(moved: Boolean = false): LiftAppModel {
-        val real = RealLiftAppBridge("", inMemory = true)
+        val real = RealLiftAppBridge("", "", inMemory = true)
         val made =
             LiftAppModel(
                 if (moved) MovedSummary(real) else real,
@@ -179,6 +179,7 @@ class SummaryPageTest {
         }
         waitFor("summary.lessons")
         assertTrue("The title says what it is", words("summary.title").isNotBlank())
+        rule.assertTitle("summary.title", 32)
         assertTrue(
             "The minutes are the screen's: ${words("summary.minutes")}",
             words("summary.minutes").startsWith("${expected.minutes} "),
