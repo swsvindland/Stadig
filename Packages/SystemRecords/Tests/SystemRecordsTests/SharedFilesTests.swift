@@ -161,6 +161,32 @@ struct SharedFilesTests {
         #expect(files.allFiles().isEmpty, "a merge with one such path writes none of the others")
     }
 
+    /// Only somebody's own doing gives a backup one of these. The records would go in and the file never, however often it's restored; and
+    /// with a file by a folder's name, or a folder by a file's, the apps couldn't write their own any more.
+    @Test func aPathThatCouldNeverBeWrittenIsRefused() throws {
+        let files = folder()
+        defer { try? FileManager.default.removeItem(at: files.directory) }
+        let long = String(repeating: "a", count: 256)
+        let paths = [
+            long, "core/\(long)", "\(long)/a.json", String(repeating: "å", count: 128), "core", "apps", "apps/macroTrack", "apps/liftTrack",
+            "core/profile.json/a.json", "apps/macroTrack/nutrition.json/a/b.json",
+        ]
+        for path in paths {
+            #expect(throws: SystemStoreError.invalidPath(path)) { try files.validate(paths: ["ok.json", path]) }
+            #expect(throws: SystemStoreError.invalidPath(path)) { try files.merge(["ok.json": Data("{}".utf8), path: Data("{}".utf8)]) }
+        }
+        #expect(files.allFiles().isEmpty)
+
+        let fine = [
+            String(repeating: "a", count: 255), "core/\(String(repeating: "å", count: 127))", "cores", "core/profile", "core/profile.json.old",
+            "apps/hub/summary.json", "apps/macroTrack/other.json",
+        ]
+        try files.validate(paths: fine)
+        #expect(try files.merge(Dictionary(uniqueKeysWithValues: fine.map { ($0, Data("{}".utf8)) })) == fine.count)
+        #expect(Set(files.allFiles().keys) == Set(fine))
+        try files.write(SharedProfile(createdBy: .liftTrack, createdAt: t, updatedAt: t), to: .profile, by: .liftTrack, now: t, pastTheCopy: false)
+    }
+
     /// A new file takes the old one's place when it's whole: one that was being read stays whole for its reader, and what a write that was
     /// cut off left beside it is no shared file.
     @Test func aWriteCutOffLeavesTheOldFile() throws {
@@ -185,8 +211,8 @@ struct SharedFilesTests {
         #expect(Set(files.allFiles().keys) == ["test/note.json"])
     }
 
-    /// iOS tells the other apps of the files that went in before one that couldn't.
-    @Test func aMergeThatFailsPartwaySaysHowFarItGot() throws {
+    /// iOS tells the other apps of the files that went in beside one that couldn't.
+    @Test func aFileThatFailsHoldsUpNoOther() throws {
         let files = folder()
         defer { try? FileManager.default.removeItem(at: files.directory) }
         // A folder where the second file should be.
@@ -195,7 +221,25 @@ struct SharedFilesTests {
         #expect(throws: (any Error).self) {
             try files.merge(["a.json": Data("{}".utf8), "b.json": Data("{}".utf8), "c.json": Data("{}".utf8)], written: &written)
         }
-        #expect(written == 1)
-        #expect(Set(files.allFiles().keys) == ["a.json"])
+        #expect(written == 2)
+        #expect(Set(files.allFiles().keys) == ["a.json", "c.json"])
+    }
+
+    @Test func ofFilesThatFailTheFirstIsSaid() throws {
+        struct Refused: Error, Equatable { var name: String }
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(at: folder.directory) }
+        let access = SharedFileAccess(
+            read: { try? Data(contentsOf: $0) },
+            change: { url, _, body in
+                guard !url.lastPathComponent.hasPrefix("bad") else { throw Refused(name: url.lastPathComponent) }
+                try body(url)
+            })
+        let files = SharedFiles(directory: folder.directory, access: access, problem: { _ in })
+        var written = 0
+        #expect(throws: Refused(name: "bad1")) {
+            try files.merge(["bad2": Data("{}".utf8), "bad1": Data("{}".utf8), "c": Data("{}".utf8)], written: &written)
+        }
+        #expect(written == 1 && Set(files.allFiles().keys) == ["c"])
     }
 }

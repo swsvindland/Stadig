@@ -727,7 +727,8 @@ struct RecordDatabaseTests {
 
     // MARK: The files the apps share, in a backup
 
-    private static let path = "core/profile.json"
+    /// None of the files the apps know, which have to be readable to be restored (`aSharedFileThatCantBeReadStaysInTheBackup`).
+    private static let path = "core/other.json"
 
     /// A shared file as an app writes one, at `date`.
     private func sharedFile(_ word: String, at date: Date) -> Data {
@@ -747,7 +748,7 @@ struct RecordDatabaseTests {
             try database.save([lift("a", at: t)])
             let before = try BackupFile(data: database.exportBackup(app: .liftTrack, created: t, shared: here))
             #expect(before.shared.isEmpty, "a folder that isn't made")
-            let files = ["core/profile.json": sharedFile("mine", at: t), "apps/macro.json": sharedFile("theirs", at: t)]
+            let files = [Self.path: sharedFile("mine", at: t), "apps/macro.json": sharedFile("theirs", at: t)]
             try here.merge(files)
             let backup = try database.exportBackup(app: .liftTrack, created: t, shared: here)
             #expect(try BackupFile(data: backup).shared == files)
@@ -796,7 +797,37 @@ struct RecordDatabaseTests {
         }
     }
 
-    @Test(arguments: ["../core/profile.json", "/core/profile.json", "core/../../x", ""]) func aBadPathRestoresNothing(_ path: String) throws {
+    /// Damaged, or from a newer app: it takes no good one's place, and isn't put where there was none. It's no failure, and the rest goes in.
+    @Test func aSharedFileThatCantBeReadStaysInTheBackup() throws {
+        let path = SharedKey.profile.path
+        let later = ms(t, 60_000).wholeMilliseconds
+        let profile = SharedProfile(heightCm: 180, createdBy: .liftTrack, createdAt: t, updatedAt: t)
+        let good = try SystemJSON.encoder().encode(
+            SharedEnvelope(schemaVersion: SharedProfile.schemaVersion, writtenBy: .liftTrack, writtenAt: t, payload: profile))
+        let files = [
+            ("not JSON", "nope"), ("no envelope", #"{"payload":{}}"#),
+            ("a damaged payload", #"{"payload":{"word":"new"},"schemaVersion":1,"writtenAt":\#(later),"writtenBy":"macroTrack"}"#),
+            ("a newer schema", #"{"payload":{"word":"new"},"schemaVersion":99,"writtenAt":\#(later),"writtenBy":"macroTrack"}"#),
+        ]
+        for (what, file) in files {
+            for here in [good, nil] {
+                try withFolders { _, there in
+                    if let here { try there.merge([path: here]) }
+                    let database = try RecordDatabase.inMemory()
+                    var backup = try backup(database)
+                    // One the apps don't know is anybody's.
+                    let odd = ["apps/odd.json": Data("nope".utf8)]
+                    backup.shared = odd.merging([path: Data(file.utf8)]) { $1 }
+                    let summary = try database.importBackup(SystemJSON.encoder().encode(backup), app: .liftTrack, shared: there)
+                    #expect(summary == BackupSummary(sharedFiles: 1), "\(what), one here: \(here != nil)")
+                    #expect(there.allFiles() == odd.merging(here.map { [path: $0] } ?? [:]) { $1 }, "\(what), one here: \(here != nil)")
+                }
+            }
+        }
+    }
+
+    @Test(arguments: ["../core/profile.json", "/core/profile.json", "core/../../x", "", "core"])
+    func aBadPathRestoresNothing(_ path: String) throws {
         try withFolders { _, there in
             let other = try RecordDatabase.inMemory()
             try other.save([lift("a", at: t)])
@@ -814,9 +845,11 @@ struct RecordDatabaseTests {
         try withFolders { here, there in
             let database = try RecordDatabase.inMemory()
             try database.save([lift("a", at: t)])
-            try here.merge(["apps/macro.json": sharedFile("theirs", at: t), Self.path: sharedFile("mine", at: t)])
+            try here.merge([
+                "apps/macro.json": sharedFile("theirs", at: t), Self.path: sharedFile("mine", at: t), "core/then.json": sharedFile("next", at: t),
+            ])
             let backup = try database.exportBackup(app: .liftTrack, created: t, shared: here)
-            // A folder has the second one's name.
+            // A folder has the second one's name. The third goes in all the same.
             let taken = there.directory.appending(path: Self.path)
             try FileManager.default.createDirectory(at: taken, withIntermediateDirectories: true)
 
@@ -826,8 +859,8 @@ struct RecordDatabaseTests {
                 Issue.record("It was \(String(describing: error))")
                 return
             }
-            #expect(summary == BackupSummary(records: 1, kinds: ["lift": 1], sharedFiles: 1))
-            #expect(!reason.contains("profile") && !reason.contains(there.directory.lastPathComponent))
+            #expect(summary == BackupSummary(records: 1, kinds: ["lift": 1], sharedFiles: 2))
+            #expect(!reason.contains("other") && !reason.contains(there.directory.lastPathComponent))
             #expect(try phone.all(Lift.self).map(\.name) == ["a"])
 
             try FileManager.default.removeItem(at: taken)

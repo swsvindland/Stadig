@@ -413,11 +413,12 @@ public final class RecordDatabase {
     /// Merges a backup into the database: for each record the newest wins (a deletion in the backup
     /// that is newer than the stored copy deletes it). Payloads keep their schema version and migrate
     /// whenever they're read. Throws, changing nothing, if the data isn't a backup, comes from a newer
-    /// app version, was written by another app than `app`, or names a path outside the shared folder.
+    /// app version, was written by another app than `app`, or names a path no shared file can have (`SharedFiles.validate`).
     ///
     /// The files the apps share merge into `shared` after the records, the later copy of each staying (`SharedFiles.merge`); without it
-    /// they're read past. If that fails the records are in: `.sharedFilesNotRestored` says so, with what was restored. The summary counts
-    /// live records restored or updated, and the files written.
+    /// they're read past. One of them that this app can't read stays in the backup, and that's no failure (`SharedExchange.readable`). If
+    /// any can't be written the records and the others are in: `.sharedFilesNotRestored` says so, with what was restored. The summary
+    /// counts live records restored or updated, and the files written.
     @discardableResult
     public func importBackup(_ data: Data, app: AppID, shared: SharedFiles? = nil) throws(SystemStoreError) -> BackupSummary {
         let file: BackupFile
@@ -444,8 +445,11 @@ public final class RecordDatabase {
             }
         }
         if let shared {
+            let readable = SharedExchange.readable(file.shared) { problem in
+                databaseLog.notice("Left a shared file in the backup: \(String(describing: problem), privacy: .public)")
+            }
             do {
-                try shared.merge(file.shared, written: &summary.sharedFiles)
+                try shared.merge(readable, written: &summary.sharedFiles)
             } catch {
                 throw .sharedFilesNotRestored(summary, reason: LogWords.of(error))
             }

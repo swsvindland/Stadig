@@ -310,6 +310,21 @@ extension LiftCoreSuites {
             }
         }
 
+        /// `backup` once somebody or something has been at the files in it, beside it.
+        static func changed(_ backup: URL, _ change: (inout [String: Data]) throws -> Void) throws -> URL {
+            var file = try BackupFile(data: Data(contentsOf: backup))
+            try change(&file.shared)
+            let url = backup.deletingLastPathComponent().appending(path: "changed")
+            try SystemJSON.encoder().encode(file).write(to: url)
+            return url
+        }
+
+        /// A shared file as Stadig Macro writes one, dated `millis`.
+        static func sharedFile(_ payload: some Codable & Sendable, schema: Int, at millis: Int64) throws -> Data {
+            try SystemJSON.encoder().encode(
+                SharedEnvelope(schemaVersion: schema, writtenBy: .macroTrack, writtenAt: date(millis), payload: payload))
+        }
+
         @Test func theSharedFilesGoToAnotherPhone() throws {
             try Self.sharedBackup { phone, app, backup in
                 let (files, today) = (LiftAppSharedTests.bytes(phone), try Today.today(app, Self.now))
@@ -363,12 +378,104 @@ extension LiftCoreSuites {
             }
         }
 
-        @Test func aPathOutOfTheFolderIsNoBackup() throws {
+        /// Damaged, or from a newer app, and dated later than what's here: it takes the place of nothing, and isn't put where there was
+        /// nothing, so what Stadig Macro and this app do next still counts. The restore is as good as any.
+        @Test(arguments: ["not JSON", "damaged", "newer"]) func aFileThisAppCantReadStaysInTheBackup(_ kind: String) throws {
+            try Self.sharedBackup { phone, app, backup in
+                let bad = try Self.changed(backup) { files in
+                    for (path, schema) in [
+                        (SharedKey.nutrition.path, NutritionSummary.schemaVersion), (SharedKey.lifeModes.path, LifeModePeriod.schemaVersion),
+                    ] {
+                        let file = try Self.sharedFile(["what": "it is"], schema: kind == "newer" ? schema + 1 : schema, at: Self.now + 3_600_000)
+                        files[path] = kind == "not JSON" ? Data("nope".utf8) : file
+                    }
+                }
+                let bulk = SharedPlanTests.phase(.leanBulk, from: Today.december(1), weeks: 12)
+                try SharedPlanTests.share(phone, app, bulk, at: Self.now + 60_000)
+                let (files, trips) = (LiftAppSharedTests.bytes(phone), try #require(app.read?.lifeModes))
+                let answer = try Self.restore(app, bad, at: Self.now + 120_000)
+                #expect(answer.refused == nil && answer.status != nil && LiftAppSharedTests.bytes(phone) == files)
+                #expect(app.read?.nutrition?.phase == bulk && app.read?.lifeModes == trips && trips.count == 1)
+
+                try LiftAppSharedTests.phone { other in
+                    let new = try other.open()
+                    let answer = try Self.restore(new, bad, at: Self.now)
+                    #expect(answer.refused == nil && answer.status?.onboarded == true && new.read?.nutrition == nil)
+                    #expect(LiftAppSharedTests.bytes(other)[SharedKey.nutrition.path] == nil)
+                    // The trip is among the records.
+                    #expect(new.read?.lifeModes == trips && other.files.read(.lifeModes) == trips)
+                    try SharedPlanTests.share(other, new, bulk, at: Self.now + 60_000)
+                    #expect(new.read?.nutrition?.phase == bulk, "Stadig Macro's next plan")
+                    let next = LiftAppSharedTests.trip(by: .liftTrack)
+                    try new.save([LifeModeRecord(next)])
+                    _ = try other.status(new, at: Self.now + 60_000)
+                    try other.handBack(at: Self.now + 60_000)
+                    #expect(other.macro.read(.lifeModes)?.contains(next) == true, "a trip set here reaches Stadig Macro")
+                }
+            }
+        }
+
+        /// Handed over as the backup was being looked for: it's in the files alone, and the backup's are the later by their date.
+        @Test func whatWasHandedOverAndNotReadIsKept() throws {
+            try Self.sharedBackup { phone, app, backup in
+                let later = try Self.changed(backup) { files in
+                    for path in [SharedKey.lifeModes.path, SharedKey.profile.path] {
+                        let data = try #require(files[path])
+                        var file = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+                        file["writtenAt"] = Self.now + 3_600_000
+                        files[path] = try JSONSerialization.data(withJSONObject: file)
+                    }
+                }
+                let ill = LifeModePeriod(
+                    kind: .illness(.systemic), start: Today.december(16), createdBy: .macroTrack, updatedAt: Self.date(Self.now + 60_000))
+                let trips = try #require(app.read?.lifeModes)
+                try phone.write(trips + [ill], .lifeModes, at: Self.now + 60_000)
+                var profile = try #require(phone.files.read(.profile))
+                (profile.heightCm, profile.updatedAt) = (171, Self.date(Self.now + 60_000))
+                try phone.write(profile, .profile, at: Self.now + 60_000)
+                for path in [SharedKey.lifeModes.path, SharedKey.profile.path] {
+                    let file = try Data(contentsOf: phone.macro.directory.appending(path: path))
+                    #expect(try app.takeShared(path: path, file: [UInt8](file), nowMillis: Self.now + 60_000))
+                }
+                #expect(app.read?.lifeModes == trips && app.read?.profile?.heightCm != 171, "not read yet")
+                try Self.restore(app, later, at: Self.now + 120_000)
+                #expect(app.read?.lifeModes.contains(ill) == true && phone.files.read(.lifeModes)?.contains(ill) == true)
+                #expect(app.read?.profile?.heightCm == 171 && phone.files.read(.profile)?.heightCm == 171)
+            }
+        }
+
+        /// A file that's no backup changes nothing on the screens, and what waits is read as it would have been.
+        @Test func afterARefusalWhatWasHandedOverIsStillNews() throws {
+            try LiftAppSharedTests.phone { phone in
+                let app = try phone.setUp()
+                try phone.write([LiftAppSharedTests.trip()], .lifeModes)
+                let file = try Data(contentsOf: phone.macro.directory.appending(path: SharedKey.lifeModes.path))
+                #expect(try app.takeShared(path: SharedKey.lifeModes.path, file: [UInt8](file), nowMillis: Self.now))
+                let (before, picked) = (try phone.status(app), phone.folder.appending(path: "picked"))
+                try Data("Bench 100 kg".utf8).write(to: picked)
+                let answer = try Self.restore(app, picked, at: Self.now)
+                #expect(answer.refused != nil && answer.status == before && app.read?.lifeModes == [])
+                let after = try LiftAppTests.status(app.readSharedJSON(nowMillis: Self.now, zoneID: Today.oslo))
+                #expect(after.revision == before.revision + 1 && app.read?.lifeModes.count == 1)
+            }
+        }
+
+        /// It has them, so it isn't told of them. Of this app's own it is.
+        @Test func stadigMacrosOwnFilesArentToldOf() throws {
+            try Self.sharedBackup { phone, app, backup in
+                let writes = app.sharedWrites()
+                for (path, count) in [(SharedKey.nutrition.path, 0), (SharedKey.calendar.path, 1)] {
+                    let file = try #require(LiftAppSharedTests.bytes(phone)[path])
+                    try FileManager.default.removeItem(at: phone.shared.appending(path: path))
+                    try Self.restore(app, backup, at: Self.now)
+                    #expect(LiftAppSharedTests.bytes(phone)[path] == file && app.sharedWrites() == writes + Int64(count), "\(path)")
+                }
+            }
+        }
+
+        @Test(arguments: ["../../lift.sqlite", "core"]) func aPathNoAppWritesIsNoBackup(_ path: String) throws {
             try Self.sharedBackup { phone, _, backup in
-                var file = try BackupFile(data: Data(contentsOf: backup))
-                file.shared["../../lift.sqlite"] = file.shared[SharedKey.nutrition.path]
-                let bad = phone.folder.appending(path: "bad")
-                try SystemJSON.encoder().encode(file).write(to: bad)
+                let bad = try Self.changed(backup) { $0[path] = $0[SharedKey.nutrition.path] }
                 try LiftAppSharedTests.phone { other in
                     let new = try other.open()
                     let answer = try Self.restore(new, bad, at: Self.now)
@@ -380,7 +487,7 @@ extension LiftCoreSuites {
 
         /// Said as a restore that couldn't be read back is: it's in, and the same file once more finishes it.
         @Test func filesThatFailLeaveTheRecordsIn() throws {
-            try Self.sharedBackup { _, _, backup in
+            try Self.sharedBackup { phone, _, backup in
                 try LiftAppSharedTests.phone { other in
                     let taken = other.shared.appending(path: SharedKey.nutrition.path)
                     try FileManager.default.createDirectory(at: taken.appending(path: "in the way"), withIntermediateDirectories: true)
@@ -388,6 +495,11 @@ extension LiftCoreSuites {
                     let answer = try Self.restore(new, backup, at: Self.now)
                     #expect(answer.refused == nil && answer.records > 0 && answer.status == nil)
                     #expect(try other.status(new).onboarded && new.read?.nutrition == nil)
+                    // The rest went in: these come after it, and don't go by the plan.
+                    let (here, there) = (LiftAppSharedTests.bytes(phone), LiftAppSharedTests.bytes(other))
+                    for path in [SharedKey.calendar.path, SharedKey.lifeModes.path, SharedKey.profile.path] {
+                        #expect(here[path] != nil && there[path] == here[path], "\(path)")
+                    }
                     try FileManager.default.removeItem(at: taken)
                     let again = try Self.restore(new, backup, at: Self.now)
                     #expect(again.records == 0 && again.status != nil && new.read?.nutrition?.phase == SharedPlanTests.cut)

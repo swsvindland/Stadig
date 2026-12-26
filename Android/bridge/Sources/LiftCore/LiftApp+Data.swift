@@ -41,6 +41,8 @@ extension LiftApp {
         try restoreLive(moment)
         let began = ContinuousClock.now
         let data = try Self.files("read the backup") { try Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) }
+        try keepTaken(moment)
+        let before = servedFiles()
         let summary: BackupSummary
         var isWhole = true
         do {
@@ -63,8 +65,8 @@ extension LiftApp {
         let took = Self.milliseconds(since: began)
         Self.log.notice(
             "Restored a backup: \(summary.records) records and \(summary.sharedFiles) shared files of \(data.count) bytes, \(took) ms")
-        // Stadig Macro reads this app's among them.
-        publishing.writes += Int64(summary.sharedFiles)
+        // Stadig Macro reads this app's among them. The rest are its own.
+        publishing.writes += Int64(servedFiles().count { before[$0.key] != $0.value })
         forgetRecords()
         do {
             // Before the status is made: a new phone is set up by it.
