@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- No permission here: each app's manifest has those it asks for, a line a kind (HealthKind), and the page that says why. -->
+    <queries>
+        <!-- Up to Android 13 Health Connect is an app of its own, which can't be seen without this. -->
+        <package android:name="com.google.android.apps.healthdata" />
+
+        <!-- The apps whose names stand beside their workouts. One that uses Health Connect has to have a page that says what for: the
+             first kind up to Android 13, the second from 14. -->
+        <intent>
+            <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+            <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+        </intent>
+    </queries>
+
+</manifest>

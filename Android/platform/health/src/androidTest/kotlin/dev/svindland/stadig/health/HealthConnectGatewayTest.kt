@@ -1,0 +1,336 @@
+package dev.svindland.stadig.health
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ExerciseSegment
+import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
+import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.units.Length
+import androidx.health.connect.client.units.Mass
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
+import kotlin.reflect.KClass
+
+/**
+ * The phone's own Health Connect, from Android 14, where it's part of Android. What these look for is made up here, under an id of this
+ * class's, and taken out after each test. No message has a value in it, as the phone may be somebody's.
+ *
+ * Steps and distance are totalled from the apps on the person's list of sources alone (Data sources and priority), where this one gets only
+ * by hand: a total is right or there's none.
+ */
+@RunWith(AndroidJUnit4::class)
+class HealthConnectGatewayTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context: Context get() = instrumentation.targetContext
+    private val gateway by lazy { HealthConnectGateway(context) }
+    private val client by lazy { HealthConnectClient.getOrCreate(context) }
+
+    /** Noon yesterday, so that a sample is neither still to come nor on another day than the ones around it. */
+    private val noon: Instant =
+        ZonedDateTime
+            .now()
+            .minusDays(1)
+            .truncatedTo(ChronoUnit.DAYS)
+            .withHour(12)
+            .toInstant()
+
+    private fun at(minute: Long): Instant = noon.plusSeconds(minute * 60)
+
+    private val types: List<KClass<out Record>> =
+        listOf(
+            ExerciseSessionRecord::class,
+            BodyFatRecord::class,
+            WeightRecord::class,
+            SleepSessionRecord::class,
+            HeartRateVariabilityRmssdRecord::class,
+            RestingHeartRateRecord::class,
+            Vo2MaxRecord::class,
+            StepsRecord::class,
+            HeartRateRecord::class,
+            DistanceRecord::class,
+        )
+
+    @Before
+    fun setUp() {
+        if (!isAndroids) return
+        val asked =
+            context.packageManager
+                .getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(GET_PERMISSIONS),
+                ).requestedPermissions
+        asked.orEmpty().filter { it.startsWith("android.permission.health.") }.forEach {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, it)
+        }
+        takeOut()
+    }
+
+    @After
+    fun tearDown() {
+        if (isAndroids) takeOut()
+    }
+
+    /** Before Android 14 it's an app of its own, which the emulators don't have. */
+    private val isAndroids get() = Build.VERSION.SDK_INT >= 34
+
+    private fun assumeItsThere() = assumeTrue("Health Connect is part of this Android", isAndroids)
+
+    private fun takeOut() = runBlocking { types.forEach { client.deleteRecords(it, emptyList(), listOf(ID)) } }
+
+    private fun mine(version: Long = 0) = Metadata.manualEntry(ID, version)
+
+    private val session =
+        HealthWrite(
+            number = 1,
+            kind = HealthWrite.Kind.SAVE_SESSION,
+            id = ID,
+            version = 1,
+            fromMillis = at(0).toEpochMilli(),
+            toMillis = at(40).toEpochMilli(),
+            fromOffsetSeconds = 0,
+            toOffsetSeconds = 0,
+            title = "Lower A",
+        )
+    private val taken = HealthWrite(2, HealthWrite.Kind.DELETE_SESSION, ID, 0)
+
+    private fun write(vararg writes: HealthWrite) {
+        val written = runBlocking { gateway.write(writes.toList()) }
+        assertEquals(HealthWritten(writes.map { it.number }, emptyList()), written)
+    }
+
+    private fun read(plan: HealthPlan): HealthReading {
+        val reading = runBlocking { gateway.read(plan) }
+        assertEquals("What failed", emptySet<HealthKind>(), reading.failed)
+        return reading
+    }
+
+    private val nothing = HealthPlan(emptySet(), null, null, null, null, emptySet())
+
+    private fun workouts(): List<HealthWorkout> {
+        val all = read(nothing.copy(workoutsFromMillis = at(-60).toEpochMilli())).workouts
+        return all.filter { it.source == context.packageName }
+    }
+
+    /** That the one workout there is takes so many [minutes]. */
+    private fun assertOneOf(
+        minutes: Long,
+        why: String,
+    ) = assertTrue(why, workouts().map { (it.toMillis - it.fromMillis) / 60_000 } == listOf(minutes))
+
+    @Test
+    fun itsThereAndGivesWhatItWasAskedFor() {
+        assumeItsThere()
+        assertEquals(HealthAvailability.AVAILABLE, runBlocking { gateway.availability() })
+        assertEquals(HealthKind.entries.toSet(), runBlocking { gateway.granted() })
+    }
+
+    /** The one test for the Androids it can be missing from. */
+    @Test
+    fun withoutItNothingIsThrown() {
+        assumeFalse("Health Connect is part of this Android", isAndroids)
+        assertEquals(HealthAvailability.MISSING, runBlocking { gateway.availability() })
+        assertNull(runBlocking { gateway.granted() })
+        val plan = nothing.copy(newest = setOf(HealthKind.WEIGHT))
+        assertEquals(setOf(HealthKind.WEIGHT), runBlocking { gateway.read(plan) }.failed)
+        assertEquals(HealthWritten(emptyList(), emptyList()), runBlocking { gateway.write(listOf(session)) })
+        assertNotNull(gateway.install().resolveActivity(context.packageManager))
+    }
+
+    @Test
+    fun aSessionIsWrittenAndReadBack() {
+        assumeItsThere()
+        write(session)
+        val workout = workouts().single()
+        assertTrue("What it was", workout.type == "strength_training")
+        assertTrue(
+            "From when to when",
+            workout.fromMillis == session.fromMillis && workout.toMillis == session.toMillis,
+        )
+        assertEquals("Sample Runner", workout.app)
+    }
+
+    @Test
+    fun aShareIsWrittenAndReadBack() {
+        assumeItsThere()
+        val share =
+            HealthWrite(
+                1,
+                HealthWrite.Kind.SAVE_BODY_FAT,
+                ID,
+                1,
+                at(0).toEpochMilli(),
+                fromOffsetSeconds = 0,
+                percent = 22.5,
+            )
+        val newest = nothing.copy(newest = setOf(HealthKind.BODY_FAT))
+        write(share)
+        assertTrue("The share and its time", read(newest).bodyFat == HealthSample(at(0).toEpochMilli(), 22.5))
+        write(share.copy(kind = HealthWrite.Kind.DELETE_BODY_FAT))
+        assertNull("It's gone", read(newest).bodyFat)
+    }
+
+    @Test
+    fun aHigherVersionTakesItsPlace() {
+        assumeItsThere()
+        write(session)
+        write(session.copy(version = 2, toMillis = at(50).toEpochMilli()))
+        assertOneOf(50, "The higher version's")
+        write(session.copy(version = 1, toMillis = at(30).toEpochMilli()))
+        assertOneOf(50, "An older one changes nothing")
+    }
+
+    @Test
+    fun itsDeletedByItsId() {
+        assumeItsThere()
+        write(session)
+        write(taken)
+        assertTrue("It's gone", workouts().isEmpty())
+        // As when a delete was done and the word of it was lost.
+        write(taken)
+    }
+
+    /** What putting a workout back after its deletion was undone rests on: its version is the same as before. */
+    @Test
+    fun aDeletedOneIsSavedAgainWithTheSameVersion() {
+        assumeItsThere()
+        write(session.copy(version = 7))
+        write(taken)
+        write(session.copy(version = 7))
+        assertOneOf(40, "It's there again")
+        write(taken)
+        write(session.copy(version = 3))
+        assertOneOf(40, "With a lower one too")
+    }
+
+    @Test
+    fun everyKindComesBack() {
+        assumeItsThere()
+        val day = noon.atZone(ZoneId.systemDefault()).toLocalDate()
+        runBlocking {
+            client.insertRecords(
+                listOf<Record>(
+                    WeightRecord(at(0), null, Mass.kilograms(70.0), mine()),
+                    SleepSessionRecord(
+                        startTime = at(-600),
+                        startZoneOffset = null,
+                        endTime = at(-300),
+                        endZoneOffset = null,
+                        metadata = mine(),
+                        stages =
+                            listOf(
+                                SleepSessionRecord.Stage(at(-600), at(-400), SleepSessionRecord.STAGE_TYPE_LIGHT),
+                            ),
+                    ),
+                    HeartRateVariabilityRmssdRecord(at(1), null, 40.0, mine()),
+                    RestingHeartRateRecord(at(2), null, 50, mine()),
+                    Vo2MaxRecord(at(3), null, mine(), 40.0),
+                    StepsRecord(at(0), null, at(30), null, 1_000, mine()),
+                ),
+            )
+        }
+        val from = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val reading =
+            read(
+                HealthPlan(
+                    newest = setOf(HealthKind.WEIGHT, HealthKind.VO2_MAX, HealthKind.RESTING_HEART_RATE),
+                    sleepFromMillis = from,
+                    daysFromMillis = from,
+                    workoutsFromMillis = null,
+                    stepsFrom = day,
+                    known = emptySet(),
+                ),
+            )
+        assertTrue("The weight", reading.weight == HealthSample(at(0).toEpochMilli(), 70.0))
+        assertTrue(
+            "The newest resting heart rate",
+            reading.restingHeartRate == HealthSample(at(2).toEpochMilli(), 50.0),
+        )
+        assertTrue("The day's", reading.restingDays == listOf(HealthSample(from, 50.0)))
+        assertTrue("VO2 max", reading.vo2Max == HealthSample(at(3).toEpochMilli(), 40.0))
+        assertTrue("Heart rate variability", reading.hrv == listOf(HealthSample(at(1).toEpochMilli(), 40.0)))
+        assertTrue(
+            "The night",
+            reading.sleep == listOf(HealthSleep(at(-600).toEpochMilli(), at(-400).toEpochMilli(), "light")),
+        )
+        assertTrue("The day's steps", reading.steps.isEmpty() || reading.steps == listOf(HealthSteps(day, 1_000)))
+    }
+
+    /** To the gateway this app's own are another's here, so it asks for their totals. */
+    @Test
+    fun aNewWorkoutHasItsTotalsAndPauses() {
+        assumeItsThere()
+        runBlocking {
+            client.insertRecords(
+                listOf<Record>(
+                    ExerciseSessionRecord(
+                        startTime = at(0),
+                        startZoneOffset = null,
+                        endTime = at(30),
+                        endZoneOffset = null,
+                        metadata = mine(),
+                        exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+                        segments = listOf(ExerciseSegment(at(10), at(12), ExerciseSegment.EXERCISE_SEGMENT_TYPE_PAUSE)),
+                    ),
+                    HeartRateRecord(
+                        startTime = at(0),
+                        startZoneOffset = null,
+                        endTime = at(20),
+                        endZoneOffset = null,
+                        samples = listOf(HeartRateRecord.Sample(at(5), 130), HeartRateRecord.Sample(at(15), 150)),
+                        metadata = mine(),
+                    ),
+                    DistanceRecord(at(0), null, at(30), null, Length.meters(5_000.0), mine()),
+                ),
+            )
+        }
+        val records =
+            HealthRecords({ client }, ownPackage = "com.example.another", appName = { null }, now = ZonedDateTime::now)
+        val reading = runBlocking { records.read(nothing.copy(workoutsFromMillis = at(-60).toEpochMilli())) }
+        assertEquals("What failed", emptySet<HealthKind>(), reading.failed)
+        val workout = reading.workouts.single { it.source == context.packageName }
+        assertTrue("What it was", workout.type == "running")
+        assertTrue("The pause", workout.pauses == listOf(HealthSpan(at(10).toEpochMilli(), at(12).toEpochMilli())))
+        assertTrue("The average heart rate", workout.averageHeartRate == 140.0)
+        assertTrue("The distance", workout.meters == null || workout.meters == 5_000.0)
+    }
+
+    @Test
+    fun itsOwnPagesOpen() {
+        assumeItsThere()
+        for (page in listOf(gateway.manage(), gateway.install())) {
+            assertNotNull(page.action, page.resolveActivity(context.packageManager))
+        }
+    }
+
+    private companion object {
+        const val ID = "stadig-health-test"
+        const val GET_PERMISSIONS = PackageManager.GET_PERMISSIONS.toLong()
+    }
+}

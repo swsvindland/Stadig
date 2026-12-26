@@ -29,6 +29,7 @@ include(":swiftcall")
 include(":files")
 include(":sharing")
 include(":alerts")
+include(":health")
 include(":swift")
 include(":lift:shared")
 include(":lift:app")
@@ -39,3 +40,4 @@ include(":macro:app")
 
 // What both apps do with the platform itself is in one place, each module by what it brings with it.
 project(":alerts").projectDir = file("platform/alerts")
+project(":health").projectDir = file("platform/health")

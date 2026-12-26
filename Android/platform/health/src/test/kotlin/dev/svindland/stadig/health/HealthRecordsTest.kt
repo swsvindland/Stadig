@@ -1,0 +1,563 @@
+package dev.svindland.stadig.health
+
+import android.os.RemoteException
+import androidx.health.connect.client.aggregate.AggregateMetric
+import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ExerciseSegment
+import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
+import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.records.metadata.DataOrigin
+import androidx.health.connect.client.records.metadata.Device
+import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.health.connect.client.units.Mass
+import dev.svindland.stadig.health.FakeHealthConnectClient.Companion.result
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import java.io.IOException
+import java.time.Instant
+import java.time.LocalDate
+import java.time.Period
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class HealthRecordsTest {
+    private val client = FakeHealthConnectClient()
+    private val zone = ZoneId.of("America/New_York")
+    private val named = mutableListOf<String>()
+
+    // The day after the clocks went forward there.
+    private var now = ZonedDateTime.of(2026, 3, 9, 21, 0, 0, 0, zone)
+    private val records =
+        HealthRecords(
+            client = { client },
+            ownPackage = OWN,
+            appName = { source ->
+                named += source
+                "Sample Runner".takeIf { source == RUNNER }
+            },
+            now = { now },
+        )
+
+    private val nothing = HealthPlan(emptySet(), null, null, null, null, emptySet())
+    private val everything =
+        HealthPlan(
+            newest = setOf(HealthKind.WEIGHT, HealthKind.BODY_FAT, HealthKind.VO2_MAX, HealthKind.RESTING_HEART_RATE),
+            sleepFromMillis = 0,
+            daysFromMillis = 0,
+            workoutsFromMillis = 0,
+            stepsFrom = LocalDate.of(2026, 3, 1),
+            known = emptySet(),
+        )
+
+    private fun at(minutes: Long): Instant = Instant.ofEpochSecond(1_770_000_000).plusSeconds(minutes * 60)
+
+    /** As a record that has been read comes: the library keeps the way to give it an id and a source to itself. */
+    private fun saved(
+        id: String,
+        source: String = RUNNER,
+    ): Metadata =
+        Metadata::class.java.constructors
+            .first { it.parameterCount == 7 }
+            .newInstance(
+                Metadata.RECORDING_METHOD_UNKNOWN,
+                id,
+                DataOrigin(source),
+                Instant.EPOCH,
+                null,
+                0L,
+                null,
+            ) as Metadata
+
+    private fun workout(
+        id: String,
+        source: String = RUNNER,
+        minute: Long = 0,
+        segments: List<ExerciseSegment> = emptyList(),
+    ) = ExerciseSessionRecord(
+        startTime = at(minute),
+        startZoneOffset = null,
+        endTime = at(minute + 30),
+        endZoneOffset = null,
+        metadata = saved(id, source),
+        exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+        segments = segments,
+    )
+
+    private fun hrv(minute: Long) = HeartRateVariabilityRmssdRecord(at(minute), null, 40.0, saved("$minute"))
+
+    // The pages
+
+    @Test
+    fun anEmptyTokenEnds() =
+        runTest {
+            for (last in listOf("", null)) {
+                client.reads.clear()
+                client.records = mapOf(HeartRateVariabilityRmssdRecord::class to listOf(hrv(1)))
+                client.token = { if (it.pageToken == null) "more" else last }
+                val reading = records.read(nothing.copy(daysFromMillis = 5))
+                assertEquals(listOf(null, "more"), client.reads.map { it.pageToken })
+                assertEquals(2, reading.hrv.size)
+            }
+        }
+
+    @Test
+    fun stopsAfterTwentyPages() =
+        runTest {
+            client.records = mapOf(HeartRateVariabilityRmssdRecord::class to listOf(hrv(1)))
+            client.token = { "more" }
+            val reading = records.read(nothing.copy(daysFromMillis = 5))
+            assertEquals(20, client.reads.size)
+            assertEquals(20, reading.hrv.size)
+            assertEquals(emptySet(), reading.failed)
+            // The newest first, so the oldest are what's left out.
+            assertTrue(
+                client.reads.all {
+                    !it.ascendingOrder && it.pageSize == 1000 &&
+                        it.timeRangeFilter.startTime == Instant.ofEpochMilli(5)
+                },
+            )
+        }
+
+    // Which kinds
+
+    @Test
+    fun aKindThatThrowsIsFailedAndTheOthersCome() =
+        runTest {
+            for (thrown in listOf(
+                SecurityException(),
+                IOException(),
+                RemoteException(),
+                IllegalStateException(),
+                CancellationException(),
+            )) {
+                client.records =
+                    mapOf(WeightRecord::class to listOf(WeightRecord(at(1), null, Mass.kilograms(80.0), saved("w"))))
+                client.before = { if (it == SleepSessionRecord::class) throw thrown }
+                val reading = records.read(everything)
+                assertEquals(setOf(HealthKind.SLEEP), reading.failed)
+                assertEquals(HealthSample(at(1).toEpochMilli(), 80.0), reading.weight)
+            }
+        }
+
+    @Test
+    fun onlyWhatIsAllowedIsAsked() =
+        runTest {
+            client.allowed =
+                setOf(
+                    HealthKind.HRV.permission,
+                    HealthKind.WORKOUTS.permission,
+                    "android.permission.health.READ_NUTRITION",
+                )
+            client.records = mapOf(ExerciseSessionRecord::class to listOf(workout("a")))
+            val reading = records.read(everything)
+            assertEquals(
+                listOf(
+                    HeartRateVariabilityRmssdRecord::class,
+                    ExerciseSessionRecord::class,
+                ),
+                client.reads.map {
+                    it.recordType
+                },
+            )
+            assertTrue(client.days.isEmpty())
+            // Neither its heart rate nor its distance may be read.
+            assertTrue(client.totals.isEmpty())
+            assertEquals(1, reading.workouts.size)
+            assertEquals(emptySet(), reading.failed)
+        }
+
+    @Test
+    fun onlyWhatIsInThePlanIsAsked() =
+        runTest {
+            assertEquals(HealthReading(), records.read(nothing))
+            assertTrue(client.reads.isEmpty() && client.days.isEmpty() && client.totals.isEmpty())
+        }
+
+    @Test
+    fun whatIsAllowedIsToldByKind() =
+        runTest {
+            client.allowed =
+                setOf(
+                    HealthKind.STEPS.permission,
+                    HealthKind.SAVE_WORKOUTS.permission,
+                    "android.permission.health.READ_HEIGHT",
+                )
+            assertEquals(setOf(HealthKind.STEPS, HealthKind.SAVE_WORKOUTS), records.granted())
+        }
+
+    /** It isn't "nothing is allowed", which would drop all there is. */
+    @Test
+    fun whatIsAllowedCantAlwaysBeTold() =
+        runTest {
+            client.before = { if (it == "granted") throw IllegalStateException() }
+            assertNull(records.granted())
+            val reading = records.read(everything)
+            assertEquals(
+                HealthKind.entries.toSet() - HealthKind.SAVE_WORKOUTS - HealthKind.SAVE_BODY_FAT,
+                reading.failed,
+            )
+            assertTrue(client.reads.isEmpty())
+        }
+
+    @Test
+    fun oneThatIsCalledOffIsNoFailure() =
+        runTest {
+            lateinit var reading: Job
+            client.before = {
+                if (it == SleepSessionRecord::class) {
+                    reading.cancel()
+                    throw CancellationException()
+                }
+            }
+            reading = launch { records.read(everything) }
+            reading.join()
+            assertEquals(SleepSessionRecord::class, client.reads.last().recordType, "It asks for nothing more")
+        }
+
+    // The newest
+
+    @Test
+    fun theNewestIsOneRecordFromWheneverItWas() =
+        runTest {
+            client.records =
+                mapOf(
+                    WeightRecord::class to listOf(WeightRecord(at(9), null, Mass.kilograms(80.5), saved("w"))),
+                    RestingHeartRateRecord::class to listOf(RestingHeartRateRecord(at(8), null, 51, saved("r"))),
+                    Vo2MaxRecord::class to listOf(Vo2MaxRecord(at(7), null, saved("v"), 44.5)),
+                )
+            val reading = records.read(nothing.copy(newest = everything.newest))
+            assertEquals(HealthSample(at(9).toEpochMilli(), 80.5), reading.weight)
+            assertEquals(HealthSample(at(8).toEpochMilli(), 51.0), reading.restingHeartRate)
+            assertEquals(HealthSample(at(7).toEpochMilli(), 44.5), reading.vo2Max)
+            assertNull(reading.bodyFat)
+            assertTrue(
+                client.reads.all {
+                    it.pageSize == 1 && !it.ascendingOrder &&
+                        it.timeRangeFilter.startTime == Instant.EPOCH
+                },
+            )
+        }
+
+    // Nights and days
+
+    @Test
+    fun aNightIsItsStagesOrWhole() =
+        runTest {
+            val stages =
+                listOf(
+                    SleepSessionRecord.Stage(at(0), at(10), SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED),
+                    SleepSessionRecord.Stage(at(10), at(60), SleepSessionRecord.STAGE_TYPE_DEEP),
+                )
+            client.records =
+                mapOf(
+                    SleepSessionRecord::class to
+                        listOf(
+                            SleepSessionRecord(at(0), null, at(60), null, saved("a"), stages = stages),
+                            SleepSessionRecord(at(100), null, at(200), null, saved("b")),
+                        ),
+                )
+            assertEquals(
+                listOf(
+                    HealthSleep(at(0).toEpochMilli(), at(10).toEpochMilli(), "awake_in_bed"),
+                    HealthSleep(at(10).toEpochMilli(), at(60).toEpochMilli(), "deep"),
+                    HealthSleep(at(100).toEpochMilli(), at(200).toEpochMilli(), "whole"),
+                ),
+                records.read(nothing.copy(sleepFromMillis = 1)).sleep,
+            )
+        }
+
+    @Test
+    fun daysAreThePersonsOwn() =
+        runTest {
+            // The clocks went forward on the 8th, so that day began five hours after midnight in Greenwich and the next one four.
+            val eighth = LocalDate.of(2026, 3, 8)
+            client.daily = { request ->
+                val metric =
+                    if (request ==
+                        days(StepsRecord.COUNT_TOTAL, eighth)
+                    ) {
+                        StepsRecord.COUNT_TOTAL
+                    } else {
+                        RestingHeartRateRecord.BPM_AVG
+                    }
+                listOf(
+                    FakeHealthConnectClient.day(eighth.atStartOfDay(), metric to 50L),
+                    // A day that has none.
+                    FakeHealthConnectClient.day(eighth.plusDays(1).atStartOfDay()),
+                )
+            }
+            val from = eighth.atTime(13, 0).atZone(zone)
+            val reading =
+                records.read(
+                    nothing.copy(stepsFrom = eighth, daysFromMillis = from.toInstant().toEpochMilli()),
+                )
+            assertEquals(
+                listOf(days(RestingHeartRateRecord.BPM_AVG, eighth), days(StepsRecord.COUNT_TOTAL, eighth)),
+                client.days,
+            )
+            assertEquals(listOf(HealthSteps(eighth, 50)), reading.steps)
+            assertEquals(
+                listOf(HealthSample(Instant.parse("2026-03-08T05:00:00Z").toEpochMilli(), 50.0)),
+                reading.restingDays,
+            )
+        }
+
+    /** From [day] to the end of today, a day at a time. */
+    private fun days(
+        metric: AggregateMetric<*>,
+        day: LocalDate,
+    ) = AggregateGroupByPeriodRequest(
+        setOf(metric),
+        TimeRangeFilter.between(day.atStartOfDay(), LocalDate.of(2026, 3, 10).atStartOfDay()),
+        Period.ofDays(1),
+    )
+
+    /** The phone's clock was put back since Swift worked out the first day. */
+    @Test
+    fun daysThatHaventComeAreNotAskedFor() =
+        runTest {
+            assertEquals(HealthReading(), records.read(nothing.copy(stepsFrom = LocalDate.of(2026, 3, 10))))
+            assertTrue(client.days.isEmpty())
+        }
+
+    // Workouts
+
+    /** What's asked for the workout at [minute]: both totals of its own source, and the heart rate of every source. */
+    private fun ofItsOwn(
+        minute: Long,
+        vararg metrics: AggregateMetric<*> = arrayOf(HeartRateRecord.BPM_AVG, DistanceRecord.DISTANCE_TOTAL),
+    ) = AggregateRequest(
+        metrics.toSet(),
+        TimeRangeFilter.between(at(minute), at(minute + 30)),
+        setOf(DataOrigin(RUNNER)),
+    )
+
+    private fun ofEverySource(minute: Long) =
+        AggregateRequest(setOf(HeartRateRecord.BPM_AVG), TimeRangeFilter.between(at(minute), at(minute + 30)))
+
+    private val workouts = nothing.copy(workoutsFromMillis = 0)
+
+    @Test
+    fun aKnownWorkoutCostsNoTotals() =
+        runTest {
+            client.records =
+                mapOf(
+                    ExerciseSessionRecord::class to
+                        listOf(workout("known"), workout("own", OWN), workout("new", minute = 60)),
+                )
+            val reading = records.read(workouts.copy(known = setOf("known")))
+            assertEquals(listOf("known", "own", "new"), reading.workouts.map { it.id })
+            assertEquals(listOf(ofItsOwn(60), ofEverySource(60)), client.totals)
+        }
+
+    @Test
+    fun heartRateFallsBackToEverySource() =
+        runTest {
+            client.records = mapOf(ExerciseSessionRecord::class to listOf(workout("a"), workout("b", minute = 60)))
+            client.total = { request ->
+                when (request) {
+                    ofItsOwn(0) -> result(HeartRateRecord.BPM_AVG to 140L, DistanceRecord.DISTANCE_TOTAL to 5_000.0)
+                    ofItsOwn(60) -> result(DistanceRecord.DISTANCE_TOTAL to 6_000.0)
+                    ofEverySource(60) -> result(HeartRateRecord.BPM_AVG to 120L)
+                    else -> result()
+                }
+            }
+            val reading = records.read(workouts)
+            assertEquals(listOf(ofItsOwn(0), ofItsOwn(60), ofEverySource(60)), client.totals)
+            assertEquals(listOf(140.0, 120.0), reading.workouts.map { it.averageHeartRate })
+            assertEquals(listOf(5_000.0, 6_000.0), reading.workouts.map { it.meters })
+        }
+
+    @Test
+    fun aDistanceIsntTakenFromAnotherSource() =
+        runTest {
+            client.allowed = setOf(HealthKind.WORKOUTS.permission, HealthKind.DISTANCE.permission)
+            client.records = mapOf(ExerciseSessionRecord::class to listOf(workout("a")))
+            assertNull(
+                records
+                    .read(workouts)
+                    .workouts
+                    .single()
+                    .meters,
+            )
+            assertEquals(listOf(ofItsOwn(0, DistanceRecord.DISTANCE_TOTAL)), client.totals)
+        }
+
+    @Test
+    fun aHundredNewWorkoutsAreEnoughForOneReading() =
+        runTest {
+            client.allowed = setOf(HealthKind.WORKOUTS.permission, HealthKind.DISTANCE.permission)
+            client.records = mapOf(ExerciseSessionRecord::class to (1..130L).map { workout("$it", minute = -60 * it) })
+            val known = (1..20).mapTo(mutableSetOf()) { "$it" }
+            val reading = records.read(workouts.copy(known = known))
+            assertEquals((1..120).map { "$it" }, reading.workouts.map { it.id })
+            assertEquals(100, client.totals.size)
+        }
+
+    /** Swift takes a workout in once, so one without its heart rate would never get it. */
+    @Test
+    fun aWorkoutWhoseTotalsFailIsNewNextTime() =
+        runTest {
+            client.records =
+                mapOf(
+                    ExerciseSessionRecord::class to
+                        listOf("a", "b", "c", "known").mapIndexed { i, id -> workout(id, minute = 60L * i) },
+                )
+            client.before = { if (it == ofItsOwn(60)) throw IOException() }
+            client.total = { result(HeartRateRecord.BPM_AVG to 140L) }
+            val reading = records.read(workouts.copy(known = setOf("known")))
+            assertEquals(listOf("a", "known"), reading.workouts.map { it.id })
+            assertEquals(setOf(HealthKind.HEART_RATE, HealthKind.DISTANCE), reading.failed)
+            // The next one would have failed for the same reason, and asking makes it no better.
+            assertEquals(listOf(ofItsOwn(0), ofItsOwn(60)), client.totals)
+        }
+
+    /** Or it would keep the ones before it out for good. */
+    @Test
+    fun aWorkoutThatCantBeAskedAboutHasNoTotals() =
+        runTest {
+            client.records = mapOf(ExerciseSessionRecord::class to listOf(workout("a"), workout("b", minute = -60)))
+            client.before = { if (it == ofItsOwn(0)) throw IllegalArgumentException() }
+            client.total = { result(HeartRateRecord.BPM_AVG to 140L) }
+            val reading = records.read(workouts)
+            assertEquals(listOf("a" to null, "b" to 140.0), reading.workouts.map { it.id to it.averageHeartRate })
+            assertEquals(emptySet(), reading.failed)
+        }
+
+    @Test
+    fun onlyPausesAreHandedOver() =
+        runTest {
+            val segments =
+                listOf(
+                    ExerciseSegment(at(0), at(10), ExerciseSegment.EXERCISE_SEGMENT_TYPE_RUNNING),
+                    ExerciseSegment(at(10), at(12), ExerciseSegment.EXERCISE_SEGMENT_TYPE_PAUSE),
+                    ExerciseSegment(at(12), at(14), ExerciseSegment.EXERCISE_SEGMENT_TYPE_REST),
+                )
+            client.records = mapOf(ExerciseSessionRecord::class to listOf(workout("a", segments = segments)))
+            val pauses =
+                records
+                    .read(workouts)
+                    .workouts
+                    .single()
+                    .pauses
+            assertEquals(listOf(HealthSpan(at(10).toEpochMilli(), at(12).toEpochMilli())), pauses)
+        }
+
+    @Test
+    fun aSourceIsNamedOnceIfThePhoneKnowsIt() =
+        runTest {
+            val sources = listOf(RUNNER, "com.example.watch", RUNNER, "com.example.watch")
+            client.records =
+                mapOf(ExerciseSessionRecord::class to sources.mapIndexed { i, source -> workout("$i", source) })
+            val reading = records.read(workouts)
+            assertEquals(sources, reading.workouts.map { it.source })
+            assertEquals(listOf("Sample Runner", null, "Sample Runner", null), reading.workouts.map { it.app })
+            assertEquals(listOf(RUNNER, "com.example.watch"), named)
+        }
+
+    // Writes
+
+    private val session =
+        HealthWrite(
+            number = 1,
+            kind = HealthWrite.Kind.SAVE_SESSION,
+            id = "s",
+            version = 2,
+            fromMillis = at(0).toEpochMilli(),
+            toMillis = at(60).toEpochMilli(),
+            fromOffsetSeconds = -18_000,
+            toOffsetSeconds = -14_400,
+            title = "Lower A",
+        )
+    private val gone = HealthWrite(2, HealthWrite.Kind.DELETE_SESSION, "s", 0)
+    private val fat =
+        HealthWrite(
+            3,
+            HealthWrite.Kind.SAVE_BODY_FAT,
+            "m",
+            7,
+            at(5).toEpochMilli(),
+            fromOffsetSeconds = 3_600,
+            percent = 18.5,
+        )
+    private val noFat = HealthWrite(4, HealthWrite.Kind.DELETE_BODY_FAT, "m", 0)
+
+    @Test
+    fun aWriteIsWhatSwiftSaid() =
+        runTest {
+            assertEquals(
+                HealthWritten(listOf(1, 2, 3, 4), emptyList()),
+                records.write(listOf(session, gone, fat, noFat)),
+            )
+            val workout = client.inserted[0] as ExerciseSessionRecord
+            assertEquals(listOf(at(0), at(60)), listOf(workout.startTime, workout.endTime))
+            assertEquals(
+                listOf(ZoneOffset.ofHours(-5), ZoneOffset.ofHours(-4)),
+                listOf(workout.startZoneOffset, workout.endZoneOffset),
+            )
+            assertEquals(ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING, workout.exerciseType)
+            assertEquals("Lower A", workout.title)
+            assertEquals("s" to 2L, workout.metadata.clientRecordId to workout.metadata.clientRecordVersion)
+            assertEquals(Metadata.RECORDING_METHOD_ACTIVELY_RECORDED, workout.metadata.recordingMethod)
+            assertEquals(Device.TYPE_PHONE, workout.metadata.device?.type)
+            val share = client.inserted[1] as BodyFatRecord
+            assertEquals(at(5) to ZoneOffset.ofHours(1), share.time to share.zoneOffset)
+            assertEquals(18.5, share.percentage.value)
+            assertEquals("m" to 7L, share.metadata.clientRecordId to share.metadata.clientRecordVersion)
+            assertEquals(Metadata.RECORDING_METHOD_MANUAL_ENTRY, share.metadata.recordingMethod)
+            assertEquals(
+                listOf(ExerciseSessionRecord::class to listOf("s"), BodyFatRecord::class to listOf("m")),
+                client.deleted,
+            )
+        }
+
+    @Test
+    fun aRefusedWriteIsRefused() =
+        runTest {
+            client.before = { if (it is ExerciseSessionRecord) throw SecurityException() }
+            assertEquals(HealthWritten(listOf(3), listOf(1)), records.write(listOf(session, fat)))
+        }
+
+    /** It would stand in the way of all that come after it. */
+    @Test
+    fun whatIsNoRecordIsRefused() =
+        runTest {
+            val backwards = session.copy(toMillis = at(-1).toEpochMilli())
+            assertEquals(HealthWritten(listOf(3), listOf(1)), records.write(listOf(backwards, fat)))
+            assertEquals(HealthWritten(emptyList(), listOf(1)), records.write(listOf(session.copy(toMillis = null))))
+        }
+
+    /** The one after it may delete what this one saves. */
+    @Test
+    fun aBusyServiceIsNotNow() =
+        runTest {
+            for (thrown in listOf(IOException(), RemoteException(), IllegalStateException())) {
+                client.inserted.clear()
+                client.before = { if (it is ExerciseSessionRecord) throw thrown }
+                assertEquals(HealthWritten(listOf(3), emptyList()), records.write(listOf(fat, session, gone, noFat)))
+                assertEquals(emptyList(), client.deleted)
+            }
+        }
+
+    private companion object {
+        const val OWN = "dev.svindland.stadig.sample"
+        const val RUNNER = "com.example.samplerunner"
+    }
+}

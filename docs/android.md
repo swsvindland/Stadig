@@ -40,6 +40,7 @@ Android/              one Gradle build (Kotlin DSL)
   lift/shared         what Stadig Lift's phone and Wear apps share: the ViewModel, the bridge's Kotlin side, strings
   files/              saving, sharing and taking in files, for both phone apps: no Swift, no words
   platform/alerts/    :alerts, alarms that are on time and the notification for what goes on, for both phone apps: no Swift, no words
+  platform/health/    :health, what both phone apps read and write of Health Connect: no Swift, nothing decided
   lift/app, lift/wear Stadig Lift on a phone, and on a watch
   build-logic/        the convention plugins and the allowed-groups check, with their tests
 ```
@@ -387,6 +388,18 @@ Permissions: `POST_NOTIFICATIONS` is asked once, at the first Start on API 33 an
 - **`AlertsReceiver`** is what an app extends to put its alarms and its notification back after a restart of the phone or an update of the app.
 
 Only Android 17 has been here to try it on. The calls for a Live Update are made from Android 16 on, though core's own code looks harmless before it, and only its second release knows the request, so the test of one is let in from there. The listener's alarm from before Android 17 is tried on 17.
+
+## Health Connect
+
+`:health` (`Android/platform/health`) is Android's side of `HealthBridge`, for both phone apps. Neither uses it yet. An app asks it for a reading (`HealthPlan`: which of the newest, and from when the nights, days, steps and workouts) and gets what's there as plain values, and what any of it counts for is Swift's to say. The permissions are each app's own to declare, or one would ask for the other's.
+
+- **`HealthGateway`** is all an app sees, and `FakeHealthGateway` stands in for it in tests and debug builds. Nothing of the library's comes out of it, and it throws nothing. A kind that couldn't be read is in the reading's `failed`, and the others come all the same; one that isn't allowed isn't asked for, and hasn't failed. `granted()` is null when Health Connect couldn't say, which isn't the same as nothing being allowed.
+- **Readings** come by pages of 1,000, the newest first and twenty at most. Steps and resting heart rates are Health Connect's own totals by the person's day, which count once what two apps both have. It totals steps and distance from the apps on the person's list alone (Health Connect, Data sources and priority), so an app that isn't on it has none, and no error says so. The sheet puts an app on the list, and a permission given with `adb` doesn't, so a test app's steps are missing until it's added by hand. A workout that Swift doesn't know yet gets its average heart rate and distance from the app that saved it, and a heart rate from anywhere if that has none, as on iOS. That's a question or two for each, so a reading has at most 100 of them: the rest, and any whose totals couldn't be read, are left out and are new the next time.
+- **Writes** go one at a time, in their order. A write that's refused (the permission is gone, or it's no record) is said to be, and the next goes on. At anything else, such as a service that's busy, it stops there: the one after it may delete what this one saves.
+- **What's in it is somebody's health.** The log has a kind and an error's class, never a value, a time, an app's name or an error's message, and the types that hold a value don't say it as text (`toString`).
+- **Types of workout** go by the library's own names for them, in small letters (`WorkoutTypes`), and a test is red when the library gets one that has no name here.
+
+From Android 14 Health Connect is part of Android. Before that it's an app, `availability()` says when it's missing, and `install()` is its page in the Play Store. The library brings Guava, whose four artifacts of annotations are left out (`build.gradle.kts`): their groups aren't among those that may ship, and nothing reads them on a phone. It also puts a service of its own into the app's manifest (`HealthDataSdkService`), exported: Health Connect's app before Android 14 reaches it, and it answers no other package.
 
 ## Settings
 
