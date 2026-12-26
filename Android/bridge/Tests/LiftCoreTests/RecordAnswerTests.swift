@@ -369,24 +369,28 @@ extension LiftCoreSuites {
         /// A field a newer build has given the record at the same version isn't read here. It's still there after a delete and its Undo.
         @Test func undoKeepsWhatThisVersionDoesntRead() throws {
             let app = try Self.climbed()
-            func payload() throws -> [String: AnyHashable] {
+            func payload() throws -> [String: Any] {
                 let backup = try BackupFile(data: try app.database.exportBackup(app: .liftTrack, created: Self.date(Self.now)))
                 let row = try #require(backup.records.first { $0.uuid == Self.climb.id })
-                return try #require(try JSONSerialization.jsonObject(with: row.payload) as? [String: AnyHashable])
+                return try #require(try JSONSerialization.jsonObject(with: row.payload) as? [String: Any])
+            }
+            // Compared as text: an object inside an object can be told equal to another on Apple's platforms only.
+            func text(_ fields: [String: Any]) throws -> String {
+                String(decoding: try JSONSerialization.data(withJSONObject: fields, options: .sortedKeys), as: UTF8.self)
             }
             var written = try payload()
-            written["route"] = ["name": "The long one", "grade": 6.5] as [String: AnyHashable]
+            written["route"] = ["name": "The long one", "grade": 6.5] as [String: Any]
             written["updatedAt"] = Self.now - 1000
             try Self.bring(
                 BackupRecord(
                     kind: ActivityRecord.kind, uuid: Self.climb.id, updatedAt: Self.date(Self.now - 1000),
                     schemaVersion: ActivityRecord.schemaVersion,
                     payload: try JSONSerialization.data(withJSONObject: written), deleted: false), to: app)
-            #expect(try payload() == written)
+            #expect(try text(payload()) == text(written))
             #expect(try Self.ask(app, "delete", "activity", Self.climb.id).done)
             #expect(try Self.ask(app, "undo", "activity", Self.climb.id, at: Self.now + 5000).done)
             written["updatedAt"] = Self.now + 5000
-            #expect(try payload() == written)
+            #expect(try text(payload()) == text(written))
         }
 
         /// What's worked out from the records is what it was, down to the day's scores as they're kept.

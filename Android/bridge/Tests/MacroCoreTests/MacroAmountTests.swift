@@ -485,9 +485,19 @@ extension MacroCoreSuites {
             #expect(try HandLog.stored(app).map(\.amountLabel) == ["150 g"])
         }
 
+        /// Whether `Locale.current` is the phone's. Off Apple's platforms it's `en_001` in every process, whatever the phone is set to.
+        static var localeIsThePhones: Bool {
+            #if canImport(Darwin)
+            true
+            #else
+            false
+            #endif
+        }
+
         /// What's stored goes to the person's other devices and into backups, so it's the same text everywhere. The locale of a phone is its
-        /// process's, so this runs in one of its own.
-        @Test func aStoredLabelHasAPointWhateverTheLocale() async {
+        /// process's, so this runs in one of its own, and only where there's another locale than `en_001` for a process to have.
+        @Test(.enabled(if: MacroAmountTests.localeIsThePhones, "Locale.current is en_001 here, whatever the phone's is"))
+        func aStoredLabelHasAPointWhateverTheLocale() async {
             await #expect(processExitsWith: .success) {
                 UserDefaults.standard.setVolatileDomain(["AppleLocale": "nb_NO"], forName: UserDefaults.argumentDomain)
                 try #require(Locale.current.decimalSeparator == ",")
