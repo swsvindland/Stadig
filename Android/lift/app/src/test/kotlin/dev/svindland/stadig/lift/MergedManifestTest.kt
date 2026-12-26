@@ -8,7 +8,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Who can reach Stadig Lift's files, by the manifest its release build ships (MergedManifest.kt in build-logic): a line in
- * any module's manifest, a library's included, could open them to every app on the phone.
+ * any module's manifest, a library's included, could open them to every app on the phone. And that a split screen takes the app.
  */
 class MergedManifestTest {
     private val manifest =
@@ -70,6 +70,19 @@ class MergedManifestTest {
     fun stadigMacroIsNamedToBeSeen() {
         val seen = all("queries").flatMap { queries -> all("package").filter { it.parentNode === queries } }
         assertEquals(listOf("dev.svindland.stadig.macro"), seen.map { it.android("name") })
+    }
+
+    /**
+     * Phones with Android 12 to 16 may keep an app out of a split screen for the least size it names: one over three tenths of the screen's
+     * height upright, or half its width on its side.
+     */
+    @Test
+    fun theWindowHasNoLeastSize() {
+        val layout = all("layout").single()
+        assertEquals("1240dp", layout.android("defaultWidth"))
+        assertEquals("820dp", layout.android("defaultHeight"))
+        assertEquals(null, layout.android("minWidth"))
+        assertEquals(null, layout.android("minHeight"))
     }
 
     private companion object {

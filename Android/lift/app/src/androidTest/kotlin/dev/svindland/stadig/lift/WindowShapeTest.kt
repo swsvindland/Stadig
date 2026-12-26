@@ -3,9 +3,14 @@ package dev.svindland.stadig.lift
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Rect
+import android.os.Build
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -15,6 +20,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -34,6 +40,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -52,6 +59,7 @@ class WindowShapeTest {
     private var scenario: ActivityScenario<MainActivity>? = null
     private var window: Window? = null
     private var density = Density(1f)
+    private var composes = IntSize.Zero
 
     @After
     fun close() {
@@ -83,8 +91,14 @@ class WindowShapeTest {
             runCatching { rule.onNodeWithTag(FIELD).assertTextContains("80") }.isSuccess
         }
 
-    /** The app's activity with nothing on its page but what hears of the window, and the folds of [features]. */
-    private fun listen(features: Flow<List<DisplayFeature>> = flowOf(emptyList())) {
+    /**
+     * The app's activity with nothing on its page but what hears of the window, and the folds of [features]. With [keepsTheFirst] Compose
+     * says the first size for ever.
+     */
+    private fun listen(
+        features: Flow<List<DisplayFeature>> = flowOf(emptyList()),
+        keepsTheFirst: Boolean = false,
+    ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val launched =
             ActivityScenario.launch<MainActivity>(
@@ -93,18 +107,28 @@ class WindowShapeTest {
         scenario = launched
         launched.onActivity {
             it.setContent {
-                ProvideWindow(features) {
-                    val now = LocalWindow.current
-                    val dp = LocalDensity.current
-                    SideEffect {
-                        window = now
-                        density = dp
+                val info = LocalWindowInfo.current
+                val first = remember { StuckWindow(info) }
+                CompositionLocalProvider(LocalWindowInfo provides if (keepsTheFirst) first else info) {
+                    ProvideWindow(features) {
+                        val now = LocalWindow.current
+                        val dp = LocalDensity.current
+                        val size = LocalWindowInfo.current.containerSize
+                        SideEffect {
+                            window = now
+                            density = dp
+                            composes = size
+                        }
                     }
                 }
             }
         }
         rule.waitUntil("The page has a window", 10_000) { window != null }
     }
+
+    /** The window the page has, for a fold that goes across it. */
+    private fun inPixels(): IntSize =
+        with(density) { checkNotNull(window).run { IntSize(width.roundToPx(), height.roundToPx()) } }
 
     private fun waitFor(
         what: String,
@@ -121,7 +145,7 @@ class WindowShapeTest {
     fun aRotationKeepsTheActivity() {
         val launched = type80()
         val before = launched.activity()
-        sizes.resize(WindowSize.Side)
+        sizes.resize(WindowSize.SideSmall)
         rule.waitForIdle()
         assertSame(before, launched.activity())
     }
@@ -130,7 +154,7 @@ class WindowShapeTest {
     @Test
     fun anUnfoldedPhoneKeepsWhatWasTyped() {
         type80()
-        for (size in listOf(WindowSize.Fold, WindowSize.Side)) {
+        for (size in listOf(WindowSize.FoldSmall, WindowSize.SideSmall)) {
             sizes.resize(size)
             rule.waitForIdle()
             assertHas80()
@@ -143,23 +167,14 @@ class WindowShapeTest {
     fun aRealRecreationKeepsItToo() {
         val launched = type80()
         val before = launched.activity()
-        sizes.resize(WindowSize.Fold)
+        sizes.resize(WindowSize.FoldSmall)
         launched.recreate()
         waitForTheField()
         assertHas80()
         assertTrue("It was made again", launched.activity() !== before)
     }
 
-    @Test
-    fun aPageHearsOfEachSize() {
-        listen()
-        val shapes =
-            listOf(
-                WindowSize.Side to WindowShape.Low,
-                WindowSize.Tablet to WindowShape.Wide,
-                WindowSize.SideSmall to WindowShape.Low,
-                WindowSize.TabletUpright to WindowShape.Wide,
-            )
+    private fun waitForEach(vararg shapes: Pair<WindowSize, WindowShape>) {
         for ((size, shape) in shapes) {
             sizes.resize(size)
             waitFor("$size is $shape") { it.width == size.across.dp && it.height == size.down.dp && it.shape == shape }
@@ -167,32 +182,82 @@ class WindowShapeTest {
     }
 
     @Test
+    fun aPageHearsOfEachSize() {
+        listen()
+        waitForEach(WindowSize.SideSmall to WindowShape.Low, WindowSize.FoldSmall to WindowShape.Wide)
+    }
+
+    /** And has it from Android as Compose has it, where Compose is told of a turn once the activity has its size. */
+    @Test
+    fun aPageHearsOfTheWiderOnes() {
+        assumeTrue("Android 12 gives this phone none as wide", Build.VERSION.SDK_INT > Build.VERSION_CODES.S_V2)
+        listen()
+        val wider =
+            listOf(
+                WindowSize.Side to WindowShape.Low,
+                WindowSize.Tablet to WindowShape.Wide,
+                WindowSize.Fold to WindowShape.Wide,
+                WindowSize.TabletUpright to WindowShape.Wide,
+            )
+        for (each in wider) {
+            waitForEach(each)
+            rule.waitUntil("Compose has ${each.first} too", 10_000) { composes == inPixels() }
+        }
+    }
+
+    /** Before Android 13 Compose can be told of a turn before the activity has its new size, and isn't told again. */
+    @Test
+    fun aTurnIsHeardWhereComposeKeepsTheSizeFromBefore() {
+        listen(keepsTheFirst = true)
+        val before = composes
+        waitForEach(WindowSize.SideSmall to WindowShape.Low, WindowSize.FoldSmall to WindowShape.Wide)
+        assertEquals("Compose says what it said", before, composes)
+    }
+
+    @Test
     fun aFoldIsHalfOpen() {
         val features = MutableStateFlow(emptyList<DisplayFeature>())
         listen(features)
         assertNull(window?.fold)
-        val across = Rect(0, 300, 320, 340)
+        val across = Rect(0, 300, inPixels().width, 340)
         features.value = listOf(Hinge(across, FoldingFeature.Orientation.HORIZONTAL))
         waitFor("It stands like a laptop") { it.fold?.posture == Posture.Tabletop }
-        val bounds = with(density) { DpRect(0.dp, 300.toDp(), 320.toDp(), 340.toDp()) }
+        val bounds = with(density) { DpRect(0.dp, 300.toDp(), across.right.toDp(), 340.toDp()) }
         assertEquals(Fold(bounds, Posture.Tabletop, separating = true), window?.fold)
-        features.value = listOf(Hinge(Rect(150, 0, 170, 640), FoldingFeature.Orientation.VERTICAL))
+        features.value = listOf(Hinge(Rect(150, 0, 170, inPixels().height), FoldingFeature.Orientation.VERTICAL))
         waitFor("It's held like a book") { it.fold?.posture == Posture.Book }
         features.value = emptyList()
         waitFor("It's folded shut, on the screen that has none") { it.fold == null }
     }
 
+    /** The size and the folds come one after the other: a fold that isn't across the window it has now is from before. */
+    @Test
+    fun aFoldGoesWithTheSizeItWasOf() {
+        val features = MutableStateFlow(emptyList<DisplayFeature>())
+        listen(features)
+        features.value = listOf(Hinge(Rect(0, 300, inPixels().width, 340), FoldingFeature.Orientation.HORIZONTAL))
+        waitFor("It folds across") { it.fold != null }
+        sizes.resize(WindowSize.SideSmall)
+        waitFor("It has its new size") { it.width == WindowSize.SideSmall.across.dp }
+        assertNull("The old one ends in the middle", window?.fold)
+        features.value = listOf(Hinge(Rect(0, 150, inPixels().width, 170), FoldingFeature.Orientation.HORIZONTAL))
+        waitFor("The new one is given") { it.fold?.posture == Posture.Tabletop }
+    }
+
     /** The line in the glass is still there, and nothing goes by it. */
     @Test
     fun aFoldThatLiesFlatHasNoPosture() {
-        val flat =
-            Hinge(
-                Rect(0, 320, 320, 320),
-                FoldingFeature.Orientation.HORIZONTAL,
-                FoldingFeature.State.FLAT,
-                isSeparating = false,
+        val features = MutableStateFlow(emptyList<DisplayFeature>())
+        listen(features)
+        features.value =
+            listOf(
+                Hinge(
+                    Rect(0, 320, inPixels().width, 320),
+                    FoldingFeature.Orientation.HORIZONTAL,
+                    FoldingFeature.State.FLAT,
+                    isSeparating = false,
+                ),
             )
-        listen(flowOf(listOf(flat)))
         waitFor("The fold is there") { it.fold != null }
         assertNull(window?.fold?.posture)
         assertEquals(false, window?.fold?.separating)
@@ -201,8 +266,10 @@ class WindowShapeTest {
     /** With a gap between them, two screens are two parts however they lie. */
     @Test
     fun twoScreensAreInTwoPartsLyingFlatToo() {
-        val gap = Hinge(Rect(150, 0, 170, 640), FoldingFeature.Orientation.VERTICAL, FoldingFeature.State.FLAT)
-        listen(flowOf(listOf(gap)))
+        val features = MutableStateFlow(emptyList<DisplayFeature>())
+        listen(features)
+        val gap = Rect(150, 0, 170, inPixels().height)
+        features.value = listOf(Hinge(gap, FoldingFeature.Orientation.VERTICAL, FoldingFeature.State.FLAT))
         waitFor("It's like a book") { it.fold?.posture == Posture.Book }
         assertEquals(true, window?.fold?.separating)
     }
@@ -214,6 +281,13 @@ class WindowShapeTest {
         override val isSeparating: Boolean = true,
     ) : FoldingFeature {
         override val occlusionType = FoldingFeature.OcclusionType.NONE
+    }
+
+    /** What Compose says of [real], but for the size, which stays the one it had. */
+    private class StuckWindow(
+        real: WindowInfo,
+    ) : WindowInfo by real {
+        override val containerSize = real.containerSize
     }
 
     private companion object {

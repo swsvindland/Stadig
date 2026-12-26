@@ -11,6 +11,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalWithComputedDefaultOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -23,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.DisplayFeature
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
+import androidx.window.layout.WindowMetricsCalculator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -83,8 +85,8 @@ data class Fold(
 )
 
 /**
- * The app's window, the same in a sheet or a dialog, whose own windows say nothing of it. [ProvideWindow] at the root gives it. Without
- * that, as where a test shows a page alone, it's read where it's asked for, and has no fold.
+ * The app's window, the same in a sheet or a dialog, which would know its size but not where it folds. [ProvideWindow] at the root gives
+ * it. Without that, as where a test shows a page alone, it's read where it's asked for, and has no fold.
  */
 val LocalWindow: ProvidableCompositionLocal<Window> =
     compositionLocalWithComputedDefaultOf {
@@ -118,11 +120,26 @@ fun ProvideWindow(
     features: Flow<List<DisplayFeature>> = displayFeatures(),
     content: @Composable () -> Unit,
 ) {
-    val size = LocalWindowInfo.current.containerSize
+    val size = windowSize()
     val density = LocalDensity.current
     val across by features.collectAsStateWithLifecycle(emptyList())
     val window = remember(size, density, across) { window(size, density, across) }
     CompositionLocalProvider(LocalWindow provides window, content = content)
+}
+
+/**
+ * The size as Android has it, asked for again when either of what Compose says of it has changed. Compose's own isn't enough: before
+ * Android 13 it hears of a turn from the application, which can be before the activity has its new size, and then keeps the old one.
+ */
+@Composable
+private fun windowSize(): IntSize {
+    val said = LocalWindowInfo.current.containerSize
+    val activity = LocalContext.current.activity() ?: return said
+    val configuration = LocalConfiguration.current
+    return remember(activity, configuration, said) {
+        val bounds = WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(activity).bounds
+        IntSize(bounds.width(), bounds.height())
+    }
 }
 
 @Composable
@@ -148,16 +165,28 @@ private fun window(
     features: List<DisplayFeature>,
 ): Window {
     val (width, height) = with(density) { size.width.toDp() to size.height.toDp() }
-    return Window(width, height, windowShape(width, height), features.firstNotNullOfOrNull { it.fold(density) })
+    return Window(width, height, windowShape(width, height), features.firstNotNullOfOrNull { it.fold(size, density) })
 }
 
-private fun DisplayFeature.fold(density: Density): Fold? {
-    if (this !is FoldingFeature) return null
+private fun DisplayFeature.fold(
+    window: IntSize,
+    density: Density,
+): Fold? {
+    if (this !is FoldingFeature || !crosses(window)) return null
     val isInTwoParts = state == FoldingFeature.State.HALF_OPENED || isSeparating
     val posture = if (orientation == FoldingFeature.Orientation.HORIZONTAL) Posture.Tabletop else Posture.Book
     val across =
         with(density) { DpRect(bounds.left.toDp(), bounds.top.toDp(), bounds.right.toDp(), bounds.bottom.toDp()) }
     return Fold(across, posture.takeIf { isInTwoParts }, isSeparating)
+}
+
+/**
+ * A fold goes from one edge of the window to the other, or androidx.window doesn't give it. The size and the folds come one after the other,
+ * so a fold that doesn't is the one from before, where the window has just been folded, turned or dragged.
+ */
+private fun FoldingFeature.crosses(window: IntSize): Boolean {
+    val isInside = bounds.left >= 0 && bounds.top >= 0 && bounds.right <= window.width && bounds.bottom <= window.height
+    return isInside && (bounds.width() == window.width || bounds.height() == window.height)
 }
 
 /** Under this height a window is low, as Android's own size classes have it: nearly every phone on its side is. */

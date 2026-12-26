@@ -695,6 +695,10 @@ android_shot() {
   was_night=$($adb -s $serial shell cmd uimode night | tr -d '\r' | sed -n 's/.*: *//p' | head -1)
   was_locale=$($adb -s $serial shell cmd locale get-app-locales $pkg 2>/dev/null | tr -d '\r' | sed -n 's/.*are \[\(.*\)\].*/\1/p' | head -1)
   local rc=0
+  # Ctrl-C and kill would end the run without what's below under `always`, and the next shot would take this one's size for the device's own.
+  setopt localoptions localtraps
+  trap 'return 130' INT
+  trap 'return 143' TERM
   {
     if [[ -n $screen ]]; then
       $adb -s $serial shell wm size $screen && $adb -s $serial shell wm density $density || return 1

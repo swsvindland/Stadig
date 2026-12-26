@@ -15,8 +15,9 @@ enum class WindowSize(
     Side(914, 411),
     SideSmall(640, 360),
 
-    /** A phone unfolded, as wide as it's tall. */
+    /** A phone unfolded, as wide as it's tall, and the widest of those that Android 12 gives this phone too. */
     Fold(788, 788),
+    FoldSmall(640, 640),
 
     Tablet(1280, 800),
     TabletUpright(800, 1280),
@@ -25,7 +26,7 @@ enum class WindowSize(
 /**
  * Gives the phone another size while a test runs, as a turn or a fold does, and its own back after. The density stays, since another one
  * has the activity made again. Android holds a size to a multiple of the screen there is: this checkout's emulator gives all of these, and
- * the one at Android 12 not the wide ones.
+ * the one at Android 12, which allows twice each side, only [WindowSize.SideSmall] and [WindowSize.FoldSmall].
  *
  * If a run is killed meanwhile: `adb shell wm size reset`.
  */
