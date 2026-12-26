@@ -78,6 +78,31 @@ enum Format {
         }
     }
 
+    /// An exercise still to do: "3 × 8 · 60 kg", or "2 × 12, then a drop set · 45 kg", where a styled set counts as the two it
+    /// stands for.
+    static func words(_ line: ItemLine, unit: WeightUnit) -> String {
+        switch line {
+        case .conditioning(let summary): return summary
+        case .block(let block): return block.label
+        case .sets(let count, let reps, let styled, let load):
+            let sets = styled ?? "\(count) × \(reps)"
+            guard let load else { return sets }
+            return "\(sets) · \(Format.load(load, unit: unit))"
+        case .timed(let count, let line):
+            return "\(count) × \(words(line, unit: unit))"
+        }
+    }
+
+    /// How far along an exercise is: "2 of 4 sets".
+    static func words(_ progress: ItemProgress) -> String {
+        switch progress {
+        case .skipped: "Skipped"
+        case .conditioning(let summary): summary
+        case .block(let block): block.label
+        case .sets(let done, let total): "\(done) of \(total) \(total == 1 ? "set" : "sets")"
+        }
+    }
+
     /// "190°F" or "88°C".
     static func temperature(_ celsius: Double, fahrenheit: Bool) -> String {
         "\(HeatEntry.shown(celsius, fahrenheit: fahrenheit))°\(fahrenheit ? "F" : "C")"

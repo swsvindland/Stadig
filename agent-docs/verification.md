@@ -376,6 +376,11 @@ Stadig Lift's measured mobility (2026-12-15, `claude/lift-measured-mobility`), b
 
 Stadig Lift's fast sets (`claude/lift-pairs-strength`, 2026-12-15) anywhere but the iPhone's session page and floor: logging one and the rest before and after it, the superset's alternation on a 30-minute day, "Why this plan?", the day pages' "Then 2 fast sets of 3", the summary and the session in Progress, the Live Activity, the wide layouts (the tape, the desk's inspector, the iPad's scoreboard), the Watch, large text and dark, and Android.
 
+Today's session and the session's outline, whose rows moved into LiftEngine (M3b, 2026-12-26, `claude/android-apps`), owed by eye on iOS, as only the tests and the builds have run:
+
+- The iPad (`-seedSampleData`), against the build before the move, the same words in the same places: Today's "In today's session" with a rest-pause or drop set, fast sets, mobility and a sauna (`-gymSauna`) in it, and in `-startSession` the outline, with an exercise skipped and cardio in it, and the card of one that's swapped in ("Instead of …").
+- The iPhone's session page: the line of the exercise after this one, and the rows of the whole session.
+
 Android's Progress, history, Body and photos (M2e, 2026-12-25, `claude/android-apps`), owed with the milestone's gate, once the lines are joined:
 
 - Everything once from clean: `STRICT=1` tests of every package, both apps' unit tests on the iPhone and hosted in the Mac apps, every Apple build, `android-packages` for all three ABIs, `android-test`, and `android-connected` for every module.
