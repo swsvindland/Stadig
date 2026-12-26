@@ -335,6 +335,85 @@ struct SessionToolsTests {
         #expect(next.target == first)
     }
 
+    /// Every number in it is another's: a warm-up, a set or a lift taken for the one in front of you reads wrong.
+    private func handMade(_ items: [PlannedItem]) -> LiveSession {
+        LiveSession(
+            plan: SessionPlan(
+                day: Day(year: 2026, month: 12, day: 14), title: "Lower A", mesocycleID: nil, dayID: nil, week: 1, deload: false,
+                checkIn: false, assessment: false, minimumEffectiveDose: false, items: items, notes: [], quests: []),
+            device: "iPhone", now: Date(timeIntervalSince1970: 1_797_000_000))
+    }
+
+    private func lift(_ id: String, _ sets: [(SetKind, Double, Int)], group: Int? = nil) -> PlannedItem {
+        PlannedItem(
+            slotID: UUID(), block: group == nil ? .main : .accessory, exerciseID: id, role: group == nil ? .main : .accessory,
+            sets: sets.map { SetPrescription(kind: $0.0, loadKg: $0.1, targetReps: $0.2, targetRIR: 2) },
+            repRange: RepRange(3, 8), rest: RestPlan(target: 120, minimum: 0, heartRateGuided: false), supersetGroup: group)
+    }
+
+    @Test("The Lock Screen says a warm-up without its count, and counts the work and the fast sets apart")
+    func glanceOfAWarmupAndAFastSet() throws {
+        let model = TestApp().onboarded()
+        var live = handMade([
+            lift(
+                "barbell-back-squat",
+                [(.warmup, 40, 8), (.warmup, 70, 4), (.working, 102.5, 5), (.working, 100, 6), (.working, 97.5, 7), (.fast, 62.5, 3), (.fast, 65, 2)])
+        ])
+        let squat = model.catalog.resolve("barbell-back-squat").name
+        var said: [String] = []
+        for _ in 0..<7 {
+            let state = LiveActivityBridge.content(live, catalog: model.catalog, unit: .kg)
+            #expect(state.exercise == squat && state.short == nil)
+            said.append(state.detail)
+            let (item, set) = try #require(live.current)
+            live.items[item].sets[set].skipped = true
+        }
+        #expect(
+            said == [
+                "Warm-up · 40 kg × 8", "Warm-up · 70 kg × 4", "Set 1 of 3 · 102.5 kg × 5", "Set 2 of 3 · 100 kg × 6", "Set 3 of 3 · 97.5 kg × 7",
+                "Fast 1 of 2 · 62.5 kg × 3", "Fast 2 of 2 · 65 kg × 2",
+            ])
+    }
+
+    /// The set in front of you isn't the first one open: a pair takes turns, and the partner's is another lift's.
+    @Test("Between a superset's lifts, the Lock Screen names the partner, and says the partner's advice")
+    func glanceOfASupersetsPartner() throws {
+        let model = TestApp().onboarded()
+        let environment = try #require(model.environment)
+        var live = handMade([
+            lift("cable-row", [(.working, 60, 8), (.working, 55, 9)], group: 1),
+            lift("db-bench-press", [(.working, 24, 11), (.working, 22, 12)], group: 1),
+        ])
+        live.items[1].sets[0].note = "Two reps past last time"
+        let now = Date(timeIntervalSince1970: 1_797_000_600)
+        live.log(item: 0, set: 0, reps: 4, loadKg: 60, rating: .red, environment: environment, now: now)
+        let message = try #require(live.message)
+        let state = LiveActivityBridge.content(live, catalog: model.catalog, unit: .kg, now: now)
+        #expect(state.exercise == model.catalog.resolve("db-bench-press").name)
+        #expect(state.detail == "Set 1 of 2 · 24 kg each × 11")
+        #expect(state.message == "Two reps past last time" && state.message != message)
+        #expect(state.progress == live.progress && state.progress > 0)
+        // Its advice goes with the rest.
+        let over = LiveActivityBridge.content(live, catalog: model.catalog, unit: .kg, now: now.addingTimeInterval(3600))
+        #expect(over.restEndsAt == nil && over.message == nil && over.detail == state.detail)
+    }
+
+    @Test("With every set done or skipped, the Lock Screen says to finish, with nothing of the last set left")
+    func glanceSaysFinishWithNothingLeft() throws {
+        let model = TestApp().onboarded()
+        let environment = try #require(model.environment)
+        var live = handMade([lift("barbell-back-squat", [(.working, 100, 5)]), lift("cable-row", [(.working, 60, 8)])])
+        let now = Date(timeIntervalSince1970: 1_797_000_600)
+        // Out of order, so the last thing done isn't the last thing in the list.
+        live.skip(item: 1, now: now)
+        #expect(LiveActivityBridge.content(live, catalog: model.catalog, unit: .kg, now: now).detail == "Set 1 of 1 · 100 kg × 5")
+        live.log(item: 0, set: 0, reps: 5, loadKg: 100, rating: .orange, environment: environment, now: now)
+        #expect(live.isComplete)
+        let state = LiveActivityBridge.content(live, catalog: model.catalog, unit: .kg, now: now)
+        #expect(state.exercise == "Finish session")
+        #expect(state.detail.isEmpty && state.short == nil && state.progress == 1)
+    }
+
     @Test("A straight set's line splits as it always has")
     func setLineSplit() {
         let line = SetLine("Set 3 of 3 · 70 kg × 7")
