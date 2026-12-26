@@ -45,6 +45,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 - Food that Apple Health wouldn't take the first time is tried again, and no longer keeps the foods saved with it out. Settings says when something wasn't taken.
 - Favorites you haven't logged yet keep one order in the logger. They used to be shuffled each time the app opened.
+- Your usual drinks keep one order when you've had them as often as each other. They could change places each time the app opened.
 - A dose you ticked and then took off the plan keeps its place in the day's list. It could move each time the app opened.
 - Two supplements with the same name are in the same order everywhere. Editing one moved it.
 - A supplement's serving that's almost nothing, or isn't a number, is saved as 1. A dose could count for thousands of times what the label says, or the supplement wasn't saved at all.

@@ -1,0 +1,151 @@
+import Foundation
+import SystemCore
+import Testing
+
+@testable import NutritionEngine
+
+/// A caffeine cut-back being set up, and what starting, stopping and a bedtime do to the settings.
+struct CutBackDraftTests {
+    private let today = Day(year: 2026, month: 3, day: 9)
+
+    @Test func theCutBackOpensOnTheAverage() {
+        for (average, from, goal) in [(380.0, 380.0, 200.0), (384.9, 380, 200), (385, 390, 200), (90, 90, 50), (12, 50, 25), (900, 900, 200)] {
+            let draft = CutBackDraft(average: average)
+            #expect(draft.from == from && draft.goal == goal, "\(average)")
+            #expect(draft.canStart, "\(average)")
+        }
+        let none = CutBackDraft(average: nil)
+        #expect(none.from == 400 && none.goal == 200 && none.canStart)
+    }
+
+    @Test func theGoalStaysUnderNow() {
+        var draft = CutBackDraft(average: 200)
+        #expect(draft.goal == 100 && draft.highestGoal == 175)
+        while let next = draft.nextGoal { draft.goal = next }
+        #expect(draft.goal == 175 && draft.canStart)
+        // Now goes down under a goal that stays where it was: it can't start, and one step down is a goal that can.
+        draft.from = 150
+        #expect(!draft.canStart && draft.nextGoal == nil && draft.previousGoal == 125)
+        draft.goal = 150
+        #expect(!draft.canStart, "the same isn't less")
+        draft.goal = 0
+        #expect(draft.previousGoal == nil && draft.nextGoal == 25 && draft.canStart, "down to none at all")
+    }
+
+    @Test func nowGoesByTens() {
+        var draft = CutBackDraft(average: 60)
+        #expect(draft.nextFrom == 70 && draft.previousFrom == 50)
+        draft.from = 50
+        #expect(draft.previousFrom == nil)
+        draft.from = 1_000
+        #expect(draft.nextFrom == nil && draft.previousFrom == 990)
+        #expect(CutBackDraft(average: 1_400).previousFrom == 1_000, "an average over the most is stepped back into it")
+    }
+
+    @Test func thePlanAWeekAtATime() {
+        let weeks = CutBackDraft(average: 400).weeks(from: today)
+        #expect(weeks.map(\.first) == [today, today.adding(days: 7), today.adding(days: 14)])
+        #expect(weeks.map(\.limit) == [320, 240, 200])
+        #expect(CutBackDraft(average: 90).weeks(from: today).map(\.limit) == [65, 50], "25 mg at the least")
+    }
+
+    // MARK: The settings
+
+    @Test func startingLeavesTheLimit() {
+        var settings = MacroSettings()
+        settings.caffeineLimit = 350
+        let started = settings.startingCutBack(from: 400, goal: 200, today: today)
+        #expect(started.caffeineCutBack == CaffeineCutBack(start: today, from: 400, goal: 200) && started.caffeineLimit == 350)
+    }
+
+    @Test func stoppingAtTheGoalKeepsIt() {
+        var settings = MacroSettings()
+        settings.caffeineLimit = 350
+        settings = settings.startingCutBack(from: 400, goal: 200, today: today)
+        // The third week's step is the goal: from its first day.
+        for days in [14, 15, 200] {
+            let stopped = settings.endingCutBack(today: today.adding(days: days))
+            #expect(stopped.caffeineLimit == 200 && stopped.caffeineCutBack == nil, "\(days)")
+        }
+    }
+
+    @Test func stoppingEarlyDoesnt() {
+        var settings = MacroSettings()
+        for limit in [350, nil] as [Double?] {
+            settings.caffeineLimit = limit
+            let stopped = settings.startingCutBack(from: 400, goal: 200, today: today).endingCutBack(today: today.adding(days: 13))
+            #expect(stopped.caffeineLimit == limit && stopped.caffeineCutBack == nil)
+        }
+        settings.caffeineLimit = 350
+        #expect(settings.endingCutBack(today: today) == settings, "with none running there's nothing to stop")
+    }
+
+    @Test func aBedtimeLeavesTheOtherTimes() {
+        var settings = MacroSettings()
+        #expect(settings.withBedtime(23 * 60).doseTimes == [.bedtime: 23 * 60])
+        settings.doseTimes = [.morning: 7 * 60, .bedtime: 22 * 60]
+        #expect(settings.withBedtime(30).doseTimes == [.morning: 7 * 60, .bedtime: 30], "half past midnight")
+    }
+
+    /// Whoever begins a cut-back, stops one or moves bedtime keeps every other setting as it was, the stamp too: saving moves that.
+    @Test func theOtherSettingsStay() {
+        var settings = MacroSettings(
+            onboardedAt: Date(timeIntervalSince1970: 5), assessmentStart: today, dietHistory: .longCut, phaseOverride: .cut, showAllMacros: false,
+            allowCloudAI: false, saveToHealth: false, tracksSupplements: true, updatedAt: Date(timeIntervalSince1970: 60))
+        settings.tracksDrinks = true
+        settings.waterTarget = 2_500
+        settings.caffeineLimit = 350
+        settings.doseTimes = [.morning: 7 * 60, .bedtime: 22 * 60]
+        settings.supplementReminders = true
+        settings.logFirstHour = 5
+        settings.finishWaistCm = 80
+        var started = settings
+        started.caffeineCutBack = CaffeineCutBack(start: today, from: 400, goal: 200)
+        #expect(settings.startingCutBack(from: 400, goal: 200, today: today) == started)
+        #expect(started.endingCutBack(today: today.adding(days: 13)) == settings, "stopped early, all as before it began")
+        var reached = settings
+        reached.caffeineLimit = 200
+        #expect(started.endingCutBack(today: today.adding(days: 14)) == reached)
+        var later = settings
+        later.doseTimes = [.morning: 7 * 60, .bedtime: 30]
+        #expect(settings.withBedtime(30) == later)
+    }
+
+    @Test func onlyTrackingChanged() {
+        let old = MacroSettings(updatedAt: Date(timeIntervalSince1970: 0))
+        func differs(_ change: (inout MacroSettings) -> Void) -> Bool {
+            var settings = old
+            change(&settings)
+            settings.updatedAt = Date(timeIntervalSince1970: 60)
+            return settings.differsOnlyInTracking(from: old) && old.differsOnlyInTracking(from: settings)
+        }
+        let tracking: [String: (inout MacroSettings) -> Void] = [
+            "tracksDrinks": { $0.tracksDrinks = true }, "caffeineLimit": { $0.caffeineLimit = 300 },
+            "caffeineCutBack": { $0.caffeineCutBack = CaffeineCutBack(start: today, from: 400, goal: 200) },
+            "waterTarget": { $0.waterTarget = 2_500 },
+            "doseTimes": { $0.doseTimes = [.bedtime: 60] }, "tracksMealTiming": { $0.tracksMealTiming = true },
+            "tracksSupplements": { $0.tracksSupplements = false }, "fastingScreenSeen": { $0.fastingScreenSeen = Date(timeIntervalSince1970: 5) },
+            "nothing but the stamp": { _ in },
+        ]
+        for (name, change) in tracking { #expect(differs(change), "\(name)") }
+        let others: [String: (inout MacroSettings) -> Void] = [
+            "id": { $0.id = UUID() }, "onboardedAt": { $0.onboardedAt = Date(timeIntervalSince1970: 5) },
+            "assessmentStart": { $0.assessmentStart = today },
+            "dietHistory": { $0.dietHistory = .longCut }, "phaseOverride": { $0.phaseOverride = .cut },
+            "showAllMacros": { $0.showAllMacros.toggle() },
+            "allowCloudAI": { $0.allowCloudAI.toggle() }, "saveToHealth": { $0.saveToHealth.toggle() },
+            "supplementReminders": { $0.supplementReminders = true }, "fastAlerts": { $0.fastAlerts = false },
+            "checkInPutAway": { $0.checkInPutAway = today },
+            "logFirstHour": { $0.logFirstHour = 5 }, "logLastHour": { $0.logLastHour = 22 }, "finishWaistCm": { $0.finishWaistCm = 80 },
+        ]
+        for (name, change) in others {
+            #expect(!differs(change), "\(name)")
+            #expect(
+                !differs {
+                    change(&$0)
+                    $0.tracksDrinks = true
+                }, "\(name), with one that is")
+        }
+        #expect(tracking.count + others.count == Mirror(reflecting: old).children.count, "every setting is in one of the two lists, and the stamp")
+    }
+}

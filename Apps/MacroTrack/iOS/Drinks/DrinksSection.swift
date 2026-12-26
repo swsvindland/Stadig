@@ -1,4 +1,4 @@
-import FoodDatabase
+import FoodLogging
 import NutritionEngine
 import SwiftUI
 import SystemCore
@@ -90,7 +90,7 @@ struct DrinksSection: View {
     }
 
     func waterButtons(ounces: Bool) -> some View {
-        ForEach(model.waterSizes, id: \.ml) { size in
+        ForEach(Hydration.glasses(fluidOunces: ounces)) { size in
             Button {
                 model.addWater(ml: size.ml)
             } label: {
@@ -128,27 +128,23 @@ struct DrinksSection: View {
     func caffeineDetail(_ c: CaffeineReport) -> String {
         guard let last = c.last else { return c.cutBack != nil ? "This week's limit while cutting back" : "Nothing yet today" }
         var parts = ["Last \(Format.time(last.date))"]
-        if c.atBedtime >= 10 { parts.append("≈ \(Format.mg(c.atBedtime)) left at bedtime") }
+        if c.showsBedtime { parts.append("≈ \(Format.mg(c.atBedtime)) left at bedtime") }
         return parts.joined(separator: " · ")
     }
 
     /// One thing to do about today's caffeine, when there's something.
     func advice(_ c: CaffeineReport) -> String? {
-        let bedtime = Format.time(c.bedtime)
-        if c.over {
-            return "Over today's \(Format.mg(c.limit))\(c.cutBack != nil ? " step" : ""). Decaf, or half-caf, for anything else today."
+        switch c.advice {
+        case .over(let limit, let cuttingBack):
+            "Over today's \(Format.mg(limit))\(cuttingBack ? " step" : ""). Decaf, or half-caf, for anything else today."
+        case .bedtime(let mg, let bedtime, let cutoff):
+            "About \(Format.mg(mg)) will still be active at \(Format.time(bedtime)). Caffeine before \(Format.time(cutoff)) leaves less in the way of deep sleep."
+        case .step(let limit, let goal, let day):
+            "Cutting back: up to \(Format.mg(limit)) this week, \(Format.mg(goal)) from \(Format.day(day))."
+        case .average(let mg):
+            "You've averaged \(Format.mg(mg)) a day this week. Cut back a step a week to keep the headaches away."
+        case nil: nil
         }
-        if c.atBedtime >= Caffeine.bedtimeConcern {
-            return
-                "About \(Format.mg(c.atBedtime)) will still be active at \(bedtime). Caffeine before \(Format.time(c.cutoff)) leaves less in the way of deep sleep."
-        }
-        if let cut = c.cutBack, c.limit > cut.goal {
-            return "Cutting back: up to \(Format.mg(c.limit)) this week, \(Format.mg(cut.goal)) from \(Format.day(cut.reachesGoal))."
-        }
-        if c.cutBack == nil, let average = c.weekAverage, average > Caffeine.defaultLimit {
-            return "You've averaged \(Format.mg(average)) a day this week. Cut back a step a week to keep the headaches away."
-        }
-        return nil
     }
 
     var drinkChips: some View {
@@ -192,8 +188,7 @@ struct DrinksSection: View {
 struct CaffeineCutBackSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var from = 400.0
-    @State private var goal = 200.0
+    @State private var draft = CutBackDraft(average: nil)
 
     var body: some View {
         let running = model.settings.caffeineCutBack
@@ -213,11 +208,11 @@ struct CaffeineCutBackSheet: View {
                         }
                     } else {
                         Section {
-                            Stepper(value: $from, in: 50...1000, step: 10) {
-                                LabeledContent("Now", value: "\(Format.mg(from)) a day")
+                            Stepper(value: $draft.from, in: CutBackDraft.fromRange, step: CutBackDraft.fromStep) {
+                                LabeledContent("Now", value: "\(Format.mg(draft.from)) a day")
                             }
-                            Stepper(value: $goal, in: 0...max(0, from - 25), step: 25) {
-                                LabeledContent("Goal", value: "\(Format.mg(goal)) a day")
+                            Stepper(value: $draft.goal, in: 0...draft.highestGoal, step: CutBackDraft.goalStep) {
+                                LabeledContent("Goal", value: "\(Format.mg(draft.goal)) a day")
                             }
                         } footer: {
                             Text(
@@ -225,10 +220,10 @@ struct CaffeineCutBackSheet: View {
                                     ?? "Log your coffee and energy drinks for a few days and this starts from your real average.")
                         }
                         Section {
-                            let plan = CaffeineCutBack(start: model.today, from: from, goal: goal)
-                            ForEach(0..<plan.weeks, id: \.self) { week in
-                                let day = model.today.adding(weeks: week)
-                                LabeledContent(week == 0 ? "This week" : "From \(Format.day(day))", value: "up to \(Format.mg(plan.limit(on: day)))")
+                            let weeks = draft.weeks(from: model.today)
+                            ForEach(weeks.indices, id: \.self) { week in
+                                LabeledContent(
+                                    week == 0 ? "This week" : "From \(Format.day(weeks[week].first))", value: "up to \(Format.mg(weeks[week].limit))")
                             }
                         } header: {
                             Text("The plan").eyebrow()
@@ -241,7 +236,7 @@ struct CaffeineCutBackSheet: View {
                     } footer: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Caffeine left at bedtime is worked out at an average five-hour half-life.")
-                            SourcesLink([MacroSources.caffeine], screen: "caffeine")
+                            SourcesLink(.caffeine)
                         }
                     }
                 }
@@ -262,23 +257,20 @@ struct CaffeineCutBackSheet: View {
                 if running == nil {
                     SheetFoot {
                         Button {
-                            model.startCutBack(from: from, goal: goal)
+                            model.startCutBack(from: draft.from, goal: draft.goal)
                             dismiss()
                         } label: {
                             Text("Start cutting back").frame(maxWidth: .infinity)
                         }
                         .primaryAction()
                         .keyboardShortcut(.defaultAction)
-                        .disabled(goal >= from)
+                        .disabled(!draft.canStart)
                         .accessibilityIdentifier("caffeine.start")
                     }
                 }
             }
             .onAppear {
-                if let average {
-                    from = max(50, (average / 10).rounded() * 10)
-                    goal = max(0, min(200, ((from * 0.5) / 25).rounded() * 25))
-                }
+                if let average { draft = CutBackDraft(average: average) }
             }
         }
         .presentationDetents([.large])
@@ -290,10 +282,6 @@ struct CaffeineCutBackSheet: View {
 
     func setBedtime(_ date: Date) {
         let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-        model.updateSettings { s in
-            var times = s.doseTimes ?? [:]
-            times[.bedtime] = (parts.hour ?? 22) * 60 + (parts.minute ?? 30)
-            s.doseTimes = times
-        }
+        model.updateSettings { $0 = $0.withBedtime((parts.hour ?? 22) * 60 + (parts.minute ?? 30)) }
     }
 }

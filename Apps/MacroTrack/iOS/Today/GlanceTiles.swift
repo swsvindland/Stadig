@@ -161,10 +161,8 @@ private struct WaterGlanceView: View {
 
     /// "1.25" "of 3 L", or "42" "of 101 fl oz".
     static func amount(_ hydration: HydrationDay, ounces: Bool) -> (value: String, unit: String) {
-        if ounces {
-            return ("\(Int((hydration.total / 29.5735).rounded()))", "of \(Int((hydration.target / 29.5735).rounded())) fl oz")
-        }
-        return (Format.number(hydration.total / 1000, digits: 2), "of \(Format.number(hydration.target / 1000, digits: 1)) L")
+        let (total, target) = hydration.tile(ounces: ounces)
+        return (Format.number(total), "of \(Format.number(target)) \(target.unit.rawValue)")
     }
 }
 
@@ -173,7 +171,7 @@ private struct AddWaterButton: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if let size = model.waterSizes.first {
+        if let size = Hydration.glasses(fluidOunces: model.fluidOunces).first {
             Button {
                 model.addWater(ml: size.ml)
             } label: {

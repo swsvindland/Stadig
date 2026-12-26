@@ -258,7 +258,7 @@ private struct PhasesSection: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(FastPhase.caveat)
-                SourcesLink([MacroSources.fasting], screen: "fast")
+                SourcesLink(.fast)
             }
         }
     }

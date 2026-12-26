@@ -98,7 +98,7 @@ struct SupplementsList: View {
 
 /// What the stack's targets and upper limits rest on, under it.
 struct SupplementSources: View {
-    var body: some View { SourcesLink([MacroSources.nutrients, MacroSources.caffeine], screen: "supplements") }
+    var body: some View { SourcesLink(.supplements) }
 }
 
 /// An empty stack: what supplements are for, and the ways to add one as rows, where the words say a
