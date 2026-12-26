@@ -692,6 +692,52 @@ class LiveSessionViewModelTest {
             }
         }
 
+    /** They've let go of it, on its page or at the root. An hour later the same set is another. */
+    @Test
+    fun aSetRatedTheSameOnceItsFailureIsDismissedIsOfItsOwnTap() =
+        runTest {
+            for (atTheRoot in listOf(true, false)) {
+                val first = now()
+                val model = model()
+                // The page has Dismiss only for what can't be sent again.
+                val viewModel =
+                    failedOnItsPage(model, problem = if (atTheRoot) BridgeProblem.Storage else BridgeProblem.NewerData)
+                fake.sessionAnswers += saved(revision = 2)
+                advanceTimeBy(3_600_000)
+                if (atTheRoot) {
+                    model.sessionShows(false)
+                    model.dismiss()
+                    model.sessionShows(true)
+                } else {
+                    viewModel.dismissProblem()
+                }
+                viewModel.send(SET)
+                runCurrent()
+                assertEquals(listOf(0L, 3_600_000L), taps(first), "At the root: $atTheRoot")
+                fake.sessionAnswers.clear()
+                fake.sessionCalls.clear()
+            }
+        }
+
+    @Test
+    fun aFinishOnceTheFirstIsDismissedIsOfItsOwnTap() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.finishAnswers += finished()
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            viewModel.finish(3, 3, emptyList())
+            runCurrent()
+            model.dismiss()
+            advanceTimeBy(3_600_000)
+            viewModel.finish(3, 3, emptyList())
+            runCurrent()
+            assertEquals(listOf(START, START + 3_600_000), fake.finishCalls.map { it.tappedMillis })
+        }
+
     /** The number moved while the set was still out, so by the time it fails it's not what they'd log again. */
     @Test
     fun whatChangedBeforeItFailedCountsToo() =

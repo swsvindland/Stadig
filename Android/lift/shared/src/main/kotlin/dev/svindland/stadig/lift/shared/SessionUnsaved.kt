@@ -84,7 +84,8 @@ internal class SessionUnsaved(
 
     /**
      * What they logged that failed, with when it was tapped. The set was over then, whether Try again sends it or they tap the same once
-     * more. Until it's in, or something about the set has changed ([changes]): what's tapped after that is of its own moment.
+     * more. Until it's in, they've dismissed it, or something about the set has changed ([changes]): what's tapped after that is of its own
+     * moment.
      */
     private val failed = mutableListOf<SessionRequest>()
 
@@ -325,10 +326,7 @@ internal class SessionUnsaved(
     }
 
     /** The person dismissed on the page what can't be sent again. */
-    fun letGoOfTheHopeless() {
-        acts.removeAll { act -> act.problem?.let { !it.inTheSession && !it.canTryAgain } ?: false }
-        publish()
-    }
+    fun letGoOfTheHopeless() = letGo { act -> act.problem?.let { !it.inTheSession && !it.canTryAgain } ?: false }
 
     private fun SessionAct.failed(
         why: BridgeProblem,
@@ -338,8 +336,13 @@ internal class SessionUnsaved(
     private fun SessionAct.isLeftInTheSession(why: BridgeProblem) = failed(why, inTheSession = true)
 
     /** The person dismissed it at the root. */
-    private fun letGo(act: SessionAct) {
-        acts -= act
+    private fun letGo(act: SessionAct) = letGo { it === act }
+
+    /** Dismissed, it's over with: a set they do later isn't the one they did then, rated the same or not. */
+    private fun letGo(which: (SessionAct) -> Boolean) {
+        val over = acts.filter(which)
+        acts -= over.toSet()
+        failed -= over.filterIsInstance<SessionAct.Logging>().map { it.request }.toSet()
         publish()
     }
 
