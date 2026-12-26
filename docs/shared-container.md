@@ -20,7 +20,7 @@ Stadig had two more apps until 2026-11-11, the hub and Stadig Mind. What they wr
 
 ## Between devices
 
-The App Group only reaches the apps on one device. `FamilySync` (`SystemStore`) mirrors every file in the container into the family's CloudKit database, `iCloud.dev.svindland.stadig`, which both apps list beside their own, and writes newer copies from other devices back. Newest wins by the envelope's `writtenAt` (one no file can hold, in a damaged backup, counts as the oldest: `Date.asStamp`), and a file on disk at a newer schema than the incoming copy is never replaced. It carries files by path, not by key, so a file no app reads any more travels like any other. Deletes aren't carried; the files that need them (life modes) keep tombstones inside.
+The App Group only reaches the apps on one device. `FamilySync` (`SystemStore`) mirrors every file in the container into the family's CloudKit database, `iCloud.dev.svindland.stadig`, which both apps list beside their own, and writes newer copies from other devices back. Newest wins by the envelope's `writtenAt` (one no file can hold, in a damaged backup, counts as the oldest: `Date.asStamp`; so does the `updatedAt` of a profile or a life-mode period, as it's read), and a file on disk at a newer schema than the incoming copy is never replaced. It carries files by path, not by key, so a file no app reads any more travels like any other. Deletes aren't carried; the files that need them (life modes) keep tombstones inside.
 
 ## Changing a payload
 

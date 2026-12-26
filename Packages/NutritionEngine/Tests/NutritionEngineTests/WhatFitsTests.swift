@@ -131,4 +131,80 @@ struct WhatFitsTests {
         #expect(tonight(1_201).isEmpty)
         #expect(!tonight(1_200).isEmpty)
     }
+
+    // MARK: What it's given
+
+    func targets(kcal: Double? = 2_200) -> DailyTargets {
+        DailyTargets(mode: kcal == nil ? .assessment : .phase, kcal: kcal, protein: 180, carbs: 220, fat: 60, note: "")
+    }
+
+    /// Chicken and rice eaten together `daysAgo`, and a lunch today that leaves 600 kcal of 2,200.
+    func log(together daysAgo: Int) -> [Day: [FoodEntry]] {
+        let day = today.adding(days: -daysAgo)
+        func at(_ name: String, kcal: Double, protein: Double, _ day: Day, _ hour: Int, _ minute: Int = 0) -> FoodEntry {
+            var entry = food(name, kcal: kcal, protein: protein)
+            entry.date = day.at(hour: hour, minute: minute, calendar: Self.calendar)
+            entry.day = day
+            return entry
+        }
+        return [
+            day: [at("Chicken", kcal: 290, protein: 54, day, 19), at("Rice", kcal: 275, protein: 6, day, 19, 1)],
+            today: [at("Lunch", kcal: 1_600, protein: 120, today, 12)],
+        ]
+    }
+
+    func offered(_ log: [Day: [FoodEntry]], targets: DailyTargets?, doses: [SupplementLog] = [], now: Date) -> [[String]] {
+        WhatFits.tonight(
+            [food("Chicken", kcal: 290, protein: 54), food("Rice", kcal: 275, protein: 6)], targets: targets, today: today, foods: { log[$0] ?? [] },
+            doses: doses, now: now, calendar: Self.calendar
+        ).map { $0.items.map(\.name) }
+    }
+
+    @Test("foods go together if they were eaten together in the last eight weeks, today's included")
+    func givenEightWeeks() {
+        #expect(offered(log(together: 56), targets: targets(), now: at(20)) == [["Chicken", "Rice"]])
+        #expect(offered(log(together: 57), targets: targets(), now: at(20)) == [["Chicken"], ["Rice"]])
+    }
+
+    @Test("dinner logged for later is off what's left, and isn't yet a meal foods were eaten together at")
+    func givenWhatsLoggedForLater() {
+        var later = log(together: 3)
+        var dinner = food("Dinner", kcal: 400, protein: 30)
+        dinner.date = at(21)
+        later[today]?.append(dinner)
+        #expect(offered(later, targets: targets(), now: at(18)) == [])
+        // The pair was only ever logged for tonight.
+        var tonight = log(together: 57)
+        for (name, kcal, minute) in [("Chicken", 145.0, 0), ("Rice", 137.0, 1)] {
+            var entry = food(name, kcal: kcal, protein: 0)
+            entry.date = at(21, minute)
+            tonight[today]?.append(entry)
+        }
+        #expect(!offered(tonight, targets: targets(kcal: 2_482), now: at(18)).contains(["Chicken", "Rice"]))
+        #expect(offered(tonight, targets: targets(kcal: 2_482), now: at(22)).contains(["Chicken", "Rice"]))
+    }
+
+    @Test("a day with no calorie target has nothing to fit, nor one with no targets yet")
+    func givenNoCalories() {
+        #expect(offered(log(together: 3), targets: targets(kcal: nil), now: at(20)).isEmpty)
+        #expect(offered(log(together: 3), targets: nil, now: at(20)).isEmpty)
+    }
+
+    @Test("nothing is gathered before the evening, and no history without calories to fit")
+    func gathersOnlyWhatItNeeds() {
+        var asked: [Day] = []
+        func ask(_ targets: DailyTargets?, _ now: Date) -> Int {
+            asked = []
+            let _ = WhatFits.tonight(
+                [], targets: targets, today: today,
+                foods: {
+                    asked.append($0)
+                    return []
+                }, doses: [], now: now, calendar: Self.calendar)
+            return asked.count
+        }
+        #expect(ask(targets(), at(16, 59)) == 0)
+        #expect(ask(targets(kcal: nil), at(20)) == 1, "today, for what's counted")
+        #expect(ask(targets(), at(20)) > WhatFits.historyDays)
+    }
 }

@@ -68,7 +68,7 @@ public struct TrainingBlock: Hashable, Codable, Sendable, Identifiable {
 
     public var plannedDeloadStart: Day { start.adding(weeks: loadingWeeks) }
     public var effectiveDeloadStart: Day { deloadStart ?? plannedDeloadStart }
-    public var end: Day { endOverride ?? effectiveDeloadStart.adding(days: deloadWeeks * 7 - 1) }
+    public var end: Day { endOverride ?? effectiveDeloadStart.adding(weeks: deloadWeeks).adding(days: -1) }
     public var range: DayRange { DayRange(start, end) }
 
     public var deloadRange: DayRange? {
@@ -254,7 +254,7 @@ public enum BlockScheduler {
         let sunday = end.nearestSunday
         block.endOverride = sunday
         if block.deloadWeeks > 0 || block.deloadStart != nil {
-            block.deloadStart = sunday.adding(days: -(max(1, block.deloadWeeks) * 7 - 1))
+            block.deloadStart = sunday.adding(weeks: -max(1, block.deloadWeeks)).adding(days: 1)
         }
         if block.deloadReason == nil {
             let off = abs(end.days(until: sunday))

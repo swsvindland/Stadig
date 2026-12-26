@@ -63,9 +63,10 @@ public enum RecordCoding {
     }
 
     private static func stamped<T: StoredRecord>(_ record: T) -> T {
-        guard record.updatedAt.storedMilliseconds == nil else { return record }
+        let stamp = record.updatedAt.asStamp
+        guard stamp != record.updatedAt else { return record }
         var record = record
-        record.updatedAt = record.updatedAt.asStamp
+        record.updatedAt = stamp
         return record
     }
 

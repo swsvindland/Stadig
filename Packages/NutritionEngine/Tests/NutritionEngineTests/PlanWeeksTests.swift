@@ -127,4 +127,14 @@ struct PlanWeeksTests {
         #expect(monday.phases.allSatisfy { $0.start.weekday == .monday && $0.endedEarly == nil })
         #expect(!monday.reasons.contains { $0.contains("starts on a Monday") })
     }
+
+    /// A damaged backup can hold any number, and a whole number is 32 bits on some phones and watches.
+    @Test("a phase of more weeks than there's a day for still has an end", arguments: [Int(Int32.max), Int(Int32.min), 306_783_379, .max / 7 + 1])
+    func weeksPastAnyCalendar(weeks: Int) {
+        var phase = PlannedPhase(kind: .cut, weeks: 4, start: day(2026, 12, 7))
+        #expect(phase.end == day(2027, 1, 3))
+        phase.weeks = weeks
+        #expect(Int32(exactly: phase.end.ordinal) != nil)
+        #expect(Int32(exactly: PlannedPhase.snapped(.cut, weeks: weeks, start: phase.start).end.ordinal) != nil)
+    }
 }

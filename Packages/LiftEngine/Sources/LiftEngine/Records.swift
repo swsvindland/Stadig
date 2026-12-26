@@ -618,9 +618,9 @@ public struct SessionRecord: Codable, Hashable, Sendable, Identifiable {
 
     /// The day the session was done, where it was done: a late session stays on its day after a flight.
     public var day: Day { Day(start, timeZone: timeZoneID.flatMap(TimeZone.init(identifier:)) ?? .current) }
-    /// A minute at least, and two million years at most: a damaged backup can hold a start or an end further off than a
-    /// whole number goes, and turning that into one stops the app.
-    public var minutes: Int { Int(clamp(end.timeIntervalSince(start) / 60, 1, 1e12)) }
+    /// A minute at least, and a million at most, nearly two years: a damaged backup can hold a start or an end further off than a
+    /// whole number goes, and turning that into one stops the app. So does adding up a few past what one holds on a 32-bit phone.
+    public var minutes: Int { Int(clamp(end.timeIntervalSince(start) / 60, 1, 1e6)) }
     public var sets: [LoggedSet] { exercises.flatMap(\.sets) }
     public var workSets: [LoggedSet] { sets.filter { $0.kind.countsAsWork } }
     /// Work sets as they count toward volume: a rest-pause or drop set done with its parts is two.
