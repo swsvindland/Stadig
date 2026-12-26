@@ -207,6 +207,8 @@ class LaunchArgumentsTest {
                 startSession = false,
                 sessionAt = null,
                 gymSauna = false,
+                macro = null,
+                sharedProfile = false,
             )
         assertEquals(nothing.copy(seedSampleData = true), session("-seedSampleData"))
         assertEquals(nothing.copy(outOfStep = true), session("-outOfStep"))
@@ -216,6 +218,8 @@ class LaunchArgumentsTest {
         assertEquals(nothing.copy(startSession = true), session("-startSession"))
         assertEquals(nothing.copy(sessionAt = "rest"), session("-sessionAt", "rest"))
         assertEquals(nothing.copy(gymSauna = true), session("-gymSauna"))
+        assertEquals(nothing.copy(macro = "cut"), session("-macro", "cut"))
+        assertEquals(nothing.copy(sharedProfile = true), session("-sharedProfile"))
         assertNull(session("-inMemoryStore", "-skipOnboarding", "-sheet", "checkIn"))
     }
 

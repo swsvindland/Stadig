@@ -27,7 +27,7 @@ public final class LiftApp {
     let sharedFiles: SharedFiles
     var publishing = Publishing()
     /// The folder of a store in memory, which goes with the handle.
-    private let temporaryFolder: URL?
+    let temporaryFolder: URL?
 
     // MARK: The live session
 
@@ -94,6 +94,9 @@ public final class LiftApp {
     }
 
     private var setup: Setup?
+
+    /// The shared profile the setup under way began with, whose answers aren't asked again: nil when there was none.
+    private var reusedProfile: SharedProfile?
 
     /// Whether a batch has been saved since the records were read, so the next call reads them again: a retry never
     /// plans from what was there before the write that did land.
@@ -179,16 +182,22 @@ public final class LiftApp {
         let request: OnboardingRequest = try Self.decode(requestJSON)
         guard let step = OnboardingStep(rawValue: request.step) else { throw .invalidRequest("Unknown step '\(request.step)'") }
         let locale = Locale(identifier: request.localeID)
+        let state = try current(moment)
         var records: OnboardingRecords
         if let answers = request.answers {
-            records = try OnboardingRecords(answers, today: moment.today, now: moment.now)
+            records = try OnboardingRecords(answers, over: reusedProfile, today: moment.today, now: moment.now)
         } else {
-            records = OnboardingRecords(locale: locale, now: moment.now)
+            // It begins, and goes on to its end with what there was now: questions that come and go under somebody are worse than one
+            // that's asked twice.
+            reusedProfile = state.reusableProfile
+            records = OnboardingRecords(reusing: reusedProfile, locale: locale, now: moment.now)
         }
         var typedInvalid = false
         if let typed = request.typed { typedInvalid = try records.apply(typed, today: moment.today) }
 
-        let guide = OnboardingGuide(reusedProfile: false, nutritionPlanned: false, healthAvailable: request.healthAvailable)
+        // Stadig Macro's plan is the phase's answer as soon as there is one, as on iOS, or it would be asked and not used.
+        let guide = OnboardingGuide(
+            reusedProfile: reusedProfile != nil, nutritionPlanned: state.nutrition != nil, healthAvailable: request.healthAvailable)
         var arrived = step
         guard (-1...1).contains(request.move) else { throw .invalidRequest("A move is -1, 0 or 1") }
         // A forward move holds while the step needs an answer; a move past either end stays where it is.
@@ -215,7 +224,7 @@ public final class LiftApp {
     public func completeOnboarding(answersJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let answers: OnboardingAnswers = try Self.decode(answersJSON)
-        let records = try OnboardingRecords(answers, today: moment.today, now: moment.now)
+        let records = try OnboardingRecords(answers, over: reusedProfile, today: moment.today, now: moment.now)
         // A setup that was cut off has left copies this goes over. One that was finished hasn't: this is the same finish arriving again,
         // on a handle that didn't see the first or has made its block, and the profile may have been changed since.
         let before = try current(moment)
@@ -251,6 +260,7 @@ public final class LiftApp {
         // Over, with a block it made or one that was there: the same finish arriving again leaves what has been changed since. Nothing is
         // read again here. All of it is saved, and a store that can't be read now is the next screen's to say.
         self.setup = nil
+        reusedProfile = nil
         return BridgeJSON.string(status(moment))
     }
 
@@ -525,6 +535,7 @@ public final class LiftApp {
         unsavedScores = [:]
         unsavedScoresLogged = false
         setup = nil
+        reusedProfile = nil
         preview = nil
         photoList = nil
         lastDeleted = LastDeleted()

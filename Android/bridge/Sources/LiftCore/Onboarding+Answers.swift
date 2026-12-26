@@ -21,17 +21,20 @@ struct OnboardingRecords {
     var waistCm: Double?
     var shouldersCm: Double?
 
-    /// Where a new person starts: the region's units, and every other answer at the records' defaults.
-    init(locale: Locale, now: Date) {
-        profile = SharedProfile(units: .regional(for: locale), createdBy: .liftTrack, createdAt: now, updatedAt: now)
+    /// Where a person starts: with the profile another app has `shared`, or as somebody new, with the region's units. Every other answer is
+    /// at the records' defaults.
+    init(reusing shared: SharedProfile?, locale: Locale, now: Date) {
+        profile = shared ?? SharedProfile(units: .regional(for: locale), createdBy: .liftTrack, createdAt: now, updatedAt: now)
         settings = LiftSettings(updatedAt: now)
         focus = []
         rooms = []
     }
 
     /// The answers as the records hold them: names looked up (an unknown one is `.invalidRequest`), and what the
-    /// records and the editors keep to is kept to. `now` stamps the profile and the settings.
-    init(_ answers: OnboardingAnswers, today: Day, now: Date) throws(LiftCoreError) {
+    /// records and the editors keep to is kept to. `now` stamps a new profile and the settings. With a `shared` profile the answers began
+    /// from, only what they changed goes on it: who made it and when stays, and so does what no control here could have set. The save
+    /// dates it.
+    init(_ answers: OnboardingAnswers, over shared: SharedProfile?, today: Day, now: Date) throws(LiftCoreError) {
         var goals: [OutcomeGoal] = []
         for raw in answers.goals {
             let goal: OutcomeGoal = try LiftApp.named(raw, "goal")
@@ -65,6 +68,11 @@ struct OnboardingRecords {
             birthYear: answers.birthYear.flatMap { SharedProfile.plausibleBirthYears(on: today).contains($0) ? $0 : nil },
             heightCm: answers.heightCm, units: UnitPreference(weight: weight, length: length), createdBy: .liftTrack,
             createdAt: now, updatedAt: now)
+        if let shared {
+            let equipment = profile.equipment
+            profile = try ProfileDraft(answers).profile(over: shared, today: today)
+            profile.equipment = equipment
+        }
         let limited = OnboardingGuide.limitedFocus(picked)
         focus = limited
         settings = LiftSettings(selfReportedPhase: phase, updatedAt: now)

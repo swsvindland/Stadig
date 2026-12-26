@@ -372,7 +372,7 @@ extension LiftCoreSuites {
             try check(try ProfileEditScreen.contractFull(), against: "profile-edit-screen.json")
 
             let full = try SettingsScreen.contractFull()
-            #expect(full.profile?.outside.isEmpty == false && full.phase != nil && !full.focus.isEmpty)
+            #expect(full.profile?.outside.isEmpty == false && full.phase != nil && full.macroPhase != nil && !full.focus.isEmpty)
             let page = try ProfileEditScreen.contractFull()
             #expect(page.draft.birthYear != nil && page.draft.heightCm != nil && page.shownHeight != nil && !page.draft.recurring.isEmpty)
         }
@@ -831,7 +831,7 @@ extension OnboardingScreen {
     /// is the same every time.
     static func contractBodyStep() throws -> OnboardingScreen {
         let day = Day(year: 2026, month: 12, day: 12)
-        let records = try OnboardingRecords(.contractPerson, today: day, now: Date(timeIntervalSince1970: 1_797_076_800))
+        let records = try OnboardingRecords(.contractPerson, over: nil, today: day, now: Date(timeIntervalSince1970: 1_797_076_800))
         var screen = OnboardingScreen(
             step: .body, guide: OnboardingGuide(reusedProfile: false, nutritionPlanned: false, healthAvailable: false), records: records,
             typedInvalid: false, today: day)
@@ -1259,7 +1259,7 @@ extension DebugSession {
     /// A launch with everything asked: `debug-session.json`.
     static let contractAll = DebugSession(
         seedSampleData: true, outOfStep: true, strengthBlock: true, forgotClass: true, askRecovery: true, startSession: true,
-        sessionAt: "rest-pause", gymSauna: true)
+        sessionAt: "rest-pause", gymSauna: true, macro: "cut", sharedProfile: true)
 }
 
 extension TodayRequest {
@@ -1658,12 +1658,14 @@ extension MeasurementScreen {
 extension SettingsScreen {
     private typealias Pages = LiftCoreSuites.SettingsScreenTests
 
-    /// Someone with a class outside the gym, two areas to bring up and no supersets: `settings-screen.json`.
+    /// Someone with a class outside the gym, two areas to bring up and no supersets, whom Stadig Macro has on a cut since they answered the
+    /// question themselves: `settings-screen.json`.
     static func contractFull() throws -> SettingsScreen {
         let app = try Pages.Today.setUp(LiftCoreSuites.ProfileEditTests.answers)
         for area in ["chest", "shoulders"] { try Pages.set(app, "focus", on: true, area) }
         try Pages.set(app, "supersets", on: false)
         try Pages.set(app, "phase", "maintaining")
+        try LiftCoreSuites.TodayAnswersTests.debug(app) { $0.macro = "cut" }
         return try Pages.settings(app)
     }
 

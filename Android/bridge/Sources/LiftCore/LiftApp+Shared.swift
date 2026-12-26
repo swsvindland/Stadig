@@ -298,3 +298,9 @@ extension LiftApp {
         return all.appending(path: "\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString)", directoryHint: .isDirectory)
     }
 }
+
+extension LiftApp.ReadState {
+    /// The shared profile, for a setup to go on from. Not one that a setup here left in the file as it was cut off, whose answers are asked
+    /// again; one of Stadig Lift's from before it was installed again is.
+    var reusableProfile: SharedProfile? { shared.profile.flatMap { profile == nil || $0.createdBy != .liftTrack ? $0 : nil } }
+}

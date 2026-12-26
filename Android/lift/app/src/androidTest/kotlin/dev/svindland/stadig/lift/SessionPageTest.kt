@@ -159,6 +159,8 @@ class SessionPageTest {
                     startSession = true,
                     sessionAt = sessionAt,
                     gymSauna = false,
+                    macro = null,
+                    sharedProfile = false,
                 ),
             )
         }
