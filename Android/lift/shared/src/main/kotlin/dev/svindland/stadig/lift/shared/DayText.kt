@@ -1,11 +1,15 @@
 package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.design.Strings
+import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.time.format.SignStyle
 import java.time.format.TextStyle
+import java.time.temporal.ChronoField
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -18,6 +22,9 @@ data class DayPatterns(
     /** With its year: "d MMM y" or "MMM d, y". */
     val date: String,
 )
+
+/** The most digits a year can have in [LocalDate], and more than any that Swift counts to. */
+private const val MOST_DIGITS = 10
 
 /**
  * Days as the screens write them, in iOS's shapes (Format.day and Format.range). A day comes from Swift as "2026-12-10", already the
@@ -75,23 +82,54 @@ object DayText {
         locale: Locale,
     ): String = strings.get(R.string.day_range, dayAndMonth(from, patterns, locale), dayAndMonth(to, patterns, locale))
 
+    /** A day in the shape [pattern] gives it, for one that's made of other parts: "December 2026", "Thursday 12". */
+    fun written(
+        day: String,
+        pattern: String,
+        locale: Locale,
+    ): String = format(day, pattern, locale)
+
+    /** The day of the month alone: "12". */
+    fun number(
+        day: String,
+        locale: Locale,
+    ): String = format(day, "d", locale)
+
     /** "Mon". */
     fun weekday(
         day: String,
         locale: Locale,
-    ): String = LocalDate.parse(day).dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+    ): String = read(day).dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
 
     /** "Monday". */
     fun weekdayName(
         day: String,
         locale: Locale,
-    ): String = LocalDate.parse(day).dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+    ): String = read(day).dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+
+    /**
+     * Swift's [day], "2026-12-20". A damaged record's can be in a year of more digits or before the first, which it writes as it is
+     * ("506713-02-01", "-5947-12-14") and ISO's own form doesn't take: such a day is drawn, and doesn't stop its page. One past every
+     * calendar is the first a phone counts from.
+     */
+    fun read(day: String): LocalDate =
+        try {
+            LocalDate.parse(day, anyYear)
+        } catch (_: DateTimeException) {
+            LocalDate.ofEpochDay(0)
+        }
+
+    private val anyYear: DateTimeFormatter =
+        DateTimeFormatterBuilder()
+            .appendValue(ChronoField.YEAR, 1, MOST_DIGITS, SignStyle.NORMAL)
+            .appendPattern("-MM-dd")
+            .toFormatter(Locale.ROOT)
 
     private fun format(
         day: String,
         pattern: String,
         locale: Locale,
-    ): String = formatter(pattern, locale).format(LocalDate.parse(day))
+    ): String = formatter(pattern, locale).format(read(day))
 
     private fun formatter(
         pattern: String,

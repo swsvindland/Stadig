@@ -1,24 +1,13 @@
 package dev.svindland.stadig.lift.onboarding
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.InkSegmented
@@ -26,12 +15,10 @@ import dev.svindland.stadig.design.MenuRow
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SheetCard
 import dev.svindland.stadig.design.SheetHeading
-import dev.svindland.stadig.design.WeekdayChips
-import dev.svindland.stadig.design.inkCard
-import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.activities.activityMark
-import dev.svindland.stadig.lift.shared.OnboardingScreen
+import dev.svindland.stadig.lift.session.SectionEyebrow
+import dev.svindland.stadig.lift.shared.ActivityChoices
 import dev.svindland.stadig.lift.shared.OnboardingText
 import dev.svindland.stadig.lift.shared.RecurringAnswer
 import dev.svindland.stadig.lift.sheets.StepperRow
@@ -39,7 +26,7 @@ import dev.svindland.stadig.lift.sheets.StepperRow
 /**
  * One recurring activity in a bottom sheet: which, on what days, at what time of day, for how long and how hard. It
  * edits its own copy of [start] and hands the result back on Save ([onSave]) or says to drop it ([onRemove], not for a
- * new one). The ranges are Swift's (`activityMinutes`, `intensity`) and Swift snaps whatever comes back. Save waits
+ * new one). The ranges are Swift's (`minutes`, `intensity`) and Swift snaps whatever comes back. Save waits
  * for a day, as iOS's does.
  *
  * The buttons take the sheet down before they do anything: Save is where the step's Continue is, and the second tap of a double tap
@@ -47,7 +34,7 @@ import dev.svindland.stadig.lift.sheets.StepperRow
  */
 @Composable
 fun RecurringSheet(
-    screen: OnboardingScreen,
+    choices: ActivityChoices,
     start: RecurringAnswer,
     isNew: Boolean,
     onSave: (RecurringAnswer) -> Unit,
@@ -61,7 +48,7 @@ fun RecurringSheet(
     fun edit(change: (RecurringAnswer) -> RecurringAnswer) {
         edited = change(item)
     }
-    val activityLabel = screen.activities.firstOrNull { it.id == item.activity }?.label ?: item.activity
+    val activityLabel = choices.activities.firstOrNull { it.id == item.activity }?.label ?: item.activity
     PageSheet(
         tag = "recurring.sheet",
         barLabel = stringResource(R.string.recurring_cancel),
@@ -85,46 +72,35 @@ fun RecurringSheet(
         SheetCard(ofRows = true) {
             MenuRow(
                 stringResource(R.string.recurring_activity),
-                options = screen.activities.map { it.id to it.label },
+                options = choices.activities.map { it.id to it.label },
                 selected = item.activity,
                 tag = "recurring.activity",
                 optionTag = { "recurring.activity${OnboardingText.identifierSuffix(it)}" },
                 mark = ::activityMark,
             ) { edit { a -> a.copy(activity = it) } }
         }
-        Section(stringResource(R.string.recurring_days)) {
-            val (short, full) = rememberWeekdayNames()
-            WeekdayChips(
-                labels = short,
-                names = full,
-                selected = item.weekdays.toSet(),
-                testTagPrefix = "recurring.weekday",
-                onToggle = { day ->
-                    edit { a ->
-                        a.copy(
-                            weekdays = if (day in a.weekdays) a.weekdays - day else a.weekdays + day,
-                        )
-                    }
-                },
-            )
+        SheetCard {
+            SectionEyebrow(stringResource(R.string.recurring_days))
+            WeekdayChoice(
+                item.weekdays,
+                "recurring.weekday",
+            ) { change -> edit { it.copy(weekdays = change(it.weekdays)) } }
         }
         val time = stringResource(R.string.recurring_time_of_day)
-        Section(time) {
+        SheetCard {
+            SectionEyebrow(time)
             InkSegmented(
-                options = screen.timesOfDay.map { it.id to it.label },
+                options = choices.timesOfDay.map { it.id to it.label },
                 selected = item.timeOfDay,
                 testTagPrefix = "recurring.time",
                 onSelect = { edit { a -> a.copy(timeOfDay = it) } },
                 groupLabel = time,
             )
         }
-        Column(
-            Modifier.fillMaxWidth().inkCard().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+        SheetCard(ofRows = true) {
             StepperRow(
                 text = pluralStringResource(R.plurals.recurring_minutes, item.minutes, item.minutes),
-                bounds = screen.activityMinutes,
+                bounds = choices.minutes,
                 value = item.minutes,
                 tagPrefix = "recurring.minutes",
                 lowerLabel = stringResource(R.string.recurring_minutes_fewer),
@@ -132,8 +108,8 @@ fun RecurringSheet(
                 onChange = { edit { a -> a.copy(minutes = it) } },
             )
             StepperRow(
-                text = stringResource(R.string.recurring_effort, item.intensity, screen.intensity.upper),
-                bounds = screen.intensity,
+                text = stringResource(R.string.recurring_effort, item.intensity, choices.intensity.upper),
+                bounds = choices.intensity,
                 value = item.intensity,
                 tagPrefix = "recurring.effort",
                 lowerLabel = stringResource(R.string.recurring_effort_lower),
@@ -149,25 +125,5 @@ fun RecurringSheet(
                 destructive = true,
             )
         }
-    }
-}
-
-@Composable
-private fun Section(
-    title: String,
-    content: @Composable () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BasicText(
-            title.uppercase(),
-            style =
-                TextStyle(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp,
-                    color = Ink.text3.resolve(),
-                ),
-        )
-        content()
     }
 }

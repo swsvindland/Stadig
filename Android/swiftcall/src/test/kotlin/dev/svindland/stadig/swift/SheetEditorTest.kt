@@ -736,6 +736,9 @@ class SheetEditorTest {
             assertTrue(editor.reopen())
             runCurrent()
             assertEquals("a", shown?.screen?.draft)
+            assertEquals("show" to "a", last, "What's stored can have moved since")
+            takesThePages()
+            assertEquals(1, place.said.size, "It's still to be saved")
             editor.add("b")
             runCurrent()
             takesThePages()
@@ -799,6 +802,8 @@ class SheetEditorTest {
             leaves(editor)
             fails()
             editor.reopen()
+            runCurrent()
+            takesThePages()
             editor.add("b")
             runCurrent()
             takesThePages()
@@ -870,6 +875,31 @@ class SheetEditorTest {
             assertEquals(1, place.said.size)
         }
 
+    /** The same with the page still open: what has moved and what was changed go on, and neither save does by itself. */
+    @Test
+    fun aPageKeptTwiceAndStillOpenGoesOn() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            takesThePages()
+            keeps(editor)
+            editor.ask()
+            editor.add("b")
+            keeps(editor)
+            fails()
+            assertEquals("show" to "a", last)
+            takesThePages()
+            assertEquals("add" to "ab", last)
+            takesThePages()
+            assertTrue(waiting.isEmpty() && !checkNotNull(shown).saving && !checkNotNull(shown).stuck)
+            triesAgain()
+            assertEquals("save" to "ab", last)
+            savesThePage()
+            assertEquals("ab", stored)
+            assertTrue(place.said.isEmpty())
+        }
+
     /** Nothing is unsaved any more, so nothing is said to be. */
     @Test
     fun aChangeTakenBackEndsTheSaveThatFailed() =
@@ -921,6 +951,8 @@ class SheetEditorTest {
                 leaves(editor)
                 fails()
                 editor.reopen()
+                runCurrent()
+                takesThePages()
                 editor.add("b")
                 runCurrent()
                 if (!changeIsOut) takesThePages()
@@ -949,6 +981,24 @@ class SheetEditorTest {
             fails()
             assertEquals(listOf("show"), asked.map { it.what })
             assertTrue(place.said.isEmpty())
+        }
+
+    /** Its save can still be on its way when what's stored moves, and what's asked for then would be answered to nobody. */
+    @Test
+    fun aPageThatsGoneIsntAskedFor() =
+        runTest {
+            val editor = editor()
+            editor.add("a")
+            runCurrent()
+            takesThePages()
+            leaves(editor)
+            editor.ask()
+            runCurrent()
+            savesThePage()
+            editor.ask()
+            runCurrent()
+            assertEquals(listOf("add", "save"), asked.map { it.what })
+            assertTrue(waiting.isEmpty())
         }
 
     /** Dismissed with the page gone, it's let go. */

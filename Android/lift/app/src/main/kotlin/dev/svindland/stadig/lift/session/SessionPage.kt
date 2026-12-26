@@ -38,8 +38,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.Announcement
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.Said
 import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
@@ -423,8 +425,8 @@ internal class SessionProblem(
 )
 
 /**
- * Try again sends what wasn't saved, and else only reads again. Where that can't work there's Dismiss; but with nothing on the page behind
- * the words it stays Try again, since the app can have been updated meanwhile.
+ * Try again sends what wasn't saved, and else only reads again. Where that can't work there's Dismiss, as there is for what's theirs to do
+ * again (Undo, a swap); but with nothing on the page behind the words it stays Try again, since the app can have been updated meanwhile.
  */
 private fun LiveSessionState.said(
     onRetry: () -> Unit,
@@ -435,6 +437,7 @@ private fun LiveSessionState.said(
             problem == null -> return null
             problem == BridgeProblem.NewerData -> R.string.root_newer_data
             unsaved -> R.string.root_write_problem
+            lost -> R.string.root_session_problem
             else -> R.string.session_problem
         }
     if (canTryAgain || screen == null) return SessionProblem(words, SharedR.string.try_again, "retry", onRetry)

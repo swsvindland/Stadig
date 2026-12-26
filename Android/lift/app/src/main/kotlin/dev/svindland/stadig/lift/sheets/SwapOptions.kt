@@ -8,9 +8,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import dev.svindland.stadig.design.CardRow
+import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.lift.plan.Caption
-import dev.svindland.stadig.lift.plan.OpensMark
-import dev.svindland.stadig.lift.plan.PlanRow
 import dev.svindland.stadig.lift.plan.RowCard
 import dev.svindland.stadig.lift.plan.RowName
 import dev.svindland.stadig.lift.shared.SwapOption
@@ -30,7 +30,7 @@ internal fun SwapOptions(
     title,
     options.map { option ->
         {
-            PlanRow(
+            CardRow(
                 Modifier
                     .testTag("$name.option")
                     .clickable(enabled = enabled, role = Role.Button) { onPick(option.exerciseID) },

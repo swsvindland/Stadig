@@ -1,18 +1,12 @@
 package dev.svindland.stadig.lift.today
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -22,9 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -34,11 +26,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CardLine
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSmallButton
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.ThinRuler
-import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.TightCard
 import dev.svindland.stadig.design.nameAndHint
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
@@ -52,7 +47,6 @@ import dev.svindland.stadig.lift.shared.QuestView
 import dev.svindland.stadig.lift.shared.TodayReplanView
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodayText
-import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** A row of the card, and what it's about, so that a row that goes doesn't leave its press on the next. */
@@ -90,34 +84,14 @@ internal fun NextRows(
             for (logged in screen.logged) add(NextRow("logged ${logged.id}") { LoggedRow(logged) })
         }
     if (rows.isEmpty()) return
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .testTag("today.next")
-            .inkCard()
-            .padding(horizontal = 14.dp, vertical = 2.dp),
-    ) {
+    TightCard(Modifier.testTag("today.next")) {
         rows.forEachIndexed { index, row ->
             key(row.about) {
-                if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.hairline.resolve()))
+                if (index > 0) CardLine()
                 row.content()
             }
         }
     }
-}
-
-/** A row, with its padding inside what [modifier] makes of it, so that a tap on any of it counts. */
-@Composable
-private fun CardRow(
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit,
-) {
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        content = content,
-    )
 }
 
 /** What a row is about, over a line on it. */
@@ -147,17 +121,6 @@ private fun RowCaption(
     style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontFeatureSettings = "tnum", color = ink),
 )
 
-/** The mark of a row that opens or does something. */
-@Composable
-private fun Chevron() {
-    Image(
-        painterResource(DesignR.drawable.ic_chevron_right),
-        contentDescription = null,
-        colorFilter = ColorFilter.tint(Ink.text3.resolve()),
-        modifier = Modifier.size(16.dp),
-    )
-}
-
 /** Which week of the assessment it is, beside its name or under it, over how far along it is. */
 @Composable
 private fun AssessmentRow(
@@ -181,7 +144,7 @@ private fun AssessmentRow(
                 Modifier.clearAndSetSemantics {},
             )
         }
-        Chevron()
+        OpensMark()
     }
 }
 
@@ -196,7 +159,7 @@ private fun ActionRow(
     val press = if (action.actionable) Modifier.clickable(role = Role.Button, onClick = onDo) else Modifier
     CardRow(Modifier.testTag("today.action${action.kind.asSuffix()}").then(press).spokenAs(spoken)) {
         RowWords(action.title, step, Modifier.weight(1f))
-        if (action.actionable) Chevron()
+        if (action.actionable) OpensMark()
     }
 }
 
@@ -207,7 +170,7 @@ private fun ReplanRow(
     onReplan: () -> Unit,
 ) = CardRow(Modifier.testTag("today.replan").clickable(role = Role.Button, onClick = onReplan)) {
     RowWords(TodayText.replan(replan, strings()), replan.reason, Modifier.weight(1f))
-    Chevron()
+    OpensMark()
 }
 
 @Composable

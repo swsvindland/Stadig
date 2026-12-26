@@ -48,6 +48,8 @@
         <item quantity="other">Saved %1$s · %2$d foods</item>
     </plurals>
     <string name="receipt_meal_updated">Updated %1$s</string>
+    <!-- %1$s is the weight, "82.3 kg". -->
+    <string name="receipt_weighed_in">Weighed in · %1$s</string>
     <!-- The write itself failed, and nothing was done. %1$s is the food or the meal that was tapped; the others have no name to say. -->
     <string name="receipt_not_saved_any">Couldn\'t save that</string>
     <string name="receipt_not_deleted">Couldn\'t delete %1$s</string>
@@ -62,6 +64,8 @@
     <!-- The same for a button on one of Plan's cards, and for an answer to "How hungry were you?". They may have stopped half way. -->
     <string name="receipt_change_not_finished">Couldn\'t finish saving your choice</string>
     <string name="receipt_answer_not_finished">Couldn\'t finish saving your answer</string>
+    <!-- Android's own too, for "Complete", "Fasting" and "Partly logged" under a day, or one of them taken back. -->
+    <string name="receipt_day_not_marked">Couldn\'t mark the day</string>
     <string name="receipt_change_changed">That has changed since you opened it, so your choice wasn\'t saved.</string>
     <string name="receipt_answer_changed">That check-in can\'t be answered now, so your answer wasn\'t saved.</string>
     <string name="receipt_change_not_saved">Couldn\'t save that. A newer version of Stadig Macro has changed it.</string>

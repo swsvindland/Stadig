@@ -1,0 +1,51 @@
+package dev.svindland.stadig.design
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
+
+/**
+ * A page of an app's back stack, which takes what's pressed only while it's [onTop]. One that's closed goes on fading for 0.7 seconds over
+ * the page that comes back, and a tap by then is meant for that one: it would change something here that nobody sees change. So it takes no
+ * touch, no Enter or space, and nothing of a screen reader's or a switch's. Nor does the page under it get any of them: a touch ends here,
+ * as on a page that's still there. What this one does as it goes, saving what's on it, it does all the same.
+ *
+ * A page that Back's gesture draws aside is on top until it's let go of, and takes what it always does.
+ */
+@Composable
+fun StackPage(
+    onTop: () -> Boolean,
+    content: @Composable () -> Unit,
+) {
+    val takes by rememberUpdatedState(onTop)
+    // An action is asked of what a reader was told is there, so for a reader the page has to be gone. Its mark is for the tests.
+    val gone = if (onTop()) Modifier else Modifier.clearAndSetSemantics { testTag = "page.leaving" }
+    Box(
+        Modifier
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        // The first pass goes from the outside in, so what's taken in it reaches nothing on the page.
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (!takes()) event.changes.forEach { it.consume() }
+                    }
+                }
+            }
+            // Any other key goes on: Back is one, and Tab goes to the page that's there now.
+            .onPreviewKeyEvent { it.key in PRESSES && !takes() }
+            .then(gone),
+        propagateMinConstraints = true,
+    ) { content() }
+}
+
+/** The keys that press what has the focus. */
+private val PRESSES = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar)

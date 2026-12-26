@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -42,12 +40,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.BackBar
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSmallButton
 import dev.svindland.stadig.design.LocalAccent
-import dev.svindland.stadig.design.RoundButton
+import dev.svindland.stadig.design.PageFrame
+import dev.svindland.stadig.design.TIGHT_CARD_RADIUS
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.nameAndHint
@@ -70,21 +70,18 @@ import dev.svindland.stadig.lift.shared.InjurySayView
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.StandingView
 import dev.svindland.stadig.lift.shared.SubstituteView
-import dev.svindland.stadig.lift.today.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
  * An exercise in full: what it is and how to do it, the person's record with it, what could replace it, and whether blocks may use it.
  * It's pushed over what it was opened from. The first over a session [closes], back to the set, and any other goes back; both are
- * [onBack]. A substitute opens its own page over this one ([onExercise]). Once it isn't [onTop] it changes nothing: it goes on fading
- * over the page that comes back, and a tap by then is meant for that one.
+ * [onBack]. A substitute opens its own page over this one ([onExercise]).
  */
 @Composable
 internal fun ExercisePage(
     model: ExerciseViewModel,
     closes: Boolean,
-    onTop: () -> Boolean,
     onBack: () -> Unit,
     onExercise: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -94,61 +91,41 @@ internal fun ExercisePage(
     // Everything below the bar moves when the page's words come, when a problem is said over them, and when the card on where it stands
     // gets a line or changes places. The tap that opened the page can be the first of two, as well.
     val places = listOf(screen != null, state.problem, screen?.standing, screen?.standingFirst)
-    Box(
-        modifier.fillMaxSize().background(Ink.ground.resolve()).ignoringSecondTap(places),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    // As Plan's column, it has the place it was left at back with its first answer.
+    val answered = state.screen != null || state.problem != null
+    val scrolls = if (answered) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    val bar: @Composable () -> Unit = {
+        BackBar(if (closes) "library.close" else "library.back", onBack, closes) {
+            screen?.action?.let { action -> Aside(action, model::setAside) }
+        }
+    }
+    PageFrame("library.detail", bar, modifier.ignoringSecondTap(places)) {
         Column(
-            Modifier
-                .safeDrawingPadding()
-                .widthIn(max = MAX_CONTENT_WIDTH)
-                .fillMaxSize()
-                .testTag("library.detail"),
+            Modifier.fillMaxSize().then(scrolls).padding(top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Bar(screen?.action, closes, onBack, onAside = { if (onTop()) model.setAside(it) })
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (state.problem != null) Unread(model::retry)
-                if (screen != null) {
-                    val ruleOut = { period: String, out: Boolean -> if (onTop()) model.ruleOut(period, out) }
-                    Page(screen, ruleOut, onExercise)
-                }
+            if (state.problem != null) Unread(model::retry)
+            if (screen != null) {
+                Page(screen, model::ruleOut, onExercise)
             }
         }
     }
 }
 
-/** Close or Back, and Set aside or Allow back opposite it. The page scrolls under it, so both stay in reach. */
+/** Set aside or Allow back, whichever [action] is, opposite Back. */
 @Composable
-private fun Bar(
-    action: String?,
-    closes: Boolean,
-    onBack: () -> Unit,
+private fun Aside(
+    action: String,
     onAside: (Boolean) -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        if (closes) {
-            RoundButton(R.drawable.ic_close, stringResource(R.string.exercise_close), "library.close", onBack)
-        } else {
-            RoundButton(DesignR.drawable.ic_chevron_left, stringResource(R.string.session_back), "library.back", onBack)
-        }
-        if (action != null) {
-            val aside = action != "allowBack"
-            InkSmallButton(
-                ExerciseText.action(action, strings()),
-                testTag = if (aside) "library.setAside" else "library.allowBack",
-                onClick = { onAside(aside) },
-                // The one becomes the other where it stands, and a second tap would take back what the first asked for.
-                modifier = Modifier.ignoringSecondTap(action),
-            )
-        }
-    }
+    val aside = action != "allowBack"
+    InkSmallButton(
+        ExerciseText.action(action, strings()),
+        testTag = if (aside) "library.setAside" else "library.allowBack",
+        onClick = { onAside(aside) },
+        // The one becomes the other where it stands, and a second tap would take back what the first asked for.
+        modifier = Modifier.ignoringSecondTap(action),
+    )
 }
 
 /** The page couldn't be read: what's under this is from before, if anything is. */
@@ -255,7 +232,7 @@ private fun StandingCard(
     Column(
         modifier
             .fillMaxWidth()
-            .inkCard()
+            .inkCard(TIGHT_CARD_RADIUS)
             .padding(14.dp)
             .testTag("library.standing"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -343,7 +320,7 @@ private fun BestSets(
     Column(
         modifier
             .fillMaxWidth()
-            .inkCard()
+            .inkCard(TIGHT_CARD_RADIUS)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("library.bestSets"),
     ) {

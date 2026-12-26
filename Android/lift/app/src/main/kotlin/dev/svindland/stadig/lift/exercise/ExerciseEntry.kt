@@ -34,11 +34,9 @@ internal fun ExerciseEntry(
 ) {
     // Asked once: as it goes, the last is another page, and what's under that one says nothing of this.
     val closes = remember { stacks.closes(key) }
-    val onTop = { stacks.top == key }
     ExercisePage(
         viewModel { ExerciseViewModel(model, key.exerciseID) },
         closes,
-        onTop,
         // The last, since a substitute's substitute can be this one again.
         onBack = { stacks.close(key) },
         onExercise = { stacks.open(ExerciseKey(it), from = key) },

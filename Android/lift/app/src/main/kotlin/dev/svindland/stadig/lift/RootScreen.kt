@@ -35,11 +35,15 @@ import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.TextLayoutDirection
+import dev.svindland.stadig.design.UndoMessage
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.onboarding.OnboardingFlow
 import dev.svindland.stadig.lift.settings.FocusKey
+import dev.svindland.stadig.lift.settings.GymKey
+import dev.svindland.stadig.lift.settings.OutsideKey
+import dev.svindland.stadig.lift.settings.ProfileKey
 import dev.svindland.stadig.lift.settings.SettingsKey
 import dev.svindland.stadig.lift.settings.SourcesKey
 import dev.svindland.stadig.lift.shared.AppState
@@ -90,8 +94,20 @@ private fun RootContent(
                 tryAgain = if (it.canTryAgain) again else null,
             )
         }
+    val deleted by model.deleted.collectAsStateWithLifecycle()
+    val undo =
+        deleted?.let {
+            UndoMessage(
+                about = it,
+                words = stringResource(R.string.root_deleted),
+                undo = stringResource(R.string.root_undo),
+                dismiss = stringResource(R.string.root_dismiss),
+                onUndo = { model.undo(it) },
+                onGone = { model.gone(it) },
+            )
+        }
     val root = Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true }
-    RootPage(said, undo = null, root) { problemHeight ->
+    RootPage(said, undo, root) { problemHeight ->
         CompositionLocalProvider(LocalMessageHeight provides problemHeight) {
             Page(model, arguments, state)
         }
@@ -155,9 +171,10 @@ internal fun AppProblem.wordsRes(): Int =
 
 /**
  * The pages a launch starts on, for [MainScreen] to put on its stacks: Today, with `-todayPage` the assessment's over it, with `-tab plan`
- * Plan (and `-planPage`'s page over it, or `-exercise`'s) or with `-tab progress` Progress (and Your shape), with `-openSettings` Settings
- * (and `-settingsPage`'s) over Today, and with `-startSession` the session's page over them all. A debug launch that goes on to
- * `-sessionAt summary` has finished its session, so there is no page to open: the summary comes from the status (F16).
+ * Plan (and `-planPage`'s page over it, or `-exercise`'s), with `-tab progress` Progress (and Your shape or History) or with `-tab body`
+ * Body (and Proportions), with `-openSettings` Settings (and `-settingsPage`'s) over Today, and with `-startSession` the session's page
+ * over them all. A debug launch that goes on to `-sessionAt summary` has finished its session, so there is no page to open: the summary
+ * comes from the status (F16).
  */
 internal fun LaunchArguments.firstPages(): List<NavKey> =
     buildList {
@@ -173,12 +190,23 @@ internal fun LaunchArguments.firstPages(): List<NavKey> =
         if (opensProgress) {
             add(ProgressKey)
             if (yourShape) add(ShapeKey)
+            // The newest session opens from History itself, once that has been read and knows which.
+            if (history || sessionDetail) add(HistoryKey)
+        }
+        if (opensBody) {
+            add(BodyKey)
+            if (proportions) add(ProportionsKey)
         }
         // Last of the tabs' pages: the last is the one that shows.
         if (openSettings) {
             add(SettingsKey)
-            if (settingsPage == "focus") add(FocusKey(fromPlan = false))
-            if (settingsPage == "sources") add(SourcesKey)
+            when (settingsPage) {
+                "profile" -> add(ProfileKey)
+                "outside" -> add(OutsideKey(adding = addActivity))
+                "gym" -> add(GymKey)
+                "focus" -> add(FocusKey(fromPlan = false))
+                "sources" -> add(SourcesKey)
+            }
         }
         if (startSession && sessionAt != "summary") add(SessionKey)
     }

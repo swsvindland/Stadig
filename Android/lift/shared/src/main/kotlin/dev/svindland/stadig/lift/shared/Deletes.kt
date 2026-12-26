@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,6 +48,14 @@ internal class Deletes(
     private val last = MutableStateFlow<Deleted?>(null)
     val deleted: StateFlow<Deleted?> = last.asStateFlow()
 
+    private val leftOut = MutableStateFlow(emptySet<String>())
+
+    /**
+     * The records a list leaves out from the tap on, whatever it was last sent: one that's deleted, until it's put back or the delete fails or
+     * is refused.
+     */
+    val away: StateFlow<Set<String>> = leftOut.asStateFlow()
+
     /** The newest tap about each record, until it's answered. */
     private val newest = mutableMapOf<RecordRequest, Tap>()
     private val oneAtATime = Mutex()
@@ -65,12 +74,18 @@ internal class Deletes(
         last.compareAndSet(deleted, null)
     }
 
-    /** The records have others in their place, and Swift has let go of the deleted ones too. */
+    /**
+     * The records have others in their place, and Swift has let go of the deleted ones too. One that was deleted here can be there again, if
+     * the backup had it changed since: a list shows what it's sent. A delete that's still out is made after this, and is answered.
+     */
     fun forget() {
         last.value = null
+        val out = newest.values.map { it.request }.filter { it.action == DELETE }
+        leftOut.update { it intersect out.map { request -> request.id }.toSet() }
     }
 
     private fun send(tap: Tap) {
+        leaveOut(tap.request.id, tap.request.action == DELETE)
         val before = newest.put(tap.request.about, tap)
         if (before == null) scope.launch { sendNewest(tap.request.about) }
     }
@@ -107,16 +122,29 @@ internal class Deletes(
                     !undone && result.value.done -> {
                         last.value = Deleted(tap.request.kind, tap.request.id)
                     }
+
+                    // Gone by another way, or one that Swift won't delete. The answer has the lists read again, and they
+                    // say which.
+                    !undone -> {
+                        leaveOut(tap.request.id, false)
+                    }
                 }
             }
 
             is BridgeResult.Failed -> {
+                // It's as it was before the tap.
+                leaveOut(tap.request.id, undone)
                 val letGo = { tap.dismissed = true }
                 if (tap.dismissed) return
                 model.say(about, AppProblem(result.problem, write = true, letGo = letGo) { sendAgain(tap) })
             }
         }
     }
+
+    private fun leaveOut(
+        id: String,
+        out: Boolean,
+    ) = leftOut.update { if (out) it + id else it - id }
 
     /** Try again. With a newer tap about the same record on its way it would undo that. */
     private fun sendAgain(tap: Tap) {

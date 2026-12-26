@@ -35,14 +35,21 @@ import dev.svindland.stadig.lift.shared.ActivityScreen
 import dev.svindland.stadig.lift.shared.AppStatus
 import dev.svindland.stadig.lift.shared.CheckInRequest
 import dev.svindland.stadig.lift.shared.CheckInScreen
+import dev.svindland.stadig.lift.shared.GymEditRequest
+import dev.svindland.stadig.lift.shared.GymEditScreen
 import dev.svindland.stadig.lift.shared.LifeModeRequest
 import dev.svindland.stadig.lift.shared.LifeModeScreen
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.MeasurementRequest
+import dev.svindland.stadig.lift.shared.MeasurementScreen
+import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.NextBlockRequest
 import dev.svindland.stadig.lift.shared.NextBlockScreen
 import dev.svindland.stadig.lift.shared.PlanAnswer
 import dev.svindland.stadig.lift.shared.PlanScreen
+import dev.svindland.stadig.lift.shared.ProfileEditRequest
+import dev.svindland.stadig.lift.shared.ProfileEditScreen
 import dev.svindland.stadig.lift.shared.ProgramSwapRequest
 import dev.svindland.stadig.lift.shared.ProgramSwapScreen
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
@@ -163,11 +170,29 @@ internal class SheetsBridge(
         zoneId: String,
     ): BridgeResult<AppStatus> = answer(request) { real.setting(request, nowMillis, zoneId) }
 
+    override suspend fun profileEdit(
+        request: ProfileEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProfileEditScreen> = answer(request) { real.profileEdit(request, nowMillis, zoneId) }
+
+    override suspend fun gymEdit(
+        request: GymEditRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<GymEditScreen> = answer(request) { real.gymEdit(request, nowMillis, zoneId) }
+
     override suspend fun checkIn(
         request: CheckInRequest,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<CheckInScreen> = answer(request) { real.checkIn(request, nowMillis, zoneId) }
+
+    override suspend fun measurement(
+        request: MeasurementRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MeasurementScreen> = answer(request) { real.measurement(request, nowMillis, zoneId) }
 }
 
 /**
@@ -222,15 +247,18 @@ internal class SheetHost(
         runBlocking { built.debugSession(checkNotNull(arguments.debugSession)) }
         val today = TodayViewModel(built, SavedStateHandle())
         sheets = TodaySheetsViewModel(built, SavedStateHandle())
+        val tape = MeasurementViewModel(built, SavedStateHandle())
         if (open != null) rule.runOnUiThread { sheets.open(open) }
         val page: @Composable () -> Unit = {
             StadigTheme(accent = Ink.lift) {
                 TodayPage(
                     today,
                     sheets,
+                    tape,
                     onOpenSession = { openedSession.value = true },
                     onOpenAssessment = {},
                     onOpenProgress = {},
+                    onOpenBody = {},
                     onReplan = {},
                     onSettings = {},
                     arguments = LaunchArguments.NONE.copy(uiTesting = true),
@@ -276,8 +304,8 @@ internal class SheetHost(
         ).also { model = it }
 
     /**
-     * The app, as a debug launch with [args] opens it, on a phone in [language]. `-locale` won't do: what it tells the page doesn't
-     * reach a sheet, whose window reads the phone's own.
+     * The app, as a debug launch with [args] opens it, on a phone in [language], and [first] of what's there waited for. `-locale` won't
+     * do: what it tells the page doesn't reach a sheet, whose window reads the phone's own.
      */
     fun launch(
         vararg args: String,
@@ -382,6 +410,23 @@ internal class SheetHost(
             .getOrNull(SemanticsProperties.EditableText)
             ?.text
             .orEmpty()
+
+    /** Taps [save], whose answer takes its time and is a failure: [asks] is true of its request. [meanwhile] is before it has come. */
+    fun failToSave(
+        save: String,
+        asks: (Any) -> Boolean,
+        meanwhile: () -> Unit,
+    ) {
+        val answer = CompletableDeferred<Unit>()
+        bridge.failing = asks
+        bridge.answersAfter = answer
+        tap(save)
+        waitForEnabled(save, enabled = false)
+        meanwhile()
+        bridge.answersAfter = null
+        answer.complete(Unit)
+        waitForEnabled(save)
+    }
 
     /** The sheet called [name] swiped away, backed out of and cancelled: nothing is open after any of them, and the sauna question comes. */
     fun assertEveryWayOutCloses(

@@ -287,6 +287,17 @@ class ActivityLogSheetTest {
         host.waitFor("today.logged")
     }
 
+    /** What's typed or picked by then would go with the sheet. */
+    @Test
+    fun nothingIsTypedOrPickedWhileItsSaveIsOut() {
+        host.page(open = now)
+        val waiting = listOf("logActivity.note", "logActivity.when")
+        host.failToSave("logActivity.save", { it is ActivityRequest && it.save }) {
+            for (tag in waiting) assertFalse(tag, host.isEnabled(tag))
+        }
+        for (tag in waiting) assertTrue(tag, host.isEnabled(tag))
+    }
+
     @Test
     fun editsSurviveARecreate() {
         host.launch("-sheet", "logActivity")

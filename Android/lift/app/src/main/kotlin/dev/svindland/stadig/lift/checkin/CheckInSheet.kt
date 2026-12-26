@@ -46,10 +46,14 @@ import dev.svindland.stadig.design.SheetCard
 import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.SwitchRow
 import dev.svindland.stadig.design.numberLocale
+import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.body.MeasurementSheet
+import dev.svindland.stadig.lift.dayPatterns
 import dev.svindland.stadig.lift.session.CorrectionSave
 import dev.svindland.stadig.lift.session.HoldControls
 import dev.svindland.stadig.lift.session.HurtRow
@@ -60,6 +64,8 @@ import dev.svindland.stadig.lift.session.holdStep
 import dev.svindland.stadig.lift.shared.Bounds
 import dev.svindland.stadig.lift.shared.CheckInScreen
 import dev.svindland.stadig.lift.shared.CheckInText
+import dev.svindland.stadig.lift.shared.DayText
+import dev.svindland.stadig.lift.shared.MeasurementViewModel
 import dev.svindland.stadig.lift.shared.MobilityTestView
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.sheets.TodaySheetPage
@@ -74,14 +80,17 @@ private const val TAG = "checkIn"
 private const val CLOCK_SP = 44
 
 /**
- * The check-in at the end of a deload: each mobility test, held or rated as the session has it, and the conditioning benchmark. iOS's
- * `CheckInView` but for the tape, which waits for the page that has the measurements (P127).
+ * The check-in at the end of a deload, iOS's `CheckInView`: the tape, each mobility test, held or rated as the session has it, and the
+ * conditioning benchmark. The tape has a sheet of its own over this one, which [tape] holds.
  *
  * A number in its field goes to Swift when the field loses the focus, and ahead of a Save. One it refuses holds the first Save, with
  * the reason said ([CorrectionSave]).
  */
 @Composable
-internal fun CheckInSheet(sheets: TodaySheetsViewModel) {
+internal fun CheckInSheet(
+    sheets: TodaySheetsViewModel,
+    tape: MeasurementViewModel,
+) {
     val state = sheets.checkIn.collectAsStateWithLifecycle().value ?: return
     // What's typed for the benchmark and hasn't been sent; null for nothing. Kept, as the rest of the sheet is.
     var typed by rememberSaveable { mutableStateOf<String?>(null) }
@@ -112,6 +121,8 @@ internal fun CheckInSheet(sheets: TodaySheetsViewModel) {
             title = stringResource(SharedR.string.check_in_title),
             detail = stringResource(SharedR.string.check_in_detail),
         )
+        // Opened while the Save is out, it would be there still the next time this one is opened.
+        Tape(screen.measured, enabled = !state.isEnding) { tape.open(null) }
         for ((test, entry) in screen.tests.zip(screen.draft.tests)) {
             // What was tapped is in the draft at once, and Swift's page of it only once it has answered.
             key(test.test) { Test(test.copy(rating = entry.rating, painful = entry.painful), sheets) }
@@ -127,6 +138,7 @@ internal fun CheckInSheet(sheets: TodaySheetsViewModel) {
                 BenchmarkValue(
                     screen,
                     typed ?: sent.takeIf { state.waiting },
+                    enabled = !state.isEnding,
                     onType = {
                         // An emptied field is known at once for what it is, and there may be nothing left to save.
                         if (it.isBlank()) send(it)
@@ -141,7 +153,49 @@ internal fun CheckInSheet(sheets: TodaySheetsViewModel) {
             }
         }
         Footnote(stringResource(SharedR.string.check_in_benchmark_footer))
+        // In here, where this sheet hears that something was over it, and takes no second tap as that goes.
+        MeasurementSheet(tape)
     }
+}
+
+/** The day the tape was taken this week, or that it's to be; a tap opens its sheet, on a new check-in. */
+@Composable
+private fun Tape(
+    measured: String?,
+    enabled: Boolean,
+    onMeasure: () -> Unit,
+) {
+    val leaveField = rememberLeavingAField()
+    val accent = LocalAccent.current.resolve()
+    val words =
+        if (measured == null) {
+            stringResource(SharedR.string.check_in_tape_add)
+        } else {
+            stringResource(SharedR.string.check_in_tape_measured, DayText.day(measured, dayPatterns(), textLocale()))
+        }
+    SheetCard {
+        SectionEyebrow(stringResource(SharedR.string.check_in_tape))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .testTag("$TAG.tape")
+                .clickable(enabled = enabled, role = Role.Button) {
+                    leaveField()
+                    onMeasure()
+                }.heightIn(min = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painterResource(if (measured == null) R.drawable.ic_ruler else DesignR.drawable.ic_seal_check),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(accent),
+                modifier = Modifier.size(20.dp),
+            )
+            BasicText(words, Modifier.weight(1f), TextStyle(fontSize = 17.sp, lineHeight = 22.sp, color = accent))
+        }
+    }
+    Footnote(stringResource(SharedR.string.check_in_tape_footer))
 }
 
 /** One test: how it's done, its clock or its ratings, and whether it hurt. */
@@ -292,6 +346,7 @@ private fun Part(
 private fun BenchmarkValue(
     screen: CheckInScreen,
     typed: String?,
+    enabled: Boolean,
     onType: (String) -> Unit,
     onLeave: () -> Unit,
     modifier: Modifier,
@@ -312,6 +367,7 @@ private fun BenchmarkValue(
         modifier = modifier,
         message = if (screen.benchmarkRefused) stringResource(R.string.logger_refused) else null,
         written = typed ?: CheckInText.value(value, locale),
+        enabled = enabled,
         onFocusChange = { has -> if (!has) onLeave() },
     )
 }

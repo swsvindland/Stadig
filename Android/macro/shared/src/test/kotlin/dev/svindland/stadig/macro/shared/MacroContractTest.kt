@@ -124,10 +124,29 @@ class MacroContractTest {
         assertMatches("macro-receipt-deleted.json", LogFixtures.DELETED)
     }
 
+    @Test
+    fun todaysRestMatches() {
+        assertMatches("macro-today-more-request.json", WeightFixtures.PUT_AWAY)
+        assertMatches("macro-today-more.json", WeightFixtures.MORE)
+        assertMatches("macro-fits-request.json", WeightFixtures.FITS)
+        assertMatches("macro-day-state-request.json", WeightFixtures.PARTIAL)
+        // Away, on a day with nothing in it.
+        val nothing = MacroTodayMore(revision = 1, upNext = emptyList(), weight = null, dayState = null)
+        assertEquals(nothing, BridgeJson.decodeFromString("""{"revision":1,"upNext":[]}"""))
+    }
+
+    @Test
+    fun theWeighInMatches() {
+        assertMatches("macro-weigh-in-request.json", WeightFixtures.STEP)
+        assertMatches("macro-weigh-in-screen.json", WeightFixtures.SHEET)
+        assertMatches("macro-weigh-in-save.json", WeightFixtures.SAVE)
+    }
+
     /**
      * Every kind Swift has, by the names [MacroReceipts], [MacroAgain], [MacroRelativeDays], [MacroNamedDays], [MacroPlacedDays],
      * [MacroPlaceIntents], [MacroMealStates], [MacroMealChanges], [MacroAmountKeys] and the logger's [MacroLoggerTimes],
-     * [MacroLoggerGroups] and [MacroLoggerRows] have for them, and no name Swift hasn't.
+     * [MacroLoggerGroups] and [MacroLoggerRows], and [MacroUpNextKinds], [MacroUpNextActions], [MacroWeightTiles] and [MacroWeighIns]
+     * have for them, and no name Swift hasn't.
      */
     @Test
     fun theKindsMatch() {
@@ -154,6 +173,16 @@ class MacroContractTest {
         assertEquals(groups.toSet(), names(MacroLoggerGroups::class.java))
         val rows = BridgeJson.decodeFromString<List<String>>(resource("macro-logger-rows.json"))
         assertEquals(rows.toSet(), names(MacroLoggerRows::class.java))
+        val next = BridgeJson.decodeFromString<List<String>>(resource("macro-up-next-kinds.json"))
+        assertEquals(next.toSet(), names(MacroUpNextKinds::class.java))
+        val actions = BridgeJson.decodeFromString<List<String>>(resource("macro-up-next-actions.json"))
+        assertEquals(actions.toSet(), names(MacroUpNextActions::class.java))
+        val checkInDays = BridgeJson.decodeFromString<List<String>>(resource("macro-check-in-days.json"))
+        assertEquals(checkInDays.toSet(), names(MacroCheckInDays::class.java))
+        val tiles = BridgeJson.decodeFromString<List<String>>(resource("macro-weight-tiles.json"))
+        assertEquals(tiles.toSet(), names(MacroWeightTiles::class.java))
+        val weighIns = BridgeJson.decodeFromString<List<String>>(resource("macro-weigh-in-kinds.json"))
+        assertEquals(weighIns.toSet(), names(MacroWeighIns::class.java))
     }
 
     /** The values of an object's string constants. */
@@ -471,6 +500,13 @@ class MacroContractTest {
                 "macro-meal-so-far.json" to typeOf<MacroMealScreen>(),
                 "macro-meal-save.json" to typeOf<MacroMealSave>(),
                 "macro-meal-change.json" to typeOf<MacroMealChange>(),
+                "macro-today-more-request.json" to typeOf<MacroTodayMoreRequest>(),
+                "macro-today-more.json" to typeOf<MacroTodayMore>(),
+                "macro-fits-request.json" to typeOf<MacroFitsRequest>(),
+                "macro-day-state-request.json" to typeOf<MacroDayStateRequest>(),
+                "macro-weigh-in-request.json" to typeOf<MacroWeighInRequest>(),
+                "macro-weigh-in-screen.json" to typeOf<MacroWeighInScreen>(),
+                "macro-weigh-in-save.json" to typeOf<MacroWeighInSave>(),
             )
     }
 }

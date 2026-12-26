@@ -85,7 +85,10 @@ class SettingsViewModel(
             }
     }
 
-    private fun letGoOfAnswered() = tapped.update { all -> all.filterValues { !it.asked } }
+    /** An answer has what was saved before it was asked for. One that failed has nothing, and what's shown is still the one before it. */
+    private fun letGoOfAnswered() {
+        if (page.failure == null) tapped.update { all -> all.filterValues { !it.asked } }
+    }
 
     private companion object {
         const val FOCUS = "focus"

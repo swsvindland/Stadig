@@ -31,6 +31,14 @@ public struct EditedCopy<Record: Equatable>: Equatable {
         original = latest
     }
 
+    /// The stored record as it is now, for a copy that can be older than a save made from it: Android makes a page again from what it held
+    /// as the system ended the app, and the save went in after that. It's taken as soon as it has everything that was changed here,
+    /// which the record's `applying` says. Gone on with from the older one, a change taken back would count as none, and what was saved
+    /// would stay.
+    public mutating func catchUp(to latest: Record, applying: (_ edited: Record, _ original: Record) -> Record) {
+        if applying(value, original) == latest { self = EditedCopy(latest) }
+    }
+
     /// The record as just saved from here: the starting point for whatever changes next.
     public mutating func saved(_ record: Record) {
         value = record

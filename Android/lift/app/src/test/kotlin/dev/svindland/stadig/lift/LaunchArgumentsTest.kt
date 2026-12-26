@@ -90,6 +90,11 @@ class LaunchArgumentsTest {
         assertNull(progress("-progressRange", "-yourShape").progressRange)
         assertTrue(progress("-yourShape").yourShape)
         assertFalse(progress().yourShape)
+        assertEquals(listOf(TodayKey, ProgressKey), progress().firstPages())
+        assertEquals(listOf(TodayKey, ProgressKey, ShapeKey), progress("-yourShape").firstPages())
+        assertEquals(listOf(TodayKey, ProgressKey, HistoryKey), progress("-history").firstPages())
+        assertTrue(progress("-sessionDetail").sessionDetail)
+        assertEquals("It opens from there", HistoryKey, progress("-sessionDetail").firstPages().last())
     }
 
     /** Settings is over Today, whichever tab was asked for, and a page of it over that. The last is the one that shows. */
@@ -126,11 +131,23 @@ class LaunchArgumentsTest {
         for (tab in plan + progress + listOf("today", "body", "settings")) {
             assertEquals(tab, tab in plan, parsed("-tab", tab).opensPlan)
             assertEquals(tab, tab in progress, parsed("-tab", tab).opensProgress)
+            assertEquals(tab, tab == "body", parsed("-tab", tab).opensBody)
         }
         assertFalse(parsed("-startSession").opensPlan)
         val exercise = parsed("-tab", "progress", "-exercise", "barbell-bench-press")
         assertTrue(exercise.opensPlan)
         assertFalse(exercise.opensProgress)
+    }
+
+    @Test
+    fun bodyArgumentsReadIOSNames() {
+        fun body(vararg args: String) = LaunchArguments.parse(listOf("-tab", "body", *args), debug = true)
+        assertEquals(listOf(TodayKey, BodyKey), body().firstPages())
+        assertEquals(listOf(TodayKey, BodyKey, ProportionsKey), body("-proportions").firstPages())
+        assertFalse(body().measures)
+        assertTrue(body("-sheet", "measurements").measures)
+        assertNull("It's Body's, not Today's", body("-sheet", "measurements").todaySheet)
+        assertFalse(body("-exercise", "barbell-bench-press").opensBody)
     }
 
     /** `-sheet`'s other two names open the next block's sheet, over whichever tab it is. */
@@ -254,6 +271,7 @@ class LaunchArgumentsTest {
                 listOf("-sheet", "checkIn", "-todayPage", "assessment", "-lifeMode", "injury") +
                 listOf("-tab", "plan", "-planPage", "swap", "-exercise", "barbell-bench-press", "-strengthBlock") +
                 listOf("-sessionSheet", "about", "-outOfStep", "-progressRange", "year", "-yourShape") +
+                listOf("-history", "-sessionDetail") +
                 listOf("-openSettings", "-settingsPage", "focus")
         val parsed = LaunchArguments.parse(args, debug = false)
         assertEquals(LaunchArguments.NONE, parsed)

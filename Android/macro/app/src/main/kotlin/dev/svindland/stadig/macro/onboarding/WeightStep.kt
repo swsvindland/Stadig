@@ -48,6 +48,7 @@ fun WeightStep(
                     } else {
                         null
                     },
+                answered = screen.answers == answers,
                 onType = { text ->
                     viewModel.change { it.copy(weightText = text) }
                     viewModel.state.value.answers

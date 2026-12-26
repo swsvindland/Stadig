@@ -62,6 +62,18 @@ struct MacroActionTests {
         #expect(!kinds(state(hour: 16)).contains(.protein))
     }
 
+    @Test("an analysis from before mid-afternoon is due again from then on, for the protein to go")
+    func dueByTheHour() {
+        func isDue(_ made: (Int, Int), _ now: (Int, Int)) -> Bool {
+            MacroAnalyst.isDueByTheHour(
+                since: today.at(hour: made.0, minute: made.1), at: today.at(hour: now.0, minute: now.1), calendar: .current)
+        }
+        #expect(!isDue((12, 0), (14, 59)) && isDue((12, 0), (15, 0)) && isDue((14, 59), (23, 0)))
+        #expect(!isDue((15, 0), (18, 0)) && !isDue((8, 0), (11, 0)))
+        // The hour it goes by is the one the action itself comes at.
+        #expect(!kinds(state(todayProtein: 10, hour: 14.99)).contains(.protein) && kinds(state(todayProtein: 10, hour: 15)).contains(.protein))
+    }
+
     @Test("weigh in, until today's weigh-in is in")
     func weighIn() {
         #expect(kinds(state(weighedToday: false)).contains(.weighIn))

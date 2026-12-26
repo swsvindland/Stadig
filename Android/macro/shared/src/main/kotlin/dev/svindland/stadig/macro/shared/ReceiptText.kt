@@ -31,8 +31,8 @@ object ReceiptText {
         strings: Strings,
     ): String? {
         val refusal = problem.refusal
-        // What the store wouldn't take is known by its name or its number, as iOS says it. For the rest there's what was tapped.
-        if (refusal is MacroReceipt && refusal.kind == MacroReceipts.NOT_SAVED) {
+        // Food the store wouldn't take is known by its name or its number, as iOS says it. For the rest there's what was tapped.
+        if (refusal is MacroReceipt && refusal.kind == MacroReceipts.NOT_SAVED && refusal.foods > 0) {
             return named(refusal, R.string.receipt_not_saved, R.plurals.receipt_not_saved_foods, strings)
         }
         if (refusal is MacroPlanResult) return refused(refusal, problem.tap?.doing, planShows, strings)
@@ -62,12 +62,11 @@ object ReceiptText {
     private fun failed(
         tap: MacroTap,
         strings: Strings,
-    ): String {
-        val name = tap.name
-        return when (tap.doing) {
-            MacroDoing.SAVE -> strings.named(name, R.string.receipt_not_saved, R.string.receipt_not_saved_any)
+    ): String =
+        when (tap.doing) {
+            MacroDoing.SAVE -> notSaved(tap, strings)
 
-            MacroDoing.DELETE -> strings.named(name, R.string.receipt_not_deleted, R.string.receipt_not_deleted_any)
+            MacroDoing.DELETE -> strings.named(tap.name, R.string.receipt_not_deleted, R.string.receipt_not_deleted_any)
 
             // What was taken back has gone from the page, and its name with it.
             MacroDoing.UNDO -> strings.get(R.string.receipt_not_undone)
@@ -78,8 +77,16 @@ object ReceiptText {
             MacroDoing.CHANGE -> strings.get(R.string.receipt_change_not_finished)
 
             MacroDoing.ANSWER -> strings.get(R.string.receipt_answer_not_finished)
+
+            MacroDoing.MARK -> strings.get(R.string.receipt_day_not_marked)
         }
-    }
+
+    private fun notSaved(
+        tap: MacroTap,
+        strings: Strings,
+    ): String =
+        tap.foods?.let { strings.plural(R.plurals.receipt_not_saved_foods, it, it) }
+            ?: strings.named(tap.name, R.string.receipt_not_saved, R.string.receipt_not_saved_any)
 
     private fun Strings.named(
         name: String?,
@@ -152,6 +159,13 @@ object ReceiptText {
 
             MacroReceipts.MEAL_DELETED -> {
                 strings.get(R.string.receipt_deleted, receipt.name.orEmpty())
+            }
+
+            MacroReceipts.WEIGHED_IN -> {
+                receipt.weight?.let {
+                    val weight = strings.get(R.string.number_with_unit, MacroNumbers.marked(it.text, locale), it.unit)
+                    strings.get(R.string.receipt_weighed_in, weight)
+                }
             }
 
             else -> {

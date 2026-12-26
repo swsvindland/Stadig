@@ -50,6 +50,7 @@ import dev.svindland.stadig.macro.shared.MacroLoggerState
 import dev.svindland.stadig.macro.shared.MacroLoggerViewModel
 import dev.svindland.stadig.macro.shared.MacroProblem
 import dev.svindland.stadig.macro.shared.ReceiptText
+import dev.svindland.stadig.design.R as DesignR
 
 /**
  * What's left of the day now and after the best match. With [isLow] the field is where [LoggerTop] would be, and what that has is over this:
@@ -290,7 +291,7 @@ internal fun LoggerField(
         Row(Modifier.ignoringSecondTap(typed, fromTheFirst = false).onFocusChanged { held.isBeside(it.hasFocus) }) {
             if (typed) {
                 RoundKey(
-                    R.drawable.ic_clear,
+                    DesignR.drawable.ic_clear,
                     stringResource(
                         R.string.logger_clear,
                     ),

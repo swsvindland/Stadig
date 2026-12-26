@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,23 +24,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSwitch
+import dev.svindland.stadig.design.MENU_MARK
+import dev.svindland.stadig.design.Mark
+import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.RoundButton
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.menuStyle
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.dayPatterns
+import dev.svindland.stadig.lift.lifemodes.LifeModeSheet
 import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.shared.PlanOptionsView
 import dev.svindland.stadig.lift.shared.PlanScreen
@@ -51,7 +53,6 @@ import dev.svindland.stadig.lift.shared.SettingsText
 import dev.svindland.stadig.lift.shared.TodaySheet
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.today.PageHeading
-import dev.svindland.stadig.lift.today.TodaySheets
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -59,10 +60,10 @@ import dev.svindland.stadig.lift.shared.R as SharedR
  * Plan, for [model]: the block and its weeks, the next one when it's near, what's out of step, what the block favours, this week's
  * sessions and the life modes. With no block it says so, and offers the assessment.
  *
- * [onWhy], [onEveryDay] and [onDay] (a block's id and a day's) open its pages, [onFocus] and [onSettings] Settings', and [onNextBlock]
- * the sheet that plans the next block, or rebuilds one. [sheets] has the life modes' sheets over it. [launchDay] is a debug launch's: the next day's page opens as soon as there
- * is one, and [onLaunched] says it has; [launchSheet] is a sheet it opens, and [onSheetLaunched] says so. [onRetry] is Try again's, for a
- * page that couldn't be read.
+ * [onWhy], [onEveryDay] and [onDay] (a block's id and a day's) open its pages, [onSession] a session that's done, in full, [onFocus] and
+ * [onSettings] Settings', and [onNextBlock] the sheet that plans the next block, or rebuilds one. [sheets] has the life modes' sheets over
+ * it. [launchDay] is a debug launch's: the next day's page opens as soon as there is one, and [onLaunched] says it has; [launchSheet] is a
+ * sheet it opens, and [onSheetLaunched] says so. [onRetry] is Try again's, for a page that couldn't be read.
  */
 @Composable
 internal fun PlanPage(
@@ -72,6 +73,7 @@ internal fun PlanPage(
     onEveryDay: () -> Unit,
     onDay: (String, String) -> Unit,
     onNextBlock: (replan: Boolean) -> Unit,
+    onSession: (String) -> Unit,
     onFocus: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -108,13 +110,15 @@ internal fun PlanPage(
             onDay,
             onNextBlock,
             sheets::open,
+            onSession,
             onFocus,
             onSettings,
         ),
         modifier,
         sheet,
     )
-    TodaySheets(sheets)
+    // A life mode's is the only one of Today's sheets that opens here.
+    if (sheet != null) LifeModeSheet(sheets)
 }
 
 /** What a tap on Plan does. */
@@ -128,6 +132,7 @@ internal class OnPlan(
     /** Plans the next block, or with true rebuilds one that's planned. */
     val nextBlock: (replan: Boolean) -> Unit = {},
     val life: (TodaySheet) -> Unit = {},
+    val session: (String) -> Unit = {},
     /** The areas to bring up. */
     val focus: () -> Unit = {},
     val settings: () -> Unit = {},
@@ -141,7 +146,7 @@ internal fun PlanContent(
     sheet: TodaySheet? = null,
 ) {
     val screen = state.screen
-    PlanColumn("plan.screen", problem = state.problem != null, modifier) {
+    PlanColumn("plan.screen", state, bar = null, modifier) {
         // Nothing before the first answer: the title would move down as what goes over it came.
         if (screen != null || state.problem != null) {
             PageHeading(
@@ -175,7 +180,13 @@ private fun Cards(
         screen.replan?.let { OutOfStepCard(it, onReplan = { onPlan.nextBlock(true) }) }
         screen.priorities?.let { PrioritiesCard(it) }
         screen.week?.let { week ->
-            ThisWeekCard(week, block.days.size, onDay = { onPlan.day(block.id, it) }, onEveryDay = onPlan.everyDay)
+            ThisWeekCard(
+                week,
+                block.days.size,
+                onDay = { onPlan.day(block.id, it) },
+                onSession = onPlan.session,
+                onEveryDay = onPlan.everyDay,
+            )
         }
     } else {
         NoBlockCard("plan.noBlock", stringResource(SharedR.string.plan_no_block_detail)) {
@@ -222,18 +233,13 @@ private fun OptionsMenu(
         mark: Int,
         tag: String,
         onPick: () -> Unit,
-    ) = DropdownMenuItem(
-        text = { BasicText(words, style = TextStyle(fontSize = 16.sp, color = Ink.text.resolve())) },
+    ) = MenuItem(words, tag, mark = mark) {
         // On its way out it's still there to be tapped.
-        onClick = {
-            if (open) {
-                open = false
-                onPick()
-            }
-        },
-        modifier = Modifier.testTag(tag),
-        leadingIcon = { LineMark(mark, 22.sp, Ink.text.resolve()) },
-    )
+        if (open) {
+            open = false
+            onPick()
+        }
+    }
 
     @Composable
     fun lifeMode(
@@ -286,10 +292,11 @@ private fun OptionsMenu(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Mark(R.drawable.ic_prioritise, Ink.text.resolve(), MENU_MARK)
                 BasicText(
                     stringResource(SharedR.string.plan_prioritise),
                     modifier = Modifier.weight(1f, fill = false),
-                    style = TextStyle(fontSize = 16.sp, color = Ink.text.resolve()),
+                    style = menuStyle(),
                 )
                 InkSwitch(options.autoPrioritise)
             }

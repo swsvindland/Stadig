@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.lift.shared.PlanDayViewModel
@@ -35,7 +34,6 @@ internal fun ProgramSwapSheet(model: PlanDayViewModel) {
         var up by remember { mutableStateOf(shows) }
         LaunchedEffect(shows) { if (shows) up = true }
         if (shows || up) {
-            CoversThePage()
             Sheet(state, model)
         } else {
             LaunchedEffect(state.done) { if (state.done) model.closeSwap() }

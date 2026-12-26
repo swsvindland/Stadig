@@ -1,13 +1,17 @@
 package dev.svindland.stadig.lift
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.lift.shared.PlanAnswer
 import dev.svindland.stadig.swift.BridgeProblem
@@ -95,6 +99,22 @@ class ProgramSwapTest {
         val button = rule.onAllNodesWithTag("day.swap")[0]
         button.assertHeightIsAtLeast(48.dp)
         button.assertWidthIsAtLeast(48.dp)
+    }
+
+    /** The row's room runs out to the card's edge where nothing is beside it. Beside Swap, a tap that just missed its disc was the row's. */
+    @Test
+    fun aRowEndsBeforeItsSwap() {
+        openTheDay()
+        val button = rule.onAllNodesWithTag("day.swap")[0].performScrollTo()
+        val swap = unclipped(button.fetchSemanticsNode())
+        val rows = rule.onAllNodesWithTag("day.slot").fetchSemanticsNodes().map(::unclipped)
+        val beside = rows.single { it.top < swap.bottom && it.bottom > swap.top }
+        assertTrue("$beside is under $swap", beside.right <= swap.left)
+        button.performTouchInput { click(Offset(1f, 1f)) }
+        rule.waitForIdle()
+        assertFalse("The corner of the button's room opened the lift", host.exists("library.detail"))
+        val card = unclipped(rule.onAllNodesWithTag("day.block")[0].fetchSemanticsNode())
+        assertEquals("It begins at the card's edge", card.left, beside.left, 1f)
     }
 
     /** How many in this one have [tag]. */

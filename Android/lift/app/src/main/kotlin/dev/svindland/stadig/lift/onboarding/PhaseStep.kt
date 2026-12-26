@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift.onboarding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -34,5 +35,5 @@ fun PhaseStep(
             )
         }
     }
-    Caption(stringResource(R.string.onboarding_phase_caption))
+    Caption(stringResource(R.string.onboarding_phase_caption), Modifier.padding(horizontal = 4.dp))
 }

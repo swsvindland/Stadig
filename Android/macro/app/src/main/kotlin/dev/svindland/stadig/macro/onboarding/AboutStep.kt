@@ -163,6 +163,7 @@ private fun You(
                 } else {
                     null
                 },
+            answered = screen.answers == answers,
             // Back to the height before its keyboard had gone: the years that were waiting for that aren't wanted now.
             onFocusChange = {
                 heightHasFocus = it

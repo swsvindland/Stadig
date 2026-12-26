@@ -278,6 +278,18 @@ public final class LiftApp {
             self.zone = zone
             today = Day(now, timeZone: zone)
         }
+
+        /// When something ended that a tap at `millis` ended: the tap can be a while ago, where what it did couldn't be saved until now.
+        /// Never later than now, nor before `last`, the last that happened ahead of it, whatever was done to the phone's clock meanwhile.
+        /// Now, where nothing says when the tap was.
+        func end(tapped millis: Int64?, after last: Date) -> Date {
+            guard let millis else { return now }
+            return min(now, max(last, Date(timeIntervalSince1970: TimeInterval(millis) / 1000)))
+        }
+
+        /// When what `request` logs or corrects in `live` was done, however much later it's saved. The session has got as far as that then, and
+        /// a set or a Finish sent again behind it can't be from before that.
+        func done(_ request: SessionRequest, in live: LiveSession) -> Date { end(tapped: request.tappedMillis, after: live.updatedAt) }
     }
 
     func status(_ moment: Moment) -> AppStatus {
@@ -603,6 +615,12 @@ public final class LiftApp {
         revision += 1
         stale = true
         if Record.kind == ScoreDayRecord.kind { scoreDaysAreStale = true }
+    }
+
+    /// What a screen shows isn't what the store has. The store is read again, and the revision moves so that the screens are too.
+    func screensAreBehind() {
+        revision += 1
+        stale = true
     }
 
     /// Puts a deleted record back as it was stored, and counts the write. One that's there already isn't written.

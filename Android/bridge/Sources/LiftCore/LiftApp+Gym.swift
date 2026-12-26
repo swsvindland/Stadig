@@ -10,8 +10,8 @@ import SystemCore
 extension LiftApp {
     private enum StepAction: String { case show, save, reset }
 
-    /// The gym's page after a `GymEditRequest`, as `BridgeJSON` of a `GymEditScreen`. It follows the gym for as long as nothing on it is
-    /// changed, and a save puts only what was changed onto the gym as it is by then (`Gym.applying`), as `profileEditJSON` does.
+    /// The gym's page after a `GymEditRequest`, as `BridgeJSON` of a `GymEditScreen`. It follows the gym for as long as that has
+    /// everything on it, and a save puts only what was changed onto the gym as it is by then (`Gym.applying`), as `profileEditJSON` does.
     public func gymEditJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: GymEditRequest = try Self.decode(requestJSON)
@@ -23,12 +23,14 @@ extension LiftApp {
         } else if request.original != nil || request.draft != nil {
             throw .invalidRequest("Half a page's copy says nothing of what was changed")
         }
+        // A save that came again finds the gym as asked, and `keep` may still have the settings to see to.
+        let asked = edit.isPending
         // Before the tap, which would otherwise be on a gym that's gone and undo what changed since; and after it, when it's the one that
         // takes the page's last change back.
-        edit.catchUp(to: state.gym)
+        edit.catchUp(to: state.gym, applying: state.gym.applying(_:from:))
         if let tap = request.tap { edit.value = try edit.value.tapped(tap) }
-        edit.catchUp(to: state.gym)
-        if request.save, edit.isPending {
+        edit.catchUp(to: state.gym, applying: state.gym.applying(_:from:))
+        if request.save, asked || edit.isPending {
             let gym = state.gym.applying(edit.value, from: edit.original)
             try keep(gym, state, moment)
             edit.saved(gym)

@@ -12,13 +12,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
-import dev.svindland.stadig.design.Ink
-import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.titleStyle
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -31,21 +27,10 @@ internal fun PageHeading(
     title: String,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         // Read as it's written, not in the capitals it's drawn in.
         Eyebrow(eyebrow, Modifier.testTag(eyebrowTag).clearAndSetSemantics { text = AnnotatedString(eyebrow) })
-        BasicText(
-            title,
-            modifier = Modifier.semantics { heading() },
-            style =
-                TextStyle(
-                    fontSize = 34.sp,
-                    lineHeight = 38.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp,
-                    color = Ink.text.resolve(),
-                ),
-        )
+        BasicText(title, modifier = Modifier.semantics { heading() }, style = titleStyle())
     }
 }
 

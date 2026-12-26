@@ -25,6 +25,9 @@ internal sealed class SessionAct {
         /** The correction's sheet has gone while its Save was out. Swift hasn't the correction any more, so it can't be sent again. */
         var isClosed = false
 
+        /** Something about the set has changed since the tap, so the same tapped again is of its own moment ([SessionUnsaved.failed]). */
+        var isOutdated = false
+
         /** Whether [other] is for the same set too. A correction is of a set that's in, so it isn't the logging of it. */
         fun isFor(other: SessionRequest): Boolean =
             other.itemID == request.itemID &&
@@ -79,6 +82,13 @@ internal class SessionUnsaved(
 ) {
     private val acts = mutableListOf<SessionAct>()
 
+    /**
+     * What they logged that failed, with when it was tapped. The set was over then, whether Try again sends it or they tap the same once
+     * more. Until it's in, they've dismissed it, or something about the set has changed ([changes]): what's tapped after that is of its own
+     * moment.
+     */
+    private val failed = mutableListOf<SessionRequest>()
+
     /** The session they're of, once Swift has said. */
     private var session: String? = null
 
@@ -120,28 +130,54 @@ internal class SessionUnsaved(
 
     /** With another session than the one they're of, or with none, there's nothing left to save them to. */
     fun sessionIs(id: String?) {
-        if (id == null || (session != null && id != session)) acts.clear()
+        if (id == null || (session != null && id != session)) {
+            acts.clear()
+            failed.clear()
+        }
         session = id
         publish()
     }
 
-    /** The person does [request]. It's kept, and answered, if they'd miss it; the rest of what they do is only going on. */
-    fun does(request: SessionRequest): SessionAct? {
+    /** The person does [request], now. It's kept, and answered, if they'd miss it; the rest of what they do is only going on. */
+    fun does(
+        request: SessionRequest,
+        now: Long,
+    ): SessionAct? {
         val act =
             when (request.action) {
-                in SessionActions.LOGGING -> SessionAct.Logging(request)
+                in SessionActions.LOGGING -> SessionAct.Logging(request.copy(tappedMillis = failedTap(request) ?: now))
                 SessionActions.DISCARD -> SessionAct.Discard(request)
                 else -> null
             }
         acts.removeAll { it.isOverWith(request) }
-        if (request.action == SessionActions.EDIT_CANCEL) {
-            acts.filterIsInstance<SessionAct.Logging>().filter { it.isFor(request) }.forEach { it.isClosed = true }
+        val logging = acts.filterIsInstance<SessionAct.Logging>()
+        if (request.action ==
+            SessionActions.EDIT_CANCEL
+        ) {
+            logging.filter { it.isFor(request) }.forEach { it.isClosed = true }
         }
+        failed.removeAll { request.changes(it) }
+        logging.filter { request.changes(it.request) }.forEach { it.isOutdated = true }
         // A finish that's still here waits for this set too.
         act?.let { acts.add(if (acts.lastOrNull() is SessionAct.End) acts.lastIndex else acts.size, it) }
         publish()
         return act
     }
+
+    /** When they tapped [request] before, if it's the very same that failed. */
+    private fun failedTap(request: SessionRequest): Long? =
+        failed.find { it.copy(tappedMillis = null) == request }?.tappedMillis
+
+    /**
+     * Whether after this [logged] isn't what they did any more: a number of its set is another, or they've gone elsewhere in the session.
+     * How many reps a missed set got is asked again on the way to the same answer, so closing that question changes nothing.
+     */
+    private fun SessionRequest.changes(logged: SessionRequest): Boolean =
+        when (action) {
+            in SessionActions.CHANGING -> true
+            in SessionActions.LOGGING, SessionActions.MISSED_CLOSE -> false
+            else -> setID != null && setID == logged.setID
+        }
 
     /** Whether they've let go of this one by doing [request]. */
     private fun SessionAct.isOverWith(request: SessionRequest): Boolean =
@@ -166,9 +202,12 @@ internal class SessionUnsaved(
             }
         }
 
+    /** They finish, with [request]. One that failed is here only while they've done nothing since, so the session was over at its tap. */
     fun finishes(request: FinishRequest): SessionAct.Finish {
+        val before = acts.filterIsInstance<SessionAct.Finish>().find { it.problem != null }
+        val tapped = before?.request?.tappedMillis ?: request.tappedMillis
         acts.removeAll { it is SessionAct.End }
-        return SessionAct.Finish(request, behind = acts.filter { it.isOut }).also {
+        return SessionAct.Finish(request.copy(tappedMillis = tapped), behind = acts.filter { it.isOut }).also {
             acts += it
             publish()
         }
@@ -213,6 +252,10 @@ internal class SessionUnsaved(
         val before = act.problem
         val screen = (answer as? BridgeResult.Ok)?.value
         act.isAnswered = true
+        if (act is SessionAct.Logging && (answer is BridgeResult.Failed || screen?.saved == true)) {
+            failed.removeAll { act.isFor(it) }
+            if (answer is BridgeResult.Failed && !act.isOutdated) failed += act.request
+        }
         when {
             answer is BridgeResult.Failed -> {
                 if (act in acts) act.failed(answer.problem, inTheSession = act is SessionAct.Logging && act.isClosed)
@@ -283,10 +326,7 @@ internal class SessionUnsaved(
     }
 
     /** The person dismissed on the page what can't be sent again. */
-    fun letGoOfTheHopeless() {
-        acts.removeAll { act -> act.problem?.let { !it.inTheSession && !it.canTryAgain } ?: false }
-        publish()
-    }
+    fun letGoOfTheHopeless() = letGo { act -> act.problem?.let { !it.inTheSession && !it.canTryAgain } ?: false }
 
     private fun SessionAct.failed(
         why: BridgeProblem,
@@ -296,8 +336,13 @@ internal class SessionUnsaved(
     private fun SessionAct.isLeftInTheSession(why: BridgeProblem) = failed(why, inTheSession = true)
 
     /** The person dismissed it at the root. */
-    private fun letGo(act: SessionAct) {
-        acts -= act
+    private fun letGo(act: SessionAct) = letGo { it === act }
+
+    /** Dismissed, it's over with: a set they do later isn't the one they did then, rated the same or not. */
+    private fun letGo(which: (SessionAct) -> Boolean) {
+        val over = acts.filter(which)
+        acts -= over.toSet()
+        failed -= over.filterIsInstance<SessionAct.Logging>().map { it.request }.toSet()
         publish()
     }
 

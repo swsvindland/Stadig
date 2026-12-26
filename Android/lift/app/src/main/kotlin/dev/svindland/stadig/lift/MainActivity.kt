@@ -23,6 +23,7 @@ import dev.svindland.stadig.design.asOnAPhoneIn
 import dev.svindland.stadig.design.inTextLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.rest.AppForeground
+import dev.svindland.stadig.lift.rest.RestAlarmReceiver
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
 import kotlinx.coroutines.launch
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        model?.leavesTheFront()
         AppForeground.paused()
         super.onPause()
     }
@@ -87,6 +89,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AppForeground.resumed()
+        RestAlarmReceiver.takeBack(this)
         // A night in the background moves today on, and a flight the zone, whose broadcast only reaches a running process: read
         // the status now, not up to a minute on. The model checks the zone before every read it makes (LiftAppModel's checkZone).
         model?.refresh()

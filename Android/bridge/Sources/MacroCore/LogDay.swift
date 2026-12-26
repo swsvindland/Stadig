@@ -69,7 +69,7 @@ extension MacroLogDay {
                     MacroDayItem(item, at: hours[0].start, hours: MacroHours(hours, window: window, now: now))
                 }
             },
-            opening: DayCards.opening(items)?.id)
+            opening: DayCards.opening(items)?.id, dayState: day < today ? records.dayState(of: day, moment) : nil)
     }
 }
 

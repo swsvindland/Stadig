@@ -98,7 +98,14 @@ class ReceiptTextTest {
     @Test
     fun everyKindThatIsSentHasItsWords() {
         // A refusal is said as what failed.
-        val unsaid = MacroContractTest.RECEIPT_KINDS.filter { line(receipt(it, "Lunch")) == null }.toSet()
+        val weight = MacroWeight("82.3", "kg")
+        val unsaid =
+            MacroContractTest.RECEIPT_KINDS
+                .filter {
+                    line(
+                        receipt(it, "Lunch").copy(weight = weight),
+                    ) == null
+                }.toSet()
         assertEquals(ReceiptText.SILENT + REFUSALS, unsaid - MacroContractTest.UNSENT_KINDS)
         for (kind in REFUSALS) assertNotNull(failed(MacroDoing.SAVE, "Lunch", receipt(kind)), kind)
     }
@@ -141,6 +148,15 @@ class ReceiptTextTest {
         assertEquals("Deleted Lunch", line(receipt(MacroReceipts.MEAL_DELETED, "Lunch", foods = 4, kcal = 650)))
     }
 
+    /** The mark is the locale's, and the unit the person's. */
+    @Test
+    fun weighedIn() {
+        val receipt = receipt(MacroReceipts.WEIGHED_IN, foods = 0).copy(weight = MacroWeight("82.3", "kg"))
+        assertEquals("Weighed in · 82.3 kg", line(receipt))
+        assertEquals("Weighed in · 82,3 kg", line(receipt, Locale.GERMANY))
+        assertEquals("Weighed in · 181 lb", line(receipt.copy(weight = MacroWeight("181", "lb"))))
+    }
+
     @Test
     fun foodDeleted() {
         assertEquals("Deleted Yogurt, Greek, plain, nonfat", line(LogFixtures.DELETED))
@@ -157,6 +173,14 @@ class ReceiptTextTest {
         assertEquals("Couldn't save 1 food", failed(MacroDoing.SAVE, null, receipt(MacroReceipts.NOT_SAVED)))
     }
 
+    /** A weigh-in or a day's mark has no food in it to count: "Couldn't save 0 foods" says nothing. */
+    @Test
+    fun whatWasntFoodAndWasntSaved() {
+        val refused = receipt(MacroReceipts.NOT_SAVED, foods = 0)
+        assertEquals("Couldn't mark the day", failed(MacroDoing.MARK, null, refused))
+        assertEquals("Couldn't save that", failed(MacroDoing.SAVE, null, refused))
+    }
+
     /** Swift couldn't answer, so there's only what was tapped to say it by. */
     @Test
     fun whatFailedIsSaidByWhatWasTapped() {
@@ -168,6 +192,7 @@ class ReceiptTextTest {
         assertEquals("Couldn't finish starting the plan", failed(MacroDoing.START, null))
         assertEquals("Couldn't finish saving your choice", failed(MacroDoing.CHANGE, null))
         assertEquals("Couldn't finish saving your answer", failed(MacroDoing.ANSWER, null))
+        assertEquals("Couldn't mark the day", failed(MacroDoing.MARK, null))
     }
 
     /** Swift can't say what it was of food that has gone, so it's what was tapped again. */
