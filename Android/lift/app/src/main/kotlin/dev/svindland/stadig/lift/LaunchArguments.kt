@@ -79,13 +79,17 @@ data class LaunchArguments(
     val settingsPage: String? = null,
     /** `-addActivity`: with `-settingsPage outside`, open a new activity's sheet. */
     val addActivity: Boolean = false,
+    /** `-macro <state>`: what Stadig Macro has shared, by Swift's names (`cut`, `plan`, `learning`, ...). Only where nothing is kept. */
+    val macro: String? = null,
+    /** `-sharedProfile`: Stadig Macro has set the profile up already, for a setup that goes on from it. Only where nothing is kept. */
+    val sharedProfile: Boolean = false,
 ) {
     /** What to have Swift move the app to before the first screen; null when nothing here asks for it. */
     val debugSession: DebugSession?
         get() {
             val asked =
                 seedSampleData || outOfStep || strengthBlock || forgotClass || askRecovery || startSession ||
-                    sessionAt != null || gymSauna
+                    sessionAt != null || gymSauna || macro != null || sharedProfile
             if (!asked) return null
             return DebugSession(
                 seedSampleData = seedSampleData,
@@ -96,6 +100,8 @@ data class LaunchArguments(
                 startSession = startSession,
                 sessionAt = sessionAt,
                 gymSauna = gymSauna,
+                macro = macro,
+                sharedProfile = sharedProfile,
             )
         }
 
@@ -201,6 +207,8 @@ data class LaunchArguments(
                 openSettings = "-openSettings" in args,
                 settingsPage = valueAfter("-settingsPage", args),
                 addActivity = "-addActivity" in args,
+                macro = valueAfter("-macro", args),
+                sharedProfile = "-sharedProfile" in args,
             )
         }
 

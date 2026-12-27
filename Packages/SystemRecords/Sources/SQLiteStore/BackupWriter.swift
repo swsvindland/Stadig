@@ -9,7 +9,7 @@ import Android
 import Glibc
 #endif
 
-/// What `RecordDatabase.exportBackup(app:created:to:)` wrote.
+/// What `RecordDatabase.exportBackup(app:created:to:shared:)` wrote.
 public struct BackupReceipt: Sendable, Equatable {
     /// The file's size.
     public var bytes: Int
@@ -26,9 +26,9 @@ public struct BackupReceipt: Sendable, Equatable {
 }
 
 /// A `BackupFile` as `SystemJSON`'s pretty encoder lays it out, in parts, so a backup can be written without all of it in
-/// memory: `head`, each record in turn, then `tail`.
+/// memory: `head`, each record in turn, then `tail`, which has the files the apps share: a handful of small ones.
 ///
-/// The parts are the encoder's own output, not JSON put together here: an empty backup split at its records, and each record
+/// The parts are the encoder's own output, not JSON put together here: a backup of no records split at them, and each record
 /// moved in by its depth. Should a later Foundation lay JSON out differently, the parts still make a valid file.
 struct BackupLayout {
     let head: Data
@@ -39,8 +39,8 @@ struct BackupLayout {
     /// A record is an object in an array in the file's object: two levels in, at two spaces each.
     private static let margin = Data("    ".utf8)
 
-    init(app: AppID, created: Date) throws(SystemStoreError) {
-        let empty = try Self.encode(BackupFile(app: app, created: created, records: []), encoder)
+    init(app: AppID, created: Date, shared: [String: Data]) throws(SystemStoreError) {
+        let empty = try Self.encode(BackupFile(app: app, created: created, records: [], shared: shared), encoder)
         guard let key = empty.range(of: Data(#""records""#.utf8)),
             let bracket = empty[key.upperBound...].firstIndex(of: UInt8(ascii: "["))
         else { throw .database(code: 1, message: "Couldn't write the backup: no records in it") }

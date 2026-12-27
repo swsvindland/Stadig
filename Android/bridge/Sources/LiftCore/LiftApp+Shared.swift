@@ -78,8 +78,18 @@ extension LiftApp {
     }
 
     /// How many shared files this handle has written that Stadig Macro hasn't had from it, from 0. What came from Stadig Macro as it is
-    /// doesn't count.
+    /// doesn't count, nor does a file only it writes that a backup brought back.
     public func sharedWrites() -> Int64 { publishing.writes }
+
+    /// The files Stadig Macro takes from this app, as they are now.
+    func servedFiles() -> [String: Data] { sharedFiles.allFiles().filter { SharedExchange.served(by: .liftTrack).contains($0.key) } }
+
+    /// What was taken and not read yet, into the store: an illness, or an edit of the profile. Until then it's in the files alone, and a
+    /// backup's can take their place. What's held stays as it was, so that the next reading finds it new all the same.
+    func keepTaken(_ moment: Moment) throws(LiftCoreError) {
+        guard var state = read else { return try reload(moment) }
+        merge(shared: try all(LifeModeRecord.self).map(\.period), into: &state, moment)
+    }
 
     // MARK: Reading
 
@@ -297,4 +307,10 @@ extension LiftApp {
         }
         return all.appending(path: "\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString)", directoryHint: .isDirectory)
     }
+}
+
+extension LiftApp.ReadState {
+    /// The shared profile, for a setup to go on from. Not one that a setup here left in the file as it was cut off, whose answers are asked
+    /// again; one of Stadig Lift's from before it was installed again is.
+    var reusableProfile: SharedProfile? { shared.profile.flatMap { profile == nil || $0.createdBy != .liftTrack ? $0 : nil } }
 }

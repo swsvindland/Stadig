@@ -58,6 +58,20 @@ struct FastingTrainingTests {
         #expect(!analyse(today: day, now: at(day, 10), fast: nil).actions.contains { $0.kind == .fasting })
     }
 
+    @Test("the hours a word goes by: whole ones, from a day on, and none for a start that's no date")
+    func hoursSaid() {
+        let now = at(Fixture.start, 12)
+        func said(after minutes: Double) -> Int? {
+            FastingTraining.hoursSaid(PublishedFast(start: now.addingTimeInterval(-minutes * 60), goalHours: 16), now: now)
+        }
+        #expect(said(after: 24 * 60 - 1) == nil && said(after: 24 * 60) == 24 && said(after: 25 * 60 - 1) == 24 && said(after: 25 * 60) == 25)
+        #expect(FastingTraining.hoursSaid(nil, now: now) == nil && said(after: -60) == nil)
+        for damaged in [1e300, -1e300, .infinity] {
+            let fast = PublishedFast(start: Date(timeIntervalSince1970: damaged), goalHours: 16)
+            #expect(FastingTraining.hoursSaid(fast, now: now) == nil, "\(damaged)")
+        }
+    }
+
     @Test("16 hours in at breakfast, a day by the usual 6 PM session: a word now; with the goal ending first, none")
     func byTheUsualStart() throws {
         let day = try trainingDay()

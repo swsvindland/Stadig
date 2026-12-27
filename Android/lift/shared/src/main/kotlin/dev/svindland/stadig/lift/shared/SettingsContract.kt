@@ -26,6 +26,8 @@ data class SettingsScreen(
     /** The id of one of [phases]; null is "Not set". */
     val phase: String?,
     val phases: List<ChoiceOption>,
+    /** The label of Stadig Macro's phase for as long as its plan counts: the phase isn't asked for then. */
+    val macroPhase: String?,
     /** The ids of the areas picked, in the areas' own order. */
     val focus: List<String>,
     val focusAreas: List<ChoiceOption>,

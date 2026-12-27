@@ -22,6 +22,9 @@ struct SettingsScreen: Codable, Equatable {
     /// A `SelfReportedPhase` raw value; nil is "Not set".
     var phase: String?
     var phases: [ChoiceOption]
+    /// The label of Stadig Macro's phase for as long as its plan counts. The phase isn't asked for then, and the answer there was stays for
+    /// when it doesn't.
+    var macroPhase: String?
     /// The ids of the areas picked, in the areas' own order.
     var focus: [String]
     var focusAreas: [ChoiceOption]
