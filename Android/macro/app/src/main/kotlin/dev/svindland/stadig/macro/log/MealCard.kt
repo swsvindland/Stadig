@@ -52,17 +52,18 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.readersPlace
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.Measure
 import dev.svindland.stadig.macro.composer.ScrollsByItself
 import dev.svindland.stadig.macro.shared.LogText
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroKinds
+import dev.svindland.stadig.macro.shared.MacroLogState
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.MacroMealCard
 import dev.svindland.stadig.macro.shared.MacroMealStates
 import dev.svindland.stadig.macro.shared.MacroNumbers
-import dev.svindland.stadig.macro.shared.MacroSelection
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.macro.shared.R as SharedR
 
@@ -71,24 +72,25 @@ private val CARD_SHAPE = RoundedCornerShape(22.dp)
 
 /**
  * A meal: what it's called and when, its protein, carbs and fat, what it adds up to and its menu, then its foods, of which those
- * that are going ([isGoing]) are swiped away. A tap on a food has [onOpen] open its amount, [onAdd] opens the logger where another food
+ * that are going are swiped away. A tap on a food has [onOpen] open its amount, [onAdd] opens the logger where another food
  * would join it, and [onName] asks for a name to save it by.
  *
- * A tap on its head picks out all of it. While foods are picked out ([selection]) it has a + in its menu's place, which takes them to it.
+ * A tap on its head picks out all of it. While foods are picked out it has a + in its menu's place, which takes them to it.
  */
 @Composable
 internal fun MealCard(
     meal: MacroMealCard,
     placeMillis: Long,
-    isGoing: (MacroFoodRow) -> Boolean,
-    selection: MacroSelection,
+    state: MacroLogState,
     model: MacroLogViewModel,
+    focus: LogFocus,
     format: LogFormat,
     onOpen: (MacroFoodRow) -> Unit,
     onAdd: () -> Unit,
     onName: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val selection = state.selection
     val isPicked = meal.foods.all { it.id in selection.ids }
     Column(modifier.fillMaxWidth().inkCard().clip(CARD_SHAPE)) {
         Row {
@@ -101,7 +103,10 @@ internal fun MealCard(
                     onRepeat = { model.repeat(meal) },
                     onName = onName,
                     onUpdate = { model.update(meal) },
-                    onRemove = { model.delete(meal) },
+                    onRemove = {
+                        focus.leave(state, meal.foods.map { it.id }, from = meal.menuPlace)
+                        model.delete(meal)
+                    },
                 )
             } else {
                 val time = remember(placeMillis, format) { format.time(placeMillis) }
@@ -127,13 +132,17 @@ internal fun MealCard(
                 )
                 FoodRow(
                     food,
-                    isGoing(food),
+                    state.isGoing(food),
                     if (selection.isEmpty) null else food.id in selection.ids,
                     format,
                     onOpen = { onOpen(food) },
                     onPick = { model.toggle(food) },
                     onAgain = { model.again(food) },
-                    onDelete = { model.delete(food) },
+                    onDelete = {
+                        focus.leave(state, listOf(food.id))
+                        model.delete(food)
+                    },
+                    focus.rows,
                 )
             }
         }
@@ -266,6 +275,7 @@ private fun MealMenu(
             Modifier
                 .size(48.dp)
                 .testTag("log.mealMenu")
+                .readersPlace(meal.menuPlace)
                 .clickable(role = Role.Button) { open = true }
                 .semantics { contentDescription = options },
             contentAlignment = Alignment.Center,

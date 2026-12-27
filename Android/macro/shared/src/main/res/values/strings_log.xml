@@ -28,6 +28,12 @@
         <item quantity="one">Deleted %1$d food</item>
         <item quantity="other">Deleted %1$d foods</item>
     </plurals>
+    <!-- Undo, by what it was that was deleted: a screen reader has it on any row of the page, where the line that says so isn't beside it. -->
+    <string name="receipt_undo_deleted">Undo deleting %1$s</string>
+    <plurals name="receipt_undo_deleted_foods">
+        <item quantity="one">Undo deleting %1$d food</item>
+        <item quantity="other">Undo deleting %1$d foods</item>
+    </plurals>
     <!-- Foods taken to %2$s: "today, 9:00", "tomorrow", "Sat, Dec 12", "3 days" or "now". %3$s is the calories of what was copied. -->
     <plurals name="receipt_moved">
         <item quantity="one">Moved %1$d food to %2$s</item>

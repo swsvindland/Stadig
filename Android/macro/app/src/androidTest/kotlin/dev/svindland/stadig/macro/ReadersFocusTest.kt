@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.ReadersFocus
 import dev.svindland.stadig.design.readersPlace
 import dev.svindland.stadig.design.rememberReadersFocus
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -51,10 +52,12 @@ class ReadersFocusTest {
             MacroTheme {
                 focus = rememberReadersFocus()
                 window = LocalWindowInfo.current
-                Column(Modifier.height(300.dp).verticalScroll(scroll)) {
+                Column(Modifier.height(PAGE.dp).verticalScroll(scroll)) {
                     for (id in listOf("a", "b", "c")) {
                         BasicText(id, Modifier.readersPlace(id).testTag(id).heightIn(min = 48.dp))
                     }
+                    // Taller than what a message leaves of the page.
+                    BasicText("tall", Modifier.readersPlace("tall").testTag("tall").height(TALL.dp))
                     Spacer(Modifier.height(900.dp))
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = {}) { BasicText("Ignore", Modifier.testTag("menu")) }
@@ -126,5 +129,24 @@ class ReadersFocusTest {
         menu = false
         isOn("a")
         node("a").assertIsDisplayed()
+    }
+
+    /** Its foot is clear of the message then, and its top is cut. It was looked at once more there, and went back down for its top. */
+    @Test
+    fun whatsTallerThanTheRoomGoesUpAndStays() {
+        reader.goTo(node("a"))
+        rule.runOnUiThread { focus.comesBackTo("tall") }
+        openTheMenu()
+        reader.goTo(node("menu"))
+        menu = false
+        isOn("tall")
+        rule.waitForIdle()
+        val foot = node("tall").fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
+        with(rule.density) { assertEquals((PAGE - 72 * fontScale).dp.toPx(), foot, 2f) }
+    }
+
+    private companion object {
+        const val PAGE = 300
+        const val TALL = 260
     }
 }

@@ -38,8 +38,11 @@ import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.amount.QuickAddSheet
 import dev.svindland.stadig.macro.composer.WithComposer
+import dev.svindland.stadig.macro.log.LogFocus
 import dev.svindland.stadig.macro.log.LogPage
+import dev.svindland.stadig.macro.log.PICKED_DELETE
 import dev.svindland.stadig.macro.log.SelectionBar
+import dev.svindland.stadig.macro.log.rememberLogFocus
 import dev.svindland.stadig.macro.logger.LoggerSheet
 import dev.svindland.stadig.macro.plan.CheckInsPage
 import dev.svindland.stadig.macro.plan.FinishLineSheet
@@ -159,12 +162,13 @@ fun MainScreen(
                 val shown by log.state.collectAsStateWithLifecycle()
                 val adding by quickAdd.state.collectAsStateWithLifecycle()
                 val logging by logger.state.collectAsStateWithLifecycle()
+                val focus = rememberLogFocus()
                 Tab(
                     model,
                     MacroComposerField.LOG,
                     shown.logsTo,
                     shown.screen?.named,
-                    bar = selectionBar(shown, log),
+                    bar = selectionBar(shown, log, focus),
                     onFind = { logger.open(shown.logsTo, words = it) },
                 ) {
                     LogPage(
@@ -172,6 +176,7 @@ fun MainScreen(
                         amount,
                         covered = adding != null || logging.opening != null,
                         onAdd = { logger.open(shown.logsTo, pickedMillis = it) },
+                        focus = focus,
                     )
                 }
             }
@@ -269,10 +274,22 @@ private fun Tab(
 private fun selectionBar(
     state: MacroLogState,
     log: MacroLogViewModel,
+    focus: LogFocus,
 ): (@Composable () -> Unit)? {
     val today = state.strip?.today
     if (state.selection.isEmpty || today == null) return null
-    return { SelectionBar(state.selection, today, state.placed, log) }
+    return {
+        SelectionBar(
+            state.selection,
+            today,
+            state.placed,
+            log,
+            onDelete = {
+                focus.leave(state, state.selection.ids.toList(), from = PICKED_DELETE)
+                log.deleteSelection()
+            },
+        )
+    }
 }
 
 /**

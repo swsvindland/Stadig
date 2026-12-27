@@ -189,16 +189,20 @@ class MacroAmountViewModel(
             day,
             toMillis,
             record = newID(),
-            // Today by its date: tomorrow the same food is another day's.
-            about =
-                AmountOf(
-                    food,
-                    meal = null,
-                    day ?: (model.state.value as? MacroAppState.Ready)?.status?.today,
-                    toMillis,
-                ),
+            about = toLog(food, LogsAt(day, toMillis)),
         ),
         whenIn,
+    )
+
+    /** What logging [food] is about. Today by its date: tomorrow the same food is another day's. */
+    private fun toLog(
+        food: String,
+        at: LogsAt,
+    ) = AmountOf(
+        food,
+        meal = null,
+        at.day ?: (model.state.value as? MacroAppState.Ready)?.status?.today,
+        at.toMillis,
     )
 
     private fun open(
@@ -242,7 +246,7 @@ class MacroAmountViewModel(
                     },
                     done = MacroAmountShown::isIn,
                     show = { AmountAsk.Show(it, key = null) },
-                    about = { sheet.about },
+                    about = { opening.about },
                 ),
                 opening = AmountAsk.Show(AmountDraft(state = null, sheet.day, sheet.toMillis), key = null),
                 before,
@@ -281,7 +285,7 @@ class MacroAmountViewModel(
                     what.taken()
                     BridgeResult.Ok(done())
                 } else {
-                    val answer = save(what, sheet)
+                    val answer = save(what, sheet, opening.about)
                     asItIsNow(answer, sheet, what.draft, opening)
                         ?: opening.outcome(answer) { done().also { whenIn() } }.also {
                             // Closed meanwhile, or tried again from the page, it's only saved: nobody waits for the food to be picked out then.
@@ -292,7 +296,7 @@ class MacroAmountViewModel(
 
             is AmountAsk.Delete -> {
                 val food = MacroFoodsRequest(what.action, listOfNotNull(sheet.entry))
-                opening.outcome(model.deleteFood(food, sheet.about), ::done)
+                opening.outcome(model.deleteFood(food, opening.about), ::done)
             }
         }
 
@@ -367,12 +371,13 @@ class MacroAmountViewModel(
     private suspend fun save(
         what: AmountAsk.Save,
         sheet: MacroAmountSheet,
+        about: Any,
     ): BridgeResult<MacroReceipt> {
         val amount = MacroAmountRequest(sheet.entry, sheet.food, sheet.meal, what.draft.state, key = null)
-        if (sheet.meal != null) return model.replaceInMeal(what.action, sheet.meal, amount, sheet.about)
+        if (sheet.meal != null) return model.replaceInMeal(what.action, sheet.meal, amount, about)
         val save =
             MacroAmountSave(what.action, amount, sheet.record, what.draft.toMillis, what.draft.day, sheet.source)
-        return model.saveAmount(save, sheet.about)
+        return model.saveAmount(save, about)
     }
 
     /** A key of the keypad, one of [MacroAmountKeys]. Each counts, however fast they come: 5 and 5 is 55. */
@@ -417,7 +422,16 @@ class MacroAmountViewModel(
 
     /** Save, or Add for a food to log. */
     fun save() {
-        open?.finish(MacroDoing.SAVE) { draft, action -> AmountAsk.Save(draft, action, taken = null) }
+        open?.finish(
+            MacroDoing.SAVE,
+            press = ::isByNow,
+        ) { draft, action -> AmountAsk.Save(draft, action, taken = null) }
+    }
+
+    /** A food to log is about the day and the time that its page has as it's added: midnight may have come since it was opened. */
+    private fun isByNow() {
+        val sheet = opened.value ?: return
+        if (sheet.food != null) open?.isNowAbout(toLog(sheet.food, logsAt ?: LogsAt(sheet.day, sheet.toMillis)))
     }
 
     /**

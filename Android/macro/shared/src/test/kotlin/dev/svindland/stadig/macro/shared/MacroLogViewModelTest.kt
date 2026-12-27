@@ -881,6 +881,54 @@ class MacroLogViewModelTest {
             }
         }
 
+    /** Where a focus goes on from is the first of the foods that go, by the page's order and not by the one they were picked out in. */
+    @Test
+    fun foodsThatGoTogetherAreOneRowAmongTheRest() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            val shown = dayOf("ab", "cde")
+            fake.dayAnswers += BridgeResult.Ok(shown)
+            show(viewModel)
+
+            fun around(vararg going: String) =
+                viewModel.state.value
+                    .rowsAround(going.toList())
+                    .joinToString("")
+            assertEquals("abcde", around("c"))
+            assertEquals(
+                "adce",
+                around("d", "b"),
+                "The one that was picked out first, in the place of the first on the page",
+            )
+            assertEquals("abcde", around("of another day"), "What isn't on the page has no place on it")
+
+            val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+            fake.receipts += STORAGE
+            viewModel.delete(shown.items.firstNotNullOf { it.meal }.foods[0])
+            assertEquals("bcde", around("b"), "What's on its way out is no place to go to")
+            hold.complete(Unit)
+            assertEquals("abcde", around("b"))
+        }
+
+    /** What's said of a delete says whose row it was, for whoever went on from there. Nothing else that's said has one. */
+    @Test
+    fun whatsSaidOfADeleteHasItsRow() =
+        runTest {
+            val model = model()
+            val viewModel = MacroLogViewModel(model, SavedStateHandle())
+            fake.dayAnswers += day(TODAY)
+            show(viewModel)
+            repeat(3) { fake.settleAnswers += status() }
+            fake.receipts += listOf(BridgeResult.Ok(LogFixtures.DELETED), BridgeResult.Ok(LogFixtures.DELETED))
+            viewModel.delete(food)
+            assertEquals(food.id, model.news.value?.row)
+            viewModel.delete(meal)
+            assertEquals(meal.foods.first().id, model.news.value?.row)
+            fake.receipts += BridgeResult.Ok(LogFixtures.DELETED.copy(kind = MacroReceipts.LOGGED_AGAIN))
+            viewModel.again(food)
+            assertNull(model.news.value?.row)
+        }
+
     /** A row hears that it's going a frame later, and a quick second swipe can be made by then. */
     @Test
     fun aFoodThatsGoingIsntDeletedAgain() =

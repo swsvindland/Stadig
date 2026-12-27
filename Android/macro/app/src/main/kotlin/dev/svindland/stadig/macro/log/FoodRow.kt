@@ -35,8 +35,11 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.LocalIncreasedContrast
+import dev.svindland.stadig.design.LocalUndoAction
+import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.SwipeAction
 import dev.svindland.stadig.design.SwipedRow
+import dev.svindland.stadig.design.followedBy
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.shared.LogText
@@ -54,7 +57,8 @@ private const val LATER_ALPHA_INCREASED = 0.8f
  *
  * While foods are picked out ([isPicked] is null when none are) a tap picks this one out too, or lets go of it, and it isn't swiped.
  *
- * It's aside for as long as it's [going], and slides back when the delete failed or was taken back.
+ * It's aside for as long as it's [going], and slides back when the delete failed or was taken back. A page's
+ * [focus] can be on it, by what a reader has of it.
  */
 @Composable
 internal fun FoodRow(
@@ -66,6 +70,7 @@ internal fun FoodRow(
     onPick: () -> Unit,
     onAgain: () -> Unit,
     onDelete: () -> Unit,
+    focus: RowsFocus,
     modifier: Modifier = Modifier,
 ) {
     val delete =
@@ -91,7 +96,7 @@ internal fun FoodRow(
         away = going,
         modifier = modifier,
     ) {
-        Food(food, isPicked, format, onOpen, onPick, onAgain, onDelete)
+        Food(food, isPicked, format, onOpen, onPick, onAgain, onDelete, focus)
     }
 }
 
@@ -104,6 +109,7 @@ private fun Food(
     onPick: () -> Unit,
     onAgain: () -> Unit,
     onDelete: () -> Unit,
+    focus: RowsFocus,
 ) {
     val spoken = LogText.spokenRow(food, format.strings, format.numbers)
     val delete = stringResource(SharedR.string.log_delete)
@@ -113,12 +119,14 @@ private fun Food(
             true -> stringResource(SharedR.string.selection_deselect)
             else -> stringResource(SharedR.string.selection_select)
         }
+    val undo = LocalUndoAction.current
     val later = if (LocalIncreasedContrast.current) LATER_ALPHA_INCREASED else LATER_ALPHA
     Row(
         Modifier
             .fillMaxWidth()
             .background(Ink.surface.resolve())
             .testTag("log.entry")
+            .followedBy(focus, food.id)
             // The finger's way up after a hold is no tap: it opens nothing, and lets go of nothing.
             .combinedClickable(
                 role = Role.Button,
@@ -130,10 +138,11 @@ private fun Food(
                 text = AnnotatedString(spoken)
                 if (isPicked != null) selected = isPicked
                 customActions =
-                    listOf(
+                    listOfNotNull(
                         CustomAccessibilityAction(pick) { true.also { onPick() } },
                         CustomAccessibilityAction(delete) { true.also { onDelete() } },
                         CustomAccessibilityAction(again) { true.also { onAgain() } },
+                        undo(),
                     )
             }.heightIn(min = 48.dp)
             // Set back until its time: it's in the day's log, but it doesn't count yet.

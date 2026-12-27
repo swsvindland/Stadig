@@ -166,9 +166,13 @@ class MacroMealViewModel(
     /** Deletes the saved meal, which its page has asked about. It closes once it's gone, as with [log]. */
     fun delete() = change(MacroMealChanges.DELETE, mutableState.value.meal?.name, ends = true)
 
-    /** Takes a food out of the saved meal for good, or with the meal so far out of the log. */
-    fun remove(food: MacroMealFood) {
+    /** Takes a food out of the saved meal for good, or with the meal so far out of the log. [goes] is called if it does, and before that. */
+    fun remove(
+        food: MacroMealFood,
+        goes: () -> Unit = {},
+    ) {
         if (changing) return
+        goes()
         val id = food.food.id
         mutableState.update { it.copy(going = id) }
         if (mutableState.value.saved != null) {

@@ -53,6 +53,7 @@ internal fun QuickAddSheet(model: MacroQuickAddViewModel) {
         onDismiss = model::close,
         done = page.done,
         step = page.step,
+        title = page.title,
         onKey = page.onKey,
         foot = { page.foot(this) },
     ) { page.body(this) }
@@ -115,6 +116,7 @@ internal fun quickAddPage(model: MacroQuickAddViewModel): SheetPage? {
     return SheetPage(
         barLabel = stringResource(R.string.amount_cancel),
         barTag = "quickAdd.cancel",
+        title = stringResource(R.string.logger_quick_add),
         done = state.done,
         isRead = state.screen != null,
         isOut = state.saving,

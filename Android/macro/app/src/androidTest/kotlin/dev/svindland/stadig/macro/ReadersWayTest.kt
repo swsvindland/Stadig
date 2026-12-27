@@ -90,7 +90,10 @@ class ReadersWayTest {
         val all = rule.onAllNodes(hasAnyAncestor(hasTestTag(page))).fetchSemanticsNodes()
         val last = all.maxOf { it.positionInWindow.y + it.size.height }
         val left = with(rule.density) { (top() - last).toDp() }
-        assertTrue("With nothing faded the page goes down to the composer: $left is left", left >= 0.dp && left < 40.dp)
+        assertTrue(
+            "With nothing faded the page ends over the message's place: $left is left",
+            left in MESSAGE..<MESSAGE + 40.dp,
+        )
     }
 
     @Test
@@ -120,5 +123,8 @@ class ReadersWayTest {
     private companion object {
         /** More than any of them has. */
         const val MOST = 300
+
+        /** What a message with an Undo takes over the composer, where it stays until it's answered. */
+        val MESSAGE = 72.dp
     }
 }

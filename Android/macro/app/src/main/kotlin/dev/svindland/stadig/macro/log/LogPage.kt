@@ -39,6 +39,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.isReaderOn
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.R
@@ -67,15 +68,18 @@ private val SIDE = 16.dp
  * A tap on a food opens its [amount]. [covered] is whether the main screen has something half done over the page, which with what the page
  * has open itself keeps it on its day while the app is away ([MacroLogViewModel.midway]).
  *
+ * [focus] is on its foods, and on the bar's that are picked out: whoever has that bar has it too.
+ *
  * [onAdd] opens the logger at a time. While foods are picked out, the page is where they're taken to, and each + of it takes them there.
  */
 @Composable
-fun LogPage(
+internal fun LogPage(
     model: MacroLogViewModel,
     amount: MacroAmountViewModel,
     onAdd: (Long) -> Unit,
     modifier: Modifier = Modifier,
     covered: Boolean = false,
+    focus: LogFocus = rememberLogFocus(),
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -99,7 +103,7 @@ fun LogPage(
         // On a phone it stands over the day, as the title does. Where it would leave no room for the day, it goes with it. The height is
         // the page's without a keyboard: the composer it's under keeps that from it (WithComposer).
         val pinned = maxHeight >= ROOM_FOR_THE_WEEK && LocalDensity.current.fontScale < STACKED_FONT_SCALE
-        val week: @Composable (Modifier) -> Unit = { WeekAndLine(state, model, format, it) }
+        val week: @Composable (Modifier) -> Unit = { WeekAndLine(state, model, focus, format, it) }
         Column(Modifier.widthIn(max = MAX_CONTENT_WIDTH).fillMaxSize()) {
             if (day != null) {
                 LogHeading(
@@ -117,8 +121,12 @@ fun LogPage(
             DayList(
                 state,
                 model,
+                focus,
                 format,
-                onOpen = amount::openLogged,
+                onOpen = {
+                    focus.rows.opens(it.id)
+                    amount.openLogged(it)
+                },
                 onAdd = { if (state.selection.isEmpty) onAdd(it) else model.placeAt(it) },
                 onElse = onAdd,
                 onName = { naming = state.key(it) },
@@ -152,7 +160,7 @@ fun LogPage(
             },
         )
     }
-    AmountSheet(amount, onTake = model::pick)
+    AmountSheet(amount, onTake = model::pick, onDelete = { focus.leave(state, listOf(it)) })
 }
 
 /** The day couldn't be read. What's under it is the day as it was before, if that is there. */
@@ -176,13 +184,15 @@ private fun Problem(
 private fun WeekAndLine(
     state: MacroLogState,
     model: MacroLogViewModel,
+    focus: LogFocus,
     format: LogFormat,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         state.strip?.let { WeekStrip(it, state.day ?: it.today, format, onChoose = model::show) }
         state.screen?.let { screen ->
-            DayLine(screen.summary, format)
+            // Of a day with no food left it says what there is to eat again.
+            DayLine(screen.summary, format, focus.rows, isEmpty = screen.items.none { it.meal != null })
             screen.catchUpAll?.let { all -> LogAll(all, format, onLog = { model.log(all) }) }
         }
     }
@@ -197,6 +207,7 @@ private fun WeekAndLine(
 private fun DayList(
     state: MacroLogState,
     model: MacroLogViewModel,
+    focus: LogFocus,
     format: LogFormat,
     onOpen: (MacroFoodRow) -> Unit,
     onAdd: (Long) -> Unit,
@@ -222,6 +233,20 @@ private fun DayList(
         SideEffect {
             list.requestScrollToItem(place)
             model.opened(screen.day)
+        }
+    }
+    val reader = isReaderOn()
+    SideEffect {
+        focus.bring = { food ->
+            val at =
+                items.indexOfFirst { item ->
+                    item.meal
+                        ?.foods
+                        .orEmpty()
+                        .any { it.id == food }
+                }
+            val isDrawn = at >= 0 && list.layoutInfo.visibleItemsInfo.any { it.key == state.key(items[at]) }
+            if (reader && at >= 0 && !isDrawn) list.requestScrollToItem(at + if (over == null) 0 else 1)
         }
     }
     // What a tap can take from under the finger, or put there. Before the first day there's nothing for one to have been on.
@@ -254,7 +279,7 @@ private fun DayList(
         ) {
             if (over != null) item("over") { over(Modifier) }
             items(items, key = state::key, contentType = { it.kind }) { item ->
-                Piece(item, state, model, format, onOpen, onAdd, onElse, onName)
+                Piece(item, state, model, focus, format, onOpen, onAdd, onElse, onName)
             }
             if (mark != null) {
                 item("dayState") { DayState(mark, isToday = false, onChoose = { model.mark(mark, it) }) }
@@ -269,6 +294,7 @@ private fun Piece(
     item: MacroDayItem,
     state: MacroLogState,
     model: MacroLogViewModel,
+    focus: LogFocus,
     format: LogFormat,
     onOpen: (MacroFoodRow) -> Unit,
     onAdd: (Long) -> Unit,
@@ -279,9 +305,9 @@ private fun Piece(
         MealCard(
             it,
             item.timeMillis,
-            state::isGoing,
-            state.selection,
+            state,
             model,
+            focus,
             format,
             onOpen,
             onAdd = { onAdd(item.timeMillis) },

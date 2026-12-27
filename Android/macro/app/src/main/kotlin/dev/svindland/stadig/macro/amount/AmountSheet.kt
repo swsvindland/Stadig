@@ -100,14 +100,15 @@ import dev.svindland.stadig.macro.shared.R as SharedR
 /**
  * How much of a food, over the page that opened it: one that's logged, with its time and Delete, or one to log. The amount opens selected,
  * so the first key replaces it. Nothing while [model] has none open. [onTake] picks one that's logged out on the page, by its id, to be moved
- * or copied ([MacroPlaceIntents]); without it that isn't offered.
+ * or copied ([MacroPlaceIntents]); without it that isn't offered. [onDelete] is told of one by its id as its Delete is pressed.
  */
 @Composable
 internal fun AmountSheet(
     model: MacroAmountViewModel,
     onTake: ((food: String, intent: String) -> Unit)? = null,
+    onDelete: (food: String) -> Unit = {},
 ) {
-    val page = amountPage(model, onTake) ?: return
+    val page = amountPage(model, onTake, onDelete) ?: return
     SheetFrame(
         tag = "amount.panel",
         barLabel = page.barLabel,
@@ -116,6 +117,7 @@ internal fun AmountSheet(
         onDismiss = model::close,
         done = page.done,
         step = page.step,
+        title = page.title,
         onKey = page.onKey,
         foot = { page.foot(this) },
     ) { page.body(this) }
@@ -126,6 +128,7 @@ internal fun AmountSheet(
 internal fun amountPage(
     model: MacroAmountViewModel,
     onTake: ((food: String, intent: String) -> Unit)? = null,
+    onDelete: (food: String) -> Unit = {},
 ): SheetPage? {
     val sheet = model.sheet.collectAsStateWithLifecycle().value ?: return null
     val state = model.state.collectAsStateWithLifecycle().value ?: return null
@@ -168,7 +171,11 @@ internal fun amountPage(
                 },
             )
             val take = onTake?.let { take -> { intent: String -> model.take { food -> take(food, intent) } } }
-            AmountBody(sheet, state, model, take) {
+            val delete = {
+                sheet.entry?.let(onDelete)
+                model.delete()
+            }
+            AmountBody(sheet, state, model, take, delete) {
                 if (place == KeysPlace.AMONG) {
                     // Its rows share what room there is, and what scrolls has no end of it.
                     keypad(Modifier.height(IntrinsicSize.Min))
@@ -189,6 +196,7 @@ internal fun amountPage(
     return SheetPage(
         barLabel = stringResource(if (isLogged) R.string.amount_cancel else R.string.amount_close),
         barTag = if (isLogged) "entryEditor.cancel" else "portion.close",
+        title = sheet.name,
         done = state.done,
         isRead = state.screen != null,
         isOut = state.saving,
@@ -322,6 +330,7 @@ private fun ColumnScope.AmountBody(
     state: MacroSheetState<MacroAmountShown>,
     model: MacroAmountViewModel,
     onTake: ((intent: String) -> Unit)?,
+    onDelete: () -> Unit,
     middle: @Composable () -> Unit,
 ) {
     val strings = strings()
@@ -338,7 +347,7 @@ private fun ColumnScope.AmountBody(
         Choices(
             amount,
             model::choose,
-            onDelete = if (isLogged) model::delete else null,
+            onDelete = onDelete.takeIf { isLogged },
             enabled = !state.saving,
         )
         if (amount.units.isNotEmpty()) {

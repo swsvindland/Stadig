@@ -81,11 +81,11 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalUndoHeight
 import dev.svindland.stadig.design.UndoPlace
 import dev.svindland.stadig.design.ignoringSecondTap
-import dev.svindland.stadig.design.isReaderOn
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.LocalRoomForTheField
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.RoomForTheField
+import dev.svindland.stadig.macro.roomUnderTheMessage
 import dev.svindland.stadig.macro.shared.MacroComposerPart
 import dev.svindland.stadig.macro.shared.MacroComposerState
 import dev.svindland.stadig.macro.shared.MacroComposerViewModel
@@ -105,10 +105,14 @@ private val HEADING = 148.dp
 /**
  * The foot of a tab's page. What the page scrolls stands over the [composer], and not under it: what's there is in sight to a screen
  * reader, which would stop at what nobody can see. In it, the last thing ends clear of the [fade]. Neither is any room without a composer.
+ *
+ * With a screen reader on the Undo message stands there until it's answered, and there is no fade: what's last ends clear of the message
+ * instead, or there would be no reading it. [covered] is what the two cover now, in pixels.
  */
 internal class FootRoom(
     val composer: PaddingValues = PaddingValues(),
     val fade: PaddingValues = PaddingValues(),
+    val covered: () -> Float = { 0f },
 )
 
 internal val LocalFootRoom = compositionLocalOf { FootRoom() }
@@ -120,20 +124,15 @@ internal val LocalFootRoom = compositionLocalOf { FootRoom() }
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ClearOfTheComposer(content: @Composable () -> Unit) {
-    val fade = LocalFootRoom.current.fade
-    val message = LocalUndoHeight.current
-    val density = LocalDensity.current
+    val foot = LocalFootRoom.current
     val clear =
-        remember(fade, message, density) {
+        remember(foot) {
             object : BringIntoViewSpec {
                 override fun calculateScrollDistance(
                     offset: Float,
                     size: Float,
                     containerSize: Float,
-                ): Float {
-                    val foot = with(density) { fade.calculateBottomPadding().toPx() } + message()
-                    return super.calculateScrollDistance(offset, size, maxOf(0f, containerSize - foot))
-                }
+                ): Float = super.calculateScrollDistance(offset, size, maxOf(0f, containerSize - foot.covered()))
             }
         }
     CompositionLocalProvider(LocalBringIntoViewSpec provides clear, content = content)
@@ -456,8 +455,14 @@ private fun Page(
     onClose: () -> Unit,
     page: @Composable () -> Unit,
 ) {
-    val fade = if (isReaderOn()) 0.dp else FADE
-    val foot = remember(room, fade) { FootRoom(room.composer, PaddingValues(bottom = fade)) }
+    val under = roomUnderTheMessage()
+    val fade = if (under == null) FADE else 0.dp
+    val message = LocalUndoHeight.current
+    val density = LocalDensity.current
+    val foot =
+        remember(room, under, fade, message, density) {
+            FootRoom(room.composer, under ?: PaddingValues(bottom = fade)) { with(density) { fade.toPx() } + message() }
+        }
     Layout(
         content = {
             // It hears nothing of the keyboard: its room is what it was before that came.

@@ -18,8 +18,11 @@ import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.SheetHeading
+import dev.svindland.stadig.design.inTheRowsPlace
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.takesAKeyboardsFocus
 import dev.svindland.stadig.macro.logger.LoggerFormat
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroMealSave
@@ -38,6 +41,7 @@ import dev.svindland.stadig.macro.shared.R as SharedR
 internal fun MealPage(
     state: MacroMealState,
     model: MacroMealViewModel,
+    focus: RowsFocus,
     format: LoggerFormat,
     onOpen: (MacroFoodRow) -> Unit,
     said: Any?,
@@ -60,7 +64,8 @@ internal fun MealPage(
                 stringResource(SharedR.string.log_delete),
                 DesignR.drawable.ic_delete,
                 onOpen = { onOpen(food.food) },
-                onRemove = { model.remove(food) },
+                onRemove = { model.remove(food) { focus.leave(food.food.id, meal.foods.map { it.food.id }) } },
+                focus = focus,
             )
         }
         Footnote(stringResource(SharedR.string.meal_note))
@@ -69,6 +74,7 @@ internal fun MealPage(
             stringResource(SharedR.string.meal_none),
             stringResource(SharedR.string.meal_none_note),
             "mealSheet.none",
+            Modifier.inTheRowsPlace(focus).takesAKeyboardsFocus(),
         )
     }
 }

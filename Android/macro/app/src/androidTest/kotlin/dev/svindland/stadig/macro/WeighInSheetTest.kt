@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.svindland.stadig.design.forgetEnters
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.MacroWeighInRequest
@@ -47,6 +49,7 @@ import dev.svindland.stadig.macro.shared.weighIn
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -97,6 +100,13 @@ class WeighInSheetTest {
 
     @get:Rule(order = 3)
     val rule = createComposeRule()
+
+    /** A key takes the whole phone out of touch mode, and an Enter could pass for the first of two in the next test. */
+    @After
+    fun afterTheKeys() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        forgetEnters()
+    }
 
     /** Today with the sheet over it, as a debug launch opens it, or by itself. Without [seeds] it's the first day. */
     private fun open(
@@ -570,9 +580,8 @@ class WeighInSheetTest {
         waitForTheReaderOn(rows[1])
     }
 
-    /** The first day's, by the row's own action. The rows go with it, their heading too, and what stood over them is there still. */
-    @Test
-    fun afterDeletingTheOnlyOneAReaderIsWhereItWas() {
+    /** The first day's, with the only weigh-in there is in it. */
+    private fun openOnTheOnlyOne() {
         open(seeds = emptyArray())
         rule.waitForTheKeyboard("weighIn.sheet")
         type("81")
@@ -582,6 +591,12 @@ class WeighInSheetTest {
         rule.letADoubleTapPass()
         press("today.glance.weight")
         waitFor("weighIn.recent")
+    }
+
+    /** By the row's own action. The rows go with it, their heading too, and what stood over them is there still. */
+    @Test
+    fun afterDeletingTheOnlyOneAReaderIsWhereItWas() {
+        openOnTheOnlyOne()
         reader.turn(true)
         val row = rule.onNodeWithTag("weighIn.recent").performScrollTo()
         reader.goTo(row)
@@ -590,6 +605,31 @@ class WeighInSheetTest {
         rule.runOnUiThread { assertTrue(delete.action()) }
         waitUntilGone("weighIn.recent")
         waitForTheReaderOn(rule.onNodeWithTag("weighIn.note"))
+    }
+
+    /** A keyboard's focus had nowhere to go but to the first thing on the sheet, Cancel, and the next Enter closed it. */
+    @Test
+    fun afterDeletingTheOnlyOneAKeyboardIsThereToo() {
+        openOnTheOnlyOne()
+        rule.letADoubleTapPass()
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+
+        fun enter(tag: String) {
+            val node = rule.onNodeWithTag(tag)
+            node.performSemanticsAction(SemanticsActions.RequestFocus)
+            rule.letADoubleTapPass()
+            node.performKeyInput { pressKey(Key.Enter) }
+        }
+        enter("weighIn.recent")
+        waitFor("weighIn.recent.delete")
+        enter("weighIn.recent.delete")
+        waitUntilGone("weighIn.recent")
+        rule.waitForIdle()
+        val note = rule.onNodeWithTag("weighIn.note").assertIsFocused()
+        rule.letADoubleTapPass()
+        note.performKeyInput { pressKey(Key.Enter) }
+        rule.waitForIdle()
+        assertTrue(exists("weighIn.sheet"))
     }
 
     /** The tile says another weight by then, and the message is over it. */

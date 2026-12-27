@@ -114,6 +114,18 @@ object ReceiptText {
         return strings.get(R.string.receipt_some_not_saved, done, not)
     }
 
+    /**
+     * What Undo does, on a row that's near what was deleted and has nothing else to say so: "Undo deleting Oats". Null when nothing was
+     * deleted, or there's no taking it back: no row has an Undo of a food that was logged, say, which it isn't about.
+     */
+    fun undoDeleting(
+        receipt: MacroReceipt,
+        strings: Strings,
+    ): String? {
+        if (receipt.kind != MacroReceipts.DELETED || receipt.undo == null) return null
+        return named(receipt, R.string.receipt_undo_deleted, R.plurals.receipt_undo_deleted_foods, strings)
+    }
+
     private fun done(
         receipt: MacroReceipt,
         strings: Strings,

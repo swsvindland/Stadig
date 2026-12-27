@@ -92,6 +92,7 @@ internal fun DatesSheet(
         onDismiss = onClose,
         // Its days change under the finger that turned it.
         step = month.first,
+        title = SelectionText.datesTitle(selection, format.strings),
         foot = { close ->
             InkButton(
                 SelectionText.datesDone(days.size, format.strings),

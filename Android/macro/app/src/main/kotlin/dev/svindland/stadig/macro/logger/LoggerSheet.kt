@@ -40,6 +40,7 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.SheetFrame
 import dev.svindland.stadig.design.UndoPlace
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.rememberRowsFocus
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.amount.amountPage
 import dev.svindland.stadig.macro.amount.quickAddPage
@@ -201,6 +202,14 @@ internal fun LoggerSheet(
             step = listOf(open.meal?.foods?.map { it.food.id }, open.meal?.save?.state, over?.step),
             page = shown,
             onBack = back.takeIf { shown != SEARCH },
+            // The search has none: its field has the focus as it comes up, and says what it is.
+            title =
+                over?.title ?: when (shown) {
+                    TIME -> screen?.let { LoggerText.eatenAt(it.day, format.strings, format.clock) }
+                    MEAL -> stringResource(SharedR.string.meal_eyebrow)
+                    SAVED_MEAL -> open.meal?.name
+                    else -> null
+                },
             onKey = { over?.onKey(it) == true },
             foot = {
                 val meal = open.meal
@@ -291,6 +300,7 @@ private fun MealPages(
 ) {
     val failed by app.problem.collectAsStateWithLifecycle()
     var deleting by rememberSaveable { mutableStateOf(false) }
+    val focus = rememberRowsFocus()
     val meal = state.meal
     val said = failed ?: state.problem
     val problem: @Composable () -> Unit = {
@@ -305,6 +315,7 @@ private fun MealPages(
             SavedMealPage(
                 state,
                 model,
+                focus,
                 format,
                 onOpen = { onOpen(it, state.saved) },
                 onDelete = { deleting = true },
@@ -312,7 +323,7 @@ private fun MealPages(
                 problem,
             )
         } else {
-            MealPage(state, model, format, { onOpen(it, null) }, said, problem)
+            MealPage(state, model, focus, format, { onOpen(it, null) }, said, problem)
         }
     }
     if (state.naming && meal != null) {

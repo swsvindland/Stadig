@@ -211,9 +211,11 @@ private fun said(
         about = news,
         words = words,
         undo = stringResource(R.string.root_undo).takeIf { news.receipt.undo != null },
+        undoFromARow = ReceiptText.undoDeleting(news.receipt, format.strings),
         dismiss = stringResource(R.string.root_dismiss),
         onUndo = { model.undo(news) },
         onGone = { model.shown(news) },
+        row = news.row,
     )
 }
 
