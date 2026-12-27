@@ -163,7 +163,7 @@ struct LinksAndWidgetTests {
         #expect(try #require(WidgetBridge.snapshot(for: model)).badge == "Vacation")
     }
 
-    /// No day is made with more than five, but one can be put together with them: here the block's first has the others' lifts as well.
+    /// A day can be made with six or seven. Here the block's first has the others' lifts as well, so that it always has more than fit.
     @Test("The snapshot names the first five lifts of a longer session, and only its lifts")
     func snapshotTakesFiveLifts() throws {
         let model = onboarded(trainingIn: [0, 2, 4], minutes: 120)

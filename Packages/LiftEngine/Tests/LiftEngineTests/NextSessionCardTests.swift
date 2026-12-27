@@ -103,6 +103,14 @@ struct NextSessionCardTests {
         #expect(try badges(.assessment, weeks: 3) == [.assessment(week: 1), .assessment(week: 2), .assessment(week: 3)])
     }
 
+    /// It's for the day it's read on: on a rest day the session named can be of a week that has another.
+    @Test func theBadgeIsOfTheDayAndNotOfTheSessions() throws {
+        let sunday = try card(known(loadingWeeks: 3, on: Self.monday.adding(days: 20)))
+        #expect(sunday.day == Self.monday.adding(days: 21) && sunday.badge == nil)
+        let last = try card(known(loadingWeeks: 3, on: Self.monday.adding(days: 27)))
+        #expect(last.day == Self.monday.adding(days: 28) && last.badge == .deload)
+    }
+
     @Test func aLifeModeWinsOverTheDeload() throws {
         let today = Self.monday.adding(days: 21)
         func badge(_ kinds: [LifeModeKind]) throws -> NextSessionCard.Badge? {
@@ -121,7 +129,7 @@ struct NextSessionCardTests {
         #expect(try badge([injury, .vacation]) == .life(injury))
     }
 
-    /// No day is made with more than five, but one can be put together with them: here the block's first has the others' lifts as well.
+    /// A day can be made with six or seven. Here the block's first has the others' lifts as well, so that it always has more than fit.
     @Test func fiveLiftsAtMost() throws {
         let known = known(
             minutes: 120,

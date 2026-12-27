@@ -8,7 +8,7 @@ public struct NextSessionCard: Hashable, Sendable {
         case deload
         /// The assessment's week, from 1.
         case assessment(week: Int)
-        /// What keeps the person from training.
+        /// While something keeps the person from training: the first mode in force as they were entered, which can be another one.
         case life(LifeModeKind)
     }
 
