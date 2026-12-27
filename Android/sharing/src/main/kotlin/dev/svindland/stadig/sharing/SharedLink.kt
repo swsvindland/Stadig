@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
 
 /**
@@ -41,6 +42,10 @@ class SharedLink(
     /** What [take] has had, by path. Only [reader] touches it. */
     private val held = mutableMapOf<String, ByteArray>()
 
+    /** How often [askAfresh] has been called, and as of which of them [held] is: the other calls come from any thread. */
+    private val replaced = AtomicInteger()
+    private var heldAsOf = 0
+
     private val reader: Job =
         scope.launch {
             for (asking in askings) readOnce()
@@ -54,6 +59,15 @@ class SharedLink(
     /** Reads now, or once more after the reading that's running. */
     fun ask() {
         val _ = askings.trySend(Unit)
+    }
+
+    /**
+     * Reads now, and hands over all there is, had or not. For a restore, which can have put an older copy in place of what [take] had: the
+     * other app's file hasn't changed since, so nothing else would bring it back.
+     */
+    fun askAfresh() {
+        val _ = replaced.incrementAndGet()
+        ask()
     }
 
     /**
@@ -108,6 +122,10 @@ class SharedLink(
         }
 
     private suspend fun takeWhatDiffers(files: Map<String, ByteArray>) {
+        // Looked at before the files are handed over: what's replaced while they are is forgotten by the next reading, these with it.
+        val now = replaced.get()
+        if (now != heldAsOf) held.clear()
+        heldAsOf = now
         val news = files.filter { (path, bytes) -> !bytes.contentEquals(held[path]) }
         if (news.isEmpty()) return
         val done =

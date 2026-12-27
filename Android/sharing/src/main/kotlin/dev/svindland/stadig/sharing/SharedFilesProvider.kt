@@ -21,6 +21,10 @@ import java.io.FileNotFoundException
  */
 fun sharedFolder(context: Context): File = File(context.noBackupFilesDir, "shared")
 
+/** Says that this app has written some of what it serves, to the other app if it's listening ([PeerFiles.changes]). Not which: it reads all of it. */
+fun tellOfSharedFiles(context: Context) =
+    context.contentResolver.notifyChange(Uri.parse("content://${context.packageName}.shared"), null)
+
 /**
  * Serves this app's own shared files to the other Stadig app: read only, a fixed list of them, and to nobody else.
  *

@@ -1,3 +1,5 @@
+import dev.svindland.stadig.buildlogic.testsReadTheMergedManifest
+
 plugins {
     id("stadig.android-application")
     alias(libs.plugins.kotlin.compose)
@@ -40,6 +42,8 @@ android {
     }
 }
 
+testsReadTheMergedManifest()
+
 dependencies {
     implementation(project(":design"))
     implementation(project(":lift:shared"))
@@ -53,6 +57,8 @@ dependencies {
         // Raises what Compose brings (see libs.versions.toml); it adds nothing the app wouldn't have.
         implementation(libs.androidx.lifecycle.runtime)
     }
+
+    testImplementation(libs.junit)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
