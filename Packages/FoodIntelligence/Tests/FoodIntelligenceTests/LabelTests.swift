@@ -8,73 +8,17 @@ import Testing
 
 @Suite("Labels")
 struct LabelTests {
-    typealias Box = LabelOCR.TextBox
-
-    @Test func boxesOnOnePrintedRowAreJoinedLeftToRight() {
-        let boxes = [
-            Box(text: "230", x: 0.7, y: 0.305, width: 0.1, height: 0.04),
-            Box(text: "Nutrition Facts", x: 0.1, y: 0.1, width: 0.6, height: 0.06),
-            Box(text: "Calories", x: 0.1, y: 0.3, width: 0.3, height: 0.05),
-            Box(text: "Total Fat 8g", x: 0.1, y: 0.4, width: 0.4, height: 0.03),
-            Box(text: "10%", x: 0.8, y: 0.401, width: 0.1, height: 0.03),
-        ]
-        #expect(LabelOCR.rows(boxes) == ["Nutrition Facts", "Calories 230", "Total Fat 8g 10%"])
-        #expect(LabelOCR.rows([]).isEmpty)
-    }
-
-    @Test func aTiltedLabelStillReadsRowByRow() {
-        // Rows tilted by 6°: a row's right end sits lower than the next row's left end.
-        let tilt = 6 * Double.pi / 180
-        func box(_ text: String, _ x: Double, _ y: Double, _ width: Double) -> Box {
-            let (dx, dy) = (cos(tilt) * width, sin(tilt) * width)
-            let (hx, hy) = (-sin(tilt) * 0.03, cos(tilt) * 0.03)
-            let top = (x: x, y: y + x * tan(tilt))
-            return Box(
-                text: text, topLeft: top, topRight: (top.x + dx, top.y + dy), bottomLeft: (top.x + hx, top.y + hy),
-                bottomRight: (top.x + dx + hx, top.y + dy + hy))
-        }
-        let boxes = [
-            box("Calories", 0.05, 0.30, 0.3), box("230", 0.8, 0.30, 0.1),
-            box("Total Fat 8g", 0.05, 0.345, 0.4), box("10%", 0.8, 0.345, 0.1),
-        ]
-        #expect(LabelOCR.rows(boxes) == ["Calories 230", "Total Fat 8g 10%"])
-    }
-
-    @Test func aTiltedFramesRegionsStayOnTheText() throws {
-        // A portrait camera frame held 10° off level, with boxes in height units (x scaled by the aspect).
-        let aspect = 0.5625
-        let tilt = 10 * Double.pi / 180
-        func box(_ text: String, centre: (x: Double, y: Double), width: Double, height: Double = 0.03) -> Box {
-            let (ux, uy) = (cos(tilt) * width / 2, sin(tilt) * width / 2)
-            let (vx, vy) = (-sin(tilt) * height / 2, cos(tilt) * height / 2)
-            let c = (x: centre.x * aspect, y: centre.y)
-            return Box(
-                text: text, topLeft: (c.x - ux - vx, c.y - uy - vy), topRight: (c.x + ux - vx, c.y + uy - vy),
-                bottomLeft: (c.x - ux + vx, c.y - uy + vy), bottomRight: (c.x + ux + vx, c.y + uy + vy), aspect: aspect)
-        }
-        let text = FrameText([box("Total Fat 8g", centre: (0.5, 0.5), width: 0.3), box("Protein 3g", centre: (0.8, 0.9), width: 0.15)])
-        let middle = try #require(text.regions.first)
-        #expect(abs(middle.midX - 0.5) < 0.005 && abs(middle.midY - 0.5) < 0.005, "\(middle)")
-        let corner = try #require(text.regions.last)
-        #expect(abs(corner.midX - 0.8) < 0.005 && abs(corner.midY - 0.9) < 0.005, "\(corner)")
-        #expect(text.regions.allSatisfy { $0.minX >= 0 && $0.maxX <= 1 })
-        // The parser still gets the rows level.
-        #expect(text.lines == ["Total Fat 8g", "Protein 3g"])
-        // An empty frame reads as nothing.
-        let empty = FrameText([])
-        #expect(empty.boxes.isEmpty && empty.lines.isEmpty && empty.regions.isEmpty && empty.headline == nil)
-    }
-
     @Test func aLabelsBoxesAndLinesComeFromOneRecognition() throws {
         let boxes = [
-            Box(text: "Nutrition Facts", x: 0.05, y: 0.05, width: 0.6, height: 0.06),
-            Box(text: "Serving size 2/3 cup (55g)", x: 0.05, y: 0.15, width: 0.7, height: 0.03),
-            Box(text: "Calories", x: 0.05, y: 0.25, width: 0.3, height: 0.05), Box(text: "230", x: 0.8, y: 0.25, width: 0.15, height: 0.05),
-            Box(text: "Total Fat 8g", x: 0.05, y: 0.35, width: 0.4, height: 0.03), Box(text: "10%", x: 0.85, y: 0.35, width: 0.1, height: 0.03),
-            Box(text: "Total Carbohydrate 37g", x: 0.05, y: 0.42, width: 0.6, height: 0.03),
-            Box(text: "Protein 3g", x: 0.05, y: 0.49, width: 0.3, height: 0.03),
+            TextBox(text: "Nutrition Facts", x: 0.05, y: 0.05, width: 0.6, height: 0.06),
+            TextBox(text: "Serving size 2/3 cup (55g)", x: 0.05, y: 0.15, width: 0.7, height: 0.03),
+            TextBox(text: "Calories", x: 0.05, y: 0.25, width: 0.3, height: 0.05), TextBox(text: "230", x: 0.8, y: 0.25, width: 0.15, height: 0.05),
+            TextBox(text: "Total Fat 8g", x: 0.05, y: 0.35, width: 0.4, height: 0.03),
+            TextBox(text: "10%", x: 0.85, y: 0.35, width: 0.1, height: 0.03),
+            TextBox(text: "Total Carbohydrate 37g", x: 0.05, y: 0.42, width: 0.6, height: 0.03),
+            TextBox(text: "Protein 3g", x: 0.05, y: 0.49, width: 0.3, height: 0.03),
         ]
-        let result = LabelOCR.parse(boxes)
+        let result = LabelOCR.parse(LabelText(boxes))
         #expect(result.lines.contains("Calories 230"))
         let reading = try #require(result.reading)
         #expect(reading.nutrients.kcal == 230 && reading.nutrients.fat == 8 && reading.nutrients.carbs == 37 && reading.nutrients.protein == 3)

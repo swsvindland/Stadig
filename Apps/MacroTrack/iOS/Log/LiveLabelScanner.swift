@@ -99,7 +99,7 @@ final class LiveScan {
 
     func add(_ text: FrameText, parsed: Parsed, aspect: Double) {
         guard !finished, !paused else { return }
-        regions = text.regions
+        regions = text.regions.map(\.rect)
         frameAspect = aspect
         if let headline = text.headline { headlines[headline, default: 0] += 1 }
         let panel: Bool
