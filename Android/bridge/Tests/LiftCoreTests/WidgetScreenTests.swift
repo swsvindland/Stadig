@@ -62,8 +62,9 @@ extension LiftCoreSuites {
             #expect(
                 readings(card) == [
                     "2026-10-18 next 1 0", "2026-10-19 today 0 assessment 1", "2026-10-20 past 0 assessment 1", "2026-10-26 past 0 assessment 2",
+                    "2026-11-16 past 0",
                 ])
-            #expect(card.readings.map { $0.minutes != nil } == [true, true, false, false])
+            #expect(card.readings.map { $0.minutes != nil } == [true, true, false, false, false])
 
             // The lifts are the ones that Start brings, and the widget says no other for one running.
             let live = try #require(try Live.send(app, Live.request("start")).live)
@@ -87,10 +88,14 @@ extension LiftCoreSuites {
                     let session = try #require(try Today.today(app, Today.monday).session)
                     let card = try card(app)
                     let now = try reading(card, on: "2026-10-19")
-                    #expect(now.badge == badge && card.title == session.title && now.minutes == session.minutes)
+                    #expect(now.badge == badge && card.title == plain.title && now.minutes == session.minutes)
                     // The trip is over on the Sunday, and the block that waited for it begins.
-                    #expect(readings(card).last == "2026-10-26 past 0 assessment \(kind == .vacation ? 1 : 2)")
-                    if case .crunch = kind { #expect(session.minutes <= 20 && card.exercises != plain.exercises) }
+                    let trip = kind == .vacation
+                    #expect(readings(card).suffix(2) == ["2026-10-26 past 0 assessment \(trip ? 1 : 2)", "2026-11-\(trip ? 23 : 16) past 0"])
+                    if case .crunch = kind {
+                        #expect(session.minutes <= 20 && card.exercises != plain.exercises)
+                        #expect(session.title == "Upper A · minimum dose" && card.title == "Upper A")
+                    }
                 }
             }
         }
@@ -103,7 +108,7 @@ extension LiftCoreSuites {
                 #expect(
                     readings(card) == [
                         "2026-10-18 next 2 0", "2026-10-19 next 2 1 assessment 1", "2026-10-20 today 1 assessment 1",
-                        "2026-10-21 past 1 assessment 1", "2026-10-26 past 0 assessment 2",
+                        "2026-10-21 past 1 assessment 1", "2026-10-26 past 0 assessment 2", "2026-11-16 past 0",
                     ])
             }
         }
@@ -113,12 +118,19 @@ extension LiftCoreSuites {
             try inAFolder { folder in
                 let app = try Today.seeded(in: folder, Today.addStandardBlock)
                 let before = try card(app, Today.moment(day: 61))
-                #expect(readings(before) == ["2026-12-18 next 6 0", "2026-12-19 today 0", "2026-12-20 past 0", "2026-12-21 past 0 deload"])
+                #expect(
+                    readings(before) == [
+                        "2026-12-18 next 6 0", "2026-12-19 today 0", "2026-12-20 past 0", "2026-12-21 past 0 deload", "2026-12-28 past 0",
+                    ])
                 let deload = try card(app, Today.moment(day: 68))
                 #expect(
                     readings(deload) == [
                         "2026-12-25 next 6 0 deload", "2026-12-26 today 0 deload", "2026-12-27 past 0 deload", "2026-12-28 past 0",
                     ])
+                // The badge says it, by the day.
+                let session = try #require(try Today.today(app, Today.moment(day: 68)).session)
+                let name = try #require(deload.title)
+                #expect(session.title == "\(name) · deload")
             }
         }
 
@@ -126,12 +138,15 @@ extension LiftCoreSuites {
         @Test func widgetInANewZone() throws {
             let app = try Today.onboarded()
             let there = try card(app, Today.sundayNight, Today.losAngeles)
-            #expect(readings(there) == ["2026-10-24 next 1 0 assessment 1", "2026-10-26 today 0 assessment 2", "2026-10-27 past 0 assessment 2"])
+            #expect(
+                readings(there) == [
+                    "2026-10-24 next 1 0 assessment 1", "2026-10-26 today 0 assessment 2", "2026-10-27 past 0 assessment 2", "2026-11-16 past 0",
+                ])
             let home = try card(app, Today.sundayNight)
             #expect(
                 readings(home) == [
                     "2026-10-25 next 1 0 assessment 1", "2026-10-26 today 0 assessment 2", "2026-10-27 past 0 assessment 2",
-                    "2026-11-02 past 0 assessment 3",
+                    "2026-11-02 past 0 assessment 3", "2026-11-16 past 0",
                 ])
         }
 
@@ -171,7 +186,7 @@ extension LiftCoreSuites {
                 #expect(
                     readings(ahead) == [
                         "2026-10-21 next 1 1 assessment 1", "2026-10-22 next 1 2 assessment 1", "2026-10-26 today 0 assessment 2",
-                        "2026-10-27 past 0 assessment 2",
+                        "2026-10-27 past 0 assessment 2", "2026-11-16 past 0",
                     ])
                 var days: Set<String> = []
                 for hour in 0..<(4 * 24) {

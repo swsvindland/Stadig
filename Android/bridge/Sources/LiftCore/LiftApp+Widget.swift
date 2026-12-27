@@ -5,7 +5,8 @@ import SystemCore
 
 extension LiftApp {
     /// What the next session's widget shows, as `BridgeJSON` of a `WidgetScreen`: today's session, or the next training day's, from the
-    /// plan Today shows, and what it reads on the days around today. Asking is as `todayJSON` says.
+    /// plan Today shows, and what it reads on the days around today. Its title is the day's own name, with nothing on it of a deload or a
+    /// minimum dose, since it's read on other days too. Asking is as `todayJSON` says.
     public func widgetJSON(nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         try restoreLive(moment)
@@ -31,7 +32,7 @@ extension WidgetScreen {
         }
         let readings = card.readings(mesocycles: state.mesocycles, sessions: state.sessions, lifeModes: state.lifeModes, today: today)
         self.init(
-            card: WidgetCard(title: card.title, exercises: card.exercises, planned: card.planned, readings: readings.map(WidgetReading.init)))
+            card: WidgetCard(title: card.name, exercises: card.exercises, planned: card.planned, readings: readings.map(WidgetReading.init)))
     }
 }
 

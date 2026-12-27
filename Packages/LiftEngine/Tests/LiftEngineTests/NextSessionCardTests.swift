@@ -49,7 +49,7 @@ struct NextSessionCardTests {
         let known = known(lifeModes: [crunch])
         let (plan, next) = (try #require(known.plan()), try #require(known.analysis?.next))
         let card = try card(known)
-        #expect(card.title == plan.title && card.title != next.day.name)
+        #expect(card.title == plan.title && card.title == "\(next.day.name) · minimum dose" && card.name == next.day.name)
         #expect(card.exercises == names(plan.items.filter(\.isStrength).map(\.exerciseID)))
         #expect(card.minutes == plan.estimatedMinutes && plan.estimatedMinutes <= 20)
         #expect(card.day == Self.monday && card.weekStart == Self.monday && card.done == 0 && card.planned == 4)
@@ -228,25 +228,49 @@ struct NextSessionCardTests {
     /// Training days are Monday, Tuesday, Thursday and Friday. On the second Monday, with three done in the week before.
     @Test func theDayBeforeHasItsOwnReading() throws {
         let records = Records(blocks: [block(.assessment)], trained: [0, 1, 3])
-        #expect(try records.lines(on: 7) == ["6: next 1, 3, week 1", "7: today, 0, week 2", "8: past, 0, week 2", "14: past, 0, week 3"])
+        #expect(
+            try records.lines(on: 7) == ["6: next 1, 3, week 1", "7: today, 0, week 2", "8: past, 0, week 2", "14: past, 0, week 3", "28: past, 0"])
         // Nothing turns between the Saturday and the Sunday, so one reading holds for both.
-        #expect(try records.lines(on: 6) == ["5: next 1, 3, week 1", "7: today, 0, week 2", "8: past, 0, week 2"])
+        #expect(try records.lines(on: 6) == ["5: next 1, 3, week 1", "7: today, 0, week 2", "8: past, 0, week 2", "28: past, 0"])
         // With today's done, the day before has one fewer.
         #expect(
             try records.lines(on: 3) == [
-                "2: next 5, 2, week 1", "3: next 5, 3, week 1", "4: today, 3, week 1", "5: past, 3, week 1", "7: past, 0, week 2",
+                "2: next 5, 2, week 1", "3: next 5, 3, week 1", "4: today, 3, week 1", "5: past, 3, week 1", "7: past, 0, week 2", "28: past, 0",
             ])
     }
 
     /// Into the deload on a Monday, out of it into the next block, and a deload that was moved to a Wednesday.
     @Test func theDeloadBeginsAndEndsOnItsOwnDays() throws {
         let records = Records(blocks: [block()])
-        #expect(try records.lines(on: 18) == ["17: next 5, 0", "18: today, 0", "19: past, 0", "21: past, 0, deload"])
+        #expect(try records.lines(on: 18) == ["17: next 5, 0", "18: today, 0", "19: past, 0", "21: past, 0, deload", "28: past, 0"])
         #expect(try records.lines(on: 25) == ["24: next 5, 0, deload", "25: today, 0, deload", "26: past, 0, deload", "28: past, 0"])
         let next = Records(blocks: [block(), block(.assessment, start: 28)])
-        #expect(try next.lines(on: 28) == ["27: next 1, 0, deload", "28: today, 0, week 1", "29: past, 0, week 1", "35: past, 0, week 2"])
+        #expect(
+            try next.lines(on: 28) == ["27: next 1, 0, deload", "28: today, 0, week 1", "29: past, 0, week 1", "35: past, 0, week 2", "56: past, 0"])
         let moved = Records(blocks: [block { $0.deloadStart = Self.monday.adding(days: 9) }])
-        #expect(try moved.lines(on: 8) == ["7: next 2, 0", "8: today, 0", "9: past, 0, deload"])
+        #expect(try moved.lines(on: 8) == ["7: next 2, 0", "8: today, 0", "9: past, 0, deload", "16: past, 0"])
+    }
+
+    /// The plan's title has the deload of the day it was made on, and a widget would say it past the deload.
+    @Test func theNameIsWithoutTheDeload() throws {
+        let deload = try card(known(loadingWeeks: 3, on: Self.monday.adding(days: 21)))
+        #expect(deload.title == "\(deload.name) · deload" && deload.badge == .deload)
+        let plain = try card(known())
+        #expect(plain.title == plain.name)
+    }
+
+    /// A trip that isn't over on a Sunday turns the rest of its week into a deload, and a mode can wait behind another: none of it is said
+    /// for good.
+    @Test func nothingStandsForGoodAfterATrip() throws {
+        let midweek = Records(blocks: [block()], modes: [mode(.vacation, 9, 16)])
+        #expect(
+            try midweek.lines(on: 8) == ["7: next 2, 0", "8: today, 0", "9: past, 0, Vacation", "17: past, 0, deload", "21: past, 0"])
+        let crunch = LifeModeKind.crunch(CrunchDials(minutesAvailable: 20, equipment: .hotelGym))
+        let behind = Records(blocks: [block()], modes: [mode(crunch, 8, 17), mode(.vacation, 16, 23)])
+        #expect(
+            try behind.lines(on: 8) == [
+                "7: next 2, 0", "8: today, 0", "9: past, 0", "18: past, 0, Vacation", "24: past, 0, deload", "28: past, 0",
+            ])
     }
 
     @Test func aModeIsOverTheDayAfterItsLast() throws {
@@ -298,12 +322,16 @@ struct NextSessionCardTests {
         ]
         for (who, records) in lifters.enumerated() {
             let asked = try (-1..<45).map { try records.card(on: Self.monday.adding(days: $0)) }
+            // Everything that ends is over by then.
+            let longAfter = try records.card(on: Self.monday.adding(days: 200)).badge
             for written in 0..<35 {
                 let today = Self.monday.adding(days: written)
                 let (card, readings) = (asked[written + 1], try records.readings(on: today))
                 #expect(readings.first?.from == today.adding(days: -1))
                 #expect(zip(readings, readings.dropFirst()).allSatisfy { $0.from < $1.from })
-                #expect(readings.count { $0.from <= today.adding(days: 8) } <= 10 && readings.count <= 10 + records.modes.count)
+                #expect(
+                    readings.count { $0.from <= today.adding(days: 8) } <= 10 && readings.count <= 10 + records.modes.count + records.blocks.count)
+                #expect(readings.last?.badge == longAfter, "lifter \(who), \(today) for good")
                 let last = max(card.weekStart.adding(days: 7), try #require(card.day).adding(days: 1))
                 for day in DayRange(today.adding(days: -1), last).days {
                     let reading = try #require(readings.last { $0.from <= day })
