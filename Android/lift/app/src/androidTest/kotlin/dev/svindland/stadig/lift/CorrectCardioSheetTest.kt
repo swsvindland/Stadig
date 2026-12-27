@@ -153,7 +153,7 @@ class CorrectCardioSheetTest {
         done()
         click("session.correctCardio")
         waitFor("editCardio.save")
-        instrumentation.setInTouchMode(false)
+        useTheKeys()
 
         fun press(
             tag: String,

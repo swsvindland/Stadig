@@ -143,6 +143,13 @@ emulator_port() {
   print $port
 }
 
+# Sets one line of an AVD's config.ini, whether it had it or not. The emulator reads it as it starts cold, as ours always do: none saves a
+# snapshot (-no-snapshot-save). Arguments: the AVD's name, the key, the value.
+avd_set() {
+  local config=$ANDROID_AVD_HOME/$1.avd/config.ini
+  { grep -v "^${2//./\\.} *=" $config; print -r -- "$2=$3"; } >$config.new && mv $config.new $config
+}
+
 # Prints this checkout's emulator serial for phone or wear, creating its AVD and booting it headless in
 # the background if needed, and returns once sys.boot_completed is 1. The emulator is left running for
 # the next call to reuse: stop it with `adb -s <serial> emu kill`. Every adb call names the serial.
@@ -179,14 +186,14 @@ android_serial() {
       print no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n $name -k $image ${device:+-d} ${device:+$device} >&2 || return 1
       # ANDROID_AVD_RAM (megabytes) overrides the image's default RAM: on CI the x86_64 Android 17 image's init
       # was killed by the guest's own out-of-memory killer at boot, and the emulator rebooted in a loop.
-      if [[ -n ${ANDROID_AVD_RAM:-} ]]; then
-        local config=$ANDROID_AVD_HOME/$name.avd/config.ini
-        { grep -v '^hw.ramSize' $config; print hw.ramSize=$ANDROID_AVD_RAM; } >$config.new && mv $config.new $config
-      fi
+      [[ -z ${ANDROID_AVD_RAM:-} ]] || avd_set $name hw.ramSize $ANDROID_AVD_RAM
       $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name \
         || { print -u2 "avdmanager made no AVD $name in $ANDROID_AVD_HOME:"; ls -la $ANDROID_AVD_HOME >&2; return 1 }
     fi
     if $adb -s $serial get-state >/dev/null 2>&1; then :; else
+      # avdmanager gives an AVD with no device keys of its own for Back and Home, and Android then draws no navigation bar. Every phone people
+      # carry has one, and what's at the foot of a page has to keep clear of it. An AVD that was made before this gets it too.
+      [[ $role != phone ]] || avd_set $name hw.mainKeys no
       print -u2 "== booting $name on $serial (log: $log)"
       # On Linux CI there's no GPU: software rendering (swiftshader; swangle and guest rendering crash-looped
       # SurfaceFlinger on API 37's image too, see AVD_IMAGE_X86_CURRENT). -show-kernel puts the guest kernel's log in
@@ -650,11 +657,15 @@ android_connected() {
   serial=$(android_serial phone) || return 1
   local -a modules=("$@")
   (( ${#modules} )) || modules=(:sharing :swift :macro:swift :lift:app :macro:app)
-  local -a tasks=()
+  local -a tasks=() builds=()
   for module in $modules; do
+    builds+=("${module}:assembleDebug" "${module}:assembleDebugAndroidTest")
     tasks+=("${module}:connectedDebugAndroidTest")
     rm -rf "Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected"
   done
+  # What they install is built first, by itself. Gradle gives the phone two seconds to say which Android it is, and while Swift compiles
+  # on the same few cores that isn't enough: the phone is of no known version then, and none of the module's tests run on it.
+  gradle_run --continue $builds || code=$?
   # The foldable's screen, once, here: the tests that fold the phone read it from their instrumentation arguments.
   ANDROID_SERIAL=$serial gradle_run --continue $tasks \
     -Pandroid.testInstrumentationRunnerArguments.foldableSize=$FOLDABLE_SIZE \

@@ -194,6 +194,16 @@ class InkTabBarKeyboardTest {
         return pixels to there
     }
 
+    /** What the phone's own bar takes at the foot, which a page keeps clear of: nothing on some phones. */
+    private fun systemBar(): Int {
+        var pixels = 0
+        scenario?.onActivity {
+            val insets = it.window.decorView.rootWindowInsets
+            pixels = insets?.getInsets(Type.navigationBars())?.bottom ?: 0
+        }
+        return pixels
+    }
+
     /** Waits until the keyboard is drawn all the way up, or away, and has stood still for longer than any two frames are apart. */
     private fun settle(up: Boolean) {
         val end = SystemClock.uptimeMillis() + 30_000
@@ -307,7 +317,7 @@ class InkTabBarKeyboardTest {
             settle(up = false)
             val moves = moves()
             assertEquals("The tab's page, opening: $open", listOf(rest), moves.map { it.foot }.distinct())
-            assertEquals("The one over it", listOf(left), moves.mapNotNull { it.over }.distinct())
+            assertEquals("The one over it", listOf(left - systemBar()), moves.mapNotNull { it.over }.distinct())
             assertEquals("The tabs", !open, moves.last().tabs)
         }
     }
