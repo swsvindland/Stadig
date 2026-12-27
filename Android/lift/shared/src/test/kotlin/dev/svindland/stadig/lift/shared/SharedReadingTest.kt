@@ -334,19 +334,24 @@ class SharedReadingTest {
             link.changes.tryEmit(Unit)
             runCurrent()
             assertEquals(3, link.asked)
+            // Another window of Stadig Lift's is there still, beside the one that goes.
             model.leavesTheFront()
+            link.changes.tryEmit(Unit)
+            runCurrent()
+            assertEquals(4, link.asked)
             inFront = false
+            model.leavesTheFront()
             runCurrent()
             assertEquals(0, link.changes.subscriptionCount.value)
             comesToFront()
-            assertEquals(4, link.asked)
+            assertEquals(5, link.asked)
             assertEquals(1, link.changes.subscriptionCount.value)
             model.close()
             runCurrent()
             assertTrue(link.closed)
             assertEquals(0, link.changes.subscriptionCount.value)
             comesToFront()
-            assertEquals(4, link.asked)
+            assertEquals(5, link.asked)
         }
 
     /** The activity is in front before the model has begun to listen for that. */
@@ -382,7 +387,10 @@ class SharedReadingTest {
             assertEquals(status(onboarded = true), shown)
         }
 
-    /** A backup's older plan can be in the place of Stadig Macro's, which hasn't changed. Also when what went in couldn't be read back. */
+    /**
+     * What a restore leaves in the files is the later of the two by their dates, and one dated by a clock that was years ahead isn't Stadig
+     * Macro's latest, whose own hasn't changed since. Also when what went in couldn't be read back.
+     */
     @Test
     fun aRestoreReadsMacroAfresh() =
         runTest(dispatcher) {
@@ -436,6 +444,20 @@ class SharedReadingTest {
         assertEquals(2, told)
     }
 
+    /** The save is made by then, and its answer is what the person gets: Stadig Macro reads it the next time it's opened. */
+    @Test
+    fun aTellingThatFailsFailsNoCall() {
+        var told = 0
+        val writes =
+            OwnWrites {
+                told += 1
+                throw SecurityException("No provider")
+            }
+        writes.are(1)
+        writes.are(2)
+        assertEquals(2, told)
+    }
+
     @Test
     fun anInMemoryLaunchReadsNobody() =
         runTest(dispatcher) {
@@ -443,6 +465,7 @@ class SharedReadingTest {
             runCurrent()
             assertEquals(status(onboarded = false), shown, "And setup waits for nobody")
             comesToFront()
+            inFront = false
             model.leavesTheFront()
             model.close()
             advanceUntilIdle()

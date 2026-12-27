@@ -42,7 +42,7 @@ extension LiftApp {
     /// One file as Stadig Macro serves it, into this app's folder by `SharedExchange.take`. Whether anything on disk changed. What isn't
     /// taken is no error: false, and a line in the log where it's one this app can't read. `.storage` when the disk refuses.
     ///
-    /// Nothing is read of it yet: `readSharedJSON` does that, once every file is in.
+    /// Nothing is read of it yet: `readSharedJSON` does that, once every file is in, or whatever call comes before it (`refresh`).
     public func takeShared(path: String, file: [UInt8], nowMillis: Int64) throws(LiftCoreError) -> Bool {
         let now = Date(timeIntervalSince1970: TimeInterval(nowMillis) / 1000)
         let taken: SharedExchange.Taken
@@ -52,8 +52,11 @@ extension LiftApp {
             throw .storage("Couldn't take a shared file: \(LogWords.of(error))")
         }
         switch taken {
-        case .written: return true
+        case .written:
+            sharedIsStale = true
+            return true
         case .merged:
+            sharedIsStale = true
             // The list of them all is this app's own writing, which Stadig Macro hasn't seen.
             publishing.writes += 1
             return true
@@ -72,8 +75,10 @@ extension LiftApp {
     public func readSharedJSON(nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         try restoreLive(moment)
+        sharedIsStale = true
         try refresh(moment)
-        if try readShared(moment) { revision += 1 }
+        // Read with something missing, they aren't done with: Kotlin is to hand them over again.
+        guard !sharedIsStale else { throw .storage("Couldn't read this app's own life modes") }
         return BridgeJSON.string(status(moment))
     }
 
@@ -93,16 +98,27 @@ extension LiftApp {
 
     // MARK: Reading
 
-    /// The files over what's held of them, and the analysis again if any of it is something the screens show. Whether it was.
-    private func readShared(_ moment: Moment) throws(LiftCoreError) -> Bool {
-        guard var state = read else { return false }
+    /// The files over what's held of them, and the analysis again, with the revision one on, if any of it is something the screens show.
+    ///
+    /// A store that can't give its life modes doesn't fail the call this comes before, which may be a save: the ones held stand for them,
+    /// and the files stay to be read again. The profile's a save goes over is in what was read all the same.
+    func readShared(_ moment: Moment) throws(LiftCoreError) {
+        guard var state = read else { return }
         let before = state
-        let own = try all(LifeModeRecord.self).map(\.period)
-        merge(shared: own, into: &state, moment)
+        var own: [LifeModePeriod]?
+        var refusal: String?
+        do {
+            own = try all(LifeModeRecord.self).map(\.period)
+        } catch {
+            refusal = String(describing: error)
+        }
+        told("own \(LifeModeRecord.kind)", refusal, "read this app's own life modes")
+        merge(shared: own ?? state.allLifeModes, into: &state, moment)
         read = state
-        guard state.shared != before.shared || state.lifeModes != before.lifeModes || state.profile != before.profile else { return false }
+        sharedIsStale = own == nil
+        guard state.shared != before.shared || state.lifeModes != before.lifeModes || state.profile != before.profile else { return }
         try recompute(moment)
-        return true
+        revision += 1
     }
 
     /// What the files say, put into `state` beside the store's records, `own` among them: this app's copies of the life modes.

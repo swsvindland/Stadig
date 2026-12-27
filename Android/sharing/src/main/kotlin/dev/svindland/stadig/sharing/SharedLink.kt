@@ -62,8 +62,9 @@ class SharedLink(
     }
 
     /**
-     * Reads now, and hands over all there is, had or not. For a restore, which can have put an older copy in place of what [take] had: the
-     * other app's file hasn't changed since, so nothing else would bring it back.
+     * Reads now, and hands over all there is, had or not. For a restore: a backup's copy dated by a clock that was ahead can stand in the
+     * place of what [take] had, or the file here be gone or damaged, and the other app's hasn't changed since, so nothing else would bring
+     * it back.
      */
     fun askAfresh() {
         val _ = replaced.incrementAndGet()

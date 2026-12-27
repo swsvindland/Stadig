@@ -123,6 +123,9 @@ public final class LiftApp {
     /// (`ScoreDayRecord.saved(over:)`): from then on today's own are the later ones. Nothing else would have them worked out again that day.
     private var scoresStandUntil: Date?
 
+    /// Whether the shared files are to be read again before anything else is done (`refresh`): one was taken, or Kotlin asks for it.
+    var sharedIsStale = false
+
     /// Tests: called at the start of every read of the store; an error it returns fails that read.
     var beforeRead: (() -> LiftCoreError?)?
 
@@ -390,7 +393,11 @@ public final class LiftApp {
     /// can be kept (`scoresStandUntil`). A zone that keeps the day moves the revision, and so does the fast, as nothing else in the status
     /// would say that the screens are out of date. (Read again after a write, they already know.) With nothing to analyse, scores that
     /// couldn't be saved are tried again, alone.
+    ///
+    /// Shared files that were taken and not read yet are read before anything else is done, whatever the call is for: a change saved over
+    /// what was held would be later than Stadig Macro's, and nobody would hear that it took its place.
     func refresh(_ moment: Moment) throws(LiftCoreError) {
+        if !stale, sharedIsStale { try readShared(moment) }
         guard let read, !stale else { return try reload(moment) }
         let scoresAreDue = scoresStandUntil.map { moment.now >= $0 } ?? false
         let fastIsLonger = FastingTraining.hoursSaid(read.nutrition?.fast, now: moment.now) != read.fastHours
@@ -470,6 +477,7 @@ public final class LiftApp {
         // After the copies are noted, which what comes in is added to.
         merge(shared: ownLifeModes, into: &state, moment)
         read = state
+        sharedIsStale = false
         // What waits was made past the copy there was then, so one it isn't past is another device's, and later.
         unsavedScores = unsavedScores.filter { _, record in
             guard let copy = copies[ScoreDayRecord.kind]?[record.id] else { return true }

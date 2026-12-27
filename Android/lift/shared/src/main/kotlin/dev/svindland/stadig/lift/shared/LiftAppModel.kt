@@ -606,11 +606,13 @@ class LiftAppModel(
     }
 
     /**
-     * The app is about to leave the front, and what Stadig Macro changes from here on is read on coming back. A rest whose end has come was
-     * seen out, on whichever page they were, and only the session's own page takes its alarm back: an inexact one could still come, minutes
-     * later, to say what they know.
+     * A window of the app leaves the front, and [inFront] says by now whether another is there still, as beside it on a split screen: then
+     * the app is too, and this is for the last of them. What Stadig Macro changes from here on is read on coming back. A rest whose end has
+     * come was seen out, on whichever page they were, and only the session's own page takes its alarm back: an inexact one could still
+     * come, minutes later, to say what they know.
      */
     fun leavesTheFront() {
+        if (inFront()) return
         hearing?.cancel()
         val ends = armed ?: return
         if (clock() < ends) return
@@ -688,7 +690,7 @@ class LiftAppModel(
      * Restores the backup at [path]. One that was taken in sets [AppState.Ready] with its status, and what's held here about the records
      * there were before is let go of: tried again or put back now, it would go over the restored ones. The session goes on, and so does
      * what there is to say of it. Whoever asked may have gone by the time it's in, and it's let go of all the same. Stadig Macro is read
-     * again, in case the backup had an older copy of what it shares.
+     * again, whole: of each file the restore leaves the later by its date, and a date from a clock that was wrong isn't the last word.
      */
     suspend fun restoreBackup(path: String): BridgeResult<RestoreAnswer> {
         val zoneId = knownZone()

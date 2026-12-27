@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
+import android.util.Log
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 
@@ -20,7 +21,7 @@ interface MacroLink {
     /** Reads it now, or once more after the reading that's running. */
     fun ask()
 
-    /** Reads it now, and has all of it taken again: a restore may have put older files in the place of what was. */
+    /** Reads it now, and has all of it taken again: after a restore, which can leave another copy in the files than the one it had. */
     fun askAfresh()
 
     /** Asks, and returns at the end of a reading or after [atMost], whichever is first. */
@@ -32,7 +33,10 @@ interface MacroLink {
     fun close()
 }
 
-/** Tells Stadig Macro of what this app writes in the shared files, once Swift is done with the call that wrote it. */
+/**
+ * Tells Stadig Macro of what this app writes in the shared files, once Swift is done with the call that wrote it. That call's answer stands
+ * if the telling fails: what it saved is saved, and Stadig Macro reads the files when it's next opened.
+ */
 internal class OwnWrites(
     private val told: () -> Unit,
 ) {
@@ -42,6 +46,10 @@ internal class OwnWrites(
     fun are(now: Long) {
         if (now == count) return
         count = now
-        told()
+        try {
+            told()
+        } catch (failure: RuntimeException) {
+            Log.w("OwnWrites", "Stadig Macro couldn't be told of a write (${failure.javaClass.simpleName})")
+        }
     }
 }

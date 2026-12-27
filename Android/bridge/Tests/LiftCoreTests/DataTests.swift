@@ -444,19 +444,17 @@ extension LiftCoreSuites {
             }
         }
 
-        /// A file that's no backup changes nothing on the screens, and what waits is read as it would have been.
+        /// A file that's no backup changes nothing on the screens. What waited to be read is news in its answer, and told once.
         @Test func afterARefusalWhatWasHandedOverIsStillNews() throws {
             try LiftAppSharedTests.phone { phone in
                 let app = try phone.setUp()
-                try phone.write([LiftAppSharedTests.trip()], .lifeModes)
-                let file = try Data(contentsOf: phone.macro.directory.appending(path: SharedKey.lifeModes.path))
-                #expect(try app.takeShared(path: SharedKey.lifeModes.path, file: [UInt8](file), nowMillis: Self.now))
                 let (before, picked) = (try phone.status(app), phone.folder.appending(path: "picked"))
+                try phone.write([LiftAppSharedTests.trip()], .lifeModes)
+                #expect(try phone.take(into: app) == 1 && app.read?.lifeModes == [])
                 try Data("Bench 100 kg".utf8).write(to: picked)
                 let answer = try Self.restore(app, picked, at: Self.now)
-                #expect(answer.refused != nil && answer.status == before && app.read?.lifeModes == [])
-                let after = try LiftAppTests.status(app.readSharedJSON(nowMillis: Self.now, zoneID: Today.oslo))
-                #expect(after.revision == before.revision + 1 && app.read?.lifeModes.count == 1)
+                #expect(answer.refused != nil && answer.status?.revision == before.revision + 1 && app.read?.lifeModes.count == 1)
+                #expect(try LiftAppTests.status(app.readSharedJSON(nowMillis: Self.now, zoneID: Today.oslo)) == answer.status)
             }
         }
 

@@ -356,8 +356,9 @@ class LiftAppDeviceTest {
         }
 
     /**
-     * The backup has a plan of Stadig Macro's from a phone whose clock was years ahead, and Macro's own hasn't changed since it was handed
-     * over: nothing but the restore says that it's to come again.
+     * The backup has a plan of Stadig Macro's from a phone whose clock was years ahead: of two the later stays, so only one with such a date
+     * gets in the place of Macro's. Its own hasn't changed since it was handed over, and nothing but the restore says that it's to come
+     * again.
      */
     @Test
     fun macrosPlanComesBackOverABackups() =
