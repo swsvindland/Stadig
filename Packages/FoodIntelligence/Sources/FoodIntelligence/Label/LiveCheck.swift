@@ -101,12 +101,15 @@ enum LiveCheck {
                 let end = Self.rowEnd(of: field, in: line, after: label.upperBound)
                 // "Calories per gram: Fat 9 Carbohydrate 4" is a footnote up to the row; "Calories
                 // from Fat 70" and "Sodium Less than 2,400mg" name the row, not its amount.
-                if Self.footnote.matches(String(line[..<end])) || Self.notAmount.matches(String(line[label.lowerBound..<end])) { continue }
+                let own = String(line[label.lowerBound..<end])
+                if Self.footnote.matches(String(line[..<end])) || Self.notAmount.matches(own) || NutritionLabel.isLimit(own) { continue }
                 var amounts = LabelAssist.amounts(in: [String(line[label.upperBound..<end])])
                 // A big number can land on a line of its own, under its label.
                 if amounts.isEmpty, i + 1 < lines.count {
                     let next = lines[i + 1]
-                    if !Self.footnote.matches(next), !Self.notAmount.matches(next), !Self.rowStarts.contains(where: { $0.matches(next) }) {
+                    if !Self.footnote.matches(next), !Self.notAmount.matches(next), !NutritionLabel.isLimit("\(own) \(next)"),
+                        !Self.rowStarts.contains(where: { $0.matches(next) })
+                    {
                         amounts = LabelAssist.amounts(in: [next])
                     }
                 }
@@ -150,7 +153,8 @@ enum LiveCheck {
         /// 2,000 calorie diet".
         private static let footnote = Pattern(#"per\s*gram|calorie\s*diet|calories\s*a\s*day"#)
         /// Rows that name a nutrient without giving this food's amount. A % Daily Value needs no
-        /// entry: `LabelAssist.amounts` never reads one, so "Total Fat 7g (9% DV)" still gives 7.
-        private static let notAmount = Pattern(#"from\s*fat|fat\s*cal\b|lowered|less\s*than\s*\d[\d,]+"#)
+        /// entry: `LabelAssist.amounts` never reads one, so "Total Fat 7g (9% DV)" still gives 7. A
+        /// day's limit is FoodDatabase's to tell (`NutritionLabel.isLimit`).
+        private static let notAmount = Pattern(#"from\s*fat|fat\s*cal\b|lowered"#)
     }
 }

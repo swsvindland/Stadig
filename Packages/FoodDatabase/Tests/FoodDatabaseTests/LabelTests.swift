@@ -72,6 +72,8 @@ struct LabelTests {
         // A footer limit on the next line is not this food's sodium.
         let footer = try #require(NutritionLabel.parse(lines: ["Calories 250", "Total Fat 12g", "Protein 5g", "Sodium", "Less than 2,400mg"]))
         #expect(footer.missing.contains("sodium"))
+        let own = try #require(NutritionLabel.parse(lines: ["Calories 250", "Total Fat 12g", "Protein 5g", "Sodium", "Menos de 5mg"]))
+        #expect(own.nutrients.sodium == 2.5)
         #expect(NutritionLabel.parse(lines: ["SANDWICH BREAD", "Ingredients: Wheat Flour, Water, Sugar"]) == nil)
     }
 
@@ -277,6 +279,9 @@ struct LabelTests {
     @Test func lessThanAnAmountWithAComma() {
         let fat = { (text: String) in NutritionLabel.read(boxes([("Total Fat less than \(text)", 0.03, 0.1)])).amounts["fat"] }
         #expect([fat("0,5 g"), fat("0.5 g"), fat("0,125 g"), fat("65g"), fat("65,5 g"), fat("1,000 g")] == [0.25, 0.25, 0.0625, nil, nil, nil])
+        // Only the words that end a box go with the next one's number.
+        let row = boxes([("Dietary Fiber less than 1g Sodium", 0.03, 0.1), ("160mg", 0.6, 0.1)])
+        #expect(NutritionLabel.read(row).amounts == ["fiber": 0.5, "sodium": 160])
     }
 
     /// ".5 g" was 5 g. The dots up to an amount aren't its point, nor is the one that ends the name.
@@ -326,6 +331,34 @@ struct LabelTests {
     func aDaysLimitThatWasMisread(row: [String]) {
         let read = NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) }))
         #expect(read.amounts.isEmpty)
+    }
+
+    /// The footer's row for sodium, cut or worded in every way it's been seen, on a label whose own sodium wasn't read.
+    @Test(arguments: [
+        ["Sodium Less than", "2,400mg"], ["Sodium Less than", "2,400mg 2,400mg"], ["Sodium Less than 2", "400mg"], ["Total Fat Less than", "65g"],
+        ["Sodium Less than/Menos de", "2,400mg"], ["Sodium Max.", "2,400mg"], ["Sodium Less than/Menos de 2,400mg"],
+        ["Sodium / Sodio", "Less than / Menos de 2,400mg"], ["Sodium Menos de 2,400mg 2,400mg"], ["Sodium Moins de 2 400 mg"],
+        ["Sodium Moins de", "2 400 mg"], ["Sodium Not more than 2,400mg"], ["Sodium", "Max. 2,400mg"], ["Sodium Max: 2,400mg"],
+        ["Sodium Maximum 2,400mg"], ["Sodium Iess than 2,400mg"], ["Sodium Les than 2,400mg"], ["Sodium", "ess than 2,400mg"],
+        ["Sodium ess than", "2,400mg"], ["SodiumLess than", "2,400mg"],
+    ])
+    func aDaysLimitHoweverItsCutOrWorded(row: [String]) {
+        #expect(NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) })).amounts.isEmpty)
+    }
+
+    /// Each of those words before an amount of the food's own, which is logged as half its bound.
+    @Test(
+        arguments: [
+            (["Dietary Fiber Less than", "1g"], "fiber", 0.5), (["Dietary Fiber Less than 1", "g"], "fiber", 0.5),
+            (["Dietary Fiber Less than 1g"], "fiber", 0.5), (["Dietary Fiber", "Les than 1 g"], "fiber", 0.5),
+            (["Dietary Fiber Menos de 1 g"], "fiber", 0.5), (["Dietary Fiber Moins de", "1 g"], "fiber", 0.5),
+            (["Dietary Fiber Less than/Menos de 1 g"], "fiber", 0.5), (["Sodium", "Not more than 5mg"], "sodium", 2.5),
+            (["Sodium Max: 5mg"], "sodium", 2.5), (["Sodium <5mg"], "sodium", 2.5), (["Sodium 160mg"], "sodium", 160),
+            (["Sodium", "160mg", "Less than 2,400mg"], "sodium", 160),
+            (["Includes less than/menos de 1g Added Sugars"], "addedSugar", 0.5),
+        ] as [([String], String, Double)])
+    func anAmountBesideThoseWords(row: [String], key: String, amount: Double) {
+        #expect(NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.3 * Double($0), 0.1) })).amounts == [key: amount])
     }
 
     /// Only a zero can have more than three digits after its comma, and the camera may have read that zero as an O.

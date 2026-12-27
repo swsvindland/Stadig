@@ -88,6 +88,17 @@ struct LiveScanTests {
         #expect(!LiveCheck.Printed(joined).contains(1, as: .fat))
     }
 
+    /// The footer's sodium, in the words FoodDatabase's reader knows a limit by, and on the line after them.
+    @Test(arguments: [
+        ["Sodium Less than 2,400mg 2,400mg"], ["Sodium Less than", "2,400mg"], ["Sodium Menos de 2,400mg"], ["Sodium Less than/Menos de 2,400mg"],
+        ["Sodium ess than 2,400mg"], ["Sodium", "Max. 2,400mg"],
+    ])
+    func aModelsCheckTakesNoDaysLimit(panel: [String]) {
+        let guess = LabelGuess(name: nil, brand: nil, values: [.sodium: 2400])
+        #expect(LiveCheck.label(guess, panel: panel).values.isEmpty)
+        #expect(LiveCheck.label(guess, panel: panel + ["Sodium 2,400mg 104%"]).values == ["sodium": 2400], "a food that has as much")
+    }
+
     @Test func aModelsCheckReadsBilingualLinearAndOldFormatRows() {
         func kept(_ values: [LabelGuess.Field: Double], _ panel: [String]) -> [String: Double] {
             LiveCheck.label(LabelGuess(name: nil, brand: nil, values: values), panel: panel).values

@@ -247,19 +247,32 @@ public enum NutritionLabel {
         Field("potassium", #"\bpotas(?:sium|\.)?"#, "mg", 10000),
     ]
 
+    /// "Less than" as labels say it: in three languages, with its first letter misread or lost ("Iess than", "ess than"), and two together
+    /// ("Less than/Menos de").
+    private static let bound =
+        #"(?:(?:less\s*than|\b[li1|]?es{1,2}\s*than|menos\s*de|moins\s*de|not\s*more\s*than|\bmax(?:imum|\.|\b))[\s/:]*)+"#
+    /// A box that ends in one, or in its first digit: the number is in the next one.
+    private static let boundAtEnd = Pattern(bound + #"\d?$"#, ignoringCase: true)
+    /// With two digits after it, or the comma of a thousand, it's a day's limit; with one digit an amount of the food's own.
+    private static let limit = bound + #"(?:\d\d|\d,(?!\d{1,3}\s*(?:mg|g|mcg|µg)\b))"#
+    private static let limits = Pattern(limit, ignoringCase: true)
+
+    /// Whether a row gives a day's limit ("Sodium Less than 2,400mg") and not the food's own amount.
+    public static func isLimit(_ row: String) -> Bool { limits.test(digits(row)) }
+
     /// Lines that mention a nutrient without giving its amount for this food.
     private static let noise = Pattern(
-        #"per\s*gram|calorie\s*diet|calories\s*a\s*day|from\s*fat|fat\s*cal\b|daily\s*value|lowered|less\s*than\s*(?:\d\d|\d,(?!\d{1,3}\s*(?:mg|g|mcg|µg)\b))|%\s*dv"#,
+        #"per\s*gram|calorie\s*diet|calories\s*a\s*day|from\s*fat|fat\s*cal\b|daily\s*value|lowered|%\s*dv|\#(limit)"#,
         ignoringCase: true)
     /// "Less than 2,400mg" is a day's limit, however it was misread ("2,40Omg", "2, 400mg", "2,4"), and "less than 0,5 g" an amount.
     private static func isNoise(_ text: String) -> Bool { noise.test(digits(text)) }
 
     private static let zeroAsO = Pattern(#"(?<=\d|^|[\s<(])[Oo](?=\s*(?:m?g|\d|[.,]\d|\*|%|$))"#)
     private static let oneAsL = Pattern(#"(?<=\s|^|<)[lI|](?=\s*m?g\b)"#)
-    private static let amountPattern = Pattern(#"^\s*(<|less\s*than\s*)?(\#(LabelNumber.form))\s*(mg|g|kcal|mcg|µg)?\b"#, ignoringCase: true)
-    private static let leadIn = Pattern(#"^[^\d<]{0,20}?(?=<|\d|[Oo](?:\s*m?g\b|[.,]\d)|less)"#, ignoringCase: true)
+    private static let amountPattern = Pattern(#"^\s*(<|\#(bound))?(\#(LabelNumber.form))\s*(mg|g|kcal|mcg|µg)?\b"#, ignoringCase: true)
+    private static let leadIn = Pattern(#"^[^\d<]{0,20}?(?=<|\d|[Oo](?:\s*m?g\b|[.,]\d)|\#(bound))"#, ignoringCase: true)
     private static let amountOnly = Pattern(
-        #"^\s*(?:<|less\s*than\s*)?\#(LabelNumber.form)\s*(?:mg|g|kcal|mcg|µg)?\s*\*?\s*$"#, ignoringCase: true)
+        #"^\s*(?:<|\#(bound))?\#(LabelNumber.form)\s*(?:mg|g|kcal|mcg|µg)?\s*\*?\s*$"#, ignoringCase: true)
 
     private static func isAmountOnly(_ line: String) -> Bool { amountOnly.test(digits(line)) }
 
@@ -337,9 +350,10 @@ public enum NutritionLabel {
                 return value
             }
             guard let next = rightOf(index, boxes) else { continue }
-            // A footer split as "Sodium" | "Less than 2,400mg" gives a limit, not this food's amount.
-            if isNoise(next.text) { continue }
-            if let amount = leadingAmount(next.text),
+            // A footer split as "Sodium" | "Less than 2,400mg" gives a limit, not this food's amount, and so does one split after those words.
+            let number = (boundAtEnd.first(in: text)?[0] ?? "") + next.text
+            if isNoise(number) { continue }
+            if let amount = leadingAmount(number),
                 let value = convert(field, amount, implied: implied || field.unit == "kcal" || !amount.unit.isEmpty),
                 value <= field.plausible
             {
@@ -405,7 +419,7 @@ public enum NutritionLabel {
     }
 
     private static let addedSugar = Pattern(
-        #"incl(?:udes|\.)?\s*(<|less\s*than\s*)?(\#(LabelNumber.form))\s*g\s*(?:of\s*)?added"#,
+        #"incl(?:udes|\.)?\s*(<|\#(bound))?(\#(LabelNumber.form))\s*g\s*(?:of\s*)?added"#,
         ignoringCase: true)
 
     /// "Includes 10g Added Sugars" gives the amount before the nutrient's name.
