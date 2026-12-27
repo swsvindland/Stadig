@@ -150,8 +150,10 @@ struct FamilySyncTests {
         lift.push()
         macro.push()
         #expect(family.all(SharedFileRecord.self).count == 1)
-        #expect(SharedFileRecord.id(for: "core/profile.json") == SharedFileRecord.id(for: "core/profile.json"))
-        #expect(SharedFileRecord.id(for: "core/profile.json") != SharedFileRecord.id(for: "core/calendar.json"))
+        // As the family's database has them: another word or another id, and every file would be there twice.
+        #expect(SharedFileRecord.kind == "shared-file")
+        #expect(SharedFileRecord.id(for: "core/profile.json").uuidString == "9946A8CD-1300-5FFC-8CA3-D5F92A0CE78A")
+        #expect(SharedFileRecord.id(for: "core/calendar.json").uuidString == "7C1F11ED-94A7-52BF-B98C-03DBCB9111D3")
     }
 
     @Test func startingUpBringsDownWhatsThereAndSendsUpWhatsNew() throws {

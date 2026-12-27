@@ -37,7 +37,7 @@ public struct CardioMeasure: Hashable, Codable, Sendable {
 /// What a conditioning entry asks for and takes back: an intensity and an amount.
 public struct CardioSpec: Hashable, Codable, Sendable {
     /// A setting noted and carried over from one time to the next, never progressed.
-    public enum Setting: String, Codable, Sendable { case incline, easyInterval }
+    public enum Setting: String, Codable, Sendable, CaseIterable { case incline, easyInterval }
 
     public var intensity: CardioMeasure
     public var amount: CardioMeasure

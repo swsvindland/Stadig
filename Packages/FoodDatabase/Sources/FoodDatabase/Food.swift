@@ -2,7 +2,7 @@ import Foundation
 import SystemCore
 
 /// What a food's nutrient values are per: 100 g, 100 ml, or one serving (custom foods without a weight).
-public enum FoodBasis: String, Codable, Sendable {
+public enum FoodBasis: String, Codable, Sendable, CaseIterable {
     case g, ml, serving
 }
 
@@ -31,7 +31,7 @@ extension Portion {
     }
 }
 
-public enum FoodSource: String, Codable, Sendable {
+public enum FoodSource: String, Codable, Sendable, CaseIterable {
     case usda, off, custom, recipe, label
 }
 

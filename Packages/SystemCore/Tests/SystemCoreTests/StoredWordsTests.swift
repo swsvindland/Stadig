@@ -9,6 +9,7 @@ import Testing
 struct StoredWordsTests {
     @Test func everyWordStoredIsStillRead() {
         let changes: [[String]] = [
+            changed(AdjustmentKind.self, "bump verify hold drop found"),
             changed(AppID.self, "liftTrack macroTrack knowledge hub"),
             changed(
                 ActivityType.self,
@@ -16,7 +17,7 @@ struct StoredWordsTests {
                     + "hotYoga pilates mobility hiit climbing teamSport racquet dance strength other"
             ),
             changed(BiologicalSex.self, "male female unspecified"),
-            lost(BlockKind.self, "assessment neutral standard minimumEffective"),
+            changed(BlockKind.self, "assessment neutral standard minimumEffective"),
             changed(BodySide.self, "left right both"),
             changed(DistanceUnit.self, "km mile"),
             changed(EnduranceBenchmark.self, "row2k bike12min stairs10min run2_4k"),
@@ -26,8 +27,8 @@ struct StoredWordsTests {
                     + "stairClimber treadmill"
             ),
             changed(EquipmentAccess.self, "fullGym homeGym hotelGym bodyweightOnly"),
-            lost(FatigueStatus.self, "fresh productive strained overreached"),
-            lost(FFMIBand.self, "lotsOfRoom someRoom nearCeiling"),
+            changed(FatigueStatus.self, "fresh productive strained overreached"),
+            changed(FFMIBand.self, "lotsOfRoom someRoom nearCeiling"),
             changed(FoodControl.self, "cooking mixed eatingOut"),
             changed(IllnessKind.self, "aboveNeck systemic"),
             changed(InjurySeverity.self, "mild moderate severe"),
@@ -39,26 +40,26 @@ struct StoredWordsTests {
             changed(Muscle.Region.self, "push pull legs core"),
             changed(OutcomeGoal.self, "leaner biggerAndStronger stronger fitter moreMobile healthier"),
             changed(PhaseKind.self, "cut miniCut maintenance dietBreak reverseDiet recomp leanBulk"),
-            lost(PhaseSource.self, "macroTrack selfReported assumed"),
+            changed(PhaseSource.self, "macroTrack selfReported assumed"),
             changed(PhysiqueRegion.self, "shoulders chest back arms core glutes thighs calves"),
             changed(Processing.self, "1 2 3 4"),
-            lost(ProgressionMode.self, "findingWeight load reps deload"),
+            changed(ProgressionMode.self, "findingWeight load reps deload"),
             changed(ProportionTargets.self, "vTaper hourglass leannessOnly off"),
-            lost(QuestStatus.self, "open done skipped"),
+            changed(QuestStatus.self, "open done skipped"),
             changed(SelfReportedPhase.self, "cutting maintaining bulking notSure"),
-            lost(SessionKind.self, "strength conditioning mobility benchmark activity nutrition"),
+            changed(SessionKind.self, "strength conditioning mobility benchmark activity nutrition"),
             changed(SetKind.self, "warmup working findingWeight repOut deload fast"),
             changed(SetRating.self, "green orange red"),
             changed(SetStyle.self, "restPause dropSet"),
-            lost(StallReport.Reading.self, "expectedInDeficit recovery programming"),
+            changed(StallReport.Reading.self, "expectedInDeficit recovery programming"),
             changed(StatKind.self, "strength physique endurance vitality agility discipline"),
             changed(StrengthCategory.self, "squat floorPull horizontalPress inclinePress verticalPress verticalPull horizontalPull"),
             changed(StrengthCategory.Region.self, "lower upperPush upperPull"),
-            lost(SupplementFacts.Source.self, "dsld label custom"),
+            changed(SupplementFacts.Source.self, "dsld label custom"),
             changed(TimeOfDay.self, "morning midday evening"),
             changed(TrainingExperience.self, "novice intermediate experienced"),
-            lost(TrainingPriority.Source.self, "strength physique agility endurance hub person"),
-            lost(Trajectory.self, "ahead onPace stalled regressing notEnoughData"),
+            changed(TrainingPriority.Source.self, "strength physique agility endurance hub person"),
+            changed(Trajectory.self, "ahead onPace stalled regressing notEnoughData"),
             changed(Weekday.self, "1 2 3 4 5 6 7"),
             changed(WeightUnit.self, "kg lb"),
         ]
@@ -91,22 +92,22 @@ struct StoredWordsTests {
         #expect(same(ActivitySource.self, json))
     }
 
-    /// What's wrong with `words`, each as an app has stored it: one that isn't read any more, or is written differently.
-    private func lost<T: Codable>(_ type: T.Type, _ words: String) -> [String] {
-        words.split(separator: " ").filter { word in
-            let json = "[\(Int(word) == nil ? "\"\(word)\"" : String(word))]"
-            let read = try? JSONDecoder().decode([T].self, from: Data(json.utf8))
-            return read.flatMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) } != json
-        }.map { "\(type) \($0)" }
-    }
-
-    /// And one that's new, so that it's listed here before anything is stored with it.
+    /// What's wrong with `words`, each as an app has stored it: one that isn't read any more, or is written differently, and a case that isn't
+    /// among them, so that it's listed here before anything is stored with it.
     private func changed<T: Codable & CaseIterable & RawRepresentable>(_ type: T.Type, _ words: String) -> [String] {
-        let listed = Set(words.split(separator: " ").map(String.init))
-        return lost(type, words) + T.allCases.map { "\($0.rawValue)" }.filter { !listed.contains($0) }.map { "\(type) \($0) isn't listed" }
+        let listed = words.split(separator: " ").map(String.init)
+        let name = String(reflecting: type)
+        let lost = listed.map { Int($0) == nil ? "\"\($0)\"" : $0 }.filter { word in
+            let read = try? JSONDecoder().decode([T].self, from: Data("[\(word)]".utf8))
+            return read.flatMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) } != "[\(word)]"
+        }
+        let new = T.allCases.map { "\($0.rawValue)" }.filter { !listed.contains($0) }
+        return lost.map { "\(name) \($0) isn't read any more: keep the old word, `case new = \($0)`" }
+            + new.map { "\(name) \($0) is new: list it here" }
     }
 
-    /// Whether JSON with something inside its word is still read and written as it is.
+    /// Whether JSON with something inside its word is still read and written as it is. Such a type can't list its cases: a new one is added to its
+    /// test by hand. A renamed one keeps its old word in `CodingKeys`.
     private func same<T: Codable>(_ type: T.Type, _ json: String) -> Bool {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys

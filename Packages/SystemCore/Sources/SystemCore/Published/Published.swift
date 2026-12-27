@@ -3,7 +3,7 @@ import Foundation
 // What the apps publish for each other in the shared container: sessions, summaries, the training
 // calendar and nutrition. Each app still works on its own without any of it.
 
-public enum QuestStatus: String, Codable, Sendable { case open, done, skipped }
+public enum QuestStatus: String, Codable, Sendable, CaseIterable { case open, done, skipped }
 
 /// One concrete action. Every insight ends in one, or it isn't shown.
 public struct Quest: Hashable, Codable, Sendable, Identifiable {
@@ -54,7 +54,7 @@ public enum Quests {
     }
 }
 
-public enum Trajectory: String, Codable, Sendable {
+public enum Trajectory: String, Codable, Sendable, CaseIterable {
     case ahead, onPace, stalled, regressing, notEnoughData
 
     public var label: String {
@@ -69,7 +69,7 @@ public enum Trajectory: String, Codable, Sendable {
 }
 
 /// The shared format every app writes: a session happened, here are the metrics.
-public enum SessionKind: String, Codable, Sendable {
+public enum SessionKind: String, Codable, Sendable, CaseIterable {
     case strength, conditioning, mobility, benchmark, activity, nutrition
 }
 

@@ -86,7 +86,7 @@ extension SetPrescription {
     }
 }
 
-public enum ProgressionMode: String, Codable, Sendable {
+public enum ProgressionMode: String, Codable, Sendable, CaseIterable {
     /// Week one: the person picks, rates, and the app adjusts until the weight is right.
     case findingWeight
     /// Fine increments: load rises, reps hold.
@@ -216,7 +216,7 @@ enum LoadMath {
 
 // MARK: - Set to set
 
-public enum AdjustmentKind: String, Codable, Sendable {
+public enum AdjustmentKind: String, Codable, Sendable, CaseIterable {
     case bump, verify, hold, drop, found
 }
 
@@ -612,7 +612,7 @@ extension Double {
 // MARK: - Stalls
 
 public struct StallReport: Hashable, Codable, Sendable, Identifiable {
-    public enum Reading: String, Codable, Sendable {
+    public enum Reading: String, Codable, Sendable, CaseIterable {
         /// During a cut: expected, not a plateau.
         case expectedInDeficit
         /// Beat up and stalled: a recovery problem before a programming one.

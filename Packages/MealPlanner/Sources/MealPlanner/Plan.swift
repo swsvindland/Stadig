@@ -151,7 +151,7 @@ extension PlannedItem {
 
 /// A dish made in a batch: the same in every container.
 public struct PlannedRecipe: Hashable, Codable, Sendable, Identifiable {
-    public enum Kind: String, Codable, Sendable {
+    public enum Kind: String, Codable, Sendable, CaseIterable {
         /// Protein, carb and a vegetable in a flavour.
         case bowl
         case template
@@ -199,7 +199,7 @@ extension PlannedRecipe {
 /// One meal on one day.
 public struct PlannedMeal: Hashable, Codable, Sendable, Identifiable {
     /// Where the day's serving waits until it's eaten.
-    public enum Storage: String, Codable, Sendable {
+    public enum Storage: String, Codable, Sendable, CaseIterable {
         case fridge, freezer, onTheDay
     }
 

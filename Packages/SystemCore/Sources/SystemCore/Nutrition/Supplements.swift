@@ -84,7 +84,7 @@ extension SupplementIngredient {
 /// A supplement's label: its serving and what's in it. From the NIH Dietary Supplement Label
 /// Database, a photo of the panel, or typed in.
 public struct SupplementFacts: Hashable, Codable, Sendable, Identifiable {
-    public enum Source: String, Codable, Sendable { case dsld, label, custom }
+    public enum Source: String, Codable, Sendable, CaseIterable { case dsld, label, custom }
 
     /// "dsld:12345", or "custom:<uuid>" for one the person made.
     public var id: String

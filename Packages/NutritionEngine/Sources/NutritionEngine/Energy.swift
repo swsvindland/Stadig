@@ -283,7 +283,7 @@ public enum Energy {
 
 /// The targets in force from a day on: set at onboarding's end and by each weekly check-in.
 public struct CheckIn: Hashable, Codable, Sendable, Identifiable {
-    public enum Status: String, Codable, Sendable {
+    public enum Status: String, Codable, Sendable, CaseIterable {
         /// Updated from the data.
         case updated
         /// Not enough data yet; the previous numbers stand.

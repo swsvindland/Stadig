@@ -165,7 +165,7 @@ public enum SessionBlockKind: String, Codable, Sendable, CaseIterable, Comparabl
     }
 }
 
-public enum SlotRole: String, Codable, Sendable {
+public enum SlotRole: String, Codable, Sendable, CaseIterable {
     case main, accessory, mobility, warmup, conditioning, stretch, recovery
 }
 
@@ -301,7 +301,7 @@ extension SessionBlockPlan {
     }
 }
 
-public enum DayFocus: String, Codable, Sendable {
+public enum DayFocus: String, Codable, Sendable, CaseIterable {
     case full, upper, lower, push, pull, legs
 
     public var lowerBody: Bool { self == .lower || self == .legs }
@@ -386,7 +386,7 @@ public struct PlannedDay: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-public enum SplitKind: String, Codable, Sendable {
+public enum SplitKind: String, Codable, Sendable, CaseIterable {
     case fullBody, upperLower, upperLowerPushPullLegs, pushPullLegs
 
     public var label: String {
@@ -415,7 +415,7 @@ public struct Rationale: Codable, Hashable, Sendable {
 
 /// What a block's main lifts train for, which sets their rep ranges and rests. Accessories use
 /// hypertrophy ranges whatever the focus.
-public enum BlockFocus: String, Codable, Sendable {
+public enum BlockFocus: String, Codable, Sendable, CaseIterable {
     /// Heavier, with fewer reps and longer rests: bench 3–6.
     case strength
     /// More reps: bench 6–10.

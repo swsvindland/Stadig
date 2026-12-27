@@ -1,6 +1,6 @@
 import Foundation
 
-public enum BlockKind: String, Codable, Sendable {
+public enum BlockKind: String, Codable, Sendable, CaseIterable {
     /// The first weeks: find working weights, calibrate trust, establish baseline scores.
     case assessment
     /// General strength and hypertrophy at normal volume, valid in any nutrition phase: used while

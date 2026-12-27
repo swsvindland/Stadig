@@ -5,7 +5,7 @@ import SystemCore
 // scores are recomputed from them, so two devices can never disagree.
 
 /// How an entry got into the log, which says how far its numbers can be trusted.
-public enum EntrySource: String, Codable, Sendable {
+public enum EntrySource: String, Codable, Sendable, CaseIterable {
     case search, barcode, recent, favorite, copied, quickAdd, photo, description, label, shortcut
     /// One of the foods of a saved meal (``SavedMeal``), logged with the rest.
     case recipe

@@ -26,7 +26,7 @@ extension CardioNumbers {
 
 /// What today's cardio piece asks for, worked out from the piece's own logs and never stored beyond the session.
 public struct CardioTarget: Codable, Hashable, Sendable {
-    public enum Kind: String, Codable, Sendable {
+    public enum Kind: String, Codable, Sendable, CaseIterable {
         /// Nothing to go on yet: do it at a level you can hold, and say what that was.
         case baseline
         /// Whatever the rules ask next; after a miss that can be the same or less.
