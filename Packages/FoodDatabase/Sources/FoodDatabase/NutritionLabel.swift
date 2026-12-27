@@ -254,7 +254,7 @@ public enum NutritionLabel {
     /// "Less than 2,400mg" is a day's limit, however it was misread ("2,40Omg", "2, 400mg", "2,4"), and "less than 0,5 g" an amount.
     private static func isNoise(_ text: String) -> Bool { noise.test(digits(text)) }
 
-    private static let zeroAsO = Pattern(#"(?<=\d|^|\s|<)[Oo](?=\s*(?:m?g|\d|[.,]\d|\*|%|$))"#)
+    private static let zeroAsO = Pattern(#"(?<=\d|^|[\s<(])[Oo](?=\s*(?:m?g|\d|[.,]\d|\*|%|$))"#)
     private static let oneAsL = Pattern(#"(?<=\s|^|<)[lI|](?=\s*m?g\b)"#)
     private static let amountPattern = Pattern(#"^\s*(<|less\s*than\s*)?(\#(LabelNumber.form))\s*(mg|g|kcal|mcg|µg)?\b"#, ignoringCase: true)
     private static let leadIn = Pattern(#"^[^\d<]{0,20}?(?=<|\d|[Oo](?:\s*m?g\b|[.,]\d)|less)"#, ignoringCase: true)

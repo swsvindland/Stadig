@@ -159,6 +159,8 @@ struct SupplementTests {
         #expect(amounts["iron"] == 8)
         #expect(amounts["zinc"] == 11)
         #expect(facts.ingredients.last?.name == "Zinc (as zinc oxide)")
+        let cacao = SupplementLabel.parse(lines: ["Supplement Facts", "Serving Size 1 Tablet", "Caffeine from cacao 100 mg"])
+        #expect(cacao?.ingredients.map(\.name) == ["Caffeine from cacao"], "an O that ends a word is a letter")
         #expect(facts.ingredients.first { $0.key == "vitaminB12" }?.name == "Vitamin B12 (as cyanocobalamin)")
     }
 
@@ -177,7 +179,7 @@ struct SupplementTests {
             ("Calcium 1,000,000 mcg", "calcium", 1000), ("Potassium 1,250 mg", "potassium", 1250), ("Vitamin B6,10 mg", "vitaminB6", 10),
             ("Omega 3,1000 mg", "omega3", 1), ("Copper 0,0250 mg", "copper", 0.025), ("Potassium 0,0014 g", "potassium", 1.4),
             ("Copper .5 mg", "copper", 0.5), ("Copper ,5 mg", "copper", 0.5), ("Vitamin B12 ,5 mcg", "vitaminB12", 0.5),
-            ("Thiamin O,5 mg", "thiamin", 0.5), ("Thiamin O.5 mg", "thiamin", 0.5),
+            ("Thiamin O,5 mg", "thiamin", 0.5), ("Thiamin O.5 mg", "thiamin", 0.5), ("Zinc (O,5 mg)", "zinc", 0.5),
         ])
     func commas(line: String, key: String, amount: Double) throws {
         let facts = try #require(SupplementLabel.parse(lines: ["Supplement Facts", "Serving Size 2,5 ml", line]))

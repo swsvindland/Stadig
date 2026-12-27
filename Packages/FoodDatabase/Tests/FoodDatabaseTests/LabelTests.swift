@@ -255,6 +255,10 @@ struct LabelTests {
         Serving(printed: ".5 oz", amount: 14.2, unit: "g", label: ".5 oz"),
         Serving(printed: ",5 cup (55 g)", amount: 55, unit: "g", label: ",5 cup"),
         Serving(printed: "1 packet .5 g", amount: 0.5, unit: "g", label: "1 packet"),
+        // Most small servings are printed after a bracket, and the camera can take the zero there for an O.
+        Serving(printed: "1 packet (O.5g)", amount: 0.5, unit: "g", label: "1 packet"),
+        Serving(printed: "1/4 second spray (O,25 g)", amount: 0.25, unit: "g", label: "1/4 second spray"),
+        Serving(printed: "1 stick (O.5 oz)", amount: 14.2, unit: "g", label: "1 stick"),
         // A space between thousands, where the three digits after it begin with a zero. Any others are two numbers.
         Serving(printed: "1 bottle 1 000 ml", amount: 1000, unit: "ml", label: "1 bottle"),
         Serving(printed: "1 tub 1 050 g", amount: 1050, unit: "g", label: "1 tub"),
@@ -279,12 +283,20 @@ struct LabelTests {
     @Test(
         arguments: [
             (["Total Fat .5 g"], 0.5), (["Total Fat ,5 g"], 0.5), (["Total Fat <.5g"], 0.25), (["Total Fat less than .5 g"], 0.25),
-            (["Total Fat (.5 g)"], 0.5), (["Total Fat", ".5 g"], 0.5), (["Total Fat", ",5 g"], 0.5), (["Total Fat", "<.5g"], 0.25),
+            (["Total Fat (.5 g)"], 0.5), (["Total Fat ,25 g"], 0.25), (["Total Fat .125 g"], 0.125), (["Total Fat", ".5 g"], 0.5),
+            (["Total Fat", ",5 g"], 0.5), (["Total Fat", "<.5g"], 0.25),
             (["Total Fat ....5 g"], 5), (["Total Fat . . .5 g"], 5), (["Total Fat. 5 g"], 5),
         ] as [([String], Double)])
     func nothingBeforeThePointIsAZero(row: [String], fat: Double) {
         let read = NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) }))
         #expect(read.amounts["fat"] == fat)
+    }
+
+    /// Three digits after a bare comma are a thousand's whose number was lost: "1,160mg", not 0.16 mg.
+    @Test func threeDigitsAfterABareCommaAreAThousands() {
+        #expect(NutritionLabel.read(boxes([("Sodium ,160mg", 0.03, 0.1)])).amounts["sodium"] == 160)
+        #expect(NutritionLabel.read(boxes([("Sodium", 0.03, 0.1), (",160mg", 0.6, 0.1)])).amounts["sodium"] == nil)
+        #expect(NutritionLabel.read(boxes([("Protein ,1255 g", 0.03, 0.1)])).amounts["protein"] == 0.1255, "only a decimal has four")
     }
 
     @Test func theHeadingsPointIsntTheMeasures() {
@@ -308,6 +320,7 @@ struct LabelTests {
     @Test(arguments: [
         ["Sodium Less than 2,40Omg"], ["Sodium Less than 2,4O0mg"], ["Sodium Less than 2, 400mg", "2,400mg"],
         ["Sodium Less than 2,4OOmg", "2,400mg"], ["Sodium Less than 2,4", "2,400mg"], ["Sodium Less than 2,", "400mg"],
+        ["Sodium Less than 2", ",400mg"],
         ["Saturated Fat Less than 2Og", "25g"],
     ])
     func aDaysLimitThatWasMisread(row: [String]) {
