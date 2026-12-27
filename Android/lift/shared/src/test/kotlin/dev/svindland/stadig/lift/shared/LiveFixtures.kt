@@ -130,7 +130,24 @@ object LiveFixtures {
         dock = dock,
         options = null,
         joints = emptyList(),
+        glance = glance(),
     )
+
+    /** A second set of three in front. */
+    fun glance(exercise: String? = "Barbell Bench Press") =
+        SessionGlanceView(
+            exercise = exercise,
+            position = exercise?.let { SetPositionView(warmup = false, fast = false, number = 2, count = 3) },
+            style = null,
+            target =
+                exercise?.let {
+                    SetLineView(LineKind.Reps, seconds = null, reps = 8, load = null, parts = emptyList(), plus = false)
+                },
+            words = null,
+            short = null,
+            mobilityTest = false,
+            openUntilMillis = START + 6 * 3_600_000L,
+        )
 
     fun screen(
         live: LiveView?,

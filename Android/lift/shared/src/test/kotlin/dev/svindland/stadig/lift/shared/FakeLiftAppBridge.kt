@@ -42,6 +42,7 @@ class FakeLiftAppBridge(
     val planTapAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
     val exerciseAnswers = ConcurrentLinkedQueue<BridgeResult<ExerciseScreen>>()
     val liveBarAnswers = ConcurrentLinkedQueue<BridgeResult<LiveBarScreen>>()
+    val widgetAnswers = ConcurrentLinkedQueue<BridgeResult<String>>()
 
     val progressAnswers = ConcurrentLinkedQueue<BridgeResult<ProgressScreen>>()
     val shapeAnswers = ConcurrentLinkedQueue<BridgeResult<ShapeScreen>>()
@@ -434,6 +435,15 @@ class FakeLiftAppBridge(
         log += "liveBar"
         moments += StatusCall(nowMillis, zoneId)
         return planHeldBack(liveBarAnswers.poll() ?: checkNotNull(liveBarNow?.invoke()) { "No live bar answer queued" })
+    }
+
+    override suspend fun widget(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String> {
+        log += "widget"
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(widgetAnswers.poll()) { "No widget answer queued" }
     }
 
     override suspend fun progress(

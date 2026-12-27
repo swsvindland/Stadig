@@ -1,0 +1,34 @@
+{
+  "card" : {
+    "badge" : {
+      "kind" : "assessment",
+      "week" : 2
+    },
+    "exercises" : [
+      "Barbell Bench Press",
+      "Barbell Row",
+      "Overhead Press",
+      "Lat Pulldown"
+    ],
+    "planned" : 4,
+    "readings" : [
+      {
+        "day" : "today",
+        "done" : 1,
+        "from" : "2026-10-19",
+        "minutes" : 57
+      },
+      {
+        "day" : "past",
+        "done" : 1,
+        "from" : "2026-10-20"
+      },
+      {
+        "day" : "past",
+        "done" : 0,
+        "from" : "2026-10-26"
+      }
+    ],
+    "title" : "Upper A"
+  }
+}

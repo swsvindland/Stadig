@@ -129,7 +129,7 @@ extension LiftCoreSuites {
                 "timerStartedMillis", "empty", "lastTime", "number", "count", "filler", "logged", "message", "upNext", "repOutReps", "bar",
                 "exercise", "edit", "conditioningDone", "averageHeartRate", "heat", "startedMillis", "endsAtMillis", "shown", "change", "today",
                 "noteForTheEnd", "missingNumbers", "symbol", "look", "doNow", "instructions", "test", "testBest", "cardio", "howTo", "fillerID",
-                "saved", "undoes",
+                "saved", "undoes", "position", "target", "words", "short",
             ]
             for key in optionals { #expect(keys.contains(key), "No golden carries \(key)") }
         }
@@ -673,6 +673,23 @@ extension LiftCoreSuites {
             #expect(!keys.contains("assessment") && !keys.contains("recovery") && !keys.contains("weekQuestions"))
         }
 
+        @Test func theWidgetMatchesTheContract() throws {
+            try check(WidgetScreen.contractAssessment, against: "widget-screen.json")
+            try check(WidgetScreen.contractRestDay, against: "widget-screen-rest-day.json")
+            try check(WidgetScreen.contractEmpty, against: "widget-screen-empty.json")
+            try check([WidgetCard].contractOthers, against: "widget-cards.json")
+            // Every optional is in one of the first two, so Kotlin's mirror has to name each of them.
+            func card(_ name: String) throws -> [String: Any] {
+                let bytes = try Data(contentsOf: Self.contract.appendingPathComponent(name))
+                return try #require((try JSONSerialization.jsonObject(with: bytes) as? [String: Any])?["card"] as? [String: Any])
+            }
+            let (assessment, restDay) = (try card("widget-screen.json"), try card("widget-screen-rest-day.json"))
+            #expect(assessment["title"] != nil && (assessment["badge"] as? [String: Any])?["week"] != nil)
+            #expect((restDay["badge"] as? [String: Any])?["label"] != nil)
+            let reading = try #require((restDay["readings"] as? [[String: Any]])?.first)
+            #expect(reading["weekday"] != nil && reading["minutes"] != nil)
+        }
+
         @Test func everyReadingMapsToAKind() throws {
             #expect(try LoadView(.pickWeight, unit: .kg) == LoadView(kind: .pick, amount: nil, unit: "kg"))
             #expect(try LoadView(.bodyweight, unit: .kg) == LoadView(kind: .bodyweight, amount: nil, unit: "kg"))
@@ -802,6 +819,45 @@ extension TodayScreen {
         week: (7...13).map { WeekDayView(day: "2026-12-\(String(format: "%02d", $0))", trained: false, planned: false, isToday: $0 == 12) },
         banners: [], reentry: false, session: nil, note: nil, hasBlock: false, live: nil, shortOnTime: [], minutes: nil, scores: [],
         assessment: nil, actions: [], replan: nil, recovery: nil, quests: [], declared: [], logged: [], weekQuestions: nil)
+}
+
+extension WidgetScreen {
+    /// Monday's session in the assessment's second week, with one done: `widget-screen.json`, and Kotlin's fixture too.
+    static let contractAssessment = WidgetScreen(
+        card: WidgetCard(
+            title: "Upper A", badge: WidgetBadge(kind: "assessment", week: 2, label: nil),
+            exercises: ["Barbell Bench Press", "Barbell Row", "Overhead Press", "Lat Pulldown"], planned: 4,
+            readings: [
+                WidgetReading(from: "2026-10-19", day: "today", weekday: nil, minutes: 57, done: 1),
+                WidgetReading(from: "2026-10-20", day: "past", weekday: nil, minutes: nil, done: 1),
+                WidgetReading(from: "2026-10-26", day: "past", weekday: nil, minutes: nil, done: 0),
+            ]))
+
+    /// A Friday away, with next week's first session on its Tuesday: `widget-screen-rest-day.json`.
+    static let contractRestDay = WidgetScreen(
+        card: WidgetCard(
+            title: "Lower A", badge: WidgetBadge(kind: "life", week: nil, label: "Vacation"), exercises: ["Barbell Back Squat"], planned: 2,
+            readings: [
+                WidgetReading(from: "2026-10-23", day: "next", weekday: 2, minutes: 60, done: 2),
+                WidgetReading(from: "2026-10-26", day: "next", weekday: 2, minutes: 60, done: 0),
+                WidgetReading(from: "2026-10-27", day: "today", weekday: nil, minutes: 60, done: 0),
+                WidgetReading(from: "2026-10-28", day: "past", weekday: nil, minutes: nil, done: 0),
+            ]))
+
+    /// Before setup: `widget-screen-empty.json`.
+    static let contractEmpty = WidgetScreen(card: nil)
+}
+
+extension [WidgetCard] {
+    /// The badge and the day the other two don't have, and a block with nothing next: `widget-cards.json`.
+    static let contractOthers = [
+        WidgetCard(
+            title: "Full Body A", badge: WidgetBadge(kind: "deload", week: nil, label: nil), exercises: ["Barbell Back Squat"], planned: 1,
+            readings: [WidgetReading(from: "2026-10-19", day: "upNext", weekday: nil, minutes: 40, done: 0)]),
+        WidgetCard(
+            title: nil, badge: nil, exercises: [], planned: 0,
+            readings: [WidgetReading(from: "2026-10-19", day: "upNext", weekday: nil, minutes: nil, done: 0)]),
+    ]
 }
 
 extension OnboardingAnswers {
@@ -943,7 +999,8 @@ extension LiveSessionScreen {
                     refused: [RefusedNumber(number: "load", part: 0), RefusedNumber(number: "reps", part: nil)], refusedNews: 3), rest: nil,
                 mobility: nil,
                 undo: nil, logged: "0F7A3B5C-6E2D-4C1B-9A8E-7D6C5B4A3F21"),
-            options: contractOptions, joints: [ChoiceOption(id: "knee", label: "Knee", detail: nil)]),
+            options: contractOptions, joints: [ChoiceOption(id: "knee", label: "Knee", detail: nil)],
+            glance: contractGlance("Barbell Bench Press", number: 2, style: "dropSet")),
         ended: nil, edit: nil, saved: false)
 
     /// The rest after a set: `live-session-rest.json`.
@@ -965,7 +1022,7 @@ extension LiveSessionScreen {
                         target: SetLineView(kind: "load", seconds: nil, reps: 5, load: contractLoad, parts: [], plus: true),
                         platesPerSide: [20, 1.25], plateUnit: "kg", bar: 20), upNext: "Barbell Row"), mobility: nil, undo: nil,
                 logged: contractSetID),
-            options: nil, joints: []),
+            options: nil, joints: [], glance: contractGlance("Barbell Row", number: 3, style: "restPause")),
         ended: nil, edit: nil, saved: true)
 
     /// An exercise with one of its three sets done, looked at while the rest runs, with the superset it's in to do now:
@@ -1005,7 +1062,7 @@ extension LiveSessionScreen {
                 rest: RestView(
                     startedMillis: 1_792_404_600_000, endsAtMillis: 1_792_404_690_000, filler: nil, logged: nil, message: nil, next: nil,
                     upNext: "Barbell Bench Press"), mobility: nil, undo: nil, logged: nil),
-            options: contractOptions, joints: []),
+            options: contractOptions, joints: [], glance: contractGlance("Barbell Bench Press", number: 2, style: nil)),
         ended: nil, edit: nil)
 
     /// The mobility question: `live-session-mobility.json`.
@@ -1016,7 +1073,9 @@ extension LiveSessionScreen {
             exercises: 12, strip: nil, focus: nil, next: nil, look: nil, others: [], notes: [],
             dock: DockView(
                 kind: "mobility", logger: nil, rest: nil, mobility: "You're at 0:55. Mobility is about 10 more minutes.", undo: nil, logged: nil),
-            options: nil, joints: []),
+            options: nil, joints: [],
+            glance: contractGlance(
+                "Wall Slides", target: SetLineView(kind: "reps", seconds: nil, reps: 10, load: nil, parts: [], plus: false), number: 1)),
         ended: nil, edit: nil)
 
     /// Every set done, the last one still to undo: `live-session-done.json`.
@@ -1030,7 +1089,7 @@ extension LiveSessionScreen {
                 undo: JustLoggedView(
                     warmup: false, fast: false, number: 2, rating: "orange", ratingLabel: "Just right", repOutReps: nil, undoes: contractSetID),
                 logged: contractSetID),
-            options: nil, joints: []),
+            options: nil, joints: [], glance: contractGlance(nil)),
         ended: nil, edit: nil)
 
     /// No session, and a stale one closed by this call: `live-session-none.json`.
@@ -1042,11 +1101,27 @@ private let contractSetID = "32A4EB31-5FD7-41BE-A614-048F496AE840"
 private let contractItemID = "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0"
 
 /// A session with one exercise in front and its dock: what the tools' goldens each change a little of.
-private func contractLive(focus: FocusView, logger: LoggerView) -> LiveView {
+private func contractLive(focus: FocusView, logger: LoggerView, glance: SessionGlanceView) -> LiveView {
     LiveView(
         id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 0.25, exercise: 1,
         exercises: 4, strip: nil, focus: focus, next: nil, look: nil, others: [], notes: [],
-        dock: DockView(kind: "logger", logger: logger, rest: nil, mobility: nil, undo: nil, logged: nil), options: contractOptions, joints: [])
+        dock: DockView(kind: "logger", logger: logger, rest: nil, mobility: nil, undo: nil, logged: nil), options: contractOptions, joints: [],
+        glance: glance)
+}
+
+/// The set in front, or nothing left with no exercise. Any other line than a load's is said.
+private func contractGlance(_ exercise: String?, target: SetLineView? = nil, number: Int = 2, style: String? = nil) -> SessionGlanceView {
+    let load = SetLineView(kind: "load", seconds: nil, reps: 5, load: contractLoad, parts: [], plus: false)
+    return SessionGlanceView(
+        exercise: exercise, position: exercise.map { _ in PositionView(warmup: false, fast: false, number: number, count: 3) }, style: style,
+        target: exercise.map { _ in target ?? load }, words: nil, short: nil, mobilityTest: false, openUntilMillis: 1_792_425_600_000)
+}
+
+/// What isn't a set: a cardio piece's words, or a mobility test with none.
+private func contractGlance(_ exercise: String, words: String?, short: String?) -> SessionGlanceView {
+    SessionGlanceView(
+        exercise: exercise, position: nil, style: nil, target: nil, words: words, short: short, mobilityTest: words == nil,
+        openUntilMillis: 1_792_425_600_000)
 }
 
 private func contractFocus(
@@ -1092,7 +1167,8 @@ extension LiveSessionScreen {
                 parts: PartsView(
                     style: "restPause",
                     parts: [PartView(reps: 4, amount: nil, guess: false), PartView(reps: 3, amount: nil, guess: false)],
-                    canAddBurst: true, canRemoveBurst: true, empty: nil), conditioning: nil, heat: nil)),
+                    canAddBurst: true, canRemoveBurst: true, empty: nil), conditioning: nil, heat: nil),
+            glance: contractGlance("Lat Pulldown", style: "restPause")),
         ended: nil, edit: nil)
 
     /// The sauna, with the thermometer read and the timer running: `live-session-heat.json`.
@@ -1106,7 +1182,8 @@ extension LiveSessionScreen {
                     shown: 176, fahrenheit: true, minutes: 12,
                     explanation: HeatExplanationView(first: false, minutes: 10, shown: 175, change: "more", today: "hotter"),
                     startedMillis: 1_792_404_030_000, endsAtMillis: 1_792_404_750_000, finished: false),
-                refused: [RefusedNumber(number: "temperature", part: nil)])),
+                refused: [RefusedNumber(number: "temperature", part: nil)]),
+            glance: contractGlance("Sauna", target: SetLineView(kind: "duration", seconds: 720, reps: 0, load: nil, parts: [], plus: false))),
         ended: nil, edit: nil)
 
     /// A first time on the treadmill, its clock running. (What it logged and the logger never go together in a real screen; the
@@ -1128,7 +1205,8 @@ extension LiveSessionScreen {
                         contractField("setting", "Incline", "5", "%", accepts: "Between 0 and 30%."),
                         contractField("minutes", "Time", "20", "min", accepts: "Between 1 and 1440 min."),
                     ], needsNumbers: true, noteForTheEnd: "Note your speed and distance at the end: next time builds on them.", missingNumbers: nil,
-                    offersKeepGoing: false), heat: nil)),
+                    offersKeepGoing: false), heat: nil),
+            glance: contractGlance("Treadmill Incline Walk", words: "20 minutes at a speed you can hold", short: "20 min")),
         ended: nil, edit: nil)
 
     /// A first time on the stair climber after Done, its floors still to fill in: `live-session-cardio.json`.
@@ -1146,7 +1224,8 @@ extension LiveSessionScreen {
                         contractField("amount", "Floors", nil, "floors", labelSaysUnit: true, accepts: "Between 10 and 500 floors."),
                         contractField("minutes", "Time", "14", "min", accepts: "Between 1 and 1440 min."),
                     ], needsNumbers: true, noteForTheEnd: nil, missingNumbers: "Fill in the floors: next time builds on them.",
-                    offersKeepGoing: true), heat: nil, refused: [RefusedNumber(number: "amount", part: nil)])),
+                    offersKeepGoing: true), heat: nil, refused: [RefusedNumber(number: "amount", part: nil)]),
+            glance: contractGlance("Stair Climber", words: "15 minutes at a level you can hold", short: "15 min")),
         ended: nil, edit: nil)
 
     /// A drop set being corrected, over the session: `live-session-edit.json`.
@@ -1204,7 +1283,8 @@ extension LiveSessionScreen {
         var logger = contractLoggerView(controls: "test", kind: "rated", styled: false, parts: nil, conditioning: nil, heat: nil)
         logger.test = MobilityTestView(.contractRated)
         logger.testBest = "Ankles"
-        return LiveSessionScreen(status: contractStatus, live: contractLive(focus: focus, logger: logger), ended: nil, edit: nil)
+        let glance = contractGlance(test.label, words: nil, short: nil)
+        return LiveSessionScreen(status: contractStatus, live: contractLive(focus: focus, logger: logger, glance: glance), ended: nil, edit: nil)
     }()
 
     /// A finished cardio piece being corrected, its floors refused: `live-session-edit-cardio.json`.

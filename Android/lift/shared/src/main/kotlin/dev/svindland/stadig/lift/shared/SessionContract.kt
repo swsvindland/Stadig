@@ -301,7 +301,39 @@ data class LiveView(
     val options: ItemOptionsView?,
     /** The feedback sheet's joints: raw value ([ChoiceOption.id]) and label. */
     val joints: List<ChoiceOption>,
+    /** What the session's notification says, whatever the page shows. */
+    val glance: SessionGlanceView,
 )
+
+/**
+ * What a session says outside the app's window: what's in front of the person. The rest, its message, the title and the progress are
+ * [LiveView]'s own. With an [exercise] it's one of three, a set ([target]), a cardio piece ([words]) or a mobility test, and with none it's
+ * none of them: any other glance fails to decode, as a [LoadView] does whose amount doesn't match its kind.
+ */
+@Serializable
+data class SessionGlanceView(
+    /** The name of the exercise in front, not of one that's looked at; null once every set is done. */
+    val exercise: String?,
+    /** Which set it is, with its [target]. */
+    val position: SetPositionView?,
+    val style: SetStyle?,
+    /** The set's first set alone, as it's set large: its [style] is said beside it, and its parts aren't. */
+    val target: SetLineView?,
+    /** What a cardio piece asks for: the engine's sentence. */
+    val words: String?,
+    /** The same in a word or two, where there's no room for more. */
+    val short: String?,
+    val mobilityTest: Boolean,
+    /** When the session is left for good, if nothing more is done in it. */
+    val openUntilMillis: Long,
+) {
+    init {
+        val kinds = listOf(target != null, words != null, mobilityTest).count { it }
+        require(kinds == if (exercise == null) 0 else 1) { "A glance says $kinds things of what's in front" }
+        require((position != null) == (target != null)) { "A set has a place, and nothing else does" }
+        require(style == null || target != null) { "Only a set has a style" }
+    }
+}
 
 @Serializable
 data class StripRuler(

@@ -1,0 +1,33 @@
+[
+  {
+    "badge" : {
+      "kind" : "deload"
+    },
+    "exercises" : [
+      "Barbell Back Squat"
+    ],
+    "planned" : 1,
+    "readings" : [
+      {
+        "day" : "upNext",
+        "done" : 0,
+        "from" : "2026-10-19",
+        "minutes" : 40
+      }
+    ],
+    "title" : "Full Body A"
+  },
+  {
+    "exercises" : [
+
+    ],
+    "planned" : 0,
+    "readings" : [
+      {
+        "day" : "upNext",
+        "done" : 0,
+        "from" : "2026-10-19"
+      }
+    ]
+  }
+]

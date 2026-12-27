@@ -143,6 +143,16 @@ interface LiftAppBridge {
     ): BridgeResult<LiveBarScreen>
 
     /**
+     * What the next session's widget shows, as the text the widget's file holds: Swift's own, which decodes as a [WidgetScreen] or is
+     * [dev.svindland.stadig.swift.BridgeProblem.Unexpected] here, where the file that's there can still be kept. Asking is as for [plan].
+     * A launch that keeps nothing (`-inMemoryStore`) doesn't ask: its sample lifter would be on somebody's home screen.
+     */
+    suspend fun widget(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String>
+
+    /**
      * Progress: Strength and its lifts, the other scores, the ratings and what History has. [range] is what the changes are over,
      * "month" or "year". Asking is as for [plan].
      */
@@ -481,6 +491,12 @@ class RealLiftAppBridge(
         zoneId: String,
     ): BridgeResult<LiveBarScreen> =
         swiftCall(TAG) { bridgeJson<LiveBarScreen>(app.use { it.liveBarJSON(nowMillis, zoneId) }) }
+
+    override suspend fun widget(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String> =
+        swiftCall(TAG) { app.use { it.widgetJSON(nowMillis, zoneId) }.also { bridgeJson<WidgetScreen>(it) } }
 
     override suspend fun progress(
         range: String,

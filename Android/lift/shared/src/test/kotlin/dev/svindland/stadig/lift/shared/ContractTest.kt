@@ -17,6 +17,7 @@ import kotlin.reflect.typeOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 
 /**
  * Kotlin's half of the bridge's contract, against the golden files Swift's ContractTests write
@@ -227,6 +228,18 @@ class ContractTest {
     }
 
     @Test
+    fun theWidgetGoldensDecodeAndEncodeBack() {
+        for (name in listOf(
+            "widget-screen",
+            "widget-screen-rest-day",
+            "widget-screen-empty",
+        )) {
+            assertRoundTrips<WidgetScreen>("$name.json")
+        }
+        assertRoundTrips<List<WidgetCard>>("widget-cards.json")
+    }
+
+    @Test
     fun theDebugSessionDecodesAndEncodesBack() = assertRoundTrips<DebugSession>("debug-session.json")
 
     @Test
@@ -252,6 +265,40 @@ class ContractTest {
                 ?.heat
                 ?.endsAtMillis,
         )
+    }
+
+    @Test
+    fun aGlanceIsTheSetInFrontACardioPieceATestOrNothing() {
+        fun glance(name: String) = assertNotNull(live("live-session-$name.json").live).glance
+        assertEquals(SetStyle.DropSet, glance("logger").style)
+        assertEquals(SetPositionView(warmup = false, fast = false, number = 2, count = 3), glance("logger").position)
+        // Another exercise shows, and the glance is the one in front all the same.
+        assertEquals(
+            "Barbell Bench Press" to "Lat Pulldown",
+            glance("look").exercise to live("live-session-look.json").live?.focus?.name,
+        )
+        assertEquals("15 minutes at a level you can hold" to "15 min", glance("cardio").words to glance("cardio").short)
+        assertEquals(true to null, glance("test").mobilityTest to glance("test").words)
+        assertEquals(null to null, glance("done").exercise to glance("done").target)
+    }
+
+    @Test
+    fun theWidgetGoldensSayWhatEachDayReads() {
+        fun card(name: String) = BridgeJson.decodeFromString<WidgetScreen>(resource("$name.json")).card
+        val assessment = assertNotNull(card("widget-screen"))
+        assertEquals(WidgetBadge(WidgetBadgeKind.Assessment, week = 2, label = null), assessment.badge)
+        assertEquals(listOf(WidgetDay.Today, WidgetDay.Past, WidgetDay.Past), assessment.readings.map { it.day })
+        assertEquals(listOf(57, null, null), assessment.readings.map { it.minutes })
+        assertEquals(listOf(1, 1, 0), assessment.readings.map { it.done })
+        val restDay = assertNotNull(card("widget-screen-rest-day"))
+        assertEquals("Vacation", restDay.badge?.label)
+        assertEquals(listOf(2, 2, null, null), restDay.readings.map { it.weekday })
+        assertEquals(null, card("widget-screen-empty"))
+        // Every badge and every day has its name in a file, so one that Swift calls something else fails here.
+        val cards = BridgeJson.decodeFromString<List<WidgetCard>>(resource("widget-cards.json")) + assessment + restDay
+        assertEquals(WidgetBadgeKind.entries.toSet(), cards.mapNotNull { it.badge?.kind }.toSet())
+        assertEquals(WidgetDay.entries.toSet(), cards.flatMap { it.readings }.map { it.day }.toSet())
+        assertEquals(null, cards.first { it.title == null }.badge)
     }
 
     @Test
@@ -570,6 +617,69 @@ class ContractTest {
         assertFailsWith<IllegalArgumentException> { BridgeJson.decodeFromString<SessionScreen>(noAmount) }
     }
 
+    @Test
+    fun aGlanceWithTwoKindsIsRefused() {
+        val line = """"target":{"kind":"reps","reps":8,"parts":[],"plus":false}"""
+        val place = """"position":{"warmup":false,"fast":false,"number":2,"count":3}"""
+
+        fun glance(vararg fields: String) =
+            BridgeJson.decodeFromString<SessionGlanceView>(fields.joinToString(",", "{", ",\"openUntilMillis\":1}"))
+        val (up, set, words) = listOf(""""exercise":"Row"""", "$place,$line", """"words":"Level 8"""")
+        val (test, none) = listOf(""""mobilityTest":true""", """"mobilityTest":false""")
+        for (whole in listOf(
+            listOf(up, set, none),
+            listOf(up, words, none),
+            listOf(up, test),
+            listOf(none),
+        )) {
+            glance(*whole.toTypedArray())
+        }
+        val broken =
+            listOf(
+                // Two things in front at once, or none that's said.
+                listOf(up, set, words, none),
+                listOf(up, set, test),
+                listOf(up, words, test),
+                listOf(up, none),
+                // Something in front of nobody.
+                listOf(set, none),
+                listOf(words, none),
+                listOf(test),
+                // A set with no place, a place with no set, and the style of no set.
+                listOf(up, line, none),
+                listOf(up, place, words, none),
+                listOf(up, """"style":"dropSet"""", words, none),
+            )
+        for (fields in broken) assertFailsWith<IllegalArgumentException>("$fields") { glance(*fields.toTypedArray()) }
+    }
+
+    @Test
+    fun aWidgetThatSaysTooLittleOrTooMuchIsRefused() {
+        val broken =
+            listOf(
+                """{"kind":"assessment"}""",
+                """{"kind":"life"}""",
+                """{"kind":"deload","week":2}""",
+                """{"kind":"deload","label":"Vacation"}""",
+            )
+        for (json in broken) {
+            assertFailsWith<IllegalArgumentException>(
+                json,
+            ) { BridgeJson.decodeFromString<WidgetBadge>(json) }
+        }
+        val readings =
+            listOf(
+                """{"from":"2026-10-19","day":"next","done":0}""",
+                """{"from":"2026-10-19","day":"next","weekday":8,"done":0}""",
+                """{"from":"2026-10-19","day":"today","weekday":1,"done":0}""",
+            )
+        for (json in readings) {
+            assertFailsWith<IllegalArgumentException>(json) {
+                BridgeJson.decodeFromString<WidgetReading>(json)
+            }
+        }
+    }
+
     private companion object {
         val APP_STATUS =
             AppStatus(
@@ -669,6 +779,10 @@ class ContractTest {
                 "load-views.json" to typeOf<List<LoadView>>(),
                 "today-screen.json" to typeOf<TodayScreen>(),
                 "today-screen-empty.json" to typeOf<TodayScreen>(),
+                "widget-screen.json" to typeOf<WidgetScreen>(),
+                "widget-screen-rest-day.json" to typeOf<WidgetScreen>(),
+                "widget-screen-empty.json" to typeOf<WidgetScreen>(),
+                "widget-cards.json" to typeOf<List<WidgetCard>>(),
                 "today-request.json" to typeOf<TodayRequest>(),
                 "life-mode-request.json" to typeOf<LifeModeRequest>(),
                 "life-mode-screen.json" to typeOf<LifeModeScreen>(),

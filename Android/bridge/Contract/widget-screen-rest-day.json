@@ -1,0 +1,40 @@
+{
+  "card" : {
+    "badge" : {
+      "kind" : "life",
+      "label" : "Vacation"
+    },
+    "exercises" : [
+      "Barbell Back Squat"
+    ],
+    "planned" : 2,
+    "readings" : [
+      {
+        "day" : "next",
+        "done" : 2,
+        "from" : "2026-10-23",
+        "minutes" : 60,
+        "weekday" : 2
+      },
+      {
+        "day" : "next",
+        "done" : 0,
+        "from" : "2026-10-26",
+        "minutes" : 60,
+        "weekday" : 2
+      },
+      {
+        "day" : "today",
+        "done" : 0,
+        "from" : "2026-10-27",
+        "minutes" : 60
+      },
+      {
+        "day" : "past",
+        "done" : 0,
+        "from" : "2026-10-28"
+      }
+    ],
+    "title" : "Lower A"
+  }
+}
