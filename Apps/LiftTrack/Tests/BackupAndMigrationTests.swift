@@ -257,11 +257,14 @@ struct BackupAndMigrationTests {
         let picture = CGImageSourceCreateWithData(photo.jpeg as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
         #expect(picture?.width == 24 && picture?.height == 32)
 
-        // Out again, the same records, whatever the app has added of its own since (today's scores).
+        // Out again, the same records, and nothing of the app's own beside them but the day's scores and the files the apps share.
         let again = try await model.exportBackup()
         defer { try? FileManager.default.removeItem(at: again) }
+        let before = Set(try contents(Data(contentsOf: url)))
         let after = Set(try contents(Data(contentsOf: again)))
-        #expect(try contents(Data(contentsOf: url)).filter { !after.contains($0) } == [])
+        #expect(before.subtracting(after) == [])
+        let own = ["\(ScoreDayRecord.kind) ", "core/", "apps/"]
+        #expect(after.subtracting(before).filter { line in !own.contains { line.hasPrefix($0) } } == [])
     }
 
     @Test("Another app's backup is refused before anything is written")

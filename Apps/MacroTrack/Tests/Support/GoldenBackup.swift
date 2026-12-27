@@ -8,8 +8,9 @@ import SystemStore
 @testable import MealPlanner
 
 /// The person in the backups kept to test against, `ios.macrobackup` and `android.macrobackup` in MealPlanner's fixtures. Nobody: every
-/// name and number here is made up, with fixed ids and dates, so the files come out the same whenever they're written. The packaged
-/// foods are in no shop: their barcodes begin with 29, which is kept for what a shop labels itself, and only USDA's foods are real.
+/// name and number here is made up, with fixed ids and dates, so the files come out the same whenever they're written, but for
+/// `created`, which is when that was. The packaged foods are in no shop: their barcodes begin with 29, which is kept for what a shop labels
+/// itself, and only USDA's foods are real.
 ///
 /// It has every kind of record the app keeps, what older versions stored (settings with nothing but what they've always had, a life mode
 /// and a meal plan at schema 1), what a newer one might (a food at a schema nobody has reached, a kind nobody knows), two deletions, and
@@ -19,8 +20,6 @@ enum GoldenBackup {
     /// Monday 19 October 2026, 05:00 UTC: seven in the morning in Oslo, where this person's days are.
     static let start = Date(timeIntervalSince1970: 1_792_386_000)
     static let monday = Day(year: 2026, month: 10, day: 19)
-    /// When it's made: Thursday morning, with lunch already logged and a fast running.
-    static let created = at(days: 3)
 
     /// Set to write the files again rather than compare with them.
     static var isWriting: Bool { ProcessInfo.processInfo.environment["UPDATE_BACKUPS"] != nil }
@@ -32,7 +31,7 @@ enum GoldenBackup {
     }
 
     static func file() throws -> BackupFile {
-        BackupFile(app: .macroTrack, created: created, records: try records(), shared: try shared())
+        BackupFile(app: .macroTrack, records: try records(), shared: try shared())
     }
 
     static func id(_ n: Int) -> UUID {

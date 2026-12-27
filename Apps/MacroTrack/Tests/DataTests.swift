@@ -126,11 +126,14 @@ struct DataTests {
         #expect(model.mealPlan?.recipes.map(\.servings) == [9, 5] && model.mealPlans.count == 2)
         #expect(model.plan?.phase(on: GoldenBackup.monday)?.kind == .cut && model.lifeModes.map(\.kind) == [.vacation])
 
-        // Out again, the same records, whatever the app has added of its own since (the day's scores).
+        // Out again, the same records, and nothing of the app's own beside them but the day's scores and the files the apps share.
         let again = try await model.backupFile()
         defer { try? FileManager.default.removeItem(at: again) }
+        let before = Set(try contents(Data(contentsOf: url)))
         let after = Set(try contents(Data(contentsOf: again)))
-        #expect(try contents(Data(contentsOf: url)).filter { !after.contains($0) } == [])
+        #expect(before.subtracting(after) == [])
+        let own = ["\(ScoreDayRecord.kind) ", "core/", "apps/"]
+        #expect(after.subtracting(before).filter { line in !own.contains { line.hasPrefix($0) } } == [])
     }
 
     @Test func anotherAppsBackupIsRefusedBeforeAnythingIsWritten() throws {

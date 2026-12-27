@@ -5,7 +5,8 @@ import SystemCore
 import SystemStore
 
 /// The person in the backups kept to test against, `ios.liftbackup` and `android.liftbackup` in LiftEngine's fixtures. Nobody: every
-/// name, number and picture here is made up, with fixed ids and dates, so the files come out the same whenever they're written.
+/// name, number and picture here is made up, with fixed ids and dates, so the files come out the same whenever they're written,
+/// but for `created`, which is when that was.
 ///
 /// It has every kind of record the app keeps, what older versions stored (settings, a block, a measurement and a life mode at
 /// schema 1), what a newer one might (a gym at a schema nobody has reached, a kind nobody knows), two deletions, and text that has
@@ -24,7 +25,7 @@ enum GoldenBackup {
     }
 
     static func file() throws -> BackupFile {
-        BackupFile(app: .liftTrack, created: at(days: 20), records: try records(), shared: try shared())
+        BackupFile(app: .liftTrack, records: try records(), shared: try shared())
     }
 
     private static func id(_ n: Int) -> UUID {
