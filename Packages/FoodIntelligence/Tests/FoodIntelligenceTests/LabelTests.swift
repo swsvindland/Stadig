@@ -20,6 +20,8 @@ struct LabelTests {
         ]
         let result = LabelOCR.parse(LabelText(boxes))
         #expect(result.lines.contains("Calories 230"))
+        // The outlines on screen are Core Graphics' own.
+        #expect(LabelRegion(x: 0.05, y: 0.25, width: 0.3, height: 0.06).rect == CGRect(x: 0.05, y: 0.25, width: 0.3, height: 0.06))
         let reading = try #require(result.reading)
         #expect(reading.nutrients.kcal == 230 && reading.nutrients.fat == 8 && reading.nutrients.carbs == 37 && reading.nutrients.protein == 3)
         #expect(reading.servingGrams == 55)

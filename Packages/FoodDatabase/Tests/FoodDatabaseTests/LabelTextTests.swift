@@ -111,6 +111,16 @@ struct LabelTextTests {
         #expect(largest(("Oat Crunch", 0.04), ("Honey and almond", 0.03), ("Whole grain oats", 0.03)) == nil)
         #expect(largest(("Nutrition Facts", 0.08), ("Baked in small batches", 0.03), ("Whole grain", 0.03)) == nil)
         #expect(largest(("20g PROTEIN", 0.08), ("Baked in small batches", 0.03), ("Whole grain", 0.03)) == nil)
+        let panels = [
+            "Nutrition", "FACTS", "Serving size", "Calories", "Daily Value", "Total Fat", "Protein", "Carbs", "Sodium", "Sugars", "Fiber",
+            "INGREDIENTS", "Amount per", "Contains milk", "NET WT", "Vitamins",
+        ]
+        for words in panels {
+            #expect(largest((words, 0.08), ("Baked in small batches", 0.03), ("Whole grain", 0.03)) == nil, "\(words) is no food's name")
+        }
+        // Three letters are enough, and two digits aren't too many.
+        #expect(largest(("Oat", 0.08), ("Baked in small batches", 0.03), ("Whole grain", 0.03)) == "Oat")
+        #expect(largest(("Oats 100", 0.08), ("Baked in small batches", 0.03), ("Whole grain", 0.03)) == nil)
         #expect(largest(("OK", 0.08), ("Baked in small batches", 0.03), ("Whole grain", 0.03)) == nil)
         #expect(largest(("Since 1950", 0.08), ("Baked in small batches", 0.03), ("Whole grain", 0.03)) == nil)
         #expect(largest() == nil)
@@ -177,6 +187,9 @@ struct LabelTextTests {
         // Any of a label's words, in any case; twice in one piece counts once.
         let pieces = ["CALORIES", "Total Fat 8g", "Protein 3g Total Carb. 4g", "Sodium", "2 servings", "Vitamin D", "supplement facts", "Oat Crunch"]
         #expect(LabelText(pieces.map { TextBox(text: $0, x: 0, y: 0, width: 1, height: 1) }).labelWords == 7)
+        for words in ["Calories", "Total Fat", "Protein", "Total Carb.", "Sodium", "Serving size", "Vitamin D", "Supplement Facts"] {
+            #expect(LabelText([TextBox(text: words, x: 0, y: 0, width: 1, height: 1)]).labelWords == 1, "\(words) is a label's")
+        }
     }
 
     // MARK: Words with their corners

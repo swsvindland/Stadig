@@ -19,6 +19,7 @@ struct StoredWordsTests {
             changed(BiologicalSex.self, "male female unspecified"),
             changed(BlockKind.self, "assessment neutral standard minimumEffective"),
             changed(BodySide.self, "left right both"),
+            changed(CalibrationObservation.Source.self, "repOut laterSet verification"),
             changed(DistanceUnit.self, "km mile"),
             changed(EnduranceBenchmark.self, "row2k bike12min stairs10min run2_4k"),
             changed(
@@ -90,6 +91,14 @@ struct StoredWordsTests {
     ])
     func whereAnActivityCameFromIsStoredAsItWas(json: String) {
         #expect(same(ActivitySource.self, json))
+    }
+
+    /// What a score's change is over goes to the Watch with the scores and is kept there with the session.
+    @Test(arguments: [
+        #"{"thisMonth":{}}"#, #"{"thisYear":{}}"#, #"{"sinceCheckIn":{}}"#, #"{"since":{"month":"2026-08-01","withYear":true}}"#,
+    ])
+    func whatAChangeIsOverIsStoredAsItWas(json: String) {
+        #expect(same(ScoreChange.Period.self, json))
     }
 
     /// What's wrong with `words`, each as an app has stored it: one that isn't read any more, or is written differently, and a case that isn't
