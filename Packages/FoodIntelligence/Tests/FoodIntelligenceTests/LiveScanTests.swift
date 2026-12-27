@@ -99,6 +99,12 @@ struct LiveScanTests {
         #expect(LiveCheck.label(guess, panel: panel + ["Sodium 2,400mg 104%"]).values == ["sodium": 2400], "a food that has as much")
     }
 
+    /// The food's own amount with the limit after it, in one line and in two.
+    @Test(arguments: [["Sodium 160mg 7% Less than 2,400mg"], ["Sodium", "160mg Menos de 2,400mg"], ["Sodium 160mg", "Max. 2,400mg"]])
+    func aModelsCheckTakesTheAmountBeforeALimit(panel: [String]) {
+        #expect(LiveCheck.Printed(panel).contains(160, as: .sodium) && !LiveCheck.Printed(panel).contains(2400, as: .sodium))
+    }
+
     @Test func aModelsCheckReadsBilingualLinearAndOldFormatRows() {
         func kept(_ values: [LabelGuess.Field: Double], _ panel: [String]) -> [String: Double] {
             LiveCheck.label(LabelGuess(name: nil, brand: nil, values: values), panel: panel).values

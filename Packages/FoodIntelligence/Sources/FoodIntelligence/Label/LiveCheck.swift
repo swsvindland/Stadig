@@ -101,16 +101,17 @@ enum LiveCheck {
                 let end = Self.rowEnd(of: field, in: line, after: label.upperBound)
                 // "Calories per gram: Fat 9 Carbohydrate 4" is a footnote up to the row; "Calories
                 // from Fat 70" and "Sodium Less than 2,400mg" name the row, not its amount.
-                let own = String(line[label.lowerBound..<end])
-                if Self.footnote.matches(String(line[..<end])) || Self.notAmount.matches(own) || NutritionLabel.isLimit(own) { continue }
-                var amounts = LabelAssist.amounts(in: [String(line[label.upperBound..<end])])
+                if Self.footnote.matches(String(line[..<end])) || Self.notAmount.matches(String(line[label.lowerBound..<end])) { continue }
+                let rest = String(line[label.upperBound..<end])
+                guard let own = NutritionLabel.beforeLimit(rest) else { continue }
+                var amounts = LabelAssist.amounts(in: [own])
                 // A big number can land on a line of its own, under its label.
                 if amounts.isEmpty, i + 1 < lines.count {
                     let next = lines[i + 1]
-                    if !Self.footnote.matches(next), !Self.notAmount.matches(next), !NutritionLabel.isLimit("\(own) \(next)"),
-                        !Self.rowStarts.contains(where: { $0.matches(next) })
+                    if !Self.footnote.matches(next), !Self.notAmount.matches(next), !Self.rowStarts.contains(where: { $0.matches(next) }),
+                        let own = NutritionLabel.beforeLimit("\(rest) \(next)")
                     {
-                        amounts = LabelAssist.amounts(in: [next])
+                        amounts = LabelAssist.amounts(in: [own])
                     }
                 }
                 if amounts.contains(where: { abs($0 - value) < 0.01 }) { return true }
@@ -154,7 +155,7 @@ enum LiveCheck {
         private static let footnote = Pattern(#"per\s*gram|calorie\s*diet|calories\s*a\s*day"#)
         /// Rows that name a nutrient without giving this food's amount. A % Daily Value needs no
         /// entry: `LabelAssist.amounts` never reads one, so "Total Fat 7g (9% DV)" still gives 7. A
-        /// day's limit is FoodDatabase's to tell (`NutritionLabel.isLimit`).
+        /// day's limit is FoodDatabase's to tell (`NutritionLabel.beforeLimit`).
         private static let notAmount = Pattern(#"from\s*fat|fat\s*cal\b|lowered"#)
     }
 }

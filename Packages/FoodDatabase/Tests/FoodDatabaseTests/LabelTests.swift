@@ -340,25 +340,50 @@ struct LabelTests {
         ["Sodium / Sodio", "Less than / Menos de 2,400mg"], ["Sodium Menos de 2,400mg 2,400mg"], ["Sodium Moins de 2 400 mg"],
         ["Sodium Moins de", "2 400 mg"], ["Sodium Not more than 2,400mg"], ["Sodium", "Max. 2,400mg"], ["Sodium Max: 2,400mg"],
         ["Sodium Maximum 2,400mg"], ["Sodium Iess than 2,400mg"], ["Sodium Les than 2,400mg"], ["Sodium", "ess than 2,400mg"],
-        ["Sodium ess than", "2,400mg"], ["SodiumLess than", "2,400mg"],
+        ["Sodium ess than", "2,400mg"], ["SodiumLess than", "2,400mg"], ["Total Fat Max", "12g"], ["Sodium Less than 2", ",400mg 2,400mg"],
+        // "Than" misread.
+        ["Sodium Less then 2,400mg"], ["Sodium Less thar 2,400mg"], ["Sodium Less tha 2,400mg"], ["Sodium Less tban 2,400mg"],
+        ["Total Fat Less han 65g"],
+        // A whole footer in one piece, whose other rows have no such words.
+        ["Calories: 2,000 2,500 Total Fat Less than 65g 80g"], ["Total Fat Less than 65g 80g Total Carbohydrate 300g 375g"],
+        ["Dietary Fiber 25g 30g Sodium Less than 2,400mg 2,400mg"], ["Dietary Fiber 25g Sodium Less than 2,400mg"],
+        ["Calories: 2,000 2,500 Less than 65g 80g"],
     ])
     func aDaysLimitHoweverItsCutOrWorded(row: [String]) {
         #expect(NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) })).amounts.isEmpty)
     }
 
-    /// Each of those words before an amount of the food's own, which is logged as half its bound.
+    /// Those words before an amount of the food's own: half of it after "less than", all of it after "max.", and an amount before the limit.
     @Test(
         arguments: [
             (["Dietary Fiber Less than", "1g"], "fiber", 0.5), (["Dietary Fiber Less than 1", "g"], "fiber", 0.5),
             (["Dietary Fiber Less than 1g"], "fiber", 0.5), (["Dietary Fiber", "Les than 1 g"], "fiber", 0.5),
             (["Dietary Fiber Menos de 1 g"], "fiber", 0.5), (["Dietary Fiber Moins de", "1 g"], "fiber", 0.5),
-            (["Dietary Fiber Less than/Menos de 1 g"], "fiber", 0.5), (["Sodium", "Not more than 5mg"], "sodium", 2.5),
-            (["Sodium Max: 5mg"], "sodium", 2.5), (["Sodium <5mg"], "sodium", 2.5), (["Sodium 160mg"], "sodium", 160),
-            (["Sodium", "160mg", "Less than 2,400mg"], "sodium", 160),
-            (["Includes less than/menos de 1g Added Sugars"], "addedSugar", 0.5),
+            (["Dietary Fiber Less than/Menos de 1 g"], "fiber", 0.5), (["Sodium", "Not more than 5mg"], "sodium", 5),
+            (["Sodium Max: 5mg"], "sodium", 5), (["Total Fat max 9g"], "fat", 9), (["Total Fat Max", ".5g"], "fat", 0.5),
+            (["Sodium <5mg"], "sodium", 2.5), (["Sodium 160mg"], "sodium", 160), (["Sodium", "160mg", "Less than 2,400mg"], "sodium", 160),
+            (["Includes less than/menos de 1g Added Sugars"], "addedSugar", 0.5), (["Includes max. 1g Added Sugars"], "addedSugar", 1),
+            (["Dietary Fiber Less than", "lg"], "fiber", 0.5), (["Dietary Fiber Less than", "O.5g"], "fiber", 0.25),
+            (["Dietary Fiber Less than", ".5g"], "fiber", 0.25), (["Dietary Fiber Less than", ",5 g"], "fiber", 0.25),
+            (["Dietary Fiber Less than 0", ".5g"], "fiber", 0.25),
+            (["Dietary Fiber 3g Less than 25g"], "fiber", 3), (["Dietary Fiber 3g 11% Menos de 25g 30g"], "fiber", 3),
+            (["Calories 140 max 12 fl oz"], "kcal", 140), (["Sodium", "160mg Less than 2,400mg"], "sodium", 160),
         ] as [([String], String, Double)])
     func anAmountBesideThoseWords(row: [String], key: String, amount: Double) {
         #expect(NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.3 * Double($0), 0.1) })).amounts == [key: amount])
+    }
+
+    @Test func whatARowSaysBeforeALimit() {
+        #expect(NutritionLabel.beforeLimit("Dietary Fiber 3g Less than 25g") == "Dietary Fiber 3g ", "nothing of the limit")
+        #expect(NutritionLabel.beforeLimit("Sodium 160mg") == "Sodium 160mg" && NutritionLabel.beforeLimit("Sodium Less than 2,400mg") == nil)
+    }
+
+    @Test(arguments: [
+        "Calories from Fat 70", "Calories (Fat Cal 70)", "Calories per gram: Fat 9", "Total Fat lowered from 12g", "Protein % DV 10g",
+        "Protein Daily Value 50g", "Total Fat 65g on a 2,000 calorie diet", "Total Fat 65g for 2,000 calories a day",
+    ])
+    func aFootnoteIsNoAmount(row: String) {
+        #expect(NutritionLabel.read(boxes([(row, 0.03, 0.1)])).amounts.isEmpty)
     }
 
     /// Only a zero can have more than three digits after its comma, and the camera may have read that zero as an O.

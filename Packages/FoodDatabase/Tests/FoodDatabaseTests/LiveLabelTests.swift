@@ -119,6 +119,14 @@ struct LiveLabelTests {
         #expect(live.serving.grams == 0.04)
     }
 
+    /// Two frames of a footer were enough to save it as the food's own.
+    @Test(arguments: ["Less than", "Less then", "Less thar", "Max."])
+    func aFootersLimitIsNeverSettledOn(words: String) {
+        var live = LiveLabel()
+        for _ in 0..<3 { live.add(frame(["Nutrition Facts", "Calories 230", "Protein 3g", "Sodium \(words) 2,400mg"])) }
+        #expect(live.value("kcal") == .locked(230) && live.value("sodium") == .missing)
+    }
+
     @Test func aSupplementPanelIsReadLineByLineAcrossFrames() throws {
         let head = [
             "Supplement Facts", "Serving Size 2 Softgels", "Amount Per Serving % DV", "Calories 20", "Total Fat 2 g 3%",
