@@ -162,6 +162,22 @@ struct SupplementTests {
         #expect(facts.ingredients.first { $0.key == "vitaminB12" }?.name == "Vitamin B12 (as cyanocobalamin)")
     }
 
+    /// "0,125 mg" was 125 mg. "2,5 mcg" was 5, and its 2 went with the name, so most of these weren't kept at all.
+    @Test(
+        "a decimal comma on a supplement, and the comma of a thousand",
+        arguments: [
+            ("Vitamin B12 (as cyanocobalamin) 2,5 mcg 104%", "vitaminB12", 2.5), ("Copper 1,25 mg", "copper", 1.25),
+            ("Riboflavin 2,5 mg", "riboflavin", 2.5), ("Thiamin 0,125 mg", "thiamin", 0.125), ("Magnesium 0,5 g", "magnesium", 500),
+            ("Zinc <0,5 mg", "zinc", 0.25), ("Zinc 12.5 mg", "zinc", 12.5), ("Calcium 1,000 mg", "calcium", 1000), ("Sodium 2,400mg", "sodium", 2400),
+            ("Calcium 1,000,000 mcg", "calcium", 1000), ("Potassium 1,250 mg", "potassium", 1250), ("Vitamin B6,10 mg", "vitaminB6", 10),
+            ("Omega 3,1000 mg", "omega3", 1),
+        ])
+    func commas(line: String, key: String, amount: Double) throws {
+        let facts = try #require(SupplementLabel.parse(lines: ["Supplement Facts", "Serving Size 2,5 ml", line]))
+        #expect(facts.amounts == [key: amount])
+        #expect(facts.servingCount == 2.5 && facts.unit == "ml")
+    }
+
     @Test func preWorkoutAndSleepPanels() throws {
         let preWorkout = try #require(
             SupplementLabel.parse(lines: [

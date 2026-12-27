@@ -211,6 +211,59 @@ struct LabelTests {
         #expect(small.amounts["protein"] == 0.125, "a leading zero means a decimal comma")
     }
 
+    /// "37,5 g" was a serving of 5 g, which made 150 kcal a bar into 3,000 for 100 g.
+    @Test("a label with decimal commas reads as the one with points does")
+    func decimalCommas() throws {
+        let label = { (mark: String) in
+            [
+                "Nutrition Facts", "Serving Size 1 bar (37\(mark)5 g)", "Calories 150", "Total Fat 5\(mark)5 g",
+                "Saturated Fat less than 0\(mark)5 g",
+                "Sodium 0\(mark)125 g", "Total Carbohydrate 19\(mark)25 g", "Includes 2\(mark)5 g Added Sugars", "Protein", "6\(mark)75g",
+            ]
+        }
+        let reading = try #require(NutritionLabel.parse(lines: label(",")))
+        #expect(reading == NutritionLabel.parse(lines: label(".")))
+        #expect(reading.servingLabel == "1 bar" && reading.servingGrams == 37.5 && reading.warnings.isEmpty)
+        #expect(reading.nutrients == Nutrients(kcal: 150, protein: 6.75, carbs: 19.25, fat: 5.5, saturatedFat: 0.25, sodium: 125))
+        #expect(reading.food(name: "Bar", brand: nil, barcode: nil).nutrients.kcal == 400)
+    }
+
+    struct Serving: Sendable, CustomTestStringConvertible {
+        var printed: String
+        var amount: Double
+        var unit: String
+        var label: String
+        var testDescription: String { printed }
+    }
+
+    static let servings = [
+        Serving(printed: "1 bar 37,5 g", amount: 37.5, unit: "g", label: "1 bar"),
+        Serving(printed: "2,5g", amount: 2.5, unit: "g", label: ""),
+        Serving(printed: "0,125 g", amount: 0.125, unit: "g", label: ""),
+        Serving(printed: "1,5 cups (37,5 g)", amount: 37.5, unit: "g", label: "1,5 cups"),
+        Serving(printed: "0,5 oz", amount: 14.2, unit: "g", label: "0,5 oz"),
+        Serving(printed: "2,5 fl oz", amount: 73.9, unit: "ml", label: "2,5 fl oz"),
+        // Three digits after the comma are thousands. The last of these could be a gram and a quarter, which nothing on it says.
+        Serving(printed: "1 bottle 1,000 ml", amount: 1000, unit: "ml", label: "1 bottle"),
+        Serving(printed: "1,000 crackers (30 g)", amount: 30, unit: "g", label: "1,000 crackers"),
+        Serving(printed: "1 tub 1,250 g", amount: 1250, unit: "g", label: "1 tub"),
+        // A comma between two numbers, its space lost.
+        Serving(printed: "2/3 cup,55g", amount: 55, unit: "g", label: "2/3 cup"),
+        Serving(printed: "Pack of 3,1000 ml", amount: 1000, unit: "ml", label: "Pack of 3"),
+    ]
+
+    @Test("what the commas of a serving mean", arguments: servings)
+    func servingCommas(_ serving: Serving) {
+        let read = NutritionLabel.read(boxes([("Serving Size \(serving.printed)", 0.03, 0.1)]))
+        #expect(read.servingAmount == serving.amount && read.servingUnit == serving.unit && read.servingLabel == serving.label)
+    }
+
+    /// A day's limit has two digits or a thousand after "less than"; an amount can have a comma there.
+    @Test func lessThanAnAmountWithAComma() {
+        let fat = { (text: String) in NutritionLabel.read(boxes([("Total Fat less than \(text)", 0.03, 0.1)])).amounts["fat"] }
+        #expect([fat("0,5 g"), fat("0.5 g"), fat("0,125 g"), fat("65g"), fat("65,5 g"), fat("1,000 g")] == [0.25, 0.25, 0.0625, nil, nil, nil])
+    }
+
     @Test("inconsistent values are flagged and a photo without a label is rejected")
     func rejected() {
         let reading = NutritionLabel.read(
