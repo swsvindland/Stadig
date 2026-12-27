@@ -215,21 +215,84 @@ class RunningSessionTest {
             assertTrue("notice.show" !in fake.log)
         }
 
+    /** What shows it starts a service with it, and one for a session that's ending would stand there if the app were closed just then. */
     @Test
-    fun comingBackWhileItIsBeingFinishedLeavesNothingUp() =
+    fun comingBackWhileItIsBeingEndedPutsNothingUp() =
+        runTest {
+            val model = model()
+            val endings =
+                listOf<suspend () -> Unit>(
+                    { model.finishes(finished) },
+                    { model.answers(LiveFixtures.noSession(), SessionActions.DISCARD) },
+                )
+            for (end in endings) {
+                checkZone = {}
+                model.answers(LiveFixtures.loggerScreen())
+                fake.log.clear()
+                val check = CompletableDeferred<Unit>()
+                checkZone = { check.await() }
+                launch { end() }
+                advanceUntilIdle()
+                cameToFront.emit(Unit)
+                advanceUntilIdle()
+                check.complete(Unit)
+                advanceUntilIdle()
+                assertTrue("notice.show" !in fake.log, "${fake.log}")
+                assertNull(running.shown)
+            }
+        }
+
+    @Test
+    fun aFailedEndingLetsItBeShownAgain() =
         runTest {
             val model = model()
             model.answers(LiveFixtures.loggerScreen())
-            val check = CompletableDeferred<Unit>()
-            checkZone = { check.await() }
-            launch { model.finishes(finished) }
-            advanceUntilIdle()
+            model.finishes(BridgeResult.Failed(BridgeProblem.Storage))
+            fake.log.clear()
             cameToFront.emit(Unit)
             advanceUntilIdle()
-            check.complete(Unit)
+            assertEquals(listOf("notice.show"), fake.log)
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.session(SessionRequest.of(SessionActions.DISCARD, sessionID = "session-1"))
+            fake.log.clear()
+            cameToFront.emit(Unit)
             advanceUntilIdle()
-            assertEquals("finish", fake.log.last { !it.startsWith("notice") && it != "status" })
+            assertEquals(listOf("notice.show"), fake.log)
+        }
+
+    /** Swift had saved it and couldn't read what came after: it's over, though the finish came back as one that failed. */
+    @Test
+    fun aFinishThatIsInThoughItFailedStaysDown() =
+        runTest {
+            val model = model()
+            model.answers(LiveFixtures.loggerScreen())
+            model.finishes(BridgeResult.Failed(BridgeProblem.Storage))
+            fake.liveBarNow = { bar(runs = false) }
+            model.liveBar()
             assertNull(running.shown)
+            fake.log.clear()
+            repeat(2) {
+                cameToFront.emit(Unit)
+                advanceUntilIdle()
+            }
+            assertTrue("notice.show" !in fake.log, "${fake.log}")
+        }
+
+    /** Today's page was gone before Swift had answered its Start, and the last the model heard was that a discard left no session. */
+    @Test
+    fun aStartThatNobodyHeardOfAfterADiscardIsShown() =
+        runTest {
+            val model = model()
+            model.answers(LiveFixtures.loggerScreen())
+            model.answers(LiveFixtures.noSession(), SessionActions.DISCARD)
+            fake.sessionCalls.clear()
+            fake.liveBarNow = { bar(runs = true) }
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            model.liveBar()
+            model.liveBar()
+            advanceUntilIdle()
+            assertEquals("session-1", running.shown?.id)
+            assertEquals(listOf(SessionActions.SHOW), fake.sessionCalls.map { it.action })
         }
 
     @Test

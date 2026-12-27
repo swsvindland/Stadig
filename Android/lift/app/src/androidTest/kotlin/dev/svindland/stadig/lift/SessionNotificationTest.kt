@@ -15,6 +15,8 @@ import dev.svindland.stadig.alerts.AppForeground
 import dev.svindland.stadig.lift.rest.RestTestSupport
 import dev.svindland.stadig.lift.session.SessionChannel
 import dev.svindland.stadig.lift.session.SessionNoticeRecord
+import dev.svindland.stadig.lift.shared.SessionGlanceView
+import dev.svindland.stadig.lift.shared.SessionNotice
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +27,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 /** The running session's notification over the app itself, with Swift's session, from Start to its end. */
 @RunWith(AndroidJUnit4::class)
@@ -105,6 +108,29 @@ class SessionNotificationTest {
         discard()
         waitForNone()
         assertNull(record.read())
+    }
+
+    /** The app can be closed right after a finish, and what's in the file then is what a restart of the phone brings back. */
+    @Test
+    fun aRecordIsOffTheDiskWhenItsCleared() {
+        val file = File(context.dataDir, "shared_prefs/session_notice.xml")
+        val glance =
+            SessionGlanceView(
+                exercise = "Stair Climber",
+                position = null,
+                style = null,
+                target = null,
+                words = "10 min at level 8",
+                short = "Level 8",
+                mobilityTest = false,
+                openUntilMillis = 0,
+            )
+        record.write(
+            SessionNotice("session-1", "Upper A", progress = 0.45, glance, restEndsAtMillis = null, message = null),
+        )
+        assertTrue("It's written", "session-1" in file.readText())
+        record.clear()
+        assertFalse("It's still there", "session-1" in file.readText())
     }
 
     /** Google asks that one swiped away isn't posted again (P276). Another session has its own. */

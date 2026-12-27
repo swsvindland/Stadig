@@ -110,6 +110,11 @@ class OngoingNoticeTest {
         assertEquals(Notification.CATEGORY_WORKOUT, shown.category)
         assertEquals(face.tap, shown.contentIntent)
         assertEquals("What it's at", shown.text(Notification.EXTRA_TEXT))
+        assertEquals(
+            "All of it, however long, once it's opened",
+            "What it's at",
+            shown.text(Notification.EXTRA_BIG_TEXT),
+        )
         assertEquals("All of it", shown.text(Notification.EXTRA_SUB_TEXT))
         assertEquals(45, shown.extras.getInt(Notification.EXTRA_PROGRESS))
         assertEquals(100, shown.extras.getInt(Notification.EXTRA_PROGRESS_MAX))

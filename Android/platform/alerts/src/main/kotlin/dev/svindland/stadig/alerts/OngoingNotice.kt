@@ -115,12 +115,9 @@ class OngoingNotice(
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(plain(face, face.publicTitle).build())
                 .setDeleteIntent(NoticeDismissedReceiver.intent(context, id, channel, face.about))
-        face.percent?.let {
-            // The style is Android 16's, and does nothing before it.
-            builder
-                .setProgress(PERCENT, it, false)
-                .setStyle(NotificationCompat.ProgressStyle().setProgress(it))
-        }
+                // A Live Update may have it, and it shows all of a long text once it's opened, under the bar. The one for progress cuts it.
+                .setStyle(NotificationCompat.BigTextStyle().bigText(face.text))
+        face.percent?.let { builder.setProgress(PERCENT, it, false) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             builder.setRequestPromotedOngoing(true).setShortCriticalText(face.chip)
         }

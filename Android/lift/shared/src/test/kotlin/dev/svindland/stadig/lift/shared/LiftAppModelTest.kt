@@ -336,6 +336,21 @@ class LiftAppModelTest {
             assertEquals(listOf("alarm.cancel", "finish", "alarm.set"), tail)
         }
 
+    /** The finish was saved, and what Swift read after it wasn't: its rest was set again, and mustn't ring for a session that's over. */
+    @Test
+    fun aSessionThatTheBarSaysIsOverTakesItsAlarmBack() =
+        runTest {
+            val model = readyModel()
+            model.restThatRunsOut()
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.finish(FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0))
+            assertEquals(2, alarm.sets.size)
+            assertEquals(1, alarm.cancels)
+            fake.liveBarAnswers += BridgeResult.Ok(LiveBarScreen(null))
+            model.liveBar()
+            assertEquals(2, alarm.cancels)
+        }
+
     @Test
     fun discardCancelsTheAlarm() =
         runTest {

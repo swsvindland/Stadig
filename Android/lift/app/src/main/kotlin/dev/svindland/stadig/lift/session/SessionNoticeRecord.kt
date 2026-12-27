@@ -34,7 +34,8 @@ class SessionNoticeRecord(
         if (text != preferences.getString(KEY, null)) preferences.edit(commit = true) { putString(KEY, text) }
     }
 
-    fun clear() = preferences.edit { remove(KEY) }
+    /** commit here too: what a killed process left behind would be brought back after a restart, for a session that's over. */
+    fun clear() = preferences.edit(commit = true) { remove(KEY) }
 
     companion object {
         private const val KEY = "notice"

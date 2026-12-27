@@ -150,6 +150,9 @@ class LiftAppModel(
     /** The last session screen an answer carried: what the alarm and [running] are put back from when a finish or a discard fails. */
     private var lastScreen: LiveSessionScreen? = null
 
+    /** A finish or a discard is out. Until it's answered nobody knows that the session goes on, and nothing puts [running] up. */
+    private var ending = false
+
     /**
      * When the rest ends that an alarm was last set for, until it is taken back: tells a rest that ran out from one cut short. A
      * rest that ran out with the app in the background keeps it, so every later answer with no rest leaves the alarm too.
@@ -190,7 +193,7 @@ class LiftAppModel(
                 zone.filterNotNull().collect { id -> if (readIn != null && id != readIn) refresh() }
             }
         // They may just have let the app show it, at the first Start's question or in Android's settings.
-        watchingTheFront = scope.launch { cameToFront.collect { lastScreen?.live?.let(running::show) } }
+        watchingTheFront = scope.launch { cameToFront.collect { if (!ending) lastScreen?.live?.let(running::show) } }
     }
 
     /**
@@ -541,7 +544,7 @@ class LiftAppModel(
         val zoneId = knownZone()
         val result = bridge.liveBar(clock(), zoneId)
         if (result is BridgeResult.Ok) {
-            if (result.value.live == null) running.gone() else takeUpTheSession()
+            if (result.value.live == null) nothingRuns() else takeUpTheSession()
         }
         if (fromBefore && result is BridgeResult.Ok) {
             val ends = result.value.live?.restEndsAtMillis
@@ -557,15 +560,29 @@ class LiftAppModel(
     }
 
     /**
-     * Asks for the session as its page would, once, if no answer has had it yet: it's from before the app was closed, and the bar has less
-     * of it than [running] shows. Not before the person is here, since the answer takes a rest that's over for one they saw end.
+     * Swift has no session. The last answer can have had one: a finish comes back as one that failed when it was saved and what Swift read
+     * after it wasn't, and [backToTheLastScreen] has set its rest again then.
+     */
+    private fun nothingRuns() {
+        lastScreen = null
+        running.gone()
+        if (!fromBefore && armed == null) return
+        fromBefore = false
+        armed = null
+        restAlarm.cancel()
+    }
+
+    /**
+     * Asks for the session as its page would, once, if the last answer had none: it's from before the app was closed, or its Start's answer
+     * was lost, and the bar has less of it than [running] shows. Not before the person is here, since the answer takes a rest that's over
+     * for one they saw end.
      */
     private fun takeUpTheSession() {
-        if (lastScreen != null) return
+        if (lastScreen?.live != null) return
         scope.launch {
             comesToFront()
             // Two of the bar's answers can both have come here before the session's is in.
-            inTurn { if (lastScreen == null) session(SessionRequest.of(SessionActions.SHOW)) }
+            inTurn { if (lastScreen?.live == null) session(SessionRequest.of(SessionActions.SHOW)) }
         }
     }
 
@@ -789,13 +806,11 @@ class LiftAppModel(
      */
     suspend fun session(request: SessionRequest): BridgeResult<LiveSessionScreen> {
         val discarding = request.action == SessionActions.DISCARD
-        if (discarding) {
-            restAlarm.cancel()
-            running.gone()
-        }
+        if (discarding) theSessionEnds()
         val zoneId = knownZone()
         val at = clock()
         val result = bridge.session(request, at, zoneId)
+        if (discarding) ending = false
         val cancelling = request.action == SessionActions.EDIT_CANCEL
         when (result) {
             is BridgeResult.Ok -> {
@@ -823,11 +838,11 @@ class LiftAppModel(
      * in the rest they were in; [running] likewise. An answer sets [AppState.Ready] with its status.
      */
     suspend fun finish(request: FinishRequest): BridgeResult<FinishResult> {
-        restAlarm.cancel()
-        running.gone()
+        theSessionEnds()
         val zoneId = knownZone()
         val at = clock()
         val result = bridge.finishSession(request, at, zoneId)
+        ending = false
         when (result) {
             is BridgeResult.Ok -> {
                 untoldCancel = null
@@ -835,8 +850,6 @@ class LiftAppModel(
                 ready(result.value.status)
                 lastScreen = null
                 armed = null
-                // Coming back to the app while Swift had it put it up again.
-                running.gone()
             }
 
             is BridgeResult.Failed -> {
@@ -873,6 +886,13 @@ class LiftAppModel(
             is BridgeResult.Ok -> ready(result.value)
             is BridgeResult.Failed -> if (!closed) current.value = AppState.Failed(result.problem)
         }
+    }
+
+    /** Before the call that finishes or discards it: neither the alarm nor what's outside the window has anything to say from here. */
+    private fun theSessionEnds() {
+        ending = true
+        restAlarm.cancel()
+        running.gone()
     }
 
     /** The session goes on: it wasn't finished or discarded after all. */
