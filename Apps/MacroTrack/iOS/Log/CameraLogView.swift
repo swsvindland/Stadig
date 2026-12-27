@@ -433,9 +433,9 @@ struct LabelReviewView: View {
             filled = true
             name = result.suggestedName ?? ""
             brand = result.brand ?? ""
-            // Grams with every digit a label prints: a spray has 0.25 g of fat.
+            // With every digit a label prints, since what stands here is what's saved: a spray has 0.25 g of fat, and a gel 112.5 calories.
             if let n = result.reading?.nutrients {
-                kcal = Format.editable(n.kcal, digits: 0)
+                kcal = Format.editable(n.kcal, digits: 1)
                 protein = Format.editable(n.protein, digits: 3)
                 carbs = Format.editable(n.carbs, digits: 3)
                 fat = Format.editable(n.fat, digits: 3)
