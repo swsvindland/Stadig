@@ -159,9 +159,6 @@ class LiftAppModel(
     /** Whether there can be an alarm that [armed] says nothing of, from before the app was closed. The first answer about the session tells. */
     private var fromBefore = true
 
-    /** Whether the session the bar found is being asked for ([takeUpTheSession]). */
-    private var takingUp = false
-
     /**
      * The Cancel of a correction that failed, until Swift has had it or the session is over. The correction's sheet is down before
      * Cancel is sent, so the correction is over all the same. But Swift has it open still, with its numbers as they were left: the
@@ -564,14 +561,11 @@ class LiftAppModel(
      * of it than [running] shows. Not before the person is here, since the answer takes a rest that's over for one they saw end.
      */
     private fun takeUpTheSession() {
-        if (lastScreen != null || takingUp) return
-        takingUp = true
+        if (lastScreen != null) return
         scope.launch {
             comesToFront()
-            inTurn {
-                if (lastScreen == null) session(SessionRequest.of(SessionActions.SHOW))
-                takingUp = false
-            }
+            // Two of the bar's answers can both have come here before the session's is in.
+            inTurn { if (lastScreen == null) session(SessionRequest.of(SessionActions.SHOW)) }
         }
     }
 

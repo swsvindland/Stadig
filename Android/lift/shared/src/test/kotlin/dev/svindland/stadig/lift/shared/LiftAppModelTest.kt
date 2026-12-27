@@ -211,6 +211,8 @@ class LiftAppModelTest {
             inFront = true
             fake.liveBarAnswers += bar(restEndsAtMillis = now + 5_000)
             fake.liveBarAnswers += bar(restEndsAtMillis = null)
+            // The session that the bar finds is asked for too. Unread, it says nothing of the alarm.
+            fake.sessionNow = { BridgeResult.Failed(BridgeProblem.Storage) }
             model.liveBar()
             model.leavesTheFront()
             now += 5_050

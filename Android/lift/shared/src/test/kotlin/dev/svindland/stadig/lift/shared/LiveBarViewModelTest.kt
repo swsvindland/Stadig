@@ -38,6 +38,9 @@ class LiveBarViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         fake.liveBarNow = { BridgeResult.Ok(LiveBarScreen(live)) }
+        // The model asks for the session that the bar finds, for what's outside the window (RunningSessionTest). Here it never has it, so
+        // that the bar's answers are all there is.
+        fake.sessionNow = { STORAGE }
     }
 
     @AfterTest
@@ -261,7 +264,7 @@ class LiveBarViewModelTest {
             runCurrent()
             assertEquals(PageState(LiveBarScreen(live), null), bar.state.value)
             advanceTimeBy(600_000)
-            assertEquals(listOf("liveBar", "liveBar"), fake.log)
+            assertEquals(listOf("liveBar", "liveBar"), fake.log.filterNot { it == "session:show" })
         }
 
     /** A wait stands still while the phone sleeps, and its clock doesn't. */

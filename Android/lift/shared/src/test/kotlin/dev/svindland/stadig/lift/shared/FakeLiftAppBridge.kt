@@ -68,6 +68,9 @@ class FakeLiftAppBridge(
     val recordAnswers = ConcurrentLinkedQueue<BridgeResult<RecordAnswer>>()
 
     val sessionAnswers = ConcurrentLinkedQueue<BridgeResult<LiveSessionScreen>>()
+
+    /** What answers once [sessionAnswers] has run out, in place of the last of them again. */
+    var sessionNow: (() -> BridgeResult<LiveSessionScreen>)? = null
     val finishAnswers = ConcurrentLinkedQueue<BridgeResult<FinishResult>>()
     val summaryAnswers = ConcurrentLinkedQueue<BridgeResult<SummaryScreen>>()
     val swapAnswers = ConcurrentLinkedQueue<BridgeResult<SwapScreen>>()
@@ -723,7 +726,8 @@ class FakeLiftAppBridge(
         moments += StatusCall(nowMillis, zoneId)
         val gate = sessionHold
         sessionHold = null
-        val answer = sessionAnswers.poll() ?: checkNotNull(lastSession) { "No session answer queued" }
+        val answer =
+            sessionAnswers.poll() ?: checkNotNull(sessionNow?.invoke() ?: lastSession) { "No session answer queued" }
         lastSession = answer
         if (yieldInSession) yield()
         gate?.await()

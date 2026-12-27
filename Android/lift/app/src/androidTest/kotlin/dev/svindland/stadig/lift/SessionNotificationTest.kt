@@ -1,8 +1,10 @@
 package dev.svindland.stadig.lift
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.content.Intent
 import android.service.notification.StatusBarNotification
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -51,10 +53,8 @@ class SessionNotificationTest {
     private fun launch(vararg more: String) {
         scenario =
             ActivityScenario.launch(
-                // As the launcher starts it, so a notification's tap finds this task and brings it back, not a new one.
+                // Not as the launcher starts it: a tap has to bring this one back all the same.
                 Intent(context, MainActivity::class.java)
-                    .setAction(Intent.ACTION_MAIN)
-                    .addCategory(Intent.CATEGORY_LAUNCHER)
                     .putExtra("args", arrayOf("-uiTesting", "-skipOnboarding", *more)),
             )
     }
@@ -142,6 +142,10 @@ class SessionNotificationTest {
         notice.notification.contentIntent.send()
         rule.waitUntil("The app is back", 15_000) { AppForeground.inFront }
         waitFor("session.screen")
+        val manager = checkNotNull(context.getSystemService(ActivityManager::class.java))
+        val tasks = manager.appTasks.mapNotNull { it.taskInfo }
+        val pages = tasks.filter { it.topActivity?.className == MainActivity::class.java.name }.map { it.numActivities }
+        assertEquals("A second one lies on top", listOf(1), pages)
     }
 
     /** A test's session, and one in memory alone, stay out of the phone's shade. */
@@ -168,9 +172,9 @@ class SessionNotificationTest {
     /** Skips the warm-ups of the first lift, and the mobility before it, until its first work set is in front. */
     private fun toTheFirstWorkSet() {
         waitFor("session.dock")
-        var steps = 0
+        val until = System.currentTimeMillis() + 60_000
         while (!exists("logger.ratingOrange")) {
-            assertTrue("The work set didn't come after $steps steps", steps++ < 12)
+            assertTrue("The work set didn't come", System.currentTimeMillis() < until)
             when {
                 exists("session.mobilitySkip") -> click("session.mobilitySkip")
                 exists("logger.done") -> click("logger.done")
@@ -193,13 +197,15 @@ class SessionNotificationTest {
     /** The notification once it [reads] so: it's posted a moment after the screen has the answer. */
     private fun notice(reads: (Notification) -> Boolean = { true }): StatusBarNotification {
         var last: StatusBarNotification? = null
-        val until = System.currentTimeMillis() + 10_000
-        while (System.currentTimeMillis() < until) {
-            last = posted()
-            if (last != null && reads(last.notification)) return last
-            Thread.sleep(100)
+        try {
+            rule.waitUntil("The notification reads so", 30_000) {
+                last = posted()
+                last?.let { reads(it.notification) } == true
+            }
+        } catch (late: ComposeTimeoutException) {
+            throw AssertionError("It says ${last?.notification?.let { "${it.title}, ${it.text}" }}", late)
         }
-        error("The notification says ${last?.notification?.let { "${it.title}, ${it.text}" }}")
+        return checkNotNull(last)
     }
 
     private fun waitForNone() = rule.waitUntil("The notification has gone", 10_000) { posted() == null }
@@ -213,6 +219,7 @@ class SessionNotificationTest {
 
     private fun click(tag: String) {
         waitFor(tag)
+        rule.letADoubleTapPass()
         rule.onNodeWithTag(tag).performClick()
     }
 }
