@@ -23,10 +23,12 @@ struct ProgramDeskTests {
             var name: String
             var today: Day
             var blocks: [String]
-            /// "upcoming" for the next block's desk.
+            /// "upcoming" for the next block's desk, "reshaped" for this one's as the trip leaves it.
             var shows: String
             var settings: String
             var gym: String
+            /// Days away, which move the block.
+            var trip: DayRange?
         }
 
         var profile: SharedProfile
@@ -43,10 +45,10 @@ struct ProgramDeskTests {
             .appending(path: "../../../Packages/LiftEngine/Tests/LiftEngineTests/Fixtures/\(name)").standardizedFileURL
     }
 
-    @Test("The desk in eleven states of a block, as it was before its rules moved into LiftEngine")
+    @Test("The desk in thirteen states of a block")
     func theDeskAsItWas() throws {
         let desks = try SystemJSON.decoder().decode(Desks.self, from: Data(contentsOf: Self.fixture("program-desk.json")))
-        #expect(desks.states.count == 11)
+        #expect(desks.states.count == 13)
         let lines = try desks.states.flatMap { try text($0, of: desks) }
         let file = Self.fixture("program-desk.txt")
         if ProcessInfo.processInfo.environment["UPDATE_DESK"] != nil {
@@ -66,6 +68,10 @@ struct ProgramDeskTests {
         app.store.save(try #require(desks.gyms[state.gym]))
         app.store.save(try state.blocks.map { try #require(desks.blocks[$0]) })
         app.store.save(desks.sessions.filter { $0.day < state.today })
+        if let trip = state.trip {
+            let away = LifeModePeriod(kind: .vacation, start: trip.start, end: trip.end, createdBy: .liftTrack, updatedAt: state.today.date())
+            app.store.save(LifeModeRecord(away))
+        }
         let model = app.model()
         model.recompute(on: state.today)
         return model
@@ -74,8 +80,8 @@ struct ProgramDeskTests {
     private func text(_ state: Desks.State, of desks: Desks) throws -> [String] {
         let model = try model(state, of: desks)
         let analysis = try #require(model.analysis)
-        let current = state.shows == "current"
-        let mesocycle = try #require(current ? analysis.mesocycle : analysis.upcoming)
+        let current = state.shows != "upcoming"
+        let mesocycle = try #require(state.shows == "reshaped" ? analysis.next?.mesocycle : current ? analysis.mesocycle : analysis.upcoming)
         let desk = DeskContent(mesocycle: mesocycle, current: current, model: model)
         var lines = ["# \(state.name), \(state.today)"]
         let heat = desk.heat.map { "\($0.room.id) \($0.minutes) min" } ?? "none"

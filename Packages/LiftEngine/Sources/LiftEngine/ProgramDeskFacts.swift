@@ -11,15 +11,18 @@ public struct ProgramDeskFacts: Sendable {
 
         /// Its place, from 0.
         public var id: Int
-        public var isDeload: Bool
+        /// `before` or `after` for one trained outside the block's dates.
+        public var week: BlockWeek
         public var range: DayRange
         public var state: State?
-        /// How hard it is against the heaviest, 0 to 1.
+        /// How hard it is against the heaviest, 0 to 1. The block asks nothing of a week outside it.
         public var load: Double
         public var isNow: Bool
         public var isDone: Bool
 
-        public var number: Int { id + 1 }
+        public var isDeload: Bool { week.isDeload }
+        /// A loading week's, from 1.
+        public var number: Int? { if case .loading(let index) = week { index + 1 } else { nil } }
     }
 
     public struct Lift: Sendable, Identifiable {
@@ -61,7 +64,7 @@ public struct ProgramDeskFacts: Sendable {
 
     public var weeks: [Week]
     public var days: [DeskDay]
-    /// The lit column: the week running now, in the block running now.
+    /// The lit column: the week running now, in the block running now. None before it starts or once it's over.
     public var nowIndex: Int?
     /// Every row in order, for ↑ and ↓. A line of extras is one stop, at its first.
     public var order: [UUID]
@@ -73,26 +76,23 @@ public struct ProgramDeskFacts: Sendable {
     ) {
         let block = mesocycle.block
         let today = snapshot.today
-        let weeks = ProgramLayout.weeks(of: block)
-        let loads = ProgramLayout.weekLoads(mesocycle)
-        let nowWeek = current ? block.week(of: today) : nil
-        let reached = block.weeks
-        let heaviest = loads.indices.filter { !weeks[$0].isDeload }.max { loads[$0] < loads[$1] }
-        self.weeks = weeks.enumerated().map { index, week in
-            let first = block.start.adding(weeks: index)
-            // A week the block never got to, its deload having come early, still has its column.
-            let range =
-                reached.first { $0.week == week }?.range
-                ?? DayRange(first, min(first.adding(days: 6), block.effectiveDeloadStart.adding(days: -1)))
-            let isNow = week == nowWeek
-            let isDone = current && range.end < today
-            let state: Week.State? = isNow ? .now : isDone ? .done : week.isDeload ? .deload : index == heaviest ? .heaviest : nil
-            return Week(id: index, isDeload: week.isDeload, range: range, state: state, load: loads[index], isNow: isNow, isDone: isDone)
-        }
-        nowIndex = weeks.firstIndex { $0 == nowWeek }
-
         let next = current ? snapshot.plan() : nil
         let records = current ? sessions : []
+        let weeks = ProgramLayout.weeks(of: mesocycle, records: records)
+        // The block's weeks among the columns. One outside it is there because it was trained in.
+        let inBlock = weeks.indices.filter { !weeks[$0].week.isOutside }
+        let loads = Dictionary(zip(inBlock, ProgramLayout.weekLoads(mesocycle)), uniquingKeysWith: { first, _ in first })
+        let heaviest = inBlock.filter { !weeks[$0].week.isDeload }.max { loads[$0, default: 0] < loads[$1, default: 0] }
+        let nowIndex = current ? inBlock.first { weeks[$0].range.contains(today) } : nil
+        self.nowIndex = nowIndex
+        self.weeks = weeks.enumerated().map { index, column in
+            let (week, range) = (column.week, column.range)
+            let isNow = index == nowIndex
+            let isDone = week.isOutside || current && range.end < today
+            let state: Week.State? = isNow ? .now : isDone ? .done : week.isDeload ? .deload : index == heaviest ? .heaviest : nil
+            return Week(id: index, week: week, range: range, state: state, load: loads[index, default: 0], isNow: isNow, isDone: isDone)
+        }
+
         let strength = snapshot.analysis?.strength
         // Each day as its session will run, as Plan shows it. The ids are kept, so the ledgers below
         // still find each day's sessions and each slot's sets.
@@ -116,13 +116,15 @@ public struct ProgramDeskFacts: Sendable {
                         strength.flatMap { record.score(for: exercise, bodyweightKg: $0.bodyweightKg, sex: $0.sex) }, record.current
                     )
                 }
-                let sets = ProgramLayout.setsByWeek(slot, block: block).map(\.sets)
-                let most = Double(sets.max() ?? 1)
+                let sets = Dictionary(
+                    zip(inBlock, ProgramLayout.setsByWeek(slot, block: block).map(\.sets)), uniquingKeysWith: { first, _ in first })
+                let most = Double(max(1, sets.values.max() ?? 1))
                 return Lift(
                     row: row, exercise: exercise,
                     cells: ProgramLayout.ledger(
                         slot: slot, day: day, of: mesocycle, records: records, next: next, today: today, styles: styles[slot.id] ?? [:]),
-                    volume: sets.map { Double($0) / max(1, most) }, score: numbers[exercise.id]?.score, estimateKg: numbers[exercise.id]?.estimate)
+                    volume: weeks.indices.map { Double(sets[$0, default: 0]) / most },
+                    score: numbers[exercise.id]?.score, estimateKg: numbers[exercise.id]?.estimate)
             }
             let conditioning = laidOut.rows.filter { $0.blockKind == .conditioning }
             let others = laidOut.rows.filter { !$0.isStrength && $0.blockKind != .conditioning }

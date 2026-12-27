@@ -209,7 +209,14 @@ struct DeskContent {
 extension DeskContent.Week {
     fileprivate init(_ week: ProgramDeskFacts.Week) {
         id = week.id
-        title = week.isDeload ? "Deload" : "Week \(week.number)"
+        title =
+            switch week.week {
+            case .loading(let index): "Week \(index + 1)"
+            case .deload: "Deload"
+            // Trained before the block's start or after its end, which a trip moved.
+            case .before: "Before"
+            case .after: "After"
+            }
         let start = Format.day(week.range.start, style: .dateTime.day())
         dates = "\(start) – \(Format.day(week.range.end, style: .dateTime.day().month(.abbreviated)))"
         state =

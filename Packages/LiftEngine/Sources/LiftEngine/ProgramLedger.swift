@@ -51,23 +51,39 @@ extension ProgramLayout {
         /// When it was done that week.
         public var done: Day?
         public var isNext: Bool
-        /// Gone without being done.
+        /// Gone without being done: never in a week outside the block, which asked nothing.
         public var missed: Bool
     }
 
-    /// The block's weeks, as columns: the loading weeks, then the deload when there is one.
-    public static func weeks(of block: TrainingBlock) -> [BlockWeek] {
-        let loading = (0..<max(1, block.countedLoadingWeeks)).map(BlockWeek.loading)
-        return block.deloadWeeks > 0 || block.deloadStart != nil ? loading + [.deload] : loading
+    /// The block's weeks, as columns: `TrainingBlock.weeks`, as Plan's bars have them, so a loading week it never gets to, its deload
+    /// having come early, has none. Nothing that was done is left out: a trip put in later can start a block after its first sessions,
+    /// or end it before its last, and each week trained outside it has a column of its own, `before` or `after`, with the days trained.
+    public static func weeks(of mesocycle: Mesocycle, records: [SessionRecord]) -> [TrainingBlock.Week] {
+        let block = mesocycle.block
+        let planned = Set(mesocycle.days.map(\.id))
+        // By how many weeks from the block's start, or its end, they are.
+        var (before, after): ([Int: DayRange], [Int: DayRange]) = ([:], [:])
+        for record in records where record.mesocycleID == mesocycle.id && record.dayID.map(planned.contains) == true {
+            let day = record.day
+            func widened(_ range: DayRange?) -> DayRange { DayRange(min(range?.start ?? day, day), max(range?.end ?? day, day)) }
+            if day < block.start {
+                let index = (day.days(until: block.start) - 1) / 7
+                before[index] = widened(before[index])
+            } else if day > block.end {
+                let index = (block.end.days(until: day) - 1) / 7
+                after[index] = widened(after[index])
+            }
+        }
+        return before.sorted { $0.key > $1.key }.map { TrainingBlock.Week(week: .before, range: $0.value) } + block.weeks
+            + after.sorted { $0.key < $1.key }.map { TrainingBlock.Week(week: .after, range: $0.value) }
     }
 
-    /// Each week's working sets across the block's lifts, against the heaviest week's: how hard each
+    /// Each of the block's weeks' working sets across its lifts, against the heaviest week's: how hard each
     /// week is, 0 to 1, for the rulers over the columns.
     public static func weekLoads(_ mesocycle: Mesocycle) -> [Double] {
-        let weeks = weeks(of: mesocycle.block)
-        let slots = mesocycle.days.flatMap(\.strengthSlots)
-        let totals = weeks.map { week in
-            Double(slots.map { setsByWeek($0, block: mesocycle.block).first { $0.week == week }?.sets ?? 0 }.reduce(0, +))
+        let slots = mesocycle.days.flatMap(\.strengthSlots).map { setsByWeek($0, block: mesocycle.block) }
+        let totals = mesocycle.block.weeks.map { week in
+            Double(slots.map { sets in sets.first { $0.week == week.week }?.sets ?? 0 }.reduce(0, +))
         }
         let peak = totals.max() ?? 0
         return totals.map { peak > 0 ? $0 / peak : 0 }
@@ -79,13 +95,13 @@ extension ProgramLayout {
     {
         let block = mesocycle.block
         let current = block.week(of: today)
-        let done = sessions(of: day, in: mesocycle, records: records)
-        let nextWeek = nextWeek(of: day, in: mesocycle, next: next, done: done)
-        return weeks(of: block).map { week in
-            let record = done[week]
-            return LedgerDayWeek(
-                week: week, done: record?.day, isNext: week == nextWeek,
-                missed: record == nil && week != nextWeek && isBefore(week, current))
+        let weeks = weeks(of: mesocycle, records: records)
+        let done = sessions(of: day, in: mesocycle, weeks: weeks, records: records)
+        let nextWeek = nextWeek(of: day, in: mesocycle, weeks: weeks, next: next, done: done)
+        return weeks.enumerated().map { index, week in
+            LedgerDayWeek(
+                week: week.week, done: done[index]?.day, isNext: index == nextWeek,
+                missed: done[index] == nil && index != nextWeek && !week.week.isOutside && isBefore(week.week, current))
         }
     }
 
@@ -99,23 +115,24 @@ extension ProgramLayout {
     ) -> [LedgerCell] {
         let block = mesocycle.block
         let current = block.week(of: today)
-        let done = sessions(of: day, in: mesocycle, records: records)
-        let nextWeek = nextWeek(of: day, in: mesocycle, next: next, done: done)
+        let weeks = weeks(of: mesocycle, records: records)
+        let done = sessions(of: day, in: mesocycle, weeks: weeks, records: records)
+        let nextWeek = nextWeek(of: day, in: mesocycle, weeks: weeks, next: next, done: done)
         let planned = setsByWeek(slot, block: block, styles: styles)
         var cells: [LedgerCell] = []
-        for week in weeks(of: block) {
+        for (index, week) in weeks.map(\.week).enumerated() {
             let plannedWeek = planned.first { $0.week == week }
             var cell: LedgerCell
-            if let record = done[week] {
+            if let record = done[index] {
                 cell = doneCell(slot, record: record, week: week)
-            } else if week == nextWeek, let next, let item = next.item(for: slot) {
+            } else if index == nextWeek, let next, let item = next.item(for: slot) {
                 let work = item.workSets
                 cell = LedgerCell(
                     week: week, state: .next, sets: work.map(\.volumeSets).reduce(0, +),
                     reps: work.first.map { "\($0.targetReps)" } ?? slot.repRange.label, loadKg: work.first?.loadKg,
                     seconds: work.first?.seconds, ratings: [], changeKg: nil, style: work.compactMap(\.style).first)
             } else {
-                let missed = isBefore(week, current)
+                let missed = week.isOutside || isBefore(week, current)
                 cell = LedgerCell(
                     week: week, state: missed ? .missed : .planned, sets: plannedWeek?.sets ?? 0, reps: slot.repRange.label, loadKg: nil,
                     seconds: slot.seconds, ratings: [], changeKg: nil, style: missed ? nil : plannedWeek?.style)
@@ -147,23 +164,26 @@ extension ProgramLayout {
             style: work.first { !($0.parts ?? []).isEmpty }?.style)
     }
 
-    /// The latest session of a day in each week of the block.
-    private static func sessions(of day: PlannedDay, in mesocycle: Mesocycle, records: [SessionRecord]) -> [BlockWeek: SessionRecord] {
-        var byWeek: [BlockWeek: SessionRecord] = [:]
+    /// The latest session of a day in each of the columns, by its place.
+    private static func sessions(of day: PlannedDay, in mesocycle: Mesocycle, weeks: [TrainingBlock.Week], records: [SessionRecord])
+        -> [Int: SessionRecord]
+    {
+        var byWeek: [Int: SessionRecord] = [:]
         for record in records where record.mesocycleID == mesocycle.id && record.dayID == day.id {
-            let week = mesocycle.block.week(of: record.day)
+            guard let week = weeks.firstIndex(where: { $0.range.contains(record.day) }) else { continue }
             if let kept = byWeek[week], kept.start > record.start { continue }
             byWeek[week] = record
         }
         return byWeek
     }
 
-    /// The week the next session falls in, when it's this day and the day isn't done that week yet.
-    private static func nextWeek(of day: PlannedDay, in mesocycle: Mesocycle, next: SessionPlan?, done: [BlockWeek: SessionRecord])
-        -> BlockWeek?
-    {
-        guard let next, next.mesocycleID == mesocycle.id, next.dayID == day.id else { return nil }
-        let week = mesocycle.block.week(of: next.day)
+    /// The week of the block the next session falls in, when it's this day and the day isn't done that week yet.
+    private static func nextWeek(
+        of day: PlannedDay, in mesocycle: Mesocycle, weeks: [TrainingBlock.Week], next: SessionPlan?, done: [Int: SessionRecord]
+    ) -> Int? {
+        guard let next, next.mesocycleID == mesocycle.id, next.dayID == day.id,
+            let week = weeks.firstIndex(where: { !$0.week.isOutside && $0.range.contains(next.day) })
+        else { return nil }
         return done[week] == nil ? week : nil
     }
 

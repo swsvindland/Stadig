@@ -2,6 +2,10 @@
 
 Product calls an agent made without your sign-off, newest first: what was decided, why when it isn't obvious, and what's still open. "You" is the owner. A call that's settled, superseded or no longer true is changed or deleted, not kept as history: git has every older version, including the 445 KB one this was compacted from on 2026-11-30.
 
+- **Program's columns are the weeks a block has** (2026-12-27, `claude/android-apps`, all platforms). Not signed off by the owner.
+  - **A loading week the block never gets to has no column,** as it has no bar on Plan. After an early deload the iPad, the Mac and Vision Pro showed the weeks it skipped, with dates past the block's end, one of them marked Done. A lift's sets for each week, in the inspector and on Plan's pages, leave those weeks out too. If wrong, the plan as it was before the deload came early is no longer to be seen.
+  - **What was trained outside the block's dates keeps a column,** "Before" or "After", with the days trained and nothing asked for. A trip put in afterwards can start a block after its first sessions or end it before its last, and what somebody did mustn't go from the desk. On the iPad and the Mac it shows for a block trained past its last day. If wrong, one function (`ProgramLayout.weeks(of:records:)`).
+  - **On Android the desk goes by the block as a trip leaves it,** as Plan, the calendar and today's session do. The iPad's and the Mac's still goes by the block as it was planned, under a heading with the trip's dates. Whether they should do the same is yours.
 - **Android M5b: a food's amount and quick add in Stadig Macro's logger** (2026-12-26, `claude/android-apps`). Where they aren't iOS's.
   - **Return on a keyboard adds a quick add,** from any of its fields, and refuses what a tap on Add would. The amount's Return saves on both, but iOS's quick add has no default button. If wrong, one line; if right, iOS could have it too.
   - **They're pages of the logger's sheet, so a swipe down closes all of it.** On iOS the amount is a sheet over the logger, and the swipe goes back to the search. Close, Cancel and Back do that here. If wrong, a swipe that goes back a page.
