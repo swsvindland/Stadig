@@ -250,6 +250,7 @@ struct LabelTests {
         // A comma between two numbers, its space lost.
         Serving(printed: "2/3 cup,55g", amount: 55, unit: "g", label: "2/3 cup"),
         Serving(printed: "Pack of 3,1000 ml", amount: 1000, unit: "ml", label: "Pack of 3"),
+        Serving(printed: "Pack of 10,1000 ml", amount: 1000, unit: "ml", label: "Pack of 10"),
     ]
 
     @Test("what the commas of a serving mean", arguments: servings)
@@ -262,6 +263,26 @@ struct LabelTests {
     @Test func lessThanAnAmountWithAComma() {
         let fat = { (text: String) in NutritionLabel.read(boxes([("Total Fat less than \(text)", 0.03, 0.1)])).amounts["fat"] }
         #expect([fat("0,5 g"), fat("0.5 g"), fat("0,125 g"), fat("65g"), fat("65,5 g"), fat("1,000 g")] == [0.25, 0.25, 0.0625, nil, nil, nil])
+    }
+
+    /// A zero taken for an O, a space after the comma or a number cut short: it's still a day's limit, and not the food's own sodium.
+    @Test(arguments: [
+        ["Sodium Less than 2,40Omg"], ["Sodium Less than 2,4O0mg"], ["Sodium Less than 2, 400mg", "2,400mg"],
+        ["Sodium Less than 2,4OOmg", "2,400mg"], ["Sodium Less than 2,4", "2,400mg"], ["Sodium Less than 2,", "400mg"],
+        ["Saturated Fat Less than 2Og", "25g"],
+    ])
+    func aDaysLimitThatWasMisread(row: [String]) {
+        let read = NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) }))
+        #expect(read.amounts.isEmpty)
+    }
+
+    /// Only a zero can have more than three digits after its comma, and the camera may have read that zero as an O.
+    @Test func aCommaAfterAZeroIsADecimalOne() {
+        func fat(_ text: String...) -> Double? {
+            NutritionLabel.read(boxes(text.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) })).amounts["fat"]
+        }
+        #expect([fat("Total Fat 0,1255 g"), fat("Total Fat 0,0250 g"), fat("Total Fat 10,0250 g")] == [0.1255, 0.025, nil])
+        #expect([fat("Total Fat O,5 g"), fat("Total Fat O.5 g"), fat("Total Fat", "O,5 g"), fat("Total Fat 1O.5 g")] == [0.5, 0.5, 0.5, 10.5])
     }
 
     @Test("inconsistent values are flagged and a photo without a label is rejected")

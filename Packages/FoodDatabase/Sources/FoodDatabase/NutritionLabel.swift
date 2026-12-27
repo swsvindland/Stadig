@@ -179,7 +179,12 @@ public enum NutritionLabel {
     /// Each nutrient's value, where the boxes give one.
     static func scan(_ ordered: [LabelTextBox]) -> Values {
         var values = Values()
-        for field in fields { if let value = readField(field, ordered) { values.amounts[field.key] = value } }
+        // Each box's text once, not once for every nutrient; nil for one that gives no amount.
+        let texts = ordered.map { box -> String? in
+            let text = box.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return isNoise(text) ? nil : text
+        }
+        for field in fields { if let value = readField(field, ordered, texts) { values.amounts[field.key] = value } }
         if let added = readAddedSugar(ordered) { values.amounts["addedSugar"] = added }
         return values
     }
@@ -244,15 +249,15 @@ public enum NutritionLabel {
 
     /// Lines that mention a nutrient without giving its amount for this food.
     private static let noise = Pattern(
-        #"per\s*gram|calorie\s*diet|calories\s*a\s*day|from\s*fat|fat\s*cal\b|daily\s*value|lowered|less\s*than\s*\d\d|%\s*dv"#,
+        #"per\s*gram|calorie\s*diet|calories\s*a\s*day|from\s*fat|fat\s*cal\b|daily\s*value|lowered|less\s*than\s*(?:\d\d|\d,(?!\d{1,3}\s*(?:mg|g|mcg|µg)\b))|%\s*dv"#,
         ignoringCase: true)
-    /// "Less than 2,400mg" is a day's limit, "less than 0,5 g" an amount.
-    private static func isNoise(_ text: String) -> Bool { noise.test(LabelNumber.withoutThousands(text)) }
+    /// "Less than 2,400mg" is a day's limit, however it was misread ("2,40Omg", "2, 400mg", "2,4"), and "less than 0,5 g" an amount.
+    private static func isNoise(_ text: String) -> Bool { noise.test(digits(text)) }
 
-    private static let zeroAsO = Pattern(#"(?<=\d|^|\s|<)[Oo](?=\s*(?:m?g|\d|\*|%|$))"#)
+    private static let zeroAsO = Pattern(#"(?<=\d|^|\s|<)[Oo](?=\s*(?:m?g|\d|[.,]\d|\*|%|$))"#)
     private static let oneAsL = Pattern(#"(?<=\s|^|<)[lI|](?=\s*m?g\b)"#)
     private static let amountPattern = Pattern(#"^\s*(<|less\s*than\s*)?(\#(LabelNumber.form))\s*(mg|g|kcal|mcg|µg)?\b"#, ignoringCase: true)
-    private static let leadIn = Pattern(#"^[^\d<]{0,20}?(?=<|\d|[Oo]\s*m?g\b|less)"#, ignoringCase: true)
+    private static let leadIn = Pattern(#"^[^\d<]{0,20}?(?=<|\d|[Oo](?:\s*m?g\b|[.,]\d)|less)"#, ignoringCase: true)
     private static let amountOnly = Pattern(
         #"^\s*(?:<|less\s*than\s*)?\#(LabelNumber.form)\s*(?:mg|g|kcal|mcg|µg)?\s*\*?\s*$"#, ignoringCase: true)
 
@@ -317,11 +322,9 @@ public enum NutritionLabel {
         .map { boxes[$0] }
     }
 
-    private static func readField(_ field: Field, _ boxes: [LabelTextBox]) -> Double? {
+    private static func readField(_ field: Field, _ boxes: [LabelTextBox], _ texts: [String?]) -> Double? {
         for index in boxes.indices {
-            let text = boxes[index].text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            if isNoise(text) { continue }
-            guard let match = field.label.first(in: text) else { continue }
+            guard let text = texts[index], let match = field.label.first(in: text) else { continue }
             let rest = String(text[match.range.upperBound...])
             // "PROTEIN, g" gives the unit once for a column of bare numbers.
             let implied = field.implied.test(rest)

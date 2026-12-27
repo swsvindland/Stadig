@@ -170,7 +170,8 @@ struct SupplementTests {
             ("Riboflavin 2,5 mg", "riboflavin", 2.5), ("Thiamin 0,125 mg", "thiamin", 0.125), ("Magnesium 0,5 g", "magnesium", 500),
             ("Zinc <0,5 mg", "zinc", 0.25), ("Zinc 12.5 mg", "zinc", 12.5), ("Calcium 1,000 mg", "calcium", 1000), ("Sodium 2,400mg", "sodium", 2400),
             ("Calcium 1,000,000 mcg", "calcium", 1000), ("Potassium 1,250 mg", "potassium", 1250), ("Vitamin B6,10 mg", "vitaminB6", 10),
-            ("Omega 3,1000 mg", "omega3", 1),
+            ("Omega 3,1000 mg", "omega3", 1), ("Copper 0,0250 mg", "copper", 0.025), ("Potassium 0,0014 g", "potassium", 1.4),
+            ("Thiamin O,5 mg", "thiamin", 0.5), ("Thiamin O.5 mg", "thiamin", 0.5),
         ])
     func commas(line: String, key: String, amount: Double) throws {
         let facts = try #require(SupplementLabel.parse(lines: ["Supplement Facts", "Serving Size 2,5 ml", line]))
