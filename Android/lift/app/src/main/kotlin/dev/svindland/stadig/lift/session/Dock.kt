@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -56,6 +54,7 @@ import dev.svindland.stadig.design.LocalWindow
 import dev.svindland.stadig.design.Said
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.nameAndHint
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
@@ -205,7 +204,7 @@ private fun DockSlab(
             .border(1.dp, Ink.hairline.resolve(), shape)
             .testTag("session.dock")
             .ignoringSecondTap(step, fromTheFirst = false)
-            .verticalScroll(rememberScrollState())
+            .pageScroll()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,

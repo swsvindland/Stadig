@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +45,7 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.nameAndHint
 import dev.svindland.stadig.design.numberLocale
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
@@ -88,7 +87,7 @@ internal fun ComposerMatches(
             modifier
                 .atTheFoot()
                 // From the foot up: what's out of sight at first is the last of them.
-                .verticalScroll(rememberScrollState(), reverseScrolling = true)
+                .pageScroll(reverseScrolling = true)
                 .padding(top = 10.dp),
         measurePolicy = MatchesLayout,
     )

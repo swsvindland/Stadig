@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -37,6 +35,7 @@ import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.TextLayoutDirection
 import dev.svindland.stadig.design.UndoMessage
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.onboarding.OnboardingFlow
@@ -225,7 +224,7 @@ private fun Problem(
             Modifier
                 .safeDrawingPadding()
                 .widthIn(max = MAX_CONTENT_WIDTH)
-                .verticalScroll(rememberScrollState())
+                .pageScroll()
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

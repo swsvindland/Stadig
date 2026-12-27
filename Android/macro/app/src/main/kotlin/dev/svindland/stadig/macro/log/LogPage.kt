@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
@@ -37,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.PageList
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.isReaderOn
@@ -261,7 +261,7 @@ private fun DayList(
     val steady = if (screen == null) Modifier else Modifier.ignoringSecondTap(step, fromTheFirst = false)
     ClearOfTheComposer {
         val foot = LocalFootRoom.current
-        LazyColumn(
+        PageList(
             Modifier
                 .padding(foot.composer)
                 .fillMaxSize()

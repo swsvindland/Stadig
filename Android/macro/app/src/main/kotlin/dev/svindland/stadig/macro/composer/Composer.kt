@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.InSight
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalUndoHeight
 import dev.svindland.stadig.design.UndoPlace
@@ -132,7 +133,7 @@ internal fun ClearOfTheComposer(content: @Composable () -> Unit) {
                     offset: Float,
                     size: Float,
                     containerSize: Float,
-                ): Float = super.calculateScrollDistance(offset, size, maxOf(0f, containerSize - foot.covered()))
+                ): Float = InSight.calculateScrollDistance(offset, size, maxOf(0f, containerSize - foot.covered()))
             }
         }
     CompositionLocalProvider(LocalBringIntoViewSpec provides clear, content = content)
@@ -142,10 +143,7 @@ internal fun ClearOfTheComposer(content: @Composable () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ScrollsByItself(content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalBringIntoViewSpec provides WHOLE, content = content)
-
-@OptIn(ExperimentalFoundationApi::class)
-private val WHOLE = object : BringIntoViewSpec {}
+    CompositionLocalProvider(LocalBringIntoViewSpec provides InSight, content = content)
 
 /**
  * A tab's [page] with the composer at its foot, as every tab has on iOS: one field, where what's typed is logged to [day] (null is

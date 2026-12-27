@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerLayoutType
@@ -24,6 +22,7 @@ import dev.svindland.stadig.design.InkSmallButton
 import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.clockColors
 import dev.svindland.stadig.design.clockHas24Hours
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.shared.LoggerText
 import dev.svindland.stadig.macro.shared.MacroLoggerScreen
@@ -50,7 +49,7 @@ internal fun TimePage(
     format: LoggerFormat,
     onTime: (Long) -> Unit,
 ) = Column(
-    Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 12.dp),
+    Modifier.pageScroll().padding(horizontal = 16.dp).padding(bottom = 12.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
 ) {
     SheetHeading(stringResource(R.string.logger_logging), LoggerText.eatenAt(screen.day, format.strings, format.clock))

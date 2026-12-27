@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -38,6 +36,7 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.StepBar
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.R
@@ -94,7 +93,7 @@ fun OnboardingFlow(
                     Modifier
                         .widthIn(max = MAX_CONTENT_WIDTH)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
+                        .pageScroll()
                         .heightIn(min = maxHeight)
                         .padding(horizontal = 16.dp, vertical = 24.dp),
                     verticalArrangement = if (screen.step == WELCOME) Arrangement.Center else Arrangement.Top,

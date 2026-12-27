@@ -16,9 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -405,7 +403,7 @@ fun SheetColumn(
     content: @Composable ColumnScope.() -> Unit,
 ) = Column(
     modifier
-        .verticalScroll(rememberScrollState())
+        .pageScroll()
         .padding(horizontal = 16.dp)
         .padding(bottom = 12.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),

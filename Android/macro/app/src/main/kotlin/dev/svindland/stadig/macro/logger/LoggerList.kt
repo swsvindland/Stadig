@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
@@ -42,6 +41,7 @@ import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSmallButton
 import dev.svindland.stadig.design.LocalUndoHeight
+import dev.svindland.stadig.design.PageList
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.R
@@ -117,7 +117,7 @@ internal fun LoggerList(
             else -> 8.dp
         }
     ClearOfTheComposer {
-        LazyColumn(
+        PageList(
             modifier.fillMaxSize().testTag("logger.results"),
             state = list,
             reverseLayout = true,
