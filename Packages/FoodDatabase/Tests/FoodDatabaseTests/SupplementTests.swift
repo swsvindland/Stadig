@@ -162,6 +162,11 @@ struct SupplementTests {
         #expect(facts.ingredients.first { $0.key == "vitaminB12" }?.name == "Vitamin B12 (as cyanocobalamin)")
     }
 
+    /// It could be that one's: "1.5 mg" with a space in it. So it isn't read, rather than read as less.
+    @Test(arguments: ["Zinc 1 .5 mg", "Zinc 10 .5 mg"]) func aPointAfterAnotherNumberIsLeftAlone(line: String) {
+        #expect(SupplementLabel.parse(lines: ["Supplement Facts", "Serving Size 1 capsule", line]) == nil)
+    }
+
     /// "0,125 mg" was 125 mg. "2,5 mcg" was 5, and its 2 went with the name, so most of these weren't kept at all.
     @Test(
         "a decimal comma on a supplement, and the comma of a thousand",
@@ -171,6 +176,7 @@ struct SupplementTests {
             ("Zinc <0,5 mg", "zinc", 0.25), ("Zinc 12.5 mg", "zinc", 12.5), ("Calcium 1,000 mg", "calcium", 1000), ("Sodium 2,400mg", "sodium", 2400),
             ("Calcium 1,000,000 mcg", "calcium", 1000), ("Potassium 1,250 mg", "potassium", 1250), ("Vitamin B6,10 mg", "vitaminB6", 10),
             ("Omega 3,1000 mg", "omega3", 1), ("Copper 0,0250 mg", "copper", 0.025), ("Potassium 0,0014 g", "potassium", 1.4),
+            ("Copper .5 mg", "copper", 0.5), ("Copper ,5 mg", "copper", 0.5), ("Vitamin B12 ,5 mcg", "vitaminB12", 0.5),
             ("Thiamin O,5 mg", "thiamin", 0.5), ("Thiamin O.5 mg", "thiamin", 0.5),
         ])
     func commas(line: String, key: String, amount: Double) throws {

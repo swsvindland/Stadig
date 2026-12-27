@@ -251,9 +251,19 @@ struct LabelTests {
         Serving(printed: "2/3 cup,55g", amount: 55, unit: "g", label: "2/3 cup"),
         Serving(printed: "Pack of 3,1000 ml", amount: 1000, unit: "ml", label: "Pack of 3"),
         Serving(printed: "Pack of 10,1000 ml", amount: 1000, unit: "ml", label: "Pack of 10"),
+        // Nothing before the mark is a zero.
+        Serving(printed: ".5 oz", amount: 14.2, unit: "g", label: ".5 oz"),
+        Serving(printed: ",5 cup (55 g)", amount: 55, unit: "g", label: ",5 cup"),
+        Serving(printed: "1 packet .5 g", amount: 0.5, unit: "g", label: "1 packet"),
+        // A space between thousands, where the three digits after it begin with a zero. Any others are two numbers.
+        Serving(printed: "1 bottle 1 000 ml", amount: 1000, unit: "ml", label: "1 bottle"),
+        Serving(printed: "1 tub 1 050 g", amount: 1050, unit: "g", label: "1 tub"),
+        Serving(printed: "5 10 or 20 g", amount: 20, unit: "g", label: "5 10 or"),
+        Serving(printed: "2 500 ml", amount: 500, unit: "ml", label: "2"),
+        Serving(printed: "2.5 050 ml", amount: 50, unit: "ml", label: "2.5"),
     ]
 
-    @Test("what the commas of a serving mean", arguments: servings)
+    @Test("what the commas, points and spaces of a serving mean", arguments: servings)
     func servingCommas(_ serving: Serving) {
         let read = NutritionLabel.read(boxes([("Serving Size \(serving.printed)", 0.03, 0.1)]))
         #expect(read.servingAmount == serving.amount && read.servingUnit == serving.unit && read.servingLabel == serving.label)
@@ -263,6 +273,35 @@ struct LabelTests {
     @Test func lessThanAnAmountWithAComma() {
         let fat = { (text: String) in NutritionLabel.read(boxes([("Total Fat less than \(text)", 0.03, 0.1)])).amounts["fat"] }
         #expect([fat("0,5 g"), fat("0.5 g"), fat("0,125 g"), fat("65g"), fat("65,5 g"), fat("1,000 g")] == [0.25, 0.25, 0.0625, nil, nil, nil])
+    }
+
+    /// ".5 g" was 5 g. The dots up to an amount aren't its point, nor is the one that ends the name.
+    @Test(
+        arguments: [
+            (["Total Fat .5 g"], 0.5), (["Total Fat ,5 g"], 0.5), (["Total Fat <.5g"], 0.25), (["Total Fat less than .5 g"], 0.25),
+            (["Total Fat (.5 g)"], 0.5), (["Total Fat", ".5 g"], 0.5), (["Total Fat", ",5 g"], 0.5), (["Total Fat", "<.5g"], 0.25),
+            (["Total Fat ....5 g"], 5), (["Total Fat . . .5 g"], 5), (["Total Fat. 5 g"], 5),
+        ] as [([String], Double)])
+    func nothingBeforeThePointIsAZero(row: [String], fat: Double) {
+        let read = NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) }))
+        #expect(read.amounts["fat"] == fat)
+    }
+
+    @Test func theHeadingsPointIsntTheMeasures() {
+        for row in ["Serving Size: .5 oz", "Serving Size .5 oz", "Serving Size. .5 oz", "Serving Size . .5 oz"] {
+            let read = NutritionLabel.read(boxes([(row, 0.03, 0.1)]))
+            #expect(read.servingAmount == 14.2 && read.servingLabel == ".5 oz", "\(row)")
+        }
+        for row in ["Serving Size.2/3 cup (55g)", "Serving Size . 2/3 cup (55g)"] {
+            #expect(NutritionLabel.read(boxes([(row, 0.03, 0.1)])).servingLabel == "2/3 cup", "\(row)")
+        }
+    }
+
+    @Test func aServingOfNothingIsNone() {
+        for nothing in ["1 spray 0 ml", "1 spray 0 g", "0 fl oz", "1 spray 0.0 ml"] {
+            let read = NutritionLabel.read(boxes([("Serving Size \(nothing)", 0.03, 0.1)]))
+            #expect(read.servingAmount == nil && read.servingUnit == nil, "\(nothing)")
+        }
     }
 
     /// A zero taken for an O, a space after the comma or a number cut short: it's still a day's limit, and not the food's own sodium.

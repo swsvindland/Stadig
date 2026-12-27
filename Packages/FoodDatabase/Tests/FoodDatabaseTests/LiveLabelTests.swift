@@ -123,6 +123,19 @@ struct LiveLabelTests {
         #expect(facts.nutrients?.kcal == 20)
     }
 
+    /// "0.04 mg" was saved as 0, and "0,125 mg" as 0.1.
+    @Test(arguments: [("0.04 mg", 0.04), ("0,125 mg", 0.125), ("1,25 mg", 1.25), ("0.0025 mg", 0.0025), ("13.5 mg", 13.5), ("1,160 mg", 1160)])
+    func aSupplementsAmountIsKeptAsPrinted(printed: String, amount: Double) throws {
+        var live = LiveSupplementLabel()
+        let read = { (text: String) in SupplementLabel.parse(lines: ["Supplement Facts", "Copper \(text)"]) }
+        live.add(read(printed))
+        #expect(live.lockedCount == 0)
+        live.add(read(printed))
+        live.add(read("9 mg"))
+        #expect(live.lockedCount == 1, "a misread frame is outvoted")
+        #expect(try #require(live.facts).ingredients.map(\.amount) == [amount])
+    }
+
     @Test func aModelCheckSettlesTiesAndFillsGapsButCantOverturnTheFrames() {
         var live = LiveLabel()
         live.add(frame(["Nutrition Facts", "Calories 230", "Total Fat 8g 10%"]))

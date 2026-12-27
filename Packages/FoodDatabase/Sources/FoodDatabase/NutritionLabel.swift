@@ -181,7 +181,7 @@ public enum NutritionLabel {
         var values = Values()
         // Each box's text once, not once for every nutrient; nil for one that gives no amount.
         let texts = ordered.map { box -> String? in
-            let text = box.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let text = LabelNumber.withLeadingZeros(box.text.split(whereSeparator: \.isWhitespace).joined(separator: " "))
             return isNoise(text) ? nil : text
         }
         for field in fields { if let value = readField(field, ordered, texts) { values.amounts[field.key] = value } }
@@ -263,11 +263,12 @@ public enum NutritionLabel {
 
     private static func isAmountOnly(_ line: String) -> Bool { amountOnly.test(digits(line)) }
 
-    /// OCR reads a label's 0 as O and 1 as l or I, and a trailing "g" as 9. Thousands lose their commas too ("1,160mg").
+    /// OCR reads a label's 0 as O and 1 as l or I, and a trailing "g" as 9. Thousands lose their commas too ("1,160mg"), and ".5 g" gets its
+    /// zero.
     static func digits(_ text: String) -> String {
         let zeros = zeroAsO.replacing(in: text, with: "0")
         let ones = oneAsL.replacing(in: zeros, with: "1")
-        return LabelNumber.withoutThousands(ones)
+        return LabelNumber.withoutThousands(LabelNumber.withLeadingZeros(ones))
     }
 
     private struct Amount {
@@ -349,12 +350,13 @@ public enum NutritionLabel {
     }
 
     private static let servingHeading = Pattern(#"erv(?:ing)?\.?\s*s[i1l]z?e\b|tama[ñn]o\s*de\s*porci"#, ignoringCase: true)
-    private static let servingLead = Pattern(#".*?(?:s[i1l]z?e|porci[oó]n)\b\s*[:.]?"#, ignoringCase: true)
+    /// The point after the heading, not the one of "Serving Size .5 oz".
+    private static let servingLead = Pattern(#".*?(?:s[i1l]z?e|porci[oó]n)\b(?:\s*:|\.|\s*\.(?!\d))?"#, ignoringCase: true)
     private static let perContainer = Pattern(#"per\s*cont|servings?\s*per"#, ignoringCase: true)
-    private static let servingWeights = Pattern(#"(\#(LabelNumber.form))\s*(g|gm|grams?|ml)\b"#, ignoringCase: true)
+    private static let servingWeights = Pattern(#"(\#(LabelNumber.spaced))\s*(g|gm|grams?|ml)\b"#, ignoringCase: true)
     private static let servingOunces = Pattern(#"(\#(LabelNumber.form))\s*(fl\.?\s*)?oz"#, ignoringCase: true)
-    private static let measureTail = Pattern(#"\#(LabelNumber.form)\s*(?:g|gm|grams?|ml)\b.*$"#, ignoringCase: true)
-    private static let edges = Pattern(#"^[\s,;:/]+|[\s,;:/]+$"#)
+    private static let measureTail = Pattern(#"[.,]?\#(LabelNumber.spaced)\s*(?:g|gm|grams?|ml)\b.*$"#, ignoringCase: true)
+    private static let edges = Pattern(#"^(?:[\s;:/]|,(?!\d))+|[\s,;:/]+$"#)
 
     private static func readServing(_ boxes: [LabelTextBox], _ values: inout Values) {
         // Tolerates cut-off and misread headings: "erving Size", "Serv. sie".
@@ -373,12 +375,12 @@ public enum NutritionLabel {
         let plain = digits(parts.joined(separator: " "))
         let amounts = values.amounts
         let macros = (amounts["fat"] ?? 0) + (amounts["carbs"] ?? 0) + (amounts["protein"] ?? 0)
-        // A serving can't weigh less than its own fat, carbohydrate and protein.
+        // A serving can't weigh less than its own fat, carbohydrate and protein, and one of nothing is none.
         let fits = { (grams: Double) in grams > 0 && grams <= 2000 && grams >= macros * 0.8 }
         for match in servingWeights.all(in: plain) {
             guard let amount = LabelNumber.value(match[1] ?? "") else { continue }
             let unit = match[2]?.lowercased() == "ml" ? "ml" : "g"
-            if unit == "ml" || fits(amount) {
+            if unit == "ml" ? amount > 0 : fits(amount) {
                 values.servingAmount = amount
                 values.servingUnit = unit
                 break
@@ -387,7 +389,7 @@ public enum NutritionLabel {
         if values.servingAmount == nil, let ounces = servingOunces.first(in: plain), let count = LabelNumber.value(ounces[1] ?? "") {
             let fluid = ounces[2] != nil
             let amount = count * (fluid ? 29.57 : 28.35)
-            if fluid || fits(amount) {
+            if fluid ? amount > 0 : fits(amount) {
                 values.servingAmount = (amount * 10).rounded() / 10
                 values.servingUnit = fluid ? "ml" : "g"
             }

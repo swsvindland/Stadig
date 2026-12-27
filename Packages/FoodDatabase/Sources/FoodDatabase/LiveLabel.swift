@@ -258,8 +258,8 @@ public struct LiveSupplementLabel: Sendable {
         return matches.count == 1 ? matches[0] : nil
     }
 
-    /// Tenths: supplements print 13.5 mg of vitamin E and 2.5 mcg of B12.
-    private static func reading(_ amount: Double, _ unit: String) -> String { "\((amount * 10).rounded() / 10)|\(unit)" }
+    /// Frames agree on the number as printed, all of it: a supplement can have 0.04 mg of something, and what they agree on is saved.
+    private static func reading(_ amount: Double, _ unit: String) -> String { "\(amount)|\(unit)" }
 
     /// Each line as read so far, in label order, with whether it's been read the same way twice.
     public var readLines: [(ingredient: SupplementIngredient, locked: Bool)] {

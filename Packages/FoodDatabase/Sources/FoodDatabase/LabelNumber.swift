@@ -19,6 +19,17 @@ enum LabelNumber {
         }
     }
 
-    /// What a number in ``form`` is.
-    static func value(_ text: String) -> Double? { Double(text.replacingOccurrences(of: ",", with: ".")) }
+    /// A number that may have a space between its thousands ("1 000 ml"). Only before three digits that begin with a zero, since they're no
+    /// number of their own: "5 10 or 20 g" is three, and "2 500 ml" two bottles.
+    static let spaced = #"(?:(?<![\d.,])\d{1,3}\s(?=0\d\d(?!\d)))?"# + form
+
+    private static let bareMark = Pattern(#"(?<![^\s<(])(?<!(?<![A-Za-z\d])\d{1,4}\s)(?<![.,]\s)(?=[.,]\d)"#)
+
+    /// The text with a zero before a mark that has none: ".5 g" is 0.5 g. The mark stands at the start of a word, so the dots up to an amount
+    /// ("Total Fat .....5 g") aren't one, nor the comma that lost its space ("2/3 cup,55g"). After another number it could be that one's, but
+    /// the 12 of "Vitamin B12 .5 mcg" is a name.
+    static func withLeadingZeros(_ text: String) -> String { bareMark.replacing(in: text, with: "0") }
+
+    /// What a number in ``form`` or ``spaced`` is.
+    static func value(_ text: String) -> Double? { Double(text.filter { !$0.isWhitespace }.replacingOccurrences(of: ",", with: ".")) }
 }
