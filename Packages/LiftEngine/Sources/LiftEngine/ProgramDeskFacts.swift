@@ -1,0 +1,145 @@
+import ExerciseLibrary
+import Foundation
+import SystemCore
+
+/// Everything the program desk shows of a block on a wide window: its weeks, and each day with its lifts across them. Which week is
+/// which, what each day holds and where each lift stands, before any words.
+public struct ProgramDeskFacts: Sendable {
+    public struct Week: Hashable, Sendable, Identifiable {
+        /// What's said of a week: the first of these that's so.
+        public enum State: Hashable, Sendable { case now, done, deload, heaviest }
+
+        /// Its place, from 0.
+        public var id: Int
+        public var isDeload: Bool
+        public var range: DayRange
+        public var state: State?
+        /// How hard it is against the heaviest, 0 to 1.
+        public var load: Double
+        public var isNow: Bool
+        public var isDone: Bool
+
+        public var number: Int { id + 1 }
+    }
+
+    public struct Lift: Sendable, Identifiable {
+        public var row: ProgramRow
+        public var exercise: Exercise
+        public var cells: [ProgramLayout.LedgerCell]
+        /// Each week's working sets against the slot's most: the small bars by the name.
+        public var volume: [Double]
+        public var score: Double?
+        public var estimateKg: Double?
+
+        public var id: UUID { row.id }
+    }
+
+    /// Warm-ups, drills and stretches, by their block: a quiet line each (the sauna has its own).
+    public struct Extra: Sendable, Identifiable {
+        public var kind: SessionBlockKind
+        public var rows: [ProgramRow]
+
+        public var id: SessionBlockKind { kind }
+    }
+
+    public struct DeskDay: Sendable, Identifiable {
+        public var id: UUID
+        public var name: String
+        /// The first week's.
+        public var workSets: Int
+        public var minutes: Int
+        /// After the session's minutes; 0 while the day offers no mobility.
+        public var mobilityMinutes: Int
+        public var weeks: [ProgramLayout.LedgerDayWeek]
+        /// The next session's, when it's this day's.
+        public var nextMinutes: Int?
+        public var lifts: [Lift]
+        /// Conditioning, its minutes the same every week.
+        public var conditioning: [ProgramRow]
+        public var extras: [Extra]
+    }
+
+    public var weeks: [Week]
+    public var days: [DeskDay]
+    /// The lit column: the week running now, in the block running now.
+    public var nowIndex: Int?
+    /// Every row in order, for ↑ and ↓. A line of extras is one stop, at its first.
+    public var order: [UUID]
+
+    /// `current` is the block running now: its weeks gone are done, and the next session's column is lit. A next block has none of
+    /// that yet. `sessions` are all there are, as the snapshot's analysis read them.
+    public init(
+        _ mesocycle: Mesocycle, current: Bool, in snapshot: LiftSnapshot, sessions: [SessionRecord], timeZone: TimeZone = .current
+    ) {
+        let block = mesocycle.block
+        let today = snapshot.today
+        let weeks = ProgramLayout.weeks(of: block)
+        let loads = ProgramLayout.weekLoads(mesocycle)
+        let nowWeek = current ? block.week(of: today) : nil
+        let reached = block.weeks
+        let heaviest = loads.indices.filter { !weeks[$0].isDeload }.max { loads[$0] < loads[$1] }
+        self.weeks = weeks.enumerated().map { index, week in
+            let first = block.start.adding(weeks: index)
+            // A week the block never got to, its deload having come early, still has its column.
+            let range =
+                reached.first { $0.week == week }?.range
+                ?? DayRange(first, min(first.adding(days: 6), block.effectiveDeloadStart.adding(days: -1)))
+            let isNow = week == nowWeek
+            let isDone = current && range.end < today
+            let state: Week.State? = isNow ? .now : isDone ? .done : week.isDeload ? .deload : index == heaviest ? .heaviest : nil
+            return Week(id: index, isDeload: week.isDeload, range: range, state: state, load: loads[index], isNow: isNow, isDone: isDone)
+        }
+        nowIndex = weeks.firstIndex { $0 == nowWeek }
+
+        let next = current ? snapshot.plan() : nil
+        let records = current ? sessions : []
+        let strength = snapshot.analysis?.strength
+        // Each day as its session will run, as Plan shows it. The ids are kept, so the ledgers below
+        // still find each day's sessions and each slot's sets.
+        let ordered = mesocycle.days.map { snapshot.shown($0, minutes: mesocycle.minutesPerSession) }
+        let rows = ProgramRows.days(
+            ordered, of: mesocycle, nextDayID: current ? snapshot.analysis?.next?.day.id : nil, catalog: snapshot.catalog,
+            avoid: snapshot.settings.avoid)
+        var numbers: [String: (score: Double?, estimate: Double?)] = [:]
+        var order: [UUID] = []
+        days = zip(ordered, rows).map { day, laidOut in
+            let slots = Dictionary(uniqueKeysWithValues: day.slots.map { ($0.id, $0) })
+            // The weeks each lift ends in a rest-pause or drop set, once for the day.
+            let styles = snapshot.slotStyles(for: day, of: mesocycle)
+            let lifts: [Lift] = laidOut.rows.filter(\.isStrength).compactMap { row in
+                guard let slot = slots[row.id] else { return nil }
+                let exercise = snapshot.catalog.resolve(slot.exerciseID)
+                if numbers[exercise.id] == nil {
+                    let record = snapshot.record(for: exercise, timeZone: timeZone)
+                    numbers[exercise.id] = (
+                        strength.flatMap { record.score(for: exercise, bodyweightKg: $0.bodyweightKg, sex: $0.sex) }, record.current
+                    )
+                }
+                let sets = ProgramLayout.setsByWeek(slot, block: block).map(\.sets)
+                let most = Double(sets.max() ?? 1)
+                return Lift(
+                    row: row, exercise: exercise,
+                    cells: ProgramLayout.ledger(
+                        slot: slot, day: day, of: mesocycle, records: records, next: next, today: today, styles: styles[slot.id] ?? [:]),
+                    volume: sets.map { Double($0) / max(1, most) }, score: numbers[exercise.id]?.score, estimateKg: numbers[exercise.id]?.estimate)
+            }
+            let conditioning = laidOut.rows.filter { $0.blockKind == .conditioning }
+            let others = laidOut.rows.filter { !$0.isStrength && $0.blockKind != .conditioning }
+            var extras: [Extra] = []
+            for row in others {
+                if let index = extras.firstIndex(where: { $0.kind == row.blockKind }) {
+                    extras[index].rows.append(row)
+                } else {
+                    extras.append(Extra(kind: row.blockKind, rows: [row]))
+                }
+            }
+            order += lifts.map(\.id) + conditioning.map(\.id) + extras.compactMap(\.rows.first?.id)
+            return DeskDay(
+                id: day.id, name: day.name, workSets: day.strengthSlots.map { $0.sets(week: 0) }.reduce(0, +), minutes: day.minutes,
+                mobilityMinutes: day.mobilityMinutes,
+                weeks: ProgramLayout.ledger(day: day, of: mesocycle, records: records, next: next, today: today),
+                nextMinutes: next?.dayID == day.id ? next?.estimatedMinutes : nil, lifts: lifts, conditioning: conditioning, extras: extras)
+        }
+        self.order = order
+    }
+}

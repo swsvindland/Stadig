@@ -8,7 +8,7 @@ import Testing
 @testable import LiftTrack
 
 /// The program desk (the iPad's and the Mac's) in the states a block goes through, written out as text and held to `program-desk.txt`
-/// in LiftEngine's fixtures.
+/// in LiftEngine's fixtures, which `ProgramDeskFactsTests` there holds the engine's half to.
 ///
 /// What the desk is made from was written once, as `program-desk.json` beside it: the assessment of a made-up person, the block after it
 /// and a next one, with a few things put in by hand that such a block seldom has (a pair, a hold, a day not done, a lift left out, a sauna
