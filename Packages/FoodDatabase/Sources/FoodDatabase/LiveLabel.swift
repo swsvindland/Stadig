@@ -81,7 +81,8 @@ struct Tally<Value: Hashable & Sendable>: Sendable {
 /// A nutrition panel read from a stream of camera frames. Each frame gives whatever part of the
 /// panel it shows; a value is trusted once two frames agree on it and most frames that read it do,
 /// so a misread in one frame is outvoted and the top and bottom of a tall label can come from
-/// different moments. Frames that aren't of a panel (the package's front) are ignored, and only
+/// different moments. Frames agree on a number as printed, all of it, and that's what is kept: a spray's
+/// serving is 0.25 g. Frames that aren't of a panel (the package's front) are ignored, and only
 /// what Stadig Macro tracks is kept. A model's reading of the text (`check`) counts as two votes.
 public struct LiveLabel: Sendable {
     private var values: [String: Tally<Double>] = [:]
@@ -109,19 +110,17 @@ public struct LiveLabel: Sendable {
         frames += 1
         guard frame.isPanel else { return }
         panelFrames += 1
-        for (key, value) in frame.amounts where Self.kept(key) {
-            values[key, default: Tally()].add(Self.bucket(value, key: key))
-        }
-        if let g = frame.servingGrams { grams.add((g * 10).rounded() / 10) }
-        if let ml = frame.servingMilliliters { milliliters.add((ml * 10).rounded() / 10) }
+        for (key, value) in frame.amounts where Self.kept(key) { values[key, default: Tally()].add(value) }
+        if let g = frame.servingGrams { grams.add(g) }
+        if let ml = frame.servingMilliliters { milliliters.add(ml) }
         if let label = frame.servingLabel?.trimmingCharacters(in: .whitespaces), !label.isEmpty { measures.add(label.lowercased()) }
     }
 
     /// A model's reading of the text so far, values it copied from it by key; it replaces the last
     /// check. Values must already be checked against the printed text.
     public mutating func check(values: [String: Double], servingGrams: Double? = nil, servingLabel: String? = nil) {
-        checkedValues = values.filter { Self.kept($0.key) }.reduce(into: [:]) { $0[$1.key] = Self.bucket($1.value, key: $1.key) }
-        checkedGrams = servingGrams.map { ($0 * 10).rounded() / 10 }
+        checkedValues = values.filter { Self.kept($0.key) }
+        checkedGrams = servingGrams
         checkedMeasure = servingLabel?.trimmingCharacters(in: .whitespaces).lowercased()
         if checkedMeasure?.isEmpty == true { checkedMeasure = nil }
         isChecked = true
@@ -130,11 +129,6 @@ public struct LiveLabel: Sendable {
     /// The panel's lines Stadig Macro keeps: the macros, fiber, sugar, sodium, saturated fat, and the
     /// vitamins and minerals. Cholesterol, trans fat and added sugars are read but not kept.
     static func kept(_ key: String) -> Bool { key == "kcal" || SupplementIngredients.tracked.contains(key) }
-
-    /// Values close enough to be the same reading: tenths of a gram, whole milligrams and calories.
-    static func bucket(_ value: Double, key: String) -> Double {
-        value >= 10 || key == "kcal" ? value.rounded() : (value * 10).rounded() / 10
-    }
 
     private func tally(_ key: String) -> Tally<Double> { (values[key] ?? Tally()).checked(checkedValues[key]) }
 

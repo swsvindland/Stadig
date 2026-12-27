@@ -508,7 +508,7 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
         let serving = label.serving
         if serving.label != nil || serving.grams != nil || serving.milliliters != nil {
             Text(
-                "Per serving: \([serving.label, serving.grams.map { "\(Format.number($0)) g" } ?? serving.milliliters.map { "\(Format.number($0)) ml" }].compactMap { $0 }.joined(separator: ", "))"
+                "Per serving: \([serving.label, serving.grams.map { "\(Format.number($0, digits: 3)) g" } ?? serving.milliliters.map { "\(Format.number($0, digits: 3)) ml" }].compactMap { $0 }.joined(separator: ", "))"
             )
             .font(.caption).foregroundStyle(Ink.text3)
         }
@@ -525,7 +525,7 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
         let others = LiveLabel.secondary.compactMap { key -> String? in
             guard let value = label.value(key).value else { return nil }
             let word = LiveScan.word(key)
-            return "\(word.prefix(1).uppercased() + word.dropFirst()) \(Format.number(value))\(key == "sodium" ? " mg" : " g")"
+            return "\(word.prefix(1).uppercased() + word.dropFirst()) \(Format.number(value, digits: 3))\(key == "sodium" ? " mg" : " g")"
         }
         let extras = label.keys.filter { !LiveLabel.core.contains($0) && !LiveLabel.secondary.contains($0) }.count
         if !others.isEmpty || extras > 0 {
@@ -682,7 +682,7 @@ private struct FieldCell: View {
                 .contentTransition(.symbolEffect(.replace))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.caption).foregroundStyle(Ink.text3)
-                Text(value.value.map { "\(Format.number($0))\(unit.isEmpty ? "" : " \(unit)")" } ?? "—")
+                Text(value.value.map { "\(Format.number($0, digits: 3))\(unit.isEmpty ? "" : " \(unit)")" } ?? "—")
                     .numeral(20)
                     .fixedSize()
                     .foregroundStyle(value.isLocked ? Ink.text : Ink.text2)
@@ -693,7 +693,7 @@ private struct FieldCell: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(.snappy, value: value)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title): \(value.value.map { Format.number($0) } ?? "not read yet")\(value.isLocked ? ", confirmed" : "")")
+        .accessibilityLabel("\(title): \(value.value.map { Format.number($0, digits: 3) } ?? "not read yet")\(value.isLocked ? ", confirmed" : "")")
     }
 }
 

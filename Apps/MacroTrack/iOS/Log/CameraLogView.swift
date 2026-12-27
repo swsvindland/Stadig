@@ -433,11 +433,12 @@ struct LabelReviewView: View {
             filled = true
             name = result.suggestedName ?? ""
             brand = result.brand ?? ""
+            // Grams with every digit a label prints: a spray has 0.25 g of fat.
             if let n = result.reading?.nutrients {
                 kcal = Format.editable(n.kcal, digits: 0)
-                protein = Format.editable(n.protein, digits: 1)
-                carbs = Format.editable(n.carbs, digits: 1)
-                fat = Format.editable(n.fat, digits: 1)
+                protein = Format.editable(n.protein, digits: 3)
+                carbs = Format.editable(n.carbs, digits: 3)
+                fat = Format.editable(n.fat, digits: 3)
             }
         }
     }
@@ -461,8 +462,8 @@ struct LabelReviewView: View {
     var servingTitle: String {
         guard let reading = result.reading else { return "Per serving" }
         if let label = reading.servingLabel { return "Per serving (\(label))" }
-        if let g = reading.servingGrams { return "Per \(Format.number(g)) g" }
-        if let ml = reading.servingMilliliters { return "Per \(Format.number(ml)) ml" }
+        if let g = reading.servingGrams { return "Per \(Format.number(g, digits: 3)) g" }
+        if let ml = reading.servingMilliliters { return "Per \(Format.number(ml, digits: 3)) ml" }
         return "Per serving"
     }
 

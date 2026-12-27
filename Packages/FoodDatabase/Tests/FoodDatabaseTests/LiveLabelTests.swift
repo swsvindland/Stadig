@@ -88,6 +88,37 @@ struct LiveLabelTests {
         #expect(reading.estimatedCalories && reading.nutrients.kcal == 9 * 8 + 4 * 37 + 4 * 3)
     }
 
+    /// A spray's 0.25 g was a serving of 0.3 g, which made everything per 100 g a sixth too low, and 0.04 g was none.
+    @Test func aSpraysSmallNumbersAreKeptAsPrinted() throws {
+        let spray = [
+            "Nutrition Facts", "Serving size 1 spray (0.25 g)", "Calories 2", "Total Fat 0.25g", "Saturated Fat 0,04 g",
+            "Total Carbohydrate 0g", "Protein 0g",
+        ]
+        let misread = ["Nutrition Facts", "Serving size 1 spray (0.2 g)", "Calories 2", "Total Fat 0.2g", "Saturated Fat 4 g"]
+        var live = LiveLabel()
+        for lines in [misread, spray, spray] { live.add(frame(lines)) }
+        #expect(live.value("fat") == .locked(0.25) && live.value("saturatedFat") == .locked(0.04))
+        let reading = try #require(live.reading)
+        #expect(reading.servingGrams == 0.25)
+        let food = reading.food(name: "Oil spray", brand: nil, barcode: nil)
+        #expect(food.nutrients.kcal == 800 && food.nutrients.fat == 100 && food.nutrients.saturatedFat == 16)
+    }
+
+    /// Those over ten were whole ones, and a model's check agrees with a frame only when it's the same number.
+    @Test func soAreTheLargerOnesAndAModelsCheck() {
+        let lines = ["Nutrition Facts", "Serving size 1 pouch (62.55 ml)", "Calories 112.5", "Protein 12.5g", "Sodium 142.5mg"]
+        var live = LiveLabel()
+        live.add(frame(lines))
+        live.check(values: ["protein": 12.5, "sodium": 143, "fat": 0.04])
+        #expect(live.serving.milliliters == 62.55 && live.value("kcal") == .reading(112.5))
+        #expect(live.value("protein") == .locked(12.5) && live.value("fat") == .locked(0.04))
+        live.add(frame(lines))
+        #expect(live.value("kcal") == .locked(112.5) && live.value("protein") == .locked(12.5))
+        #expect(!live.value("sodium").isLocked, "two frames against a check that says otherwise")
+        live.check(values: [:], servingGrams: 0.04)
+        #expect(live.serving.grams == 0.04)
+    }
+
     @Test func aSupplementPanelIsReadLineByLineAcrossFrames() throws {
         let head = [
             "Supplement Facts", "Serving Size 2 Softgels", "Amount Per Serving % DV", "Calories 20", "Total Fat 2 g 3%",

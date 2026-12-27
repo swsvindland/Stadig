@@ -55,5 +55,6 @@ struct LabelReviewTests {
         #expect(view(reading(label: "2/3 cup", grams: 55, milliliters: 60)).servingTitle == "Per serving (2/3 cup)")
         #expect(view(reading(grams: 55.5, milliliters: 60)).servingTitle == "Per \(Format.number(55.5)) g")
         #expect(view(reading(milliliters: 240)).servingTitle == "Per 240 ml")
+        #expect(view(reading(grams: 0.25)).servingTitle == "Per \(Format.number(0.25, digits: 2)) g", "a spray's, as printed")
     }
 }
