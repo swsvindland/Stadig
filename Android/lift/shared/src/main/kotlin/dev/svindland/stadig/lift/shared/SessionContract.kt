@@ -332,6 +332,7 @@ data class SessionGlanceView(
         require(kinds == if (exercise == null) 0 else 1) { "A glance says $kinds things of what's in front" }
         require((position != null) == (target != null)) { "A set has a place, and nothing else does" }
         require(style == null || target != null) { "Only a set has a style" }
+        require(short == null || words != null) { "Only what a cardio piece asks for has a shorter way to say it" }
     }
 }
 

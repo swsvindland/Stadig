@@ -684,10 +684,10 @@ extension LiftCoreSuites {
                 return try #require((try JSONSerialization.jsonObject(with: bytes) as? [String: Any])?["card"] as? [String: Any])
             }
             let (assessment, restDay) = (try card("widget-screen.json"), try card("widget-screen-rest-day.json"))
-            #expect(assessment["title"] != nil && (assessment["badge"] as? [String: Any])?["week"] != nil)
-            #expect((restDay["badge"] as? [String: Any])?["label"] != nil)
-            let reading = try #require((restDay["readings"] as? [[String: Any]])?.first)
-            #expect(reading["weekday"] != nil && reading["minutes"] != nil)
+            #expect(assessment["title"] != nil)
+            let readings = try [assessment, restDay].flatMap { try #require($0["readings"] as? [[String: Any]]) }
+            for key in ["weekday", "badge", "minutes"] { #expect(readings.contains { $0[key] != nil }, "\(key)") }
+            for key in ["week", "label"] { #expect(readings.contains { ($0["badge"] as? [String: Any])?[key] != nil }, "\(key)") }
         }
 
         @Test func everyReadingMapsToAKind() throws {
@@ -822,41 +822,49 @@ extension TodayScreen {
 }
 
 extension WidgetScreen {
-    /// Monday's session in the assessment's second week, with one done: `widget-screen.json`, and Kotlin's fixture too.
+    /// Monday's session, the first of the assessment's second week: `widget-screen.json`, and Kotlin's fixture too.
     static let contractAssessment = WidgetScreen(
         card: WidgetCard(
-            title: "Upper A", badge: WidgetBadge(kind: "assessment", week: 2, label: nil),
-            exercises: ["Barbell Bench Press", "Barbell Row", "Overhead Press", "Lat Pulldown"], planned: 4,
+            title: "Upper A", exercises: ["Barbell Bench Press", "Barbell Row", "Overhead Press", "Lat Pulldown"], planned: 4,
             readings: [
-                WidgetReading(from: "2026-10-19", day: "today", weekday: nil, minutes: 57, done: 1),
-                WidgetReading(from: "2026-10-20", day: "past", weekday: nil, minutes: nil, done: 1),
-                WidgetReading(from: "2026-10-26", day: "past", weekday: nil, minutes: nil, done: 0),
+                WidgetReading(from: "2026-10-18", day: "next", weekday: 1, badge: .contractWeek(1), minutes: 57, done: 3),
+                WidgetReading(from: "2026-10-19", day: "today", weekday: nil, badge: .contractWeek(2), minutes: 57, done: 0),
+                WidgetReading(from: "2026-10-20", day: "past", weekday: nil, badge: .contractWeek(2), minutes: nil, done: 0),
+                WidgetReading(from: "2026-10-26", day: "past", weekday: nil, badge: .contractWeek(3), minutes: nil, done: 0),
             ]))
 
-    /// A Friday away, with next week's first session on its Tuesday: `widget-screen-rest-day.json`.
+    /// A Friday away, home on the Sunday to a deload, with its first session on its Tuesday: `widget-screen-rest-day.json`.
     static let contractRestDay = WidgetScreen(
         card: WidgetCard(
-            title: "Lower A", badge: WidgetBadge(kind: "life", week: nil, label: "Vacation"), exercises: ["Barbell Back Squat"], planned: 2,
+            title: "Lower A", exercises: ["Barbell Back Squat"], planned: 2,
             readings: [
-                WidgetReading(from: "2026-10-23", day: "next", weekday: 2, minutes: 60, done: 2),
-                WidgetReading(from: "2026-10-26", day: "next", weekday: 2, minutes: 60, done: 0),
-                WidgetReading(from: "2026-10-27", day: "today", weekday: nil, minutes: 60, done: 0),
-                WidgetReading(from: "2026-10-28", day: "past", weekday: nil, minutes: nil, done: 0),
+                WidgetReading(from: "2026-10-22", day: "next", weekday: 2, badge: nil, minutes: 60, done: 2),
+                WidgetReading(from: "2026-10-23", day: "next", weekday: 2, badge: .contractAway, minutes: 60, done: 2),
+                WidgetReading(from: "2026-10-25", day: "next", weekday: 2, badge: nil, minutes: 60, done: 2),
+                WidgetReading(from: "2026-10-26", day: "next", weekday: 2, badge: .contractDeload, minutes: 60, done: 0),
+                WidgetReading(from: "2026-10-27", day: "today", weekday: nil, badge: .contractDeload, minutes: 60, done: 0),
+                WidgetReading(from: "2026-10-28", day: "past", weekday: nil, badge: .contractDeload, minutes: nil, done: 0),
             ]))
 
     /// Before setup: `widget-screen-empty.json`.
     static let contractEmpty = WidgetScreen(card: nil)
 }
 
+extension WidgetBadge {
+    static func contractWeek(_ week: Int) -> WidgetBadge { WidgetBadge(kind: "assessment", week: week, label: nil) }
+    static let contractDeload = WidgetBadge(kind: "deload", week: nil, label: nil)
+    static let contractAway = WidgetBadge(kind: "life", week: nil, label: "Vacation")
+}
+
 extension [WidgetCard] {
-    /// The badge and the day the other two don't have, and a block with nothing next: `widget-cards.json`.
+    /// The day the other two don't have, and a block with nothing next: `widget-cards.json`.
     static let contractOthers = [
         WidgetCard(
-            title: "Full Body A", badge: WidgetBadge(kind: "deload", week: nil, label: nil), exercises: ["Barbell Back Squat"], planned: 1,
-            readings: [WidgetReading(from: "2026-10-19", day: "upNext", weekday: nil, minutes: 40, done: 0)]),
+            title: "Full Body A", exercises: ["Barbell Back Squat"], planned: 1,
+            readings: [WidgetReading(from: "2026-10-19", day: "upNext", weekday: nil, badge: .contractDeload, minutes: 40, done: 0)]),
         WidgetCard(
-            title: nil, badge: nil, exercises: [], planned: 0,
-            readings: [WidgetReading(from: "2026-10-19", day: "upNext", weekday: nil, minutes: nil, done: 0)]),
+            title: nil, exercises: [], planned: 0,
+            readings: [WidgetReading(from: "2026-10-19", day: "upNext", weekday: nil, badge: nil, minutes: nil, done: 0)]),
     ]
 }
 

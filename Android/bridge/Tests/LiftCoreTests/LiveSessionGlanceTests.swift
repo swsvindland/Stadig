@@ -49,6 +49,24 @@ extension LiftCoreSuites {
             }
         }
 
+        /// In the gym's own unit, as the page's row has it.
+        @Test func glanceInPounds() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            var answers = TodayScreenTests.answers
+            answers.weightUnit = "lb"
+            let app = try TodayScreenTests.seeded(in: folder, answers: answers)
+            _ = try Session.send(app, Session.request("start"), at: Session.at(0))
+            let first = try #require(app.live?.items[0].sets.firstIndex { $0.prescription.kind.countsAsWork })
+            for index in 0..<first { app.live?.items[0].sets[index].skipped = true }
+            app.live?.items[0].sets[first].prescription.loadKg = 100
+            let page = try show(app)
+            let load = try #require(page.glance.target?.load)
+            let amount = try #require(load.amount)
+            #expect(load.kind == .external && load.unit == "lb" && abs(amount - 220.46) < 0.01)
+            #expect(page.glance.target == page.focus?.sets.first { $0.state == "now" }?.line)
+        }
+
         /// A pair takes turns once it's warmed up, so with one set of the first lift done it's the second's turn, and the first isn't finished.
         @Test func glanceDuringASupersetIsThePartner() throws {
             try inASession { app, start in

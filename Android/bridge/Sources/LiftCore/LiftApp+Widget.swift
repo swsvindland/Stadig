@@ -5,7 +5,7 @@ import SystemCore
 
 extension LiftApp {
     /// What the next session's widget shows, as `BridgeJSON` of a `WidgetScreen`: today's session, or the next training day's, from the
-    /// plan Today shows, and what it reads on the days to come. Asking is as `todayJSON` says.
+    /// plan Today shows, and what it reads on the days around today. Asking is as `todayJSON` says.
     public func widgetJSON(nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         try restoreLive(moment)
@@ -25,23 +25,13 @@ extension WidgetScreen {
                 minutesWithoutPlan: snapshot.shown(next.day, minutes: next.mesocycle.minutesPerSession).minutes, catalog: snapshot.catalog,
                 today: today)
         else {
-            let reading = WidgetReading(NextSessionDay(nil, on: today), from: today, minutes: nil, done: 0)
-            self.init(card: WidgetCard(title: nil, badge: nil, exercises: [], planned: 0, readings: [reading]))
+            let reading = WidgetReading(from: today.iso, day: "upNext", weekday: nil, badge: nil, minutes: nil, done: 0)
+            self.init(card: WidgetCard(title: nil, exercises: [], planned: 0, readings: [reading]))
             return
         }
-        self.init(card: WidgetCard(card, today: today))
-    }
-}
-
-extension WidgetCard {
-    fileprivate init(_ card: NextSessionCard, today: Day) {
+        let readings = card.readings(mesocycles: state.mesocycles, sessions: state.sessions, lifeModes: state.lifeModes, today: today)
         self.init(
-            title: card.title, badge: card.badge.map(WidgetBadge.init), exercises: card.exercises, planned: card.planned,
-            readings: NextSessionDay.changes(day: card.day, weekStart: card.weekStart, from: today).map { from in
-                WidgetReading(
-                    NextSessionDay(card.day, on: from), from: from, minutes: card.minutes,
-                    done: NextSessionDay.weekStands(card.weekStart, on: from) ? card.done : 0)
-            })
+            card: WidgetCard(title: card.title, exercises: card.exercises, planned: card.planned, readings: readings.map(WidgetReading.init)))
     }
 }
 
@@ -56,13 +46,16 @@ extension WidgetBadge {
 }
 
 extension WidgetReading {
-    fileprivate init(_ day: NextSessionDay, from: Day, minutes: Int?, done: Int) {
-        switch day {
-        case .today: self.init(from: from.iso, day: "today", weekday: nil, minutes: minutes, done: done)
-        case .next(let session):
-            self.init(from: from.iso, day: "next", weekday: session.weekday.rawValue, minutes: minutes, done: done)
-        case .upNext: self.init(from: from.iso, day: "upNext", weekday: nil, minutes: minutes, done: done)
-        case .past: self.init(from: from.iso, day: "past", weekday: nil, minutes: nil, done: done)
-        }
+    fileprivate init(_ reading: NextSessionCard.Reading) {
+        let (day, weekday): (String, Weekday?) =
+            switch reading.day {
+            case .today: ("today", nil)
+            case .next(let session): ("next", session.weekday)
+            case .upNext: ("upNext", nil)
+            case .past: ("past", nil)
+            }
+        self.init(
+            from: reading.from.iso, day: day, weekday: weekday?.rawValue, badge: reading.badge.map(WidgetBadge.init), minutes: reading.minutes,
+            done: reading.done)
     }
 }

@@ -1,9 +1,5 @@
 {
   "card" : {
-    "badge" : {
-      "kind" : "life",
-      "label" : "Vacation"
-    },
     "exercises" : [
       "Barbell Back Squat"
     ],
@@ -12,11 +8,32 @@
       {
         "day" : "next",
         "done" : 2,
+        "from" : "2026-10-22",
+        "minutes" : 60,
+        "weekday" : 2
+      },
+      {
+        "badge" : {
+          "kind" : "life",
+          "label" : "Vacation"
+        },
+        "day" : "next",
+        "done" : 2,
         "from" : "2026-10-23",
         "minutes" : 60,
         "weekday" : 2
       },
       {
+        "day" : "next",
+        "done" : 2,
+        "from" : "2026-10-25",
+        "minutes" : 60,
+        "weekday" : 2
+      },
+      {
+        "badge" : {
+          "kind" : "deload"
+        },
         "day" : "next",
         "done" : 0,
         "from" : "2026-10-26",
@@ -24,12 +41,18 @@
         "weekday" : 2
       },
       {
+        "badge" : {
+          "kind" : "deload"
+        },
         "day" : "today",
         "done" : 0,
         "from" : "2026-10-27",
         "minutes" : 60
       },
       {
+        "badge" : {
+          "kind" : "deload"
+        },
         "day" : "past",
         "done" : 0,
         "from" : "2026-10-28"

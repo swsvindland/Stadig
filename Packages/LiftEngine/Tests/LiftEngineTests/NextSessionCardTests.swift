@@ -151,4 +151,160 @@ struct NextSessionCardTests {
         #expect(analysis.next == nil)
         #expect(NextSessionCard(analysis: analysis, plan: nil, minutesWithoutPlan: 47, catalog: known.catalog, today: Self.monday) == nil)
     }
+
+    // MARK: On other days
+
+    /// A lifter's records, which can be asked on any day.
+    private struct Records {
+        var blocks: [Mesocycle]
+        /// The days with a planned session done, from the Monday on.
+        var trained: [Int] = []
+        var modes: [LifeModePeriod] = []
+
+        var sessions: [SessionRecord] {
+            trained.map { offset in
+                let start = monday.adding(days: offset).at(hour: 18, minute: 0)
+                return SessionRecord(
+                    start: start, end: start.addingTimeInterval(3600), title: "A", mesocycleID: blocks[0].id, dayID: blocks[0].days[0].id,
+                    exercises: [])
+            }
+        }
+
+        func card(on day: Day) throws -> NextSessionCard {
+            let profile = Fixture.profile()
+            let state = LiftState(
+                profile: profile, settings: LiftSettings(id: LiftSettings.singletonID), gym: Gym.preset(profile.equipment, unit: .kg),
+                catalog: Fixture.catalog, sessions: sessions, mesocycles: blocks, lifeModes: modes, bodyweightKg: 80, today: day,
+                now: day.at(hour: 12, minute: 0))
+            return try #require(
+                NextSessionCard(analysis: Analyst.analyse(state), plan: nil, minutesWithoutPlan: 47, catalog: Fixture.catalog, today: day))
+        }
+
+        func readings(on day: Day) throws -> [NextSessionCard.Reading] {
+            try card(on: day).readings(mesocycles: blocks, sessions: sessions, lifeModes: modes, today: day)
+        }
+
+        /// The same from the Monday on, a line for each: its day, which way the session's has gone, what's done and what stands over it.
+        func lines(on offset: Int) throws -> [String] {
+            try readings(on: monday.adding(days: offset)).map { reading in
+                let day =
+                    switch reading.day {
+                    case .today: "today"
+                    case .next(let day): "next \(day.weekday.rawValue)"
+                    case .upNext: "up next"
+                    case .past: "past"
+                    }
+                let badge =
+                    switch reading.badge {
+                    case .deload: ", deload"
+                    case .assessment(let week): ", week \(week)"
+                    case .life(let mode): ", \(mode.label)"
+                    case nil: ""
+                    }
+                return "\(monday.days(until: reading.from)): \(day), \(reading.done)\(badge)"
+            }
+        }
+    }
+
+    private func block(_ kind: BlockKind = .standard, start: Int = 0, change: (inout TrainingBlock) -> Void = { _ in }) -> Mesocycle {
+        known(kind, start: Self.monday.adding(days: start), loadingWeeks: 3, change: { change(&$0.block) }).mesocycles[0]
+    }
+
+    private func mode(_ kind: LifeModeKind, _ start: Int, _ end: Int?) -> LifeModePeriod {
+        LifeModePeriod(kind: kind, start: Self.monday.adding(days: start), end: end.map(Self.monday.adding(days:)), createdBy: .liftTrack)
+    }
+
+    private static let injury = LifeModeKind.injury(Injury(parts: [InjuredPart(.knee)], severity: .mild))
+    private static let ill = LifeModeKind.illness(.systemic).label
+
+    /// Training days are Monday, Tuesday, Thursday and Friday. On the second Monday, with three done in the week before.
+    @Test func theDayBeforeHasItsOwnReading() throws {
+        let records = Records(blocks: [block(.assessment)], trained: [0, 1, 3])
+        #expect(try records.lines(on: 7) == ["6: next 1, 3, week 1", "7: today, 0, week 2", "8: past, 0, week 2", "14: past, 0, week 3"])
+        // Nothing turns between the Saturday and the Sunday, so one reading holds for both.
+        #expect(try records.lines(on: 6) == ["5: next 1, 3, week 1", "7: today, 0, week 2", "8: past, 0, week 2"])
+        // With today's done, the day before has one fewer.
+        #expect(
+            try records.lines(on: 3) == [
+                "2: next 5, 2, week 1", "3: next 5, 3, week 1", "4: today, 3, week 1", "5: past, 3, week 1", "7: past, 0, week 2",
+            ])
+    }
+
+    /// Into the deload on a Monday, out of it into the next block, and a deload that was moved to a Wednesday.
+    @Test func theDeloadBeginsAndEndsOnItsOwnDays() throws {
+        let records = Records(blocks: [block()])
+        #expect(try records.lines(on: 18) == ["17: next 5, 0", "18: today, 0", "19: past, 0", "21: past, 0, deload"])
+        #expect(try records.lines(on: 25) == ["24: next 5, 0, deload", "25: today, 0, deload", "26: past, 0, deload", "28: past, 0"])
+        let next = Records(blocks: [block(), block(.assessment, start: 28)])
+        #expect(try next.lines(on: 28) == ["27: next 1, 0, deload", "28: today, 0, week 1", "29: past, 0, week 1", "35: past, 0, week 2"])
+        let moved = Records(blocks: [block { $0.deloadStart = Self.monday.adding(days: 9) }])
+        #expect(try moved.lines(on: 8) == ["7: next 2, 0", "8: today, 0", "9: past, 0, deload"])
+    }
+
+    @Test func aModeIsOverTheDayAfterItsLast() throws {
+        // A trip of three days, too short to move the block, that ends on a Sunday.
+        let short = Records(blocks: [block()], modes: [mode(.vacation, 4, 6)])
+        #expect(try short.lines(on: 5) == ["4: next 1, 0, Vacation", "7: today, 0", "8: past, 0"])
+        // One that's still to come, and the day before the first of it.
+        #expect(try short.lines(on: 3) == ["2: next 4, 0", "3: today, 0", "4: past, 0, Vacation", "7: past, 0"])
+        #expect(try short.lines(on: 4).first == "3: next 5, 0")
+        // Two at once: what's said is the first of them that's in force.
+        let both = Records(blocks: [block()], modes: [mode(Self.injury, 0, 4), mode(.illness(.systemic), 0, 5)])
+        let injured = Self.injury.label
+        #expect(
+            try both.lines(on: 3) == [
+                "2: next 4, 0, \(injured)", "3: today, 0, \(injured)", "4: past, 0, \(injured)", "5: past, 0, \(Self.ill)", "6: past, 0",
+            ])
+    }
+
+    /// The card is out of date in a week or so, but not what kept the person away.
+    @Test func theEndOfALongTripIsSaidHoweverFarOff() throws {
+        let trip = Records(blocks: [block()], modes: [mode(.vacation, 7, 34)])
+        #expect(try trip.lines(on: 8) == ["7: next 2, 0, Vacation", "8: today, 0, Vacation", "9: past, 0, Vacation", "35: past, 0"])
+        // An illness with no end is said to the last, and a date that a damaged backup has isn't one.
+        let ill = Records(blocks: [block()], modes: [mode(.illness(.systemic), 1, nil)])
+        #expect(try ill.lines(on: 8) == ["7: next 2, 0, \(Self.ill)", "8: today, 0, \(Self.ill)", "9: past, 0, \(Self.ill)"])
+        var damaged = trip
+        damaged.modes[0].end = Day(year: 12_000, month: 1, day: 1)
+        #expect(try damaged.readings(on: Self.monday.adding(days: 8)).allSatisfy { $0.from.year == 2026 })
+    }
+
+    /// The last of the readings at or before a day, or the first for a day before them, says what the records say when they're asked on that
+    /// very day: from the day before to the last there's any use in, for every day of five weeks.
+    @Test func eachDayReadsAsItWouldIfAsked() throws {
+        let away = LifeModeKind.crunch(CrunchDials(minutesAvailable: 0, equipment: .hotelGym))
+        let trained = [0, 1, 3, 4, 7, 10, 11, 15, 21, 22, 24, 29]
+        let lifters = [
+            Records(blocks: [block()], trained: trained),
+            // Its weeks turn on Wednesdays.
+            Records(blocks: [block(.assessment, start: 2)], trained: trained),
+            Records(blocks: [block(.assessment, start: 0), block(start: 21), block(.assessment, start: 24)], trained: [1, 8]),
+            Records(blocks: [block { $0.deloadStart = Self.monday.adding(days: 10) }], trained: trained),
+            Records(blocks: [block()], trained: trained, modes: [mode(.vacation, 9, 22)]),
+            // Trips that the block goes round: one ends it early, and one it waits for.
+            Records(blocks: [block()], trained: trained, modes: [mode(.vacation, 9, 13)]),
+            Records(blocks: [block(.assessment)], modes: [mode(.vacation, 1, 7)]),
+            Records(
+                blocks: [block()],
+                modes: [mode(Self.injury, 3, 12), mode(.vacation, 5, 7), mode(away, 8, 17), mode(.illness(.systemic), 20, nil)]),
+        ]
+        for (who, records) in lifters.enumerated() {
+            let asked = try (-1..<45).map { try records.card(on: Self.monday.adding(days: $0)) }
+            for written in 0..<35 {
+                let today = Self.monday.adding(days: written)
+                let (card, readings) = (asked[written + 1], try records.readings(on: today))
+                #expect(readings.first?.from == today.adding(days: -1))
+                #expect(zip(readings, readings.dropFirst()).allSatisfy { $0.from < $1.from })
+                #expect(readings.count { $0.from <= today.adding(days: 8) } <= 10 && readings.count <= 10 + records.modes.count)
+                let last = max(card.weekStart.adding(days: 7), try #require(card.day).adding(days: 1))
+                for day in DayRange(today.adding(days: -1), last).days {
+                    let reading = try #require(readings.last { $0.from <= day })
+                    let then = asked[Self.monday.days(until: day) + 1]
+                    #expect(reading.badge == then.badge && reading.done == then.done, "lifter \(who), \(today) on \(day)")
+                    #expect(reading.day == NextSessionDay(card.day, on: day), "lifter \(who), \(today) on \(day)")
+                    #expect(reading.minutes == (reading.day == .past ? nil : card.minutes), "lifter \(who), \(today) on \(day)")
+                }
+            }
+        }
+    }
 }

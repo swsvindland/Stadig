@@ -167,9 +167,14 @@ On an iPhone the two apps share a folder ([shared-container.md](shared-container
 
 ### The next session's widget
 
-`widgetJSON` answers with what the widget shows (`WidgetScreen`): no card before setup, and otherwise the session Today plans, or the next training day's, with its badge, its first five lifts and the week's count. The rules are LiftEngine's `NextSessionCard` and SystemCore's `NextSessionDay`, which iOS's widget goes by too.
+`widgetJSON` answers with what the widget shows (`WidgetScreen`): no card before setup, and otherwise the session Today plans, or the next training day's, with its first five lifts and what goes by the day: when it is, what stands over it and the week's count. The rules are LiftEngine's `NextSessionCard` and SystemCore's `NextSessionDay`, which iOS's widget goes by too.
 
-iOS's widget works out how its snapshot reads on the day it's drawn. Here that would be a Swift library loaded for a widget, so Swift says it ahead: a card has a reading for today and for each later day on which it changes (the session's own, the one after it, the next Monday), four at most, and the last whose day has come is the one that holds. `LiftAppBridge.widget` hands over the text as it came, once it's known to decode, since a file keeps it. The widget itself isn't there yet.
+iOS's widget works out how its snapshot reads on the day it's drawn. Here that would be a Swift library loaded for a widget, so Swift says it ahead (`NextSessionCard.readings`): a card has a reading for each day on which it changes, worked out from the records for that day, and the last whose day has come is the one that holds. They begin with the day before the one it was asked for on, since a phone can be flown to where it's still yesterday, and the first holds for any earlier day too. They end with the day after the session's own or the next Monday, whichever is later: by then the session has gone, its week is over and the card asks for the app to be opened. The last holds from there on, so "Deload" can stand past the deload if the app stays closed for longer. Only the end of a life mode is said beyond that. So it's usually four or five, ten at most, and one more for each life mode that ends later.
+
+- **The badge goes by the day it's read:** the week of the block in force then, reshaped around trips, or the life mode in force then, one that starts later too. iOS's snapshot keeps the badge of the day it was written.
+- **The title, the lifts and the minutes don't.** They stay as they were written until the app is opened, as iOS's do, also on the day after a life mode ends: they'd need another day's plan.
+
+`LiftAppBridge.widget` hands over the text as it came, once it's known to decode, since a file keeps it, and a card that says too much or too little doesn't decode. The widget itself isn't there yet.
 
 ### The contract
 

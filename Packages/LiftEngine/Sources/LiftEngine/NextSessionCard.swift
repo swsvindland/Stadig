@@ -34,12 +34,7 @@ public struct NextSessionCard: Hashable, Sendable {
     ) {
         guard let next = analysis.next else { return nil }
         title = plan?.title ?? next.day.name
-        switch next.mesocycle.block.week(of: today) {
-        case .deload: badge = .deload
-        case .loading(let week) where next.mesocycle.block.kind == .assessment: badge = .assessment(week: week + 1)
-        default: badge = nil
-        }
-        if !analysis.life.trainingExpected { badge = analysis.life.active.first.map { .life($0.kind) } }
+        badge = Self.badge(next.mesocycle.block, life: analysis.life, on: today)
         day = next.scheduledToday ? today : next.nextDay
         weekStart = today.startOfWeek
         let lifts = plan.map { $0.items.filter(\.isStrength).map(\.exerciseID) } ?? next.day.strengthSlots.map(\.exerciseID)
@@ -47,5 +42,65 @@ public struct NextSessionCard: Hashable, Sendable {
         done = next.doneThisWeek
         planned = next.plannedThisWeek
         minutes = plan?.estimatedMinutes ?? minutesWithoutPlan()
+    }
+
+    /// `block` is the one in force on `day`, reshaped around the trips, and `life` that day's.
+    private static func badge(_ block: TrainingBlock?, life: LifeModeEffects, on day: Day) -> Badge? {
+        if !life.trainingExpected { return life.active.first.map { .life($0.kind) } }
+        guard let block else { return nil }
+        switch block.week(of: day) {
+        case .deload: return .deload
+        case .loading(let week) where block.kind == .assessment: return .assessment(week: week + 1)
+        default: return nil
+        }
+    }
+
+    // MARK: On other days
+
+    /// What goes by the day the card is read.
+    public struct Reading: Hashable, Sendable {
+        /// The first day it holds.
+        public var from: Day
+        public var day: NextSessionDay
+        public var badge: Badge?
+        /// The sessions done in that day's week, up to it.
+        public var done: Int
+        /// Nil once the session's day has gone.
+        public var minutes: Int?
+    }
+
+    /// What it says on the days around `today`, for a widget that's drawn with nobody to ask: in order, and one holds until the next one's
+    /// day has come. Each is what the records say of that very day, by the analysis's own rules, and a day that reads as the one before it
+    /// has none.
+    ///
+    /// The first is the day before's, since a phone can be taken to where it's still yesterday. The last is that of the day after the
+    /// session's or of the next Monday, whichever comes later: from there the session has gone by, its week is over, and the card asks for
+    /// the app to be opened whatever else it says. Only the end of what keeps the person from training is said beyond that, since a long
+    /// trip is when the app goes unopened. So there are ten at the most, one a day, and one more for each mode that ends later.
+    ///
+    /// The title, the lifts and the minutes are today's on each of them: another day's would take a plan of its own.
+    public func readings(mesocycles: [Mesocycle], sessions: [SessionRecord], lifeModes: [LifeModePeriod], today: Day) -> [Reading] {
+        let blocks = Analyst.inOrder(mesocycles)
+        let vacations = Analyst.vacations(lifeModes, today: today)
+        func reading(on other: Day) -> Reading {
+            let block = Analyst.current(blocks, on: other).map { BlockScheduler.reflow($0.block, vacations: vacations) }
+            let day = NextSessionDay(day, on: other)
+            return Reading(
+                from: other, day: day, badge: Self.badge(block, life: LifeModes.effects(on: other, periods: lifeModes), on: other),
+                done: Analyst.doneThisWeek(sessions, on: other), minutes: day == .past ? nil : minutes)
+        }
+        let last = max(weekStart.adding(days: 7), (day ?? today).adding(days: 1))
+        // A year of five digits is a damaged backup's, and no date to whoever reads this.
+        let ends = lifeModes.filter { $0.contains(last) }.compactMap { $0.end?.adding(days: 1) }.filter { $0.year <= 9999 }
+        var readings: [Reading] = []
+        for other in DayRange(today.adding(days: -1), last).days + Set(ends).sorted() {
+            let next = reading(on: other)
+            if var before = readings.last {
+                before.from = other
+                if before == next { continue }
+            }
+            readings.append(next)
+        }
+        return readings
     }
 }

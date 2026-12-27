@@ -8,8 +8,8 @@ import Testing
 
 extension LiftCoreSuites {
     /// The next session's widget through the bridge, over the lifter of `TodayScreenTests`: four days a week (Monday, Tuesday, Thursday
-    /// and Saturday) from Monday 2026-10-19 in Oslo. What the card holds is LiftEngine's (`NextSessionCardTests`) and which days change it
-    /// SystemCore's (`NextSessionDayTests`); these are what crosses, and that it's what Today says.
+    /// and Saturday) from Monday 2026-10-19 in Oslo. What the card holds and which days change it is LiftEngine's
+    /// (`NextSessionCardTests`); these are what crosses, and that it's what Today says.
     @Suite("The next session's widget")
     struct WidgetScreenTests: SheetSuite {
         typealias Live = LiveSessionTests
@@ -28,9 +28,17 @@ extension LiftCoreSuites {
             try body(folder)
         }
 
-        /// The days it changes, how each reads and what's done by then, a line each.
+        /// The days it changes, how each reads, what's done by then and what stands over it, a line each.
         private func readings(_ card: WidgetCard) -> [String] {
-            card.readings.map { "\($0.from) \($0.day)\($0.weekday.map { " \($0)" } ?? "") \($0.done)" }
+            card.readings.map { reading in
+                let badge = reading.badge.map { " \($0.kind)\($0.week.map { " \($0)" } ?? "")\($0.label.map { " \($0)" } ?? "")" }
+                return "\(reading.from) \(reading.day)\(reading.weekday.map { " \($0)" } ?? "") \(reading.done)\(badge ?? "")"
+            }
+        }
+
+        /// The one that holds on a day, as Kotlin takes it.
+        private func reading(_ card: WidgetCard, on day: String) throws -> WidgetReading {
+            try #require(card.readings.last { $0.from <= day } ?? card.readings.first)
         }
 
         /// Monday's session kept, a set of it done.
@@ -50,9 +58,12 @@ extension LiftCoreSuites {
             let card = try card(app)
             #expect(card.title == session.title && card.readings.first?.minutes == session.minutes && session.minutes > 0)
             #expect(card.exercises.count == min(5, session.liftNames.count + session.moreLifts))
-            #expect(card.badge == WidgetBadge(kind: "assessment", week: 1, label: nil) && card.planned == 4)
-            #expect(readings(card) == ["2026-10-19 today 0", "2026-10-20 past 0", "2026-10-26 past 0"])
-            #expect(card.readings.map { $0.minutes != nil } == [true, false, false])
+            #expect(card.planned == 4)
+            #expect(
+                readings(card) == [
+                    "2026-10-18 next 1 0", "2026-10-19 today 0 assessment 1", "2026-10-20 past 0 assessment 1", "2026-10-26 past 0 assessment 2",
+                ])
+            #expect(card.readings.map { $0.minutes != nil } == [true, true, false, false])
 
             // The lifts are the ones that Start brings, and the widget says no other for one running.
             let live = try #require(try Live.send(app, Live.request("start")).live)
@@ -75,7 +86,10 @@ extension LiftCoreSuites {
                     }
                     let session = try #require(try Today.today(app, Today.monday).session)
                     let card = try card(app)
-                    #expect(card.badge == badge && card.title == session.title && card.readings.first?.minutes == session.minutes)
+                    let now = try reading(card, on: "2026-10-19")
+                    #expect(now.badge == badge && card.title == session.title && now.minutes == session.minutes)
+                    // The trip is over on the Sunday, and the block that waited for it begins.
+                    #expect(readings(card).last == "2026-10-26 past 0 assessment \(kind == .vacation ? 1 : 2)")
                     if case .crunch = kind { #expect(session.minutes <= 20 && card.exercises != plain.exercises) }
                 }
             }
@@ -86,7 +100,25 @@ extension LiftCoreSuites {
                 let app = try mondayDone(in: folder)
                 let card = try card(app, Live.at(700))
                 #expect(card.title == (try Today.today(app, Live.at(700)).session?.title) && card.title != "Upper A")
-                #expect(readings(card) == ["2026-10-19 next 2 1", "2026-10-20 today 1", "2026-10-21 past 1", "2026-10-26 past 0"])
+                #expect(
+                    readings(card) == [
+                        "2026-10-18 next 2 0", "2026-10-19 next 2 1 assessment 1", "2026-10-20 today 1 assessment 1",
+                        "2026-10-21 past 1 assessment 1", "2026-10-26 past 0 assessment 2",
+                    ])
+            }
+        }
+
+        /// The week before the deload, and the deload's own.
+        @Test func widgetInAndOutOfADeload() throws {
+            try inAFolder { folder in
+                let app = try Today.seeded(in: folder, Today.addStandardBlock)
+                let before = try card(app, Today.moment(day: 61))
+                #expect(readings(before) == ["2026-12-18 next 6 0", "2026-12-19 today 0", "2026-12-20 past 0", "2026-12-21 past 0 deload"])
+                let deload = try card(app, Today.moment(day: 68))
+                #expect(
+                    readings(deload) == [
+                        "2026-12-25 next 6 0 deload", "2026-12-26 today 0 deload", "2026-12-27 past 0 deload", "2026-12-28 past 0",
+                    ])
             }
         }
 
@@ -94,9 +126,26 @@ extension LiftCoreSuites {
         @Test func widgetInANewZone() throws {
             let app = try Today.onboarded()
             let there = try card(app, Today.sundayNight, Today.losAngeles)
-            #expect(readings(there) == ["2026-10-25 next 1 0", "2026-10-26 today 0", "2026-10-27 past 0"])
+            #expect(readings(there) == ["2026-10-24 next 1 0 assessment 1", "2026-10-26 today 0 assessment 2", "2026-10-27 past 0 assessment 2"])
             let home = try card(app, Today.sundayNight)
-            #expect(readings(home) == ["2026-10-26 today 0", "2026-10-27 past 0", "2026-11-02 past 0"])
+            #expect(
+                readings(home) == [
+                    "2026-10-25 next 1 0 assessment 1", "2026-10-26 today 0 assessment 2", "2026-10-27 past 0 assessment 2",
+                    "2026-11-02 past 0 assessment 3",
+                ])
+        }
+
+        /// Asked for in Oslo half an hour into the Monday, and read at that moment in Los Angeles with nobody to ask again: it says of the
+        /// Sunday there what Swift would, with the session a day off and the week's own count.
+        @Test func widgetReadWhereItsStillTheDayBefore() throws {
+            try inAFolder { folder in
+                let app = try mondayDone(in: folder)
+                let taken = try reading(card(app, Today.sundayNight), on: "2026-10-25")
+                let asked = try reading(card(app, Today.sundayNight, Today.losAngeles), on: "2026-10-25")
+                #expect(taken.day == "next" && taken.weekday == 1 && taken.done == 1 && taken.minutes != nil)
+                #expect(taken.badge == WidgetBadge(kind: "assessment", week: 1, label: nil))
+                #expect(asked.day == taken.day && asked.weekday == taken.weekday && asked.done == taken.done && asked.badge == taken.badge)
+            }
         }
 
         /// What was said ahead on the Thursday, with the week's two sessions done, is what's said each hour from then until the Monday's is
@@ -119,16 +168,20 @@ extension LiftCoreSuites {
                 // Thursday the 22nd, an hour after the week's second.
                 let thursday = Today.moment(day: 3) + 2 * 3_600_000
                 let ahead = try card(app, thursday)
-                #expect(readings(ahead) == ["2026-10-22 next 1 2", "2026-10-26 today 0", "2026-10-27 past 0"])
+                #expect(
+                    readings(ahead) == [
+                        "2026-10-21 next 1 1 assessment 1", "2026-10-22 next 1 2 assessment 1", "2026-10-26 today 0 assessment 2",
+                        "2026-10-27 past 0 assessment 2",
+                    ])
                 var days: Set<String> = []
                 for hour in 0..<(4 * 24) {
                     let moment = thursday + Int64(hour) * 3_600_000
                     let day = try Today.today(app, moment).today
-                    let reading = try #require(ahead.readings.last { $0.from <= day })
-                    guard reading.day != "past" else { continue }
-                    let then = try #require(try card(app, moment).readings.first)
-                    #expect(then.from == day, "\(hour) h")
-                    #expect(then.day == reading.day && then.weekday == reading.weekday && then.done == reading.done, "\(hour) h")
+                    let said = try reading(ahead, on: day)
+                    guard said.day != "past" else { continue }
+                    let then = try reading(card(app, moment), on: day)
+                    #expect(then.day == said.day && then.weekday == said.weekday, "\(hour) h")
+                    #expect(then.done == said.done && then.badge == said.badge, "\(hour) h")
                     days.insert(day)
                 }
                 #expect(days.sorted() == (22...26).map { "2026-10-\($0)" })
@@ -141,8 +194,8 @@ extension LiftCoreSuites {
                 let app = try Today.seeded(in: folder) { first in
                     try first.delete(Mesocycle.self, ids: first.database.all(Mesocycle.self).map(\.id), now: Today.noonDate)
                 }
-                let reading = WidgetReading(from: "2026-10-19", day: "upNext", weekday: nil, minutes: nil, done: 0)
-                #expect(try card(app) == WidgetCard(title: nil, badge: nil, exercises: [], planned: 0, readings: [reading]))
+                let reading = WidgetReading(from: "2026-10-19", day: "upNext", weekday: nil, badge: nil, minutes: nil, done: 0)
+                #expect(try card(app) == WidgetCard(title: nil, exercises: [], planned: 0, readings: [reading]))
             }
         }
 

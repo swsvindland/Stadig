@@ -20,11 +20,4 @@ public enum NextSessionDay: Hashable, Sendable {
         guard let weekStart else { return true }
         return today < weekStart.adding(days: 7)
     }
-
-    /// The days from `today` on when what's shown reads another way, in order and `today` first: the session's own, the one after it, and
-    /// the next week's first. Between two of them nothing changes, so a widget that can't ask has all it needs from a reading of each.
-    public static func changes(day: Day?, weekStart: Day?, from today: Day) -> [Day] {
-        let turns = [day, day?.adding(days: 1), weekStart?.adding(days: 7)].compactMap { $0 }.filter { $0 > today }
-        return [today] + Set(turns).sorted()
-    }
 }
