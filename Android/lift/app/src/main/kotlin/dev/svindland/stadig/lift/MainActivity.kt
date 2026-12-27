@@ -46,7 +46,13 @@ class MainActivity : ComponentActivity() {
         val store = if (arguments.inMemoryStore) LiftStoreChoice.InMemory else LiftStoreChoice.File
         // A recreate (savedInstanceState != null) keeps the model the application holds; see LiftModels.
         val fresh = savedInstanceState == null
-        val app = (application as LiftApplication).model(store, freshLaunch = fresh, uiTesting = arguments.uiTesting)
+        val app =
+            (application as LiftApplication).model(
+                store,
+                freshLaunch = fresh,
+                uiTesting = arguments.uiTesting,
+                liveNotice = arguments.liveNotice,
+            )
         model = app
         // Midnight with the app open moves Today on within a minute; onResume reads for a night in the background.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { app.followTheClock() } }

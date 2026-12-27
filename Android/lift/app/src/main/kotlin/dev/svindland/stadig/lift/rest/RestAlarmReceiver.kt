@@ -2,13 +2,12 @@ package dev.svindland.stadig.lift.rest
 
 import android.app.Notification
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import dev.svindland.stadig.alerts.AppForeground
-import dev.svindland.stadig.lift.MainActivity
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.openTheApp
 import dev.svindland.stadig.lift.shared.RestAlarmRequest
 
 /**
@@ -29,28 +28,27 @@ class RestAlarmReceiver : BroadcastReceiver() {
         if (!current) return
         record.clear()
         if (AppForeground.inFront) return
-        val open =
-            PendingIntent.getActivity(
-                context,
-                0,
-                Intent(context, MainActivity::class.java)
-                    .setAction(Intent.ACTION_MAIN)
-                    .addCategory(Intent.CATEGORY_LAUNCHER)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
         val notification =
-            Notification
-                .Builder(context, RestChannel.ID)
-                .setSmallIcon(R.drawable.ic_stat_rest)
-                .setContentTitle(intent.getStringExtra(TITLE))
+            restsUp(context, intent)
                 .setContentText(intent.getStringExtra(TEXT))
-                .setCategory(Notification.CATEGORY_ALARM)
-                .setAutoCancel(true)
-                .setContentIntent(open)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                // On a locked phone that hides what notifications say, not which exercise is next.
+                .setPublicVersion(restsUp(context, intent).build())
                 .build()
         context.getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
     }
+
+    private fun restsUp(
+        context: Context,
+        intent: Intent,
+    ): Notification.Builder =
+        Notification
+            .Builder(context, RestChannel.ID)
+            .setSmallIcon(R.drawable.ic_stat_rest)
+            .setContentTitle(intent.getStringExtra(TITLE))
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .setContentIntent(openTheApp(context))
 
     companion object {
         private const val SESSION = "sessionId"
@@ -60,7 +58,7 @@ class RestAlarmReceiver : BroadcastReceiver() {
         private const val NONE = -1L
         private const val NOTIFICATION_ID = 1
 
-        /** Takes "Rest's up" out of the shade: the person is back, and by the launcher they didn't tap it. */
+        /** Takes "Rest's up" out of the shade: the person is back, and by the launcher they didn't tap it, or the session has moved on. */
         fun takeBack(context: Context) =
             context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
 

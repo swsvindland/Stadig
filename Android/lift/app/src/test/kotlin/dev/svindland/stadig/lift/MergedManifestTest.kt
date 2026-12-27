@@ -65,6 +65,13 @@ class MergedManifestTest {
         )
     }
 
+    /** A Live Update needs its permission, which Android gives without a question. Without it the session's notification is a plain one. */
+    @Test
+    fun theSessionsNotificationMayBeALiveUpdate() {
+        val asked = all("uses-permission").map { it.android("name") }
+        assertEquals(1, asked.count { it == "android.permission.POST_PROMOTED_NOTIFICATIONS" })
+    }
+
     /** Without it Android 11 and later say the other app isn't there. */
     @Test
     fun stadigMacroIsNamedToBeSeen() {

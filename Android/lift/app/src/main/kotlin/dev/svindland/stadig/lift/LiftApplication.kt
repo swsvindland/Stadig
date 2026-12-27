@@ -6,12 +6,16 @@ import dev.svindland.stadig.files.AppFiles
 import dev.svindland.stadig.lift.rest.AlarmManagerClock
 import dev.svindland.stadig.lift.rest.AlarmManagerRestAlarm
 import dev.svindland.stadig.lift.rest.PreferencesRestRecord
+import dev.svindland.stadig.lift.rest.RestAlarmReceiver
 import dev.svindland.stadig.lift.rest.RestChannel
+import dev.svindland.stadig.lift.session.SessionChannel
+import dev.svindland.stadig.lift.session.SessionNotification
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftModels
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.lift.shared.RunningSession
 import dev.svindland.stadig.sharing.sharedFolder
 import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.LiftSwift
@@ -30,7 +34,7 @@ class LiftApplication : Application() {
     @Volatile internal var clock: () -> Long = System::currentTimeMillis
 
     private val models =
-        LiftModels { store, uiTesting ->
+        LiftModels { store, uiTesting, liveNotice ->
             LiftAppModel(
                 // The folder its provider serves from.
                 bridge =
@@ -49,10 +53,21 @@ class LiftApplication : Application() {
                     if (uiTesting) {
                         RestAlarm.None
                     } else {
-                        AlarmManagerRestAlarm(AlarmManagerClock(this), PreferencesRestRecord.of(this))
+                        AlarmManagerRestAlarm(
+                            AlarmManagerClock(this),
+                            PreferencesRestRecord.of(this),
+                            takeBack = { RestAlarmReceiver.takeBack(this) },
+                        )
                     },
                 inFront = { AppForeground.inFront },
                 cameToFront = AppForeground.cameToFront,
+                // A session that nothing is kept of isn't the person's, and would stay in the shade after a test.
+                running =
+                    if ((store == LiftStoreChoice.File && !uiTesting) || liveNotice) {
+                        SessionNotification(this, clock = { this.clock() })
+                    } else {
+                        RunningSession.None
+                    },
             )
         }
 
@@ -62,6 +77,7 @@ class LiftApplication : Application() {
         // this process may have been started only to serve the other app a file (SharedFilesProvider).
         SwiftProcess.start(this, LiftSwift)
         RestChannel.create(this)
+        SessionChannel.create(this)
         // What was made to be shared holds all the person has in the app: it isn't kept past a day.
         scope.launch(Dispatchers.IO) { AppFiles(this@LiftApplication).tidy(System.currentTimeMillis()) }
     }
@@ -75,11 +91,13 @@ class LiftApplication : Application() {
         store: LiftStoreChoice,
         freshLaunch: Boolean,
         uiTesting: Boolean = false,
+        liveNotice: Boolean = false,
     ): LiftAppModel =
         // A release build never takes an in-memory store, whatever the caller passes: the person's data is the file's.
         models.model(
             if (BuildConfig.DEBUG) store else LiftStoreChoice.File,
             freshLaunch,
             uiTesting && BuildConfig.DEBUG,
+            liveNotice && BuildConfig.DEBUG,
         )
 }

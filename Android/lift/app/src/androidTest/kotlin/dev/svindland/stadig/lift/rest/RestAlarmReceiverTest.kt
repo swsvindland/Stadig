@@ -49,6 +49,18 @@ class RestAlarmReceiverTest {
         assertNull("The record is spent", record.read())
     }
 
+    /** On a phone that hides what its notifications say while it's locked (P271). */
+    @Test
+    fun aLockedPhoneIsntToldTheExercise() {
+        record.write(RestAlarmKey.of(request.sessionId, request.endsAtMillis))
+        ring()
+        val posted = RestTestSupport.awaitRestNotification().single().notification
+        assertEquals(Notification.VISIBILITY_PRIVATE, posted.visibility)
+        val locked = checkNotNull(posted.publicVersion)
+        assertEquals("Rest's up", locked.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertNull(locked.extras.getCharSequence(Notification.EXTRA_TEXT))
+    }
+
     @Test
     fun aRestWithNothingNextSaysOnlyThatItIsUp() {
         val plain = request.copy(upNext = null)

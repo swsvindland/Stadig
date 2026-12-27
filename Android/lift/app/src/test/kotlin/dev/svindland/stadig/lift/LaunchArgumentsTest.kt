@@ -268,6 +268,13 @@ class LaunchArgumentsTest {
         assertNull(LaunchArguments.parse(listOf("-sessionAt", "-startSession"), debug = true).sessionAt)
     }
 
+    /** The notification comes with the person's own session, and with a test's only when it's asked for. */
+    @Test
+    fun theSessionsNotificationIsAskedFor() {
+        assertEquals(false, LaunchArguments.parse(listOf("-uiTesting"), debug = true).liveNotice)
+        assertEquals(true, LaunchArguments.parse(listOf("-uiTesting", "-liveNotice"), debug = true).liveNotice)
+    }
+
     @Test
     fun releaseReadsNothing() {
         val args =
@@ -277,7 +284,7 @@ class LaunchArgumentsTest {
                 listOf("-tab", "plan", "-planPage", "swap", "-exercise", "barbell-bench-press", "-strengthBlock") +
                 listOf("-sessionSheet", "about", "-outOfStep", "-progressRange", "year", "-yourShape") +
                 listOf("-history", "-sessionDetail") +
-                listOf("-openSettings", "-settingsPage", "focus", "-macro", "cut", "-sharedProfile")
+                listOf("-openSettings", "-settingsPage", "focus", "-macro", "cut", "-sharedProfile", "-liveNotice")
         val parsed = LaunchArguments.parse(args, debug = false)
         assertEquals(LaunchArguments.NONE, parsed)
         assertNull(parsed.debugSession)

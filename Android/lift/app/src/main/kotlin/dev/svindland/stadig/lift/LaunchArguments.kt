@@ -83,6 +83,8 @@ data class LaunchArguments(
     val macro: String? = null,
     /** `-sharedProfile`: Stadig Macro has set the profile up already, for a setup that goes on from it. Only where nothing is kept. */
     val sharedProfile: Boolean = false,
+    /** `-liveNotice`: the running session's notification, which `-inMemoryStore` and `-uiTesting` go without. */
+    val liveNotice: Boolean = false,
 ) {
     /** What to have Swift move the app to before the first screen; null when nothing here asks for it. */
     val debugSession: DebugSession?
@@ -209,6 +211,7 @@ data class LaunchArguments(
                 addActivity = "-addActivity" in args,
                 macro = valueAfter("-macro", args),
                 sharedProfile = "-sharedProfile" in args,
+                liveNotice = "-liveNotice" in args,
             )
         }
 

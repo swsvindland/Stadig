@@ -1514,7 +1514,7 @@ class LiftAppModelTest {
     private suspend fun swiftThreadIdle() = withContext(SwiftThread.dispatcher) {}
 
     private fun TestScope.models(built: MutableList<Built>) =
-        LiftModels { choice, _ ->
+        LiftModels { choice, _, _ ->
             val bridge = FakeLiftAppBridge().also { it.statusAnswers += ok(onboarded = true) }
             LiftAppModel(
                 bridge,

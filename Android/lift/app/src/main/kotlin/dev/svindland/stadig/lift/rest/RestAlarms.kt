@@ -76,14 +76,17 @@ class PreferencesRestRecord(
 /**
  * The rest's alarm on AlarmManager. [set] records the alarm, then schedules it: exact when the person has allowed exact
  * alarms, else inexact (a rest that ends a little late beats none). [cancel] clears the record first, so even an alarm
- * already on its way finds nothing to post (P70).
+ * already on its way finds nothing to post (P70). Either way the last rest's "Rest's up" is old by then, and [takeBack] takes it out of the
+ * shade, where the session's own notification says what's up now (P267).
  */
 class AlarmManagerRestAlarm(
     private val clock: AlarmClock,
     private val record: RestRecord,
+    private val takeBack: () -> Unit,
     private val warn: (String, Throwable) -> Unit = { message, cause -> Log.w(TAG, message, cause) },
 ) : RestAlarm {
     override fun set(alarm: RestAlarmRequest) {
+        takeBack()
         record.write(RestAlarmKey.of(alarm.sessionId, alarm.endsAtMillis))
         if (clock.canScheduleExact()) {
             try {
@@ -101,6 +104,7 @@ class AlarmManagerRestAlarm(
     override fun cancel() {
         record.clear()
         clock.cancel()
+        takeBack()
     }
 
     private companion object {

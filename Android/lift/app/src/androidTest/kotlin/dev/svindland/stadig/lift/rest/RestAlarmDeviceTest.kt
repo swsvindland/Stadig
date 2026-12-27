@@ -79,7 +79,10 @@ class RestAlarmDeviceTest {
             zone = MutableStateFlow(OSLO),
             checkZone = {},
             scope = scope,
-            restAlarm = AlarmManagerRestAlarm(AlarmManagerClock(context), record),
+            restAlarm =
+                AlarmManagerRestAlarm(AlarmManagerClock(context), record, takeBack = {
+                    RestAlarmReceiver.takeBack(context)
+                }),
             inFront = { true },
         ).also { model = it }
 

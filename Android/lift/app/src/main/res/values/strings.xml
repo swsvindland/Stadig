@@ -6,6 +6,8 @@
     <string name="rest_channel_name">Rest timer</string>
     <string name="rest_alarm_title">Rest\'s up</string>
     <string name="rest_alarm_next">Next: %1$s</string>
+    <!-- The running session's notification has its words in :lift:shared's strings_notice.xml. -->
+    <string name="session_channel_name">Session in progress</string>
 
     <!-- Onboarding, in iOS's words (OnboardingView.swift). -->
     <string name="onboarding_get_started">Get started</string>
@@ -294,7 +296,6 @@
 
     <!-- The session's mobility test (MobilityTestControls.swift) and a hold's clock (HoldControls.swift). The test's name, its ratings and
          how it's done are the engine's; the pain's sentences are Format.painNeedsResult's. -->
-    <string name="test_eyebrow">Mobility test</string>
     <string name="test_eyebrow_best">Mobility test · best lately: %1$s</string>
     <string name="test_how">How</string>
     <string name="test_result">Result</string>

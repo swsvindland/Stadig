@@ -49,13 +49,13 @@ class RestAlarmsTest {
             }
         }
 
-    private val alarm = AlarmManagerRestAlarm(clock, record)
+    private val alarm = AlarmManagerRestAlarm(clock, record, takeBack = { log += "takeBack" })
     private val request = RestAlarmRequest("s1", 90_000, "Bench Press")
 
     @Test
     fun exactWhenAllowed() {
         alarm.set(request)
-        assertEquals(listOf("write", "setExact"), log)
+        assertEquals(listOf("takeBack", "write", "setExact"), log)
         assertEquals(request, clock.lastSet)
     }
 
@@ -63,7 +63,7 @@ class RestAlarmsTest {
     fun inexactWhenNot() {
         clock.exact = false
         alarm.set(request)
-        assertEquals(listOf("write", "setInexact"), log)
+        assertEquals(listOf("takeBack", "write", "setInexact"), log)
     }
 
     @Test
@@ -72,7 +72,7 @@ class RestAlarmsTest {
             object : AlarmClock by clock {
                 override fun setExact(alarm: RestAlarmRequest) = throw SecurityException("revoked")
             }
-        AlarmManagerRestAlarm(refusing, record) { _, _ -> log += "warn" }.set(request)
+        AlarmManagerRestAlarm(refusing, record, takeBack = {}) { _, _ -> log += "warn" }.set(request)
         assertEquals(listOf("write", "warn", "setInexact"), log)
     }
 
@@ -88,7 +88,7 @@ class RestAlarmsTest {
         alarm.set(request)
         log.clear()
         alarm.cancel()
-        assertEquals(listOf("clear", "cancel"), log)
+        assertEquals(listOf("clear", "cancel", "takeBack"), log)
         assertNull(record.value)
     }
 
