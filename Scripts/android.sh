@@ -642,7 +642,7 @@ for file in files:
             continue
         said = (failure.text or failure.get("message") or "").strip() or "no reason given"
         why = said.splitlines()[0].strip()
-        why = why if len(why) <= 200 else why[:197] + "..."
+        why = why if len(why) <= 900 else why[:897] + "..."  # for the try only
         print(f"  {module} {name}: {why}")
 PYTHON
 }

@@ -10,9 +10,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationSource
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.text.BasicTextField
@@ -30,10 +35,14 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsAnimationCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import androidx.test.core.app.ActivityScenario
@@ -92,6 +101,49 @@ class InkTabBarKeyboardTest {
     private var under = 0
     private val frames = mutableListOf<Drawn>()
 
+    /** FOR THE TRY ONLY: what Android told of the keyboard, and what Compose makes of it, for the message of a wait that ran out. */
+    private val heard = mutableListOf<String>()
+    private var composes = { "" }
+
+    private fun View.listen() {
+        val ime = WindowInsetsCompat.Type.ime()
+        ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+            heard += "a${insets.getInsets(ime).bottom}"
+            ViewCompat.onApplyWindowInsets(view, insets)
+        }
+        ViewCompat.setWindowInsetsAnimationCallback(
+            this,
+            object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+                private fun WindowInsetsAnimationCompat.name() = "$typeMask/${System.identityHashCode(this) % 97}"
+
+                override fun onPrepare(animation: WindowInsetsAnimationCompat) {
+                    heard += "p${animation.name()}"
+                }
+
+                override fun onStart(
+                    animation: WindowInsetsAnimationCompat,
+                    bounds: WindowInsetsAnimationCompat.BoundsCompat,
+                ): WindowInsetsAnimationCompat.BoundsCompat {
+                    heard += "s${animation.name()}:${bounds.lowerBound.bottom}-${bounds.upperBound.bottom}"
+                    return bounds
+                }
+
+                override fun onProgress(
+                    insets: WindowInsetsCompat,
+                    runningAnimations: List<WindowInsetsAnimationCompat>,
+                ): WindowInsetsCompat {
+                    if (heard.lastOrNull()?.startsWith(">") == true) heard.removeAt(heard.lastIndex)
+                    heard += ">${insets.getInsets(ime).bottom}"
+                    return insets
+                }
+
+                override fun onEnd(animation: WindowInsetsAnimationCompat) {
+                    heard += "e${animation.name()}"
+                }
+            },
+        )
+    }
+
     @After
     fun close() {
         scenario?.close()
@@ -110,6 +162,7 @@ class InkTabBarKeyboardTest {
                 RootProblem(Unit, "That wasn't saved.", "problem", nothing, nothing.copy(testTag = "problem.again"))
             activity.setContent {
                 StadigTheme(accent = Ink.macro) {
+                    Reads()
                     Box(Modifier.fillMaxSize().imePadding().onGloballyPositioned { left = it.boundsInWindow().bottom })
                     RootPage(problem.takeIf { message }, undo = null) { problemHeight ->
                         under = problemHeight
@@ -126,6 +179,7 @@ class InkTabBarKeyboardTest {
                     }
                 }
             }
+            activity.findViewById<View>(android.R.id.content).listen()
             // A frame's place is known once it has been drawn: layout can still change as drawing begins.
             val window = activity.window.decorView
             val compose = checkNotNull(window.compose())
@@ -137,6 +191,14 @@ class InkTabBarKeyboardTest {
         }
         settle(up = false)
         moves()
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun Reads() {
+        val (now, from, to) = listOf(WindowInsets.ime, WindowInsets.imeAnimationSource, WindowInsets.imeAnimationTarget)
+        val density = LocalDensity.current
+        composes = { "${now.getBottom(density)} of ${from.getBottom(density)}-${to.getBottom(density)}" }
     }
 
     private fun View.compose(): RootForTest? =
@@ -217,7 +279,8 @@ class InkTabBarKeyboardTest {
             }
             if (SystemClock.uptimeMillis() - since >= 700) return
             assertTrue(
-                "The keyboard is $height, drawn at $left, and the foot at $foot",
+                "KB $height, at $left, foot $foot, has ${composes()}, ${heard.takeLast(14).joinToString(" ")}, " +
+                    frames.takeLast(3).joinToString(" ") { "${it.foot.toInt()}/${it.left.toInt()}/${it.tabs}" },
                 SystemClock.uptimeMillis() < end,
             )
             SystemClock.sleep(20)
@@ -255,6 +318,13 @@ class InkTabBarKeyboardTest {
             for (up in listOf(true, false)) {
                 val moves = type(up)
                 assertEquals("Whether it's over the keyboard: $moves", up, foot < rest)
+                val off = moves.withIndex().filter { (_, it) -> it.foot != minOf(rest, it.left - under) }
+                assertTrue(
+                    "Foot, rest $rest, under $under, up $up, ${off.size} of ${moves.size}: " +
+                        off.take(5).joinToString(" ") { (at, it) -> "$at:${it.foot.toInt()}/${it.left.toInt()}/${it.tabs}" } +
+                        ", ${heard.takeLast(8).joinToString(" ")}",
+                    off.isEmpty(),
+                )
                 assertEquals("The foot", moves.map { it.copy(foot = minOf(rest, it.left - under)) }, moves)
                 assertEquals("Whether the tabs are there, with the keyboard up: $up", atRoot && !up, moves.last().tabs)
                 if (!atRoot) assertTrue("The tabs came up on a pushed page: $moves", moves.none { it.tabs })
