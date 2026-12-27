@@ -1,0 +1,95 @@
+{
+  "analysis" : 4,
+  "calories" : {
+    "days" : [
+      {
+        "full" : true,
+        "share" : 0.5
+      },
+      {
+        "full" : false
+      }
+    ],
+    "full" : 1,
+    "maintenance" : 2670,
+    "maintenanceY" : 1,
+    "partial" : 0
+  },
+  "discipline" : {
+    "band" : "Below the zone",
+    "below" : true,
+    "logged" : 32,
+    "mark" : 0.8,
+    "note" : "Below the zone.",
+    "percent" : 55,
+    "share" : 0.55
+  },
+  "place" : {
+    "kind" : "assessment",
+    "n" : 9,
+    "of" : 21
+  },
+  "range" : 30,
+  "revision" : 5,
+  "shape" : {
+    "axes" : [
+      {
+        "app" : "lift",
+        "label" : "Strength",
+        "stat" : "strength"
+      },
+      {
+        "app" : "lift",
+        "label" : "Endurance",
+        "stat" : "endurance"
+      },
+      {
+        "app" : "lift",
+        "label" : "Agility",
+        "stat" : "agility"
+      },
+      {
+        "app" : "macro",
+        "label" : "Vitality",
+        "score" : 92,
+        "stat" : "vitality"
+      },
+      {
+        "app" : "macro",
+        "label" : "Discipline",
+        "score" : 28,
+        "stat" : "discipline"
+      },
+      {
+        "app" : "lift",
+        "label" : "Physique",
+        "stat" : "physique"
+      }
+    ],
+    "known" : [
+      {
+        "label" : "Vitality",
+        "score" : 92
+      },
+      {
+        "label" : "Discipline",
+        "score" : 28
+      }
+    ]
+  },
+  "today" : "2026-12-14",
+  "weight" : {
+    "latest" : {
+      "text" : "181.4",
+      "unit" : "lb"
+    },
+    "misreads" : 0,
+    "sentence" : {
+      "kind" : "swings"
+    },
+    "weekly" : {
+      "text" : "-0.40",
+      "unit" : "lb"
+    }
+  }
+}

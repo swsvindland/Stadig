@@ -73,14 +73,15 @@ extension MacroCoreSuites {
         @Test func readingAgainWritesNothing() throws {
             let app = try Self.app()
             try Self.today(app)
-            let before = try Self.theDay(app)
+            let (before, analyses) = (try Self.theDay(app), app.analyses)
             app.beforeSave = { Issue.record("\($0) was saved") }
-            for later in [Self.now, Self.now + Self.minute, Self.now + 5 * HandLog.hour] {
+            // The protein to go is looked at from three on.
+            for later in [Self.now, Self.now + Self.minute, HandLog.at(15), HandLog.at(20)] {
                 try Self.today(app, later)
                 _ = try HandPlan.plan(app, at: later)
                 _ = try HandLog.settle(app, at: later)
             }
-            #expect(app.analyses > 1, "the protein to go was looked at anew")
+            #expect(app.analyses > analyses, "the protein to go was looked at anew")
             #expect(try Self.theDay(app) == before)
         }
 
@@ -192,6 +193,20 @@ extension MacroCoreSuites {
             #expect(app.scores.history.points(.vitality).map(\.score) == [40, 50])
         }
 
+        /// Reading them again puts the failure right by itself, with nothing to save: the log would have the next one.
+        @Test func aReadThatRecoversIsTheEndOfTheFailure() throws {
+            let app = try Self.app()
+            try Self.today(app)
+            app.forgetRecords()
+            app.beforeReadOf = { $0 is ScoreDayRecord.Type ? .storage("disk I/O error") : nil }
+            try Self.today(app)
+            #expect(app.scores.saidSo)
+            app.beforeReadOf = nil
+            app.beforeSave = { Issue.record("\($0) was saved") }
+            try Self.today(app, Self.now + Self.minute)
+            #expect(!app.scores.saidSo && app.scores.days?.count == 1)
+        }
+
         // MARK: Clocks, and other devices
 
         /// The reading made after the phone's clock was set back is the later one, whatever the clock says.
@@ -299,6 +314,41 @@ extension MacroCoreSuites {
             try Self.today(app)
             #expect(app.scores.unsaved.isEmpty && app.scores.history.isEmpty && app.scores.days == nil)
             #expect(try Self.days(app).isEmpty, "the first person's scores, saved after they'd gone")
+        }
+
+        /// The days the store has, which the next change is measured from.
+        static func measured(_ app: MacroApp) -> [Day] { app.scores.history.points(.vitality).map(\.day) }
+
+        /// The next reading finds the same person, with days this handle has never read.
+        @Test func aRestoresDaysAreMeasuredFrom() throws {
+            let backedUp = try RecordDatabase.inMemory()
+            let earlier = (3...7).map {
+                ScoreDayRecord(day: HandPlan.day(-$0), scores: [.vitality: 40], updatedAt: MacroAppTests.date(HandLog.at(20, daysAgo: $0)))
+            }
+            try backedUp.save(earlier)
+            let app = try Self.app()
+            try Self.today(app)
+            #expect(Self.measured(app) == [HandPlan.day(0)])
+            _ = try app.database.importBackup(backedUp.exportBackup(app: .macroTrack, created: MacroAppTests.date(Self.now)), app: .macroTrack)
+            app.forgetRecords()
+            try Self.today(app, Self.now + Self.minute)
+            #expect(Self.measured(app) == [-7, -6, -5, -4, -3, 0].map(HandPlan.day))
+        }
+
+        /// The next person is in the store before anything has been read of nobody.
+        @Test func anErasedPersonsDaysArentTheNextOnes() throws {
+            let next = try Self.app().database.exportBackup(app: .macroTrack, created: MacroAppTests.date(Self.now))
+            let app = try Self.app()
+            for ahead in 0...1 { try Self.today(app, HandLog.at(9, daysAgo: -ahead)) }
+            HandLog.failNextSave(app)
+            try Self.today(app, HandLog.at(9, daysAgo: -2))
+            #expect(Self.measured(app) == (0...2).map(HandPlan.day) && app.scores.unsaved.count == 1)
+            try app.database.eraseAll()
+            _ = try app.database.importBackup(next, app: .macroTrack)
+            app.forgetRecords()
+            try Self.today(app, HandLog.at(9, daysAgo: -3))
+            #expect(Self.measured(app) == [HandPlan.day(3)])
+            #expect(try Self.days(app).map(\.day) == [HandPlan.day(3)])
         }
     }
 }

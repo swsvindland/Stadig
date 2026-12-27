@@ -238,7 +238,7 @@ extension MacroApp {
 
 extension MacroRecords {
     /// The unit the person has for a weight: kilograms while there's no profile to say.
-    fileprivate var weightUnit: WeightUnit { profile?.units.weight ?? .kg }
+    var weightUnit: WeightUnit { profile?.units.weight ?? .kg }
 }
 
 extension MacroUpNextKind {

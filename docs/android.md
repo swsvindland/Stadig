@@ -316,9 +316,18 @@ To change a screen's shape, change the Swift types and the fixtures in `Contract
 Stadig Macro keeps its scores day by day as Stadig Lift does ([The app model](#the-app-model)) and by the same two rules, `ScoreHistory.recorded` and `ScoreDayRecord.saved(over:)`. It's part of the analysis (`MacroApp.recordScores`, `ScoreDays.swift`), so reading any screen can save the day's. That's no write a screen hears of: it moves no `revision`, reads no records again and fails no screen.
 
 - **What couldn't be saved** is kept in memory and tried again by the next call, without a new analysis, past midnight too. The changes are measured with it meanwhile. A newer copy of the day has it dropped, and a day a newer version of the app has kept is left as it is.
-- **The days are read once,** and again with the next analysis when the store turned out to have a later copy than this handle knew of. While they can't be read nothing is saved, or today's scores would go over a day that's there, and nothing is said of a change.
+- **The days are read once,** and again with the next analysis when the store turned out to have a later copy than this handle knew of. While they can't be read nothing is saved, or today's scores would go over a day that's there, and nothing is said of a change. An erase and a restore, once Stadig Macro has them here, have to let go of them with the rest of what was read (`MacroApp.forgetRecords`), or the changes would be measured from the days there were before.
 - **Stadig Lift's scores aren't among them.** What it publishes isn't read here yet, so its four have no number and Discipline is Stadig Macro's own.
 - `-seedSampleData` fills in the days since the sample person's assessment began, as iOS's does (`SampleEater.scores`).
+
+### Stadig Macro's Progress and Your shape
+
+`MacroApp` answers Progress (`progressJSON`, over 30, 60, 182 or 365 days), Your shape (`shapeJSON`) and the studies behind any page (`sourcesJSON`). `MacroProgressBridge` is Kotlin's side, called through `MacroAppModel.progress(range)`, `shape()` and `sources(screen)`. There are view models and words for them (`MacroProgressViewModel`, `MacroShapeViewModel`, `ProgressText`, `ShapeText`), and no pages yet.
+
+- **What they say is the packages'** (`ProgressFacts.swift`, `StatsBoard`, `ShapeFacts`, `MacroSources`), which iOS's pages are drawn from too.
+- **A place on a chart crosses as a share of it,** from 0 at its left and its foot to 1 at its right and its top, since here there's no chart of the system's own to work it out. The weight's runs from its first point's day to today, and from the lowest of its round marks to the highest, in the person's unit. With no marks there's no chart. The bars' top is the highest of the bars, maintenance and the target.
+- **The answer names the range it's of.** Another range keeps the page there is until it's answered, and after one that couldn't be, so the page and what's spoken go by the answer's `range` and not by the picker's.
+- **The figure's corners** are in the order of SystemCore's `ShapeFacts.corners`, which the iPhone and both Watches draw by too. The rows under it are in the board's, those that are measured first.
 
 ## Running the package tests
 

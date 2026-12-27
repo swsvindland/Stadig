@@ -91,8 +91,7 @@ public final class MacroApp {
     /// can, has to put both back to false, and `setupsWeighIn` and `setupsTargets` to nil, or the setup after it would save nothing. It has to empty
     /// `actions`, `nowChips`, `usualOffers`, `tileOffers`, `matchOffers`, `fitsOffers`, `loggerOffers`, `loggerSuggestions`, `failedTaps` and
     /// `openedFoods` as well, which hold food as it was logged and offered: an Undo, a chip, a usual meal, a tile, a match, what fits tonight,
-    /// a row of the logger's or a Try again from before would bring some of it back. `scores` is emptied by the reading after it, which finds
-    /// nobody, but not when the next person is set up before one.
+    /// a row of the logger's or a Try again from before would bring some of it back. What was read goes with `forgetRecords`, for a restore too.
     /// `unfinished` and `finishedUnsaid` too, or Try again, or the next change, would save the rest of a change to a plan that's gone. The
     /// last start needs nothing: it's known by its plan (`PlansOnOffer.started`), so its tap has changed once that is erased. What
     /// `MacroAppModel` holds to try again has to go with them: the offers are numbered from 1 again, and an old number would log another

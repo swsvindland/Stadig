@@ -42,6 +42,14 @@ extension MacroApp {
         return summary
     }
 
+    /// Lets go of what this handle has read, for an erase or a restore, which puts other records in its place. The days' scores are read apart
+    /// from the rest and have to go with it: after a restore the next reading finds somebody, and after an erase it can be the next person.
+    /// Left here, theirs would be measured from the days there were before, and those a backup brought wouldn't be.
+    func forgetRecords() {
+        records = nil
+        scores = ScoreDays()
+    }
+
     /// Every score, each with how far it has moved this month. Without a person nothing is measured. Stadig Lift's aren't read until the
     /// Android apps share what they publish.
     func board(_ state: MacroRecords, _ analysis: MacroAnalysis?, _ moment: Moment) -> [StatLine] {
@@ -94,6 +102,7 @@ extension MacroApp {
             }
             scores.days = days
             scores.areStale = false
+            scores.saidSo = false
             return days
         } catch {
             scores.days = nil

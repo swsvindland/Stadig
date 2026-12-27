@@ -329,9 +329,6 @@ extension LiftScoreView {
 }
 
 extension ShapeScreen {
-    /// Clockwise from the top, as iOS's `ScoreShape.order` draws them.
-    static let order: [StatKind] = [.strength, .endurance, .agility, .vitality, .discipline, .physique]
-
     init(_ state: LiftApp.ReadState, range: ProgressRange) {
         self.init(range: range.rawValue, waiting: false, known: nil, rows: [], earlier: nil)
         guard let analysis = state.analysis, let standings = state.standings else { return }
@@ -343,7 +340,7 @@ extension ShapeScreen {
         case .whole: known = nil
         case .some(let count), .waiting(let count): known = count
         }
-        rows = Self.order.compactMap { stat in
+        rows = ShapeFacts.corners.compactMap { stat in
             lines.first { $0.stat == stat }.map { line in
                 ShapeRowView(
                     line: StatLineView(line, change: changes[stat]),
@@ -384,7 +381,7 @@ extension EarlierView {
     fileprivate init(_ earlier: EarlierShape) {
         let (period, since, withYear) = ScoreChangeView.said(earlier.period)
         self.init(
-            scores: ShapeScreen.order.compactMap { stat in earlier.scores[stat].map { EarlierScoreView(stat: stat.rawValue, score: $0) } },
+            scores: ShapeFacts.corners.compactMap { stat in earlier.scores[stat].map { EarlierScoreView(stat: stat.rawValue, score: $0) } },
             period: period, since: since, withYear: withYear)
     }
 }

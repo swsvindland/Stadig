@@ -104,7 +104,7 @@ class NumbersInTextTest {
             "MacroNumbers.marked" to
                 listOf(MacroNumbers.marked("1200.5", locale), MacroNumbers.marked("1200", locale, grouped = true)),
         ) + plansWords() + todaysWords() + composersWords() + loggersWords() + mealsWords() + targetsWords() +
-            lifeWords()
+            lifeWords() + progressWords()
     }
 
     /** Plan's, by the same rule: its days and months are in the text's language, and so are their digits. */
@@ -250,6 +250,44 @@ class NumbersInTextTest {
         )
     }
 
+    /** Progress's and Your shape's. */
+    private fun progressWords(): Map<String, List<Any?>> {
+        val words = textLocale("en", phone)
+        val days = DayPatterns("d MMM", "EEE d MMM")
+        val cut = ProgressFixtures.CUT
+        val weight = cut.weight!!
+        val calories = cut.calories!!
+        val discipline = cut.discipline!!
+        val shape = ProgressFixtures.SHAPE
+        val up = shape.rows[0].change!!
+        return mapOf(
+            "ProgressText.eyebrow" to
+                listOf(cut, ProgressFixtures.ASSESSMENT).map { ProgressText.eyebrow(it.place, strings) },
+            "ProgressText.weekly" to listOf(ProgressText.weekly(weight.weekly!!, strings, locale)),
+            "ProgressText.sentence" to
+                listOf(cut, ProgressFixtures.OWN)
+                    .map { ProgressText.sentence(it.weight!!.sentence!!, strings, days, words, locale) },
+            "ProgressText.misreads" to listOf(1, 12).map { ProgressText.misreads(it, strings) },
+            "ProgressText.range" to MacroRange.entries.map { ProgressText.range(it, strings) },
+            "ProgressText.chart" to listOf(ProgressText.chart(cut, strings, locale)),
+            "ProgressText.calories" to
+                listOf(cut, ProgressFixtures.ASSESSMENT)
+                    .map { ProgressText.calories(it.calories!!, strings, days, words) },
+            "ProgressText.bars" to listOf(ProgressText.bars(calories, strings)),
+            "ProgressText.maintenance" to listOf(ProgressText.maintenance(calories, strings, locale)),
+            "ProgressText.target" to listOf(ProgressText.target(calories, strings, locale)),
+            "ProgressText.discipline" to listOf(ProgressText.discipline(discipline, strings, locale)),
+            "ProgressText.logged" to listOf(ProgressText.logged(discipline, strings)),
+            "ShapeText.line" to listOf(ShapeText.line(cut.shape, strings)),
+            "ShapeText.rowSpoken" to listOf(ShapeText.rowSpoken(cut.shape, strings)),
+            "ShapeText.summary" to listOf(ShapeText.summary(shape, strings)),
+            "ShapeText.score" to listOf(ShapeText.score(92, strings)),
+            "ShapeText.change" to listOf(ShapeText.change(up, strings)),
+            "ShapeText.changeSpoken" to listOf(ShapeText.changeSpoken(up, strings, words)),
+            "ShapeText.month" to listOf(ShapeText.month(up.since!!, strings, words)),
+        )
+    }
+
     /** The targets sheet's: calories by the phone's marks. */
     private fun targetsWords(): Map<String, List<Any?>> {
         val sheet = TargetsFixtures.OPENED
@@ -306,6 +344,12 @@ class NumbersInTextTest {
             "LifeText.until",
             "LifeText.eyebrow",
             "LifeText.purpose",
+            "ProgressText.aWeek",
+            "ProgressText.rangeSpoken",
+            "ProgressText.band",
+            "ShapeText.app",
+            "ShapeText.appSpoken",
+            "ShapeText.says",
         )
 
     private fun refused(): MacroProblem {
@@ -376,6 +420,8 @@ class NumbersInTextTest {
                 MealText,
                 TargetsText,
                 LifeText,
+                ProgressText,
+                ShapeText,
             ).flatMap { sentences ->
                 // What's internal is part of another, and has a "$" in its name here.
                 sentences.javaClass.declaredMethods

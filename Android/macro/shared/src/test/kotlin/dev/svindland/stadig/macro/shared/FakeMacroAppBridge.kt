@@ -27,6 +27,9 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     val startAnswers = ArrayDeque<BridgeResult<MacroPlanResult>>()
     val checkInsAnswers = ArrayDeque<BridgeResult<MacroCheckInsScreen>>()
+    val progressAnswers = ArrayDeque<BridgeResult<MacroProgressScreen>>()
+    val shapeAnswers = ArrayDeque<BridgeResult<MacroShapeScreen>>()
+    val sourcesAnswers = ArrayDeque<BridgeResult<SourcesView>>()
 
     /** The answers of those, in the order they're called. */
     val changeAnswers = ArrayDeque<BridgeResult<MacroPlanResult>>()
@@ -85,6 +88,11 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     val startCalls = mutableListOf<Pair<MacroPlanStart, CallMoment>>()
     val checkInsCalls = mutableListOf<CallMoment>()
+    val progressCalls = mutableListOf<Pair<MacroProgressRequest, CallMoment>>()
+    val shapeCalls = mutableListOf<CallMoment>()
+
+    /** By the page's name. */
+    val sourcesCalls = mutableListOf<Pair<String, CallMoment>>()
 
     /** What a [targets] call answers, and what they were called with. */
     var targetsOf: ((MacroTargetsRequest) -> MacroTargetsScreen)? = null
@@ -172,6 +180,9 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /** The next call for Plan waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var planHold: CompletableDeferred<Unit>? = null
+
+    /** The same for the next [progress] call. */
+    var progressHold: CompletableDeferred<Unit>? = null
 
     /** The same for the next start. */
     var startHold: CompletableDeferred<Unit>? = null
@@ -489,6 +500,36 @@ class FakeMacroAppBridge : MacroAppBridge {
         val answer = checkNotNull(receipts.removeFirstOrNull()) { "No receipt queued" }
         gate?.await()
         return answer
+    }
+
+    override suspend fun progress(
+        request: MacroProgressRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroProgressScreen> {
+        progressCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = progressHold
+        progressHold = null
+        val answer = checkNotNull(progressAnswers.removeFirstOrNull()) { "No answer for Progress queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun shape(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroShapeScreen> {
+        shapeCalls += CallMoment(nowMillis, zoneId)
+        return checkNotNull(shapeAnswers.removeFirstOrNull()) { "No answer for Your shape queued" }
+    }
+
+    override suspend fun sources(
+        screen: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SourcesView> {
+        sourcesCalls += screen to CallMoment(nowMillis, zoneId)
+        return checkNotNull(sourcesAnswers.removeFirstOrNull()) { "No answer for a page's sources queued" }
     }
 
     override suspend fun plan(

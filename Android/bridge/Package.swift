@@ -25,7 +25,7 @@ let package = Package(
     ],
     targets: [
         // What both cores use, `package` rather than public, so neither core's Java has any of it: no jextract here.
-        .target(name: "BridgeSupport"),
+        .target(name: "BridgeSupport", dependencies: ["SystemCore"]),
         .target(
             name: "LiftCore",
             dependencies: [
