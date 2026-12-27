@@ -54,6 +54,10 @@ class ReadersFocus internal constructor(
     private val messageCovers: () -> Int = { 0 },
 ) {
     private var going: Job? = null
+    private var staying: Job? = null
+
+    /** The place it was sent to last, until it's seen on something else of the page than that and what it left. */
+    private var has: String? = null
 
     /**
      * Brings it back to the [place] that opens a menu or a sheet, once that has come up and gone. It's called as that's asked for. TalkBack
@@ -111,7 +115,8 @@ class ReadersFocus internal constructor(
     /**
      * If it's on the [place], that's brought clear of the message that has come up, which can be higher than what was left for it. Not
      * before what it's about has [gone] from the page: the place goes up by as much then. It can be out of sight by that, where Compose has
-     * no focus on it, or not drawn any more, and a page that doesn't draw all of its rows has to [bring] it.
+     * no focus on it, or not drawn any more, and a page that doesn't draw all of its rows has to [bring] it. So it is for one that it's still
+     * on its way to. With a sheet or a menu over the page by then it's on that.
      */
     internal fun staysInSightOn(
         place: String,
@@ -119,29 +124,34 @@ class ReadersFocus internal constructor(
         bring: () -> Unit,
     ) {
         if (!isThere()) return
-        scope.launch {
-            var isOnIt = false
-
-            // On nothing it was lost, and by the page: whoever has gone on is on something else.
-            fun look() {
-                if (isOnThePage()) isOnIt = find(place)?.let(::isOn) == true
-            }
-            look()
-            withTimeoutOrNull(LONG_ENOUGH) {
-                while (gone != null && find(gone) != null) {
+        staying?.cancel()
+        staying =
+            scope.launch {
+                // On nothing it was lost, and by the page: whoever has gone on is on something else.
+                fun look() {
+                    when {
+                        find(place)?.let(::isOn) == true -> has = place
+                        isApartFrom(place, gone ?: place) -> has = null
+                    }
+                }
+                look()
+                withTimeoutOrNull(LONG_ENOUGH) {
+                    while (gone != null && find(gone) != null) {
+                        withFrameNanos {}
+                        look()
+                    }
+                }
+                // The page has room for the message once it's laid out again.
+                repeat(2) {
                     withFrameNanos {}
                     look()
                 }
+                if (has != place || !window.isWindowFocused) return@launch
+                // It has its own way to there from here.
+                going?.cancel()
+                bring()
+                put(place)
             }
-            // The page has room for the message once it's laid out again.
-            repeat(2) {
-                withFrameNanos {}
-                look()
-            }
-            if (!isOnIt) return@launch
-            bring()
-            put(place)
-        }
     }
 
     /** Whether it's on something of the page that's neither of the two. While a menu is up it's on that, and nowhere on the page. */
@@ -169,12 +179,17 @@ class ReadersFocus internal constructor(
         view.accessibilityNodeProvider?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) != null
 
     private suspend fun put(place: String) {
+        has = place
         withTimeoutOrNull(LONG_ENOUGH) {
             // Out of sight the phone lets go of what has it. Compose doesn't, and in sight again it would say that it's there already.
             val isLost = !isOnThePage()
-            // What's drawn can be out of sight, and there it can't have the focus.
-            find(place)?.let { bringInSight(it) }
-            while (!isPut(place, isLost)) withFrameNanos {}
+            // Out of sight it can't have the focus. Half under a message it can, and would lose it again on the way out from there, for
+            // whatever TalkBack finds first on the page. A row that isn't drawn yet comes where it comes, and that can be under one.
+            while (true) {
+                find(place)?.let { bringInSight(it) }
+                if (isPut(place, isLost)) break
+                withFrameNanos {}
+            }
             find(place)?.let { bringInSight(it) }
         }
     }

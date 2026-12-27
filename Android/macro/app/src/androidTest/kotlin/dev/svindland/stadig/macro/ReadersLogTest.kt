@@ -1,5 +1,6 @@
 package dev.svindland.stadig.macro
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -18,8 +19,11 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
@@ -377,6 +381,11 @@ class ReadersLogTest {
     @Test
     fun eachPageOfTheLoggerSaysWhatItIs() {
         open("-log", "search", waitFor = "logger.savedMeal")
+        openTheMealSoFar()
+        waitUntil("The meal so far") { title("logger") == "Logging · this meal" }
+        rule.letADoubleTapPass()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        waitFor("logger.savedMeal")
         assertEquals("Its field says what the search is", null, title("logger"))
         press("logger.pickTime")
         waitUntil("The time") { title("logger") == "Eaten at" }
@@ -395,6 +404,45 @@ class ReadersLogTest {
         val food = checkNotNull(title("logger"))
         assertTrue("$food isn't $meal", food != meal)
         assertTrue(food, rule.onAllNodes(hasText(food)).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    /** Two foods logged now, and the page of what they are together. */
+    private fun openTheMealSoFar() {
+        val before = foods(TODAY).size
+        for ((index, words) in listOf("banana", "chicken").withIndex()) {
+            rule.onNodeWithTag("logger.search").performTextInput(words)
+            waitFor("logger.addFood")
+            rule.letADoubleTapPass()
+            rule.onNodeWithTag("logger.search").performImeAction()
+            waitUntil("It's logged") { foods(TODAY).size == before + index + 1 }
+        }
+        press("logger.meal")
+        waitUntil("Both are there") { nodes("mealSheet.entry").size == 2 }
+        rule.letADoubleTapPass()
+    }
+
+    @Test
+    fun aFoodDeletedFromTheMealSoFarLeavesItOnTheNextOne() {
+        open("-log", "search", waitFor = "logger.savedMeal")
+        openTheMealSoFar()
+        // Logged in the same moment here, either can be the first.
+        val before = foods(TODAY)
+        rule.onAllNodesWithTag("mealSheet.entry").onFirst().act("Delete")
+        waitUntil("It's gone") { nodes("mealSheet.entry").size == 1 }
+        val gone = before.single { food -> foods(TODAY).none { it.id == food.id } }
+        waitFor("toast.undo")
+        waitForTheReaderOn("mealSheet.entry")
+        val undo =
+            rule
+                .onNodeWithTag("mealSheet.entry")
+                .actions()
+                .last()
+                .label
+        assertTrue(undo, undo.startsWith("Undo deleting ${gone.name}"))
+        rule.onNodeWithTag("mealSheet.entry").act(undo)
+        waitUntil("It's back") { nodes("mealSheet.entry").size == 2 }
+        rule.waitForIdle()
+        waitUntil("It's where it was") { reader.isOn(rule.onAllNodesWithTag("mealSheet.entry").onLast()) }
     }
 
     @Test
@@ -418,5 +466,6 @@ class ReadersLogTest {
 
     private companion object {
         const val TUESDAY = "2026-12-15"
+        const val TODAY = "2026-12-16"
     }
 }
