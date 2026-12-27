@@ -11,7 +11,7 @@ import SystemRecords
 ///
 /// Kotlin asks, and gets screen JSON back (`BridgeJSON` of `MacroContract.swift`'s values). Every call is given the moment and
 /// the zone it is for: nothing here reads the clock or the device's zone. Reading may save, as iOS's `AppModel` does: the week's
-/// check-in, a managed plan's change and a plan's move onto the weeks (`MacroUpkeep`).
+/// check-in, a managed plan's change and a plan's move onto the weeks (`MacroUpkeep`), and the day's scores (`ScoreDays`).
 public final class MacroApp {
     let database: RecordDatabase
 
@@ -34,6 +34,9 @@ public final class MacroApp {
 
     /// What the last analysis is worth now.
     private var due = AnalysisDue.now
+
+    /// The person's scores day by day.
+    var scores = ScoreDays()
 
     /// The last actions' answers, and what takes each of the last few back.
     var actions = MacroActions()
@@ -88,7 +91,8 @@ public final class MacroApp {
     /// can, has to put both back to false, and `setupsWeighIn` and `setupsTargets` to nil, or the setup after it would save nothing. It has to empty
     /// `actions`, `nowChips`, `usualOffers`, `tileOffers`, `matchOffers`, `fitsOffers`, `loggerOffers`, `loggerSuggestions`, `failedTaps` and
     /// `openedFoods` as well, which hold food as it was logged and offered: an Undo, a chip, a usual meal, a tile, a match, what fits tonight,
-    /// a row of the logger's or a Try again from before would bring some of it back.
+    /// a row of the logger's or a Try again from before would bring some of it back. `scores` is emptied by the reading after it, which finds
+    /// nobody, but not when the next person is set up before one.
     /// `unfinished` and `finishedUnsaid` too, or Try again, or the next change, would save the rest of a change to a plan that's gone. The
     /// last start needs nothing: it's known by its plan (`PlansOnOffer.started`), so its tap has changed once that is erased. What
     /// `MacroAppModel` holds to try again has to go with them: the offers are numbered from 1 again, and an old number would log another
@@ -108,6 +112,9 @@ public final class MacroApp {
 
     /// Tests: called at the start of every read of the store; an error it returns fails that read.
     var beforeRead: (() -> MacroCoreError?)?
+
+    /// Tests: called with each kind of record just before all of it is read, and can fail that read.
+    var beforeReadOf: ((any StoredRecord.Type) -> MacroCoreError?)?
 
     /// Tests: called with the type of each batch of records just before it is saved.
     var beforeSave: ((any StoredRecord.Type) -> Void)?
@@ -337,11 +344,13 @@ public final class MacroApp {
     }
 
     /// The records and an analysis for the moment's own day and zone. Only food, a saved meal and a day's mark may be newer than the
-    /// analysis (`AnalysisDue.settle`): with `settling` it's made again for those too. Making it can save what it says is due.
+    /// analysis (`AnalysisDue.settle`): with `settling` it's made again for those too. Making it can save what it says is due, and keeps
+    /// the day's scores.
     @discardableResult
     func analysed(at moment: Moment, settling: Bool = false) throws(MacroCoreError) -> (records: MacroRecords, analysed: Analysed) {
         let held = try records(at: moment)
         if let analysed, analysed.day == moment.today, analysed.zone == moment.zone, due == .no || (due == .settle && !settling) {
+            catchUpOnScores(held, analysed, moment)
             return (held, analysed)
         }
         return try analyse(held, moment)
@@ -402,6 +411,7 @@ public final class MacroApp {
         stale = false
         due = waits ? .settle : .no
         analyses += 1
+        recordScores(state, made.analysis, moment)
         return (state, made)
     }
 
@@ -440,6 +450,7 @@ public final class MacroApp {
     }
 
     func all<Record: StoredRecord>(_ type: Record.Type) throws(MacroCoreError) -> [Record] {
+        if let failure = beforeReadOf?(type) { throw failure }
         do {
             return try database.all(type)
         } catch {

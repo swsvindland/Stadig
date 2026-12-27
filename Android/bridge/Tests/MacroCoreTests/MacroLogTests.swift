@@ -46,6 +46,7 @@ enum HandLog {
         try app.database.save(entries)
         try app.database.save(meals)
         app.records = nil
+        app.scores = ScoreDays()
         return app
     }
 
