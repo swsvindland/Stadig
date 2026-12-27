@@ -193,6 +193,15 @@ public struct LiftSnapshot: Sendable {
         return lines
     }
 
+    /// The next block as Plan's sheet would build it now, to look at beside this one. Nil while none is offered, as when one
+    /// is waiting already, and when the phase has to be asked first.
+    public func offeredNextBlock(sessions: [SessionRecord]) -> Mesocycle? {
+        guard let analysis, analysis.nextBlockOffered(today: today) else { return nil }
+        let decision = Assessment.nextBlock(nutrition: nutrition, selfReported: settings.selfReportedPhase)
+        guard !decision.askPhase else { return nil }
+        return generate(kind: decision.kind, start: analysis.nextBlockStart(sessions: sessions, today: today), phase: decision.phase)
+    }
+
     /// A day of a block fitted to other minutes, for a look at it before the day comes: the same
     /// fatigue and priorities a new block weighs, in the person's usual gym.
     /// Nothing is saved; Today's "Short on time?" is what refits a session.

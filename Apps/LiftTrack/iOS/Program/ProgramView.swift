@@ -42,7 +42,7 @@ struct ProgramView: View {
             }
             .toolbar { toolbar }
             .sessionResumeToolbar()
-            .task(id: model.nextBlockOffered) { buildOffered() }
+            .task(id: model.nextBlockOffered) { offered = model.knownNow.offeredNextBlock(sessions: model.sessions) }
             .onChange(of: selection) { _, id in if id != nil { inspecting = true } }
             .onAppear { if sizeClass.isWide { inspecting = true } }
             #if DEBUG
@@ -156,17 +156,6 @@ struct ProgramView: View {
             }
         }
         return nil
-    }
-
-    /// The next block as the Plan sheet would build it now, to look at beside this one. Built only
-    /// while one is offered, and only when the phase needn't be asked first.
-    private func buildOffered() {
-        guard model.nextBlockOffered, model.analysis?.upcoming == nil else {
-            offered = nil
-            return
-        }
-        let decision = Assessment.nextBlock(nutrition: model.nutrition, selfReported: model.settings.selfReportedPhase)
-        offered = decision.askPhase ? nil : model.generate(kind: decision.kind, start: model.nextBlockStart, phase: decision.phase)
     }
 }
 
