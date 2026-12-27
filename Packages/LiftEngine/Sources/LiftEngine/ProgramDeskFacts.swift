@@ -103,7 +103,8 @@ public struct ProgramDeskFacts: Sendable {
         var numbers: [String: (score: Double?, estimate: Double?)] = [:]
         var order: [UUID] = []
         days = zip(ordered, rows).map { day, laidOut in
-            let slots = Dictionary(uniqueKeysWithValues: day.slots.map { ($0.id, $0) })
+            // A damaged backup can hold one twice.
+            let slots = Dictionary(day.slots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             // The weeks each lift ends in a rest-pause or drop set, once for the day.
             let styles = snapshot.slotStyles(for: day, of: mesocycle)
             let lifts: [Lift] = laidOut.rows.filter(\.isStrength).compactMap { row in

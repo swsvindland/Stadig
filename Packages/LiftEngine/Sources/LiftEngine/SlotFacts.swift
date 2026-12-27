@@ -32,7 +32,7 @@ public struct SlotFacts: Hashable, Sendable {
         public var partners: [Exercise]
     }
 
-    /// Nil unless the next session is this day's and has the slot.
+    /// Nil unless the next session is this day's and has the slot's own exercise in it.
     public var next: Next?
     public var rests: Rests
 
@@ -42,8 +42,7 @@ public struct SlotFacts: Hashable, Sendable {
     }
 
     public static func next(_ slot: SlotPlan, day: PlannedDay, current: Bool, in snapshot: LiftSnapshot) -> Next? {
-        guard current, let plan = snapshot.plan(), plan.dayID == day.id, let item = plan.items.first(where: { $0.slotID == slot.id })
-        else { return nil }
+        guard current, let plan = snapshot.plan(), plan.dayID == day.id, let item = plan.item(for: slot) else { return nil }
         return Next(item, today: snapshot.analysis?.next?.scheduledToday == true)
     }
 

@@ -121,6 +121,33 @@ struct ProgramLayoutTests {
         #expect(weeks.allSatisfy { !$0.missed })
     }
 
+    /// Another exercise in the lift's place, 50 lb or 25 kg a hand: neither its sets nor its load are the lift's, and nothing's
+    /// compared with the week before.
+    @Test(arguments: [(WeightUnit.lb, 50.0), (.kg, 25)]) func aStandInsNumbersArentTheLifts(unit: WeightUnit, load: Double) throws {
+        let (m, day, bench, _, record) = ledgerFixture()
+        let today = Fixture.start.adding(days: 8)
+        func cells(_ exerciseID: String, slot: UUID? = nil) -> [ProgramLayout.LedgerCell] {
+            let set = SetPrescription(kind: .working, loadKg: unit.toKilograms(load), targetReps: 11, targetRIR: 2)
+            let next = SessionPlan(
+                day: today, title: "Upper A", mesocycleID: m.id, dayID: day.id, week: 1, deload: false, checkIn: false, assessment: false,
+                minimumEffectiveDose: false,
+                items: [
+                    PlannedItem(
+                        slotID: slot ?? bench.id, block: .main, exerciseID: exerciseID, role: .main, sets: [set, set], repRange: bench.repRange,
+                        rest: RestPlan(target: 150, minimum: 90, heartRateGuided: false))
+                ], notes: [], quests: [])
+            return ProgramLayout.ledger(slot: bench, day: day, of: m, records: [record], next: next, today: today)
+        }
+        let own = cells(bench.exerciseID)[1]
+        #expect(own.state == .next && own.sets == 2 && own.reps == "11" && own.loadKg == unit.toKilograms(load))
+        // As the weeks after it: the block's sets and rep range, and no load.
+        let cell = cells("db-bench-press")[1]
+        #expect(cell.state == .planned && cell.sets == 3 && cell.reps == "5–8" && cell.loadKg == nil)
+        #expect(cell.change(unit: unit) == nil && cell.share(ofEstimateKg: 90, basis: .external) == nil)
+        #expect(cells("db-bench-press").map(\.state) == [.done, .planned, .planned, .planned])
+        #expect(cells(bench.exerciseID, slot: UUID())[1] == cell, "the same lift in another slot of the day has numbers of its own")
+    }
+
     @Test func aWeekGoneWithoutTheDayIsMissedAndASlotLeftOutToo() throws {
         let (m, day, bench, row, record) = ledgerFixture()
         // Week three, nothing done in week two, and another day is next.

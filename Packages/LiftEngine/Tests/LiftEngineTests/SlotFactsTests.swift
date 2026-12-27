@@ -37,6 +37,19 @@ struct SlotFactsTests {
         #expect(SlotFacts.Next(DockSupport.item("seated-leg-curl", [warmup]), today: true) == nil)
     }
 
+    /// With the lift set aside the session has another in its place, and what that one's asked is its own.
+    @Test(arguments: WeightUnit.allCases) func nothingWhenAnotherStandsIn(unit: WeightUnit) throws {
+        var (snapshot, _, day, _) = try desk()
+        snapshot.gym = Gym.preset(snapshot.profile.equipment, unit: unit)
+        let (slot, other) = (try #require(day.strengthSlots.first), try #require(day.strengthSlots.last))
+        #expect(SlotFacts.next(slot, day: day, current: true, in: snapshot) != nil)
+        snapshot.settings.avoid = [slot.exerciseID]
+        let item = try #require(snapshot.plan()?.items.first { $0.slotID == slot.id })
+        #expect(item.exerciseID != slot.exerciseID && !item.workSets.isEmpty)
+        #expect(SlotFacts.next(slot, day: day, current: true, in: snapshot) == nil)
+        #expect(SlotFacts.next(other, day: day, current: true, in: snapshot) != nil, "the others are asked what they were")
+    }
+
     /// On a rest day the next session is another day's.
     @Test func nextWhenItIsntTodays() throws {
         var (snapshot, _, day, _) = try desk()

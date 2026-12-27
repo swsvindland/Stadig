@@ -90,7 +90,8 @@ extension ProgramLayout {
     }
 
     /// A slot across the block's weeks: what was done in each week gone, the next session's targets,
-    /// and the sets and reps still to come. `styles` are the slot's from `SetStyles.byWeek`, for the
+    /// and the sets and reps still to come. With another exercise in its place the next session asks
+    /// nothing of it, so that week is one to come. `styles` are the slot's from `SetStyles.byWeek`, for the
     /// weeks to come.
     public static func ledger(
         slot: SlotPlan, day: PlannedDay, of mesocycle: Mesocycle, records: [SessionRecord], next: SessionPlan?, today: Day,
@@ -107,7 +108,7 @@ extension ProgramLayout {
             var cell: LedgerCell
             if let record = done[week] {
                 cell = doneCell(slot, record: record, week: week)
-            } else if week == nextWeek, let next, let item = next.items.first(where: { $0.slotID == slot.id }) {
+            } else if week == nextWeek, let next, let item = next.item(for: slot) {
                 let work = item.workSets
                 cell = LedgerCell(
                     week: week, state: .next, sets: work.map(\.volumeSets).reduce(0, +),

@@ -30,6 +30,14 @@ struct PuttingBackTests {
         #expect(after.puttingBack(slot, day: day, takingOut: "db-bench-press") == before)
     }
 
+    /// Only what the swap changed goes back: the slot's sets may have been changed since.
+    @Test func whatChangedSinceStays() throws {
+        var (before, after, day, slot) = try swapped()
+        after.days[0].blocks[0].slots[1].sets = [5]
+        before.days[0].blocks[0].slots[1].sets = [5]
+        #expect(after.puttingBack(slot, day: day, takingOut: "db-bench-press") == before)
+    }
+
     @Test func notOnceItHoldsAnother() throws {
         let (before, after, day, slot) = try swapped()
         let again = try #require(after.swapping(slot: slot.id, day: day, to: "machine-chest-press", catalog: catalog))

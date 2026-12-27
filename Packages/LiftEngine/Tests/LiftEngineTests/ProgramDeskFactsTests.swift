@@ -52,6 +52,74 @@ struct ProgramDeskFactsTests {
         #expect(looked.days.flatMap(\.lifts).flatMap(\.cells).allSatisfy { $0.state != .done && $0.state != .next })
     }
 
+    /// Each lift of the next session set aside in turn, in kilograms and in pounds: its week says what's planned for it, as the weeks
+    /// after it do, not what its stand-in is asked. The mark stays, and the other lifts say what they're asked.
+    @Test(arguments: ["usual", "sauna"]) func aLiftSetAsideHasNoneOfItsStandInsNumbers(gym: String) throws {
+        var desks = try desks()
+        var state = try #require(desks.states.first { $0.name == "last loading week" })
+        state.gym = gym
+        let unit = try #require(desks.gyms[gym]?.unit)
+        #expect(unit == (gym == "sauna" ? .lb : .kg))
+        let usual = try known(state, of: desks)
+        let next = try #require(usual.snapshot.analysis?.next)
+        func lifts(_ known: (snapshot: LiftSnapshot, sessions: [SessionRecord])) throws -> [ProgramDeskFacts.Lift] {
+            let desk = ProgramDeskFacts(
+                try #require(known.snapshot.analysis?.mesocycle), current: true, in: known.snapshot, sessions: known.sessions)
+            return try #require(desk.days.first { $0.id == next.day.id }).lifts
+        }
+        let before = try lifts(usual)
+        var loaded = 0
+        for (index, lift) in before.enumerated() {
+            #expect(lift.cells[3].state == .next && !lift.row.setAside)
+            desks.settings["aside"] = usual.snapshot.settings
+            desks.settings["aside"]?.avoid = [lift.exercise.id]
+            state.settings = "aside"
+            let standIn = try #require(try known(state, of: desks).snapshot.plan()?.items.first { $0.slotID == lift.id }).exerciseID
+            #expect(standIn != lift.exercise.id)
+            // Done before, on a day of its own, so the session knows what to ask of it.
+            let start = state.today.adding(days: -4).date()
+            let sets = (0..<3).map { _ in
+                LoggedSet(exerciseID: standIn, date: start, loadKg: unit.toKilograms(unit == .lb ? 50 : 25), reps: 8, rating: .green)
+            }
+            let log = ExerciseLog(exerciseID: standIn, sets: sets)
+            var done = desks
+            done.sessions.append(SessionRecord(start: start, end: start.addingTimeInterval(1200), title: "", planned: false, exercises: [log]))
+            let aside = try known(state, of: done)
+            let items = try #require(aside.snapshot.plan()).items
+            let item = try #require(items.first { $0.slotID == lift.id })
+            #expect(item.exerciseID == standIn)
+            if (item.workSets.first?.loadKg ?? 0) > 0 { loaded += 1 }
+
+            let after = try lifts(aside)
+            let cell = after[index].cells[3]
+            #expect(after[index].row.setAside && cell.state == .planned && cell.loadKg == nil && cell.changeKg == nil, "\(lift.exercise.id)")
+            let slot = try #require(next.day.slots.first { $0.id == lift.id })
+            #expect(cell.reps == slot.repRange.label && cell.sets == ProgramLayout.setsByWeek(slot, block: next.mesocycle.block)[3].sets)
+            #expect(after[index].cells.prefix(3) == lift.cells.prefix(3) && after[index].cells[4] == lift.cells[4])
+            for other in after where other.id != lift.id {
+                let asked = try #require(items.first { $0.slotID == other.id }?.workSets.first)
+                #expect(other.cells[3].state == .next && other.cells[3].loadKg == asked.loadKg && other.cells[3].reps == "\(asked.targetReps)")
+            }
+        }
+        #expect(loaded > 0, "a stand-in with a load to mistake for the lift's")
+    }
+
+    /// A damaged backup can hold a slot twice. It has two rows then, as on Plan, both by the first of them, and the app goes on.
+    @Test func aSlotThereTwiceHasTwoRows() throws {
+        let desks = try desks()
+        let known = try known(try #require(desks.states.first { $0.name == "last loading week" }), of: desks)
+        var block = try #require(known.snapshot.analysis?.mesocycle)
+        let accessories = try #require(block.days[0].blocks.firstIndex { $0.kind == .accessory })
+        let first = try #require(block.days[0].blocks[accessories].slots.first)
+        var second = first
+        second.sets = [7]
+        block.days[0].blocks[accessories].slots.append(second)
+        let desk = ProgramDeskFacts(block, current: true, in: known.snapshot, sessions: known.sessions)
+        let both = desk.days[0].lifts.filter { $0.id == first.id }
+        #expect(both.count == 2 && Set(both.map(\.cells)).count == 1)
+        #expect(both.allSatisfy { $0.cells.last?.sets == ProgramLayout.deloadSets(lastLoadingWeek: first.sets(week: 3)) })
+    }
+
     private func desks() throws -> Desks { try SavedJSON.decoder().decode(Desks.self, from: SavedJSON.fixture("program-desk.json")) }
 
     private func known(_ state: Desks.State, of desks: Desks) throws -> (snapshot: LiftSnapshot, sessions: [SessionRecord]) {
