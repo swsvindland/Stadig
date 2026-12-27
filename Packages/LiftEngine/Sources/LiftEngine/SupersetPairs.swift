@@ -162,8 +162,8 @@ extension PlannedDay {
     private var mainLifts: [SlotPlan] { blocks.filter { $0.kind == .main }.flatMap(\.slots) }
 
     /// What a day without a main lift has in place of one, in the day's order: its accessories. With body
-    /// weight alone nothing is an incline press or a vertical pull, so a day built round one has
-    /// accessories only, and a session that keeps just the main lifts would have nothing in it.
+    /// weight alone nothing is an incline press, a vertical pull or a pull from the floor, so a day built
+    /// round one has accessories only, and a session that keeps just the main lifts would have nothing in it.
     var inPlaceOfMain: [SlotPlan] { mainLifts.isEmpty ? blocks.filter { $0.kind == .accessory }.flatMap(\.slots) : [] }
 
     /// How many of them a session keeps, as other days keep one or two main lifts.

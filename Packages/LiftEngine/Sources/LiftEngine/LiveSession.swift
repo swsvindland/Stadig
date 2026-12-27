@@ -818,7 +818,8 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         if open.contains(where: { $0.prescription.style != nil }), !history.isEmpty, let style = SetStyles.style(for: exercise) {
             prescription.sets = SetStyles.styled(prescription.sets, style: style, increments: increments)
         }
-        item.plan.substitutedFor = item.plan.substitutedFor ?? item.exerciseID
+        let planned = item.plan.substitutedFor ?? item.exerciseID
+        item.plan.substitutedFor = planned == exercise.id ? nil : planned
         item.exerciseID = exercise.id
         item.sets.removeAll { $0.isOpen }
         // Swapped before anything was done or skipped: the new exercise warms up its own way.
@@ -1025,8 +1026,9 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
                 }
             }
             // A swap partway through leaves the first exercise's sets in the item: each exercise
-            // keeps its own log, so its history and progression never see the other's loads.
-            let planned = item.plan.substitutedFor ?? item.plan.exerciseID
+            // keeps its own log, so its history and progression never see the other's loads. With nothing to
+            // stand in for, the item is on the planned one, which it may have come back to from a stand-in.
+            let planned = item.plan.substitutedFor ?? item.exerciseID
             for group in sets.groupedByExercise() {
                 exercises.append(
                     ExerciseLog(

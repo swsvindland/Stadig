@@ -485,7 +485,8 @@ extension MacroCoreSuites {
             #expect(try HandLog.stored(app).map(\.amountLabel) == ["150 g"])
         }
 
-        /// Whether `Locale.current` is the phone's. Off Apple's platforms it's `en_001` in every process, whatever the phone is set to.
+        /// Whether `Locale.current` is the phone's. Off Apple's platforms it's `en_001` in every process with today's Swift, whatever the
+        /// phone is set to (`PhoneLocaleTests` in SystemCore).
         static var localeIsThePhones: Bool {
             #if canImport(Darwin)
             true

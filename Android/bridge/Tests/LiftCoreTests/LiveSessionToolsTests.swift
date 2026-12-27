@@ -406,6 +406,10 @@ extension LiftCoreSuites {
             #expect(swapped.sets.filter { $0.prescription.kind == .warmup }.count == 1 && swapped.sets.first?.logged != nil)
             // An exercise nobody has done finds its weight.
             #expect(swapped.sets.dropFirst().allSatisfy { $0.prescription.kind != .warmup })
+            // And back on the planned one it's instead of nothing.
+            #expect(screen.live?.focus?.insteadOf == app.catalog.resolve(squat).name)
+            screen = try Session.send(app, Session.request("swap", item: item, exercise: squat), at: Session.at(6))
+            #expect(screen.live?.focus?.name == app.catalog.resolve(squat).name && screen.live?.focus?.insteadOf == nil)
         }
 
         @Test func swapNamesAnExerciseThatIsThere() throws {

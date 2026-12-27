@@ -6,7 +6,8 @@ import Testing
 @testable import LiftEngine
 
 /// Crunch mode and a head cold keep a day's main lifts and leave the rest. With body weight alone some days have none to keep, since
-/// nothing it offers is an incline press or a vertical pull, so those have their first two lifts instead of nothing at all.
+/// nothing it offers is an incline press, a vertical pull or a pull from the floor, so those have their first two lifts instead of
+/// nothing at all.
 @Suite("Days with no main lift")
 struct NoMainLiftTests {
     /// Setup's "Bodyweight only", by days a week.
@@ -18,13 +19,17 @@ struct NoMainLiftTests {
 
     let start = Fixture.start
 
-    /// Somebody just out of setup, with the block it made.
-    func state(days: Int, minutes: Int = 30, kind: BlockKind = .assessment, modes: [LifeModeKind] = [], experience: TrainingExperience = .novice)
-        -> LiftState
-    {
+    /// Somebody just out of setup, with the block it made, or the one they'd have once they'd switched the bands off in their gym or set
+    /// some lifts aside.
+    func state(
+        days: Int, minutes: Int = 30, kind: BlockKind = .assessment, modes: [LifeModeKind] = [], experience: TrainingExperience = .novice,
+        bands: Bool = true, avoiding avoided: Set<String> = []
+    ) -> LiftState {
         let morning = start.at(hour: 9, minute: 0)
-        let gym = OnboardingCompletion.gym(equipment: .bodyweightOnly, unit: .kg, rooms: [], now: morning)
+        var gym = OnboardingCompletion.gym(equipment: .bodyweightOnly, unit: .kg, rooms: [], now: morning)
+        if !bands { gym.equipment.remove(.band) }
         var settings = LiftSettings(selfReportedPhase: .maintaining, saveToHealth: false)
+        settings.avoid = avoided
         settings.gymID = gym.id
         settings.onboardedAt = morning
         settings.assessmentStart = start
@@ -89,6 +94,76 @@ struct NoMainLiftTests {
                     }
                 }
             }
+        }
+    }
+
+    /// A day of one lift, which the day's minutes can miss by seconds: without the bands, or with two of its lifts set aside.
+    @Test("crunch mode keeps a day's only lift", arguments: [(5, "Push"), (6, "Push B")], [true, false])
+    func crunchModeKeepsAnOnlyLift(day: (days: Int, name: String), bands: Bool) throws {
+        let aside: Set<String> = bands ? ["pike-push-up", "band-lateral-raise"] : []
+        for minutes in OnboardingGuide.minuteOptions {
+            for cap in LifeModeChoice.crunchMinutes {
+                let state = state(days: day.days, minutes: minutes, modes: [crunch(cap)], bands: bands, avoiding: aside)
+                let (stored, _, plan) = try #require(try sessions(state).first { $0.day.name == day.name })
+                try #require(stored.strengthSlots.count == 1 && hasNoMainLift(stored))
+                let setup = "\(minutes) minutes: \(cap)"
+                // With crunch mode's None no training is expected.
+                #expect(lifts(plan).map(\.slotID) == (cap > 0 ? stored.strengthSlots.map(\.id) : []), "\(setup)")
+                #expect(lifts(plan).allSatisfy { $0.workSets.count == 2 && $0.block == .main }, "\(setup)")
+                #expect(plan.estimatedMinutes <= max(cap, 5), "\(setup): \(plan.estimatedMinutes)")
+            }
+        }
+    }
+
+    /// In the day's order, and never none of them, but for a day with no main lift given no time at all.
+    @Test func aDayFittedToItsMinutesHasTheLiftsThatFit() throws {
+        let state = state(days: 6, minutes: 60, bands: false)
+        let m = state.mesocycles[0]
+        let input = snapshot(state, nil).generatorInput(
+            profile: state.profile, gym: state.gym, kind: m.block.kind, start: m.block.start, loadingWeeks: m.block.loadingWeeks,
+            phase: .assumedMaintenance)
+        for day in m.days {
+            let ids = day.strengthSlots.map(\.id)
+            for minutes in [0, 15, 30, 45, 60] {
+                let fitted = ProgramGenerator.refit(day, minutes: minutes, input: input).strengthSlots
+                #expect(
+                    fitted.isEmpty == (minutes == 0 && hasNoMainLift(day)) && fitted.map(\.id) == ids.filter(fitted.map(\.id).contains),
+                    "\(day.name), \(minutes)")
+            }
+        }
+    }
+
+    /// Less than any lift takes, so none of them fits.
+    @Test(arguments: [true, false])
+    func aDayTooShortForAnyLiftHasItsFirstAtTwoSets(bands: Bool) throws {
+        let state = state(days: 6, minutes: 60, bands: bands)
+        let m = state.mesocycles[0]
+        let input = snapshot(state, nil).generatorInput(
+            profile: state.profile, gym: state.gym, kind: m.block.kind, start: m.block.start, loadingWeeks: m.block.loadingWeeks,
+            phase: .assumedMaintenance)
+        let days = m.days.filter(hasNoMainLift)
+        try #require(days.contains { $0.strengthSlots.count == (bands ? 3 : 1) })
+        for day in days {
+            let fitted = ProgramGenerator.refit(day, minutes: 5, input: input).strengthSlots
+            #expect(fitted.map(\.id) == day.strengthSlots.prefix(1).map(\.id), "\(day.name)")
+            #expect(fitted.allSatisfy { $0.sets.allSatisfy { $0 == 2 } }, "\(day.name): \(fitted.map(\.sets))")
+        }
+    }
+
+    /// Neither crunch mode nor a cold: the lifts Plan shows, once each, with a main lift or without.
+    @Test func aWellDayHasItsOwnLiftsOnceEach() throws {
+        for days in 1...6 {
+            for (day, shown, plan) in try sessions(state(days: days)) {
+                #expect(lifts(plan).map(\.slotID) == shown.strengthSlots.map(\.id), "\(days) days, \(day.name)")
+                #expect(Set(lifts(plan).map(\.exerciseID)).count == lifts(plan).count, "\(days) days, \(day.name)")
+            }
+        }
+    }
+
+    @Test func theNoteSaysWhatIsKept() throws {
+        for (day, _, plan) in try sessions(state(days: 6, modes: [crunch()])) {
+            let kept = hasNoMainLift(day) ? "the day's first lifts" : "the big lifts"
+            #expect(plan.notes.contains("Crunch mode: the minimum effective dose. Short, few sets, \(kept) kept."), "\(day.name)")
         }
     }
 
@@ -159,11 +234,21 @@ struct NoMainLiftTests {
     }
 
     /// Day by day from setup, each session done as planned: a day with nothing in it was never done, so the program stood still on it.
-    @Test("the program goes round while crunch mode or a cold lasts", arguments: [3, 4, 5, 6], Mode.allCases)
-    func theProgramGoesOn(days: Int, mode: Mode) throws {
-        var state = state(days: days, modes: [mode == .crunch ? crunch() : .illness(.aboveNeck)])
+    @Test("the program goes round while crunch mode or a cold lasts", arguments: [3, 4, 5, 6, 7], Mode.allCases)
+    func theProgramGoesOn(days: Int, mode: Mode) throws { try walk(state(days: days, modes: [mode == .crunch ? crunch() : .illness(.aboveNeck)])) }
+
+    /// Push B is one lift then.
+    @Test(arguments: [6, 7], Mode.allCases)
+    func theProgramGoesOnWithoutBands(days: Int, mode: Mode) throws {
+        try walk(state(days: days, modes: [mode == .crunch ? crunch() : .illness(.aboveNeck)], bands: false))
+    }
+
+    /// Twice round the program, a session a day.
+    func walk(_ setup: LiftState) throws {
+        var state = setup
         var done: [UUID?] = []
-        for offset in 0..<(days * 2) {
+        let round = state.mesocycles[0].days.map { Optional($0.id) }
+        for offset in 0..<(round.count * 2) {
             state.today = start.adding(days: offset)
             state.now = state.today.at(hour: 17, minute: 0)
             let snapshot = snapshot(state, Analyst.analyse(state))
@@ -180,7 +265,6 @@ struct NoMainLiftTests {
             done.append(plan.dayID)
             state.sessions.append(record)
         }
-        let round = state.mesocycles[0].days.map { Optional($0.id) }
         #expect(done == round + round)
     }
 

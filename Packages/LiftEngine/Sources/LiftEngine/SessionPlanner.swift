@@ -337,7 +337,11 @@ public enum SessionPlanner {
             notes.append("Deload: fewer sets, lighter, nowhere near failure.\(staying)")
         }
         if checkIn { notes.append("Check-in: you're fresh, so rep-outs and tests land today.") }
-        if med { notes.append("Crunch mode: the minimum effective dose. Short, few sets, the big lifts kept.") }
+        if med {
+            // A day with no main lift has none of the big ones to keep.
+            let kept = day.inPlaceOfMain.isEmpty ? "the big lifts" : "the day's first lifts"
+            notes.append("Crunch mode: the minimum effective dose. Short, few sets, \(kept) kept.")
+        }
         if light { notes.append("Head cold: light work only. Stop if you feel worse.") }
         if life.reentry { notes.append("First week back: easing in.") }
         for injury in life.injuries { notes.append("\(injury.summary): exercises that load it are swapped or skipped.") }
