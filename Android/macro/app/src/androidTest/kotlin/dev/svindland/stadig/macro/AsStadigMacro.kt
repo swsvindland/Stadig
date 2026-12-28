@@ -3,6 +3,7 @@ package dev.svindland.stadig.macro
 import android.app.Activity
 import android.app.Instrumentation
 import android.os.Bundle
+import android.os.SystemClock
 import dev.svindland.stadig.sharing.Family
 import dev.svindland.stadig.sharing.InstalledPeerFiles
 import dev.svindland.stadig.sharing.PeerReading
@@ -31,6 +32,8 @@ class AsStadigMacro : Instrumentation() {
             "tell" -> {
                 answer.putString("told", System.currentTimeMillis().toString())
                 tellOfSharedFiles(targetContext)
+                // The process ends with this, and Stadig Lift is reading from it now: for as long as it gives a reading.
+                SystemClock.sleep(A_READING_MILLIS)
             }
 
             "read" -> {
@@ -46,4 +49,8 @@ class AsStadigMacro : Instrumentation() {
             PeerReading.NotThere -> "NotThere"
             PeerReading.Failed -> "Failed"
         }
+
+    private companion object {
+        const val A_READING_MILLIS = 5_000L
+    }
 }
