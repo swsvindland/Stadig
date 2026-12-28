@@ -27,6 +27,7 @@ import dev.svindland.stadig.design.UndoMessage
 import dev.svindland.stadig.design.followedBy
 import dev.svindland.stadig.design.rememberRowsFocus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -99,6 +100,43 @@ class RowsInSightTest {
         reader.goTo(node("a"))
         rule.runOnUiThread { focus.leave("a", rows) }
         waitForTheReaderOn("b")
+    }
+
+    private fun itsOnBWithAGone() {
+        goOnFromA()
+        rows = rows - "a"
+        say("a")
+        rule.waitUntil("The message is up", 5_000) { isThere("toast") }
+        isInSightWithTheReader("b")
+    }
+
+    /** The reader's goes with it, and is on nothing of the page after that. */
+    private fun aMenuComesAndGoes() {
+        aMenuComes()
+        theMenuGoes()
+    }
+
+    /** All the way: closed as it still opens, another comes up over the page for a moment, which Android doesn't hear meanwhile. */
+    private fun aMenuComes() {
+        menu = true
+        rule.waitUntil("The menu is up", 5_000) { node("menu").isDisplayed() && !window.isWindowFocused }
+        reader.goTo(node("menu"))
+        rule.mainClock.advanceTimeBy(300)
+    }
+
+    private fun theMenuGoes() {
+        menu = false
+        rule.waitUntil("The menu has gone", 5_000) { !isThere("menu") && window.isWindowFocused }
+    }
+
+    private fun nobodyIsTakenToBBy(messageAbout: String) {
+        rule.waitForIdle()
+        val before = scroll.value
+        say(messageAbout)
+        rule.waitUntil("The message is up", 5_000) { isThere("toast") }
+        rule.waitForIdle()
+        assertEquals("The page is where it was", before, scroll.value)
+        assertFalse("It's on b", reader.isOn(node("b")))
     }
 
     private fun isInSightWithTheReader(tag: String) {
@@ -237,6 +275,131 @@ class RowsInSightTest {
         assertTrue("It's on the menu still", reader.isOn(node("menu")))
         val before = with(rule.density) { 900.dp.roundToPx() }
         assertEquals("The page is where it was", before, scroll.value)
+    }
+
+    /**
+     * A sheet or a menu, while the page still scrolls to the row: Android doesn't hear the page then. The row is free for a reader that
+     * comes back to it.
+     */
+    @Test
+    fun nobodyIsTakenFromWhatOpensOnTheWay() {
+        goOnFromA()
+        rule.mainClock.autoAdvance = false
+        say("a")
+        frames { isThere("toast") }
+        rows = rows - "a"
+        rule.mainClock.advanceTimeBy(100)
+        assertTrue("It's on its way", scroll.isScrollInProgress)
+        menu = true
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        // The clock stands meanwhile, and with it the page.
+        rule.waitUntil("The menu has the window's focus", 5_000) { !window.isWindowFocused }
+        assertTrue("It's on its way still", scroll.isScrollInProgress)
+        reader.goTo(node("menu"))
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue("It's on the menu still", reader.isOn(node("menu")))
+        theMenuGoes()
+        reader.goTo(node("b"))
+        waitForTheReaderOn("b")
+    }
+
+    /**
+     * From another row to the logger, say, whose message comes over this page once that has closed. There's none on the page yet, as when the
+     * page had lost it.
+     */
+    @Test
+    fun nobodyIsTakenBackFromWhereTheyWentSince() {
+        itsOnBWithAGone()
+        said = null
+        rule.waitUntil("The message has gone", 5_000) { !isThere("toast") }
+        reader.goTo(node("c"))
+        aMenuComesAndGoes()
+        rule.runOnUiThread { val _ = scroll.dispatchRawDelta(300f) }
+        nobodyIsTakenToBBy("d")
+    }
+
+    /** They were there before the message was. */
+    @Test
+    fun whatOpensBeforeTheMessageEndsTheWay() {
+        goOnFromA()
+        aMenuComesAndGoes()
+        rows = rows - "a"
+        nobodyIsTakenToBBy("a")
+    }
+
+    /** They've swiped on before the message is there, and what they went to goes as well. */
+    @Test
+    fun noMessageTakesBackWhoeverHasSwipedOnBeforeIt() {
+        goOnFromA()
+        reader.goTo(node("c"))
+        rule.mainClock.advanceTimeBy(300)
+        rows = listOf("b")
+        nobodyIsTakenToBBy("a")
+    }
+
+    /** The row it's on is asked for its menu just as a message comes up. */
+    @Test
+    fun aMessageLeavesTheWayBackFromAMenuAlone() {
+        itsOnBWithAGone()
+        rule.runOnUiThread { focus.opens("b") }
+        say("d")
+        rule.waitForIdle()
+        aMenuComesAndGoes()
+        waitForTheReaderOn("b")
+    }
+
+    /** The row that the menu was for is still there as that goes. It isn't said again on the way to the next. */
+    @Test
+    fun aDeleteInAMenuEndsTheWayBackFromIt() {
+        itsOnBWithAGone()
+        rule.runOnUiThread { focus.opens("b") }
+        assertEquals("The menu is said", 1, reader.countsWhereItComes { aMenuComes() })
+        val times =
+            reader.countsWhereItComes {
+                rule.runOnUiThread { focus.leave("b", rows) }
+                theMenuGoes()
+                waitForTheReaderOn("c")
+            }
+        assertEquals("Only the next is said", 1, times)
+    }
+
+    /** The row it's being brought back to is deleted too. The one after that is in sight already, and has it at once. */
+    @Test
+    fun theNextDeleteEndsTheWayOfTheLast() {
+        goOnFromA()
+        rule.mainClock.autoAdvance = false
+        say("a")
+        frames { isThere("toast") }
+        rows = rows - "a"
+        val row = node("b").fetchSemanticsNode().size.height
+        rule.runOnUiThread { val _ = scroll.dispatchRawDelta((row - scroll.value).toFloat()) }
+        rule.mainClock.advanceTimeBy(80)
+        assertTrue("It's on its way", scroll.isScrollInProgress)
+        rule.runOnUiThread { focus.leave("b", listOf("b", "c")) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        waitForTheReaderOn("c")
+        rule.mainClock.advanceTimeBy(1_000)
+        assertTrue("It's on c still", reader.isOn(node("c")))
+    }
+
+    /** So it does while there's no message yet, and the page still scrolls to the first one's next. */
+    @Test
+    fun theNextDeleteEndsAWayWithNoMessageYet() {
+        reader.goTo(node("c"))
+        val over = node("c").fetchSemanticsNode().positionInRoot.y
+        rule.runOnUiThread { val _ = scroll.dispatchRawDelta(over) }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { focus.leave("c", rows) }
+        rule.mainClock.advanceTimeBy(80)
+        assertTrue("It's on its way", scroll.isScrollInProgress)
+        rule.runOnUiThread { focus.leave("b", rows) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        waitForTheReaderOn("c")
     }
 
     /** Two fingers swipe a row away with the focus on another. */

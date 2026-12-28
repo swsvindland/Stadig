@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -53,10 +54,15 @@ class ReadersFocus internal constructor(
     private val scope: CoroutineScope,
     private val messageCovers: () -> Int = { 0 },
 ) {
+    /** What's under way: back from what opens, to a place, and what keeps it in sight there. That last one leaves the first alone. */
+    private var opening: Job? = null
     private var going: Job? = null
     private var staying: Job? = null
 
-    /** The place it was sent to last, until it's seen on something else of the page than that and what it left. */
+    /**
+     * The place it's on its way to or was seen on, until it's seen on something else of the page than that and what it left. It's good for
+     * as long as one of the last two is under way. After that the person goes on by themselves, and nobody knows where to.
+     */
     private var has: String? = null
 
     /**
@@ -68,10 +74,10 @@ class ReadersFocus internal constructor(
      */
     fun comesBackTo(place: String) {
         if (!isThere()) return
-        going?.cancel()
-        going =
+        stop()
+        opening =
             scope.launch {
-                val opened = withTimeoutOrNull(OPENS) { snapshotFlow { window.isWindowFocused }.first { !it } }
+                val opened = withTimeoutOrNull(COMES) { snapshotFlow { window.isWindowFocused }.first { !it } }
                 if (opened == null) return@launch
                 val _ = waitForThePage()
                 put(place)
@@ -89,19 +95,20 @@ class ReadersFocus internal constructor(
         left: String,
     ) {
         if (!isThere()) return
-        going?.cancel()
+        stop()
         going =
             scope.launch {
                 val waited = waitForThePage()
                 if (waited && isApartFrom(left, place)) return@launch
                 put(place)
+                waitForTheMessage(place, left)
             }
     }
 
     /** The same if what it was on has gone from the page, and it hasn't found another place there by itself. */
     internal fun goToIfLost(place: String) {
         if (!isThere()) return
-        going?.cancel()
+        stop()
         going =
             scope.launch {
                 val _ = waitForThePage()
@@ -124,6 +131,7 @@ class ReadersFocus internal constructor(
         bring: () -> Unit,
     ) {
         if (!isThere()) return
+        if (going?.isActive != true && staying?.isActive != true) has = null
         staying?.cancel()
         staying =
             scope.launch {
@@ -154,6 +162,12 @@ class ReadersFocus internal constructor(
             }
     }
 
+    private fun stop() {
+        opening?.cancel()
+        going?.cancel()
+        staying?.cancel()
+    }
+
     /** Whether it's on something of the page that's neither of the two. While a menu is up it's on that, and nowhere on the page. */
     internal fun isApartFrom(
         place: String,
@@ -165,6 +179,19 @@ class ReadersFocus internal constructor(
 
     /** Whether it's on something of the page that's neither the [place] nor in it. */
     internal fun isOffThe(place: String): Boolean = isThere() && isOnThePage() && find(place)?.first(::isOn) == null
+
+    /**
+     * What it [left] can go from the page before there's a message about it, and take the [place] out of sight. So it's still on its way
+     * there until that has come, which ends this. So does anywhere else that the person goes: on the page, or to what they open over it.
+     */
+    private suspend fun waitForTheMessage(
+        place: String,
+        left: String,
+    ) {
+        withTimeoutOrNull(COMES) {
+            while (isThere() && window.isWindowFocused && !isApartFrom(left, place)) delay(LOOKS)
+        }
+    }
 
     /** Until nothing is in front of the page, no menu and nothing of the phone's own. Whether there was. */
     private suspend fun waitForThePage(): Boolean {
@@ -185,6 +212,8 @@ class ReadersFocus internal constructor(
             val isLost = !isOnThePage()
             // Out of sight it can't have the focus. Half under a message it can, and would lose it again on the way out from there, for
             // whatever TalkBack finds first on the page. A row that isn't drawn yet comes where it comes, and that can be under one.
+            // Nobody is taken by this from what opens meanwhile: Android doesn't hear a page that's under another window. To stop here for
+            // that would leave Compose with the row for the one that has it, and a reader that comes back would be told no.
             while (true) {
                 find(place)?.let { bringInSight(it) }
                 if (isPut(place, isLost)) break
@@ -240,8 +269,15 @@ class ReadersFocus internal constructor(
         /** For what's next to be drawn, in milliseconds. */
         const val LONG_ENOUGH = 1_000L
 
-        /** For a menu or a sheet to come up: that can wait for what it opens with. One that hasn't by then isn't waited for. */
-        const val OPENS = 5_000L
+        /**
+         * For what was asked for to come up: a menu, a sheet, or the message about a Delete. Each can wait for Swift's answer first. That's
+         * there in a fraction of a second, and the five are only an end to it, with nothing measured by them: what hasn't come by then isn't
+         * waited for.
+         */
+        const val COMES = 5_000L
+
+        /** Between two looks at where the reader's focus is. Nothing tells the app when that moves, and a swipe takes longer. */
+        const val LOOKS = 100L
     }
 }
 
