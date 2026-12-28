@@ -12,6 +12,10 @@ enum LabelNumber {
     /// A number in a pattern, for text without thousands' commas.
     static let form = #"(?:(?<!\d)0,\d+|\d+(?:\.\d+|,\d{1,3}(?!\d))?)"#
 
+    /// Right after a number in a pattern: that it's no % Daily Value ("29%", "1,5 %"), nor the first digits of one. A share of the day is
+    /// never an amount.
+    static let noPercentage = #"(?![\d.,]*\s*%)"#
+
     /// The text with the commas between thousands left out. The commas still in it are decimal ones, or stand between words and numbers.
     static func withoutThousands(_ text: String) -> String {
         thousands.replacing(in: text) { match in

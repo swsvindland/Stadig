@@ -187,6 +187,14 @@ struct SupplementTests {
         #expect(facts.servingCount == 2.5 && facts.unit == "ml")
     }
 
+    @Test func aPercentageIsNoAmountOnASupplement() throws {
+        let lines = ["Supplement Facts", "Serving Size 1 Tablet", "Calories 17%", "Iron 29%", "Zinc 11 mg 100%", "Vitamin C 90 mg 19 %"]
+        let facts = try #require(SupplementLabel.parse(lines: lines))
+        #expect(facts.ingredients.map(\.name) == ["Zinc", "Vitamin C"] && facts.amounts == ["zinc": 11, "vitaminC": 90])
+        let calories = try #require(SupplementLabel.parse(lines: ["Supplement Facts", "Calories 15 1%", "Iron 8 mg 29 °/o"]))
+        #expect(calories.nutrients?.kcal == 15 && calories.amounts["iron"] == 8)
+    }
+
     @Test func preWorkoutAndSleepPanels() throws {
         let preWorkout = try #require(
             SupplementLabel.parse(lines: [

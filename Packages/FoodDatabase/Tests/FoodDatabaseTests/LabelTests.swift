@@ -377,9 +377,35 @@ struct LabelTests {
             (["Total Fat 8g <1% Menos de 65g"], "fat", 8), (["Sodium 160mg, max 2,400mg"], "sodium", 160),
             (["Sodium 160mg (max 2,400mg)"], "sodium", 160), (["Calories 140 (max 12 fl oz)"], "kcal", 140),
             (["Sodium", "160mg* (7%) – Max. 2,400mg", "2,400mg"], "sodium", 160),
+            // A "less" that is no limit.
+            (["Protein, boneless 4 oz", "20g"], "protein", 20), (["Flavorless 30g Protein", "24g"], "protein", 24),
+            (["Sodium (less 25%)", "140mg"], "sodium", 140), (["Reduced sodium, less salt 5", "140mg"], "sodium", 140),
+            (["Reduced sodium, less sugar 10", "140mg"], "sodium", 140),
         ] as [([String], String, Double)])
     func anAmountBesideThoseWords(row: [String], key: String, amount: Double) {
         #expect(NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.3 * Double($0), 0.1) })).amounts == [key: amount])
+    }
+
+    /// "Iron 29%" was 2 mg, its 9 taken for a "g", and "Calories 17%" 17. Older labels print vitamins and minerals that way.
+    @Test(arguments: [
+        ["Iron 29%"], ["Calcium 19%"], ["Total Fat 19%"], ["Calories 17%"], ["Calories 9%"], ["Calcium 109%"], ["Iron 29 %"], ["Iron 29%*"],
+        ["Calories 1.5%"], ["Calories 1,9 %"], ["Calcium 19% • Iron 29%"], ["Iron", "29%"], ["Calories", "17 %"], ["PROTEIN, g", "20%"],
+    ])
+    func aPercentageIsNoAmount(row: [String]) {
+        #expect(NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) })).amounts.isEmpty)
+    }
+
+    /// The amount beside one is read, and a 9 without one is still a "g".
+    @Test(
+        arguments: [
+            (["Total Fat 09"], "fat", 0), (["Total Fat 09 10%"], "fat", 0), (["Total Fat 89 19%"], "fat", 8), (["Total Fat 8g 10%"], "fat", 8),
+            (["Iron 8mg 45%"], "iron", 8), (["Iron 8mg", "29%"], "iron", 8), (["Iron", "8mg 29 %"], "iron", 8),
+            (["Calories 230 12%"], "kcal", 230), (["Calories 33% less", "90"], "kcal", 90), (["PROTEIN, g", "20"], "protein", 20),
+            // A % that was misread isn't known for one.
+            (["Iron 8mg 29 °/o"], "iron", 8), (["Iron 29 °/o"], "iron", 2),
+        ] as [([String], String, Double)])
+    func anAmountBesideAPercentage(row: [String], key: String, amount: Double) {
+        #expect(NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) })).amounts == [key: amount])
     }
 
     @Test func whatARowSaysBeforeALimit() {

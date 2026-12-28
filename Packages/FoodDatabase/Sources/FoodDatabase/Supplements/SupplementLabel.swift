@@ -107,5 +107,5 @@ public enum SupplementLabel {
     private static let amount = Pattern(
         #"(?<![\p{L}\d.\-])(<|less\s*than\s*)?(\#(LabelNumber.form))\s*(mcg\s*DFE|mcg\s*RAE|mg\s*NE|mg\s*α-?TE|billion\s*CFU|million\s*CFU|mcg|µg|μg|ug|mg|g|IU|I\.U\.|CFU|kcal|mL|ml)(?:[t+](?=\s|$))?(?![\p{L}])"#,
         ignoringCase: true)
-    private static let calories = Pattern(#"^calories\s+(\d{1,4})\b"#, ignoringCase: true)
+    private static let calories = Pattern(#"^calories\s+(\d{1,4})\b\#(LabelNumber.noPercentage)"#, ignoringCase: true)
 }

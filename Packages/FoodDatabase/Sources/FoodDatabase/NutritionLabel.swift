@@ -260,12 +260,14 @@ public enum NutritionLabel {
     /// With two digits after it, or the comma of a thousand, it's a day's limit; with one digit an amount of the food's own.
     private static let limit = bound + #"(?:\d\d|\d,(?!\d{1,3}\s*(?:mg|g|mcg|µg)\b))"#
     private static let limits = Pattern(limit, ignoringCase: true)
-    /// A row with a limit in it, also when what follows "less" was misread ("Less then 2,400mg").
-    private static let withLimit = Pattern(limit + #"|less(?!\s*than)\D{0,8}\d"#, ignoringCase: true)
+    /// A row with a limit in it, also when what follows "less" was misread ("Less then 2,400mg"): a word no longer than "than", and a limit's
+    /// digits. "Boneless 4 oz" and "less 25%" are no limits.
+    private static let withLimit = Pattern(
+        limit + #"|(?<![a-z])less(?!\s*than)\s*(?:[a-z]\s?){0,4}(?:\d\d|\d,)\#(LabelNumber.noPercentage)"#, ignoringCase: true)
 
-    /// A name with its one amount and % Daily Value, whatever marks stand after them: "Sodium 160mg* (7%), ". A % alone is no amount.
+    /// A name with its one amount and % Daily Value, whatever marks stand after them: "Sodium 160mg* (7%), ".
     private static let oneAmount = Pattern(
-        #"^\D*\#(LabelNumber.form)(?![\d.,]*\s*%)\s*(?:mg|g|kcal|mcg|µg)?\W*(?:\d+\s*%\W*)?$"#, ignoringCase: true)
+        #"^\D*\#(LabelNumber.form)\s*(?:mg|g|kcal|mcg|µg)?\W*(?:\d+\s*%\W*)?$"#, ignoringCase: true)
 
     /// What a row says of the food before a day's limit: "Dietary Fiber 3g" of "Dietary Fiber 3g Less than 25g", and all of a row without one.
     /// Nil where there isn't just an amount before it: "Sodium Less than 2,400mg", or a footer's rows run together, are only about the day.
@@ -290,7 +292,8 @@ public enum NutritionLabel {
 
     private static let zeroAsO = Pattern(#"(?<=\d|^|[\s<(])[Oo](?=\s*(?:m?g|\d|[.,]\d|\*|%|$))"#)
     private static let oneAsL = Pattern(#"(?<=\s|^|<)[lI|](?=\s*m?g\b)"#)
-    private static let amountPattern = Pattern(#"^\s*(<|\#(bound))?(\#(LabelNumber.form))\s*(mg|g|kcal|mcg|µg)?\b"#, ignoringCase: true)
+    private static let amountPattern = Pattern(
+        #"^\s*(<|\#(bound))?(\#(LabelNumber.form))\#(LabelNumber.noPercentage)\s*(mg|g|kcal|mcg|µg)?\b"#, ignoringCase: true)
     /// Up to an amount or such words, and to any "less": misread any other way ("Less then"), it's still no way to an amount.
     private static let leadIn = Pattern(#"^[^\d<]{0,20}?(?=<|\d|[Oo](?:\s*m?g\b|[.,]\d)|less|\#(bound))"#, ignoringCase: true)
     private static let amountOnly = Pattern(
