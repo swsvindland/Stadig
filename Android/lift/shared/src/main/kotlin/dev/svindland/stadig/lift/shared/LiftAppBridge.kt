@@ -351,6 +351,16 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<AppStatus>
 
+    /**
+     * What there is to save to Health Connect and to delete there, in order, once the request has said what became of the last ones. A
+     * session that finishes, a check-in and a delete put something on the list, so it's asked after each, and again until it's empty.
+     */
+    suspend fun healthWrites(
+        request: HealthWritesRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HealthWrites>
+
     /** Debug builds only: moves the app to the state the launch arguments ask for, and returns the status. */
     suspend fun debugSession(
         arguments: DebugSession,
@@ -729,6 +739,16 @@ class RealLiftAppBridge(
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(reading)
             bridgeJson<AppStatus>(app.use { it.takeHealthJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun healthWrites(
+        request: HealthWritesRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HealthWrites> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<HealthWrites>(app.use { it.healthWritesJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun debugSession(

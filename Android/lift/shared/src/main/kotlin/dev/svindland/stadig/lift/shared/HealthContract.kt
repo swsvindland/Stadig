@@ -146,6 +146,43 @@ data class HealthSpan(
     override fun toString() = "HealthSpan"
 }
 
+/** What became of the writes in the last answer, by their numbers: nothing of anything the first time, and on a return. */
+@Serializable
+data class HealthWritesRequest(
+    /** Those that were handed to Health Connect. */
+    val tried: List<Int>,
+    val done: List<Int>,
+    /** Not allowed, or no record it takes. The first that was tried and is in neither had to wait, and those after it weren't looked at. */
+    val refused: List<Int>,
+)
+
+@Serializable
+data class HealthWrites(
+    /** To be done in this order. Empty when there's nothing, or before a look has told what's allowed. */
+    val writes: List<HealthWrite>,
+)
+
+/** One thing to save or to delete. The same id is the same record: a higher version takes the place of what's there. */
+@Serializable
+data class HealthWrite(
+    val number: Int,
+    /** "saveSession", "deleteSession", "saveBodyFat" or "deleteBodyFat". */
+    val kind: String,
+    val id: String,
+    /** 0 for a deletion. */
+    val version: Long,
+    /** A deletion has no times, and a body fat only the first. */
+    val fromMillis: Long?,
+    val toMillis: Long?,
+    /** The zone's at each of them, which differ across a change of the clocks. */
+    val fromOffsetSeconds: Int?,
+    val toOffsetSeconds: Int?,
+    val title: String?,
+    val percent: Double?,
+) {
+    override fun toString() = "HealthWrite"
+}
+
 /** The steps on Today and their own page. */
 @Serializable
 data class StepsView(

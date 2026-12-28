@@ -38,12 +38,13 @@ extension LiftApp {
         let kind: RecordKind = try Self.named(request.kind, "kind of record")
         let key = RecordKey(kind: kind, id: try Self.id(request.id, "record"))
         try restoreLive(moment)
-        _ = try current(moment)
+        let before = try current(moment)
         let done =
             switch action {
             case .delete: try delete(kind.type, key, moment)
             case .undo: try undo(key, moment)
             }
+        if done { tellHealth(action, key, before: before, moment) }
         // Someone had it on a list to delete it from, and it isn't the store's to delete.
         if !done, action == .delete { screensAreBehind() }
         do {

@@ -132,6 +132,8 @@ class ContractTest {
         assertRoundTrips<HealthAnswer>("health-answer.json")
         assertRoundTrips<HealthAnswer>("health-answer-refused.json")
         assertRoundTrips<HealthReading>("health-reading.json")
+        assertRoundTrips<HealthWritesRequest>("health-writes-request.json")
+        assertRoundTrips<HealthWrites>("health-writes.json")
         assertRoundTrips<TodayScreen>("today-screen-steps.json")
         assertRoundTrips<TodayScreen>("today-screen-steps-waiting.json")
         val reading = BridgeJson.decodeFromString<HealthReading>(resource("health-reading.json"))
@@ -858,6 +860,8 @@ class ContractTest {
                 "health-answer.json" to typeOf<HealthAnswer>(),
                 "health-answer-refused.json" to typeOf<HealthAnswer>(),
                 "health-reading.json" to typeOf<HealthReading>(),
+                "health-writes-request.json" to typeOf<HealthWritesRequest>(),
+                "health-writes.json" to typeOf<HealthWrites>(),
                 "widget-screen.json" to typeOf<WidgetScreen>(),
                 "widget-screen-rest-day.json" to typeOf<WidgetScreen>(),
                 "widget-screen-empty.json" to typeOf<WidgetScreen>(),

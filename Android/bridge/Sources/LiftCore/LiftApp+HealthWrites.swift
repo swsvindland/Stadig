@@ -1,0 +1,146 @@
+import BridgeSupport
+import Foundation
+import LiftEngine
+import SystemCore
+import SystemRecords
+
+// What goes to Health Connect: a finished session as a workout, and a body fat from the tape. The handle keeps a list of what's to be saved and
+// deleted, in the order it happened, and Kotlin works through it (`healthWritesJSON`). One that's done twice is the same record there, by its
+// id, so a list whose answer was lost is simply worked through again.
+//
+// The list is memory: with the process it's gone, as a save that didn't finish is on iOS.
+
+extension LiftApp {
+    /// What's to be saved to Health Connect and taken out of it.
+    struct HealthWriting {
+        enum Kind: String, CaseIterable {
+            case saveSession, deleteSession, saveBodyFat, deleteBodyFat
+
+            /// What the person has to allow for it.
+            var permission: HealthKind { self == .saveSession || self == .deleteSession ? .saveWorkouts : .saveBodyFat }
+        }
+
+        struct Waiting {
+            var kind: Kind
+            var write: HealthWrite
+            /// How often Health Connect couldn't just now.
+            var rounds = 0
+        }
+
+        /// One that Health Connect can't do in so many rounds is let go of: nothing behind it would ever get there.
+        static let mostRounds = 5
+
+        private(set) var waiting: [Waiting] = []
+        /// The last number given out. It never goes back, or what became of one that's forgotten would be another's.
+        private var last = 0
+
+        /// Puts one at the end. A deletion has nothing but its id, which is written as Health Connect writes its own.
+        mutating func add(_ kind: Kind, _ id: UUID, _ fill: (inout HealthWrite) -> Void = { _ in }) {
+            last += 1
+            var write = HealthWrite(number: last, kind: kind.rawValue, id: id.uuidString.lowercased(), version: 0)
+            fill(&write)
+            waiting.append(Waiting(kind: kind, write: write))
+        }
+
+        /// Keeps those that may still go, where that's known.
+        mutating func keep(where allowed: (Kind) -> Bool) { waiting.removeAll { !allowed($0.kind) } }
+
+        /// Takes what became of the ones that were tried: done, or refused, which stays so however often it's tried. The first that's neither
+        /// had to wait, and those after it weren't tried. Returns the kind of one that has had to wait too often, which goes.
+        mutating func settle(_ request: HealthWritesRequest) -> Kind? {
+            let over = Set(request.done).union(request.refused)
+            waiting.removeAll { over.contains($0.write.number) }
+            guard let number = request.tried.first(where: { !over.contains($0) }),
+                let index = waiting.firstIndex(where: { $0.write.number == number })
+            else { return nil }
+            waiting[index].rounds += 1
+            return waiting[index].rounds < Self.mostRounds ? nil : waiting.remove(at: index).kind
+        }
+
+        func isDone(_ kind: Kind, _ request: HealthWritesRequest) -> Bool {
+            waiting.contains { $0.kind == kind && request.done.contains($0.write.number) }
+        }
+
+        mutating func forget() { waiting = [] }
+    }
+
+    /// What there is to save to Health Connect and to delete there, in order, less what the request (a `HealthWritesRequest`) says is done or
+    /// refused, as `BridgeJSON` of `HealthWrites`. None before a look has told how things stand: what came up before that is held, and judged
+    /// then.
+    public func healthWritesJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        let request: HealthWritesRequest = try Self.decode(requestJSON)
+        try restoreLive(moment)
+        // The body fat that was read last can be the one that's gone, and would go on counting: it's read again at the next look, as iOS does.
+        if health.writing.isDone(.deleteBodyFat, request) { health.lastRead = nil }
+        if let kind = health.writing.settle(request) {
+            Self.log.error("Health Connect couldn't in \(HealthWriting.mostRounds) rounds, let go of: \(kind.rawValue, privacy: .public)")
+        }
+        try judgeWrites(moment)
+        return BridgeJSON.string(HealthWrites(writes: health.standing == nil ? [] : health.writing.waiting.map(\.write)))
+    }
+
+    /// Lets go of what may not go, by the permissions, the switch and the choice as they are. It's done before a list is given out, and before
+    /// a look changes any of it: what came up while the switch was off isn't for when it's on again.
+    func judgeWrites(_ moment: Moment) throws(LiftCoreError) {
+        guard health.standing != nil, !health.writing.waiting.isEmpty else { return }
+        let saves = health.choice.savesNow(synced: try current(moment).settings.saveToHealth)
+        let allowed = health.allowed
+        health.writing.keep { allowed.contains($0.permission) && ($0 != .saveSession || saves) }
+    }
+
+    /// Puts a finished session on the list, as iOS's `keep` saves it. One without a length isn't a workout there.
+    func saveToHealth(_ record: SessionRecord, _ moment: Moment) {
+        let (from, to) = (record.start.wholeMilliseconds, record.end.wholeMilliseconds)
+        guard HealthWorkouts.saves(record, on: true, byWatch: false), from < to else { return }
+        let zone = record.timeZoneID.flatMap(TimeZone.init(identifier:)) ?? moment.zone
+        health.writing.add(.saveSession, record.id) {
+            // As on iOS, where the first version is one a watch has saved.
+            $0.version = 2
+            ($0.fromMillis, $0.toMillis) = (from, to)
+            ($0.fromOffsetSeconds, $0.toOffsetSeconds) = (zone.secondsFromGMT(for: record.start), zone.secondsFromGMT(for: record.end))
+            $0.title = record.title
+        }
+    }
+
+    /// Puts a check-in's body fat on the list, or that it's gone where there `was` one.
+    func saveToHealth(_ record: MeasurementRecord, was: Double?, _ moment: Moment) {
+        guard let percent = record.measurements.bodyFatPercent, percent > 0 else {
+            if was != nil { health.writing.add(.deleteBodyFat, record.id) }
+            return
+        }
+        let time = HealthMath.sampleTime(record.measurements.day, now: moment.now, calendar: moment.calendar)
+        health.writing.add(.saveBodyFat, record.id) {
+            // The record's stamp, which goes up with each change though the phone's clock is set back. Health Connect says yes to a version
+            // that's no higher than the one it has, and changes nothing.
+            $0.version = record.updatedAt.wholeMilliseconds
+            $0.fromMillis = time.wholeMilliseconds
+            $0.fromOffsetSeconds = moment.zone.secondsFromGMT(for: time)
+            $0.percent = percent
+        }
+    }
+
+    /// What a delete made here, or its Undo, is to Health Connect: `before` is what there was. One asked for again has changed nothing.
+    func tellHealth(_ action: RecordAction, _ key: RecordKey, before: ReadState, _ moment: Moment) {
+        let session = before.sessions.contains { $0.id == key.id }
+        let measurement = before.measurements.first { $0.id == key.id }
+        switch (action, key.kind) {
+        case (.delete, .session): if session { health.writing.add(.deleteSession, key.id) }
+        case (.delete, .measurement): if measurement?.bodyFatPercent != nil { health.writing.add(.deleteBodyFat, key.id) }
+        case (.undo, .session): if !session, let record = stored(SessionRecord.self, key.id) { saveToHealth(record, moment) }
+        case (.undo, .measurement):
+            if measurement == nil, let record = stored(MeasurementRecord.self, key.id) { saveToHealth(record, was: nil, moment) }
+        case (_, .activity), (_, .photo): break
+        }
+    }
+
+    /// The record as it is now. One that can't be read has been put back all the same, and only Health Connect goes without.
+    private func stored<Record: StoredRecord>(_ type: Record.Type, _ id: UUID) -> Record? {
+        do {
+            return try database.get(type, id: id)
+        } catch {
+            Self.log.error("Couldn't read a record for Health Connect: \(LogWords.of(error), privacy: .public)")
+            return nil
+        }
+    }
+}

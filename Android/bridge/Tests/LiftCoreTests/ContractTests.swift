@@ -679,6 +679,9 @@ extension LiftCoreSuites {
             try check(HealthAnswer.contractPlan, against: "health-answer.json")
             try check(HealthAnswer.contractRefused, against: "health-answer-refused.json")
             try check(HealthReading.contractFull, against: "health-reading.json")
+            try check(HealthWritesRequest.contractTried, against: "health-writes-request.json")
+            try check(HealthWrites.contractAll, against: "health-writes.json")
+            #expect(HealthWrites.contractAll.writes.map(\.kind) == LiftApp.HealthWriting.Kind.allCases.map(\.rawValue))
             // `:health`'s tests read these two: what it calls a kind and a type of workout is what's called so here.
             try check(HealthStanding.Kind.allCases.map(\.rawValue), against: "health-kinds.json")
             try check(HealthWorkoutType.allCases.map(\.rawValue), against: "health-workout-types.json")
@@ -896,6 +899,25 @@ extension HealthReading {
                 pauses: [HealthSpan(fromMillis: 1_797_268_200_000, toMillis: 1_797_268_500_000)], averageHeartRate: 150, meters: 7_200,
                 source: "com.example.samplerunner", app: "Sample Runner")
         ])
+}
+
+extension HealthWritesRequest {
+    /// The third had to wait, and the fourth wasn't looked at: `health-writes-request.json`.
+    fileprivate static let contractTried = HealthWritesRequest(tried: [1, 2, 3, 4], done: [1], refused: [2])
+}
+
+extension HealthWrites {
+    /// One of each kind, across the night the clocks went back: `health-writes.json`.
+    fileprivate static let contractAll = HealthWrites(writes: [
+        HealthWrite(
+            number: 3, kind: "saveSession", id: "9f2c1d3e-4b5a-4678-8a9b-0c1d2e3f4a5b", version: 2, fromMillis: 1_792_884_600_000,
+            toMillis: 1_792_891_800_000, fromOffsetSeconds: 7_200, toOffsetSeconds: 3_600, title: "Upper A"),
+        HealthWrite(number: 4, kind: "deleteSession", id: "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d", version: 0),
+        HealthWrite(
+            number: 5, kind: "saveBodyFat", id: "3d816c0e-529b-4a77-9e10-642f8ab3c5d1", version: 1_797_411_600_000,
+            fromMillis: 1_797_411_600_000, fromOffsetSeconds: 3_600, percent: 17.5),
+        HealthWrite(number: 6, kind: "deleteBodyFat", id: "3d816c0e-529b-4a77-9e10-642f8ab3c5d1", version: 0),
+    ])
 }
 
 extension WidgetScreen {

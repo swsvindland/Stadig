@@ -161,3 +161,35 @@ enum StepsWaiting: String, CaseIterable {
     /// It is, or was asked for, and steps aren't allowed.
     case notAllowed
 }
+
+/// What became of the writes in the last answer, by their numbers: nothing of anything the first time, and on a return.
+struct HealthWritesRequest: Codable, Equatable {
+    /// Those that were handed to Health Connect.
+    var tried: [Int]
+    var done: [Int]
+    /// Not allowed, or no record it takes. The first that was tried and is in neither had to wait, and those after it weren't looked at.
+    var refused: [Int]
+}
+
+struct HealthWrites: Codable, Equatable {
+    /// To be done in this order. Empty when there's nothing, or before a look has told what's allowed.
+    var writes: [HealthWrite]
+}
+
+/// One thing to save or to delete. The same id is the same record: a higher version takes the place of what's there.
+struct HealthWrite: Codable, Equatable {
+    var number: Int
+    /// saveSession, deleteSession, saveBodyFat or deleteBodyFat.
+    var kind: String
+    var id: String
+    /// 0 for a deletion.
+    var version: Int64
+    /// A deletion has no times, and a body fat only the first.
+    var fromMillis: Int64?
+    var toMillis: Int64?
+    /// The zone's at each of them, which differ across a change of the clocks.
+    var fromOffsetSeconds: Int?
+    var toOffsetSeconds: Int?
+    var title: String?
+    var percent: Double?
+}

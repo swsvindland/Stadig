@@ -36,6 +36,8 @@ extension LiftApp {
         /// Those that came before the person was set up, until they are: how hard one was goes by their year of birth, and a workout is
         /// taken in once.
         var held: [HealthWorkout] = []
+        /// What's to be saved there and deleted.
+        var writing = HealthWriting()
         /// `-seedSampleData`: the sample lifter's steps stand in while there are none.
         var hasSampleSteps = false
 
@@ -50,8 +52,10 @@ extension LiftApp {
             if !kinds.contains(where: \.isRead) { forgetReading() }
         }
 
-        /// Lets go of all that was read, for a restore or an erase: it's read again at the next look, over the records there are then.
+        /// Lets go of all that was read, for a restore or an erase: it's read again at the next look, over the records there are then. What was
+        /// still to be written was about the records there were.
         mutating func forget() {
+            writing.forget()
             values = HealthValues()
             stepsCame = false
             unwanted = []
@@ -139,6 +143,7 @@ extension LiftApp {
         if granted?.isEmpty == false { kept.asked = true }
         try restoreLive(moment)
         let before = try healthShown(moment)
+        try judgeWrites(moment)
         health.choice = kept.choice
         let standing = HealthStanding(availability: availability, granted: granted, asked: kept.asked, choice: kept.choice)
         if let standing {

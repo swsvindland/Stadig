@@ -876,6 +876,7 @@ extension LiftApp {
         revision += 1
         finished[session.id] = Finished(summary: ending.keeps ? session.id : nil)
         guard ending.keeps else { return nil }
+        saveToHealth(ending.record, moment)
         // Before the store is read again, which can fail: the file has gone, so nothing else would tell the next call that there's a summary.
         pendingSummary = session.id.uuidString
         try keep(ending, moment)
@@ -912,8 +913,10 @@ extension LiftApp {
         letGoOfLive()
         revision += 1
         finished[id] = Finished(summary: ending.keeps ? id : nil)
-        if ending.keeps { try keep(ending, moment) }
-        return ending.keeps ? id : nil
+        guard ending.keeps else { return nil }
+        saveToHealth(ending.record, moment)
+        try keep(ending, moment)
+        return id
     }
 
     /// The session in progress is over, and what was typed in it.

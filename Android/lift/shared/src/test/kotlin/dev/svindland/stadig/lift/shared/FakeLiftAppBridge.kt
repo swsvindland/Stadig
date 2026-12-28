@@ -76,11 +76,13 @@ class FakeLiftAppBridge(
     val swapAnswers = ConcurrentLinkedQueue<BridgeResult<SwapScreen>>()
     val healthAnswers = ConcurrentLinkedQueue<BridgeResult<HealthAnswer>>()
     val takeHealthAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
+    val healthWritesAnswers = ConcurrentLinkedQueue<BridgeResult<HealthWrites>>()
     val debugAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
 
     val tapCalls = mutableListOf<TodayRequest>()
     val healthCalls = mutableListOf<HealthRequest>()
     val takeHealthCalls = mutableListOf<HealthReading>()
+    val healthWritesCalls = mutableListOf<HealthWritesRequest>()
     val lifeModeCalls = mutableListOf<LifeModeRequest>()
     val activityCalls = mutableListOf<ActivityRequest>()
     val checkInCalls = mutableListOf<CheckInRequest>()
@@ -795,6 +797,17 @@ class FakeLiftAppBridge(
         takeHealthCalls += reading
         moments += StatusCall(nowMillis, zoneId)
         return checkNotNull(takeHealthAnswers.poll()) { "No answer to a health reading queued" }
+    }
+
+    override suspend fun healthWrites(
+        request: HealthWritesRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HealthWrites> {
+        log += "healthWrites"
+        healthWritesCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(healthWritesAnswers.poll()) { "No answer about what to write queued" }
     }
 
     override suspend fun debugSession(
