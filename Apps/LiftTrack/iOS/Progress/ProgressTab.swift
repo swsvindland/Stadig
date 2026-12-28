@@ -411,7 +411,7 @@ struct YourShape: View {
 
     private func rows(waiting: Bool) -> some View {
         VStack(spacing: 0) {
-            ForEach(Array(ScoreShape.order.enumerated()), id: \.element) { index, stat in
+            ForEach(Array(ShapeFacts.corners.enumerated()), id: \.element) { index, stat in
                 if index > 0 { Rectangle().fill(Ink.hairline).frame(height: 1) }
                 row(stat, line: lines.first { $0.stat == stat }, waiting: waiting)
             }

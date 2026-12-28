@@ -73,6 +73,7 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.roomForTheMessage
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.takesAKeyboardsFocus
 import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R

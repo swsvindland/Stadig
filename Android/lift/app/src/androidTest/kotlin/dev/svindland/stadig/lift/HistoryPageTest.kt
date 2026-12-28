@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
-import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.history.HistoryContent
@@ -417,7 +416,7 @@ class HistoryPageTest {
      */
     @Test
     fun aKeyboardDeletesAnActivity() {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        useTheKeys()
         host()
         val before = said("history.activity")
 
@@ -488,7 +487,7 @@ class HistoryPageTest {
     /** The row after it, from the last the one before it, and from the only one what comes in its place: never Back, which leaves the page. */
     @Test
     fun theFocusOfARowThatGoesStaysOnThePage() {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        useTheKeys()
         alone(3)
         row(0).performSemanticsAction(SemanticsActions.RequestFocus)
         delete(0)

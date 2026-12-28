@@ -2,9 +2,11 @@
   "askRecovery" : true,
   "forgotClass" : true,
   "gymSauna" : true,
+  "macro" : "cut",
   "outOfStep" : true,
   "seedSampleData" : true,
   "sessionAt" : "rest-pause",
+  "sharedProfile" : true,
   "startSession" : true,
   "strengthBlock" : true
 }

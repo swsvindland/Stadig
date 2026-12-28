@@ -73,6 +73,7 @@ struct HeldValuesTests {
     @Test func aBlockIsKept() throws {
         for weeks in 1...60 { #expect(try read(block, "loadingWeeks", weeks).loadingWeeks == weeks) }
         for weeks in 0...60 { #expect(try read(block, "deloadWeeks", weeks).deloadWeeks == weeks) }
+        for weeks in 1...60 { #expect(try read(phase, "plannedWeeks", weeks).plannedWeeks == weeks) }
     }
 
     /// Five kilometres in twelve minutes, forty minutes for the row, and a reach twenty centimetres short of the toes.
@@ -134,7 +135,7 @@ struct HeldValuesTests {
 
     @Test func aBlockOfNoSuchLengthIsHeld() throws {
         for (damaged, held) in [(2_000_000_000, 1_000), (0, 1), (-1, 1), (-2_000_000_000, 1)] {
-            #expect(try read(block, "loadingWeeks", damaged).loadingWeeks == held)
+            #expect(try read(block, "loadingWeeks", damaged).loadingWeeks == held && read(phase, "plannedWeeks", damaged).plannedWeeks == held)
         }
         for (damaged, held) in [(2_000_000_000, 1_000), (-1, 0), (-2_000_000_000, 0)] {
             #expect(try read(block, "deloadWeeks", damaged).deloadWeeks == held)
@@ -265,6 +266,7 @@ struct HeldValuesTests {
         try readsBack(reading, optionals: ["score": { $0.score = nil }])
         try readsBack(point)
         try readsBack(steps)
+        try readsBack(phase, optionals: ["plannedWeeks": { $0.plannedWeeks = nil }, "start": { $0.start = nil }])
     }
 
     @Test func everyFieldOfAFoodAndALabelIsRead() throws {
@@ -332,6 +334,8 @@ struct HeldValuesTests {
         block.deloadReason = "Tired"
         return block
     }
+    private let phase = NutritionPhase(
+        kind: .cut, ratePerWeek: -0.0065, plannedWeeks: 11, start: Day(year: 2026, month: 11, day: 30), source: .macroTrack)
     private var tape: BodyMeasurements {
         var tape = BodyMeasurements(day: Day(year: 2026, month: 10, day: 20), weightKg: 82.4, bodyFatPercent: 18.5, note: "Morning")
         for (i, path) in sizes.values.enumerated() { tape[keyPath: path] = 30 + Double(i) * 4.5 }

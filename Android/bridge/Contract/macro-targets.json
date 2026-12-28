@@ -1,0 +1,53 @@
+{
+  "canGoBack" : true,
+  "canSave" : true,
+  "canStartFrom" : true,
+  "draft" : {
+    "base" : {
+      "carbs" : 210,
+      "fat" : 60,
+      "kcal" : 2100,
+      "protein" : 180
+    },
+    "field" : "kcal",
+    "numbers" : {
+      "carbs" : 256,
+      "fat" : 73,
+      "kcal" : 2400,
+      "protein" : 180
+    },
+    "text" : "2400"
+  },
+  "fields" : [
+    {
+      "amount" : 2400,
+      "id" : "kcal"
+    },
+    {
+      "amount" : 180,
+      "id" : "protein",
+      "percent" : 30,
+      "share" : 0.299875052061641
+    },
+    {
+      "amount" : 256,
+      "id" : "carbs",
+      "percent" : 43,
+      "share" : 0.42648896293211164
+    },
+    {
+      "amount" : 73,
+      "id" : "fat",
+      "percent" : 27,
+      "share" : 0.2736359850062474
+    }
+  ],
+  "gap" : 240,
+  "reference" : {
+    "carbs" : 235,
+    "fat" : 65,
+    "kcal" : 2160,
+    "protein" : 160
+  },
+  "source" : "plan"
+}

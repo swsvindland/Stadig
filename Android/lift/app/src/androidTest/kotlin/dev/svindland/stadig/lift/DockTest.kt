@@ -288,6 +288,8 @@ class DockTest {
         click("logger.load.entry")
         rule.onNodeWithTag("logger.load.entry").performTextReplacement("82,5")
         rule.waitForTheKeyboard(checkNotNull(scenario), "logger.ratingOrange")
+        // On a low screen the keyboard leaves the dock no room for the ratings, and they're scrolled to.
+        rule.onNodeWithTag("logger.ratingOrange").performScrollTo()
         // No keyboard Done: the tap on a rating is the only thing that ends the typing.
         click("logger.ratingOrange")
         waitFor("session.loggedSet")

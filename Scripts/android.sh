@@ -17,8 +17,9 @@
 #   android_gradle <task>...  any Gradle tasks, with the JDK and SDK found here (gradle_run, its other name, too):
 #                         android_gradle :lift:app:signingReport, or ktlintFormat
 #   android_connected [module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
-#   android_connected_counts [module...]  the device tests each module's last connected run ran, failing when one ran none
 #                         (default :sharing :swift :macro:swift :lift:app :macro:app) with Gradle's connectedDebugAndroidTest on it
+#   android_connected_counts [module...]  the device tests each module's last connected run ran, and each that failed by its name
+#                         and the first line of why; fails when one failed, or a module ran none
 #   android_shot <name> [launch arg...]  launch an app's debug build (APP=lift, the default, or macro) on the phone
 #                         emulator with the arguments (and -inMemoryStore) and save a screenshot as $SHOT_DIR/<name>.png;
 #                         FONT_SCALE, NIGHT=yes|no, LOCALE (a language tag) and SCROLL (swipes up before the shot) set the
@@ -79,22 +80,30 @@ android_triple() {
   esac
 }
 
-# The screens a shot or a test puts the phone emulator on with `wm size` and `wm density`: the Pixel 9's, the Pixel 9 Pro
-# Fold's inner screen and the Pixel Tablet's, in pixels and dpi. The AVD this checkout makes is a 320 by 640 dp rectangle,
-# smaller than any phone people carry, so a shot of "the phone" says SIZE=phone. Read once from the device definitions
-# Android Studio's sdklib.jar carries (com/android/sdklib/devices/nexus.xml; `avdmanager list device -c` names them pixel_9,
-# pixel_9_pro_fold and pixel_tablet): x-dimension by y-dimension, and pixel-density (420dpi, 390dpi; xhdpi is 320). Nothing
-# else in the repo says them.
+# The screens a shot or a test puts the phone emulator on with `wm size` and `wm density`, in pixels and dpi. The AVD this
+# checkout makes is a 320 by 640 dp rectangle, smaller than any phone people carry, so a shot of "the phone" says SIZE=phone.
+# That one and the fold are the Pixel 9's and the Pixel 9 Pro Fold's inner screen, read once from the device definitions
+# Android Studio's sdklib.jar carries (com/android/sdklib/devices/nexus.xml; `avdmanager list device -c` names them pixel_9
+# and pixel_9_pro_fold): x-dimension by y-dimension, and pixel-density (420dpi, 390dpi). Nothing else in the repo says them.
 # What comes out is not always what is asked: Android's WindowManager holds a forced size to three times the display's longer
 # side, each axis on its own, and this AVD's screen is 320 by 640 px (config.ini), so 1920 px is the most either side gets.
 # The Pixel 9's 1080x2424 comes out 1080x1920, a 411 by 731 dp screen (the Pixel 9's own is 411 by 923, so this is the
-# shorter, harder case for height); the fold's 2076x2152 and the tablet's 2560x1600 come out 1920x1920 and 1920x1600.
+# shorter, harder case for height); the fold's 2076x2152 comes out 1920x1920, 788 by 788 dp.
+# The rest are made to come out as they are, each in the density that gives it its size in dp: a phone on its side 914 by 411,
+# the smallest one 640 by 360, a tablet 1280 by 800 and the same upright, and a Chromebook's window 1600 by 900.
 PHONE_SIZE=1080x2424
 PHONE_DENSITY=420
 FOLDABLE_SIZE=2076x2152
 FOLDABLE_DENSITY=390
-TABLET_SIZE=2560x1600
-TABLET_DENSITY=320
+SIDE_SIZE=1920x864
+SIDE_DENSITY=336
+SIDE_SMALL_SIZE=1280x720
+SIDE_SMALL_DENSITY=320
+TABLET_SIZE=1920x1200
+TABLET_UPRIGHT_SIZE=1200x1920
+TABLET_DENSITY=240
+CHROMEBOOK_SIZE=1920x1080
+CHROMEBOOK_DENSITY=192
 
 # This checkout's id, as Scripts/build.sh computes CHECKOUT.
 checkout_id() { print -r -- $PWD | shasum | cut -c1-6 }
@@ -134,6 +143,13 @@ emulator_port() {
   print $port
 }
 
+# Sets one line of an AVD's config.ini, whether it had it or not. The emulator reads it as it starts cold, as ours always do: none saves a
+# snapshot (-no-snapshot-save). Arguments: the AVD's name, the key, the value.
+avd_set() {
+  local config=$ANDROID_AVD_HOME/$1.avd/config.ini
+  { grep -v "^${2//./\\.} *=" $config; print -r -- "$2=$3"; } >$config.new && mv $config.new $config
+}
+
 # Prints this checkout's emulator serial for phone or wear, creating its AVD and booting it headless in
 # the background if needed, and returns once sys.boot_completed is 1. The emulator is left running for
 # the next call to reuse: stop it with `adb -s <serial> emu kill`. Every adb call names the serial.
@@ -170,14 +186,14 @@ android_serial() {
       print no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n $name -k $image ${device:+-d} ${device:+$device} >&2 || return 1
       # ANDROID_AVD_RAM (megabytes) overrides the image's default RAM: on CI the x86_64 Android 17 image's init
       # was killed by the guest's own out-of-memory killer at boot, and the emulator rebooted in a loop.
-      if [[ -n ${ANDROID_AVD_RAM:-} ]]; then
-        local config=$ANDROID_AVD_HOME/$name.avd/config.ini
-        { grep -v '^hw.ramSize' $config; print hw.ramSize=$ANDROID_AVD_RAM; } >$config.new && mv $config.new $config
-      fi
+      [[ -z ${ANDROID_AVD_RAM:-} ]] || avd_set $name hw.ramSize $ANDROID_AVD_RAM
       $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name \
         || { print -u2 "avdmanager made no AVD $name in $ANDROID_AVD_HOME:"; ls -la $ANDROID_AVD_HOME >&2; return 1 }
     fi
     if $adb -s $serial get-state >/dev/null 2>&1; then :; else
+      # avdmanager gives an AVD with no device keys of its own for Back and Home, and Android then draws no navigation bar. Every phone people
+      # carry has one, and what's at the foot of a page has to keep clear of it. An AVD that was made before this gets it too.
+      [[ $role != phone ]] || avd_set $name hw.mainKeys no
       print -u2 "== booting $name on $serial (log: $log)"
       # On Linux CI there's no GPU: software rendering (swiftshader; swangle and guest rendering crash-looped
       # SurfaceFlinger on API 37's image too, see AVD_IMAGE_X86_CURRENT). -show-kernel puts the guest kernel's log in
@@ -553,11 +569,12 @@ android_lint() {
 # Android/<module path>/build/outputs/androidTest-results/connected/ (AGP nests them by variant and device), summing
 # each <testsuite>'s tests minus its skipped. Prints ":swift: 12 device tests" for each module. Returns 1 when a
 # module has no results file or ran none, naming the module and saying its test APK may not have installed, and when
-# the results have a failure in them: Gradle passes a run with 0 tests, and one whose process crashed too (its results
-# hold one "testRunFailed"), so a green Gradle run alone proves nothing. Arguments: module paths, as
-# android_connected takes them (:lift:app is Android/lift/app, as settings.gradle.kts gives every module its folder).
+# the results have a failure or a crash in them: Gradle has passed a run with 0 tests, and one whose process crashed too, so a
+# green Gradle run alone proves nothing. A crash is a suite of its own there, "android-test", which is no test of ours. Each
+# test that failed is named (android_connected_failed). Arguments: module paths, as android_connected takes them (:lift:app is
+# Android/lift/app, as settings.gradle.kts gives every module its folder).
 android_connected_counts() {
-  local module dir file suite ran skipped failures errors total failed rc=0
+  local module dir file suite ran skipped failures errors total failed crashed rc=0
   local -a files
   (( $# )) || set -- :sharing :swift :macro:swift :lift:app :macro:app
   for module in "$@"; do
@@ -565,13 +582,14 @@ android_connected_counts() {
     files=("${(@f)$(find $dir -name 'TEST-*.xml' 2>/dev/null)}")
     files=(${files:#})
     if (( ! ${#files} )); then
-      print -u2 "$module left no device-test results in $dir: its test APK may not have installed."
+      print -u2 "$module left no device-test results in $dir: it didn't build, or its test APK didn't install."
       rc=1; continue
     fi
-    total=0 failed=0
+    total=0 failed=0 crashed=
     for file in $files; do
       # <testsuite ...> only: the <testsuites> wrapper above them repeats their sum.
       while IFS= read -r suite; do
+        [[ $suite == *' name="android-test"'* ]] && { crashed=1; continue }
         ran=${${suite##* tests=\"}%%\"*}
         skipped=${${suite##* skipped=\"}%%\"*}
         total=$(( total + ran - skipped ))
@@ -580,8 +598,9 @@ android_connected_counts() {
         failed=$(( failed + failures + errors ))
       done < <(grep -o '<testsuite [^>]*>' $file)
     done
-    if (( failed > 0 )); then
-      print -u2 "$module: $failed of its device tests failed, or its process crashed, which Gradle passes: see $dir"
+    if (( failed > 0 )) || [[ -n $crashed ]]; then
+      print -u2 "$module: $failed of the $total device tests it ran failed${crashed:+, and its process crashed}: see $dir"
+      android_connected_failed $module $files >&2
       rc=1
     elif (( total > 0 )); then
       print "$module: $total device tests"
@@ -593,25 +612,66 @@ android_connected_counts() {
   return $rc
 }
 
+# A line for each test that failed in these results: the module, the class, the test and the first line of why, up to 200 characters.
+# After a crash, one more: the test the process was in, since none after that ran (they're listed in the order they ran). Gradle says
+# only that tests failed, and names them in a report that a CI runner keeps to itself. Python reads them, since what a failure says
+# goes over many lines, with entities in it. Only the results are read, never the phone's log. Arguments: a module path, then its
+# TEST-*.xml files.
+android_connected_failed() {
+  python3 -I - "$@" <<'PYTHON'
+import sys
+import xml.etree.ElementTree as tree
+
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+module, files = sys.argv[1], sys.argv[2:]
+for file in files:
+    try:
+        cases = list(tree.parse(file).getroot().iter("testcase"))
+    except (OSError, tree.ParseError) as problem:
+        print(f"  {module} {file} can't be read: {problem}")
+        continue
+    last = where = None
+    for case in cases:
+        name = f"{case.get('classname', '').split('.')[-1]}.{case.get('name')}"
+        failure = next((part for part in case if part.tag in ("failure", "error")), None)
+        if case.get("classname") == "android-test":
+            name = f"crashed {where} {last}, and ran nothing more" if last else "crashed before its first test"
+        else:
+            last, where = name, "after" if failure is None else "in"
+        if failure is None:
+            continue
+        said = (failure.text or failure.get("message") or "").strip() or "no reason given"
+        why = said.splitlines()[0].strip()
+        why = why if len(why) <= 200 else why[:197] + "..."
+        print(f"  {module} {name}: {why}")
+PYTHON
+}
+
 # The device tests of the modules named (default :sharing, :swift, :macro:swift, :lift:app and :macro:app) on this checkout's phone
 # emulator, which is booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
 # device or emulator on the machine never runs them. Each module's old results are removed first and counted after
-# (android_connected_counts), so a run that ran nothing fails instead of passing.
+# (android_connected_counts), so a run that ran nothing fails instead of passing, and one with failures names them. With --continue
+# a module's failures don't keep the next from running: without it, the next runs only if it had begun by then.
 android_connected() {
-  local serial module
+  local serial module code=0
   serial=$(android_serial phone) || return 1
   local -a modules=("$@")
   (( ${#modules} )) || modules=(:sharing :swift :macro:swift :lift:app :macro:app)
-  local -a tasks=()
+  local -a tasks=() builds=()
   for module in $modules; do
+    builds+=("${module}:assembleDebug" "${module}:assembleDebugAndroidTest")
     tasks+=("${module}:connectedDebugAndroidTest")
     rm -rf "Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected"
   done
+  # What they install is built first, by itself. Gradle gives the phone two seconds to say which Android it is, and while Swift compiles
+  # on the same few cores that isn't enough: the phone is of no known version then, and none of the module's tests run on it.
+  gradle_run --continue $builds || code=$?
   # The foldable's screen, once, here: the tests that fold the phone read it from their instrumentation arguments.
-  ANDROID_SERIAL=$serial gradle_run $tasks \
+  ANDROID_SERIAL=$serial gradle_run --continue $tasks \
     -Pandroid.testInstrumentationRunnerArguments.foldableSize=$FOLDABLE_SIZE \
-    -Pandroid.testInstrumentationRunnerArguments.foldableDensity=$FOLDABLE_DENSITY || return $?
-  android_connected_counts $modules
+    -Pandroid.testInstrumentationRunnerArguments.foldableDensity=$FOLDABLE_DENSITY || code=$?
+  android_connected_counts $modules || (( code )) || code=1
+  return $code
 }
 
 # Any Gradle tasks, run as the commands above run them (the JDK and SDK found here, the wrapper's pinned Gradle), for
@@ -648,20 +708,31 @@ android_gradle() {
 #   LOCALE      the app's language tag, such as nb-NO (default: the device's)
 #   SCROLL      swipes up before the shot, to see the bottom of a long screen (default 0)
 #   WAIT        seconds from the launch to the shot (default 3): a store being filled, or a busy Mac, takes longer than that
-#   SIZE        phone, foldable or tablet: the Pixel 9's screen, the Pixel 9 Pro Fold's inner screen or the Pixel Tablet's
-#               (default: the emulator's own, a 320 by 640 dp rectangle)
+#   SIZE        phone, side, side-small, fold (or foldable), tablet, tablet-upright or chromebook: the screens at the top of this
+#               file (default: the emulator's own, a 320 by 640 dp rectangle)
 # The font scale, night mode, screen size and app locale the device had are read first and put back afterwards, even when the
 # shot fails.
 android_shot() {
   local name=${1:-}
   [[ -n $name ]] || { print -u2 "Usage: android_shot <name> [launch arg...]"; return 2 }
   shift
-  local serial adb=$ANDROID_HOME/platform-tools/adb pkg
+  local serial adb=$ANDROID_HOME/platform-tools/adb pkg screen density
   case ${APP:-lift} in
     lift|macro) pkg=dev.svindland.stadig.${APP:-lift} ;;
     *) print -u2 "APP is lift or macro, not '$APP'"; return 2 ;;
   esac
-  # Told before anything on the device is changed: sleep would only say so afterwards.
+  # Told before anything on the device is changed, as these two are: a size nobody has, and a wait that sleep would only refuse afterwards.
+  case ${SIZE:-} in
+    phone) screen=$PHONE_SIZE density=$PHONE_DENSITY ;;
+    side) screen=$SIDE_SIZE density=$SIDE_DENSITY ;;
+    side-small) screen=$SIDE_SMALL_SIZE density=$SIDE_SMALL_DENSITY ;;
+    fold|foldable) screen=$FOLDABLE_SIZE density=$FOLDABLE_DENSITY ;;
+    tablet) screen=$TABLET_SIZE density=$TABLET_DENSITY ;;
+    tablet-upright) screen=$TABLET_UPRIGHT_SIZE density=$TABLET_DENSITY ;;
+    chromebook) screen=$CHROMEBOOK_SIZE density=$CHROMEBOOK_DENSITY ;;
+    "") ;;
+    *) print -u2 "SIZE is phone, side, side-small, fold, tablet, tablet-upright or chromebook, not '$SIZE'"; return 2 ;;
+  esac
   local wait=${WAIT:-3}
   [[ $wait == <-> ]] || { print -u2 "WAIT is a whole number of seconds, not '$wait'"; return 2 }
   serial=$(android_serial phone) || return 1
@@ -676,14 +747,14 @@ android_shot() {
   was_night=$($adb -s $serial shell cmd uimode night | tr -d '\r' | sed -n 's/.*: *//p' | head -1)
   was_locale=$($adb -s $serial shell cmd locale get-app-locales $pkg 2>/dev/null | tr -d '\r' | sed -n 's/.*are \[\(.*\)\].*/\1/p' | head -1)
   local rc=0
+  # Ctrl-C and kill would end the run without what's below under `always`, and the next shot would take this one's size for the device's own.
+  setopt localoptions localtraps
+  trap 'return 130' INT
+  trap 'return 143' TERM
   {
-    case ${SIZE:-} in
-      phone) $adb -s $serial shell wm size $PHONE_SIZE && $adb -s $serial shell wm density $PHONE_DENSITY || return 1 ;;
-      foldable) $adb -s $serial shell wm size $FOLDABLE_SIZE && $adb -s $serial shell wm density $FOLDABLE_DENSITY || return 1 ;;
-      tablet) $adb -s $serial shell wm size $TABLET_SIZE && $adb -s $serial shell wm density $TABLET_DENSITY || return 1 ;;
-      "") ;;
-      *) print -u2 "SIZE is phone, foldable or tablet, not '$SIZE'"; return 2 ;;
-    esac
+    if [[ -n $screen ]]; then
+      $adb -s $serial shell wm size $screen && $adb -s $serial shell wm density $density || return 1
+    fi
     $adb -s $serial shell settings put system font_scale ${FONT_SCALE:-1.0} || return 1
     $adb -s $serial shell cmd uimode night ${NIGHT:-no} >/dev/null || return 1
     [[ -n ${LOCALE:-} ]] && { $adb -s $serial shell cmd locale set-app-locales $pkg --locales $LOCALE || return 1 }

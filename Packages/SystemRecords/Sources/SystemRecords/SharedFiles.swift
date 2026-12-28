@@ -54,13 +54,7 @@ public struct SharedFiles: Sendable {
 
     /// The whole envelope at `key` (who wrote it and when), migrated to the key's schema version.
     public func envelope<T>(_ key: SharedKey<T>) -> SharedEnvelope<T>? {
-        guard let data = data(at: key.path) else { return nil }
-        do {
-            return try key.decodeEnvelope(data) { problem(.newerSchema(path: key.path, onDisk: $0, known: key.schemaVersion)) }
-        } catch {
-            problem(.unreadable(path: key.path, kind: LogWords.of(error)))
-            return nil
-        }
+        data(at: key.path).flatMap { key.open($0, problem: problem) }
     }
 
     /// The bytes at a path in the folder, nil when there are none.
@@ -174,7 +168,7 @@ public struct SharedFiles: Sendable {
     /// Restores files from a backup, merging: a file whose copy on disk is newer (a later
     /// `writtenAt`, or a newer schema version) is left alone; everything else is written. One that says a damaged date is
     /// older than any real one (`Date.asStamp`), so it's replaced, and never replaces. Throws,
-    /// writing nothing, if any path is empty, absolute or climbs out of the folder. Returns how many files it wrote.
+    /// writing nothing, if `validate` refuses any path. Returns how many files it wrote.
     @discardableResult
     public func merge(_ files: [String: Data]) throws -> Int {
         var written = 0
@@ -182,40 +176,56 @@ public struct SharedFiles: Sendable {
         return written
     }
 
-    /// `merge`, counting in `written` as it goes: when a later file fails, the ones before it are written all the same, and somebody
-    /// may have to be told.
+    /// `merge`, counting in `written` as it goes: a file that fails holds up none of the others, and somebody may have to be told of
+    /// those. The first failure is thrown once all have been tried.
     public func merge(_ files: [String: Data], written: inout Int) throws {
-        let targets = try files.keys.sorted().map { path in (path: path, url: try fileURL(path), data: files[path] ?? Data()) }
+        let targets = try files.keys.sorted().map { path in (url: try fileURL(path), data: files[path] ?? Data()) }
+        var failure: (any Error)?
         for target in targets {
-            try FileManager.default.createDirectory(at: target.url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            var wrote = false
-            try access.change(target.url, .replacing) { url in
-                if let existing = try? Data(contentsOf: url) {
-                    if existing == target.data { return }
-                    if let onDisk = EnvelopeHeader.read(existing), let incoming = EnvelopeHeader.read(target.data),
-                        onDisk.schemaVersion > incoming.schemaVersion || onDisk.writtenAt.asStamp > incoming.writtenAt.asStamp
-                    {
-                        return
-                    }
-                }
-                try target.data.write(to: url, options: .atomic)
-                wrote = true
+            do {
+                if try merge(target.data, at: target.url) { written += 1 }
+            } catch {
+                failure = failure ?? error
             }
-            if wrote { written += 1 }
         }
+        if let failure { throw failure }
     }
 
-    /// Checks paths before an import touches anything.
-    public func validate(paths: some Sequence<String>) throws {
+    /// One file, as `merge` does each. Whether it was written.
+    private func merge(_ data: Data, at url: URL) throws -> Bool {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var wrote = false
+        try access.change(url, .replacing) { url in
+            if let existing = try? Data(contentsOf: url) {
+                if existing == data { return }
+                if let onDisk = EnvelopeHeader.read(existing), let incoming = EnvelopeHeader.read(data),
+                    onDisk.schemaVersion > incoming.schemaVersion || onDisk.writtenAt.asStamp > incoming.writtenAt.asStamp
+                {
+                    return
+                }
+            }
+            try data.write(to: url, options: .atomic)
+            wrote = true
+        }
+        return wrote
+    }
+
+    /// Checks paths before an import touches anything: `invalidPath` for one that's empty, absolute or climbs out of the folder, and for
+    /// one that could never be written, or would be in the way of the apps' own files.
+    public func validate(paths: some Sequence<String>) throws(SystemStoreError) {
         for path in paths { _ = try fileURL(path) }
     }
 
     // MARK: Files
 
-    private func fileURL(_ path: String) throws -> URL {
+    /// The longest name a file system here gives a file or a folder, in bytes.
+    private static let longestName = 255
+
+    private func fileURL(_ path: String) throws(SystemStoreError) -> URL {
         let components = path.split(separator: "/", omittingEmptySubsequences: false)
         guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\"),
-            !components.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." })
+            !components.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." || $0.utf8.count > Self.longestName }),
+            !SharedExchange.isInTheWay(path)
         else {
             throw SystemStoreError.invalidPath(path)
         }

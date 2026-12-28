@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -24,6 +25,8 @@ data class MacroTodayState(
     val problem: BridgeProblem?,
     /** What's waiting, the Weight tile and the day's mark. */
     val more: MacroTodayMore? = null,
+    /** What fits' Log takes no tap: its dinner is on its way, or it's in and [more] is from before that. */
+    val holdsFits: Boolean = false,
 )
 
 /**
@@ -105,7 +108,18 @@ class MacroTodayViewModel(
                 screen = (screen as? BridgeResult.Ok)?.value ?: before.screen,
                 problem = (screen as? BridgeResult.Failed)?.problem ?: (more as? BridgeResult.Failed)?.problem,
                 more = (more as? BridgeResult.Ok)?.value ?: before.more,
+                holdsFits = before.holdsFits,
             )
+        if (logging?.isActive != true) letGoOfFits()
+    }
+
+    /** What fits takes a tap again, once the page has been read since the last write. */
+    private fun letGoOfFits() = mutableState.update { it.copy(holdsFits = it.holdsFits && isBehind()) }
+
+    private fun isBehind(): Boolean {
+        val written = (model.state.value as? MacroAppState.Ready)?.status?.revision ?: return true
+        val read = mutableState.value.more?.revision ?: return true
+        return read < written
     }
 
     /**
@@ -114,14 +128,14 @@ class MacroTodayViewModel(
      * and what it offers from then on is another, the same foods too: Undo brings back the row as it was.
      */
     fun log(row: MacroUpNextItem) {
-        val written = (model.state.value as? MacroAppState.Ready)?.status?.revision ?: return
-        val read = mutableState.value.more?.revision ?: return
-        if (logging?.isActive == true || lost.isTriedAgain || read < written) return
+        if (logging?.isActive == true || lost.isTriedAgain || isBehind()) return
+        mutableState.update { it.copy(holdsFits = true) }
         val tap = lost.again(MacroSentTap(MacroFitsRequest(newID(), row.id), row.foods, model.stretch))
         logging =
             viewModelScope.launch {
                 if (model.logFits(tap.request.action, row) is BridgeResult.Failed) lost.lost(tap)
                 pullMore()
+                letGoOfFits()
             }
     }
 

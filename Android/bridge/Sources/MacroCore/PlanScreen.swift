@@ -19,6 +19,8 @@ extension MacroPlanScreen {
         check?.checkIn = CheckIns.newest(records.checkIns, today: today)?.id.uuidString
         guard let analysis, let units = records.profile?.units else { return }
         maintenance = MacroMaintenance(analysis.maintenance)
+        finishLine = MacroFinishLine(records, analysis)
+        life = MacroLifeModes.listed(records.lifeModes, today: today).map(MacroLifeRow.init)
         if let plan {
             phase = analysis.phase.map { phase in
                 MacroPhaseCard(

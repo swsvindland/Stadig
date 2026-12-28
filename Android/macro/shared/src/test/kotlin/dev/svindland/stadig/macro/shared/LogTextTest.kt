@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** What the Log tab says about the facts Swift sends, held to iOS's words (LogTab.swift and MealCards.swift). */
 class LogTextTest {
@@ -182,6 +183,24 @@ class LogTextTest {
         assertEquals(
             "Yogurt, Greek, plain, nonfat, 170 g, later, about 1,165 calories",
             LogText.spokenRow(guess, strings, Locale.US),
+        )
+    }
+
+    /** On a meal's own page: "22 P" under its calories, and in full to a screen reader. Water is most of nothing. */
+    @Test
+    fun theMacroAFoodIsMostOf() {
+        val (yogurt) = breakfast.foods
+        val food = yogurt.copy(leadMacro = MacroKinds.PROTEIN, leadGrams = 1022)
+        assertEquals("1,022 P", LogText.lead(food, strings, Locale.US))
+        assertEquals(
+            "Yogurt, Greek, plain, nonfat, 170 g, 165 calories, 1,022 g Protein",
+            LogText.spokenMealFood(food, strings, Locale.US),
+        )
+        val water = food.copy(leadMacro = null, leadGrams = null)
+        assertNull(LogText.lead(water, strings, Locale.US))
+        assertEquals(
+            LogText.spokenRow(water, strings, Locale.US),
+            LogText.spokenMealFood(water, strings, Locale.US),
         )
     }
 

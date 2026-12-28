@@ -62,13 +62,14 @@ private const val CAPTION_LINES = 2
 /**
  * What's waiting on Today, two at most: each a sentence with what there is to do about it, in a card under the eyebrow. Not there at all
  * while nothing is. The first row's first button is the page's one accent, and the rest are quiet. [held] are the buttons that take no
- * tap, since what they were tapped for is on its way or isn't on the page yet. The week's check-in has its questions with what has been
- * [given] since the page was read.
+ * tap, since what they were tapped for is on its way or isn't on the page yet, and [holdsFits] is the same for What fits. The week's
+ * check-in has its questions with what has been [given] since the page was read.
  */
 @Composable
 internal fun UpNext(
     more: MacroTodayMore,
     held: Set<MacroChangingPlan>,
+    holdsFits: Boolean,
     given: Map<MacroAnsweringWeek, MacroGivenAnswer>,
     taps: UpNextTaps,
     modifier: Modifier = Modifier,
@@ -93,7 +94,9 @@ internal fun UpNext(
                         )
                     }
                     val questions = item.questions?.with(given, more.revision)
-                    UpNextRow(item, index, questions, isHeld = item.of != null && held.any { it.of == item.of }, taps)
+                    val changes = item.of != null && held.any { it.of == item.of }
+                    val fits = item.kind == MacroUpNextKinds.WHAT_FITS && holdsFits
+                    UpNextRow(item, index, questions, isHeld = changes || fits, taps)
                 }
             }
         }

@@ -36,6 +36,11 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
+/** One press of a button of a message's own, and the [row] that was about ([UndoMessage.row]). */
+internal class UndoPress(
+    val row: String?,
+)
+
 /** The places an app's snackbar can stand in, for [RootPage]'s [message], and the one that has it. */
 internal class UndoPlaces(
     val message: State<UndoMessage?>,
@@ -58,11 +63,14 @@ internal class UndoPlaces(
     /** What the newest message that has been up or been said is about. */
     var told: Any? = null
 
+    /** What the message that's up covers of the foot of the place it's in, in pixels: 0 without one. */
+    var covered by mutableIntStateOf(0)
+
     /** How many have been answered, wherever each stood: no place takes a tap that comes right after one. */
     var answers by mutableIntStateOf(0)
 
-    /** How many of those were by a button of the message's own, and not by a row's action. */
-    var presses by mutableIntStateOf(0)
+    /** The last of those by a button of the message's own, and not by a row's action, which went with the reader's focus if there is one. */
+    var press by mutableStateOf<UndoPress?>(null)
 
     /** The Undo of the message that's up, as an action that presses it: from the host it's on, null while there's none. */
     var undo by mutableStateOf<(() -> CustomAccessibilityAction?)?>(null)
@@ -183,6 +191,7 @@ fun UndoPlace(
                 snackbar.place((held.width - snackbar.width) / 2, held.height - covered - snackbar.height)
                 // Its host is there without a message too, with no height.
                 covers = if (snackbar.height > 0) covered + snackbar.height else 0
+                places?.covered = covers
             }
         }
     }

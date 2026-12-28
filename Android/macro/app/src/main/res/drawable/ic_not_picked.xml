@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Not picked out, while others are: a ring, drawn in black to be tinted. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M12,3a9,9 0,1 1,0 18a9,9 0,1 1,0 -18ZM12,4.8a7.2,7.2 0,1 0,0 14.4a7.2,7.2 0,1 0,0 -14.4Z" />
+</vector>

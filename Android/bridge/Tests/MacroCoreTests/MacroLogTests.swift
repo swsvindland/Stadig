@@ -45,7 +45,7 @@ enum HandLog {
         try MacroAppTests.finish(app, MacroAppTests.answers, at(9, daysAgo: 30))
         try app.database.save(entries)
         try app.database.save(meals)
-        app.records = nil
+        app.forgetRecords()
         return app
     }
 

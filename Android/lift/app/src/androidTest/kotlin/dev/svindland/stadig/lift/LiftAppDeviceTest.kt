@@ -17,6 +17,7 @@ import dev.svindland.stadig.lift.shared.InjuryChangeView
 import dev.svindland.stadig.lift.shared.InjuryDraftView
 import dev.svindland.stadig.lift.shared.LifeModeDraftView
 import dev.svindland.stadig.lift.shared.LifeModeRequest
+import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiveSessionScreen
 import dev.svindland.stadig.lift.shared.OnboardingAnswers
 import dev.svindland.stadig.lift.shared.OnboardingRequest
@@ -26,20 +27,35 @@ import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RecordRequest
 import dev.svindland.stadig.lift.shared.RefusedNumber
+import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.RowState
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SetKind
+import dev.svindland.stadig.lift.shared.TakesFiles
 import dev.svindland.stadig.lift.shared.TodayRequest
 import dev.svindland.stadig.lift.shared.TypedText
+import dev.svindland.stadig.sharing.PeerFiles
+import dev.svindland.stadig.sharing.PeerReading
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.SwiftHandle
 import dev.svindland.stadig.swift.SwiftThread
 import dev.svindland.stadig.swift.swiftCall
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -305,6 +321,107 @@ class LiftAppDeviceTest {
                 close(reopened)
             }
         }
+
+    /** A file crosses as the bytes it is, and is read once it's in. What this app writes itself is told of, and what it took in isn't. */
+    @Test
+    fun sharedFilesCrossAndOwnWritesAreTold() =
+        runBlocking {
+            // Somebody else's setup, an hour on: its profile is the later one.
+            val others = File(folder, "others")
+            val theirs = RealLiftAppBridge(sessionFile.path, others.path, inMemory = false).also { folder.mkdirs() }
+            try {
+                val welcome = theirs.onboarding(request("welcome", localeID = "en-US"), NOW + HOUR, OSLO).ok()
+                theirs.completeOnboarding(welcome.answers.copy(goals = listOf("leaner")), NOW + HOUR, OSLO).ok()
+            } finally {
+                close(theirs)
+            }
+            val profile = File(others, "core/profile.json").readBytes()
+
+            var told = 0
+            val bridge = RealLiftAppBridge(file.path, shared.path, inMemory = false, wroteShared = { told += 1 })
+            try {
+                onboard(bridge)
+                assertTrue("Setup writes the profile", told > 0)
+                val before = bridge.status(NOW, OSLO).ok()
+                val byThen = told
+                assertFalse(bridge.takeShared("core/profile.json", byteArrayOf(-1, 0, 123), NOW).ok())
+                assertEquals(before, bridge.readShared(NOW, OSLO).ok())
+                assertTrue(bridge.takeShared("core/profile.json", profile, NOW).ok())
+                assertArrayEquals(profile, File(shared, "core/profile.json").readBytes())
+                assertEquals("Taken as it came", byThen, told)
+                assertTrue(bridge.readShared(NOW + HOUR, OSLO).ok().revision > before.revision)
+            } finally {
+                close(bridge)
+            }
+        }
+
+    /**
+     * The backup has a plan of Stadig Macro's from a phone whose clock was years ahead: of two the later stays, so only one with such a date
+     * gets in the place of Macro's. Its own hasn't changed since it was handed over, and nothing but the restore says that it's to come
+     * again.
+     */
+    @Test
+    fun macrosPlanComesBackOverABackups() =
+        runBlocking {
+            folder.mkdirs()
+            val old = RealLiftAppBridge(sessionFile.path, File(folder, "others").path, inMemory = false)
+            val backup =
+                try {
+                    onboard(old)
+                    assertTrue(old.takeShared(PLAN, plan("cut", NOW + 1_500 * DAY), NOW).ok())
+                    old.makeBackup(File(folder, "backup").path, NOW, OSLO).ok()
+                } finally {
+                    close(old)
+                }
+
+            val answers = MutableStateFlow(true)
+            val macro =
+                object : PeerFiles {
+                    override fun isThere() = true
+
+                    override suspend fun read(): PeerReading {
+                        answers.first { it }
+                        return PeerReading.Files(mapOf(PLAN to plan("leanBulk", NOW)))
+                    }
+
+                    override fun changes(): Flow<Unit> = emptyFlow()
+                }
+            val here = File(shared, PLAN)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            val bridge = RealLiftAppBridge(file.path, shared.path, inMemory = false)
+            onboard(bridge)
+            val zone = MutableStateFlow(OSLO)
+            val link = { take: TakesFiles -> MacroOnThisPhone(macro, take, scope) }
+            val model =
+                withContext(Dispatchers.Main) {
+                    LiftAppModel(bridge, { NOW }, zone, {}, scope, RestAlarm.None, { true }, linkToMacro = link)
+                }
+            try {
+                withTimeout(WAIT) { while (!here.exists()) delay(50) }
+                assertArrayEquals(plan("leanBulk", NOW), here.readBytes())
+                answers.value = false
+                val restored = withContext(Dispatchers.Main) { model.restoreBackup(backup.path) }.ok()
+                assertEquals(null, restored.refused)
+                assertEquals("The backup's is the later", "cut", phaseIn(here))
+                answers.value = true
+                withTimeout(WAIT) { while (phaseIn(here) != "leanBulk") delay(50) }
+            } finally {
+                withContext(Dispatchers.Main) { model.close() }
+                scope.cancel()
+            }
+        }
+
+    /** A plan as Stadig Macro writes it. */
+    private fun plan(
+        phase: String,
+        at: Long,
+    ) = """{"schemaVersion":1,"writtenBy":"macroTrack","writtenAt":$at,"payload":{"days":[],"maintenanceKcal":2600,
+        |"phase":{"kind":"$phase","ratePerWeek":0,"source":"macroTrack"},"updated":$at}}
+        """.trimMargin().toByteArray()
+
+    /** By what it says and not its bytes: what's restored is written anew. */
+    private fun phaseIn(file: File): String =
+        JSONObject(file.readText()).getJSONObject("payload").getJSONObject("phase").getString("kind")
 
     @Test
     fun theLocaleSetsTheUnitsOnTheDevice() =
@@ -622,6 +739,9 @@ class LiftAppDeviceTest {
         const val MINUTE = 60_000L
         const val MAX_SETS = 20L
         const val HOUR = 3_600_000L
+        const val DAY = 24 * HOUR
+        const val WAIT = 30_000L
+        const val PLAN = "apps/macroTrack/nutrition.json"
         const val PHOTO_BYTES = 500_000
         const val TODAY = "2026-12-12"
     }

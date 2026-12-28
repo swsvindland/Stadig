@@ -338,4 +338,30 @@ class MacroOnboardingViewModelTest {
         assertEquals("welcome", model.now.screen?.step)
         assertNull(model.now.problem)
     }
+
+    /** The sheet over the last step has them. Trying again is with the same, and the step's own button is the way back to none. */
+    @Test
+    fun finishingWithTheirOwnTargets() {
+        val model = at("start", OnboardingFixtures.ANSWERS, finishes = true)
+        repeat(2) { fake.completeAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
+        fake.completeAnswers += onboarded
+        model.finishWith(TargetsFixtures.COACH)
+        assertEquals(BridgeProblem.Storage, model.state.value.problem)
+        model.retry()
+        assertEquals(listOf<MacroTargetNumbers?>(TargetsFixtures.COACH, TargetsFixtures.COACH), fake.completedOwn)
+        model.next("start")
+        assertEquals(
+            listOf(OnboardingFixtures.ANSWERS, OnboardingFixtures.ANSWERS, OnboardingFixtures.ANSWERS),
+            fake.completeCalls,
+        )
+        assertNull(fake.completedOwn.last())
+    }
+
+    /** Before the last step there's no finish for them to go with. */
+    @Test
+    fun theirOwnTargetsWaitForTheLastStep() {
+        val model = at("weight")
+        model.finishWith(TargetsFixtures.COACH)
+        assertEquals(emptyList(), fake.completeCalls)
+    }
 }

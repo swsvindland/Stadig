@@ -41,6 +41,7 @@ import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.R
+import dev.svindland.stadig.macro.shared.MacroOnboardingAnswers
 import dev.svindland.stadig.macro.shared.MacroOnboardingScreen
 import dev.svindland.stadig.macro.shared.MacroOnboardingState
 import dev.svindland.stadig.macro.shared.MacroOnboardingViewModel
@@ -51,11 +52,13 @@ private const val START = "start"
 /**
  * Setup on a phone: a bar saying how far along (not on the welcome), the step Swift says we are on, and the one way on at the
  * foot. The steps draw what Swift's screen holds and send each tap back as a proposal; nothing here decides anything. System
- * back goes back a step, and leaves from the welcome.
+ * back goes back a step, and leaves from the welcome. [onSetTargets] opens the person's own targets over the last step, with the answers
+ * they start from.
  */
 @Composable
 fun OnboardingFlow(
     viewModel: MacroOnboardingViewModel,
+    onSetTargets: (MacroOnboardingAnswers) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -100,7 +103,13 @@ fun OnboardingFlow(
                 }
             }
         }
-        Footer(screen, state, onNext = { viewModel.next(screen.step) }, onRetry = viewModel::retry)
+        Footer(
+            screen,
+            state,
+            onNext = { viewModel.next(screen.step) },
+            onSetTargets = { onSetTargets(screen.answers) },
+            onRetry = viewModel::retry,
+        )
     }
 }
 
@@ -127,13 +136,19 @@ private fun Footer(
     screen: MacroOnboardingScreen,
     state: MacroOnboardingState,
     onNext: () -> Unit,
+    onSetTargets: () -> Unit,
     onRetry: () -> Unit,
 ) {
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(Modifier.widthIn(max = MAX_CONTENT_WIDTH), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            // The next step's buttons come up where this one's was: the weight's way on can end setup, and on the last step it's the way to
+            // the person's own targets that is there.
+            Modifier.widthIn(max = MAX_CONTENT_WIDTH).ignoringSecondTap(screen.step),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             if (state.problem != null) {
                 Problem(onRetry)
             }
@@ -149,11 +164,35 @@ private fun Footer(
                 enabled = screen.canContinue && !(screen.step == START && state.busy),
                 testTag = tag,
                 onClick = onNext,
-                // The next step's button comes up in this one's place, and on the weight it can end setup.
-                modifier = Modifier.ignoringSecondTap(screen.step),
             )
+            // A coach's or a dietitian's numbers instead: the assessment still learns maintenance.
+            if (screen.step == START) SetTargets(enabled = !state.busy, onSetTargets)
         }
     }
+}
+
+@Composable
+private fun SetTargets(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) = Box(
+    Modifier
+        .fillMaxWidth()
+        .testTag("onboarding.ownTargets")
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .heightIn(min = 48.dp),
+    contentAlignment = Alignment.Center,
+) {
+    BasicText(
+        stringResource(R.string.targets_set_own),
+        style =
+            TextStyle(
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Ink.text2.resolve(),
+                textAlign = TextAlign.Center,
+            ),
+    )
 }
 
 /** Swift's call failed: say so, and offer to send it again. The step above is still the last one Swift sent. */

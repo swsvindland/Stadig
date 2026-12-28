@@ -1317,16 +1317,13 @@ struct ScoreShape: View {
         var id: StatKind { stat }
     }
 
-    /// Clockwise from the top.
-    static let order: [StatKind] = [.strength, .endurance, .agility, .vitality, .discipline, .physique]
-
     let axes: [Axis]
     var showsLabels = true
 
     /// The six axes from the stats board, in drawing order, with the scores as they stood some time
     /// ago (`StatsBoard.earlier`) for the dashed outline.
     static func axes(_ lines: [StatLine], earlier: EarlierShape? = nil) -> [Axis] {
-        order.map { stat in
+        ShapeFacts.corners.map { stat in
             let line = lines.first { $0.stat == stat }
             return Axis(stat: stat, score: line?.score, earlier: earlier?.scores[stat], apps: line?.apps ?? [])
         }

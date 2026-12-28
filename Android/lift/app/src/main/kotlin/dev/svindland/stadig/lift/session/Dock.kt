@@ -36,7 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -53,6 +52,7 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.LocalWindow
 import dev.svindland.stadig.design.Said
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.nameAndHint
@@ -69,7 +69,6 @@ import dev.svindland.stadig.lift.shared.LiveView
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 /** From this font scale the dock's rows stack one over the other, as iOS's do at accessibility sizes. */
 internal const val DOCK_STACKED_FONT_SCALE = 1.5f
@@ -189,7 +188,7 @@ private fun DockSlab(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(32.dp)
-    val tallest = (LocalWindowInfo.current.containerSize.height * DOCK_MAX_SHARE).roundToInt()
+    val tallest = LocalWindow.current.height * DOCK_MAX_SHARE
     val keyboard = WindowInsets.ime
     Column(
         Modifier
@@ -198,7 +197,7 @@ private fun DockSlab(
             .layout { dock, room ->
                 // The page gives it all that's left under its top. While a number is typed the sets can do without theirs.
                 val sets = (SETS_LEAST.roundToPx() - keyboard.getBottom(this)).coerceAtLeast(0)
-                val most = minOf(tallest, room.maxHeight - sets).coerceAtLeast(0)
+                val most = minOf(tallest.roundToPx(), room.maxHeight - sets).coerceAtLeast(0)
                 val placed = dock.measure(room.copy(minHeight = 0, maxHeight = most))
                 layout(placed.width, placed.height) { placed.place(0, 0) }
             }.clip(shape)

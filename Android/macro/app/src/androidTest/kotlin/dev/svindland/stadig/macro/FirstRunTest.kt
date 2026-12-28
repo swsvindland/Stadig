@@ -230,6 +230,23 @@ class FirstRunTest {
         assertBackShows("onboarding.weight")
     }
 
+    /** The way to one's own targets is where Continue was, under Start logging. */
+    @Test
+    fun aDoubleTapOnTheWeightOpensNoTargets() {
+        launchAboutWithAGoal()
+        press("onboarding.continue")
+        waitFor("onboarding.weight")
+        type("onboarding.weight", "82")
+        waitUntilEnabled("onboarding.continue")
+        val continues = watch.bounds("onboarding.continue").single()
+        rule.letADoubleTapPass()
+        doubleTap("onboarding.continue", step = "onboarding.kcal", next = "onboarding.ownTargets")
+        val targets = watch.bounds("onboarding.ownTargets").single()
+        assertTrue("$targets isn't where Continue was, $continues", targets.contains(continues.center))
+        assertBackShows("onboarding.weight")
+        assertTrue("The targets opened", !exists("targets.sheet"))
+    }
+
     /** Nothing has been tapped yet for it to be the second of. */
     @Test
     fun aTapAsTheTabsComeUpIsTaken() {

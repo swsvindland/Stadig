@@ -1,6 +1,7 @@
 package dev.svindland.stadig.macro.plan
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,16 +11,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
@@ -36,6 +40,7 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.Measure
@@ -50,6 +55,7 @@ import dev.svindland.stadig.macro.shared.MacroTargetsCard
 import dev.svindland.stadig.macro.shared.MacroTodayText
 import dev.svindland.stadig.macro.shared.MacroTrend
 import dev.svindland.stadig.macro.shared.PlanText
+import dev.svindland.stadig.macro.shared.TargetsText
 
 private val MACRO_GAP = 14.dp
 private const val MACROS_ACROSS = 3
@@ -58,27 +64,34 @@ private const val MACROS_ACROSS = 3
 private val MACRO_WIDTH = 64.dp
 
 /**
- * Today's targets: calories as the hero, the macros in their colours, next week's once they're known, whose they are, then the trend
- * against the phase in a line, with the plan's reasons behind Why?.
+ * Today's targets: calories as the hero with Adjust beside them, the macros in their colours, next week's once they're known, whose they
+ * are and the way back from the person's own, then the trend against the phase in a line, with the plan's reasons behind Why?.
  */
 @Composable
 internal fun TargetsCard(
     targets: MacroTargetsCard,
+    goingBack: Boolean,
+    onAdjust: () -> Unit,
+    onGoBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     PlanCard(spacing = 14.dp, modifier.testTag("plan.targets")) {
-        targets.kcal?.let {
-            Measure(
-                MacroNumbers.whole(it, numberLocale()),
-                stringResource(R.string.plan_kcal_a_day),
-                base = 48f,
-                modifier = Modifier.testTag("plan.kcal"),
-                stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE,
-            )
+        // Adjust is beside the calories, or under them where the two don't fit on a line.
+        LineOrStack(gap = 8.dp) {
+            targets.kcal?.let {
+                Measure(
+                    MacroNumbers.whole(it, numberLocale()),
+                    stringResource(R.string.plan_kcal_a_day),
+                    base = 48f,
+                    modifier = Modifier.testTag("plan.kcal"),
+                    stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE,
+                )
+            }
+            Adjust(onAdjust)
         }
         Macros(targets)
         targets.nextWeek?.let { NextWeek(it) }
-        targets.own?.let { Own(it) }
+        targets.own?.let { Own(it, goingBack, onGoBack) }
         targets.note?.let { BasicText(it, style = captionStyle().copy(color = Ink.text2.resolve())) }
         TrendAndWhy(targets)
     }
@@ -155,9 +168,34 @@ private fun NextWeek(next: MacroNextWeek) {
     )
 }
 
-/** "Your own", since when, and what the plan would set in their place: read as one. */
 @Composable
-private fun Own(line: MacroOwnLine) {
+private fun Adjust(onAdjust: () -> Unit) {
+    val spoken = stringResource(R.string.targets_adjust_spoken)
+    Box(
+        Modifier
+            .testTag("plan.adjust")
+            .clickable(role = Role.Button, onClick = onAdjust)
+            .spokenAs(spoken)
+            .sizeIn(minWidth = TOUCH_TARGET, minHeight = TOUCH_TARGET),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        BasicText(stringResource(R.string.targets_adjust), style = bodyStyle().copy(color = Ink.text2.resolve()))
+    }
+}
+
+/** "Your own", since when, and what the plan would set in their place, read as one; and the way back to it. */
+@Composable
+private fun Own(
+    line: MacroOwnLine,
+    goingBack: Boolean,
+    onGoBack: () -> Unit,
+) = Column {
+    OwnSince(line)
+    WordButton(TargetsText.back(line.source, strings()), "plan.usePlans", onGoBack, enabled = !goingBack)
+}
+
+@Composable
+private fun OwnSince(line: MacroOwnLine) {
     val words = PlanText.own(line, strings(), dayPatterns(), textLocale(), numberLocale())
     val pill: @Composable (Modifier) -> Unit = {
         Pill(stringResource(R.string.plan_your_own), LocalAccent.current, it)

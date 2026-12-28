@@ -308,9 +308,6 @@ struct FastComplication: View {
 struct ShapeComplication: View {
     let shape: [StatKind: Int]?
 
-    /// The phone's order (`ScoreShape.order` in the app's Stadig.swift).
-    nonisolated static let order: [StatKind] = [.strength, .endurance, .agility, .vitality, .discipline, .physique]
-
     var body: some View {
         ZStack {
             AccessoryWidgetBackground()
@@ -327,7 +324,7 @@ struct ShapeComplication: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Your shape")
         .accessibilityValue(
-            Self.order.map { "\($0.label) \(shape?[$0].map(String.init) ?? "not measured yet")" }.joined(separator: ", "))
+            ShapeFacts.corners.map { "\($0.label) \(shape?[$0].map(String.init) ?? "not measured yet")" }.joined(separator: ", "))
     }
 }
 
@@ -350,7 +347,7 @@ private nonisolated struct ShapeOutline: Shape {
                 path.addLine(to: point(index, 1))
             }
         } else if let scores {
-            let corners = ShapeComplication.order.enumerated().compactMap { index, stat in
+            let corners = ShapeFacts.corners.enumerated().compactMap { index, stat in
                 scores[stat].map { point(index, min(100, max(0, Double($0))) / 100) }
             }
             guard corners.count > 2 else { return path }

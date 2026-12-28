@@ -709,7 +709,7 @@ data class SwapOption(
 
 /**
  * The debug entry: what `-seedSampleData`, `-outOfStep`, `-strengthBlock`, `-forgotClass`, `-askRecovery`, `-startSession`,
- * `-sessionAt` and `-gymSauna` ask for.
+ * `-sessionAt`, `-gymSauna`, `-macro` and `-sharedProfile` ask for.
  */
 @Serializable
 data class DebugSession(
@@ -723,6 +723,10 @@ data class DebugSession(
     /** A sample lifter's point by name; one Swift doesn't know is the set in front. */
     val sessionAt: String?,
     val gymSauna: Boolean,
+    /** What Stadig Macro has shared (`cut`, `plan`, `learning`, `fast`, `scores`, `old`, `damaged`, `newer`); null for nothing. */
+    val macro: String?,
+    /** Whether Stadig Macro has set the profile up already. */
+    val sharedProfile: Boolean,
 )
 
 /** Finish, with how the session felt. */

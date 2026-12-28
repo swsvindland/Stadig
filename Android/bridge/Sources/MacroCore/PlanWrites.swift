@@ -39,8 +39,19 @@ struct PlanSteps {
         /// The same for the check-in with this id if its answers say so once it's saved (`PlanEdits.putAway`). One of them may have been
         /// taken back before a second try.
         case putAwayAnswered(UUID)
+        /// The person's own targets from their day, or the plan's again, and next week's check-in after them when it's made
+        /// (`CheckInSaves.own`).
+        case ownTargets(CheckIn)
+        /// The person's own targets gone, where there's no plan to go back to (`OwnTargets.Back.remove`).
+        case withoutOwnTargets([UUID])
+        /// The week's check-in put away, whichever that is with the ones before this saved.
+        case putWeekAway
         /// The profile, with its goals changed.
         case profile(SharedProfile)
+        /// The person's own finish line in centimetres, or nil for the default, and nothing else of the settings.
+        case finishLine(Double?)
+        /// A life mode with its new dates, or the copy of one that says it's deleted.
+        case life(LifeModePeriod)
 
         /// For the log.
         var name: String {
@@ -49,8 +60,11 @@ struct PlanSteps {
             case .plan: "plan"
             case .replaced: "plans it replaces"
             case .firstTargets: "first targets"
-            case .settings, .putAway, .putAwayAnswered: "settings"
+            case .settings, .putAway, .putAwayAnswered, .putWeekAway: "settings"
+            case .ownTargets, .withoutOwnTargets: "own targets"
             case .profile: "profile"
+            case .finishLine: "finish line"
+            case .life: "life mode"
             }
         }
 
@@ -263,6 +277,7 @@ extension MacroApp {
             switch step {
             case .putAway(let day): if try isToPutAway(day, moment) { return false }
             case .putAwayAnswered(let id): if let day = try answered(id), try isToPutAway(day, moment) { return false }
+            case .putWeekAway: if try isToPutAway(weekCheckInDay(steps), moment) { return false }
             default: return false
             }
         }
@@ -337,10 +352,43 @@ extension MacroApp {
         case .putAwayAnswered(let id):
             guard let day = try answered(id) else { return true }
             return try putAway(day, moment)
+        case .ownTargets(let own):
+            return try saveOwn(own, moment)
+        case .withoutOwnTargets(let ids):
+            try delete(CheckIn.self, ids: ids, moment)
+            return true
+        case .putWeekAway:
+            return try putAway(weekCheckInDay(steps), moment)
         case .profile(var profile):
             profile.updatedAt = try later(than: ProfileRecord.self, id: ProfileRecord.singletonID, moment.now)
             return try save([ProfileRecord(profile)], moment)[ProfileRecord.singletonID] == .written
+        case .finishLine(let cm):
+            var settings = MacroReading.settings(try all(MacroSettings.self))
+            settings.finishWaistCm = cm
+            settings.updatedAt = try later(than: MacroSettings.self, id: settings.id, moment.now)
+            return try save([settings], moment)[settings.id] == .written
+        case .life(var period):
+            let stamp = try later(than: LifeModeRecord.self, id: period.id, moment.now)
+            if period.isDeleted { period = period.deleted(at: stamp) } else { period.updatedAt = stamp }
+            return try save([LifeModeRecord(period)], moment)[period.id] == .written
         }
+    }
+
+    /// Saves the person's own targets, or the plan's again, on their day and on next week's check-in when it's made. Whether the store has
+    /// their day's.
+    func saveOwn(_ checkIn: CheckIn, _ moment: Moment) throws(MacroCoreError) -> Bool {
+        var own = checkIn
+        own.updatedAt = moment.now
+        var saves = CheckInSaves.own(own, stored: try all(CheckIn.self))
+        for place in saves.saves.indices {
+            let made = saves.saves[place]
+            saves.saves[place].updatedAt = try later(than: CheckIn.self, id: made.id, made.updatedAt)
+        }
+        return try save(saves, moment)[own.id] == .written
+    }
+
+    private func weekCheckInDay(_ steps: PlanSteps) throws(MacroCoreError) -> Day {
+        CheckInSaves.weekCheckInDay(try all(CheckIn.self), today: steps.day)
     }
 
     /// Puts the check-in of `day` away on Today, if it's still to be.

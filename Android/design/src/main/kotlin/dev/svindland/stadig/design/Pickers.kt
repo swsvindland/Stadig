@@ -104,7 +104,6 @@ private enum class MomentStep { Calendar, Clock }
  * A moment to pick, up to [latest] if there's an end to it: the row says it as the app writes it ([written]), and a tap opens the calendar
  * and then the clock, in [zone]. Nothing changes until both are picked, and what is after [latest] is Swift's to bring back.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MomentRow(
     label: String,
@@ -117,6 +116,36 @@ fun MomentRow(
     latest: Long? = null,
     enabled: Boolean = true,
     onPick: (Long) -> Unit,
+) = MomentUpTo({ latest }, label, millis, written, zone, tag, words, locale, enabled, onPick)
+
+/** The same up to now, which is what [clock] says as the calendar opens: on a sheet that's open past midnight that's another day. */
+@Composable
+fun MomentRow(
+    label: String,
+    millis: Long,
+    written: String,
+    zone: ZoneId,
+    tag: String,
+    words: PickerWords,
+    clock: () -> Long,
+    locale: Locale = textLocale(),
+    enabled: Boolean = true,
+    onPick: (Long) -> Unit,
+) = MomentUpTo(clock, label, millis, written, zone, tag, words, locale, enabled, onPick)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MomentUpTo(
+    end: () -> Long?,
+    label: String,
+    millis: Long,
+    written: String,
+    zone: ZoneId,
+    tag: String,
+    words: PickerWords,
+    locale: Locale,
+    enabled: Boolean,
+    onPick: (Long) -> Unit,
 ) {
     var step by rememberSaveable { mutableStateOf<MomentStep?>(null) }
     // What the calendar was left on, for the clock.
@@ -126,8 +155,8 @@ fun MomentRow(
     when (step) {
         MomentStep.Calendar -> {
             val last =
-                remember(latest, zone) {
-                    latest?.let {
+                remember(end, zone) {
+                    end()?.let {
                         Instant
                             .ofEpochMilli(it)
                             .atZone(zone)

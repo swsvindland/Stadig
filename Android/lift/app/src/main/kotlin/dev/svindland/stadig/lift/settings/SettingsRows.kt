@@ -20,10 +20,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.ActionRow
 import dev.svindland.stadig.design.BackBar
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.Ink
@@ -103,6 +105,33 @@ internal fun PageRow(
         Caption(caption)
     }
     OpensMark()
+}
+
+/** What's set somewhere else, which there's nothing to tap for: the [value] beside its [label], or under it at large text. */
+@Composable
+internal fun FactRow(
+    label: String,
+    value: String,
+    tag: String,
+) {
+    val stacks = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
+    val name: @Composable () -> Unit = {
+        BasicText(label, style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()))
+    }
+    val set: @Composable (Modifier, TextAlign) -> Unit = { modifier, align ->
+        BasicText(value, modifier, style = TextStyle(fontSize = 17.sp, color = Ink.text2.resolve(), textAlign = align))
+    }
+    CardRow(Modifier.testTag(tag).semantics(mergeDescendants = true) {}) {
+        if (stacks) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                name()
+                set(Modifier, TextAlign.Start)
+            }
+        } else {
+            name()
+            set(Modifier.weight(1f), TextAlign.End)
+        }
+    }
 }
 
 /** Chips two by two, both of a row as tall as the taller, or one under the other at large text. [chip] is drawn at the place it's given. */

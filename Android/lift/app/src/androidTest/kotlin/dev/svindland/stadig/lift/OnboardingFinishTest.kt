@@ -169,7 +169,7 @@ class OnboardingFinishTest {
         waitFor("recurring.save")
         rule.letADoubleTapPass()
         val phone = InstrumentationRegistry.getInstrumentation()
-        phone.setInTouchMode(false)
+        useTheKeys()
         rule.waitForIdle()
 
         fun press(key: Int) {

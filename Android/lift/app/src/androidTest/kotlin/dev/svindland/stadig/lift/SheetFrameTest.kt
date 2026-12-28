@@ -27,11 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -305,7 +302,9 @@ class SheetFrameTest {
                 Box(Modifier.testTag("body").fillMaxWidth().height(200.dp))
             }
         }
-        assertEquals(bounds("sheet").bottom - bars, bounds("body").bottom, 1f)
+        // Material keeps all of the sheet over the phone's own bar, so it's the window's foot that has the bar under it.
+        val window = rule.onNode(isRoot() and hasAnyDescendant(hasTestTag("body"))).fetchSemanticsNode().boundsInRoot
+        assertEquals(window.bottom - bars, bounds("body").bottom, 1f)
     }
 
     @Test
@@ -688,10 +687,6 @@ class SheetFrameTest {
         }
     }
 
-    private lateinit var modes: InputModeManager
-
-    private fun useTheKeys() = rule.runOnUiThread { modes.requestInputMode(InputMode.Keyboard) }
-
     private fun enter(tag: String) {
         rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus)
         rule.onNodeWithTag(tag).performKeyInput { pressKey(Key.Enter) }
@@ -710,7 +705,6 @@ class SheetFrameTest {
                 onGone = { undone = true },
             )
         RootPage(problem = null, undo = logged.takeUnless { undone }) {
-            modes = LocalInputModeManager.current
             if (pages.isEmpty()) return@RootPage
             SheetFrame("sheet", "Done", "sheet.bar", onBar = { told += "bar" }, onDismiss = ::dismiss) {
                 UndoPlace { Box(Modifier.testTag("rows").fillMaxSize().clickable { told += "row" }) }
@@ -811,7 +805,6 @@ class SheetFrameTest {
         val again = MessageButton("Try again", "problem.again") { told += "again" }
         val dismiss = MessageButton("Dismiss", "problem.dismiss") { told += "dismiss" }
         host {
-            modes = LocalInputModeManager.current
             SheetFrame("sheet", "Done", "sheet.bar", onBar = {}, onDismiss = {}) {
                 RootPage(RootProblem("it", "It wasn't saved.", "problem", dismiss, again), undo = null) {}
             }
@@ -829,7 +822,6 @@ class SheetFrameTest {
     @Test
     fun aDoubleEnterOnTheUpperSheetsWordLeavesTheLower() {
         host {
-            modes = LocalInputModeManager.current
             TwoSheets()
         }
         tap("lower 0")

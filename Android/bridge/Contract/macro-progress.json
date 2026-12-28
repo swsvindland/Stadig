@@ -1,0 +1,159 @@
+{
+  "analysis" : 7,
+  "calories" : {
+    "began" : {
+      "day" : "2026-12-07",
+      "kind" : "date",
+      "phase" : "Cut"
+    },
+    "days" : [
+      {
+        "full" : false
+      },
+      {
+        "full" : true
+      },
+      {
+        "full" : true,
+        "share" : 1
+      },
+      {
+        "full" : false,
+        "share" : 0.25
+      }
+    ],
+    "full" : 1,
+    "maintenance" : 2540,
+    "maintenanceY" : 0.8125,
+    "partial" : 1,
+    "target" : 2040,
+    "targetY" : 0.625
+  },
+  "discipline" : {
+    "band" : "In the zone",
+    "below" : false,
+    "logged" : 96,
+    "mark" : 0.8,
+    "note" : "Steady. There's no extra credit past 90%.",
+    "percent" : 92,
+    "share" : 0.92
+  },
+  "place" : {
+    "kind" : "phase",
+    "label" : "Cut",
+    "n" : 2,
+    "of" : 4
+  },
+  "range" : 60,
+  "revision" : 12,
+  "shape" : {
+    "axes" : [
+      {
+        "app" : "lift",
+        "label" : "Strength",
+        "stat" : "strength"
+      },
+      {
+        "app" : "lift",
+        "label" : "Endurance",
+        "stat" : "endurance"
+      },
+      {
+        "app" : "lift",
+        "label" : "Agility",
+        "stat" : "agility"
+      },
+      {
+        "app" : "macro",
+        "label" : "Vitality",
+        "score" : 92,
+        "stat" : "vitality"
+      },
+      {
+        "app" : "macro",
+        "label" : "Discipline",
+        "score" : 28,
+        "stat" : "discipline"
+      },
+      {
+        "app" : "lift",
+        "label" : "Physique",
+        "stat" : "physique"
+      }
+    ],
+    "known" : [
+      {
+        "label" : "Vitality",
+        "score" : 92
+      },
+      {
+        "label" : "Discipline",
+        "score" : 28
+      }
+    ]
+  },
+  "today" : "2026-12-14",
+  "weight" : {
+    "chart" : {
+      "first" : "2026-10-15",
+      "from" : {
+        "text" : "81.5",
+        "unit" : "kg"
+      },
+      "marks" : [
+        {
+          "text" : "81",
+          "y" : 0
+        },
+        {
+          "text" : "82",
+          "y" : 0.5
+        },
+        {
+          "text" : "83",
+          "y" : 1
+        }
+      ],
+      "middle" : "2026-11-14",
+      "points" : [
+        {
+          "scale" : 0.375,
+          "trend" : 0.25,
+          "x" : 0
+        },
+        {
+          "trend" : 0.5,
+          "x" : 0.5
+        },
+        {
+          "scale" : 0.625,
+          "trend" : 0.75,
+          "x" : 1
+        }
+      ],
+      "to" : {
+        "text" : "82.5",
+        "unit" : "kg"
+      }
+    },
+    "latest" : {
+      "text" : "82.3",
+      "unit" : "kg"
+    },
+    "misreads" : 2,
+    "sentence" : {
+      "day" : "2027-01-03",
+      "kind" : "offCourse",
+      "phase" : "cut",
+      "target" : {
+        "text" : "80.5",
+        "unit" : "kg"
+      }
+    },
+    "verdict" : "offCourse",
+    "weekly" : {
+      "text" : "+0.20",
+      "unit" : "kg"
+    }
+  }
+}

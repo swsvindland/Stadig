@@ -142,6 +142,35 @@ class MacroContractTest {
         assertMatches("macro-weigh-in-save.json", WeightFixtures.SAVE)
     }
 
+    @Test
+    fun theTargetsMatch() {
+        assertMatches("macro-targets-request.json", TargetsFixtures.TYPING)
+        assertMatches("macro-targets.json", TargetsFixtures.TYPED)
+        assertMatches("macro-targets-refused.json", TargetsFixtures.REFUSED)
+        assertMatches("macro-targets-setup.json", TargetsFixtures.SETUP)
+        assertMatches("macro-targets-save.json", TargetsFixtures.SAVE)
+        assertMatches(
+            "macro-onboarding-finish.json",
+            MacroOnboardingFinish(OnboardingFixtures.ANSWERS, TargetsFixtures.COACH),
+        )
+    }
+
+    @Test
+    fun theFinishLineMatches() {
+        assertMatches("macro-finish-line.json", LifeFixtures.LINE)
+        assertMatches("macro-finish-line-refused.json", LifeFixtures.REFUSED)
+        assertMatches("macro-finish-line-request.json", LifeFixtures.TYPED)
+        assertMatches("macro-finish-line-save.json", LifeFixtures.SET)
+    }
+
+    @Test
+    fun theLifeModesMatch() {
+        assertMatches("macro-life-new.json", MacroLifeAnswer(LifeFixtures.VACATION))
+        assertMatches("macro-life-ill.json", MacroLifeAnswer(LifeFixtures.ILL))
+        assertMatches("macro-life-request.json", LifeFixtures.MOVED)
+        assertMatches("macro-life-save.json", LifeFixtures.ENDED)
+    }
+
     /**
      * Every kind Swift has, by the names [MacroReceipts], [MacroAgain], [MacroRelativeDays], [MacroNamedDays], [MacroPlacedDays],
      * [MacroPlaceIntents], [MacroMealStates], [MacroMealChanges], [MacroAmountKeys] and the logger's [MacroLoggerTimes],
@@ -183,6 +212,22 @@ class MacroContractTest {
         assertEquals(tiles.toSet(), names(MacroWeightTiles::class.java))
         val weighIns = BridgeJson.decodeFromString<List<String>>(resource("macro-weigh-in-kinds.json"))
         assertEquals(weighIns.toSet(), names(MacroWeighIns::class.java))
+        val edits = BridgeJson.decodeFromString<List<String>>(resource("macro-targets-edits.json"))
+        assertEquals(edits.toSet(), names(MacroTargetsEdits::class.java))
+        val fields = BridgeJson.decodeFromString<List<String>>(resource("macro-targets-fields.json"))
+        assertEquals(fields.toSet(), names(MacroTargetFields::class.java))
+        val sources = BridgeJson.decodeFromString<List<String>>(resource("macro-targets-sources.json"))
+        assertEquals(sources.toSet(), names(MacroTargetSources::class.java))
+        val lengths = BridgeJson.decodeFromString<List<String>>(resource("macro-length-units.json"))
+        assertEquals(lengths.toSet(), names(MacroLengths::class.java))
+        val choices = BridgeJson.decodeFromString<List<String>>(resource("macro-life-choices.json"))
+        assertEquals(choices.toSet(), names(MacroLifeChoices::class.java))
+        val lives = BridgeJson.decodeFromString<List<String>>(resource("macro-life-kinds.json"))
+        assertEquals(lives.toSet(), names(MacroLifeKinds::class.java))
+        val saves = BridgeJson.decodeFromString<List<String>>(resource("macro-life-saves.json"))
+        assertEquals(saves.toSet(), names(MacroLifeSaves::class.java))
+        val dates = BridgeJson.decodeFromString<List<String>>(resource("macro-life-dates.json"))
+        assertEquals(dates.toSet(), names(MacroLifeDates::class.java))
     }
 
     /** The values of an object's string constants. */
@@ -227,6 +272,59 @@ class MacroContractTest {
 
     @Test
     fun theCheckInsMatch() = assertMatches("macro-check-ins.json", PlanFixtures.CHECK_INS)
+
+    @Test
+    fun progressMatches() {
+        assertMatches("macro-progress-request.json", MacroProgressRequest(MacroRange.HALF.days))
+        assertMatches("macro-progress.json", ProgressFixtures.CUT)
+        assertMatches("macro-progress-assessment.json", ProgressFixtures.ASSESSMENT)
+        assertMatches("macro-progress-first-day.json", ProgressFixtures.FIRST_DAY)
+        assertMatches("macro-progress-own.json", ProgressFixtures.OWN)
+    }
+
+    @Test
+    fun yourShapeMatches() {
+        assertMatches("macro-shape.json", ProgressFixtures.SHAPE)
+        assertMatches("macro-shape-first-day.json", ProgressFixtures.SHAPE_FIRST_DAY)
+        assertMatches("macro-shape-whole.json", ProgressFixtures.SHAPE_WHOLE)
+    }
+
+    @Test
+    fun theSourcesMatch() = assertMatches("macro-sources.json", ProgressFixtures.SOURCES)
+
+    /** Every name Swift can send in Progress's and Your shape's, by the constants words are picked by. */
+    @Test
+    fun progressNamesMatch() =
+        assertMatches(
+            "macro-progress-names.json",
+            mapOf(
+                "apps" to listOf(MacroStatApps.MACRO, MacroStatApps.LIFT),
+                "began" to listOf(MacroBegan.TODAY, MacroBegan.YESTERDAY, MacroBegan.WEEKDAY, MacroBegan.DATE),
+                "periods" to listOf(MacroPeriods.THIS_MONTH, MacroPeriods.SINCE),
+                "places" to
+                    listOf(MacroProgressPlaces.PHASE, MacroProgressPlaces.ASSESSMENT, MacroProgressPlaces.TREND),
+                "ranges" to MacroRange.entries.map { it.days.toString() },
+                "sentences" to
+                    listOf(
+                        MacroPaceSentences.OWN_HOLDING_SO_FAR,
+                        MacroPaceSentences.OWN_HOLDING,
+                        MacroPaceSentences.OWN_DRIFTING,
+                        MacroPaceSentences.OWN_SO_FAR,
+                        MacroPaceSentences.OWN_ON_PACE,
+                        MacroPaceSentences.OWN_FASTER,
+                        MacroPaceSentences.OWN_SLOWER,
+                        MacroPaceSentences.OWN_OFF_COURSE,
+                        MacroPaceSentences.SWINGS,
+                        MacroPaceSentences.HOLDING,
+                        MacroPaceSentences.DRIFTING,
+                        MacroPaceSentences.ON_PACE,
+                        MacroPaceSentences.FASTER,
+                        MacroPaceSentences.SLOWER,
+                        MacroPaceSentences.OFF_COURSE,
+                    ),
+                "stats" to ProgressFixtures.SHAPE.axes.map { it.stat },
+            ),
+        )
 
     /** Every name Swift can send in Plan's answers, by the constants words and colours are picked by. */
     @Test
@@ -507,6 +605,29 @@ class MacroContractTest {
                 "macro-weigh-in-request.json" to typeOf<MacroWeighInRequest>(),
                 "macro-weigh-in-screen.json" to typeOf<MacroWeighInScreen>(),
                 "macro-weigh-in-save.json" to typeOf<MacroWeighInSave>(),
+                "macro-targets-request.json" to typeOf<MacroTargetsRequest>(),
+                "macro-targets.json" to typeOf<MacroTargetsScreen>(),
+                "macro-targets-refused.json" to typeOf<MacroTargetsScreen>(),
+                "macro-targets-setup.json" to typeOf<MacroTargetsScreen>(),
+                "macro-targets-save.json" to typeOf<MacroTargetsSave>(),
+                "macro-finish-line.json" to typeOf<MacroFinishLineScreen>(),
+                "macro-finish-line-refused.json" to typeOf<MacroFinishLineScreen>(),
+                "macro-finish-line-request.json" to typeOf<MacroFinishLineRequest>(),
+                "macro-finish-line-save.json" to typeOf<MacroFinishLineSave>(),
+                "macro-life-new.json" to typeOf<MacroLifeAnswer>(),
+                "macro-life-ill.json" to typeOf<MacroLifeAnswer>(),
+                "macro-life-request.json" to typeOf<MacroLifeRequest>(),
+                "macro-life-save.json" to typeOf<MacroLifeSave>(),
+                "macro-onboarding-finish.json" to typeOf<MacroOnboardingFinish>(),
+                "macro-progress-request.json" to typeOf<MacroProgressRequest>(),
+                "macro-progress.json" to typeOf<MacroProgressScreen>(),
+                "macro-progress-assessment.json" to typeOf<MacroProgressScreen>(),
+                "macro-progress-first-day.json" to typeOf<MacroProgressScreen>(),
+                "macro-progress-own.json" to typeOf<MacroProgressScreen>(),
+                "macro-shape.json" to typeOf<MacroShapeScreen>(),
+                "macro-shape-first-day.json" to typeOf<MacroShapeScreen>(),
+                "macro-shape-whole.json" to typeOf<MacroShapeScreen>(),
+                "macro-sources.json" to typeOf<SourcesView>(),
             )
     }
 }

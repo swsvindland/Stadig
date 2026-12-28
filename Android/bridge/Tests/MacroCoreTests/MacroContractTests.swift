@@ -279,6 +279,7 @@ extension MacroCoreSuites {
             let running = try MacroPlanScreen.contractRunning()
             #expect(running.goals != nil && running.decision != nil && running.phase?.next != nil && running.phase?.progress != nil)
             #expect(running.targets?.nextWeek?.carbs != nil && running.targets?.trend.verdict != nil && running.year?.until != nil)
+            #expect(running.finishLine != nil && running.life == [])
             try check(running, against: "macro-plan-running.json")
             #expect(try keys("macro-plan-running.json")["check"] == nil, "left out, not null")
 
@@ -288,6 +289,7 @@ extension MacroCoreSuites {
 
             let finished = try MacroPlanScreen.contractFinished()
             #expect(finished.next != nil && finished.targets?.note != nil)
+            #expect(finished.life?.map { $0.end != nil } == [false, true], "until it's better, and until a day")
             try check(finished, against: "macro-plan-finished.json")
         }
 
@@ -317,6 +319,69 @@ extension MacroCoreSuites {
             try check(MacroWeekAnswer.contractHunger, against: "macro-week-answer.json")
             let back = MacroWeekAnswer(action: "a", checkIn: "b", question: "hunger")
             #expect(BridgeJSON.string(back) == #"{"action":"a","checkIn":"b","question":"hunger"}"#)
+        }
+
+        /// The person's own targets: over the plan's as the calories are typed, ones that can't be saved, and setup's.
+        @Test func ownTargetsMatchTheContract() throws {
+            try check(MacroTargetsRequest.contractTyping, against: "macro-targets-request.json")
+            let app = try HandPlan.cutting()
+            #expect(try HandTargets.save(app, HandTargets.coach) == "saved")
+            let opened = try HandTargets.sheet(app)
+            let typed = try HandTargets.sheet(app, opened.draft, HandTargets.type("kcal", "2400"))
+            #expect(typed.draft.base != nil && typed.canGoBack && typed.canStartFrom)
+            try check(typed, against: "macro-targets.json")
+            let refused = try HandTargets.sheet(app, opened.draft, HandTargets.type("kcal", "900"))
+            #expect(refused.problem != nil && !refused.canSave)
+            try check(refused, against: "macro-targets-refused.json")
+            try check(try HandTargets.sheet(app, setup: .contractPerson), against: "macro-targets-setup.json")
+            try check(MacroTargetsSave.contractCoach, against: "macro-targets-save.json")
+            #expect(BridgeJSON.string(MacroTargetsSave(action: "a", numbers: nil)) == #"{"action":"a"}"#)
+            try check(MacroOnboardingFinish.contractCoach, against: "macro-onboarding-finish.json")
+            try check(MacroTargetsEditKind.allCases.map(\.rawValue), against: "macro-targets-edits.json")
+            try check(TargetsDraft.Field.allCases.map(\.rawValue), against: "macro-targets-fields.json")
+            try check([OwnTargets.Source.plan, .maintenance, .startingPoint].map(\.rawValue), against: "macro-targets-sources.json")
+        }
+
+        /// The finish line's sheet: the default, a person's own in inches as they're typing, and a waist nobody has.
+        @Test func theFinishLineMatchesTheContract() throws {
+            let app = try HandPlan.deciding()
+            try check(try HandFinishLine.sheet(app), against: "macro-finish-line.json")
+            #expect(try HandFinishLine.save(app, "86") == "saved")
+            let refused = try HandFinishLine.sheet(app, "8")
+            #expect(!refused.canSave && !refused.line.isDefault)
+            try check(refused, against: "macro-finish-line-refused.json")
+            try check(MacroFinishLineRequest(text: "32,75"), against: "macro-finish-line-request.json")
+            try check(MacroFinishLineSave(action: contractAction, text: "32,75", unit: "in"), against: "macro-finish-line-save.json")
+            #expect(BridgeJSON.string(MacroFinishLineSave(action: "a", text: nil, unit: "cm")) == #"{"action":"a","unit":"cm"}"#)
+            try check(LengthUnit.allCases.map(\.symbol), against: "macro-length-units.json")
+        }
+
+        /// A new vacation and an illness that runs, as their sheets have them.
+        @Test func lifeModesMatchTheContract() throws {
+            let app = try HandPlan.cutting()
+            var away = try HandLife.sheet(app, start: "vacation")
+            #expect(away.isNew && away.canSave && !away.allowsOpenEnd)
+            away.draft.id = contractAction
+            try check(MacroLifeAnswer(screen: away), against: "macro-life-new.json")
+            #expect(BridgeJSON.string(MacroLifeAnswer(screen: nil)) == "{}")
+            let ill = LifeModePeriod(
+                id: try #require(UUID(uuidString: contractAction)), kind: .illness(.systemic), start: HandPlan.day(-2), createdBy: .macroTrack,
+                updatedAt: MacroAppTests.date(HandLog.now))
+            try app.database.save([LifeModeRecord(ill)])
+            app.records = nil
+            let opened = try HandLife.sheet(app, id: contractAction)
+            #expect(opened.canEndToday && opened.allowsOpenEnd && opened.draft.openEnded)
+            try check(MacroLifeAnswer(screen: opened), against: "macro-life-ill.json")
+            let moved = MacroLifeRequest(id: contractAction, choice: "vacation", draft: away.draft, moved: "start")
+            try check(moved, against: "macro-life-request.json")
+            try check(MacroLifeSave(action: contractAction, kind: "endToday", draft: away.draft), against: "macro-life-save.json")
+            try check(MacroLifeSaveKind.allCases.map(\.rawValue), against: "macro-life-saves.json")
+            try check(MacroLifeModes.allCases.map(\.rawValue), against: "macro-life-choices.json")
+            try check(MacroLifeDate.allCases.map(\.rawValue), against: "macro-life-dates.json")
+            let kinds: [LifeModeKind] = [
+                .vacation, .crunch(CrunchDials()), .injury(Injury(parts: [], severity: .mild)), .illness(.systemic),
+            ]
+            try check(kinds.map(\.name), against: "macro-life-kinds.json")
         }
 
         @Test func checkInsMatchTheContract() throws {
@@ -351,7 +416,82 @@ extension MacroCoreSuites {
             #expect(names.values.allSatisfy { Set($0).count == $0.count }, "no two share a name")
         }
 
+        /// Between the four every optional is present, so Kotlin's mirror has to name each of them.
+        @Test func progressMatchesTheContract() throws {
+            try check(MacroProgressRequest(range: 182), against: "macro-progress-request.json")
+            try check(MacroProgressScreen.contractCut, against: "macro-progress.json")
+            try check(MacroProgressScreen.contractAssessment, against: "macro-progress-assessment.json")
+            try check(MacroProgressScreen.contractFirstDay, against: "macro-progress-first-day.json")
+            try check(MacroProgressScreen.contractOwn, against: "macro-progress-own.json")
+            func has(_ names: [String], _ card: String, _ part: String? = nil, in file: String = "macro-progress.json") throws {
+                var object = try #require(try keys(file)[card] as? [String: Any], "\(card)")
+                if let part { object = try #require(object[part] as? [String: Any], "\(card).\(part)") }
+                for name in names { #expect(object[name] != nil, "\(card).\(part ?? "").\(name)") }
+            }
+            try has(["label", "n", "of"], "place")
+            try has(["latest", "weekly", "verdict", "sentence", "chart"], "weight")
+            try has(["target", "day", "phase"], "weight", "sentence")
+            try has(["rate"], "weight", "sentence", in: "macro-progress-own.json")
+            try has(["target", "targetY", "began"], "calories")
+            try has(["percent", "band", "logged"], "discipline")
+        }
+
+        @Test func theShapeMatchesTheContract() throws {
+            try check(MacroShapeScreen.contractFood, against: "macro-shape.json")
+            try check(MacroShapeScreen.contractFirstDay, against: "macro-shape-first-day.json")
+            try check(MacroShapeScreen.contractWhole, against: "macro-shape-whole.json")
+            #expect(["known", "earlier"].allSatisfy { ((try? keys("macro-shape.json")) ?? [:])[$0] != nil })
+            #expect(try keys("macro-shape-first-day.json")["known"] as? Int == 0 && keys("macro-shape-whole.json")["known"] == nil)
+        }
+
+        @Test func theSourcesMatchTheContract() throws { try check(SourcesView.contractTwo, against: "macro-sources.json") }
+
+        /// Every name in Progress's and Your shape's answers, as Kotlin's constants have them.
+        @Test func progressNamesMatchTheContract() throws {
+            func cases<Case>(from first: Case, _ next: @escaping (Case) -> Case?, _ name: (Case) -> String) -> [String] {
+                sequence(first: first, next: next).map(name)
+            }
+            let month = HandPlan.day(0)
+            let names = [
+                "places": cases(from: ProgressPlace.phase(.cut, week: 1, weeks: 4), Self.following) { MacroProgressPlace($0).kind },
+                "ranges": ProgressRange.allCases.map { String($0.days) }, "sentences": PaceSentence.Kind.allCases.map(\.rawValue),
+                "began": cases(from: CalorieFacts.Began.When.today, Self.following, \.rawValue),
+                "periods": sequence(first: ScoreChange.Period.thisMonth) { Self.following($0, month: month) }.compactMap {
+                    MacroScoreChange.said($0)?.period
+                },
+                "apps": [AppID.macroTrack, .liftTrack].map(MacroShapeLine.app), "stats": ShapeFacts.corners.map(\.rawValue),
+            ]
+            try check(names, against: "macro-progress-names.json")
+            #expect(names.values.allSatisfy { Set($0).count == $0.count }, "no two share a name")
+        }
+
         // As with Today's places, a new case stops these compiling until it has its turn.
+
+        static func following(_ place: ProgressPlace) -> ProgressPlace? {
+            switch place {
+            case .phase: .assessment(day: 1, of: 21)
+            case .assessment: .trend
+            case .trend: nil
+            }
+        }
+
+        static func following(_ when: CalorieFacts.Began.When) -> CalorieFacts.Began.When? {
+            switch when {
+            case .today: .yesterday
+            case .yesterday: .weekday
+            case .weekday: .date
+            case .date: nil
+            }
+        }
+
+        static func following(_ period: ScoreChange.Period, month: Day) -> ScoreChange.Period? {
+            switch period {
+            case .thisMonth: .since(month: month, withYear: false)
+            case .since: .thisYear
+            case .thisYear: .sinceCheckIn
+            case .sinceCheckIn: nil
+            }
+        }
 
         static func following(_ place: PlanPlace) -> PlanPlace? {
             switch place {
@@ -546,7 +686,7 @@ extension MacroWeighInRequest {
 extension MacroWeighInScreen {
     /// `macro-weigh-in-screen.json`, and Kotlin's fixture too.
     static let contractEveryField = MacroWeighInScreen(
-        text: "82.3", unit: "kg", dateMillis: HandLog.at(7, daysAgo: 1), canSave: true, later: false,
+        text: "82.3", unit: "kg", dateMillis: HandLog.at(7, daysAgo: 1), canSave: true, later: false, refused: false,
         recent: [
             MacroWeighInRow(
                 id: contractID(1).uuidString, day: "2026-12-12", weight: MacroWeight(text: "81.4", unit: "kg"), health: false, ignored: false,
@@ -1042,7 +1182,10 @@ extension MacroPlanScreen {
         let ill = LifeModePeriod(
             id: contractID(3), kind: .illness(.aboveNeck), start: HandPlan.day(-1), createdBy: .macroTrack,
             updatedAt: HandPlan.MacroAppTests.date(HandLog.now))
-        try app.database.save([LifeModeRecord(ill)])
+        let away = LifeModePeriod(
+            id: contractID(4), kind: .vacation, start: HandPlan.day(21), end: HandPlan.day(27), createdBy: .macroTrack,
+            updatedAt: HandPlan.MacroAppTests.date(HandLog.now))
+        try app.database.save([LifeModeRecord(ill), LifeModeRecord(away)])
         return try HandPlan.plan(app).pinned()
     }
 }
@@ -1071,4 +1214,160 @@ extension MacroChooserScreen {
         screen.over = contractID(1).uuidString
         return screen
     }
+}
+
+extension MacroTargetsRequest {
+    static let contractTyping = MacroTargetsRequest(
+        setup: .contractPerson,
+        draft: MacroTargetsDraft(
+            numbers: MacroTargetNumbers(kcal: 2_460, protein: 180, carbs: 285, fat: 67), base: HandTargets.coach, field: "kcal", text: "2460"),
+        edit: MacroTargetsEdit(kind: "nudge", field: "protein", text: "178", direction: -1))
+}
+
+extension MacroTargetsSave {
+    static let contractCoach = MacroTargetsSave(action: "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21", numbers: HandTargets.coach)
+}
+
+extension MacroOnboardingFinish {
+    static let contractCoach = MacroOnboardingFinish(answers: .contractPerson, own: HandTargets.coach)
+}
+
+/// The id of an action, and of what it's for, in the files.
+private let contractAction = "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21"
+
+extension MacroShapeRow {
+    /// Vitality and Discipline, which Stadig Macro measures, and Stadig Lift's four with no score.
+    static let contractFood = MacroShapeRow(
+        axes: MacroShapeAxis.contract(vitality: 92, discipline: 28),
+        known: [MacroShapeScore(label: "Vitality", score: 92), MacroShapeScore(label: "Discipline", score: 28)])
+
+    /// Before there's a score.
+    static let contractNone = MacroShapeRow(axes: MacroShapeAxis.contract(vitality: nil, discipline: nil), known: [])
+}
+
+extension MacroShapeAxis {
+    static func contract(vitality: Int?, discipline: Int?, earlier: (vitality: Int, discipline: Int)? = nil) -> [MacroShapeAxis] {
+        [
+            MacroShapeAxis(stat: "strength", label: "Strength", app: "lift"), MacroShapeAxis(stat: "endurance", label: "Endurance", app: "lift"),
+            MacroShapeAxis(stat: "agility", label: "Agility", app: "lift"),
+            MacroShapeAxis(stat: "vitality", label: "Vitality", score: vitality, earlier: earlier?.vitality, app: "macro"),
+            MacroShapeAxis(
+                stat: "discipline", label: "Discipline", score: discipline, earlier: earlier?.discipline, app: discipline == nil ? "lift" : "macro"),
+            MacroShapeAxis(stat: "physique", label: "Physique", app: "lift"),
+        ]
+    }
+}
+
+extension MacroProgressScreen {
+    /// In a cut that began last Monday and goes the wrong way, over two months, with a day that had no reading: `macro-progress.json`.
+    static let contractCut = MacroProgressScreen(
+        revision: 12, analysis: 7, today: "2026-12-14", range: 60, place: MacroProgressPlace(kind: "phase", label: "Cut", n: 2, of: 4),
+        shape: .contractFood,
+        weight: MacroWeightCard(
+            latest: MacroWeight(text: "82.3", unit: "kg"), weekly: MacroWeight(text: "+0.20", unit: "kg"), verdict: "offCourse",
+            sentence: MacroPaceSentence(kind: "offCourse", target: MacroWeight(text: "80.5", unit: "kg"), day: "2027-01-03", phase: "cut"),
+            chart: MacroWeightChart(
+                points: [
+                    MacroWeightPoint(x: 0, trend: 0.25, scale: 0.375), MacroWeightPoint(x: 0.5, trend: 0.5),
+                    MacroWeightPoint(x: 1, trend: 0.75, scale: 0.625),
+                ],
+                marks: [MacroChartMark(y: 0, text: "81"), MacroChartMark(y: 0.5, text: "82"), MacroChartMark(y: 1, text: "83")],
+                first: "2026-10-15", middle: "2026-11-14", from: MacroWeight(text: "81.5", unit: "kg"), to: MacroWeight(text: "82.5", unit: "kg")),
+            misreads: 2),
+        calories: MacroCaloriesCard(
+            days: [
+                MacroCalorieDay(full: false), MacroCalorieDay(full: true), MacroCalorieDay(share: 1, full: true),
+                MacroCalorieDay(share: 0.25, full: false),
+            ], full: 1, partial: 1, maintenance: 2_540, maintenanceY: 0.8125, target: 2_040, targetY: 0.625,
+            began: MacroPhaseBegan(phase: "Cut", kind: "date", day: "2026-12-07")),
+        discipline: MacroDisciplineCard(
+            percent: 92, share: 0.92, mark: 0.8, below: false, band: "In the zone", note: "Steady. There's no extra credit past 90%.", logged: 96))
+
+    /// The ninth day of the assessment, with weigh-ins and no phase: `macro-progress-assessment.json`.
+    static let contractAssessment = MacroProgressScreen(
+        revision: 5, analysis: 4, today: "2026-12-14", range: 30, place: MacroProgressPlace(kind: "assessment", n: 9, of: 21),
+        shape: .contractFood,
+        weight: MacroWeightCard(
+            latest: MacroWeight(text: "181.4", unit: "lb"), weekly: MacroWeight(text: "-0.40", unit: "lb"),
+            sentence: MacroPaceSentence(kind: "swings"), misreads: 0),
+        calories: MacroCaloriesCard(
+            days: [MacroCalorieDay(share: 0.5, full: true), MacroCalorieDay(full: false)], full: 1, partial: 0, maintenance: 2_670, maintenanceY: 1),
+        discipline: MacroDisciplineCard(percent: 55, share: 0.55, mark: 0.8, below: true, band: "Below the zone", note: "Below the zone.", logged: 32)
+    )
+
+    /// Just set up: `macro-progress-first-day.json`.
+    static let contractFirstDay = MacroProgressScreen(
+        revision: 2, analysis: 1, today: "2026-12-14", range: 60, place: MacroProgressPlace(kind: "assessment", n: 1, of: 21), shape: .contractNone,
+        weight: MacroWeightCard(latest: MacroWeight(text: "82", unit: "kg"), misreads: 0),
+        calories: MacroCaloriesCard(days: [MacroCalorieDay(full: false)], full: 0, partial: 0, maintenance: 2_670, maintenanceY: 1),
+        discipline: MacroDisciplineCard(share: 0, mark: 0.8, below: false, note: "Nothing planned yet."))
+
+    /// On targets of their own, losing at the pace they aim for: `macro-progress-own.json`.
+    static let contractOwn = MacroProgressScreen(
+        revision: 31, analysis: 20, today: "2026-12-14", range: 365, place: MacroProgressPlace(kind: "trend"), shape: .contractFood,
+        weight: MacroWeightCard(
+            latest: MacroWeight(text: "82.3", unit: "kg"), weekly: MacroWeight(text: "-0.45", unit: "kg"), verdict: "onPace",
+            sentence: MacroPaceSentence(kind: "ownOnPace", rate: MacroWeight(text: "-0.40", unit: "kg")), misreads: 1),
+        calories: MacroCaloriesCard(
+            days: [MacroCalorieDay(share: 0.75, full: true)], full: 1, partial: 0, maintenance: 2_540, maintenanceY: 1, target: 2_100, targetY: 0.875,
+            began: MacroPhaseBegan(phase: "Lean bulk", kind: "yesterday", day: "2026-12-13")),
+        discipline: MacroDisciplineCard(percent: 80, share: 0.8, mark: 0.8, below: false, band: "In the zone", note: "In the zone.", logged: 100))
+}
+
+extension MacroShapeScreen {
+    /// Two scores since October, one up and one down: `macro-shape.json`.
+    static let contractFood = MacroShapeScreen(
+        revision: 12, analysis: 7, today: "2026-12-14", known: 2,
+        axes: MacroShapeAxis.contract(vitality: 92, discipline: 28, earlier: (vitality: 71, discipline: 40)),
+        rows: [
+            MacroShapeLine(
+                stat: "vitality", label: "Vitality", score: 92, app: "macro", lifts: false, says: "Logged 96% of days",
+                change: MacroScoreChange(points: 12, period: "since", since: MacroSince(month: "2025-10-01", withYear: true))),
+            MacroShapeLine(
+                stat: "discipline", label: "Discipline", score: 28, app: "macro", lifts: false, says: "Nutrition 28%",
+                change: MacroScoreChange(points: -1, period: "thisMonth")),
+            MacroShapeLine(
+                stat: "strength", label: "Strength", app: "lift", lifts: true, says: "Nothing from Stadig Lift yet"),
+        ], earlier: MacroSince(month: "2026-10-01", withYear: false))
+
+    /// Just set up: `macro-shape-first-day.json`.
+    static let contractFirstDay = MacroShapeScreen(
+        revision: 2, analysis: 1, today: "2026-12-14", known: 0, axes: MacroShapeAxis.contract(vitality: nil, discipline: nil),
+        rows: [
+            MacroShapeLine(stat: "vitality", label: "Vitality", app: "macro", lifts: false, says: "Nothing from Stadig Macro yet")
+        ])
+
+    /// All six known, so that none is counted, as nobody's are until Stadig Lift's are read here: `macro-shape-whole.json`.
+    static let contractWhole = MacroShapeScreen(
+        revision: 12, analysis: 7, today: "2026-12-14",
+        axes: MacroShapeAxis.contract(vitality: 92, discipline: 81).map { axis in
+            var axis = axis
+            axis.score = axis.score ?? 60
+            return axis
+        },
+        rows: [
+            MacroShapeLine(
+                stat: "strength", label: "Strength", score: 60, app: "lift", lifts: false, says: "Intermediate",
+                change: MacroScoreChange(points: 0, period: "thisMonth"))
+        ])
+}
+
+extension SourcesView {
+    /// A page's topic with two studies, one with no year, and another the rest of the list has: `macro-sources.json`.
+    static let contractTwo = SourcesView(
+        topics: [
+            SourceTopicView(
+                title: "Calorie targets", summary: "Your maintenance, from what you eat and weigh.",
+                citations: [
+                    CitationView(title: "Energy at rest", authors: "Hansen et al.", published: "J Nutrition, 2018", url: "https://example.org/rest"),
+                    CitationView(title: "Guidelines", authors: "A health body", published: "example.org", url: "https://example.org/guidelines"),
+                ])
+        ],
+        others: [
+            SourceTopicView(
+                title: "Caffeine", summary: "How long it stays with you.",
+                citations: [
+                    CitationView(title: "Caffeine and sleep", authors: "Berg", published: "Sleep Rev, 2020", url: "https://example.org/sleep")
+                ])
+        ])
 }

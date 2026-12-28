@@ -513,8 +513,8 @@ struct SwapOption: Codable, Equatable {
     var reason: String?
 }
 
-/// The debug entry: what `-seedSampleData`, `-outOfStep`, `-strengthBlock`, `-forgotClass`, `-askRecovery`, `-startSession`, `-sessionAt`
-/// and `-gymSauna` ask for.
+/// The debug entry: what `-seedSampleData`, `-outOfStep`, `-strengthBlock`, `-forgotClass`, `-askRecovery`, `-startSession`, `-sessionAt`,
+/// `-gymSauna`, `-macro` and `-sharedProfile` ask for.
 struct DebugSession: Codable, Equatable {
     var seedSampleData: Bool
     /// The two blocks that take the assessment's place: one whose schedule has moved on since, and one for strength alone.
@@ -526,6 +526,9 @@ struct DebugSession: Codable, Equatable {
     /// A `SampleLifter.Point` raw value; one that isn't is `set`.
     var sessionAt: String?
     var gymSauna: Bool
+    /// What Stadig Macro has shared, a `LiftApp.MacroSeed` raw value; one that isn't is nothing.
+    var macro: String?
+    var sharedProfile: Bool
 }
 
 /// Finish, with how the session felt.

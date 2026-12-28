@@ -13,6 +13,7 @@ import dev.svindland.stadig.lift.shared.LiftStoreChoice
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.sharing.sharedFolder
+import dev.svindland.stadig.sharing.tellOfSharedFiles
 import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.LiftSwift
 import dev.svindland.stadig.swift.SwiftProcess
@@ -31,14 +32,16 @@ class LiftApplication : Application() {
 
     private val models =
         LiftModels { store, uiTesting ->
+            // Its shared files are a folder of its own, which the provider doesn't serve: it reads nobody, and has nothing to tell of.
+            val keepsNothing = store == LiftStoreChoice.InMemory
             LiftAppModel(
                 // The folder its provider serves from.
                 bridge =
                     RealLiftAppBridge(
                         liftStorePath(this),
                         sharedFolder(this).path,
-                        inMemory =
-                            store == LiftStoreChoice.InMemory,
+                        inMemory = keepsNothing,
+                        wroteShared = { if (!keepsNothing) tellOfSharedFiles(this) },
                     ),
                 clock = { this.clock() },
                 zone = DeviceZone.zone,
@@ -53,6 +56,7 @@ class LiftApplication : Application() {
                     },
                 inFront = { AppForeground.inFront },
                 cameToFront = AppForeground.cameToFront,
+                linkToMacro = if (keepsNothing) null else { take -> MacroOnThisPhone(this, take, scope) },
             )
         }
 

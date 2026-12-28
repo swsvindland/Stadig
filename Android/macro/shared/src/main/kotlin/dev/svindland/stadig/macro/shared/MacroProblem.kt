@@ -58,6 +58,8 @@ sealed interface MacroRefusal
  */
 class MacroNews(
     val receipt: MacroReceipt,
+    /** The food that was deleted, by its id, or the first of those that were as they were asked for: the page's row, which has gone. */
+    val row: String? = null,
 )
 
 /** What a tap asks to have written, in the words the page has for it: all there is to say it by when it wasn't, as a rule. */

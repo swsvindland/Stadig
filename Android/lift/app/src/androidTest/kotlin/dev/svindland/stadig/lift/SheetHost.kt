@@ -330,8 +330,9 @@ internal class SheetHost(
         first: String = "today.scores",
     ) {
         if (language != null) {
-            inLanguage = true
             speak(LocaleList.forLanguageTags(language))
+            // Only now: where a phone has no such thing the test is skipped here, and putting it back would be a second reason to.
+            inLanguage = true
         }
         if (twiceTheText) {
             // A sheet is a window of its own, which takes its text size from the system and not from the page behind it.

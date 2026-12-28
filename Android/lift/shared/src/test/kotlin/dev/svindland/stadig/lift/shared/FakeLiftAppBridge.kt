@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
+import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.yield
@@ -164,6 +165,14 @@ class FakeLiftAppBridge(
     var detailNow: ((String) -> BridgeResult<SessionDetailScreen>)? = null
     var recordNow: ((RecordRequest) -> BridgeResult<RecordAnswer>)? = null
 
+    /** The paths the disk refuses, and what a reading of the shared files answers. */
+    var takesNot = emptySet<String>()
+    val sharedAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
+
+    /** Each shared file handed over, as text, and the moment of each reading of them. */
+    val taken = mutableListOf<Pair<String, String>>()
+    val sharedCalls = mutableListOf<StatusCall>()
+
     /** The moment every call but the status's carried, in order. */
     val moments = mutableListOf<StatusCall>()
 
@@ -251,6 +260,23 @@ class FakeLiftAppBridge(
         val answer = checkNotNull(onboardingAnswers.poll()) { "No onboarding answer queued" }
         gate?.await()
         return answer
+    }
+
+    override suspend fun takeShared(
+        path: String,
+        file: ByteArray,
+        nowMillis: Long,
+    ): BridgeResult<Boolean> {
+        taken += path to file.decodeToString()
+        return if (path in takesNot) BridgeResult.Failed(BridgeProblem.Storage) else BridgeResult.Ok(true)
+    }
+
+    override suspend fun readShared(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> {
+        sharedCalls += StatusCall(nowMillis, zoneId)
+        return checkNotNull(sharedAnswers.poll()) { "No answer to a reading queued" }
     }
 
     override suspend fun completeOnboarding(

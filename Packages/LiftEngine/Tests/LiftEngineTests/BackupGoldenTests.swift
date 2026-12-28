@@ -17,19 +17,26 @@ struct BackupGoldenTests {
 
     private func golden(_ name: String) throws -> Data { try SavedJSON.fixture("Backups/\(name).liftbackup") }
 
-    private func restored(_ data: Data? = nil) throws -> RecordDatabase {
+    private func restored(_ data: Data? = nil, shared: SharedFiles? = nil) throws -> RecordDatabase {
         let database = try RecordDatabase.inMemory()
-        try database.importBackup(data ?? golden("ios"), app: .liftTrack)
+        try database.importBackup(data ?? golden("ios"), app: .liftTrack, shared: shared)
         return database
     }
 
+    /// `body` with a folder for shared files, as a new phone has it: not there yet.
+    private func withSharedFiles(_ body: (SharedFiles) throws -> Void) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try body(SharedFiles(directory: folder, access: .direct) { _ in })
+    }
+
     /// What Export & backup writes, as a file.
-    private func written(_ database: RecordDatabase) throws -> Data {
+    private func written(_ database: RecordDatabase, shared: SharedFiles? = nil) throws -> Data {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appending(path: Export.backupName(on: Day(year: 2026, month: 11, day: 7)))
-        try database.exportBackup(app: .liftTrack, created: created, to: url)
+        try database.exportBackup(app: .liftTrack, created: created, to: url, shared: shared)
         return try Data(contentsOf: url)
     }
 
@@ -206,20 +213,25 @@ struct BackupGoldenTests {
 
     /// The same bytes on the Mac and on a phone, whichever way they're made: what Android writes, the iPhone's tests restore.
     @Test func whatWasRestoredIsWrittenAgainByteForByte() throws {
-        let database = try restored()
-        let file = try written(database)
-        #if os(macOS)
-        // The source tree's own copy; the tests read the one built with them, so writing it shows at the next run.
-        if ProcessInfo.processInfo.environment["UPDATE_BACKUPS"] != nil {
-            let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/Backups")
-            try file.write(to: folder.appending(path: "android.liftbackup"))
-            return
+        try withSharedFiles { shared in
+            let database = try restored(shared: shared)
+            let file = try written(database, shared: shared)
+            #if os(macOS)
+            // The source tree's own copy; the tests read the one built with them, so writing it shows at the next run.
+            if ProcessInfo.processInfo.environment["UPDATE_BACKUPS"] != nil {
+                let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/Backups")
+                try file.write(to: folder.appending(path: "android.liftbackup"))
+                return
+            }
+            #endif
+            #expect(try file == golden("android"))
+            #expect(try file == database.exportBackup(app: .liftTrack, created: created, shared: shared))
+            // And Android's own restores to the same again.
+            try withSharedFiles { other in
+                let again = try written(restored(golden("android"), shared: other), shared: other)
+                #expect(again == file)
+            }
         }
-        #endif
-        #expect(try file == golden("android"))
-        #expect(try file == database.exportBackup(app: .liftTrack, created: created))
-        // And Android's own restores to the same again.
-        #expect(try written(restored(golden("android"))) == file)
     }
 
     @Test func aNewerRecordIsCarriedAndNotShown() throws {
@@ -319,15 +331,19 @@ struct BackupGoldenTests {
         #expect(try BackupFile(data: written(database)).records.isEmpty)
     }
 
-    /// The iPhone's has the files its two apps share, which Android has no place for yet. They're neither restored nor in the way,
-    /// and the profile and the trip in them come from the records.
-    @Test func iOSsSharedFilesAreReadPast() throws {
+    /// The iPhone's has the files its two apps share: they come into the app's folder on Android as they are, and read as they did.
+    @Test func iOSsSharedFilesAreRestored() throws {
         let file = try BackupFile(data: golden("ios"))
         #expect(file.shared.keys.sorted() == ["core/life-modes.json", "core/profile.json"])
-        let database = try RecordDatabase.inMemory()
-        #expect(try database.importBackup(golden("ios"), app: .liftTrack).sharedFiles == 0)
-        #expect(try BackupFile(data: written(database)).shared.isEmpty)
-        #expect(try database.all(ProfileRecord.self).count == 1 && database.all(LifeModeRecord.self).count == 1)
+        try withSharedFiles { shared in
+            let database = try RecordDatabase.inMemory()
+            #expect(try database.importBackup(golden("ios"), app: .liftTrack, shared: shared).sharedFiles == 2)
+            #expect(shared.allFiles() == file.shared)
+            let profile = try #require(shared.envelope(.profile))
+            #expect(try profile.writtenBy == .liftTrack && profile.payload == LiftReading.profile(database.all(ProfileRecord.self)))
+            #expect(try shared.read(.lifeModes) == database.all(LifeModeRecord.self).map(\.period))
+            #expect(try BackupFile(data: written(database, shared: shared)).shared == file.shared)
+        }
     }
 
     /// Two years of training as backups to time a phone with, the second with 100 photos of 500 KB: `BIG_BACKUP_DIR` says where.

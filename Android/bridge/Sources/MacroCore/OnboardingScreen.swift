@@ -151,8 +151,7 @@ extension MacroStart {
 }
 
 extension MacroShare {
-    /// A half rounds to the even percent, as iOS's percent format does.
     init(grams: Double, share: Double) {
-        self.init(grams: Int(whole: grams), percent: Int(whole: (share * 100).rounded(.toNearestOrEven)), share: share)
+        self.init(grams: Int(whole: grams), percent: Int(percent: share), share: share)
     }
 }

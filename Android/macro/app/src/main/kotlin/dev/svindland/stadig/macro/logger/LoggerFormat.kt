@@ -16,7 +16,7 @@ import java.util.Locale
 /** What the logger writes with: the Log tab's words, numbers and times. */
 @Immutable
 internal class LoggerFormat(
-    private val log: LogFormat,
+    val log: LogFormat,
 ) {
     val strings: Strings get() = log.strings
     val numbers: Locale get() = log.numbers

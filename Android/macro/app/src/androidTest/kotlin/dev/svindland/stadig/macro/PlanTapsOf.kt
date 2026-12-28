@@ -11,5 +11,22 @@ fun taps(
     choose: (offer: String) -> Unit = {},
     replan: () -> Unit = {},
     change: (MacroChangingPlan) -> Unit = {},
+    setTargets: () -> Unit = {},
+    usePlansTargets: () -> Unit = {},
     openCheckIns: () -> Unit = {},
-) = PlanTaps(retry, start, choose, replan, change, openCheckIns)
+    setFinishLine: () -> Unit = {},
+    openLife: (id: String) -> Unit = {},
+    startLife: (choice: String) -> Unit = {},
+) = PlanTaps(
+    retry,
+    start,
+    choose,
+    replan,
+    change,
+    setTargets,
+    usePlansTargets,
+    openCheckIns,
+    setFinishLine,
+    openLife,
+    startLife,
+)

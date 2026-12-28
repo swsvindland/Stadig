@@ -11,6 +11,9 @@ public enum SystemStoreError: Error, LocalizedError, Sendable, Equatable {
     case backupFromNewerVersion(formatVersion: Int)
     /// The backup was written by another of the apps; it restores only there.
     case backupFromOtherApp(AppID)
+    /// The backup's records are in, and a file the apps share couldn't be written after them, for `reason` (`LogWords`): the same backup
+    /// restored once more finishes it.
+    case sharedFilesNotRestored(BackupSummary, reason: String)
     /// A stored record was written by a newer version of the app than this one understands.
     case newerRecordSchema(kind: String, stored: Int, known: Int)
     /// A shared file on disk was written with a newer schema than this app knows; it isn't overwritten.
@@ -36,6 +39,8 @@ public enum SystemStoreError: Error, LocalizedError, Sendable, Equatable {
             "This backup was made by a newer version of the app. Update the app, then restore it."
         case .backupFromOtherApp(let app):
             "This backup is from \(app.displayName). Restore it there."
+        case .sharedFilesNotRestored:
+            "The backup's records were restored, but not everything the apps share. Restore the same file again."
         case .newerRecordSchema(let kind, _, _):
             "Some \(kind) data was saved by a newer version of the app. Update the app to read it."
         case .newerSharedSchema(let path, _, _):

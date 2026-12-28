@@ -138,6 +138,33 @@ struct SharedExchangeTests {
         }
     }
 
+    /// Of a backup's files, as Android restores them: each the apps know, with every kind of trouble there is.
+    @Test func whatCantBeReadIsLeftInABackup() throws {
+        let paths = Set(SharedExchange.served(by: .liftTrack) + SharedExchange.served(by: .macroTrack)).sorted()
+        #expect(paths.count == 8)
+        for path in paths {
+            let schema = try #require(EnvelopeHeader.read(good(path, at: t))).schemaVersion
+            let (whole, words) = (try good(path, at: t), Data("Bench 100 kg".utf8))
+            for file in [words, Data(), Data(#"{"payload": {}}"#.utf8), try unknown(path, at: t), try unknown(path, newer: 1, at: t)] {
+                var left: [SharedFileProblem] = []
+                let readable = SharedExchange.readable([path: file, "core/other.json": words]) { left.append($0) }
+                #expect(readable == ["core/other.json": words], "\(path)")
+                #expect(left.count == 1, "\(path)")
+                switch left.first {
+                case .newerSchema(path, let onDisk, let known):
+                    #expect(onDisk == schema + 1 && known == schema, "\(path)")
+                    #expect(try file == unknown(path, newer: 1, at: t), "\(path)")
+                case .unreadable(path, let kind): #expect(!kind.contains("Bench"), "\(path)")
+                default: Issue.record("\(path) was said to be \(String(describing: left.first))")
+                }
+            }
+            #expect(SharedExchange.readable([path: whole]) { _ in Issue.record("\(path) can be read") } == [path: whole])
+        }
+        // One of an older schema is read, and so it's restored.
+        let older = [Self.lifeModes: try envelope([trip(1, at: t)], schema: 1, at: t)]
+        #expect(SharedExchange.readable(older) { _ in } == older)
+    }
+
     /// Version 1 of the life modes and of Lift's summary are read as they are, so one that can't be is damaged too.
     @Test(arguments: [(AppID.macroTrack, "core/life-modes.json"), (.liftTrack, "apps/liftTrack/summary.json")])
     func aDamagedOneOfAnOlderSchemaDoesntEither(app: AppID, path: String) throws {

@@ -1,0 +1,83 @@
+{
+  "analysis" : 7,
+  "axes" : [
+    {
+      "app" : "lift",
+      "label" : "Strength",
+      "stat" : "strength"
+    },
+    {
+      "app" : "lift",
+      "label" : "Endurance",
+      "stat" : "endurance"
+    },
+    {
+      "app" : "lift",
+      "label" : "Agility",
+      "stat" : "agility"
+    },
+    {
+      "app" : "macro",
+      "earlier" : 71,
+      "label" : "Vitality",
+      "score" : 92,
+      "stat" : "vitality"
+    },
+    {
+      "app" : "macro",
+      "earlier" : 40,
+      "label" : "Discipline",
+      "score" : 28,
+      "stat" : "discipline"
+    },
+    {
+      "app" : "lift",
+      "label" : "Physique",
+      "stat" : "physique"
+    }
+  ],
+  "earlier" : {
+    "month" : "2026-10-01",
+    "withYear" : false
+  },
+  "known" : 2,
+  "revision" : 12,
+  "rows" : [
+    {
+      "app" : "macro",
+      "change" : {
+        "period" : "since",
+        "points" : 12,
+        "since" : {
+          "month" : "2025-10-01",
+          "withYear" : true
+        }
+      },
+      "label" : "Vitality",
+      "lifts" : false,
+      "says" : "Logged 96% of days",
+      "score" : 92,
+      "stat" : "vitality"
+    },
+    {
+      "app" : "macro",
+      "change" : {
+        "period" : "thisMonth",
+        "points" : -1
+      },
+      "label" : "Discipline",
+      "lifts" : false,
+      "says" : "Nutrition 28%",
+      "score" : 28,
+      "stat" : "discipline"
+    },
+    {
+      "app" : "lift",
+      "label" : "Strength",
+      "lifts" : true,
+      "says" : "Nothing from Stadig Lift yet",
+      "stat" : "strength"
+    }
+  ],
+  "today" : "2026-12-14"
+}

@@ -1,0 +1,47 @@
+{
+  "analysis" : 1,
+  "axes" : [
+    {
+      "app" : "lift",
+      "label" : "Strength",
+      "stat" : "strength"
+    },
+    {
+      "app" : "lift",
+      "label" : "Endurance",
+      "stat" : "endurance"
+    },
+    {
+      "app" : "lift",
+      "label" : "Agility",
+      "stat" : "agility"
+    },
+    {
+      "app" : "macro",
+      "label" : "Vitality",
+      "stat" : "vitality"
+    },
+    {
+      "app" : "lift",
+      "label" : "Discipline",
+      "stat" : "discipline"
+    },
+    {
+      "app" : "lift",
+      "label" : "Physique",
+      "stat" : "physique"
+    }
+  ],
+  "known" : 0,
+  "revision" : 2,
+  "rows" : [
+    {
+      "app" : "macro",
+      "label" : "Vitality",
+      "lifts" : false,
+      "says" : "Nothing from Stadig Macro yet",
+      "stat" : "vitality"
+    }
+  ],
+  "today" : "2026-12-14"
+}

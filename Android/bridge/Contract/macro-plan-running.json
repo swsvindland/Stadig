@@ -7,7 +7,16 @@
     "plan" : "00000000-0000-0000-0000-000000000002",
     "title" : "After this week"
   },
+  "finishLine" : {
+    "isDefault" : true,
+    "standard" : "83",
+    "unit" : "cm",
+    "waist" : "83"
+  },
   "goals" : "Planned for Leaner and Stronger; your goals are now Leaner.",
+  "life" : [
+
+  ],
   "maintenance" : {
     "bar" : {
       "formula" : 0.5,

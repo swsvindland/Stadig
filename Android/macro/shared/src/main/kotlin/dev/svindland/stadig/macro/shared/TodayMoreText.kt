@@ -245,6 +245,12 @@ object TodayMoreText {
         locale: Locale,
     ): String = strings.get(R.string.number_with_unit, MacroNumbers.marked(weight.text, locale), weight.unit)
 
+    /** Why what's typed for a weight can't be saved, with the unit beside it ("kg"). */
+    fun refused(
+        unit: String,
+        strings: Strings,
+    ): String = strings.get(R.string.weigh_in_refused, unit)
+
     /** What the mark under a day is asked with: today may still have food to come. */
     fun dayStateTitle(
         isToday: Boolean,

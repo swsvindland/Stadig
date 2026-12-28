@@ -12,11 +12,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.UndoMessage
 import dev.svindland.stadig.design.followedBy
 import dev.svindland.stadig.design.inTheRowsPlace
 import dev.svindland.stadig.design.rememberRowsFocus
@@ -36,6 +40,9 @@ class RowsFocusTest {
 
     private var rows by mutableStateOf(listOf("a", "b", "c"))
     private var menu by mutableStateOf(false)
+
+    /** The row a message that's up is about. */
+    private var said by mutableStateOf<String?>(null)
     private lateinit var focus: RowsFocus
 
     @Before
@@ -43,16 +50,22 @@ class RowsFocusTest {
         reader.turn(on = true)
         rule.setContent {
             StadigTheme(accent = Ink.lift) {
-                focus = rememberRowsFocus()
-                Column {
-                    rows.forEach { id ->
-                        key(id) { BasicText(id, Modifier.followedBy(focus, id).testTag(id).heightIn(min = 48.dp)) }
+                val message =
+                    said?.let {
+                        UndoMessage(it, "Deleted", "Undo", "Dismiss", onUndo = {}, onGone = { said = null }, row = it)
                     }
-                    if (rows.isEmpty()) BasicText("None", Modifier.inTheRowsPlace(focus).testTag("none"))
-                    DropdownMenu(
-                        expanded = menu,
-                        onDismissRequest = {},
-                    ) { BasicText("Delete", Modifier.testTag("menu")) }
+                RootPage(problem = null, message) {
+                    focus = rememberRowsFocus()
+                    Column {
+                        rows.forEach { id ->
+                            key(id) { BasicText(id, Modifier.followedBy(focus, id).testTag(id).heightIn(min = 48.dp)) }
+                        }
+                        if (rows.isEmpty()) BasicText("None", Modifier.inTheRowsPlace(focus).testTag("none"))
+                        DropdownMenu(
+                            expanded = menu,
+                            onDismissRequest = {},
+                        ) { BasicText("Delete", Modifier.testTag("menu")) }
+                    }
                 }
             }
         }
@@ -60,11 +73,29 @@ class RowsFocusTest {
 
     private fun node(tag: String) = rule.onNodeWithTag(tag)
 
+    private fun isThere(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
     private fun delete(id: String) =
         rule.runOnUiThread {
             focus.leave(id, rows)
             rows = rows - id
         }
+
+    private fun openTheMenu() {
+        menu = true
+        rule.waitUntil("The menu is up", 5_000) { rule.onNodeWithTag("menu").isDisplayed() }
+    }
+
+    /** Dismisses a message about [id] by its button, which has the focus. */
+    private fun dismiss(id: String) {
+        said = id
+        rule.waitUntil("The message is up", 5_000) { isThere("toast.dismiss") }
+        reader.goTo(node("toast.dismiss"))
+        rule.letADoubleTapPass()
+        node("toast.dismiss").performClick()
+        rule.waitUntil("The message has gone", 5_000) { !isThere("toast.dismiss") }
+        rule.waitForIdle()
+    }
 
     /** Two fingers swipe a row away with the focus on another. */
     @Test
@@ -91,13 +122,53 @@ class RowsFocusTest {
     @Test
     fun itWaitsForTheMenuToClose() {
         reader.goTo(node("a"))
-        menu = true
-        rule.waitUntil("The menu is up", 5_000) { rule.onNodeWithTag("menu").isDisplayed() }
+        openTheMenu()
         delete("a")
         rule.waitForIdle()
         assertFalse("The menu is still up", reader.isAskedFor(node("b")))
         menu = false
         rule.waitUntil("It's on the next", 5_000) { reader.isOn(node("b")) }
+    }
+
+    /** With another app beside this one the page can be behind for long, and a touch there reads what's on it all the same. */
+    @Test
+    fun whoHasGoneOnMeanwhileStaysThere() {
+        reader.goTo(node("a"))
+        openTheMenu()
+        delete("a")
+        reader.goTo(node("c"))
+        menu = false
+        rule.waitUntil("The menu has gone", 5_000) { !isThere("menu") }
+        rule.waitForIdle()
+        assertTrue(reader.isAskedFor(node("c")))
+    }
+
+    /** The only row, from its menu, and refused while that's still closing. */
+    @Test
+    fun itWaitsForTheMenuToGoBackToo() {
+        rows = listOf("a")
+        reader.goTo(node("a"))
+        openTheMenu()
+        delete("a")
+        rule.waitUntil("Something else is there instead", 5_000) { isThere("none") }
+        rows = listOf("a")
+        rule.waitUntil("The row is back", 5_000) { isThere("a") }
+        rule.waitForIdle()
+        assertFalse("The menu is still up", reader.isAskedFor(node("a")))
+        menu = false
+        rule.waitUntil("It's on the row", 5_000) { reader.isOn(node("a")) }
+    }
+
+    /** The place is the last deleted row's. One that went by a sheet, with no word of it here, has none. */
+    @Test
+    fun anotherRowsMessageDoesntUseItsPlace() {
+        reader.goTo(node("a"))
+        delete("a")
+        dismiss("a")
+        rule.waitUntil("It's on the row after it", 5_000) { reader.isOn(node("b")) }
+        rows = listOf("b")
+        dismiss("c")
+        assertFalse("That was another's", reader.isAskedFor(node("b")))
     }
 
     /** One that couldn't be deleted after all: what stood in its place goes again, and the focus was on that. */

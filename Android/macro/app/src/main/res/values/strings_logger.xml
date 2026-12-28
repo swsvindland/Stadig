@@ -2,6 +2,7 @@
 <!-- The logger (LoggerSheet.swift, LoggerSearch.swift, LoggerComposer.swift); the sentences with numbers or times in them are :macro:shared's. -->
 <resources>
     <string name="logger_done">Done</string>
+    <string name="logger_back">Back</string>
     <string name="logger_search">Search foods</string>
     <string name="logger_clear">Clear</string>
     <string name="logger_no_matches">No matches</string>

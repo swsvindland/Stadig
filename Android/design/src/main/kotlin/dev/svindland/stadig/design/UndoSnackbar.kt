@@ -41,6 +41,12 @@ import android.view.accessibility.AccessibilityManager as AndroidAccessibilityMa
  * [onUndo] is called at the tap; what it does is the app's to run, and nothing here stops it. [onGone] is called when it has been
  * answered or its time is up, and not when the app itself says something newer, or nothing. It's for the app to let go of [about], if
  * that is still what it keeps.
+ *
+ * [row] is the id of the row that went from a list, where that's what was done: the one [RowsFocus.leave] was told of. A screen reader's
+ * focus goes back to the list from the message's buttons by it.
+ *
+ * [undoFromARow] is Undo as an action of any row ([LocalUndoAction]), where the message's own words aren't beside it to say of what. With null
+ * no row has one.
  */
 class UndoMessage(
     val about: Any,
@@ -49,6 +55,8 @@ class UndoMessage(
     val dismiss: String,
     val onUndo: () -> Unit,
     val onGone: () -> Unit,
+    val row: String? = null,
+    val undoFromARow: String? = undo,
 )
 
 /** A message that's up: as it was last made, and whether it [waits] to be answered. Once it's no longer [open], a press is too late. */
@@ -68,7 +76,8 @@ private class Showing(
 
 /**
  * Shows the message of the [places], one at a time: a newer one takes the place of the one that's up, and null takes it down. They're
- * told as one of its buttons is pressed, before anything comes of it, and have its Undo to press for as long as it's up.
+ * told as one of its buttons is pressed and takes a screen reader's focus with it, before anything comes of it, and have its Undo to press
+ * for as long as it's up.
  *
  * It comes up once it's [seen], and goes by itself after [timeToAct] in sight. While something covers it no time runs, and then it has
  * all of it again: nobody knows how much of the first was seen.
@@ -87,6 +96,7 @@ internal fun UndoSnackbarHost(
 ) {
     val message = places.message.value
     val state = remember { SnackbarHostState() }
+    val reader = rememberReadersFocus()
     val inSight by rememberUpdatedState(seen)
     if (message != null) {
         val context = LocalContext.current
@@ -138,7 +148,7 @@ internal fun UndoSnackbarHost(
     DisposableEffect(places) {
         val undo = {
             state.currentSnackbarData?.let { data ->
-                val label = (data.visuals as Showing).latest.value.undo
+                val label = (data.visuals as Showing).latest.value.undoFromARow
                 label?.let { CustomAccessibilityAction(it) { answer(data) { up -> up.onUndo() } } }
             }
         }
@@ -152,19 +162,23 @@ internal fun UndoSnackbarHost(
             val up = showing.latest.value
 
             fun press(act: (UndoMessage) -> Unit) {
-                if (answer(data, act)) places.presses++
+                // Asked before the button goes, and the focus with it. A keyboard can press it with the reader's on something else.
+                val goesWithIt = !reader.isOffThe(THE_MESSAGE)
+                if (answer(data, act) && goesWithIt) places.press = UndoPress(up.row)
             }
             val dismiss = MessageButton(up.dismiss, "toast.dismiss") { press {} }
             val undo = up.undo?.let { label -> MessageButton(label, "toast.undo") { press { it.onUndo() } } }
             Message(
                 up.words,
                 listOfNotNull(dismiss.takeIf { showing.waits }, undo),
-                Modifier.ignoringSecondTap(data).testTag("toast"),
+                Modifier.ignoringSecondTap(data).testTag("toast").readersPlace(THE_MESSAGE),
                 Modifier.testTag("toast.message"),
             )
         }
     }
 }
+
+private const val THE_MESSAGE = "the message"
 
 /** How long a snackbar stays by itself: Material's long duration. */
 private const val TEN_SECONDS = 10_000L

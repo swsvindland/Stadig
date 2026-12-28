@@ -102,6 +102,18 @@ public struct NutritionPhase: Hashable, Codable, Sendable {
     }
 }
 
+extension NutritionPhase {
+    /// As it was written, within a thousand weeks, as a block is: Plan says how many there are, and more is from a damaged file.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(PhaseKind.self, forKey: .kind)
+        ratePerWeek = try c.decode(Double.self, forKey: .ratePerWeek)
+        plannedWeeks = try c.decodeIfPresent(Int.self, forKey: .plannedWeeks).map { clamp($0, 1, 1_000) }
+        start = try c.decodeIfPresent(Day.self, forKey: .start)
+        source = try c.decode(PhaseSource.self, forKey: .source)
+    }
+}
+
 public struct PhaseEffects: Hashable, Codable, Sendable {
     /// Multiplies weekly set targets.
     public var volumeTolerance: Double

@@ -11,8 +11,8 @@ extension SettingsScreen {
             mobility: settings.offersMobility, autoPrioritise: settings.autoPrioritise, supersets: settings.pairsSupersets,
             setStyles: settings.plansSetStyles, benchmark: settings.benchmark.rawValue,
             benchmarks: EnduranceBenchmark.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label) },
-            phase: settings.selfReportedPhase?.rawValue, phases: ChoiceOption.phases, focus: settings.focusInOrder.map(\.rawValue),
-            focusAreas: ChoiceOption.focusAreas, focusLimit: LiftSettings.focusLimit,
+            phase: settings.selfReportedPhase?.rawValue, phases: ChoiceOption.phases, macroPhase: state.nutrition?.phase?.kind.label,
+            focus: settings.focusInOrder.map(\.rawValue), focusAreas: ChoiceOption.focusAreas, focusLimit: LiftSettings.focusLimit,
             focusFull: settings.focus.count >= LiftSettings.focusLimit,
             proportions: settings.shownProportions(for: state.standards).rawValue,
             proportionTargets: ProportionTargets.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label, detail: $0.detail) })
@@ -52,6 +52,14 @@ extension ProfileDraft {
             experience: profile.experience.rawValue, recurring: profile.recurring.map(RecurringAnswer.init), sex: profile.sex.rawValue,
             birthYear: profile.birthYear, heightCm: profile.heightCm, weightUnit: profile.units.weight.rawValue,
             lengthUnit: profile.units.length.rawValue)
+    }
+
+    /// What setup's answers say of the profile.
+    init(_ answers: OnboardingAnswers) {
+        self.init(
+            goals: answers.goals, daysPerWeek: answers.daysPerWeek, minutesPerSession: answers.minutesPerSession,
+            preferredDays: answers.preferredDays, experience: answers.experience, recurring: answers.recurring, sex: answers.sex,
+            birthYear: answers.birthYear, heightCm: answers.heightCm, weightUnit: answers.weightUnit, lengthUnit: answers.lengthUnit)
     }
 
     /// `latest` with the page's fields in it. Both halves of a page's copy are laid over the same one, so what isn't on the page is never a

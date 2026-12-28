@@ -45,7 +45,7 @@ object ReceiptText {
         planShows: Boolean,
         strings: Strings,
     ): String {
-        val onAPage = doing == MacroDoing.CHANGE || doing == MacroDoing.ANSWER
+        val onAPage = doing in listOf(MacroDoing.CHANGE, MacroDoing.ANSWER, MacroDoing.DELETE)
         val notSaved = answer.result == MacroPlanResults.NOT_SAVED
         return strings.get(
             when {
@@ -112,6 +112,18 @@ object ReceiptText {
         val not = strings.plural(R.plurals.receipt_not_saved_foods, unsaved, unsaved)
         val done = done(receipt, strings, locale, moments) ?: return not
         return strings.get(R.string.receipt_some_not_saved, done, not)
+    }
+
+    /**
+     * What Undo does, on a row that's near what was deleted and has nothing else to say so: "Undo deleting Oats". Null when nothing was
+     * deleted, or there's no taking it back: no row has an Undo of a food that was logged, say, which it isn't about.
+     */
+    fun undoDeleting(
+        receipt: MacroReceipt,
+        strings: Strings,
+    ): String? {
+        if (receipt.kind != MacroReceipts.DELETED || receipt.undo == null) return null
+        return named(receipt, R.string.receipt_undo_deleted, R.plurals.receipt_undo_deleted_foods, strings)
     }
 
     private fun done(

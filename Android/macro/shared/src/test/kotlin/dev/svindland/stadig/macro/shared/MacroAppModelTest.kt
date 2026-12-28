@@ -978,12 +978,9 @@ class MacroAppModelTest {
             for (kind in listOf(MacroMealChanges.RENAME, MacroMealChanges.UPDATE, MacroMealChanges.DELETE)) {
                 again { model.changeMeal(MealFixtures.CHANGE.copy(action = it, kind = kind, name = it), "Sandwich") }
             }
-            // The record is what stays the same from one Save to the next, and the food from one amount to the next.
+            // The same foods keep their record from one Save to the next, until one is in (NewMealRecords).
             val save = MealFixtures.CHANGE.copy(kind = MacroMealChanges.SAVE, meal = null)
             again { model.changeMeal(save.copy(action = it, name = it), "Sandwich") }
-            val replace = MealFixtures.CHANGE.copy(kind = MacroMealChanges.REPLACE, foods = emptyList())
-            val half = AmountFixtures.HALF
-            again { model.changeMeal(replace.copy(action = it, amount = half.copy(key = null, food = it)), OATS) }
             val remove = MealFixtures.CHANGE.copy(kind = MacroMealChanges.REMOVE, amount = null)
             again { model.changeMeal(remove.copy(action = it), OATS) }
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
@@ -1056,26 +1053,16 @@ class MacroAppModelTest {
                 { model.changeMeal(log, "Lunch") },
             ) { model.changeMeal(log.copy(action = "another", day = null), "Lunch") }
             val remove = log.copy(kind = MacroMealChanges.REMOVE)
-            val replace =
-                remove.copy(
-                    kind = MacroMealChanges.REPLACE,
-                    foods = emptyList(),
-                    amount = AmountFixtures.HALF,
-                )
-            val cheese = AmountFixtures.HALF.copy(entry = "cheese")
             stays(
                 { model.changeMeal(remove, OATS) },
             ) { model.changeMeal(remove.copy(foods = listOf("cheese")), "Cheese") }
-            stays({ model.changeMeal(replace, OATS) }) { model.changeMeal(replace.copy(amount = cheese), "Cheese") }
-            val out = remove.copy(foods = listOfNotNull(replace.amount?.entry))
-            stays({ model.changeMeal(replace, OATS) }) { model.changeMeal(out, OATS) }
             val rename = log.copy(kind = MacroMealChanges.RENAME)
             stays({ model.changeMeal(rename, "Lunch") }) {
                 model.changeMeal(rename.copy(kind = MacroMealChanges.UPDATE), "Lunch")
             }
             stays(
-                { model.changeMeal(replace, OATS) },
-            ) { model.changeMeal(log.copy(kind = MacroMealChanges.RENAME), "Lunch") }
+                { model.changeMeal(remove, OATS) },
+            ) { model.changeMeal(rename, "Lunch") }
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
             advanceUntilIdle()
         }

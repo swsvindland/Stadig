@@ -169,11 +169,12 @@ private fun Macro(
             base = 20f,
             weight = FontWeight.Bold,
         )
-        ThinRuler(macro.fraction.toFloat(), color(macro.kind).resolve())
+        ThinRuler(macro.fraction.toFloat(), macroColor(macro.kind).resolve())
     }
 }
 
-private fun color(kind: String): InkColor =
+/** The colour a macro has wherever it's shown. */
+internal fun macroColor(kind: String): InkColor =
     when (kind) {
         MacroKinds.CARBS -> Ink.carbs
         MacroKinds.FAT -> Ink.fat

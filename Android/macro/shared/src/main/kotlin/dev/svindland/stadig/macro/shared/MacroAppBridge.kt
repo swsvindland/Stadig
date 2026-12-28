@@ -15,8 +15,8 @@ import org.swift.swiftkit.core.SwiftArena
  * so each call hops to SwiftThread inside the bridge; [close] is plain and runs on SwiftThread.
  *
  * What a screen's own work asks is an interface of its own that this one takes in ([MacroLogBridge], [MacroFoodBridge],
- * [MacroAmountBridge], [MacroLoggerBridge], [MacroMealBridge], [MacroPlanBridge], [MacroWeightBridge]), with its real one over the same
- * handle.
+ * [MacroAmountBridge], [MacroLoggerBridge], [MacroMealBridge], [MacroPlanBridge], [MacroWeightBridge],
+ * [MacroTargetsBridge], [MacroLifeBridge], [MacroProgressBridge]), with its real one over the same handle.
  */
 interface MacroAppBridge :
     MacroLogBridge,
@@ -25,7 +25,10 @@ interface MacroAppBridge :
     MacroLoggerBridge,
     MacroMealBridge,
     MacroPlanBridge,
-    MacroWeightBridge {
+    MacroWeightBridge,
+    MacroTargetsBridge,
+    MacroLifeBridge,
+    MacroProgressBridge {
     /**
      * Whether the person has set up, the writes and analyses made so far, and today in [zoneId]. Reading may save the week's check-in or
      * a plan's change, which moves the revision.
@@ -50,9 +53,12 @@ interface MacroAppBridge :
         zoneId: String,
     ): BridgeResult<MacroOnboardingScreen>
 
-    /** Saves [answers] and starts the assessment, once however often it is asked; returns the status after. */
+    /**
+     * Saves the answers and starts the assessment, under the person's own targets if they set any, once however often it is asked;
+     * returns the status after.
+     */
     suspend fun completeOnboarding(
-        answers: MacroOnboardingAnswers,
+        finish: MacroOnboardingFinish,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MacroAppStatus>
@@ -88,7 +94,10 @@ class RealMacroAppBridge private constructor(
     MacroLoggerBridge by RealMacroLoggerBridge(app),
     MacroMealBridge by RealMacroMealBridge(app),
     MacroPlanBridge by RealMacroPlanBridge(app),
-    MacroWeightBridge by RealMacroWeightBridge(app) {
+    MacroWeightBridge by RealMacroWeightBridge(app),
+    MacroTargetsBridge by RealMacroTargetsBridge(app),
+    MacroLifeBridge by RealMacroLifeBridge(app),
+    MacroProgressBridge by RealMacroProgressBridge(app) {
     constructor(
         path: String,
         catalogPath: () -> String?,
@@ -122,12 +131,12 @@ class RealMacroAppBridge private constructor(
         }
 
     override suspend fun completeOnboarding(
-        answers: MacroOnboardingAnswers,
+        finish: MacroOnboardingFinish,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MacroAppStatus> =
         swiftCall(TAG) {
-            val sent = BridgeJson.encodeToString(answers)
+            val sent = BridgeJson.encodeToString(finish)
             bridgeJson<MacroAppStatus>(app.use { it.completeOnboarding(sent, nowMillis, zoneId) })
         }
 

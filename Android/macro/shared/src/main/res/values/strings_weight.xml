@@ -58,6 +58,9 @@
     <!-- Swift couldn't read them. iOS has no words for it: nothing there can fail. -->
     <string name="weigh_in_problem">Couldn\'t load your weigh-ins.</string>
 
+    <!-- Android's own, of setup's words: the weigh-in on iOS only turns Save off. %1$s is "kg" or "lb". -->
+    <string name="weigh_in_refused">That doesn\'t look like a weight in %1$s. Check the number.</string>
+
     <!-- Whether a day's logging is done. -->
     <string name="day_state_today">Done logging today?</string>
     <string name="day_state_past">How complete is this day?</string>

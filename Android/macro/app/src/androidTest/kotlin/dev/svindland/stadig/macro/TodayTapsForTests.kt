@@ -17,13 +17,22 @@ internal fun todayTaps(
 ) = TodayTaps(retry, openDay, weight = {}, mark = { _, _ -> }, upNext)
 
 /** What's at [tag] on Today, where a finger reaches it: scrolled to, it can be at the page's foot, which the composer is over. */
-internal fun ComposeTestRule.reachOnToday(tag: String): SemanticsNodeInteraction {
+internal fun ComposeTestRule.reachOnToday(tag: String) = reach(tag, page = "today.screen", composer = "today.composer")
+
+/** The same on Plan. */
+internal fun ComposeTestRule.reachOnPlan(tag: String) = reach(tag, page = "plan.screen", composer = "tab.composer")
+
+private fun ComposeTestRule.reach(
+    tag: String,
+    page: String,
+    composer: String,
+): SemanticsNodeInteraction {
     val node = onNodeWithTag(tag).performScrollTo()
     val covered =
         node.fetchSemanticsNode().boundsInRoot.bottom -
-            onNodeWithTag("today.composer").fetchSemanticsNode().boundsInRoot.top
+            onNodeWithTag(composer).fetchSemanticsNode().boundsInRoot.top
     if (covered > 0) {
-        onNodeWithTag("today.screen").performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
+        onNodeWithTag(page).performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
             val _ = scroll(0f, covered + CLEAR)
         }
         waitForIdle()

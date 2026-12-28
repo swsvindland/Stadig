@@ -153,10 +153,12 @@ extension MacroApp {
         let text = request.text != nil && request.nudge == 0 ? nil : value.map { rounded($0, decimals: 0...1) } ?? ""
         let date = request.dateMillis.map { Date(wholeMilliseconds: $0) } ?? start.date
         let later = date > moment.now
+        let isAWeight = WeighInForm.kg(text.map(Self.typed) ?? value, in: unit) != nil
+        let isEmpty = (text ?? request.text ?? "").allSatisfy(\.isWhitespace)
         return BridgeJSON.string(
             MacroWeighInScreen(
                 text: text, unit: unit.symbol, dateMillis: date.wholeMilliseconds,
-                canSave: !later && WeighInForm.kg(text.map(Self.typed) ?? value, in: unit) != nil, later: later,
+                canSave: !later && isAWeight, later: later, refused: !isAWeight && !isEmpty,
                 recent: records.weighIns.suffix(WeighInForm.recent).reversed().map { MacroWeighInRow($0, in: unit) }))
     }
 
@@ -236,7 +238,7 @@ extension MacroApp {
 
 extension MacroRecords {
     /// The unit the person has for a weight: kilograms while there's no profile to say.
-    fileprivate var weightUnit: WeightUnit { profile?.units.weight ?? .kg }
+    var weightUnit: WeightUnit { profile?.units.weight ?? .kg }
 }
 
 extension MacroUpNextKind {

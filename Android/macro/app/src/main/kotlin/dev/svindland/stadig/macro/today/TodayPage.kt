@@ -162,12 +162,13 @@ fun TodayContent(
             Column(
                 Modifier
                     .safeDrawingPadding()
+                    .padding(LocalFootRoom.current.composer)
                     .widthIn(max = MAX_CONTENT_WIDTH)
                     .fillMaxSize()
                     .testTag("today.screen")
                     .ignoringSecondTap(step, fromTheFirst = false)
                     .scrollsOnce(answered = state.screen != null || state.problem != null)
-                    .padding(LocalFootRoom.current)
+                    .padding(LocalFootRoom.current.fade)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -190,7 +191,7 @@ fun TodayContent(
                     Header(screen.day, screen.place, inset)
                     Hero(screen.hero, inset)
                     more?.let {
-                        UpNext(it, held, given, taps.upNext)
+                        UpNext(it, held, state.holdsFits, given, taps.upNext)
                         it.weight?.let { tile -> WeightTile(tile, taps.weight) }
                     }
                     WeekCard(screen.week, taps.openDay)

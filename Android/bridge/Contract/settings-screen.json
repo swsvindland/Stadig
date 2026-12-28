@@ -65,6 +65,7 @@
     "name" : "Full gym",
     "unit" : "kg"
   },
+  "macroPhase" : "Cut",
   "mobility" : true,
   "phase" : "maintaining",
   "phases" : [

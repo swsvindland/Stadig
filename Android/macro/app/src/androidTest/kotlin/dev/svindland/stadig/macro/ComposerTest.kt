@@ -692,7 +692,7 @@ class ComposerTest {
         open()
         startTyping()
         waitUntil { keyboardHeight() > 0 }
-        instrumentation.setInTouchMode(false)
+        useTheKeys()
         rule.onNodeWithTag("today.composer").assertIsFocused()
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
         waitUntil { keyboardHeight() == 0 }
@@ -745,7 +745,7 @@ class ComposerTest {
     private fun startTypingWithKeys() {
         startTyping()
         waitUntil { keyboardHeight() > 0 }
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        useTheKeys()
     }
 
     /** The keyboard on the screen goes as the focus leaves the field, and the tiles are what it has gone to. */
@@ -827,7 +827,7 @@ class ComposerTest {
         for (words in listOf("", "banana")) {
             startTyping("tab.composer")
             waitUntil { keyboardHeight() > 0 }
-            InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+            useTheKeys()
             if (words.isNotEmpty()) type(words, best = "Banana", tag = "tab")
             backToThePage("log.list")
             assertEquals(words, typed("tab.composer"))
@@ -999,7 +999,7 @@ class ComposerTest {
         waitFor("toast.undo")
         back()
         waitForNo("today.typingHeader")
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        useTheKeys()
         var press = 0
         while (scrolled("today.screen") == 0f && press < MOST_STOPS) {
             press += 1
@@ -1097,7 +1097,7 @@ class ComposerTest {
         page: String,
         each: (SemanticsNode) -> Unit = {},
     ): List<String> {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        useTheKeys()
         val stops = mutableListOf<String>()
         repeat(MOST_STOPS) {
             tab()
@@ -1127,7 +1127,7 @@ class ComposerTest {
     @Test
     fun aRowOfChipsGoesNoFurtherThanItHasTo() {
         openLog()
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        useTheKeys()
         val chip = hasTestTag("log.again") or hasTestTag("log.againMeal")
 
         fun atChip() = rule.onAllNodes(chip and isFocused()).fetchSemanticsNodes().singleOrNull()

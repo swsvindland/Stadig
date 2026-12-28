@@ -111,6 +111,15 @@ class MacroOnboardingViewModel(
         if (state.value.problem != null) lastSent()
     }
 
+    /**
+     * Finishes setup with the person's [own] targets, from the sheet over its last step. Trying again after a failure is with the same; the
+     * step's own button is without them.
+     */
+    fun finishWith(own: MacroTargetNumbers) =
+        onStep { _, answers ->
+            if (state.value.screen?.finishes == true) finish(answers, own)
+        }
+
     /** Runs [act] with the step shown and the person's answers, unless there are none yet or the step is on its way out. */
     private fun onStep(act: (String, MacroOnboardingAnswers) -> Unit) {
         val shown = state.value
@@ -155,12 +164,15 @@ class MacroOnboardingViewModel(
      * Finishes setup. On success the app model's state moves the root on; on failure the step stays, saying so. Swift saves each
      * record once however many finishes reach it.
      */
-    private fun finish(answers: MacroOnboardingAnswers) {
-        lastSent = { finish(answers) }
+    private fun finish(
+        answers: MacroOnboardingAnswers,
+        own: MacroTargetNumbers? = null,
+    ) {
+        lastSent = { finish(answers, own) }
         finishing = true
         mutableState.update { it.copy(busy = true, problem = null) }
         viewModelScope.launch {
-            val result = model.completeOnboarding(answers)
+            val result = model.completeOnboarding(answers, own)
             finishing = false
             finished = result is BridgeResult.Ok
             mutableState.update { it.copy(busy = false, problem = (result as? BridgeResult.Failed)?.problem) }

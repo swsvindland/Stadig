@@ -39,6 +39,9 @@ import dev.svindland.stadig.macro.dayPatterns
 import dev.svindland.stadig.macro.scrollsOnce
 import dev.svindland.stadig.macro.shared.MacroChangePlanViewModel
 import dev.svindland.stadig.macro.shared.MacroChangingPlan
+import dev.svindland.stadig.macro.shared.MacroFinishLineViewModel
+import dev.svindland.stadig.macro.shared.MacroLifeChoices
+import dev.svindland.stadig.macro.shared.MacroLifeModeViewModel
 import dev.svindland.stadig.macro.shared.MacroOffer
 import dev.svindland.stadig.macro.shared.MacroPlanChanges
 import dev.svindland.stadig.macro.shared.MacroPlanPlace
@@ -47,7 +50,10 @@ import dev.svindland.stadig.macro.shared.MacroPlanSheetsViewModel
 import dev.svindland.stadig.macro.shared.MacroPlanState
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
+import dev.svindland.stadig.macro.shared.MacroTargetsCard
+import dev.svindland.stadig.macro.shared.MacroTargetsViewModel
 import dev.svindland.stadig.macro.shared.PlanText
+import dev.svindland.stadig.macro.shared.USING_THE_PLANS
 import dev.svindland.stadig.macro.shared.heldOn
 
 /** What the buttons on Plan do. */
@@ -58,12 +64,21 @@ class PlanTaps(
     val replan: () -> Unit,
     /** Keep my plan and Keep cutting. */
     val change: (MacroChangingPlan) -> Unit,
+    /** Adjust, and Set my own targets. */
+    val setTargets: () -> Unit,
+    /** Back from the person's own targets. */
+    val usePlansTargets: () -> Unit,
     val openCheckIns: () -> Unit,
+    val setFinishLine: () -> Unit,
+    /** The life mode with this id. */
+    val openLife: (id: String) -> Unit,
+    /** A new one, one of [MacroLifeChoices]. */
+    val startLife: (choice: String) -> Unit,
 )
 
 /**
- * The Plan tab: the assessment while it runs, then a plan to start, then the plan in force. [sheets] has what its buttons open, and
- * [starting] and [changing] do what the others ask for.
+ * The Plan tab: the assessment while it runs, then a plan to start, then the plan in force. [sheets], [targets], [finishLine]
+ * and [life] have what its buttons open, and [starting] and [changing] do what the others ask for.
  */
 @Composable
 fun PlanPage(
@@ -71,6 +86,9 @@ fun PlanPage(
     starting: MacroStartPlanViewModel,
     changing: MacroChangePlanViewModel,
     sheets: MacroPlanSheetsViewModel,
+    targets: MacroTargetsViewModel,
+    finishLine: MacroFinishLineViewModel,
+    life: MacroLifeModeViewModel,
     onOpenCheckIns: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -88,7 +106,12 @@ fun PlanPage(
             choose = sheets::chooseOver,
             replan = sheets::replan,
             change = { changing.change(it, revision, onRefused = model::readAgain) },
+            setTargets = { targets.open() },
+            usePlansTargets = { changing.usePlansTargets(revision, onRefused = model::readAgain) },
             openCheckIns = onOpenCheckIns,
+            setFinishLine = finishLine::open,
+            openLife = life::open,
+            startLife = life::begin,
         ),
         modifier,
     )
@@ -118,11 +141,12 @@ fun PlanContent(
             Column(
                 hold
                     .safeDrawingPadding()
+                    .padding(LocalFootRoom.current.composer)
                     .widthIn(max = MAX_CONTENT_WIDTH)
                     .fillMaxSize()
                     .testTag("plan.screen")
                     .scrollsOnce(answered = !state.isEmpty)
-                    .padding(LocalFootRoom.current)
+                    .padding(LocalFootRoom.current.fade)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -161,11 +185,16 @@ private fun MacroPlanState.places(): Any =
     listOf(
         problem,
         screen?.canReplan,
+        // The person's own targets have a line and a button of their own, and in the assessment a card.
+        screen?.targets?.own != null,
         screen?.goals,
         screen?.decision,
         screen?.check?.id,
         screen?.next?.id,
         screen?.recommendation?.id,
+        // Life is the last card, and what starts one is under its rows.
+        screen?.finishLine != null,
+        screen?.life?.map { it.id },
     )
 
 /** Where the plan is, its phase's dates or how far the assessment is, then "Plan", and the plan's menu beside them when it has one. */
@@ -184,7 +213,10 @@ private fun Header(
     if (onReplan != null) PlanMenu(onReplan)
 }
 
-/** The cards in iOS's order, which has maintenance last once there's a plan, and before what's recommended until then. */
+/**
+ * The cards in iOS's order, which has maintenance last once there's a plan, and before what's recommended until then. Life is after them all:
+ * on iOS it's in Settings.
+ */
 @Composable
 private fun Cards(
     screen: MacroPlanScreen,
@@ -200,6 +232,14 @@ private fun Cards(
             onChoose = { taps.choose(offer.id) },
         )
     }
+    val targetsCard: @Composable (MacroTargetsCard) -> Unit = {
+        TargetsCard(
+            it,
+            goingBack = USING_THE_PLANS in held,
+            onAdjust = taps.setTargets,
+            onGoBack = taps.usePlansTargets,
+        )
+    }
     if (screen.canReplan) {
         screen.goals?.let { GoalsChangedCard(it, taps.replan) }
         screen.decision?.let {
@@ -209,17 +249,20 @@ private fun Cards(
         screen.check?.let { PlanCheck(it, sent, held, taps) }
         screen.next?.let { offerCard(it) }
         screen.phase?.let { PhaseCard(it) }
-        screen.targets?.let { TargetsCard(it) }
+        screen.targets?.let { targetsCard(it) }
         screen.year?.let { YearCard(it) }
         screen.nextCheckIn?.let { CheckInRow(it, onOpen = taps.openCheckIns) }
+        screen.finishLine?.let { FinishLineRow(it, onOpen = taps.setFinishLine) }
         screen.maintenance?.let { MaintenanceCard(it) }
     } else {
         // The person's own through the assessment, which runs under them all the same.
-        screen.targets?.let { TargetsCard(it) }
-        screen.assessment?.let { AssessmentCard(it) }
+        screen.targets?.let { targetsCard(it) }
+        screen.assessment?.let { AssessmentCard(it, onSetTargets = taps.setTargets) }
         screen.maintenance?.let { MaintenanceCard(it) }
         screen.recommendation?.let { offerCard(it) }
+        screen.finishLine?.let { FinishLineRow(it, onOpen = taps.setFinishLine) }
     }
+    screen.life?.let { LifeCard(it, onOpen = taps.openLife, onStart = taps.startLife) }
 }
 
 /** The change the week's check-in found. Every check names its check-in ([MacroOffer.checkIn]), which is what's kept over. */

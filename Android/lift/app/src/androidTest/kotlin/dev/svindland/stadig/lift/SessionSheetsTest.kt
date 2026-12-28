@@ -292,7 +292,7 @@ class SessionSheetsTest {
         launch("-sessionAt", "rest", "-sessionSheet", "edit")
         waitFor("editSet.save")
         for ((touch, typed) in listOf(true to 9, false to 5)) {
-            instrumentation.setInTouchMode(touch)
+            if (touch) instrumentation.setInTouchMode(true) else useTheKeys()
             click("editSet.reps.entry")
             rule.onNodeWithTag("editSet.reps.entry").performTextReplacement("$typed")
             rule.waitForTheKeyboard(checkNotNull(scenario), "editSet.save")
@@ -321,7 +321,7 @@ class SessionSheetsTest {
         }
         launch("-sessionAt", "rest", "-sessionSheet", "edit")
         waitFor("editSet.save")
-        instrumentation.setInTouchMode(false)
+        useTheKeys()
         val reps = correctionReps()
         focus("editSet.reps.plus")
         for (press in 1..2) {
@@ -345,7 +345,7 @@ class SessionSheetsTest {
     fun anEnterAfterANumberEndedWithOneKeepsTheCorrection() {
         launch("-sessionAt", "rest", "-sessionSheet", "edit")
         waitFor("editSet.save")
-        instrumentation.setInTouchMode(false)
+        useTheKeys()
         rule.onNodeWithTag("editSet.reps.entry").performSemanticsAction(SemanticsActions.RequestFocus)
 
         fun press(key: Int) {

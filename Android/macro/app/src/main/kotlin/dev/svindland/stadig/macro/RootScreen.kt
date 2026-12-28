@@ -31,6 +31,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.svindland.stadig.design.Ink
@@ -45,15 +46,18 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.macro.log.logFormat
 import dev.svindland.stadig.macro.onboarding.OnboardingFlow
+import dev.svindland.stadig.macro.plan.TargetsSheet
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroNews
 import dev.svindland.stadig.macro.shared.MacroOnboardingViewModel
 import dev.svindland.stadig.macro.shared.MacroProblem
+import dev.svindland.stadig.macro.shared.MacroTargetsViewModel
 import dev.svindland.stadig.macro.shared.ReceiptMoments
 import dev.svindland.stadig.macro.shared.ReceiptText
 import dev.svindland.stadig.swift.BridgeProblem
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -139,12 +143,33 @@ private fun Page(
                 } else {
                     // Setup ends on Today, wherever the app was left before.
                     LaunchedEffect(lastTab) { lastTab.forget() }
-                    // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
-                    OnboardingFlow(viewModel { onboarding(model, arguments) })
+                    Setup(model, arguments)
                 }
             }
         }
     }
+}
+
+/** Setup, with the person's own targets over its last step. */
+@Composable
+private fun Setup(
+    model: MacroAppModel,
+    arguments: LaunchArguments,
+) {
+    // Both are held by the activity's ViewModel store: a recreate keeps the step and the answers, and the numbers.
+    val setup = viewModel { onboarding(model, arguments) }
+    val targets = viewModel { MacroTargetsViewModel(model, createSavedStateHandle()) }
+    if (arguments.sheet == "targets") {
+        var done by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            if (done) return@LaunchedEffect
+            val last = setup.state.mapNotNull { it.screen }.first { it.step == "start" }
+            done = true
+            targets.open(last.answers, setup::finishWith)
+        }
+    }
+    OnboardingFlow(setup, onSetTargets = { targets.open(it, setup::finishWith) })
+    TargetsSheet(targets)
 }
 
 /** What failed while the app was open, or was refused. There's no Try again on what Swift has said it wouldn't change. */
@@ -186,9 +211,11 @@ private fun said(
         about = news,
         words = words,
         undo = stringResource(R.string.root_undo).takeIf { news.receipt.undo != null },
+        undoFromARow = ReceiptText.undoDeleting(news.receipt, format.strings),
         dismiss = stringResource(R.string.root_dismiss),
         onUndo = { model.undo(news) },
         onGone = { model.shown(news) },
+        row = news.row,
     )
 }
 

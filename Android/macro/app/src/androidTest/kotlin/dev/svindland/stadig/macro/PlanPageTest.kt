@@ -51,6 +51,8 @@ import dev.svindland.stadig.macro.plan.PlanPage
 import dev.svindland.stadig.macro.plan.PlanTaps
 import dev.svindland.stadig.macro.shared.MacroChangePlanViewModel
 import dev.svindland.stadig.macro.shared.MacroEnergies
+import dev.svindland.stadig.macro.shared.MacroFinishLineViewModel
+import dev.svindland.stadig.macro.shared.MacroLifeModeViewModel
 import dev.svindland.stadig.macro.shared.MacroNextPhase
 import dev.svindland.stadig.macro.shared.MacroNextWeek
 import dev.svindland.stadig.macro.shared.MacroOffer
@@ -62,6 +64,7 @@ import dev.svindland.stadig.macro.shared.MacroPlanState
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroRangeBar
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
+import dev.svindland.stadig.macro.shared.MacroTargetsViewModel
 import dev.svindland.stadig.macro.shared.MacroVerdicts
 import dev.svindland.stadig.macro.shared.plan
 import dev.svindland.stadig.swift.BridgeProblem
@@ -94,7 +97,12 @@ class PlanPageTest {
         val starting = MacroStartPlanViewModel(app.model)
         val changing = MacroChangePlanViewModel(app.model)
         val sheets = MacroPlanSheetsViewModel(app.model, SavedStateHandle())
-        show(fontScale, width) { PlanPage(viewModel, starting, changing, sheets, onOpenCheckIns = {}) }
+        val targets = MacroTargetsViewModel(app.model, SavedStateHandle())
+        val finishLine = MacroFinishLineViewModel(app.model, SavedStateHandle())
+        val life = MacroLifeModeViewModel(app.model, SavedStateHandle())
+        show(fontScale, width) {
+            PlanPage(viewModel, starting, changing, sheets, targets, finishLine, life, onOpenCheckIns = {})
+        }
         waitFor("plan.place")
     }
 
@@ -194,11 +202,12 @@ class PlanPageTest {
     fun theAssessmentsPage() {
         open()
         assertEquals("Your plan", heard("plan.place"))
-        assertEquals(listOf("Plan", "Assessment", MAINTENANCE, "Recommended"), headings())
+        assertEquals(listOf("Plan", "Assessment", MAINTENANCE, "Recommended", "Life"), headings())
         val assessment = saidIn("plan.assessment")
         val told = listOf("Assessment", "Day 21 of 21", EAT_AS_USUAL, "22 full days logged so far.")
         assertEquals(told, assessment.take(4))
-        assertEquals("What it has learned, a line each", 7, assessment.size)
+        assertEquals("What it has learned, a line each, and their own instead", 8, assessment.size)
+        assertEquals("Set my own targets", assessment.last())
         assertEquals(MAINTENANCE, heard("plan.maintenance"))
         assertEquals(
             listOf(
@@ -229,13 +238,14 @@ class PlanPageTest {
                 "210 g, Carbs",
                 "60 g, Fat",
                 "Your own, Since Nov 22. The assessment sets no calories; your maintenance is about 2,700 kcal so far.",
+                "Back to eating as usual",
                 "Trend −0.84 kg a week. Faster than your targets aim for.",
             ),
             saidIn("plan.targets"),
         )
         assertEquals(EAT_TO_YOUR_OWN, saidIn("plan.assessment")[2])
         assertInOrder("plan.targets", "plan.assessment", "plan.maintenance", "plan.offer")
-        assertNone("plan.why", "plan.year")
+        assertNone("plan.why", "plan.year", "plan.setOwnTargets")
     }
 
     @Test
@@ -245,7 +255,10 @@ class PlanPageTest {
         val starting = MacroStartPlanViewModel(app.model)
         val changing = MacroChangePlanViewModel(app.model)
         val sheets = MacroPlanSheetsViewModel(app.model, SavedStateHandle())
-        show { PlanPage(viewModel, starting, changing, sheets, onOpenCheckIns = {}) }
+        val targets = MacroTargetsViewModel(app.model, SavedStateHandle())
+        val finishLine = MacroFinishLineViewModel(app.model, SavedStateHandle())
+        val life = MacroLifeModeViewModel(app.model, SavedStateHandle())
+        show { PlanPage(viewModel, starting, changing, sheets, targets, finishLine, life, onOpenCheckIns = {}) }
         waitFor("plan.place")
         assertEquals("Assessment · day 1 of 21", heard("plan.place"))
         assertEquals("Day 1 of 21", heard("plan.assessmentDay"))
@@ -260,7 +273,7 @@ class PlanPageTest {
     fun aRunningPlansPage() {
         open("-seedPlan")
         assertEquals("Dec 16 – Mar 28", heard("plan.place"))
-        assertEquals(listOf("Plan", "Cut", "Your year", MAINTENANCE), headings())
+        assertEquals(listOf("Plan", "Cut", "Your year", MAINTENANCE, "Life"), headings())
         assertEquals("week 1 of 15", heard("plan.week"))
         assertEquals("−0.5% a week", heard("plan.pace"))
         assertTrue("The rulers are one thing", "Week 1 of 15" in saidIn("plan.screen"))
@@ -482,6 +495,9 @@ class PlanPageTest {
                     start = { asked += it.id },
                     choose = asked::add,
                     replan = { asked += "replan" },
+                    setTargets = { asked += "targets" },
+                    usePlansTargets = { asked += "the plan's" },
+                    startLife = asked::add,
                     openCheckIns = { asked += "check-ins" },
                 ),
         )
@@ -493,6 +509,7 @@ class PlanPageTest {
             rule.onNodeWithTag(tag).performScrollTo().performClick()
             rule.waitForIdle()
             if (tag == "plan.menu") rule.onNodeWithTag("plan.replan").performClick()
+            if (tag == "settings.startLifeMode") rule.onNodeWithTag("settings.lifeMode.vacation").performClick()
             rule.waitForIdle()
             assertTrue(tag, saidIn("plan.screen") to asked.size != before)
         }
@@ -500,11 +517,31 @@ class PlanPageTest {
 
     @Test
     fun nothingHereDoesNothing() =
-        everyTapDoesSomething(sent("-seedOwnTargets"), listOf("plan.offer.why", "plan.start", "plan.choosePhase"))
+        everyTapDoesSomething(
+            sent("-seedOwnTargets"),
+            listOf(
+                "plan.adjust",
+                "plan.usePlans",
+                "plan.offer.why",
+                "plan.start",
+                "plan.choosePhase",
+                "settings.startLifeMode",
+            ),
+        )
 
     @Test
     fun nothingUnderAPlanDoesNothing() =
-        everyTapDoesSomething(sent("-seedPlan", "-seedOwnTargets"), listOf("plan.menu", "plan.why", "plan.checkIn"))
+        everyTapDoesSomething(
+            sent("-seedPlan", "-seedOwnTargets"),
+            listOf(
+                "plan.menu",
+                "plan.adjust",
+                "plan.usePlans",
+                "plan.why",
+                "plan.checkIn",
+                "settings.startLifeMode",
+            ),
+        )
 
     @Test
     fun aFailureKeepsThePageAndOffersToTryAgain() {

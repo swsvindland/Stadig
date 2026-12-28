@@ -18,9 +18,8 @@ extension MacroApp {
     /// - `upcoming`: dinner later today, while that's still to come, then lunch and dinner on the next two days, for either person;
     /// - `today`: yesterday's food from before 17:00, today, as far as the day has got.
     ///
-    /// A store with a profile or any food in it is somebody's, and is left as it is. The days of scores iOS's launch adds aren't
-    /// saved: they come with the screen that shows them. A phase that isn't one is refused before anything is saved, or the launch
-    /// after, with the slip put right, would find somebody's store.
+    /// A store with a profile or any food in it is somebody's, and is left as it is. A phase that isn't one is refused before anything
+    /// is saved, or the launch after, with the slip put right, would find somebody's store.
     public func debugSeed(argumentsJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let arguments: MacroDebugSeed = try Self.decode(argumentsJSON)
@@ -90,6 +89,17 @@ extension MacroApp {
         try fill(sample.weighIns, moment)
         try fill(sample.statuses, moment)
         try fill(sample.savedMeals, moment)
+        // The scores day by day since they began, arriving at today's.
+        let (records, analysed) = try analysed(at: moment)
+        let lines = board(records, analysed.analysis, moment)
+        let start = sample.settings.assessmentStart ?? moment.today
+        // To the database itself, as the day's own are (`saveScores`): it's no write that a screen hears of, and the analysis stands.
+        do {
+            _ = try database.save(SampleEater.scores(arrivingAt: lines, since: start, today: moment.today, timeZone: moment.zone))
+        } catch {
+            throw MacroCoreError(error)
+        }
+        scores.days = nil
     }
 
     /// `-seedOwnTargets`: a coach's 180 g protein, 210 g carbs and 60 g fat, which is 2,100 kcal, as the person's own: from today over
@@ -99,13 +109,8 @@ extension MacroApp {
         guard let analysis = analysed.analysis else { return }
         let coach = MacroTargets.grams(protein: 180, carbs: 210, fat: 60)
         if read.plan != nil {
-            var own = OwnTargets.record(coach, analysis, today: moment.today)
-            own.updatedAt = moment.now
-            _ = try save(CheckInSaves.own(own, stored: try all(CheckIn.self)), moment)
-            var settings = read.settings
-            settings.checkInPutAway = CheckInSaves.weekCheckInDay(try all(CheckIn.self), today: moment.today)
-            settings.updatedAt = PlanEdits.stamp(moment.now, after: settings.updatedAt)
-            try fill([settings], moment)
+            let save = BridgeJSON.string(MacroTargetsSave(action: UUID().uuidString, numbers: MacroTargetNumbers(coach)))
+            _ = try saveTargetsJSON(requestJSON: save, nowMillis: moment.now.wholeMilliseconds, zoneID: moment.zone.identifier)
         } else if let start = read.settings.assessmentStart {
             // As if set at onboarding, so the assessment ran under them.
             var own = OwnTargets.record(coach, on: start, expenditure: analysis.maintenance.formula, plan: nil)
