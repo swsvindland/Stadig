@@ -20,8 +20,8 @@
 #                  under two time zones, and check each count against the Mac's (ANDROID_TEST_ABI: arm64-v8a, x86_64)
 #   android-build  build the Android modules with Gradle and run their tests and Android Lint (no device)
 #   android-lint   Android Lint and the Kotlin formatter's check
-#   android-connected [module...]  the device tests (:sharing, :swift, :macro:swift, :lift:app and :macro:app, or the modules
-#                  named) on this checkout's phone emulator, booted if needed and left running
+#   android-connected [lift|macro|module...]  the device tests (:sharing, :swift and :lift:app are lift's, :macro:swift and :macro:app
+#                  macro's; both by default, or the modules named) on this checkout's phone emulator, booted if needed and left running
 #   android-gradle <task>...  any Gradle tasks in Android/, with the JDK and SDK the other android-* commands use
 #                  (android-gradle :lift:app:signingReport; android-gradle ktlintFormat fixes Kotlin's formatting)
 #   android-shot <name> [launch arg...]  a screenshot of an app's debug build on the phone emulator, into SHOT_DIR

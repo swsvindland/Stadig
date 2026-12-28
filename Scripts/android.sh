@@ -16,7 +16,7 @@
 #   android_lint          Android Lint and the Kotlin formatter's check (the formatter's fix: android_gradle ktlintFormat)
 #   android_gradle <task>...  any Gradle tasks, with the JDK and SDK found here (gradle_run, its other name, too):
 #                         android_gradle :lift:app:signingReport, or ktlintFormat
-#   android_connected [module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
+#   android_connected [lift|macro|module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
 #                         (default :sharing :swift :macro:swift :lift:app :macro:app) with Gradle's connectedDebugAndroidTest on it
 #   android_connected_counts [module...]  the device tests each module's last connected run ran, and each that failed by its name
 #                         and the first line of why; fails when one failed, or a module ran none
@@ -651,16 +651,23 @@ for file in files:
 PYTHON
 }
 
-# The device tests of the modules named (default :sharing, :swift, :macro:swift, :lift:app and :macro:app) on this checkout's phone
-# emulator, which is booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
+# The device tests of the modules named, or of `lift` or `macro`, each app's part of them all, which CI runs in a job of its own (without
+# one of these it's both), on this checkout's phone emulator, which is booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
 # device or emulator on the machine never runs them. Each module's old results are removed first and counted after
 # (android_connected_counts), so a run that ran nothing fails instead of passing, and one with failures names them. With --continue
 # a module's failures don't keep the next from running: without it, the next runs only if it had begun by then.
 android_connected() {
   local serial module code=0
   serial=$(android_serial phone) || return 1
-  local -a modules=("$@")
-  (( ${#modules} )) || modules=(:sharing :swift :macro:swift :lift:app :macro:app)
+  local -a modules=() lift=(:sharing :swift :lift:app) macro=(:macro:swift :macro:app)
+  (( $# )) || set -- lift macro
+  for module in "$@"; do
+    case $module in
+      lift) modules+=($lift) ;;
+      macro) modules+=($macro) ;;
+      *) modules+=($module) ;;
+    esac
+  done
   local -a tasks=() builds=()
   for module in $modules; do
     builds+=("${module}:assembleDebug" "${module}:assembleDebugAndroidTest")
