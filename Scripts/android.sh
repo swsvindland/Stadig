@@ -246,8 +246,10 @@ android_serial() {
     print -u2 "$serial ($name) runs $abi, but ANDROID_TEST_ABI is $(test_abi): stop it with $adb -s $serial emu kill, or set ANDROID_TEST_ABI=$abi"
     return 1
   fi
-  # What CI's log shows for the minimum level: the API the tests really ran on.
-  print -u2 "== $name: API $($adb -s $serial shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')"
+  # What CI's log shows for the minimum level: the API the tests really ran on. And which navigation bar was at the pages' foot, since an
+  # image comes with its own: 48 dp of three buttons (mode 0) or 24 dp to swipe from (2).
+  print -u2 "== $name: API $($adb -s $serial shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')," \
+    "navigation mode $($adb -s $serial shell settings get secure navigation_mode 2>/dev/null | tr -d '\r')"
   print $serial
 }
 

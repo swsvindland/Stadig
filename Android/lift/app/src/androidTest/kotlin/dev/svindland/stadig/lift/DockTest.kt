@@ -665,10 +665,10 @@ class DockTest {
         body: () -> Unit,
     ) {
         try {
-            shell("settings put system font_scale $scale")
+            setTextSize(scale)
             body()
         } finally {
-            shell("settings put system font_scale 1.0")
+            setTextSize(1f)
         }
     }
 
