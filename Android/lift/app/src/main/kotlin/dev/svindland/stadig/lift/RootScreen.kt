@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -48,6 +49,7 @@ import dev.svindland.stadig.lift.settings.SettingsKey
 import dev.svindland.stadig.lift.settings.SourcesKey
 import dev.svindland.stadig.lift.shared.AppState
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.LiftLinks
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
 import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeProblem
@@ -63,16 +65,17 @@ internal val LocalMessageHeight = compositionLocalOf { 0 }
 /**
  * The app's root: what the model's status says to show. Reading it is the plain Ink page; a store that won't open is
  * said in words with Try again (never onboarding laid over it); a person who hasn't set up gets onboarding, and one who
- * has gets the main screen. Test tags are exposed as resource ids here, for UI automation.
+ * has gets the main screen, which follows [links]. Test tags are exposed as resource ids here, for UI automation.
  */
 @Composable
 fun RootScreen(
     model: LiftAppModel,
     arguments: LaunchArguments,
+    links: LiftLinks? = null,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     TextLayoutDirection {
-        RootContent(model, arguments, state)
+        RootContent(model, arguments, links, state)
     }
 }
 
@@ -80,6 +83,7 @@ fun RootScreen(
 private fun RootContent(
     model: LiftAppModel,
     arguments: LaunchArguments,
+    links: LiftLinks?,
     state: AppState,
 ) {
     val problem by model.problem.collectAsStateWithLifecycle()
@@ -111,7 +115,7 @@ private fun RootContent(
     val root = Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true }
     RootPage(said, undo, root) { problemHeight ->
         CompositionLocalProvider(LocalMessageHeight provides problemHeight) {
-            Page(model, arguments, state)
+            Page(model, arguments, links, state)
         }
     }
 }
@@ -121,6 +125,7 @@ private fun RootContent(
 private fun Page(
     model: LiftAppModel,
     arguments: LaunchArguments,
+    links: LiftLinks?,
     state: AppState,
 ) {
     when (state) {
@@ -143,8 +148,11 @@ private fun Page(
                         initial = arguments.firstPages(),
                         sessionSheet = arguments.sessionSheet,
                         sessionLook = arguments.sessionLook,
+                        links = links,
                     )
                 } else {
+                    // There's nothing to start yet, and the end of setup isn't to start what was asked for before it.
+                    LaunchedEffect(links) { links?.waiting?.collect { if (it != null) links.taken() } }
                     // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
                     val onboarding =
                         viewModel {

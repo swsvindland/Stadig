@@ -8,6 +8,9 @@
     <string name="rest_alarm_next">Next: %1$s</string>
     <!-- The running session's notification has its words in :lift:shared's strings_notice.xml. -->
     <string name="session_channel_name">Session in progress</string>
+    <!-- The icon's shortcut, which iOS has none of. Launchers cut the first at about 10 letters and the second at about 25. -->
+    <string name="shortcut_start">Start</string>
+    <string name="shortcut_start_long">Start today\'s session</string>
 
     <!-- Onboarding, in iOS's words (OnboardingView.swift). -->
     <string name="onboarding_get_started">Get started</string>

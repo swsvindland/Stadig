@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -23,6 +24,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
+import dev.svindland.stadig.alerts.rememberNotificationAsk
 import dev.svindland.stadig.design.Announcement
 import dev.svindland.stadig.design.Covers
 import dev.svindland.stadig.design.InkTab
@@ -62,6 +64,8 @@ import dev.svindland.stadig.lift.shared.BodyViewModel
 import dev.svindland.stadig.lift.shared.Ended
 import dev.svindland.stadig.lift.shared.HistoryViewModel
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.LiftLink
+import dev.svindland.stadig.lift.shared.LiftLinks
 import dev.svindland.stadig.lift.shared.LiveBarViewModel
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
 import dev.svindland.stadig.lift.shared.MeasurementViewModel
@@ -120,6 +124,10 @@ data class SummaryKey(
  * A summary opens once for each id (P76), over whichever tab shows and however it comes: the session's end (`Ended.Summary`), or one
  * waiting in the app's status (a session left open for hours that Swift closed on this launch), however many times that says it. The
  * summary's page reads it, and the status then stops saying so.
+ *
+ * What the app was opened for from outside it ([links]) is done here, over whichever page it was left on: the session opens over the tabs,
+ * and closes none of their pages. A sheet that was up goes with its page, and is there again, with what was typed, when the session's page
+ * goes.
  */
 @Composable
 fun MainScreen(
@@ -130,6 +138,7 @@ fun MainScreen(
     sessionSheet: String? = null,
     sessionLook: Int? = null,
     clock: () -> Long = System::currentTimeMillis,
+    links: LiftLinks? = null,
 ) {
     val stacks = rememberMainStacks(initial)
     // The ids already opened: kept through a recreate, so a rotation doesn't open the same summary again.
@@ -198,6 +207,32 @@ fun MainScreen(
 
     fun openSession() = stacks.openOver(SessionKey)
 
+    // As it was left there: selected again, the tab that shows would close its pages.
+    fun showToday() {
+        if (stacks.tab != MainTab.TODAY) stacks.select(MainTab.TODAY)
+    }
+    LaunchedEffect(links, today, bar, stacks) {
+        links?.waiting?.collect { link ->
+            if (link != null) links.taken()
+            when (link) {
+                LiftLink.START -> today.startByLink()
+                LiftLink.SESSION -> if (bar.noneRuns()) showToday() else openSession()
+                null -> Unit
+            }
+        }
+    }
+    val askForNotifications = rememberNotificationAsk(arguments.uiTesting)
+    LaunchedEffect(today, stacks) {
+        today.linked.collect { runs ->
+            if (runs) {
+                openSession()
+                askForNotifications()
+            } else {
+                showToday()
+            }
+        }
+    }
+
     // What of the session wasn't saved is the page's to say while it shows, and the root's while it doesn't.
     val sessionShows = stacks.top == SessionKey
     LaunchedEffect(sessionShows) { model.sessionShows(sessionShows) }
@@ -233,6 +268,7 @@ fun MainScreen(
         }
     }
     val covers = remember { Covers() }
+    val sheetsKept = rememberSaveableStateHolder()
     val entries =
         stacks.entries(
             entryProvider {
@@ -442,9 +478,14 @@ fun MainScreen(
     ) {
         CompositionLocalProvider(LocalCovers provides covers) {
             NavDisplay(entries, onBack = stacks::back)
-            NextBlockSheet(nextBlock)
             PhotoNotAdded(model)
-            MeasurementSheet(tape)
+            // Over the tabs, and so under what's over those: a link opens the session wherever the person was.
+            if (stacks.tabsShow) {
+                sheetsKept.SaveableStateProvider("tabs") {
+                    NextBlockSheet(nextBlock)
+                    MeasurementSheet(tape)
+                }
+            }
         }
     }
     Said(ranOut, tag = "session.holdRanOut")

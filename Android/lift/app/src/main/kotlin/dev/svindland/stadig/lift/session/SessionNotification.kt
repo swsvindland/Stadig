@@ -16,6 +16,7 @@ import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.openTheApp
+import dev.svindland.stadig.lift.shared.LiftLink
 import dev.svindland.stadig.lift.shared.LiveView
 import dev.svindland.stadig.lift.shared.RestAlarmRequest
 import dev.svindland.stadig.lift.shared.RunningSession
@@ -37,7 +38,7 @@ class SessionNotification(
     private val context = context.applicationContext
     private val record = SessionNoticeRecord.of(context)
     private val notice = OngoingNotice(context, ID, SessionChannel.ID)
-    private val open by lazy { openTheApp(this.context) }
+    private val open by lazy { openTheApp(this.context, LiftLink.SESSION) }
     private val left = OnTimeAlarm(context, "${context.packageName}.SESSION_LEFT", SessionOverReceiver.intent(context))
 
     /** The time [left] is set for: most answers about a session move it, and those that don't leave it be. */

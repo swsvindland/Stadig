@@ -137,6 +137,10 @@ internal class MainStacks(
     val atRoot: Boolean
         get() = over.isEmpty() && ofTheTab.size == 1
 
+    /** Whether a tab's page is what shows, and none that's over them. */
+    val tabsShow: Boolean
+        get() = over.isEmpty()
+
     /** Shows [next] as it was left; the one shown already goes back to its first page. */
     fun select(next: MainTab) {
         if (next == tab) {

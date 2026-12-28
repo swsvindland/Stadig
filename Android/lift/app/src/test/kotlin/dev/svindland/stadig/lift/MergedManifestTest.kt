@@ -39,6 +39,17 @@ class MergedManifestTest {
         assertEquals("android.permission.DUMP", open.single { it.android("name") == PROFILES }.android("permission"))
     }
 
+    /** Else a tap on the notification or the widget opens a second app over the one that's open. The shortcut's page needs a task of its own. */
+    @Test
+    fun aTapOutsideTheAppComesToTheOneThatsOpen() {
+        val activities = all("activity").associateBy { it.android("name")?.substringAfterLast('.') }
+        // As a name or as what the merger makes of it.
+        assertTrue(activities.getValue("MainActivity").android("launchMode") in listOf("singleTop", "1"))
+        assertEquals("", activities.getValue("ShortcutActivity").android("taskAffinity"))
+        val shortcuts = all("meta-data").single { it.android("name") == "android.app.shortcuts" }
+        assertTrue(shortcuts.parentNode === activities.getValue("MainActivity"))
+    }
+
     @Test
     fun theProviderAsksForThePermission() {
         val provider = all("provider").single { it.android("name") == PROVIDER }

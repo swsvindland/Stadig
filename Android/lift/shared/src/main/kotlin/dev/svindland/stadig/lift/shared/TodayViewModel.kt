@@ -65,6 +65,11 @@ class TodayViewModel(
     /** What Today asks the screen to do: open the session. Each is delivered once. */
     val events: Flow<TodayEvent> = channel.receiveAsFlow()
 
+    private val linkAnswers = Channel<Boolean>(Channel.BUFFERED)
+
+    /** What came of each [startByLink] that Swift has answered: whether a session runs, to be opened over whichever page is up. */
+    val linked: Flow<Boolean> = linkAnswers.receiveAsFlow()
+
     /** Whether Today is in front; see [showing]. */
     private var inFront = true
 
@@ -73,6 +78,9 @@ class TodayViewModel(
     /** The model's mark when the screen was last asked for; null before that, and once the answer was a failure. */
     private var askedAt: StatusMark? = null
     private var starting = false
+
+    /** The start that's out was asked for by a link too, whether or not it was first. */
+    private var byLink = false
 
     /** The person let go of the Start that failed: if it's out again already and fails, that isn't said. */
     private var startDismissed = false
@@ -158,23 +166,36 @@ class TodayViewModel(
                 when (val answer = model.session(SessionRequest.of(SessionActions.START, minutes = picked))) {
                     is BridgeResult.Ok -> {
                         problems.settle(START)
-                        if (answer.value.live == null) {
-                            pull()
-                        } else if (inFront) {
+                        val runs = answer.value.live != null
+                        if (!runs) pull()
+                        if (byLink) {
+                            linkAnswers.send(runs)
+                        } else if (runs && inFront) {
                             channel.send(TodayEvent.OpenSession)
                         }
                     }
 
                     is BridgeResult.Failed -> {
                         val letGo = { startDismissed = true }
-                        val problem = AppProblem(answer.problem, write = true, letGo = letGo, again = ::start)
+                        val again = if (byLink) ::startByLink else ::start
+                        val problem = AppProblem(answer.problem, write = true, letGo = letGo, again = again)
                         if (!startDismissed) problems.say(START, problem)
                     }
                 }
             } finally {
                 starting = false
+                byLink = false
             }
         }
+    }
+
+    /**
+     * [start], asked for from outside the app: the widget or the icon's shortcut. The person may have left the app on any of its pages, so
+     * what comes of it is [linked]'s to tell and not Today's. With a session running, Swift answers with that one.
+     */
+    fun startByLink() {
+        byLink = true
+        start()
     }
 
     /** The sauna question's answer: the rooms the gym has, by their ids, and none of them for Neither. */

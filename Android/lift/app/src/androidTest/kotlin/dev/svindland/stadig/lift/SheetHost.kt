@@ -320,7 +320,8 @@ internal class SheetHost(
 
     /**
      * The app, as a debug launch with [args] opens it, on a phone in [language], and [first] of what's there waited for. `-locale` won't
-     * do: what it tells the page doesn't reach a sheet, whose window reads the phone's own.
+     * do: what it tells the page doesn't reach a sheet, whose window reads the phone's own. [action] and [flags] are the intent's, for a
+     * launch by a link.
      */
     fun launch(
         vararg args: String,
@@ -328,6 +329,8 @@ internal class SheetHost(
         language: String? = null,
         seeded: Boolean = true,
         first: String = "today.scores",
+        action: String? = null,
+        flags: Int = 0,
     ) {
         if (language != null) {
             inLanguage = true
@@ -340,7 +343,11 @@ internal class SheetHost(
         }
         val lifter = if (seeded) arrayOf("-seedSampleData") else emptyArray()
         val all = arrayOf("-inMemoryStore", "-uiTesting", *lifter, *args)
-        val intent = Intent(instrumentation.targetContext, MainActivity::class.java).putExtra("args", all)
+        val intent =
+            Intent(
+                instrumentation.targetContext,
+                MainActivity::class.java,
+            ).putExtra("args", all).setAction(action).addFlags(flags)
         scenario = ActivityScenario.launch<MainActivity>(intent)
         waitFor(first, timeout = 30_000)
     }

@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,8 +16,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.svindland.stadig.alerts.AppForeground
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.ProvideWindow
@@ -26,6 +30,8 @@ import dev.svindland.stadig.design.inTextLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.rest.RestAlarmReceiver
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.LiftLink
+import dev.svindland.stadig.lift.shared.LiftLinks
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
 import kotlinx.coroutines.launch
 
@@ -35,6 +41,7 @@ import kotlinx.coroutines.launch
  */
 class MainActivity : ComponentActivity() {
     private var model: LiftAppModel? = null
+    private var links: LiftLinks? = null
 
     /** Before anything is shown: every window's text is in English, in the phone's region. */
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(newBase.inTextLocale())
@@ -54,6 +61,12 @@ class MainActivity : ComponentActivity() {
                 liveNotice = arguments.liveNotice,
             )
         model = app
+        val factory = viewModelFactory { initializer { LiftLinks(app.state, app.data.restoring) } }
+        val links = ViewModelProvider(this, factory)[LiftLinks::class]
+        this.links = links
+        // The tap that opened the app is followed once. The activity made again has its intent still, and so has an app that was left with
+        // Back and is opened from the list of recent ones.
+        if (fresh && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) follow(intent)
         // Midnight with the app open moves Today on within a minute; onResume reads for a night in the background.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { app.followTheClock() } }
         // `-skipOnboarding` finishes onboarding, and `-seedSampleData`, `-startSession` and the rest of DebugSession move the app
@@ -75,7 +88,7 @@ class MainActivity : ComponentActivity() {
                     if (waiting) {
                         Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
                     } else {
-                        RootScreen(app, arguments)
+                        RootScreen(app, arguments, links)
                     }
                 }
             }
@@ -87,6 +100,16 @@ class MainActivity : ComponentActivity() {
             // `-locale`: a sheet is opened from the view, so its window has the view's language too.
             setContentView(ComposeView(asOnAPhoneIn(locale)).apply { setContent(screens) })
         }
+    }
+
+    /** A tap outside the app while it's open. The intent isn't kept: a recreate reads the launch arguments from the first. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        follow(intent)
+    }
+
+    private fun follow(intent: Intent) {
+        LiftLink.of(intent.action)?.let { links?.came(it) }
     }
 
     override fun onPause() {

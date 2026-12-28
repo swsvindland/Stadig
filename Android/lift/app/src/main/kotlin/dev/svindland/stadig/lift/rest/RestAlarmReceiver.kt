@@ -10,6 +10,7 @@ import dev.svindland.stadig.alerts.AppForeground
 import dev.svindland.stadig.lift.LiftApplication
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.openTheApp
+import dev.svindland.stadig.lift.shared.LiftLink
 import dev.svindland.stadig.lift.shared.RestAlarmRequest
 
 /**
@@ -52,7 +53,7 @@ private fun restsUp(
         .setContentTitle(said.getString(TITLE))
         .setCategory(Notification.CATEGORY_ALARM)
         .setAutoCancel(true)
-        .setContentIntent(openTheApp(context))
+        .setContentIntent(openTheApp(context, LiftLink.SESSION))
 
 private const val SESSION = "sessionId"
 private const val ENDS_AT = "endsAtMillis"

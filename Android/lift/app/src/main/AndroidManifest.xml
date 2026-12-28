@@ -46,10 +46,12 @@
         <!-- It takes a turn, another size, a fold, another screen's touch or colours and a keyboard put on or taken off itself: Compose lays
              all of it out again. Made again for each it would lose the phone's keyboard, and at every step of a window's edge that's dragged.
              Another language, text size or density, and the night, still have it made again. -->
+        <!-- singleTop: a tap on the notification, the widget or the icon's shortcut is told to the app that's open (MainActivity.onNewIntent). -->
         <activity
             android:name=".MainActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|touchscreen|colorMode|keyboard|keyboardHidden|navigation"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <!-- A desktop's window, as it opens. No least size: phones with Android 12 to 16 can refuse a split screen to an app that has one. -->
             <layout
@@ -59,7 +61,19 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- In a task of its own, which Android empties for it, and not in the list of recent apps. -->
+        <activity
+            android:name=".ShortcutActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <!-- What's shared is read through it, and nothing else can be (shared_files). It runs before Application.onCreate, and calls no Swift. -->
         <provider
