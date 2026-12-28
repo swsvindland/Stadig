@@ -20,7 +20,7 @@ extension MacroApp {
         let day = try Self.day(request.day, moment)
         let picked = request.pickedMillis.map { Date(wholeMilliseconds: $0) }
         let (records, analysed) = try analysed(at: moment)
-        search.follow(records.foodLog.eaten, now: moment.now)
+        search.follow(records.foodLog.eaten, own: records.own, now: moment.now)
 
         let usual = suggestions(on: day, picked: picked, records, moment)
         let time = LogTime.date(picked: picked, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
@@ -32,13 +32,13 @@ extension MacroApp {
         if let words, words.text.isEmpty {
             groups = LoggerList.suggested(
                 usual: usual.moment, meals: usual.meals.map(\.meal), again: usual.logAgain, at: usual.isTimed ? time : nil,
-                favorites: search.personal.filter(\.favorite), own: [], saved: records.savedMeals, calendar: moment.calendar)
+                favorites: search.personal.filter(\.favorite), own: records.own.foods, saved: records.savedMeals, calendar: moment.calendar)
         } else {
             groups = words.map { LoggerList.typed($0, results: foods, meals: usual.meals.map(\.meal), bestNearField: true) } ?? []
         }
-        let offers = groups.flatMap(\.items).map { offer($0, words) }
+        let offers = groups.flatMap(\.items).map { offer($0, words, records.own) }
         let answer = loggerOffers.offer(offers, as: UUID().uuidString)
-        var rows = zip(offers.indices, offers).map { MacroLoggerRow(id: "\(answer)/\($0)", $1, savedMeals: records.savedMeals) }[...]
+        var rows = zip(offers.indices, offers).map { MacroLoggerRow(id: "\(answer)/\($0)", $1, records) }[...]
 
         let times = UsualMeals.times(usual.times, on: day, today: moment.today, now: moment.now)
         let label = MacroLoggerTime(picked: picked, day: day, moment)
@@ -74,12 +74,13 @@ extension MacroApp {
             try log(request.action, asked: .logger(request), moment) { () throws(MacroCoreError) in
                 let time = LogTime.date(picked: picked, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
                 guard let row = request.row else {
-                    search.follow(records.foodLog.eaten, now: moment.now)
-                    return best(for: request.text ?? "").map { tap(on: $0, at: time, request, moment) } ?? FoodTap(asked: .logger(request), foods: [])
+                    search.follow(records.foodLog.eaten, own: records.own, now: moment.now)
+                    guard let best = best(for: request.text ?? "", records.own) else { return FoodTap(asked: .logger(request), foods: []) }
+                    return try tap(on: best, at: time, request, moment)
                 }
                 guard let offer = loggerOffer(row) else { return nil }
                 if case .meal(let meal) = offer.item, !records.savedMeals.contains(where: { $0.id == meal.id }) { return nil }
-                return tap(on: offer, at: time, request, moment)
+                return try tap(on: offer, at: time, request, moment)
             }?.receipt ?? tooLate(moment)
         }
         return BridgeJSON.string(receipt)
@@ -116,7 +117,7 @@ extension MacroApp {
     private func suggestions(on day: Day, picked: Date?, _ records: MacroRecords, _ moment: Moment) -> LoggerSuggestions {
         if let made = loggerSuggestions, made.isFor(day, picked, revision, analyses, moment) { return made }
         let made = LoggerSuggestions(
-            on: day, picked: picked, revision: revision, analyses: analyses, records,
+            on: day, picked: picked, revision: revision, analyses: analyses, records, suggested: suggested(records),
             now: day == moment.today && picked == nil ? ranking(records, moment) : nil, moment)
         loggerSuggestions = made
         return made
@@ -137,15 +138,17 @@ extension MacroApp {
 
     // MARK: - What a tap logs
 
-    /// A row as it's offered: what's typed gives a food that's found its amount, and any other is at its usual one.
-    private func offer(_ item: LoggerList.Item, _ words: LoggerWords?) -> LoggerOffer {
+    /// A row as it's offered: what's typed gives a food that's found its amount, and any other is at its usual one. A saved meal's foods are
+    /// at the person's numbers, as a tap logs them.
+    private func offer(_ item: LoggerList.Item, _ words: LoggerWords?, _ own: OwnFoods) -> LoggerOffer {
         switch item {
         case .food(let food, _): LoggerOffer(item: item, amount: (words ?? LoggerWords("")).portion(of: food, personal: search.personal))
-        case .favorite(let own): LoggerOffer(item: item, amount: PersonalFoods.portion(of: own.food, in: search.personal))
+        case .favorite(let starred): LoggerOffer(item: item, amount: PersonalFoods.portion(of: starred.food, in: search.personal))
         case .mine(let food): LoggerOffer(item: item, amount: PersonalFoods.portion(of: food, in: search.personal))
         case .quickAdd: LoggerOffer(item: item, part: words?.quickAdd?.part)
-        case .again(let again): LoggerOffer(item: item, opens: again.template.foodID.flatMap(search.food)?.id)
-        case .usual, .meal: LoggerOffer(item: item)
+        case .again(let again): LoggerOffer(item: item, opens: again.template.foodID.flatMap { search.food($0, own: own) }?.id)
+        case .meal(let meal): LoggerOffer(item: .meal(own.asLogged(meal)))
+        case .usual: LoggerOffer(item: item)
         }
     }
 
@@ -156,15 +159,15 @@ extension MacroApp {
     }
 
     /// What Return logs: the calories typed, or the best food for the words.
-    private func best(for text: String) -> LoggerOffer? {
+    private func best(for text: String, _ own: OwnFoods) -> LoggerOffer? {
         guard let words = Self.words(text), !words.query.isEmpty else { return nil }
-        if let quickAdd = words.quickAdd { return offer(.quickAdd(quickAdd.kcal), words) }
-        return search.list(for: words.query, searching: true)?.first.map { offer(.food($0.food, best: true), words) }
+        if let quickAdd = words.quickAdd { return offer(.quickAdd(quickAdd.kcal), words, own) }
+        return search.list(for: words.query, searching: true)?.first.map { offer(.food($0.food, best: true), words, own) }
     }
 
-    private func tap(on offer: LoggerOffer, at time: Date, _ request: MacroLoggerAdd, _ moment: Moment) -> FoodTap {
+    private func tap(on offer: LoggerOffer, at time: Date, _ request: MacroLoggerAdd, _ moment: Moment) throws(MacroCoreError) -> FoodTap {
         FoodTap(
-            asked: .logger(request), foods: Self.newEntries(offer.entries(at: time, calendar: moment.calendar), moment), said: offer.said)
+            asked: .logger(request), foods: try newEntries(offer.entries(at: time, calendar: moment.calendar), moment), said: offer.said)
     }
 }
 
@@ -186,16 +189,15 @@ struct LoggerSuggestions {
     /// What's oldest in it: the ranking, which can have been there before the logger was.
     private var made: Date
 
-    /// `now` is what's worth logging again about now, where that's the time. It's the last analysis's, which can be from before the last
-    /// write.
+    /// `eaten` is the log as suggestions read it (`MacroApp.suggested`). `now` is what's worth logging again about now, where that's the
+    /// time. It's the last analysis's, which can be from before the last write.
     init(
-        on day: Day, picked: Date?, revision: Int, analyses: Int, _ records: MacroRecords, now ranking: MacroApp.Ranking?,
-        _ moment: MacroApp.Moment
+        on day: Day, picked: Date?, revision: Int, analyses: Int, _ records: MacroRecords, suggested eaten: [FoodEntry],
+        now ranking: MacroApp.Ranking?, _ moment: MacroApp.Moment
     ) {
         (self.day, self.picked, self.revision, self.analyses) = (day, picked, revision, analyses)
         made = ranking?.at ?? moment.now
         let calendar = moment.calendar
-        let eaten = records.foodLog.eaten
         times = UsualMeals.on(day, entries: eaten, today: moment.today, calendar: calendar)
         isTimed = ranking == nil
         if let ranking {
@@ -293,14 +295,14 @@ extension MacroLoggerGroup {
 }
 
 extension MacroLoggerRow {
-    init(id: String, _ offer: LoggerOffer, savedMeals: [SavedMeal]) {
+    init(id: String, _ offer: LoggerOffer, _ records: MacroRecords) {
         switch offer.item {
         case .quickAdd(let kcal):
             self.init(
                 id: id, key: "quickAdd", .quickAdd, name: "Quick add", fullName: offer.part.map(ComposerReading.quickAddName) ?? "Quick add",
                 kcal: kcal, best: true)
         case .usual(let moment):
-            let name = SavedMeals.name(of: moment, in: savedMeals)
+            let name = SavedMeals.name(of: moment, in: records.savedMeals)
             self.init(
                 id: id, key: "usual.\(moment.id)", .usual, name: name, fullName: name, kcal: moment.nutrients.kcal, foods: moment.entries.count,
                 timeMillis: moment.start.wholeMilliseconds)
@@ -314,30 +316,32 @@ extension MacroLoggerRow {
                 id: id, key: "again.\(item.id)", .again, name: FoodLabel.short(food.name), fullName: food.name, brand: food.brand,
                 amount: food.amountLabel, kcal: food.nutrients.kcal, protein: food.nutrients.protein, marker: FoodMarker.of(food.name),
                 food: offer.opens)
-        case .food(let food, let best): self.init(id: id, .food, food, offer.amount, best: best)
-        case .favorite(let own): self.init(id: id, .favorite, own.food, offer.amount)
-        case .mine(let food): self.init(id: id, .mine, food, offer.amount)
+        case .food(let food, let best): self.init(id: id, .food, food, offer.amount, best: best, records.own)
+        case .favorite(let starred): self.init(id: id, .favorite, starred.food, offer.amount, records.own)
+        case .mine(let food): self.init(id: id, .mine, food, offer.amount, records.own)
         }
     }
 
-    private init(id: String, _ kind: MacroLoggerRowKind, _ food: Food, _ amount: (unit: PortionUnit, count: Double)?, best: Bool = false) {
+    private init(
+        id: String, _ kind: MacroLoggerRowKind, _ food: Food, _ amount: (unit: PortionUnit, count: Double)?, best: Bool = false, _ own: OwnFoods
+    ) {
         let name = FoodLabel.spoken(food.name)
         let nutrients = amount.map { FoodUnits.nutrients(food, count: $0.count, unit: $0.unit) } ?? .zero
         self.init(
             id: id, key: "\(kind.rawValue).\(food.id)", kind, name: name.short, rest: name.rest, fullName: food.name, brand: food.brandToShow,
             amount: amount.map { FoodUnits.label(count: $0.count, unit: $0.unit) }, kcal: nutrients.kcal, protein: nutrients.protein,
-            marker: FoodMarker.of(food.name), food: food.id, best: best)
+            marker: FoodMarker.of(food.name), food: food.id, best: best, starred: own.favorites.contains(food.id))
     }
 
     private init(
         id: String, key: String, _ kind: MacroLoggerRowKind, name: String, rest: String? = nil, fullName: String, brand: String? = nil,
         amount: String? = nil, kcal: Double, protein: Double? = nil, foods: Int? = nil, timeMillis: Int64? = nil, marker: String? = nil,
-        food: String? = nil, meal: String? = nil, best: Bool = false
+        food: String? = nil, meal: String? = nil, best: Bool = false, starred: Bool = false
     ) {
         self.init(
             id: id, key: key, kind: kind.rawValue, name: name, rest: rest, fullName: fullName, brand: brand, amount: amount,
             kcal: Int(whole: kcal), protein: protein.map { Int(whole: $0) }, foods: foods, timeMillis: timeMillis, marker: marker, food: food,
-            meal: meal, best: best)
+            meal: meal, best: best, starred: starred)
     }
 }
 

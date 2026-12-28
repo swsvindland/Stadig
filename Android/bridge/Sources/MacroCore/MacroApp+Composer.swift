@@ -21,13 +21,13 @@ extension MacroApp {
         let (records, analysed) = try analysed(at: moment)
 
         let text = request.submitted.map { ComposerSubmission.left(in: request.text, submitted: $0, keeping: request.keeping ?? "") } ?? request.text
-        search.follow(records.foodLog.eaten, now: moment.now)
+        search.follow(records.foodLog.eaten, own: records.own, now: moment.now)
         let reading = reading(TypedText(text), searching: request.search, moment)
 
         var offered: ComposerTiles?
         if day == moment.today, text.allSatisfy(\.isWhitespace) {
             offered = ComposerTiles(
-                today: records.entries(on: day), entries: records.foodLog.eaten, logAgain: ranking(records, moment).logAgain, now: moment.now,
+                today: records.entries(on: day), entries: suggested(records), logAgain: ranking(records, moment).logAgain, now: moment.now,
                 calendar: moment.calendar)
         }
         return BridgeJSON.string(
@@ -88,7 +88,10 @@ extension MacroApp {
 
     /// Lets go of what search holds only to be quick, as the app leaves the screen or the phone runs short: the next key has it found
     /// again.
-    public func releaseMemory() { search.releaseMemory() }
+    public func releaseMemory() {
+        search.releaseMemory()
+        suggestedLog = nil
+    }
 
     // MARK: - What's read, and what a tap logs
 
@@ -111,11 +114,10 @@ extension MacroApp {
     private func tap(_ request: MacroComposerLog, on day: Day, _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> FoodTap? {
         let start = LogTime.date(picked: nil, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
         if let tile = request.tile {
-            return tileOffers[tile].map {
-                FoodTap(asked: .composer(request), foods: Self.newEntries([LogAgain.copy($0, to: start, calendar: moment.calendar)], moment))
-            }
+            guard let food = tileOffers[tile] else { return nil }
+            return FoodTap(asked: .composer(request), foods: try newEntries([LogAgain.copy(food, to: start, calendar: moment.calendar)], moment))
         }
-        search.follow(records.foodLog.eaten, now: moment.now)
+        search.follow(records.foodLog.eaten, own: records.own, now: moment.now)
         let typed: TypedFoods
         if let pick = request.pick {
             guard let offer = matchOffers[pick] else { return nil }
@@ -126,7 +128,7 @@ extension MacroApp {
         }
         // A meal's foods go in a second apart, so that they keep the order they were typed in.
         let foods = ComposerSubmission.timed(typed.entries, from: start, calendar: moment.calendar)
-        return FoodTap(asked: .composer(request), foods: Self.newEntries(foods, moment), typed: typed)
+        return FoodTap(asked: .composer(request), foods: try newEntries(foods, moment), typed: typed)
     }
 
     /// What Return logs.
@@ -288,10 +290,21 @@ struct Offers<Offered> {
 
     private var offered: [(id: String, what: Offered)] = []
 
+    /// How many times all of it has been let go of, which the ids then say.
+    private var times = 0
+
     init(kept: Int) { self.kept = kept }
 
+    /// Lets go of what has been offered. What's offered from then on goes by another id, or a tap on a screen from before would be one on
+    /// what has its place now.
+    mutating func forget() {
+        offered = []
+        times += 1
+    }
+
     /// Offers something, and gives the id a tap on it sends back. Offered again it's new again.
-    mutating func offer(_ what: Offered, as id: String) -> String {
+    mutating func offer(_ what: Offered, as name: String) -> String {
+        let id = times == 0 ? name : "\(name)~\(times)"
         offered.removeAll { $0.id == id }
         offered.append((id, what))
         if offered.count > kept { offered.removeFirst() }

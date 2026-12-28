@@ -25,6 +25,7 @@
         "value" : 2
       }
     ],
+    "corrected" : false,
     "fat" : 24,
     "fractions" : true,
     "kcal" : 800,

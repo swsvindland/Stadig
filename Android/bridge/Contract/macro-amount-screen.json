@@ -18,7 +18,9 @@
         "value" : 1.5
       }
     ],
+    "corrected" : true,
     "fat" : 1,
+    "favorite" : true,
     "fractions" : true,
     "kcal" : 308,
     "marker" : "🍚",

@@ -14,6 +14,7 @@ val NO_SEED =
         emptyYesterday = false,
         noMeals = false,
         upcoming = false,
+        ownFoods = false,
         checkIn = false,
         managedCut = false,
         cutDecision = false,

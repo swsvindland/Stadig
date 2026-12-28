@@ -1,3 +1,5 @@
+import FoodDatabase
+import FoodLogging
 import Foundation
 import NutritionEngine
 import SystemCore
@@ -115,6 +117,49 @@ extension MacroCoreSuites {
                 try app.delete(SavedMeal.self, ids: [meals[1].id], moment)
                 #expect(app.records?.savedMeals.map(\.name) == ["Porridge", "Bowl"])
                 #expect(try app.records == fresh(HandLog.now))
+            }
+        }
+
+        @Test func theirOwnFoodsAreKeptInStepToo() throws {
+            func food(_ id: String, _ kcal: Double) -> Food {
+                Food(id: id, name: "Bar", basis: .g, nutrients: Nutrients(kcal: kcal, protein: 1.0 / 3, carbs: 0, fat: 0), source: .usda)
+            }
+            try onDisk([]) { app, fresh in
+                var now = HandLog.now
+                /// One write a little later, which is compared with a fresh read, and that has nothing to analyse.
+                func step(_ what: String, _ write: (MacroApp.Moment) throws -> Void) throws {
+                    now += 61_000
+                    try write(try HandLog.moment(now))
+                    #expect(try app.records?.ownRecords == fresh(now).ownRecords, "\(what)")
+                }
+                _ = try app.analysed(at: try HandLog.moment(), settling: true)
+                app.beforeRead = { .storage("read again") }
+                let analyses = app.analyses
+                let oats = HandLog.granola(at: HandLog.at(8))
+                try step("a food of their own") { try app.put([oats, HandLog.granola(300, at: HandLog.at(8, 30))], $0) }
+                #expect(app.records?.own.foods.map(\.nutrients.kcal) == [300, 450])
+                try step("one changed") { try app.put([HandLog.granola(460, id: oats.id, at: $0.now.wholeMilliseconds)], $0) }
+                #expect(app.records?.own.foods.map(\.nutrients.kcal) == [460, 300])
+                try step("one deleted") { try app.delete(CustomFoodRecord.self, ids: [oats.id], $0) }
+                #expect(app.records?.own.foods.map(\.nutrients.kcal) == [300])
+
+                try step("two corrections") { moment in
+                    try app.put([1, 2].map { FoodCorrection(food: food("usda:\($0)", 100), updatedAt: moment.now) }, moment)
+                }
+                try step("one of them again") { try app.put([FoodCorrection(food: food("usda:1", 110), updatedAt: $0.now)], $0) }
+                #expect(app.records?.own.corrections.mapValues(\.nutrients.kcal) == ["usda:1": 110, "usda:2": 100])
+                #expect(app.records?.ownRecords.corrections.map(\.food.id) == ["usda:1", "usda:2"])
+                try step("one taken away") { try app.delete(FoodCorrection.self, ids: [FoodCorrection.id(for: "usda:1")], $0) }
+                #expect(app.records?.own.corrections.count == 1)
+
+                try step("two stars") { moment in
+                    try app.put(["usda:1", "off:2"].map { FavoriteRecord(foodID: $0, updatedAt: moment.now) }, moment)
+                }
+                #expect(app.records?.own.favorites == ["usda:1", "off:2"])
+                try step("one taken off") { try app.delete(FavoriteRecord.self, ids: [FavoriteRecord.id(for: "off:2")], $0) }
+                #expect(app.records?.own.favorites == ["usda:1"])
+                _ = try app.analysed(at: try HandLog.moment(now), settling: true)
+                #expect(app.analyses == analyses)
             }
         }
 

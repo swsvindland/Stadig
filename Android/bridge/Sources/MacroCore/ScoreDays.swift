@@ -44,10 +44,13 @@ extension MacroApp {
 
     /// Lets go of what this handle has read, for an erase or a restore, which puts other records in its place. The days' scores are read apart
     /// from the rest and have to go with it: after a restore the next reading finds somebody, and after an erase it can be the next person.
-    /// Left here, theirs would be measured from the days there were before, and those a backup brought wouldn't be.
+    /// Left here, theirs would be measured from the days there were before, and those a backup brought wouldn't be. What was found with the
+    /// person's own foods, and the log at their corrections, go too, or somebody else's search would list them.
     func forgetRecords() {
         records = nil
         scores = ScoreDays()
+        search.forget()
+        suggestedLog = nil
     }
 
     /// Every score, each with how far it has moved this month. Without a person nothing is measured. Stadig Lift's aren't read until the

@@ -101,6 +101,10 @@ data class MacroAmount(
     val marker: String,
     /** Where its numbers are from: "usda". Null for a food that isn't in a catalog, or not any more. */
     val source: String?,
+    /** Whether its numbers are the person's own in place of the [source]'s: "Your numbers, corrected from USDA FoodData Central". */
+    val corrected: Boolean,
+    /** Whether the person has starred the food. Null where there's no star to tap: a food that's logged, or a saved meal's. */
+    val favorite: Boolean?,
     /** The amount in big numerals: "1½", "0.5", and "0" for nothing. */
     val shown: String,
     /** What it's counted in: "g", "slice". Null for a multiple of what was logged, which [times] says. */

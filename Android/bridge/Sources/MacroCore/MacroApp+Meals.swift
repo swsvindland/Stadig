@@ -23,7 +23,7 @@ extension MacroApp {
         if let id = request.saved {
             let id = try Self.mealID(id)
             meal = records.savedMeals.first { $0.id == id }.map {
-                MacroMeal($0, skipping: skipping, time: MacroLoggerTime(picked: picked, day: day, moment))
+                MacroMeal(records.own.asLogged($0), skipping: skipping, time: MacroLoggerTime(picked: picked, day: day, moment))
             }
         } else {
             let time = LogTime.date(picked: picked, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
@@ -92,7 +92,7 @@ extension MacroApp {
                 picked: request.pickedMillis.map { Date(wholeMilliseconds: $0) }, day: day, today: moment.today, now: moment.now,
                 calendar: moment.calendar)
             let foods = meal.entries(at: time, skipping: skipping, calendar: moment.calendar)
-            return FoodTap(asked: .meal(request), foods: Self.newEntries(foods, moment), said: .meal(meal.name, of: meal.foods.count))
+            return FoodTap(asked: .meal(request), foods: try newEntries(foods, moment), said: .meal(meal.name, of: meal.foods.count))
         }?.receipt ?? tooLate(moment)
     }
 
@@ -154,7 +154,7 @@ extension MacroMeal {
             name: save.name, startMillis: meal.start.wholeMilliseconds, meal.entries, skipping: [], later: records.foodLog.isUpcoming, save: save)
     }
 
-    /// A saved meal.
+    /// A saved meal, its foods as a tap on Log would log them.
     fileprivate init(_ meal: SavedMeal, skipping: Set<UUID>, time: MacroLoggerTime) {
         self.init(name: meal.name, meal.foods, skipping: skipping, later: { _ in false }, time: time)
     }

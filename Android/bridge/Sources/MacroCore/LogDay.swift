@@ -6,10 +6,11 @@ import SystemCore
 // it and in what order are NutritionEngine's (`DayCards`, `UsualMeals`, `NowLine`, `DaySummary`).
 
 extension MacroRecords {
-    /// What a past day has still to catch up; nothing for today and the days ahead, whose log isn't read for it.
-    func catchUp(_ day: Day, _ moment: MacroApp.Moment) -> [UsualMeal] {
+    /// What a past day has still to catch up, out of the log as suggestions read it (`MacroApp.suggested`); nothing for today and the days
+    /// ahead.
+    func catchUp(_ day: Day, suggested: [FoodEntry], _ moment: MacroApp.Moment) -> [UsualMeal] {
         guard day < moment.today else { return [] }
-        let usual = UsualMeals.on(day, entries: foodLog.eaten, today: moment.today, calendar: moment.calendar)
+        let usual = UsualMeals.on(day, entries: suggested, today: moment.today, calendar: moment.calendar)
         return UsualMeals.missing(usual, on: day, today: moment.today, state: dayStatus.first { $0.day == day }?.state)
     }
 }
@@ -31,7 +32,7 @@ extension MacroLogDay {
     /// `day` as the Log tab shows it, from the records in memory and the last analysis, which has to be for the moment's own day
     /// and zone. `chips` are today's, and `usual` what a past day has still to catch up.
     init(
-        day: Day, records: MacroRecords, analysis: MacroAnalysis?, chips: NowLine?, usual: [UsualOffers.Offer], status: MacroAppStatus,
+        day: Day, records: MacroRecords, analysis: MacroAnalysis?, chips: [MacroNowChip], usual: [UsualOffers.Offer], status: MacroAppStatus,
         moment: MacroApp.Moment
     ) {
         let today = moment.today
@@ -64,7 +65,7 @@ extension MacroLogDay {
                         item, at: DayHours.addTime(group, now: moment.now),
                         usual: usual.filter { group.start <= $0.meal.time && $0.meal.time < group.end }.map { MacroUsualMeal($0, records, moment) })
                 case .now(let group):
-                    MacroDayItem(item, at: DayHours.addTime(group, now: moment.now), chips: chips.map { MacroNowChip.row($0, moment) } ?? [])
+                    MacroDayItem(item, at: DayHours.addTime(group, now: moment.now), chips: chips)
                 case .hours(let hours):
                     MacroDayItem(item, at: hours[0].start, hours: MacroHours(hours, window: window, now: now))
                 }
@@ -142,23 +143,24 @@ extension MacroUsualMeal {
 }
 
 extension MacroNowChip {
-    static func row(_ line: NowLine, _ moment: MacroApp.Moment) -> [MacroNowChip] {
+    /// `id` is what a tap on a chip sends back (`NowChips.id`).
+    static func row(_ line: NowLine, id: (String) -> String, _ moment: MacroApp.Moment) -> [MacroNowChip] {
         line.meals.map { chip in
             switch chip {
             case .sameAs(let usual):
                 MacroNowChip(
-                    id: chip.id, kind: "sameAs", name: SavedMeals.suggestedName(usual.entries),
+                    id: id(chip.id), kind: "sameAs", name: SavedMeals.suggestedName(usual.entries),
                     detail: usual.entries.map(\.name).joined(separator: ", "), foods: usual.entries.count,
                     sameAs: MacroRelativeDay(of: usual.start, moment), kcal: Int(whole: usual.nutrients.kcal))
             case .saved(let meal):
                 MacroNowChip(
-                    id: chip.id, kind: "meal", name: meal.name, detail: meal.foods.map(\.name).joined(separator: ", "),
+                    id: id(chip.id), kind: "meal", name: meal.name, detail: meal.foods.map(\.name).joined(separator: ", "),
                     foods: meal.foods.count, kcal: Int(whole: meal.nutrients.kcal))
             }
         }
             + line.foods.map { food in
                 MacroNowChip(
-                    id: food.id, kind: "food", name: SavedMeals.shortName(food.template.name), detail: food.template.name, foods: 1,
+                    id: id(food.id), kind: "food", name: SavedMeals.shortName(food.template.name), detail: food.template.name, foods: 1,
                     kcal: Int(whole: food.template.nutrients.kcal))
             }
     }

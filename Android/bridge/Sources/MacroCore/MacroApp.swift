@@ -1,5 +1,6 @@
 import BridgeSupport
 import FoodDatabase
+import FoodLogging
 import Foundation
 import NutritionEngine
 import SQLiteStore
@@ -50,6 +51,9 @@ public final class MacroApp {
     /// What the composer and the logger find food with: `catalog` and the person's own foods.
     var search: FoodSearch
 
+    /// The log as the suggestions read it, as last made (`suggested`).
+    var suggestedLog: SuggestedLog?
+
     /// The composer's one-tap foods, as they were offered: many times what a field shows.
     var tileOffers = Offers<FoodEntry>(kept: 64)
 
@@ -91,7 +95,8 @@ public final class MacroApp {
     /// can, has to put both back to false, and `setupsWeighIn` and `setupsTargets` to nil, or the setup after it would save nothing. It has to empty
     /// `actions`, `nowChips`, `usualOffers`, `tileOffers`, `matchOffers`, `fitsOffers`, `loggerOffers`, `loggerSuggestions`, `failedTaps` and
     /// `openedFoods` as well, which hold food as it was logged and offered: an Undo, a chip, a usual meal, a tile, a match, what fits tonight,
-    /// a row of the logger's or a Try again from before would bring some of it back. What was read goes with `forgetRecords`, for a restore too.
+    /// a row of the logger's or a Try again from before would bring some of it back. What was read, and what's made of it (the days' scores,
+    /// the person's own foods and what was found with them, the log as suggestions read it), goes with `forgetRecords`, for a restore too.
     /// `unfinished` and `finishedUnsaid` too, or Try again, or the next change, would save the rest of a change to a plan that's gone. The
     /// last start needs nothing: it's known by its plan (`PlansOnOffer.started`), so its tap has changed once that is erased. What
     /// `MacroAppModel` holds to try again has to go with them: the offers are numbered from 1 again, and an old number would log another
@@ -293,17 +298,18 @@ public final class MacroApp {
         /// another. An analysis follows a write here, not every visit, so the Now row is mostly made of one from before.
         static let lasts: TimeInterval = 10 * 60
 
-        init(_ records: MacroRecords, _ moment: Moment) {
-            let eaten = records.foodLog.eaten
+        /// `suggested` is the log as the suggestions read it (`MacroApp.suggested`).
+        init(_ records: MacroRecords, suggested: [FoodEntry], _ moment: Moment) {
             let around = records.entries(on: moment.today.adding(days: -1)...moment.today.adding(days: 1))
-            logAgain = LogAgain.rank(eaten, now: moment.now, calendar: moment.calendar)
-            meals = SavedMeals.rank(records.savedMeals, entries: eaten, logged: around, now: moment.now, calendar: moment.calendar)
+            logAgain = LogAgain.rank(suggested, now: moment.now, calendar: moment.calendar)
+            meals = SavedMeals.rank(
+                records.savedMeals, entries: records.foodLog.eaten, logged: around, now: moment.now, calendar: moment.calendar)
             at = moment.now
         }
     }
 
-    /// What the last analysis is worth now.
-    enum AnalysisDue {
+    /// What the last analysis is worth now, from all to nothing: of two, the later one is what's due.
+    enum AnalysisDue: Comparable {
         case no
         /// Only food, a saved meal or a day's mark has changed since, food for later has come due, or it's late enough to speak of
         /// protein. The records say what's eaten and how a day is marked, so the screens are right about that already, and the rest can
@@ -319,6 +325,7 @@ public final class MacroApp {
     /// split at the moment. Nothing is analysed, which is all a write needs.
     @discardableResult
     func records(at moment: Moment) throws(MacroCoreError) -> MacroRecords {
+        let before = records?.own
         var held: MacroRecords
         if let records, !stale {
             held = records
@@ -339,6 +346,7 @@ public final class MacroApp {
         // iOS analyses again when somebody's back after a while, which is how the protein still to go comes there with nothing written.
         if due == .no, let analysed, MacroAnalyst.isDueByTheHour(since: analysed.at, at: moment.now, calendar: moment.calendar) { due = .settle }
         records = held
+        if let before { ownFoodsChanged(from: before) }
         return held
     }
 
@@ -366,7 +374,9 @@ public final class MacroApp {
             supplements: MacroReading.supplements(try all(Supplement.self)),
             supplementLogs: MacroReading.supplementLogs(try all(SupplementLog.self)), water: MacroReading.water(try all(WaterLog.self)),
             fasts: MacroReading.fasts(try all(Fast.self)),
-            lifeModes: LifeModePeriod.merge([try all(LifeModeRecord.self).map(\.period)]).live, savedMeals: try all(SavedMeal.self))
+            lifeModes: LifeModePeriod.merge([try all(LifeModeRecord.self).map(\.period)]).live, savedMeals: try all(SavedMeal.self),
+            ownRecords: OwnRecords(
+                foods: try all(CustomFoodRecord.self), corrections: try all(FoodCorrection.self), favorites: try all(FavoriteRecord.self)))
     }
 
     /// Analyses records for the moment, and saves what the analysis says is due, in the order iOS's `recompute` and `show` do:
@@ -404,7 +414,9 @@ public final class MacroApp {
             analysis = self.analysis(of: state, moment)
         }
         if !waits, let found = analysis, try saveDue(found, &state, moment) { analysis = self.analysis(of: state, moment) }
-        let made = Analysed(analysis: analysis, at: moment.now, day: moment.today, zone: moment.zone, ranking: Ranking(state, moment))
+        let made = Analysed(
+            analysis: analysis, at: moment.now, day: moment.today, zone: moment.zone,
+            ranking: Ranking(state, suggested: suggested(state), moment))
         records = state
         analysed = made
         stale = false
@@ -500,11 +512,14 @@ public final class MacroApp {
         // With none held, or some already out of step, the next call reads them all.
         guard records != nil, !stale else { return }
         if type is FoodEntry.Type { search.logChanged() }
+        let before = records?.own
         if let after = records?.take(type, saved: saved, deleted: deleted, now: moment.now) {
-            if due != .now { due = after }
+            // Never less than was due before it: a star says nothing of the food logged a moment ago.
+            due = max(due, after)
         } else {
             stale = true
         }
+        if let before { ownFoodsChanged(from: before) }
     }
 
     /// Saves check-ins, all of them in one commit, so that no Monday has the targets of before the Sunday's. The ones they replace

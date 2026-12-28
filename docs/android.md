@@ -266,7 +266,7 @@ To change a screen's shape, change the Swift types and the fixtures in `Contract
 - **A tap that failed logs the same when it's sent again**, on its day and at its time, as a composer's does (`FoodTap`, `failedTaps`). One that the store has answered isn't kept, whatever it answered.
 - **What's offered with nothing typed is the last analysis's**, which can be from before the last write: food just logged and a saved meal just made are there once `settle` has been called. So the logger is asked again when the status's `analysis` moves, and not only its `revision`. It's ranked again once it's ten minutes old, however long the logger has been open.
 - **A picked time is a moment, not a time of day**: Kotlin sends back the `millis` it was answered with, so half past eleven picked at ten past midnight goes on being last night's. A while ago is offered for today alone, and refused for another day. `MacroLoggerTime.away` says that a time is on another day than the one on screen, and `clockShows` that none of the choices beside the clock says it.
-- **Favourites and own foods have a place in the lists** (`favorites`, `myFoods`) that nothing on Android fills yet: no screen writes either.
+- **Favourites and own foods have a place in the lists** (`favorites`, `myFoods`). Nothing on Android makes either yet; a backup from an iPhone brings them, and `-seedOwnFoods` does.
 - **One tap is out at a time**, and Return does nothing until the field has let go of the words that were just logged (`MacroLoggerState.logged`), or the second of two would log them again. Words typed on meanwhile stay. The same tap again after a failure is that one, with its id, for as long as it can be tried again (`MacroLostTaps`, which the composer goes by too). Return before anything is listed for the words is about those words, so no other food puts it right.
 - **It logs to the day it was opened on, at the time that was picked**, until midnight takes it to today and drops the time, or it closes. Both are in saved state, and so are the words. A time that couldn't be worked out is said (`MacroLoggerState.unpicked`), and it logs at the one before until that's tried again.
 - **The clock is a page of the sheet's own.** Its bar's word and Back go to the search, with the field in use.
@@ -282,6 +282,16 @@ To change a screen's shape, change the Swift types and the fixtures in `Contract
 - **When what a key was on goes by itself, the field has the focus again**, as in the composer (`ComposerFocus.isOwed`). Undo is one: it goes once it has faded. Android would give the focus to the first thing in the window, and in a sheet that's the handle, where Enter closes it.
 - **What failed is said next to the field**, a log and a look-up each with Try again: the root's own words are behind the sheet.
 - **A search says that packaged foods aren't in this version**, past the last thing it found.
+
+### A person's own foods
+
+Their own foods (`CustomFoodRecord`), the numbers they've corrected a catalog's food to (`FoodCorrection`) and their stars (`FavoriteRecord`) are three kinds of record, read as one `OwnFoods` (FoodLogging): `MacroRecords.own`.
+
+- **Theirs are asked before the catalog is, wherever a food is found**: `FoodSearch.food(_:own:)` is all in MacroCore that asks the catalog for a food by its id, which a test holds, and what a search finds is put at their numbers before it's kept. A packaged food they've corrected is found without the packaged foods, since the correction holds all of it. A star on one that isn't on the phone waits in the store.
+- **Every way of logging takes their numbers**, in one place: `newEntries`, which every new entry goes through, a copy to another day included. A food that's moved is the one that was eaten and keeps its numbers, and so does an entry whose amount isn't known. What was eaten stays as it was logged, so none of the three kinds has anything analysed.
+- **What's offered says what a tap logs.** Log Again, Same as, a usual meal, the Now row and the tiles are made of the log with their numbers in it (`MacroApp.suggested`, by `OwnFoods.asSuggested`), which is kept until the log or a correction changes. A saved meal keeps what it was saved with, and its row, its chip, its page and the sheet of a food in it say what Log logs.
+- **A change to one of the three is heard in one place** (`ownFoodsChanged`, `MacroApp+OwnFoods.swift`), whether it was written here or found in the store. After a change to a food's numbers everything on offer is let go of, and what's offered next has other ids, so a tap on a screen from before is `tooLate`: the numbers it said aren't the ones it would log. A tap whose save failed is still tried again at what it said. A star changes no numbers and lets go of nothing.
+- **An erase and a restore let go of what was found with them** (`forgetRecords`).
 
 ### Moving food and saved meals
 

@@ -1,3 +1,4 @@
+import FoodLogging
 import Foundation
 import NutritionEngine
 import SystemCore
@@ -22,6 +23,10 @@ struct MacroRecords: Equatable {
     var lifeModes: [LifeModePeriod]
     /// Newest first, as the store has them.
     var savedMeals: [SavedMeal]
+    var ownRecords: OwnRecords
+
+    /// The person's own foods, stars and corrections, which are asked before a catalog is.
+    var own: OwnFoods { ownRecords.own }
 
     var onboarded: Bool { MacroReading.onboarded(profile: profile, settings: settings) }
 
@@ -80,6 +85,16 @@ struct MacroRecords: Equatable {
                 return a.updatedAt != b.updatedAt ? a.updatedAt < b.updatedAt : Self.comesBefore(a, b)
             }
             return .now
+        // What's logged keeps its numbers, so there's nothing in these to analyse.
+        case is CustomFoodRecord.Type:
+            ownRecords.foods = Self.merged(ownRecords.foods, saved, deleted, by: Self.comesBefore)
+            return .no
+        case is FoodCorrection.Type:
+            ownRecords.corrections = Self.merged(ownRecords.corrections, saved, deleted, by: Self.comesBefore)
+            return .no
+        case is FavoriteRecord.Type:
+            ownRecords.favorites = Self.merged(ownRecords.favorites, saved, deleted, by: Self.comesBefore)
+            return .no
         default: return nil
         }
     }
@@ -112,5 +127,19 @@ struct MacroRecords: Equatable {
                     deleted: false))
         }
         return order(a).comesBefore(order(b))
+    }
+}
+
+/// The three kinds of a person's own foods as the store has them, each newest first, with what they come to beside them: every food that's
+/// found is looked up in that.
+struct OwnRecords: Equatable {
+    var foods: [CustomFoodRecord] { didSet { own.foods = OwnFoods(foods: foods).foods } }
+    var corrections: [FoodCorrection] { didSet { own.corrections = OwnFoods(corrections: corrections).corrections } }
+    var favorites: [FavoriteRecord] { didSet { own.favorites = OwnFoods(favorites: favorites).favorites } }
+    private(set) var own: OwnFoods
+
+    init(foods: [CustomFoodRecord], corrections: [FoodCorrection], favorites: [FavoriteRecord]) {
+        (self.foods, self.corrections, self.favorites) = (foods, corrections, favorites)
+        own = OwnFoods(foods: foods, corrections: corrections, favorites: favorites)
     }
 }

@@ -22,11 +22,12 @@ extension MacroApp {
     public func amountJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroAmountRequest = try Self.decode(requestJSON)
-        guard var open = try open(request, try records(at: moment), moment) else { return BridgeJSON.string(MacroAmountScreen(letGo: false)) }
+        let records = try records(at: moment)
+        guard var open = try open(request, records, moment) else { return BridgeJSON.string(MacroAmountScreen(letGo: false)) }
         // A key on an amount that's gone was for what isn't on screen any more.
         if let key = request.key, open.isAsSent { try open.draft.press(key) }
         let copy = open.draft.entry.map { openedFoods.offer($0, as: Self.copyID($0, in: request.meal)) }
-        var amount = MacroAmount(open.draft, copy: copy, locale: Self.plain)
+        var amount = MacroAmount(open.draft, copy: copy, records.own, locale: Self.plain)
         if copy != nil { amount.state.sheet = (open.isAsSent ? request.state?.sheet : nil) ?? UUID().uuidString }
         if request.meal != nil { amount.timeMillis = nil }
         return BridgeJSON.string(MacroAmountScreen(amount: amount, letGo: !open.isAsSent))
@@ -100,27 +101,27 @@ extension MacroApp {
         case (let id?, nil):
             guard let stored = try food(id, in: request.meal, records) else { return nil }
             if let state = request.state, let copy = opened(stored, in: request.meal, as: state),
-                let draft = AmountDraft(state, entry: copy, food: copy.foodID.flatMap(catalog.food(id:)))
+                let draft = AmountDraft(state, entry: copy, food: copy.foodID.flatMap { search.food($0, own: records.own) })
             {
                 return OpenAmount(draft: draft, isAsSent: true)
             }
-            let draft = AmountDraft(editing: stored, food: stored.foodID.flatMap(catalog.food(id:)))
+            let draft = AmountDraft(editing: stored, food: stored.foodID.flatMap { search.food($0, own: records.own) })
             return OpenAmount(draft: draft, isAsSent: request.state == nil)
         case (nil, let id?) where request.meal == nil:
-            guard let food = catalog.food(id: id) else { return nil }
+            guard let food = search.food(id, own: records.own) else { return nil }
             if let state = request.state, let draft = AmountDraft(state, entry: nil, food: food) { return OpenAmount(draft: draft, isAsSent: true) }
-            search.follow(records.foodLog.eaten, now: moment.now)
+            search.follow(records.foodLog.eaten, own: records.own, now: moment.now)
             let draft = AmountDraft(adding: food, last: search.personal.first { $0.food.id == id })
             return OpenAmount(draft: draft, isAsSent: request.state == nil)
         default: throw .invalidRequest("An amount is of a food that's logged or of one to log")
         }
     }
 
-    /// A food that's logged, or one of a saved meal.
+    /// A food that's logged, or one of a saved meal, at the person's numbers as the meal's page has it.
     private func food(_ id: String, in meal: String?, _ records: MacroRecords) throws(MacroCoreError) -> FoodEntry? {
         let ids = try Self.ids([id])
         guard let meal else { return records.entries(ids).first }
-        return try storedMeal(meal)?.foods.first { ids.contains($0.id) }
+        return try storedMeal(meal).flatMap { records.own.asLogged($0).foods.first { ids.contains($0.id) } }
     }
 
     /// What names a food as it is now, in the log or in a saved meal, where a food keeps the id and the stamp it was logged with.
@@ -211,7 +212,7 @@ extension AmountDraft {
 
 extension MacroAmount {
     /// `copy` is what names the logged food as it was when the sheet opened.
-    fileprivate init(_ draft: AmountDraft, copy: String?, locale: Locale) {
+    fileprivate init(_ draft: AmountDraft, copy: String?, _ own: OwnFoods, locale: Locale) {
         let amount = draft.amount
         let count = amount.count
         let name = draft.food?.name ?? draft.entry?.name ?? ""
@@ -230,7 +231,9 @@ extension MacroAmount {
                 text: amount.text, unit: amount.unit?.id, selected: amount.isSelected, typed: amount.isTyped, base: amount.base,
                 openedUnit: draft.original?.unitID, openedCount: draft.original?.count ?? 1, copy: copy),
             name: name, brand: draft.food == nil ? draft.entry?.brand : draft.food?.brandToShow, marker: FoodMarker.of(name),
-            source: draft.food?.source.rawValue, shown: amount.display(locale: locale), unitLabel: amount.unit?.label,
+            source: draft.food?.source.rawValue, corrected: draft.food.map { own.isCorrected($0.id) } ?? false,
+            favorite: draft.entry == nil ? draft.food.map { own.favorites.contains($0.id) } : nil, shown: amount.display(locale: locale),
+            unitLabel: amount.unit?.label,
             times: amount.unit == nil ? draft.entry?.amountLabel : nil,
             units: draft.units.count > 1 ? draft.units.map { MacroChoice(id: $0.id, label: $0.label) } : [], unit: amount.unit?.id,
             choices: values.map { choice in

@@ -596,12 +596,12 @@ extension MacroAppStatus {
 }
 
 extension MacroDebugSeed {
-    /// `-seedSampleData -seedPlan -imperial -sampleNoMeals -seedUpcoming -seedPhase leanBulk -seedLongHistory 5`:
+    /// `-seedSampleData -seedPlan -imperial -sampleNoMeals -seedUpcoming -seedOwnFoods -seedPhase leanBulk -seedLongHistory 5`:
     /// `macro-debug-seed.json`, and Kotlin's fixture too. No launch asks for both people; this one does so that the file names every
     /// field.
     static let contractPlanInPounds = MacroDebugSeed(
         sample: true, plan: true, today: false, ownTargets: false, imperial: true, processed: false, emptyYesterday: false, noMeals: true,
-        upcoming: true, checkIn: false, managedCut: false, cutDecision: false, finishLine: false, goalsChanged: false,
+        upcoming: true, ownFoods: true, checkIn: false, managedCut: false, cutDecision: false, finishLine: false, goalsChanged: false,
         planCheck: false, trip: false, phase: "leanBulk", longHistoryYears: 5)
 }
 
@@ -842,7 +842,8 @@ extension MacroAmountScreen {
     /// `macro-amount-screen.json`, and Kotlin's fixture too.
     static let contractCups = MacroAmountScreen(
         amount: MacroAmount(
-            state: .contractCups, name: "Rice, white, cooked", brand: "Corner Kitchen", marker: "🍚", source: "usda", shown: "1½",
+            state: .contractCups, name: "Rice, white, cooked", brand: "Corner Kitchen", marker: "🍚", source: "usda",
+            corrected: true, favorite: true, shown: "1½",
             unitLabel: "cup",
             units: [MacroChoice(id: "cup", label: "cup"), MacroChoice(id: "g", label: "g")], unit: "cup",
             choices: [
@@ -928,13 +929,13 @@ extension MacroLoggerScreen {
                         id: "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B/0", key: "food.usda:170903", kind: "food", name: "Greek yogurt, lowfat",
                         rest: "plain", fullName: "Yogurt, Greek, plain, lowfat", brand: "Corner Dairy", amount: "1 container · 200 g", kcal: 146,
                         protein: 20, foods: 1, timeMillis: HandLog.at(8, daysAgo: 2), marker: "🥣", food: "usda:170903",
-                        meal: contractID(20).uuidString, best: true)
+                        meal: contractID(20).uuidString, best: true, starred: true)
                 ]),
             MacroLoggerGroup(
                 rows: zip(1..., ["quickAdd", "usual", "meal", "again", "favorite", "mine"]).map { place, kind in
                     MacroLoggerRow(
                         id: "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B/\(place)", key: kind, kind: kind, name: "Greek bowl", fullName: "Greek bowl",
-                        kcal: 90, best: false)
+                        kcal: 90, best: false, starred: false)
                 }),
         ],
         noMatches: false, completions: ["greek yogurt"], quickAdd: MacroQuickAddDraft(name: "Greek", kcal: "90"),

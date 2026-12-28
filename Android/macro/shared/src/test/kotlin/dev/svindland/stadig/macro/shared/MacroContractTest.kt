@@ -403,6 +403,7 @@ class MacroContractTest {
                 emptyYesterday = false,
                 noMeals = true,
                 upcoming = true,
+                ownFoods = true,
                 checkIn = false,
                 managedCut = false,
                 cutDecision = false,

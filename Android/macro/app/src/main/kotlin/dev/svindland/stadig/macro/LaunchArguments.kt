@@ -25,8 +25,9 @@ data class LaunchArguments(
     /**
      * What to fill an empty store with before the first screen, by iOS's names for it: `-seedSampleData`, the sample person, and
      * with them `-seedPlan`, `-seedToday`, `-seedOwnTargets`, `-imperial`, `-sampleProcessed`, `-sampleEmptyYesterday`,
-     * `-sampleNoMeals` and `-seedUpcoming` (food for later); for Plan, `-seedCheckIn`, `-seedPhase <kind>`, `-seedManagedCut`,
-     * `-seedCutDecision`, `-seedFinishLine`, `-seedGoalsChanged`, `-seedTrip` and Android's own `-seedPlanCheck`; or
+     * `-sampleNoMeals`, `-seedUpcoming` (food for later) and Android's own `-seedOwnFoods`; for Plan, `-seedCheckIn`,
+     * `-seedPhase <kind>`, `-seedManagedCut`, `-seedCutDecision`, `-seedFinishLine`, `-seedGoalsChanged`, `-seedTrip` and
+     * Android's own `-seedPlanCheck`; or
      * `-seedLongHistory [years]`, a person with that many years of log, five without a number. Null when none is given. What each does,
      * and that the others do nothing alone, is Swift's.
      */
@@ -99,6 +100,7 @@ data class LaunchArguments(
                 emptyYesterday = "-sampleEmptyYesterday" in args,
                 noMeals = "-sampleNoMeals" in args,
                 upcoming = "-seedUpcoming" in args,
+                ownFoods = "-seedOwnFoods" in args,
                 checkIn = "-seedCheckIn" in args,
                 managedCut = "-seedManagedCut" in args,
                 cutDecision = "-seedCutDecision" in args,
@@ -123,6 +125,7 @@ data class LaunchArguments(
                 "-sampleEmptyYesterday",
                 "-sampleNoMeals",
                 "-seedUpcoming",
+                "-seedOwnFoods",
                 "-seedCheckIn",
                 "-seedManagedCut",
                 "-seedCutDecision",
