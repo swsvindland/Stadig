@@ -170,14 +170,49 @@ private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: 
 @Suite struct CutShortTests {
     let known = Dictionary(uniqueKeysWithValues: (1...20).map { (Day(year: 2026, month: 10, day: $0), 7.0) })
 
-    @Test func sleepIsNewsFromTheFirstNoonAfter() {
-        // The night to the 12th began ten minutes before the moment: that night isn't whole, the next is.
-        #expect(HealthMath.firstWholeNight(after: date(2026, 10, 11, 22, 50), calendar: chicago) == Day(year: 2026, month: 10, day: 13))
-        #expect(HealthMath.firstWholeNight(after: date(2026, 10, 12, 3), calendar: chicago) == Day(year: 2026, month: 10, day: 13))
-        #expect(HealthMath.firstWholeNight(after: date(2026, 10, 12, 11, 59), calendar: chicago) == Day(year: 2026, month: 10, day: 13))
-        #expect(HealthMath.firstWholeNight(after: date(2026, 10, 12, 12), calendar: chicago) == Day(year: 2026, month: 10, day: 14))
+    @Test func sleepIsNewsFromTheSecondNoonAfter() {
+        // The night to the 12th began ten minutes before the moment, so it isn't whole. The one after it needn't be either.
+        #expect(HealthMath.firstWholeNight(after: date(2026, 10, 11, 22, 50), calendar: chicago) == Day(year: 2026, month: 10, day: 14))
+        #expect(HealthMath.firstWholeNight(after: date(2026, 10, 12, 3), calendar: chicago) == Day(year: 2026, month: 10, day: 14))
+        #expect(HealthMath.firstWholeNight(after: date(2026, 10, 12, 11, 59), calendar: chicago) == Day(year: 2026, month: 10, day: 14))
+        #expect(HealthMath.firstWholeNight(after: date(2026, 10, 12, 12), calendar: chicago) == Day(year: 2026, month: 10, day: 15))
         // Across the clocks going back.
-        #expect(HealthMath.firstWholeNight(after: date(2026, 11, 1, 1, 30), calendar: chicago) == Day(year: 2026, month: 11, day: 2))
+        #expect(HealthMath.firstWholeNight(after: date(2026, 11, 1, 1, 30), calendar: chicago) == Day(year: 2026, month: 11, day: 3))
+    }
+
+    /// Somebody who works nights sleeps across noon, which counts to the night that starts there. One that began before the moment doesn't
+    /// come at all, though the noon it goes on past is after the moment.
+    @Test func aSleepAcrossNoonIsKept() {
+        let slept = (10...14).map { DateInterval(start: date(2026, 10, $0, 10, 10), end: date(2026, 10, $0, 19, 25)) }
+        let known = HealthMath.sleepHours(slept, calendar: chicago)
+        #expect(known[Day(year: 2026, month: 10, day: 13)] == 9.25, "the sleep on the 12th")
+        let moment = date(2026, 10, 12, 11, 15)
+        let read = HealthMath.sleepHours(slept.filter { $0.start >= moment }, calendar: chicago)
+        #expect(read[Day(year: 2026, month: 10, day: 13)] == nil)
+        #expect(HealthMath.days(read, wholeFrom: HealthMath.firstWholeNight(after: moment, calendar: chicago), known: known) == known)
+    }
+
+    /// Where nothing has changed, a reading changes nothing, wherever it's cut short: people who sleep at any hour, some nights in two.
+    @Test func aCutChangesNoNightThatHasntChanged() {
+        var random = SplitMix(seed: 17)
+        for person in 0..<40 {
+            let bedtime = Double.random(in: 0..<24, using: &random) * 3600
+            var slept: [DateInterval] = []
+            for day in 1...20 {
+                let start = date(2026, 10, 20 + day, 0).addingTimeInterval(bedtime + .random(in: -5400...5400, using: &random))
+                let hours = Double.random(in: 4...10, using: &random)
+                slept.append(DateInterval(start: start, duration: hours * 1800))
+                let awake = Bool.random(using: &random) ? 0 : Double.random(in: 300...5400, using: &random)
+                slept.append(DateInterval(start: start.addingTimeInterval(hours * 1800 + awake), duration: hours * 1800))
+            }
+            let known = HealthMath.sleepHours(slept, calendar: chicago)
+            for _ in 0..<25 {
+                let moment = date(2026, 10, 25, 0).addingTimeInterval(.random(in: 0...(12 * 86_400), using: &random))
+                let read = HealthMath.sleepHours(slept.filter { $0.start >= moment }, calendar: chicago)
+                let first = HealthMath.firstWholeNight(after: moment, calendar: chicago)
+                #expect(HealthMath.days(read, wholeFrom: first, known: known) == known, "person \(person), cut at \(moment)")
+            }
+        }
     }
 
     @Test func aDaysSamplesAreNewsFromTheNextDay() {
@@ -192,12 +227,14 @@ private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: 
             [
                 DateInterval(start: date(2026, 10, 12, 3, 30), end: date(2026, 10, 12, 6)),
                 DateInterval(start: date(2026, 10, 12, 23), end: date(2026, 10, 13, 5)),
+                DateInterval(start: date(2026, 10, 13, 23), end: date(2026, 10, 14, 5)),
             ], calendar: chicago)
         let now = HealthMath.days(read, wholeFrom: HealthMath.firstWholeNight(after: moment, calendar: chicago), known: known)
         #expect(now[Day(year: 2026, month: 10, day: 12)] == 7, "what was known of it, not the 2.5 hours that came")
-        #expect(now[Day(year: 2026, month: 10, day: 13)] == 6)
+        #expect(now[Day(year: 2026, month: 10, day: 13)] == 7, "it came whole, and a sleep across noon wouldn't have")
+        #expect(now[Day(year: 2026, month: 10, day: 14)] == 6)
         #expect(now[Day(year: 2026, month: 10, day: 1)] == 7, "from before the reading")
-        #expect(now[Day(year: 2026, month: 10, day: 14)] == nil, "gone from Health, and the reading is whole there")
+        #expect(now[Day(year: 2026, month: 10, day: 15)] == nil, "gone from Health, and the reading is whole there")
     }
 
     @Test func aWholeReadingHasTheLastWord() {

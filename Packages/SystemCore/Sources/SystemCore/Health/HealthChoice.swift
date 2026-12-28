@@ -1,7 +1,7 @@
 /// What the person chose about Apple Health, or Health Connect on Android, in one app on one device: whether the app uses it at
-/// all, and whether it saves to it. It lives in the app's own `UserDefaults`, never in a synced record
-/// or the App Group, since Health's permission is each app's and each device's own: turning Health on
-/// in one app says nothing about the other, or about the person's other devices.
+/// all, and whether it saves to it. Each app keeps its own on the device, on Apple in its own `UserDefaults` and on Android in the
+/// preferences Kotlin keeps for it, never in a synced record or in what the apps share, since Health's permission is each app's and each
+/// device's own: turning Health on in one app says nothing about the other, or about the person's other devices.
 public struct HealthChoice: Hashable, Sendable {
     /// The person disconnected Health here: the app reads and writes nothing until they connect again.
     /// iOS gives an app no way to hand its permission back, so the permission itself stays.

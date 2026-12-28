@@ -71,10 +71,11 @@ public enum HealthMath {
 
     // MARK: A reading cut short
 
-    /// The first night a reading has all of, when it has only what began from `moment` on. Nights go from noon to noon, so it's the one that
-    /// starts with the first noon after `moment`: of the night before it, a stretch that began earlier may be missing.
+    /// The first night a reading has all of, when it has only what began from `moment` on. Nights go from noon to noon, and it's the one that
+    /// starts with the second noon after `moment`. Of the night with `moment` in it, a stretch that began earlier may be missing. So may one
+    /// of the night after it: somebody who works nights and fell asleep before `moment` can sleep on past the first noon.
     public static func firstWholeNight(after moment: Date, calendar: Calendar) -> Day {
-        night(endingAt: moment, calendar: calendar).adding(days: 1)
+        night(endingAt: moment, calendar: calendar).adding(days: 2)
     }
 
     /// The first day a reading has all of, when it has only what began from `moment` on: the next one.
