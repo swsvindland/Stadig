@@ -50,6 +50,7 @@ extension MacroCoreSuites {
             let screen = try HandProgress.shape(try MacroApp(path: "", catalogPath: "", inMemory: true))
             #expect(screen.known == 0 && screen.axes.count == 6 && screen.rows.count == 6 && screen.rows.allSatisfy { $0.score == nil })
             #expect(screen.rows.first { $0.stat == "vitality" }?.lifts == false, "it's the food's, when there is some")
+            #expect(try HandProgress.shape(try MacroTodayTests.setUp()).known == 0, "none, and not left out, which is all six")
         }
 
         /// Six days of scores say nothing of a month yet, and seven do.

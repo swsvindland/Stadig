@@ -274,7 +274,7 @@ object ProgressFixtures {
             revision = 2,
             analysis = 1,
             today = "2026-12-14",
-            known = null,
+            known = 0,
             axes = axes(null, null),
             rows =
                 listOf(
@@ -286,6 +286,29 @@ object ProgressFixtures {
                         lifts = false,
                         says = "Nothing from Stadig Macro yet",
                         change = null,
+                    ),
+                ),
+            earlier = null,
+        )
+
+    /** All six known, so that none is counted. */
+    val SHAPE_WHOLE =
+        MacroShapeScreen(
+            revision = 12,
+            analysis = 7,
+            today = "2026-12-14",
+            known = null,
+            axes = axes(92, 81).map { it.copy(score = it.score ?: 60) },
+            rows =
+                listOf(
+                    MacroShapeLine(
+                        stat = "strength",
+                        label = "Strength",
+                        score = 60,
+                        app = MacroStatApps.LIFT,
+                        lifts = false,
+                        says = "Intermediate",
+                        change = MacroScoreChange(0, MacroPeriods.THIS_MONTH, null),
                     ),
                 ),
             earlier = null,

@@ -439,7 +439,9 @@ extension MacroCoreSuites {
         @Test func theShapeMatchesTheContract() throws {
             try check(MacroShapeScreen.contractFood, against: "macro-shape.json")
             try check(MacroShapeScreen.contractFirstDay, against: "macro-shape-first-day.json")
+            try check(MacroShapeScreen.contractWhole, against: "macro-shape-whole.json")
             #expect(["known", "earlier"].allSatisfy { ((try? keys("macro-shape.json")) ?? [:])[$0] != nil })
+            #expect(try keys("macro-shape-first-day.json")["known"] as? Int == 0 && keys("macro-shape-whole.json")["known"] == nil)
         }
 
         @Test func theSourcesMatchTheContract() throws { try check(SourcesView.contractTwo, against: "macro-sources.json") }
@@ -1330,9 +1332,23 @@ extension MacroShapeScreen {
 
     /// Just set up: `macro-shape-first-day.json`.
     static let contractFirstDay = MacroShapeScreen(
-        revision: 2, analysis: 1, today: "2026-12-14", axes: MacroShapeAxis.contract(vitality: nil, discipline: nil),
+        revision: 2, analysis: 1, today: "2026-12-14", known: 0, axes: MacroShapeAxis.contract(vitality: nil, discipline: nil),
         rows: [
             MacroShapeLine(stat: "vitality", label: "Vitality", app: "macro", lifts: false, says: "Nothing from Stadig Macro yet")
+        ])
+
+    /// All six known, so that none is counted, as nobody's are until Stadig Lift's are read here: `macro-shape-whole.json`.
+    static let contractWhole = MacroShapeScreen(
+        revision: 12, analysis: 7, today: "2026-12-14",
+        axes: MacroShapeAxis.contract(vitality: 92, discipline: 81).map { axis in
+            var axis = axis
+            axis.score = axis.score ?? 60
+            return axis
+        },
+        rows: [
+            MacroShapeLine(
+                stat: "strength", label: "Strength", score: 60, app: "lift", lifts: false, says: "Intermediate",
+                change: MacroScoreChange(points: 0, period: "thisMonth"))
         ])
 }
 

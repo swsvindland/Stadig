@@ -286,6 +286,7 @@ class MacroContractTest {
     fun yourShapeMatches() {
         assertMatches("macro-shape.json", ProgressFixtures.SHAPE)
         assertMatches("macro-shape-first-day.json", ProgressFixtures.SHAPE_FIRST_DAY)
+        assertMatches("macro-shape-whole.json", ProgressFixtures.SHAPE_WHOLE)
     }
 
     @Test
@@ -625,6 +626,7 @@ class MacroContractTest {
                 "macro-progress-own.json" to typeOf<MacroProgressScreen>(),
                 "macro-shape.json" to typeOf<MacroShapeScreen>(),
                 "macro-shape-first-day.json" to typeOf<MacroShapeScreen>(),
+                "macro-shape-whole.json" to typeOf<MacroShapeScreen>(),
                 "macro-sources.json" to typeOf<SourcesView>(),
             )
     }

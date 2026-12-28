@@ -1,3 +1,4 @@
+import BridgeSupport
 import Foundation
 import NutritionEngine
 import SystemCore
@@ -83,9 +84,10 @@ extension MacroCaloriesCard {
 }
 
 extension MacroDisciplineCard {
+    /// The rate is rounded as the iPhone's big number is, a half going up, and the days logged as its percents are.
     init(_ score: DisciplineScore, logged: Double?) {
         self.init(
             percent: score.rate.map { Int(whole: $0 * 100) }, share: score.rate ?? 0, mark: Discipline.band.lowerBound, below: score.band == .below,
-            band: score.band?.label, note: score.note, logged: logged.map { Int(whole: $0 * 100) })
+            band: score.band?.label, note: score.note, logged: logged.map { Int(percent: $0) })
     }
 }

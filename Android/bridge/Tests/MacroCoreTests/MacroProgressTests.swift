@@ -25,6 +25,26 @@ enum HandProgress {
         let cut = HandPlan.made([(.cut, 8)], from: -14)
         return try HandPlan.app(cut, [HandPlan.checkIn(-14, for: cut.phases[0])], answers: answers)
     }
+
+    /// Holds at 82 kg, and weighs a kilo over it one morning and a kilo under it the next: no reading is on the trend.
+    static func swinging() throws -> MacroApp {
+        let app = try HandPlan.app(weekly: 0, through: -28)
+        try app.database.save(
+            (-27...0).map { day in
+                let morning = MacroCoreSuites.MacroAppTests.date(HandLog.at(7, daysAgo: -day))
+                return WeighIn(date: morning, kg: day.isMultiple(of: 2) ? 83 : 81, updatedAt: morning)
+            })
+        return app
+    }
+
+    /// In the third week of a cut, on their own targets since the Tuesday before: 180 g of protein, 60 g of fat and these carbs.
+    static func ownTargets(carbs: Double) throws -> MacroApp {
+        let cut = HandPlan.made([(.cut, 8)], from: -14)
+        var own = OwnTargets.record(
+            MacroTargets.grams(protein: 180, carbs: carbs, fat: 60), on: HandPlan.day(-6), expenditure: 2_600, plan: nil)
+        own.updatedAt = MacroCoreSuites.MacroAppTests.date(HandLog.at(9, daysAgo: 6))
+        return try HandPlan.app(cut, [HandPlan.checkIn(-14, for: cut.phases[0]), own])
+    }
 }
 
 extension MacroCoreSuites {
@@ -78,10 +98,12 @@ extension MacroCoreSuites {
             #expect(sentence.kind == "offCourse" && sentence.phase == "cut")
         }
 
-        @Test func ownTargetsSayTheirRate() throws {
-            let sentence = try #require(try HandProgress.progress(try HandPlan.gainingFast(own: true)).weight?.sentence)
+        /// What 2,100 and 3,100 kcal a day aim for from a maintenance of 2,650: the gap over a week, at 7,700 kcal a kilo.
+        @Test(arguments: [(210.0, "-0.50"), (460.0, "+0.41")]) func ownTargetsSayTheirRate(carbs: Double, rate: String) throws {
+            let app = try HandProgress.ownTargets(carbs: carbs)
+            let sentence = try #require(try HandProgress.progress(app).weight?.sentence)
             #expect(sentence.kind.hasPrefix("own") && sentence.target == nil && sentence.day == nil)
-            #expect(sentence.rate?.unit == "kg" && sentence.rate?.text.first.map { "+-".contains($0) } == true)
+            #expect(sentence.rate == MacroWeight(text: rate, unit: "kg"), "from \(app.analysed?.analysis?.maintenance.kcal ?? 0) kcal")
         }
 
         @Test func poundsAreDrawnInPounds() throws {
@@ -99,7 +121,7 @@ extension MacroCoreSuites {
 
         /// The foot and the top of the chart are the first and the last of its marks, so that no number is cut off.
         @Test(arguments: ProgressRange.allCases) func everyPointIsInsideTheChart(range: ProgressRange) throws {
-            for app in [try Self.sample(), try HandProgress.cutting()] {
+            for app in [try Self.sample(), try HandProgress.cutting(), try HandProgress.swinging()] {
                 let chart = try #require(try HandProgress.progress(app, range: range.days, at: MacroSampleTests.evening).weight?.chart)
                 #expect(chart.marks.first?.y == 0 && chart.marks.last?.y == 1 && chart.marks.count > 1)
                 #expect(chart.marks.map(\.y) == chart.marks.map(\.y).sorted() && chart.marks.allSatisfy { Double($0.text) != nil })
@@ -111,6 +133,16 @@ extension MacroCoreSuites {
                 }
                 #expect(chart.points.contains { $0.scale != nil })
             }
+        }
+
+        /// The chart is as high as the scale's readings go, which can be well past where the line does. The thirty are setup's, one 28 days
+        /// ago and one each morning since.
+        @Test func aSwingingScaleMakesTheChartHigher() throws {
+            let weight = try #require(try HandProgress.progress(try HandProgress.swinging()).weight)
+            let points = try #require(weight.chart).points
+            let (line, scale) = (points.map(\.trend), points.compactMap(\.scale))
+            #expect(weight.misreads == 0 && scale.count == 30)
+            #expect(try #require(scale.max()) > #require(line.max()) + 0.2 && #require(scale.min()) < #require(line.min()) - 0.2)
         }
 
         /// The first weigh-in is setup's, forty days ago, and the last was four days ago: the line goes on to today all the same.
@@ -172,6 +204,15 @@ extension MacroCoreSuites {
             let card = try #require(try HandProgress.progress(app).discipline)
             #expect(card.percent == 100 && card.share == 1 && !card.below && card.band != nil && card.logged == 50)
             #expect(card.mark == Discipline.band.lowerBound)
+        }
+
+        /// Five of eight days are 62.5%, which the iPhone has as 62: a half goes to the even percent.
+        @Test(arguments: [(0.625, 62), (0.125, 12), (0.375, 38), (0.575, 58)])
+        func halfAPercentOfTheDaysGoesToTheEvenOne(logged: Double, said: Int) throws {
+            let app = try MacroScoreDaysTests.app()
+            _ = try HandProgress.progress(app)
+            let score = try #require(app.analysed?.analysis).discipline
+            #expect(MacroDisciplineCard(score, logged: logged).logged == said)
         }
 
         // MARK: The asking
