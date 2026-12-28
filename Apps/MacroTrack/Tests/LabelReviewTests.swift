@@ -57,4 +57,14 @@ struct LabelReviewTests {
         #expect(view(reading(milliliters: 240)).servingTitle == "Per 240 ml")
         #expect(view(reading(grams: 0.25)).servingTitle == "Per \(Format.number(0.25, digits: 2)) g", "a spray's, as printed")
     }
+
+    /// Whole calories and every digit of a gram, in the phone's own way of writing numbers and with nothing between the thousands:
+    /// what's typed is read back by `Format.parse`.
+    @Test func theFieldsOpenAsNumbersAreTyped() {
+        var read = reading()
+        read.nutrients = Nutrients(kcal: 1230.4, protein: 3.04, carbs: 37.24, fat: 8)
+        let fields = view(read).review.opened { Format.editable($0, digits: $1) }
+        #expect(Format.parse(fields.kcal) == 1230.4 && fields.fat == "8")
+        #expect(Format.parse(fields.carbs) == 37.24 && Format.parse(fields.protein) == 3.04)
+    }
 }

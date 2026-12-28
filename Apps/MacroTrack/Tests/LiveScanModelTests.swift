@@ -120,4 +120,41 @@ struct LiveScanModelTests {
         see(scan, ["kcal": 230])
         #expect(asked.count == 2 && ended == 1 && !scan.panelSeen, "nothing counts after the end")
     }
+
+    /// The demo draws the labels FoodDatabase's tests and the Android app read, so what's seen here is what's tested there.
+    @Test func theDemosLabelsAreTheSharedOnes() throws {
+        struct File: Decodable { var labels: [Label] }
+        struct Label: Decodable {
+            var label: String
+            var width: Int
+            var spacing: Double
+            var minHeight: Int
+            var rows: [Row]
+        }
+        struct Row: Decodable {
+            var size: Double
+            var bold: Bool
+            var pieces: [Piece]
+        }
+        struct Piece: Decodable, Equatable {
+            var text: String
+            var x: Double
+            var end: Bool?
+        }
+        let url = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../Packages/FoodDatabase/Tests/FoodDatabaseTests/Fixtures/labels.json")
+        let labels = try JSONDecoder().decode(File.self, from: Data(contentsOf: url)).labels
+        for (name, demo, spacing, minHeight) in [
+            ("oat front", LiveScanDemo.oatFront, 1.75, LiveScanDemo.frameHeight), ("oat panel", LiveScanDemo.oatPanel, 2.7, 0),
+            ("fish oil front", LiveScanDemo.oilFront, 1.75, LiveScanDemo.frameHeight), ("fish oil panel", LiveScanDemo.oilPanel, 2.9, 0),
+        ] {
+            let label = try #require(labels.first { $0.label == name }, "\(name)")
+            #expect(label.width == LiveScanDemo.width && label.spacing == spacing && label.minHeight == minHeight, "\(name)")
+            try #require(label.rows.count == demo.count, "\(name)")
+            for (row, (text, right, size, bold)) in zip(label.rows, demo) {
+                #expect(row.size == Double(size) && row.bold == bold, "\(text)")
+                #expect(row.pieces == [Piece(text: text, x: 40)] + (right.map { [Piece(text: $0, x: 660, end: true)] } ?? []))
+            }
+        }
+    }
 }

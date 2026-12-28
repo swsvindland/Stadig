@@ -41,83 +41,54 @@ nonisolated struct FrameBox: @unchecked Sendable {
     let buffer: CVPixelBuffer
 }
 
-/// A scan in progress: every frame's text merged into one panel, the barcode if one was seen, and
-/// the package's name from its front.
+/// A scan in progress: what's been read of the package, the camera's latest frame, and the model that checks the text meanwhile.
 @MainActor @Observable
 final class LiveScan {
-    nonisolated enum Kind: Sendable { case food, supplement }
+    typealias Kind = PackageScan.Kind
+    typealias Parsed = PackageScan.Parsed
 
-    /// What one frame's text says, parsed off the main thread before it's merged: a panel is a
-    /// couple of dozen patterns over every box, five times a second.
-    nonisolated enum Parsed: Sendable {
-        case food(LabelFrame)
-        case supplement(SupplementFacts?)
-
-        static func read(_ text: FrameText, as kind: Kind) -> Parsed {
-            switch kind {
-            case .food: .food(NutritionLabel.frame(boxes: text.boxes))
-            case .supplement: .supplement(SupplementLabel.parse(lines: text.lines))
-            }
-        }
-    }
-
-    let kind: Kind
-    private(set) var label = LiveLabel()
-    private(set) var supplementLabel = LiveSupplementLabel()
-    /// A barcode seen that the catalogs don't know; its food is being made from the label.
-    private(set) var newBarcode: String?
+    /// What's been read, and what it comes to.
+    private(set) var package: PackageScan
     /// The latest frame's text, 0–1 of the frame, and the frame's width over height.
     private(set) var regions: [CGRect] = []
     private(set) var frameAspect = 9.0 / 16
-    /// Every printed row seen, once, in the order seen: the panel's, and the rest of the package's
-    /// (for the name). Apple's model checks them while scanning.
-    private(set) var panelLines: [String] = []
-    private(set) var otherLines: [String] = []
-    private(set) var finished = false
-    /// Held while the camera is in Photo mode: frames already in flight when it was picked land after
-    /// it, and a barcode in the plate must not be looked up.
-    var paused = false
-    /// The model's name and brand for the product, once it has checked the text.
-    private(set) var modelName: String?
-    private(set) var modelBrand: String?
     private(set) var checking = false
     /// Debug builds replay frames instead of using the camera.
     var still: CGImage?
 
-    @ObservationIgnored private var seen = Set<String>()
-    @ObservationIgnored private var headlines: [String: Int] = [:]
     @ObservationIgnored private var checkedLines = 0
     @ObservationIgnored private var checkTask: Task<Void, Never>?
     @ObservationIgnored let lookup: (String, Barcode.Symbology?) -> LiveScanOutcome?
     @ObservationIgnored let finish: (LiveScanOutcome) -> Void
 
     init(kind: Kind, lookup: @escaping (String, Barcode.Symbology?) -> LiveScanOutcome?, finish: @escaping (LiveScanOutcome) -> Void) {
-        self.kind = kind
+        package = PackageScan(kind: kind)
         self.lookup = lookup
         self.finish = finish
     }
 
-    func add(_ text: FrameText, parsed: Parsed, aspect: Double) {
+    var kind: Kind { package.kind }
+    var label: LiveLabel { package.label }
+    var supplementLabel: LiveSupplementLabel { package.supplementLabel }
+    var newBarcode: String? { package.newBarcode }
+    var finished: Bool { package.finished }
+    var paused: Bool {
+        get { package.paused }
+        set { package.paused = newValue }
+    }
+    var panelLines: [String] { package.panelLines }
+    var otherLines: [String] { package.otherLines }
+    var name: String? { package.name }
+    var isChecked: Bool { package.isChecked }
+    var ready: Bool { package.ready }
+    var lockedCount: Int { package.lockedCount }
+    var panelSeen: Bool { package.panelSeen }
+
+    func add(_ text: LabelText, parsed: Parsed, aspect: Double) {
         guard !finished, !paused else { return }
         regions = text.regions.map(\.rect)
         frameAspect = aspect
-        if let headline = text.headline { headlines[headline, default: 0] += 1 }
-        let panel: Bool
-        switch parsed {
-        case .food(let frame):
-            panel = frame.isPanel
-            label.add(frame)
-        case .supplement(let facts):
-            panel = facts != nil
-            supplementLabel.add(facts)
-        }
-        for line in text.lines where seen.insert(line.lowercased()).inserted {
-            if panel {
-                if panelLines.count < 200 { panelLines.append(line) }
-            } else if otherLines.count < 60 {
-                otherLines.append(line)
-            }
-        }
+        package.add(text, parsed: parsed)
     }
 
     // MARK: Apple's model
@@ -153,14 +124,11 @@ final class LiveScan {
         switch kind {
         case .food:
             guard let check = try? await ai.checkLabel(panel: panel, other: other, onDeviceOnly: onDeviceOnly) else { return }
-            label.check(values: check.values, servingGrams: check.servingGrams, servingLabel: check.servingLabel)
-            modelName = check.name
-            modelBrand = check.brand
+            package.checked(
+                name: check.name, brand: check.brand, values: check.values, servingGrams: check.servingGrams, servingLabel: check.servingLabel)
         case .supplement:
             guard let check = try? await ai.checkSupplement(panel: panel, other: other, onDeviceOnly: onDeviceOnly) else { return }
-            supplementLabel.check(check.facts)
-            modelName = check.name
-            modelBrand = check.brand
+            package.checked(name: check.name, brand: check.brand, facts: check.facts)
         }
         checkedLines = panel.count
     }
@@ -178,60 +146,42 @@ final class LiveScan {
         }
     }
 
-    /// Everything seen, for naming when no check has run.
-    var lines: [String] { panelLines + otherLines }
-
     /// A barcode the camera read: known ones end the scan; a new one is kept for the food the
     /// label makes.
     func barcodeSeen(_ code: String, _ symbology: Barcode.Symbology?) {
-        let digits = code.filter(\.isNumber)
-        guard !finished, !paused, !digits.isEmpty, digits != newBarcode, Barcode.isValid(digits) else { return }
+        // Asked of a copy: the camera says the same code many times a second, and the page needn't be drawn again for that.
+        var asked = package
+        guard let digits = asked.sees(code) else { return }
         if let outcome = lookup(digits, symbology) {
             end(outcome)
         } else {
-            newBarcode = digits
+            package.isUnknown(digits)
         }
     }
 
     func end(_ outcome: LiveScanOutcome) {
         guard !finished else { return }
-        finished = true
+        package.end()
         stopChecking()
         finish(outcome)
     }
 
-    /// The model's name for the product, else the largest words seen on more than one frame.
-    var name: String? {
-        modelName ?? headlines.filter { $0.value >= 2 }.max { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }?.key
-    }
-
-    var isChecked: Bool { kind == .food ? label.isChecked : supplementLabel.isChecked }
-
-    var ready: Bool { kind == .food ? label.ready : supplementLabel.ready }
-    var lockedCount: Int { kind == .food ? label.lockedCount : supplementLabel.lockedCount }
-    var panelSeen: Bool { kind == .food ? label.panelFrames > 0 : supplementLabel.panelFrames > 0 }
-    var frames: Int { kind == .food ? label.frames : supplementLabel.frames }
-
     /// The one thing to do next.
     var hint: String {
         let panel = kind == .food ? "Nutrition Facts" : "Supplement Facts"
-        if !panelSeen {
-            if newBarcode != nil { return "New to the database. Now the \(panel) panel." }
-            if frames > 12 { return "Get closer to the \(panel), hold steady and fill the frame with it." }
-            return "Point at the barcode or the \(panel)."
+        switch package.hint {
+        case .point: return "Point at the barcode or the \(panel)."
+        case .closer: return "Get closer to the \(panel), hold steady and fill the frame with it."
+        case .newBarcode: return "New to the database. Now the \(panel) panel."
+        case .stillReading(let keys): return "Keep going: still reading \(Self.list(keys))."
+        case .downThePanel: return "Move slowly down the panel, line by line."
+        case .ready: return "Got it. Review when you're ready."
+        case .readyExcept(let keys): return "Got it. Review, or keep going for \(Self.list(keys))."
+        case .readyForMoreLines: return "Got it. Review, or keep going for the rest of the lines."
         }
-        if ready {
-            guard kind == .food else { return "Got it. Review, or keep going for the rest of the lines." }
-            let more = LiveLabel.secondary.filter { !label.value($0).isLocked }.map(Self.word)
-            return more.isEmpty
-                ? "Got it. Review when you're ready." : "Got it. Review, or keep going for \(ListFormatter.localizedString(byJoining: more))."
-        }
-        if kind == .food {
-            let missing = label.missingCore.map(Self.word)
-            return missing.isEmpty ? "Hold steady on the panel." : "Keep going: still reading \(ListFormatter.localizedString(byJoining: missing))."
-        }
-        return "Move slowly down the panel, line by line."
     }
+
+    private static func list(_ keys: [String]) -> String { ListFormatter.localizedString(byJoining: keys.map(word)) }
 
     static func word(_ key: String) -> String {
         switch key {
@@ -314,9 +264,8 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
         self.foot = foot
     }
 
-    /// The label's card: once a panel or a new barcode is in view, until the scan has ended, and
-    /// never while paused.
-    var reading: Bool { !paused && !scan.finished && (scan.panelSeen || scan.newBarcode != nil) }
+    /// The label's card. The host's word that it's paused counts at once, before the scan has been told.
+    var reading: Bool { !paused && scan.package.isReading }
 
     /// The camera's still, for the host's shutter.
     var shutter: StillShutter {
@@ -490,16 +439,12 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
             }
             .buttonStyle(InkButtonStyle(filled: scan.ready))
             .controlSize(.large)
-            .disabled(naming || !canReview)
+            .disabled(naming || !scan.package.canReview)
             .accessibilityIdentifier("scan.review")
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.cardBackground, in: .rect(cornerRadius: 26, style: .continuous))
-    }
-
-    var canReview: Bool {
-        scan.kind == .food ? scan.label.reading != nil : scan.supplementLabel.facts != nil
     }
 
     @ViewBuilder
@@ -576,7 +521,7 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
                     defer { gate.leave() }
                     guard let text = try? await LabelOCR.frame(box.buffer) else { return }
                     let aspect = Double(CVPixelBufferGetWidth(box.buffer)) / Double(max(1, CVPixelBufferGetHeight(box.buffer)))
-                    let parsed = LiveScan.Parsed.read(text, as: kind)
+                    let parsed = PackageScan.parse(text, as: kind)
                     await scan.add(text, parsed: parsed, aspect: aspect)
                 }
             },
@@ -628,13 +573,10 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
         await scan.finalCheck(model.ai)
         switch scan.kind {
         case .food:
-            let result = LabelResult(reading: scan.label.reading, lines: scan.lines, suggestedName: scan.name, brand: scan.modelBrand)
-            scan.end(.label(result, barcode: scan.newBarcode))
+            guard let label = scan.package.scannedLabel else { return }
+            scan.end(.label(label, barcode: scan.newBarcode))
         case .supplement:
-            guard var facts = scan.supplementLabel.facts else { return }
-            facts.name = scan.name ?? ""
-            facts.brand = scan.modelBrand
-            if let code = scan.newBarcode { facts.barcode = Barcode.keys(for: code).first }
+            guard let facts = scan.package.supplement(id: "custom:\(UUID().uuidString)") else { return }
             scan.end(.supplementLabel(facts, barcode: scan.newBarcode))
         }
     }

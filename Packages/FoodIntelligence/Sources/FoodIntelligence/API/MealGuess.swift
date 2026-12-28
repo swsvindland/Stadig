@@ -79,22 +79,7 @@ public struct GuessedItem: Sendable, Identifiable {
 }
 
 /// A nutrition label photo read into a custom food's values.
-public struct LabelResult: Sendable {
-    /// The parsed panel, per serving; nil when no panel could be read.
-    public var reading: LabelReading?
-    /// The text read from the photo, top to bottom, each printed row joined left to right.
-    public var lines: [String]
-    /// A product name the model suggests from the label's text (the panel itself rarely names it).
-    public var suggestedName: String?
-    public var brand: String?
-
-    public init(reading: LabelReading?, lines: [String], suggestedName: String?, brand: String?) {
-        self.reading = reading
-        self.lines = lines
-        self.suggestedName = suggestedName
-        self.brand = brand
-    }
-}
+public typealias LabelResult = ScannedLabel
 
 /// Why recognition could not run or finish. Messages are written for the person.
 public enum MealAIError: Error, LocalizedError, Equatable, Sendable {

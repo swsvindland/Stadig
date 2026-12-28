@@ -368,7 +368,7 @@ struct CameraLogView: View {
                     error = "Couldn't read that label. Try again flat and in good light, or search by name."
                 } else {
                     // The review saves the food with `missing`: here the barcode it's kept under.
-                    missing = CameraMode.labelBarcode(missing: missing, seen: seen)
+                    missing = PackageScan.labelBarcode(missing: missing, seen: seen)
                     label = result
                 }
             } catch {
@@ -381,33 +381,32 @@ struct CameraLogView: View {
 /// The numbers read from a label, to check before saving as a food.
 struct LabelReviewView: View {
     @Environment(AppModel.self) private var model
-    let result: LabelResult
-    let barcode: String?
+    let review: LabelReview
     let saved: (Food) -> Void
-    @State private var name = ""
-    @State private var brand = ""
-    @State private var kcal = ""
-    @State private var protein = ""
-    @State private var carbs = ""
-    @State private var fat = ""
+    @State private var fields = LabelReview.Fields()
     @State private var filled = false
     /// The food a Save made, and the fields it was made from: back from the portion and saved
     /// again unchanged, it's the same food rather than a second copy.
-    @State private var lastSave: (food: Food, fields: [String])?
+    @State private var lastSave: (food: Food, fields: LabelReview.Fields)?
+
+    init(result: LabelResult, barcode: String?, saved: @escaping (Food) -> Void) {
+        review = LabelReview(result, barcode: barcode)
+        self.saved = saved
+    }
 
     var body: some View {
         Form {
             Section {
-                FoodNameFields(name: $name, brand: $brand, identifier: "labelFood")
+                FoodNameFields(name: $fields.name, brand: $fields.brand, identifier: "labelFood")
             } header: {
                 SectionEyebrow("Food from its label")
             }
             .inkRows()
             Section {
-                NumberFieldRow(title: "Calories", text: $kcal, unit: "kcal")
-                NumberFieldRow(title: "Protein", text: $protein, unit: "g")
-                NumberFieldRow(title: "Carbs", text: $carbs, unit: "g")
-                NumberFieldRow(title: "Fat", text: $fat, unit: "g")
+                NumberFieldRow(title: "Calories", text: $fields.kcal, unit: "kcal")
+                NumberFieldRow(title: "Protein", text: $fields.protein, unit: "g")
+                NumberFieldRow(title: "Carbs", text: $fields.carbs, unit: "g")
+                NumberFieldRow(title: "Fat", text: $fields.fat, unit: "g")
             } header: {
                 SectionEyebrow(servingTitle)
             } footer: {
@@ -424,64 +423,47 @@ struct LabelReviewView: View {
             }
             .primaryAction().controlSize(.large)
             .padding()
-            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || Format.parse(kcal) == nil)
+            .disabled(fields.name.trimmingCharacters(in: .whitespaces).isEmpty || Format.parse(fields.kcal) == nil)
         }
         .onAppear {
             // Once: this view appears again on the way back from the portion, and the person's
             // corrections must survive that.
             guard !filled else { return }
             filled = true
-            name = result.suggestedName ?? ""
-            brand = result.brand ?? ""
-            // With every digit a label prints, since what stands here is what's saved: a spray has 0.25 g of fat, and a gel 112.5 calories.
-            if let n = result.reading?.nutrients {
-                kcal = Format.editable(n.kcal, digits: 1)
-                protein = Format.editable(n.protein, digits: 3)
-                carbs = Format.editable(n.carbs, digits: 3)
-                fat = Format.editable(n.fat, digits: 3)
-            }
+            fields = review.opened { Format.editable($0, digits: $1) }
         }
     }
 
     /// What to double-check, in words.
     var checkNote: String {
-        guard let reading = result.reading else { return "Check the numbers against the label before saving." }
-        var notes: [String] = []
-        let core = ["kcal": "calories", "protein": "protein", "carbs": "carbs", "fat": "fat"]
-        let missing = reading.missing.compactMap { core[$0] }
-        if !missing.isEmpty {
-            notes.append("Couldn't read \(missing.joined(separator: ", ")); fill \(missing.count == 1 ? "it" : "them") in from the label.")
-        }
-        if reading.estimatedCalories { notes.append("Calories were worked out from fat, carbs and protein.") }
-        if reading.warnings.contains(.caloriesMismatch) { notes.append("Calories don't add up from the macros: one number may be misread.") }
-        if reading.warnings.contains(.partOverTotal) { notes.append("A part is more than its total (like sugars over carbs): check those lines.") }
-        notes.append("Check the numbers against the label before saving.")
-        return notes.joined(separator: " ")
+        review.notes.map { note in
+            switch note {
+            case .unread(let keys):
+                "Couldn't read \(keys.map(LiveScan.word).joined(separator: ", ")); fill \(keys.count == 1 ? "it" : "them") in from the label."
+            case .estimated: "Calories were worked out from fat, carbs and protein."
+            case .dontAddUp: "Calories don't add up from the macros: one number may be misread."
+            case .partOverTotal: "A part is more than its total (like sugars over carbs): check those lines."
+            case .check: "Check the numbers against the label before saving."
+            }
+        }.joined(separator: " ")
     }
 
     var servingTitle: String {
-        guard let reading = result.reading else { return "Per serving" }
-        if let label = reading.servingLabel { return "Per serving (\(label))" }
-        if let g = reading.servingGrams { return "Per \(Format.number(g, digits: 3)) g" }
-        if let ml = reading.servingMilliliters { return "Per \(Format.number(ml, digits: 3)) ml" }
-        return "Per serving"
+        switch review.serving {
+        case .serving: "Per serving"
+        case .named(let measure): "Per serving (\(measure))"
+        case .grams(let grams): "Per \(Format.number(grams, digits: 3)) g"
+        case .milliliters(let milliliters): "Per \(Format.number(milliliters, digits: 3)) ml"
+        }
     }
 
     func save() {
-        guard var reading = result.reading else { return }
-        let fields = [name, brand, kcal, protein, carbs, fat]
         if let lastSave, lastSave.fields == fields {
             saved(lastSave.food)
             return
         }
-        func value(_ s: String) -> Double { Format.parse(s) ?? 0 }
-        reading.nutrients.kcal = value(kcal)
-        reading.nutrients.protein = value(protein)
-        reading.nutrients.carbs = value(carbs)
-        reading.nutrients.fat = value(fat)
-        let food = reading.food(
-            name: name.trimmingCharacters(in: .whitespaces),
-            brand: brand.trimmingCharacters(in: .whitespaces).isEmpty ? nil : brand, barcode: barcode)
+        // What isn't a number in fat, carbs or protein counts as none.
+        guard let food = review.food(fields, id: "custom:\(UUID().uuidString)", number: { Format.parse($0) ?? 0 }) else { return }
         // Corrected after an earlier save: the same food, updated.
         let kept = model.save(customFood: food, replacing: lastSave.flatMap { CustomFoodRecord.recordID(fromFoodID: $0.food.id) })
         lastSave = (kept, fields)
