@@ -822,14 +822,17 @@ android_family() {
   serial=$(android_serial phone) || return 1
   local -a a=($adb -s $serial)
   local api=$($a shell getprop ro.build.version.sdk | tr -d '\r')
-  local tmp failed=0 pid=0 cleaned=0
-  tmp=$(mktemp -d) || return 1
+  local tmp failed=0 pid=0 again=0 installing=0 cleaned=0
+  zmodload zsh/datetime && tmp=$(mktemp -d) || return 1
   # `return` would leave only the function that's running, and the rest would go on without the case it was in. At once, too, and not when
   # the command under way has ended: CI gives a run that's cancelled ten seconds.
-  setopt localoptions localtraps trapsasync
+  # And what's ignored stays so in what the shell starts, from before its first line.
+  setopt localoptions localtraps trapsasync posixtraps
   trap 'family_stopped 130' INT
   trap 'family_stopped 143' TERM
   trap 'family_stopped 129' HUP
+  # When whatever read these lines has gone, the next one would end the shell where it stands, with both apps on the phone.
+  trap '' PIPE
   {
     family_order Lift Macro
     family_order Macro Lift
@@ -842,36 +845,52 @@ android_family() {
     family_serves_without_swift
     family_other_key
   } always {
-    family_clean
+    (( cleaned )) || family_is "both are off the phone, and it is as it was" family_clean
   }
-  (( failed == 0 )) && print "== the two apps together, API $api: all as it should be" && return 0
-  print -u2 "== the two apps together, API $api: $failed wrong"
+  local slow=""
+  (( again == 0 )) || slow="; readings that took too long and were made again: $again"
+  (( failed == 0 )) && print "== the two apps together, API $api: all as it should be$slow" && return 0
+  print -u2 "== the two apps together, API $api: $failed wrong$slow"
   return 1
 }
 
-# The phone as it was, with neither app on it. A phone that's gone can leave adb waiting for ever, so it's given half a minute.
+# The phone as it was, with neither app on it, by its own word. A phone that's gone can leave adb waiting for ever, so it's given half a
+# minute.
 family_clean() {
-  trap '' INT TERM HUP
+  trap '' INT TERM HUP PIPE
   (( cleaned )) && return
   cleaned=1
   rm -rf $tmp
   {
+    # Again: a second signal would end what's in the background, whatever the shell around it does.
+    trap '' INT TERM HUP PIPE
     family_fresh
     $a shell wm size reset
     $a shell rm -f /data/local/tmp/stadig-family.json /sdcard/stadig-family.xml
+    # An install that was stopped after its last byte ends on the phone all the same, a little later.
+    (( installing )) && sleep 3
+    family_gone || { family_fresh; family_gone }
   } &
   local cleaning=$! n
   for n in {1..150}; do
-    kill -0 $cleaning 2>/dev/null || return 0
+    kill -0 $cleaning 2>/dev/null || { wait $cleaning && return 0; break }
     sleep 0.2
   done
   family_end $cleaning
-  print -u2 "$serial doesn't answer: the apps may still be on it, and its screen at twice its height (adb shell wm size reset)"
+  print -u2 "$serial doesn't answer as it should. The apps may still be on it, and its screen at twice its height:"
+  print -u2 "  adb -s $serial shell wm size reset"
+  return 1
+}
+
+# None of it is on the phone, which has to say what is: one that doesn't answer lists nothing at all.
+family_gone() {
+  local -a on=(${(f)"$($a shell pm list packages 2>/dev/null | tr -d '\r')"})
+  (( ${#on} )) && [[ -z ${(M)on:#package:($lift|$macro|$acts)} ]]
 }
 
 # Told to stop, by Ctrl-C, `kill` or a terminal that's closed: what's under way ends, and the command with it.
 family_stopped() { # <status>
-  trap '' INT TERM HUP
+  trap '' INT TERM HUP PIPE
   print -u2 "== the two apps together: stopped before the end; removing them"
   family_end $$
   family_clean
@@ -903,7 +922,9 @@ family_fresh() { local app; for app in $lift $macro $acts; do $a uninstall $app 
 
 family_install() { # <apk>...
   local apk
-  for apk in "$@"; do $a install -r -t $apk >$tmp/install 2>&1 || { cat $tmp/install; return 1 }; done
+  installing=1
+  for apk in "$@"; do $a install -r -t $apk >$tmp/install 2>&1 || { installing=0; cat $tmp/install; return 1 }; done
+  installing=0
 }
 
 # The fixture at a path, dated now, into $tmp/<name>. In place of it as it should be: `newer`, a schema of the future; `damaged`, cut off in
@@ -969,18 +990,26 @@ family_up() {
 
 # Lift leaves the front and comes back, and has read Stadig Macro: a summary dated now is the last file it takes but one, so when it's here,
 # whatever was put beside it has been looked at too. A reading that takes over five seconds is dropped, and the next is when Lift next comes
-# to the front, so on a slow machine it comes more than once, and that's said.
+# to the front, so on a slow machine it comes up to three times. Only for that, by Lift's own word, and only while it's the process it was:
+# a Lift that ended, or didn't read for any other reason, is what this is here to find.
 family_comes_back() {
-  local n
+  local n since
   family_make mark apps/macroTrack/summary.json && family_put $macro apps/macroTrack/summary.json mark || return 1
   for n in 1 2 3; do
+    since=$($a shell date +%s.%N | tr -d '\r')
     family_home
     family_open
-    family_within 8 family_has $lift apps/macroTrack/summary.json mark || continue
-    (( n == 1 )) || print "      it came to the front $n times before it had read"
-    return 0
+    family_within 8 family_has $lift apps/macroTrack/summary.json mark && return 0
+    family_within 5 family_dropped $since && family_up || return 1
+    (( n < 3 )) || return 1
+    (( again++ ))
+    print "      a reading took too long and was dropped, so Lift comes to the front again"
   done
-  return 1
+}
+
+# Lift has given up a reading since then, in SharedLink's own words.
+family_dropped() { # <when, by the phone's clock>
+  [[ $($a shell "logcat -d -T $1 --pid=$pid -s SharedFiles:W" 2>/dev/null) == *"The other app took too long"* ]]
 }
 
 # Stadig Macro's part, by AsStadigMacro in Macro's own process. Prints what it answers.
@@ -1091,21 +1120,25 @@ family_odd_files() {
   family_is "and Lift stays up" family_up
 }
 
-# Stopped as a process, Macro answers nothing, so Lift is in the middle of a call when it's ended.
+# Stopped as a process, Macro answers nothing, so Lift is in the middle of a call when it's ended: for five seconds, and then it gives up.
 family_ended() {
-  local its words
+  local its words asked waited
   print -r -- "-- Macro ended while it's read, and removed while Lift is open"
   family_gives good core/profile.json "" 173
   family_is "a good profile first" eval 'family_comes_back && family_has $lift core/profile.json good'
+  words=$(family_words)
   family_home
   its=$(family_pid $macro)
   family_gives cut-off core/profile.json "" 174
   family_is "Macro's process is stopped" eval '[[ -n $its ]] && $a shell run-as $macro kill -STOP $its'
+  asked=$EPOCHREALTIME
   family_open; sleep 2
   family_is "Lift waits for it" family_has $lift core/profile.json good
-  words=$(family_words)
-  $a shell am force-stop $macro; sleep 2
-  family_is "it's ended, and Lift stays up and says nothing of it" family_unmoved "$words"
+  $a shell am force-stop $macro
+  waited=$(( EPOCHREALTIME - asked ))
+  family_is "it's ended before Lift gives up on it (${waited[1,3]} s at most, of 5)" test $(( waited < 5 )) = 1
+  sleep 2
+  family_is "and Lift stays up and says nothing of it" family_unmoved "$words"
   family_is "the next time it's read" eval 'family_comes_back && family_has $lift core/profile.json cut-off'
   words=$(family_words)
   $a uninstall $macro >/dev/null; sleep 3
