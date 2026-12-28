@@ -48,7 +48,7 @@ The point of running the packages' tests on Android is that Foundation differs t
 
 The instrumented tests run on this checkout's phone emulator: `Scripts/build.sh android-connected` boots it, leaves it running, and runs every module's, or those that are named (`:swift`, `:macro:swift`, `:sharing`, `:alerts`, `:health`, `:lift:app`, `:macro:app`). It fails when a module ran none, and names each test that failed, with the first line of why. A bare `./gradlew` finds neither the SDK nor the JDK, and takes whichever device is plugged in. The Wear app's are run by hand on the watch emulator (`Scripts/android.sh android_serial wear`, then `Scripts/build.sh android-gradle :lift:wear:connectedDebugAndroidTest` with its `ANDROID_SERIAL`). What each has is in [package-tests.md](package-tests.md).
 
-Every device test of a rest's alarm that goes by the phone's real `AlarmManager` allows the app exact alarms first. What it does without them, when the phone rings some minutes late, is tested against a fake alone (`RestAlarmsTest`).
+The device tests of a rest's alarm go by the phone's real `AlarmManager` and allow the app no exact alarms, as on a phone where nobody has: the listener's alarm needs none. `RestEndTest` fails on an emulator where an older run allowed them, and says how to take that back. They measure seconds, so they only count while the Mac is awake.
 
 ## The log path's budget
 

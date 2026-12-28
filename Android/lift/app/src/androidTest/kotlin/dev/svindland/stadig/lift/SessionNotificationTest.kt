@@ -12,9 +12,12 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.svindland.stadig.alerts.AppForeground
+import dev.svindland.stadig.alerts.OngoingNotice
 import dev.svindland.stadig.lift.rest.RestTestSupport
 import dev.svindland.stadig.lift.session.SessionChannel
 import dev.svindland.stadig.lift.session.SessionNoticeRecord
+import dev.svindland.stadig.lift.session.SessionNotification
+import dev.svindland.stadig.lift.session.SessionService
 import dev.svindland.stadig.lift.shared.SessionGlanceView
 import dev.svindland.stadig.lift.shared.SessionNotice
 import org.junit.After
@@ -37,6 +40,7 @@ class SessionNotificationTest {
 
     private val context = RestTestSupport.context
     private val record = SessionNoticeRecord.of(context)
+    private val app = context.applicationContext as LiftApplication
     private var scenario: ActivityScenario<MainActivity>? = null
 
     @Before
@@ -49,6 +53,8 @@ class SessionNotificationTest {
     @After
     fun tearDown() {
         scenario?.close()
+        app.sessionNotification.keep = SessionService::start
+        RestTestSupport.onMain { app.sessionNotification.gone() }
         RestTestSupport.clearNotifications()
         record.clear()
     }
@@ -133,13 +139,85 @@ class SessionNotificationTest {
         assertFalse("It's still there", "session-1" in file.readText())
     }
 
+    @Test
+    fun theServiceRunsFromStartToFinish() {
+        launch("-liveNotice")
+        waitFor("today.startSession")
+        assertFalse("Nothing runs yet", RestTestSupport.serviceRuns())
+        click("today.startSession")
+        toTheFirstWorkSet()
+        RestTestSupport.awaitService()
+        click("logger.ratingOrange")
+        waitFor("rest.clock")
+        assertTrue("In a rest too", RestTestSupport.serviceIsInTheForeground())
+        val held = notice { it.title.startsWith("Rest · ") }
+        assertTrue(
+            "It's the notification itself",
+            held.notification.flags and Notification.FLAG_FOREGROUND_SERVICE != 0,
+        )
+
+        click("session.options")
+        click("session.finishNow")
+        click("feedback.save")
+        waitFor("summary.done")
+        waitForNone()
+        assertFalse("It's over", RestTestSupport.serviceRuns())
+    }
+
+    @Test
+    fun aDiscardStopsIt() {
+        launch("-startSession", "-liveNotice")
+        waitFor("session.screen")
+        RestTestSupport.awaitService()
+        discard()
+        RestTestSupport.waitUntil("The service stops") { !RestTestSupport.serviceRuns() }
+        waitForNone()
+    }
+
+    /** As Android can, and some makers' phones do: by an error in the app's own call. */
+    @Test
+    fun aRefusedServiceLeavesTheNotification() {
+        for (refusal in listOf(IllegalStateException("not now"), SecurityException("not you"))) {
+            app.sessionNotification.keep = { throw refusal }
+            launch("-startSession", "-liveNotice")
+            toTheFirstWorkSet()
+            notice { it.text.startsWith("Up now · Set 1 of ") }
+            assertFalse(RestTestSupport.serviceRuns())
+            discard()
+            waitForNone()
+            scenario?.close()
+        }
+    }
+
+    /** It would put the notification up again: a service can't be without one. */
+    @Test
+    fun oneSwipedAwayHasNoNewService() {
+        launch("-startSession", "-liveNotice")
+        toTheFirstWorkSet()
+        RestTestSupport.awaitService()
+        swipeAway(notice())
+        // As Android does when it has no memory to spare.
+        RestTestSupport.onMain { SessionService.stop(context) }
+        RestTestSupport.waitUntil("The service stops") { !RestTestSupport.serviceRuns() }
+        waitForNone()
+
+        click("logger.ratingOrange")
+        waitFor("rest.clock")
+        rule.waitUntil("The rest is written down", 10_000) { record.read()?.restEndsAtMillis != null }
+        Thread.sleep(1_000)
+        assertFalse("It was started again", RestTestSupport.serviceRuns())
+        assertNull("It came back in the same session", posted())
+    }
+
     /** Google asks that one swiped away isn't posted again (P276). Another session has its own. */
     @Test
     fun aSwipeAwayLastsTheSessionAndNotTheNext() {
+        // A service holds its notification up against all but a finger, and there's none here.
+        app.sessionNotification.keep = {}
         launch("-startSession", "-liveNotice")
         toTheFirstWorkSet()
         val first = checkNotNull(record.read()).sessionID
-        notice { it.text.startsWith("Up now · Set 1 of ") }.notification.deleteIntent.send()
+        swipeAway(notice { it.text.startsWith("Up now · Set 1 of ") })
         waitForNone()
 
         click("logger.ratingOrange")
@@ -215,6 +293,14 @@ class SessionNotificationTest {
         click("session.discard")
         click("session.confirmDiscard")
         waitFor("today.screen")
+    }
+
+    /** What Android tells the app of a swipe, until it has heard. */
+    private fun swipeAway(shown: StatusBarNotification) {
+        val session = checkNotNull(record.read()).sessionID
+        shown.notification.deleteIntent.send()
+        val notice = OngoingNotice(context, SessionNotification.ID, SessionChannel.ID)
+        RestTestSupport.waitUntil("The swipe is written down") { notice.isDismissed(session) }
     }
 
     private fun posted(): StatusBarNotification? =

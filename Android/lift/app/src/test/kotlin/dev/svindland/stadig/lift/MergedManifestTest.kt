@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
@@ -70,6 +71,32 @@ class MergedManifestTest {
     fun theSessionsNotificationMayBeALiveUpdate() {
         val asked = all("uses-permission").map { it.android("name") }
         assertEquals(1, asked.count { it == "android.permission.POST_PROMOTED_NOTIFICATIONS" })
+    }
+
+    /** The one service there is, of the one type that Play is to be told the reason for, with what Android asks of that type. */
+    @Test
+    fun theSessionsServiceIsForHealth() {
+        val foreground = all("service").filter { it.android("foregroundServiceType") != null }
+        assertEquals(listOf("dev.svindland.stadig.lift.session.SessionService"), foreground.map { it.android("name") })
+        assertEquals("health", foreground.single().android("foregroundServiceType"))
+        val asked = all("uses-permission").map { it.android("name").orEmpty() }
+        assertEquals(
+            listOf("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_HEALTH", "HIGH_SAMPLING_RATE_SENSORS"),
+            asked.filter { "FOREGROUND" in it || "SENSORS" in it }.map { it.substringAfterLast('.') }.sorted(),
+        )
+    }
+
+    /** Android sends them to nobody who hasn't asked for them by name, and a restart is told only with the permission. */
+    @Test
+    fun aRestartAndAnUpdateAreToldOf() {
+        val told = all("receiver").single { it.android("name") == "dev.svindland.stadig.lift.LiftAlertsReceiver" }
+        val actions = all("action").filter { it.parentNode.parentNode === told }.map { it.android("name") }
+        assertEquals(
+            listOf("android.intent.action.BOOT_COMPLETED", "android.intent.action.MY_PACKAGE_REPLACED"),
+            actions,
+        )
+        val asked = all("uses-permission").map { it.android("name") }
+        assertTrue("android.permission.RECEIVE_BOOT_COMPLETED" in asked)
     }
 
     /** Without it Android 11 and later say the other app isn't there. */

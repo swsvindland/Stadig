@@ -69,6 +69,14 @@ class SessionNoticeTest {
     }
 
     @Test
+    fun onlyARestThatsStillToEndHasAnAlarm() {
+        val resting = notice(restEndsAt = NOW + 1)
+        assertEquals(RestAlarmRequest("session-1", NOW + 1, "Barbell Bench Press"), resting.restToCome(NOW))
+        assertNull(resting.restToCome(NOW + 1), "It has ended")
+        assertNull(notice().restToCome(NOW), "There's none")
+    }
+
+    @Test
     fun betweenRestsTheExerciseIsTheTitle() {
         val said = words(notice())
         assertEquals("Barbell Bench Press", said.title)

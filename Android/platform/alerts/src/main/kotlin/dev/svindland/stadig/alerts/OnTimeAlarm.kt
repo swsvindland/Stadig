@@ -67,6 +67,7 @@ class OnTimeAlarm internal constructor(
 
     /** Takes both back, whoever set them. */
     fun cancel() {
+        check(Looper.getMainLooper().isCurrentThread) { "An alarm is set and taken back on the main thread" }
         listening.remove(name)?.let(manager::cancel)
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE
         // None made yet means no alarm to take back.

@@ -33,8 +33,9 @@ class RestAlarmReceiverTest {
         record.clear()
     }
 
+    /** On the main thread, where Android calls a receiver. */
     private fun ring(alarm: RestAlarmRequest = request) =
-        RestAlarmReceiver().onReceive(context, RestAlarmReceiver.intent(context, alarm))
+        RestTestSupport.onMain { RestAlarmReceiver().onReceive(context, RestAlarmReceiver.intent(context, alarm)) }
 
     @Test
     fun aMatchingAlarmPostsInTheBackground() {

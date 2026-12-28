@@ -12,7 +12,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 /** What the rest notification's device tests share: the shell, the app's notifications and the permissions they need. */
 internal object RestTestSupport {
     const val PACKAGE = "dev.svindland.stadig.lift"
-    private const val EXACT_ALARM_OP = "SCHEDULE_EXACT_ALARM"
 
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     val context: Context get() = instrumentation.targetContext
@@ -27,6 +26,38 @@ internal object RestTestSupport {
     fun grantNotifications() {
         if (Build.VERSION.SDK_INT >= 33) {
             instrumentation.uiAutomation.grantRuntimePermission(PACKAGE, Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    /** Where the app sets its alarms. */
+    fun onMain(what: () -> Unit) = instrumentation.runOnMainSync(what)
+
+    /** How many alarms Android has waiting for [receiver], a class of the app's. The history after them has those taken back. */
+    fun alarmsWaiting(receiver: String): Int =
+        shell("dumpsys alarm")
+            .substringAfter("pending alarms:")
+            .substringBefore("LazyAlarmStore stats")
+            .lines()
+            .count { it.trim() == "tag=*walarm*:$receiver" }
+
+    private fun service() = shell("dumpsys activity services $PACKAGE/.session.SessionService")
+
+    /** Whether the session's service runs, as Android sees it: in the foreground, and of the type health (0x100). */
+    fun serviceIsInTheForeground() = service().let { "isForeground=true" in it && "types=0x00000100" in it }
+
+    fun serviceRuns() = "ServiceRecord{" in service()
+
+    fun awaitService() = waitUntil("The service runs") { serviceIsInTheForeground() }
+
+    fun waitUntil(
+        what: String,
+        timeoutMillis: Long = 10_000,
+        isSo: () -> Boolean,
+    ) {
+        val until = System.currentTimeMillis() + timeoutMillis
+        while (!isSo()) {
+            check(System.currentTimeMillis() < until) { "$what: not after $timeoutMillis ms" }
+            Thread.sleep(100)
         }
     }
 
@@ -48,20 +79,6 @@ internal object RestTestSupport {
             .toString()
 
     fun send(intent: PendingIntent) = intent.send()
-
-    /**
-     * Runs [body] with exact alarms allowed, as the person's own grant would. A grant that wasn't there is not taken back here:
-     * Android stops an app whose SCHEDULE_EXACT_ALARM is revoked, which would end the instrumentation that asked. The connected
-     * run uninstalls the app when it is done (`PACKAGE_FULLY_REMOVED`), and with it the grant, so nothing is left on the phone.
-     */
-    fun <T> withExactAlarmsAllowed(body: () -> T): T {
-        val mode =
-            Regex(
-                "$EXACT_ALARM_OP: (\\w+)",
-            ).find(shell("appops get $PACKAGE $EXACT_ALARM_OP"))?.groupValues?.get(1)
-        if (mode != "allow") shell("appops set $PACKAGE $EXACT_ALARM_OP allow")
-        return body()
-    }
 
     /** Waits up to [timeoutMillis] for a rest notification: posting is asynchronous. */
     fun awaitRestNotification(timeoutMillis: Long = 3_000): List<StatusBarNotification> {

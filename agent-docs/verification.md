@@ -141,6 +141,7 @@ And 2026-12-22 (what gets slower as the history grows, both apps, `claude/app-pe
   - Android hides what a notification says only behind a lock with a code, and this emulator has none. What it would show then was read from the notification: "Rest" with the time, or "Session running", and nothing else. With Stadig Lift in Arabic it looks the same, since Android lays it out in the phone's language.
   - A swipe takes it away, and coming back to the app doesn't bring it back. A tap opens the session. It opened a second page of the app on top of the first when the launcher hadn't been what opened the app: mended, with a device test.
   - The emulator's clock jumped a minute ahead in a rest while the Mac was busy. "Rest's up" came by the new time, and the header went on by the old one.
+  - With the service that keeps a rest's end on time: Android has it in the foreground with the type health, and a swipe still takes the notification away while it runs. A restart, an update, a changed clock and a killed app are still to be looked at.
   - Not seen: Android 16 and before, a real phone, and TalkBack's own voice (its tree has the title, the session, the text and then the bar, in that order).
 - 2026-12-26, how Android's apps hear of their window (`claude/android-apps`), on this checkout's emulators (Android 17):
   - Setup's body step in Stadig Lift with a weight being typed, turned on its side and back. Before `configChanges` the activity was made again at each turn and the keyboard went. Now it stays, and typing goes on in the same field.

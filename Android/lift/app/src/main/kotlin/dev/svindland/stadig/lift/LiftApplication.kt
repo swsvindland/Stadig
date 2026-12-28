@@ -3,9 +3,9 @@ package dev.svindland.stadig.lift
 import android.app.Application
 import dev.svindland.stadig.alerts.AppForeground
 import dev.svindland.stadig.files.AppFiles
-import dev.svindland.stadig.lift.rest.AlarmManagerClock
 import dev.svindland.stadig.lift.rest.AlarmManagerRestAlarm
 import dev.svindland.stadig.lift.rest.PreferencesRestRecord
+import dev.svindland.stadig.lift.rest.RestAlarmClock
 import dev.svindland.stadig.lift.rest.RestAlarmReceiver
 import dev.svindland.stadig.lift.rest.RestChannel
 import dev.svindland.stadig.lift.session.SessionChannel
@@ -33,6 +33,17 @@ class LiftApplication : Application() {
     /** The clock every model reads, now or later: a device test sets its own, and puts this back. */
     @Volatile internal var clock: () -> Long = System::currentTimeMillis
 
+    /** The running session outside the app's window. An alarm that started the process draws it too, from what's written down. */
+    internal val sessionNotification by lazy { SessionNotification(this, clock = { this.clock() }) }
+
+    internal val restAlarm: RestAlarm by lazy {
+        AlarmManagerRestAlarm(
+            RestAlarmClock(this),
+            PreferencesRestRecord.of(this),
+            takeBack = { RestAlarmReceiver.takeBack(this) },
+        )
+    }
+
     private val models =
         LiftModels { store, uiTesting, liveNotice ->
             LiftAppModel(
@@ -49,22 +60,13 @@ class LiftApplication : Application() {
                 checkZone = { DeviceZone.check().join() },
                 scope = scope,
                 // Never asked under -uiTesting: a test's rest mustn't ring on the phone it runs on.
-                restAlarm =
-                    if (uiTesting) {
-                        RestAlarm.None
-                    } else {
-                        AlarmManagerRestAlarm(
-                            AlarmManagerClock(this),
-                            PreferencesRestRecord.of(this),
-                            takeBack = { RestAlarmReceiver.takeBack(this) },
-                        )
-                    },
+                restAlarm = if (uiTesting) RestAlarm.None else restAlarm,
                 inFront = { AppForeground.inFront },
                 cameToFront = AppForeground.cameToFront,
                 // A session that nothing is kept of isn't the person's, and would stay in the shade after a test.
                 running =
                     if ((store == LiftStoreChoice.File && !uiTesting) || liveNotice) {
-                        SessionNotification(this, clock = { this.clock() })
+                        sessionNotification
                     } else {
                         RunningSession.None
                     },

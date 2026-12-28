@@ -17,6 +17,7 @@ import dev.svindland.stadig.alerts.DeviceSupport.waitUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -101,6 +102,15 @@ class OnTimeAlarmTest {
         }
         Thread.sleep(AWAY + LATE)
         assertEquals(emptyList<String>(), rung)
+    }
+
+    @Test
+    fun onlyTheMainThreadMay() {
+        for (alarm in kinds) {
+            assertThrows(IllegalStateException::class.java) { alarm.set(System.currentTimeMillis() + AWAY) {} }
+            assertThrows(IllegalStateException::class.java, alarm::cancel)
+            assertEquals("Nothing was set", 0, waiting(NAME) + waiting(BACKUP))
+        }
     }
 
     /** As the app's next process is another, and has to find the backup by what it is. */

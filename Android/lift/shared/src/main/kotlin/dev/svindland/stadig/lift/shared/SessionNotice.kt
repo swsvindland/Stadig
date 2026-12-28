@@ -19,6 +19,10 @@ data class SessionNotice(
     /** What the last rating changed. It's said for as long as the rest runs. */
     val message: String?,
 ) {
+    /** The alarm of the rest that hasn't ended at [now], as the session's page would set it, for when a restart has cleared it. */
+    fun restToCome(now: Long): RestAlarmRequest? =
+        restEndsAtMillis?.takeIf { it > now }?.let { RestAlarmRequest(sessionID, it, glance.exercise) }
+
     companion object {
         fun of(live: LiveView) =
             SessionNotice(

@@ -12,6 +12,18 @@
          it on the app's notification page. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
+    <!-- A workout the person started is running; between sets the phone is locked, and their rest's end has to reach them on the second. A
+         service of the type health has to have one of a few permissions beside its own. This one says nothing about the person and is
+         asked of nobody: it's for sensors read more than 200 times a second, and the app reads none. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-permission
+        android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS"
+        tools:ignore="HighSamplingRate" />
+
+    <!-- A restart of the phone clears the session's notification and the rest's alarm. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Stadig Macro's shared files (:sharing, which has this app's own provider and permission too). Android hides an app that isn't
          named here. -->
     <uses-permission android:name="dev.svindland.stadig.macro.permission.READ_SHARED" />
@@ -60,9 +72,27 @@
                 android:resource="@xml/shared_files" />
         </provider>
 
+        <service
+            android:name=".session.SessionService"
+            android:exported="false"
+            android:foregroundServiceType="health" />
+
         <receiver
             android:name=".rest.RestAlarmReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".session.SessionOverReceiver"
+            android:exported="false" />
+
+        <!-- Android's own broadcasts reach it all the same. -->
+        <receiver
+            android:name=".LiftAlertsReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
