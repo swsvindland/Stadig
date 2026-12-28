@@ -405,7 +405,11 @@ public final class LiftApp {
             self.read?.scoreDays = days
             return
         }
+        // With only the scores due, nothing the offered block is planned from has changed, and no page is told: the slots it shows have to
+        // be there to ask about.
+        let kept = read.analysedOn == moment.today && read.analysedIn == moment.zone && !fastIsLonger ? offered : nil
         try recompute(moment)
+        offered = kept
         if read.analysedIn != moment.zone || fastIsLonger { revision += 1 }
     }
 

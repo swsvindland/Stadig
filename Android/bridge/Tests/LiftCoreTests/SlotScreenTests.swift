@@ -38,6 +38,49 @@ extension LiftCoreSuites {
             return try #require(slot)
         }
 
+        // MARK: What's on the desk
+
+        /// Whatever a row or a chip says, what it opens says too, and it stays selected: in both blocks, in every state of them. A session's
+        /// mobility is worked out for today, so the program's own drill in that place is another, and with a test offered each is one on.
+        @Test func everyRowAndChipOpensItsOwn() throws {
+            let (offered, last) = try Program.wrappingUp()
+            let planned = try Program.wrappingUp().app
+            let plan = try #require(NextBlockTests.ask(planned, at: last).plan)
+            #expect(try NextBlockTests.ask(planned, "start", plan: plan.previewID, at: last).done)
+            try planned.save(Program.trips[0].trips.map(Program.away))
+            let away = try Plan.seeded()
+            try Plan.addTrainingBlock(away, from: Today.december(16))
+            try away.save([Today.lifeMode(.vacation, 23, 29)])
+            let states: [(name: String, app: LiftApp, millis: Int64)] = [
+                ("the assessment", try Plan.seeded(), Self.now), ("a session to do", try Program.midweek(), Self.now), ("one offered", offered, last),
+                ("one planned, with a trip over its start", planned, last), ("a trip in the block", away, Self.now),
+            ]
+            var (panes, tests, others) = (0, 0, 0)
+            for (name, app, millis) in states {
+                for pane in ["this", "next"] {
+                    let screen = try Program.screen(app, pane, at: millis)
+                    guard let desk = screen.desk, screen.kind == pane else { continue }
+                    panes += 1
+                    let blocks = try #require(app.read).mesocycles + [app.offered?.block].compactMap(\.self)
+                    let stored = Dictionary(
+                        blocks.flatMap(\.days).flatMap(\.slots).map { ($0.id.uuidString, $0.exerciseID) }, uniquingKeysWith: { first, _ in first })
+                    for day in desk.days {
+                        let shown = day.rows.map { ($0.slotID, $0.name) } + (day.cardio + day.extras.flatMap(\.slots)).map { ($0.slotID, $0.name) }
+                        for (id, said) in shown {
+                            let slot = try Self.ask(app, desk.mesocycleID, day.dayID, id, at: millis)
+                            #expect(slot?.name == said && slot?.dayName == day.name, "\(name), \(pane): \(day.name)'s \(said)")
+                            #expect(try Program.screen(app, pane, selected: id, at: millis).selected == id, "\(name), \(pane): \(said)")
+                            guard let slot else { continue }
+                            if MobilityTest(exerciseID: slot.exerciseID) != nil { tests += 1 }
+                            if stored[id] != slot.exerciseID { others += 1 }
+                        }
+                    }
+                }
+            }
+            #expect(panes == 7, "two blocks where there's a next one")
+            #expect(tests > 0 && others > tests, "a test is offered, and the program's own drills aren't these")
+        }
+
         // MARK: A lift
 
         @Test func aLiftOfTheNextSessionInFull() throws {
@@ -84,13 +127,19 @@ extension LiftCoreSuites {
                 ]
             }
             let block = try Plan.block(app)
-            let views = try slots.map { try #require(try Self.ask(app, block.id.uuidString, block.days[0].id.uuidString, $0.id.uuidString)) }
+            let dayID = block.days[0].id.uuidString
+            #expect(try Self.ask(app, block.id.uuidString, dayID, hold.id.uuidString) == nil, "the session has today's drills in its place")
+            // The last of them, which is a drill whether or not a test comes first.
+            let extras = try #require(try Program.desk(app).days.first { $0.dayID == dayID }).extras
+            let drill = try #require(extras.first { $0.label == SessionBlockKind.cooldown.label }?.slots.last)
+            let ids = slots.dropLast().map(\.id.uuidString) + [drill.slotID]
+            let views = try ids.map { try #require(try Self.ask(app, block.id.uuidString, dayID, $0)) }
             #expect(views.map(\.lift) == [true, true, false, false] && views.map(\.canSwap) == [true, true, false, false])
             #expect(views.map(\.reps) == ["5–8", "12–20", nil, nil] && views.map(\.fastLine) == ["Then 2 fast sets of 3", nil, nil, nil])
             #expect(views.map(\.rest) == [120, 75, nil, nil] && views.map(\.filler) == ["Couch Stretch", nil, nil, nil])
             #expect(views.map(\.partners) == [["Dumbbell Lateral Raise"], ["Barbell Back Squat"], [], []])
             #expect(views.map(\.reason).prefix(2) == ["Your legs lag", ProgramRows.defaultReason(.accessory)])
-            #expect(views[2].reason == ProgramRows.defaultReason(.conditioning) && views[3].reason == ProgramRows.defaultReason(.mobility))
+            #expect(views[2].reason == ProgramRows.defaultReason(.conditioning) && views[3].name == drill.name && !views[3].reason.isEmpty)
             #expect(views.suffix(2).allSatisfy { $0.estimate == nil && $0.weeks.isEmpty && $0.swaps.isEmpty && !$0.moreSwaps })
             #expect(views[0].weeks.map(\.deload) == [false, false, false, false, false, true] && views[0].weeks.map(\.number) == [1, 2, 3, 4, 5, 6])
             #expect(views[0].weeks.map(\.sets) == [3, 3, 4, 4, 5, 3])

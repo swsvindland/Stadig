@@ -312,6 +312,84 @@ extension LiftCoreSuites {
             #expect(try Self.overview(app)?.start == desk.start && Plan.block(app).block.start == Today.december(16))
         }
 
+        /// A trip over the first days of a next block that's planned, or on its way, and the days the block has then.
+        struct Trips: Sendable, CustomTestStringConvertible {
+            var testDescription: String
+            var trips: [DayRange]
+            var block: DayRange
+        }
+
+        private static func day(_ month: Int, _ day: Int) -> Day { Day(year: 2027, month: month, day: day) }
+
+        /// The next one is planned for 25 January to 7 March.
+        static let trips = [
+            Trips(testDescription: "over its start", trips: [DayRange(day(1, 25), day(1, 31))], block: DayRange(day(2, 1), day(3, 14))),
+            Trips(testDescription: "ending the day before it", trips: [DayRange(day(1, 18), day(1, 24))], block: DayRange(day(1, 25), day(3, 7))),
+            Trips(testDescription: "inside its weeks", trips: [DayRange(day(2, 8), day(2, 14))], block: DayRange(day(1, 25), day(2, 14))),
+            Trips(
+                testDescription: "two", trips: [DayRange(day(1, 25), day(1, 31)), DayRange(day(2, 22), day(2, 28))],
+                block: DayRange(day(2, 1), day(2, 28))),
+        ]
+
+        static func away(_ range: DayRange) -> LifeModeRecord {
+            LifeModeRecord(LifeModePeriod(kind: .vacation, start: range.start, end: range.end, createdBy: .liftTrack, updatedAt: date(now)))
+        }
+
+        /// Plan's line, the desk, the column beside it, a replan's sheet and the calendar the other app reads say one date, the block's own
+        /// once its trips have moved it. A swap and a replan are saved to the block as it was planned.
+        @Test(arguments: trips) func aTripMovesTheNextBlockEverywhere(_ trip: Trips) throws {
+            let (app, last) = try Self.wrappingUp()
+            let plan = try #require(NextBlockTests.ask(app, at: last).plan)
+            #expect(try NextBlockTests.ask(app, "start", plan: plan.previewID, at: last).done)
+            func stored() throws -> Mesocycle { try #require(try NextBlockTests.blocks(app).last) }
+            let planned = try stored()
+            #expect(planned.block.range == DayRange(Self.day(1, 25), Self.day(3, 7)))
+            try app.save(trip.trips.map(Self.away))
+
+            let (start, end) = (trip.block.start.iso, trip.block.end.iso)
+            func expectOneDate(_ when: String) throws {
+                let (desk, column) = (try Self.desk(app, "next", at: last), try Self.column(app, at: last))
+                #expect(desk.starts == start && desk.start == start && desk.end == end, "the desk, \(when)")
+                #expect(desk.weeks.first?.start == start && desk.weeks.last?.end == end, "its columns, \(when)")
+                #expect(column.title == "starts" && column.start == start, "the column, \(when)")
+                let prompt = try Plan.plan(app, at: last).prompt
+                #expect(prompt?.kind == "waiting" && prompt?.start == start, "Plan's line, \(when)")
+                #expect(app.read?.analysis?.calendar.deloads.last?.end == trip.block.end, "the calendar, \(when)")
+                let sheet = try NextBlockTests.ask(app, replan: true, at: last)
+                #expect(sheet.replan?.effect == "waiting" && sheet.replan?.start == start, "a replan's sheet, \(when)")
+            }
+            try expectOneDate("planned")
+            #expect(try stored() == planned)
+
+            let (day, lift) = (try #require(planned.days.first), try #require(planned.days.first?.strengthSlots.first))
+            let other = try #require(app.read?.snapshot?.swapCandidates(for: lift.exerciseID).first)
+            try PlanAnswersTests.answer(app, "swap") {
+                ($0.mesocycleID, $0.dayID) = (planned.id.uuidString, day.id.uuidString)
+                ($0.slotID, $0.exerciseID) = (lift.id.uuidString, other.id)
+            }
+            let swapped = try stored()
+            #expect(swapped.block == planned.block && swapped.days.first?.strengthSlots.first?.exerciseID == other.id)
+            try expectOneDate("swapped")
+
+            let rebuilt = try #require(try NextBlockTests.ask(app, replan: true, at: last).plan)
+            #expect(try NextBlockTests.ask(app, "start", replan: true, plan: rebuilt.previewID, at: last).done)
+            #expect(try stored().id == planned.id && stored().block.start == Self.day(1, 25))
+            try expectOneDate("rebuilt")
+        }
+
+        /// To look at before it's planned, it has the days it will have once it is.
+        @Test func anOfferedBlockHasTheDaysItsTripsLeaveIt() throws {
+            let (app, last) = try Self.wrappingUp()
+            try app.save([Self.away(Self.trips[0].trips[0])])
+            let offered = try Self.desk(app, "next", at: last)
+            #expect(offered.start == "2027-02-01" && offered.end == "2027-03-14" && offered.starts == nil)
+            #expect(app.offered?.block?.block.start == Self.day(1, 25), "what's planned from here is planned for its own day")
+            let plan = try #require(NextBlockTests.ask(app, at: last).plan)
+            #expect(try NextBlockTests.ask(app, "start", plan: plan.previewID, at: last).done)
+            let planned = try Self.desk(app, "next", at: last)
+            #expect(planned.start == offered.start && planned.end == offered.end && planned.weeks == offered.weeks)
+        }
+
         // MARK: What cardio asks for
 
         @Test func aNarrowWeekHasTheFirstPartOfCardiosWords() throws {
@@ -383,6 +461,21 @@ extension LiftCoreSuites {
             #expect(second.mesocycleID != first.mesocycleID && first.days.count == 4 && second.days.count == 5)
             let stored = try #require(app.offered?.block)
             #expect(stored.createdAt == Self.date(last) && stored.updatedAt == Self.date(last), "made at the moment asked, not the clock's")
+        }
+
+        /// The day's scores wait for a later hour when a clock that was wrong has kept some for it, and are read again then. Nothing the
+        /// block is planned from has changed, and no page is told that anything has.
+        @Test func anOfferedBlockStaysWhenOnlyTheScoresAreDue() throws {
+            let (app, last) = try Self.wrappingUp()
+            let today = Day(year: 2027, month: 1, day: 24)
+            typealias Days = ScoreDaysTests
+            try app.save([try Days.kept(today, 18, 1), try Days.kept(today.adding(days: 10), 12, 1)])
+            let (first, revision) = (try Self.desk(app, "next", at: last), app.revision)
+            #expect(try Days.days(app).first { $0.day == today }?.scores[.strength] == 1, "it still waits")
+            let evening = try Days.oslo(today, 19)
+            #expect(try Self.desk(app, "next", at: evening) == first && app.revision == revision)
+            #expect(try Days.days(app).first { $0.day == today }?.scores[.strength] != 1, "they were read again")
+            #expect(try Self.desk(app, "next", at: try Days.oslo(today.adding(days: 1), 9)).mesocycleID != first.mesocycleID, "a day on")
         }
 
         /// Whoever hasn't said is asked first, so there's nothing to look at, and the way to be asked is still there.
@@ -520,14 +613,21 @@ extension LiftCoreSuites {
             ])
         }
 
+        /// Every call there is, of either block, a slot of each and the library, over all that's in the store.
         @Test func askingSavesNothing() throws {
             let (app, last) = try Self.wrappingUp()
             _ = try Self.screen(app, at: last)
-            let (before, blocks) = (app.revision, try NextBlockTests.blocks(app))
-            _ = try Self.screen(app, "next", at: last)
+            let (before, store) = (app.revision, try DataTests.contents(app))
+            for pane in ["this", "next"] {
+                let desk = try Self.desk(app, pane, at: last)
+                let (day, slot) = (try #require(desk.days.first), try #require(desk.order.first))
+                #expect(try Self.screen(app, pane, selected: slot, at: last).selected == slot)
+                #expect(try SlotScreenTests.ask(app, desk.mesocycleID, day.dayID, slot, minutes: 30, all: true, at: last) != nil)
+            }
             _ = try Self.overview(app, at: last)
             _ = try Self.column(app, at: last)
-            #expect(try app.revision == before && NextBlockTests.blocks(app) == blocks)
+            #expect(try !LibraryScreenTests.ask(app, at: last) { $0.query = "press" }.rows.isEmpty)
+            #expect(try app.revision == before && DataTests.contents(app) == store && app.lastSwapped.held.isEmpty)
         }
     }
 }

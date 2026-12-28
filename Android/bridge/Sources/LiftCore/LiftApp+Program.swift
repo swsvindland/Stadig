@@ -6,8 +6,8 @@ import SystemCore
 // Program's calls: the block on its desk, a slot of it in full, the block with nothing selected, and the next block beside it. All of
 // them are reads, as `planJSON` says: asking changes nothing a person made. What's shown, and of which block, is as iOS's `ProgramView`
 // has it, but for a trip: iOS's desk goes by the block as it's stored, whose weeks run on past the end its own heading gives, and here
-// every call goes by it as the trip leaves it, as Plan, the calendar and today's session do. What a tap there saves goes through
-// `planAnswerJSON`, as Plan's do, and edits the block that's stored.
+// every call goes by it as the trip leaves it, as Plan, the calendar and today's session do. So it is with the next block's
+// (`LiftAnalysis.reshaped`). What a tap there saves goes through `planAnswerJSON`, as Plan's do, and edits the block that's stored.
 
 extension LiftApp {
     /// The next block as it would be planned now, for a look at it. Planning one gives its days and slots ids of their own, so it's kept, in
@@ -45,7 +45,7 @@ extension LiftApp {
         }
         let shown = if pane == .next, let next { next } else { ShownBlock(mesocycle: mesocycle, saved: true, current: true) }
         screen.kind = shown.current ? "this" : "next"
-        if let selected, [mesocycle, next?.mesocycle].contains(where: { $0?.days.contains { $0.has(selected) } ?? false }) {
+        if let selected, [mesocycle, next?.mesocycle].compactMap(\.self).contains(where: { snapshot.slot(selected, in: $0) != nil }) {
             screen.selected = selected.uuidString
         }
         screen.desk = try DeskView(
@@ -68,7 +68,7 @@ extension LiftApp {
         try restoreLive(moment)
         let state = try current(moment)
         guard let snapshot = state.snapshot, let shown = shownBlock(blockID, state, moment),
-            let day = shown.mesocycle.days.first(where: { $0.id == dayID }), let slot = day.slots.first(where: { $0.id == slotID })
+            let (day, slot) = snapshot.slot(slotID, in: shown.mesocycle), day.id == dayID
         else { return BridgeJSON.string(SlotScreen(slot: nil)) }
         return BridgeJSON.string(
             SlotScreen(
@@ -105,16 +105,17 @@ extension LiftApp {
                 canPlan: !next.saved && analysis.nextBlockOffered(today: moment.today)))
     }
 
-    /// The block after this one: planned and waiting, or offered and as it would be now.
+    /// The block after this one: planned and waiting, or offered and as it would be now. Either has the days its trips leave it.
     private func nextBlock(_ state: ReadState, _ moment: Moment) -> ShownBlock? {
-        if let waiting = state.analysis?.upcoming { return ShownBlock(mesocycle: waiting, saved: true, current: false) }
+        guard let analysis = state.analysis else { return nil }
+        if let waiting = analysis.waiting { return ShownBlock(mesocycle: waiting, saved: true, current: false) }
         if offered == nil {
             var block = state.snapshot?.offeredNextBlock(sessions: state.sessions)
             block?.createdAt = moment.now
             block?.updatedAt = moment.now
             offered = OfferedBlock(block: block)
         }
-        return offered?.block.map { ShownBlock(mesocycle: $0, saved: false, current: false) }
+        return offered?.block.map { ShownBlock(mesocycle: analysis.reshaped($0), saved: false, current: false) }
     }
 
     /// The next one is only planned to look for a slot in it when the slot isn't this one's.
@@ -127,13 +128,5 @@ extension LiftApp {
 
 extension LiftAnalysis {
     /// The block running now as it's trained, around its trips: `next`'s, which there's none of for a block without a day. Only to show.
-    fileprivate var running: Mesocycle? {
-        guard var mesocycle, let block else { return nil }
-        mesocycle.block = block
-        return mesocycle
-    }
-}
-
-extension PlannedDay {
-    fileprivate func has(_ slotID: UUID) -> Bool { slots.contains { $0.id == slotID } }
+    fileprivate var running: Mesocycle? { mesocycle.map(reshaped) }
 }
