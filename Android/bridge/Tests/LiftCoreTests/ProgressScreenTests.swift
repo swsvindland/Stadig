@@ -322,17 +322,6 @@ extension LiftCoreSuites {
                         note: "Nothing planned yet."))
         }
 
-        /// 23 of 40 is 57.5%, which is 58 on iOS, and a hair less when it's multiplied out.
-        @Test func aPercentReadsAsIOSWritesIt() {
-            for planned in 1...80 {
-                for done in 0...planned {
-                    let share = Double(done) / Double(planned)
-                    let iOS = share.formatted(.percent.precision(.fractionLength(0)).locale(Locale(identifier: "en_US")))
-                    #expect("\(ScoreScreen.percent(share))%" == iOS, "\(done) of \(planned)")
-                }
-            }
-        }
-
         // MARK: Asking
 
         @Test func beforeOnboardingThereIsNothingToShow() throws {

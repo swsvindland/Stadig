@@ -65,6 +65,15 @@ extension MacroCoreSuites {
             #expect((99...101).contains(sheet.fields.compactMap(\.percent).reduce(0, +)))
         }
 
+        /// 57.5%, 20% and 22.5%: a half goes to the even percent, as the iPhone's sheet has it. The first is a hair less when it's
+        /// multiplied out.
+        @Test func aHalfPercentGoesToTheEvenOne() throws {
+            let app = try HandPlan.cutting()
+            var draft = try HandTargets.sheet(app).draft
+            draft.numbers = MacroTargetNumbers(kcal: 1_600, protein: 230, carbs: 80, fat: 40)
+            #expect(try HandTargets.sheet(app, draft).fields.map(\.percent) == [nil, 58, 20, 22])
+        }
+
         /// The calories keep where the split was as they're typed, a keystroke at a time.
         @Test func typingGoesToSwiftAndBack() throws {
             let app = try HandPlan.cutting()

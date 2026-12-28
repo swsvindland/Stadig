@@ -173,7 +173,7 @@ extension MacroTargetsScreen {
                 case .fat: shares.fat
                 }
             return MacroTargetsField(
-                id: field.rawValue, amount: Int(whole: draft.value(field)), share: share, percent: share.map { Int(whole: $0 * 100) })
+                id: field.rawValue, amount: Int(whole: draft.value(field)), share: share, percent: share.map { Int(percent: $0) })
         }
         self.init(
             draft: MacroTargetsDraft(
