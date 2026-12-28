@@ -39,6 +39,9 @@ class DockTest {
     @get:Rule
     val rule = createEmptyComposeRule()
 
+    @get:Rule
+    val sizes = WindowSizes()
+
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private var scenario: ActivityScenario<MainActivity>? = null
@@ -297,6 +300,20 @@ class DockTest {
             "The set was logged at the typed load: ${words("session.loggedSet")}",
             words("session.loggedSet").contains("82,5"),
         )
+    }
+
+    /** On a phone as most are, 411 by 923 dp, nobody scrolls to them: they're in sight, whole, as the load is typed. */
+    @Test
+    fun theRatingsAreInSightOverTheKeyboardOnAnOrdinaryPhone() {
+        sizes.resize(411, 923)
+        at("set")
+        waitFor("logger.load.entry")
+        click("logger.load.entry")
+        rule.waitForTheKeyboard(checkNotNull(scenario), "logger.ratingOrange")
+        for (rating in listOf("logger.ratingOrange", "logger.ratingGreen", "logger.ratingRed")) {
+            val node = rule.onNodeWithTag(rating).fetchSemanticsNode()
+            assertEquals("$rating shows whole", node.size.height.toFloat(), node.boundsInRoot.height)
+        }
     }
 
     @Test
@@ -665,10 +682,10 @@ class DockTest {
         body: () -> Unit,
     ) {
         try {
-            shell("settings put system font_scale $scale")
+            setTextSize(scale)
             body()
         } finally {
-            shell("settings put system font_scale 1.0")
+            setTextSize(1f)
         }
     }
 

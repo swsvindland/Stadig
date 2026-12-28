@@ -1,7 +1,6 @@
 package dev.svindland.stadig.lift
 
 import android.content.Intent
-import android.os.ParcelFileDescriptor
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -265,7 +264,7 @@ class DockRefusalTest {
     @Test
     fun atDoubleTextTheReasonIsBroughtBackIntoView() {
         try {
-            shell("settings put system font_scale 2.0")
+            setTextSize(2f)
             at("drop-set")
             type("logger.load.entry", "82,5,0")
             rule.onNodeWithTag("logger.ratingRed").performScrollTo()
@@ -278,15 +277,8 @@ class DockRefusalTest {
             rule.onNodeWithTag("logger.load.error").assertIsDisplayed()
             assertTrue("The set is still in front", exists("logger.ratingRed"))
         } finally {
-            shell("settings put system font_scale 1.0")
+            setTextSize(1f)
         }
-    }
-
-    /** A shell command as the shell runs it, read to its end so it has finished when this returns. */
-    private fun shell(command: String) {
-        val output = instrumentation.uiAutomation.executeShellCommand(command)
-        val said = ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes().decodeToString() }
-        assertFalse("$command failed: $said", said.contains("rror"))
     }
 
     private companion object {

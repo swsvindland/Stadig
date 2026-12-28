@@ -244,7 +244,7 @@ internal class SheetHost(
         scenario?.close()
         model?.close()
         scope.cancel()
-        if (largeText) shell("settings put system font_scale 1.0")
+        if (largeText) setTextSize(1f)
         if (inLanguage) speak(LocaleList.getEmptyLocaleList())
     }
 
@@ -337,7 +337,7 @@ internal class SheetHost(
         if (twiceTheText) {
             // A sheet is a window of its own, which takes its text size from the system and not from the page behind it.
             largeText = true
-            shell("settings put system font_scale 2.0")
+            setTextSize(2f)
         }
         val lifter = if (seeded) arrayOf("-seedSampleData") else emptyArray()
         val all = arrayOf("-inMemoryStore", "-uiTesting", *lifter, *args)

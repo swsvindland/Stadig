@@ -69,6 +69,25 @@ class InkTabBarKeyboardTest {
         val over: Float?,
     )
 
+    /** FOR THE TRY ONLY: what the window asks for, and how far Android slid it. */
+    @Suppress("DEPRECATION")
+    private var mode = LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+    private var slide: WindowSlide? = null
+
+    private fun slid(): String {
+        var said = ""
+        scenario?.onActivity { said = slide?.said().orEmpty() }
+        return said
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun forTheTryWithAdjustNothing() {
+        mode = LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        host(message = true)
+        movesWithTheKeyboard()
+    }
+
     private var scenario: ActivityScenario<ComponentActivity>? = null
     private val focus = FocusRequester()
     private val tabs =
@@ -104,7 +123,7 @@ class InkTabBarKeyboardTest {
             activity.enableEdgeToEdge()
             // What the apps' manifests say, or Android slides the whole window up too.
             @Suppress("DEPRECATION")
-            activity.window.setSoftInputMode(LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            activity.window.setSoftInputMode(mode)
             val nothing = MessageButton("Dismiss", "problem.dismiss") {}
             val problem =
                 RootProblem(Unit, "That wasn't saved.", "problem", nothing, nothing.copy(testTag = "problem.again"))
@@ -128,6 +147,7 @@ class InkTabBarKeyboardTest {
             }
             // A frame's place is known once it has been drawn: layout can still change as drawing begins.
             val window = activity.window.decorView
+            slide = WindowSlide(window).also { it.follow() }
             val compose = checkNotNull(window.compose())
             window.viewTreeObserver.addOnDrawListener(
                 ViewTreeObserver.OnDrawListener {
@@ -217,7 +237,7 @@ class InkTabBarKeyboardTest {
             }
             if (SystemClock.uptimeMillis() - since >= 700) return
             assertTrue(
-                "The keyboard is $height, drawn at $left, and the foot at $foot",
+                "KB $height, at $left, foot $foot, ${slid()}",
                 SystemClock.uptimeMillis() < end,
             )
             SystemClock.sleep(20)
@@ -255,7 +275,9 @@ class InkTabBarKeyboardTest {
             for (up in listOf(true, false)) {
                 val moves = type(up)
                 assertEquals("Whether it's over the keyboard: $moves", up, foot < rest)
-                assertEquals("The foot", moves.map { it.copy(foot = minOf(rest, it.left - under)) }, moves)
+                val off = moves.withIndex().filter { (_, it) -> it.foot != minOf(rest, it.left - under) }
+                val which = off.take(6).joinToString(" ") { (at, it) -> "$at:${it.foot.toInt()}/${it.left.toInt()}" }
+                assertTrue("FOOT rest $rest, under $under, up $up, ${off.size} of ${moves.size}: $which, ${slid()}", off.isEmpty())
                 assertEquals("Whether the tabs are there, with the keyboard up: $up", atRoot && !up, moves.last().tabs)
                 if (!atRoot) assertTrue("The tabs came up on a pushed page: $moves", moves.none { it.tabs })
                 val ends = listOf(moves.first().left, moves.last().left)
