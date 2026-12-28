@@ -861,7 +861,7 @@ extension LiftApp {
     private func close(_ session: LiveSession, _ moment: Moment) throws(LiftCoreError) -> UUID? {
         let state = try current(moment)
         let ending = SessionEnding.closing(
-            session, timeZone: moment.zone, zones: Self.zones(state, moment), strength: state.analysis?.strength.overall)
+            session, timeZone: moment.zone, zones: zones(state, moment), strength: state.analysis?.strength.overall)
         // The record first, then the file, the other way round from iOS (which removes the file first): the record is the one thing that
         // can't be lost, and file-first would lose the session if the save then failed. If the app is closed between the two, the next
         // launch finds the record and only removes the file.
@@ -898,7 +898,7 @@ extension LiftApp {
         let state = try current(moment)
         let ending = SessionEnding.finish(
             session, feedback: feedback, now: moment.end(tapped: tapped, after: session.updatedAt), timeZone: moment.zone,
-            zones: Self.zones(state, moment),
+            zones: zones(state, moment),
             strength: state.analysis?.strength.overall)
         if ending.keeps {
             try save([ending.record])
@@ -937,9 +937,9 @@ extension LiftApp {
         removeStaleFile()
     }
 
-    /// The person's heart-rate zones, by their age: nothing here knows a resting rate.
-    private static func zones(_ state: ReadState, _ moment: Moment) -> HeartRateZones {
-        .estimated(age: state.profile?.age(on: moment.today), resting: nil)
+    /// The person's heart-rate zones, by their age and the resting rate Health Connect has, if it does.
+    func zones(_ state: ReadState, _ moment: Moment) -> HeartRateZones {
+        .estimated(age: state.profile?.age(on: moment.today), resting: health.values.restingHeartRate)
     }
 
     /// What the ending is set against, and with the record saved, what it taught.
@@ -954,6 +954,6 @@ extension LiftApp {
         guard let ending = untaught.removeValue(forKey: id) else { return }
         endings[id]?.lessons = ending.lessons(
             state: state.profile.map { liftState(state, profile: $0, moment) }, analysis: state.analysis,
-            zones: Self.zones(state, moment), catalog: catalog, unit: state.gym.unit)
+            zones: zones(state, moment), catalog: catalog, unit: state.gym.unit)
     }
 }

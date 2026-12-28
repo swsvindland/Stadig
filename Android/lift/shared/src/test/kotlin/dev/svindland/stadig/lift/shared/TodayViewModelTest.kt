@@ -501,6 +501,8 @@ class TodayViewModelTest {
                 replan = null,
                 recovery = null,
                 quests = emptyList(),
+                steps = null,
+                stepsWaiting = null,
                 declared = emptyList(),
                 logged = emptyList(),
                 weekQuestions = null,

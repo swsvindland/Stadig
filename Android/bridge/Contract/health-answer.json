@@ -1,0 +1,31 @@
+{
+  "keep" : "{\"asked\":true,\"disconnected\":false}",
+  "link" : {
+    "notAllowed" : [
+      "bodyFat",
+      "vo2Max"
+    ],
+    "saves" : true,
+    "state" : "savingOff"
+  },
+  "read" : {
+    "daysFromMillis" : 1793746800000,
+    "known" : [
+      "4f3b2a10-5c6d-4e7f-8091-a2b3c4d5e6f7"
+    ],
+    "newest" : [
+      "weight",
+      "restingHeartRate"
+    ],
+    "sleepFromMillis" : 1793617200000,
+    "stepsFrom" : "2026-10-21",
+    "ticket" : 3,
+    "workoutsFromMillis" : 1792234800000
+  },
+  "status" : {
+    "onboarded" : true,
+    "revision" : 5,
+    "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+    "today" : "2026-12-12"
+  }
+}

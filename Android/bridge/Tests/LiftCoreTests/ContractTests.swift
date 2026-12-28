@@ -321,7 +321,7 @@ extension LiftCoreSuites {
                 seen.isSuperset(of: [
                     "block", "strength", "ratings", "level", "next", "reason", "weakest", "exerciseID", "score", "fraction", "estimate", "tendency",
                     "change", "since", "opens", "text", "minutes", "earlier", "endurance", "agility", "discipline", "recoveryImproving", "benchmark",
-                    "advice", "changePercent", "limiter", "percent", "band",
+                    "advice", "changePercent", "limiter", "percent", "band", "vo2Max", "restingHeartRate",
                 ]))
             // Two objects have a "weakest": the next level's is the one that can be missing.
             let new = try JSONSerialization.jsonObject(with: try Data(contentsOf: Self.contract.appendingPathComponent(files[1])))
@@ -673,6 +673,24 @@ extension LiftCoreSuites {
             #expect(!keys.contains("assessment") && !keys.contains("recovery") && !keys.contains("weekQuestions"))
         }
 
+        /// Health Connect's, with every optional in one of them, and what Today says of the steps.
+        @Test func healthMatchesTheContract() throws {
+            try check(HealthRequest.contractSaves, against: "health-request.json")
+            try check(HealthAnswer.contractPlan, against: "health-answer.json")
+            try check(HealthAnswer.contractRefused, against: "health-answer-refused.json")
+            try check(HealthReading.contractFull, against: "health-reading.json")
+            // `:health`'s tests read these two: what it calls a kind and a type of workout is what's called so here.
+            try check(HealthStanding.Kind.allCases.map(\.rawValue), against: "health-kinds.json")
+            try check(HealthWorkoutType.allCases.map(\.rawValue), against: "health-workout-types.json")
+
+            let steps = try TodayScreen.contractSteps()
+            try check(steps, against: "today-screen-steps.json")
+            #expect(steps.steps?.recent != nil && steps.steps?.short != nil && steps.steps?.onTrack == false)
+            let waiting = try TodayScreen.contractWaiting()
+            try check(waiting, against: "today-screen-steps-waiting.json")
+            #expect(waiting.steps == nil && waiting.stepsWaiting == "notAllowed")
+        }
+
         @Test func theWidgetMatchesTheContract() throws {
             try check(WidgetScreen.contractAssessment, against: "widget-screen.json")
             try check(WidgetScreen.contractRestDay, against: "widget-screen-rest-day.json")
@@ -819,6 +837,65 @@ extension TodayScreen {
         week: (7...13).map { WeekDayView(day: "2026-12-\(String(format: "%02d", $0))", trained: false, planned: false, isToday: $0 == 12) },
         banners: [], reentry: false, session: nil, note: nil, hasBlock: false, live: nil, shortOnTime: [], minutes: nil, scores: [],
         assessment: nil, actions: [], replan: nil, recovery: nil, quests: [], declared: [], logged: [], weekQuestions: nil)
+}
+
+extension TodayScreen {
+    private typealias Health = LiftCoreSuites.HealthTests
+
+    /// Behind the steps' aim: `today-screen-steps.json`.
+    static func contractSteps() throws -> TodayScreen {
+        let phone = try Health.setUp()
+        try phone.read(Health.everything)
+        return try phone.today()
+    }
+
+    /// Connected, and the steps left out on Health Connect's sheet: `today-screen-steps-waiting.json`.
+    static func contractWaiting() throws -> TodayScreen {
+        let phone = try Health.setUp()
+        try phone.ask(granted: [.weight, .sleep])
+        return try phone.today()
+    }
+}
+
+extension HealthRequest {
+    /// The switch turned on, with everything a request can say: `health-request.json`.
+    fileprivate static let contractSaves = HealthRequest(
+        kind: "saves", on: true, force: false, availability: "available", granted: ["weight", "steps", "saveWorkouts"],
+        kept: #"{"asked":true,"disconnected":false,"saves":false}"#)
+}
+
+extension HealthAnswer {
+    /// Some of it allowed, and a reading to be done: `health-answer.json`.
+    fileprivate static let contractPlan = HealthAnswer(
+        status: .contractOnboarded, link: HealthLinkView(state: "savingOff", saves: true, notAllowed: ["bodyFat", "vo2Max"]),
+        keep: #"{"asked":true,"disconnected":false}"#,
+        read: HealthPlan(
+            ticket: 3, newest: ["weight", "restingHeartRate"], sleepFromMillis: 1_793_617_200_000, daysFromMillis: 1_793_746_800_000,
+            workoutsFromMillis: 1_792_234_800_000, stepsFrom: "2026-10-21", known: ["4f3b2a10-5c6d-4e7f-8091-a2b3c4d5e6f7"]))
+
+    /// Nothing allowed on the sheet: `health-answer-refused.json`.
+    fileprivate static let contractRefused = HealthAnswer(
+        status: .contractOnboarded, link: HealthLinkView(state: "refused", saves: true, notAllowed: []),
+        keep: #"{"asked":true,"disconnected":false}"#, read: nil)
+}
+
+extension HealthReading {
+    /// One of everything, made up: `health-reading.json`.
+    fileprivate static let contractFull = HealthReading(
+        ticket: 3, failed: ["bodyFat"], wholeFromMillis: ["sleep": 1_796_000_000_000], weight: HealthSample(atMillis: 1_797_400_000_000, value: 80.5),
+        bodyFat: HealthSample(atMillis: 1_797_400_000_000, value: 17), vo2Max: HealthSample(atMillis: 1_797_300_000_000, value: 47.5),
+        restingHeartRate: HealthSample(atMillis: 1_797_375_600_000, value: 52),
+        sleep: [
+            HealthSleep(fromMillis: 1_797_373_800_000, toMillis: 1_797_381_000_000, stage: "light"),
+            HealthSleep(fromMillis: 1_797_381_000_000, toMillis: 1_797_381_900_000, stage: "awake"),
+        ], hrv: [HealthSample(atMillis: 1_797_390_000_000, value: 62.4)], restingDays: [HealthSample(atMillis: 1_797_375_600_000, value: 52)],
+        steps: [HealthSteps(day: "2026-12-15", count: 8_412), HealthSteps(day: "2026-12-16", count: 3_120)],
+        workouts: [
+            HealthWorkout(
+                id: "4f3b2a10-5c6d-4e7f-8091-a2b3c4d5e6f7", type: "running", fromMillis: 1_797_267_600_000, toMillis: 1_797_270_000_000,
+                pauses: [HealthSpan(fromMillis: 1_797_268_200_000, toMillis: 1_797_268_500_000)], averageHeartRate: 150, meters: 7_200,
+                source: "com.example.samplerunner", app: "Sample Runner")
+        ])
 }
 
 extension WidgetScreen {
@@ -1585,6 +1662,8 @@ extension ScoreScreen {
     static func contractEndurance() throws -> ScoreScreen {
         var screen = try Pages.score(try Pages.rowing(), "endurance")
         screen.endurance?.recoveryImproving = true
+        screen.endurance?.vo2Max = 47.5
+        screen.endurance?.restingHeartRate = 52
         return screen
     }
 

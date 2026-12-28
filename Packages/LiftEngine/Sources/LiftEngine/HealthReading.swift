@@ -37,7 +37,8 @@ public enum HealthWorkouts {
             .map { ActivityRecord(log: $0, updatedAt: $0.start) }
     }
 
-    private static func healthID(_ log: ActivityLog) -> UUID? {
+    /// The id it has in the phone's health data, for one that came from there.
+    public static func healthID(_ log: ActivityLog) -> UUID? {
         if case .health(let id, _) = log.source { return id }
         return nil
     }

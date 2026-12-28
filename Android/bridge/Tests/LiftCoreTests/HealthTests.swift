@@ -1,0 +1,840 @@
+import BridgeSupport
+import Foundation
+import LiftEngine
+import SystemCore
+import SystemRecords
+import Testing
+
+@testable import LiftCore
+@testable import SQLiteStore
+
+extension LiftCoreSuites {
+    /// Health Connect through the bridge, asked as Kotlin asks: a look, what it says to read, and what was read. What a night, a day's average
+    /// or a workout's type is are SystemCore's and LiftEngine's rules, with tests of their own: these are what's asked for and when, what's
+    /// taken of an answer, what goes again, and what the screens and Stadig Macro have of it. At noon on Wednesday 2026-12-16 in Oslo, by
+    /// made-up people and an app called Sample Runner.
+    @Suite("Health Connect")
+    struct HealthTests: SheetSuite {
+        typealias Kind = HealthStanding.Kind
+        typealias Records = RecordAnswerTests
+
+        static let minute: Int64 = 60_000
+        static let hour = 60 * minute
+        static let day = 24 * hour
+
+        /// What Kotlin has between two calls: the handle, and the line it keeps for the person.
+        final class Phone {
+            var app: LiftApp
+            var kept: String?
+
+            init(_ app: LiftApp, kept: String? = nil) { (self.app, self.kept) = (app, kept) }
+
+            @discardableResult
+            func ask(
+                _ kind: String = "look", on: Bool? = nil, force: Bool = false, availability: String? = "available",
+                granted: [Kind]? = Kind.allCases, at millis: Int64 = now
+            ) throws -> HealthAnswer {
+                let request = HealthRequest(
+                    kind: kind, on: on, force: force, availability: availability, granted: granted?.map(\.rawValue), kept: kept)
+                let answer: HealthAnswer = try decoded(
+                    app.healthJSON(requestJSON: BridgeJSON.string(request), nowMillis: millis, zoneID: Today.oslo))
+                kept = answer.keep
+                return answer
+            }
+
+            @discardableResult
+            func take(_ reading: HealthReading, at millis: Int64 = now) throws -> AppStatus {
+                try decoded(app.takeHealthJSON(readingJSON: BridgeJSON.string(reading), nowMillis: millis, zoneID: Today.oslo))
+            }
+
+            /// A look, and what it asked for with `change` in it.
+            @discardableResult
+            func read(granted: [Kind] = Kind.allCases, at millis: Int64 = now, _ change: (inout HealthReading) throws -> Void) throws -> AppStatus {
+                let plan = try #require(try ask(force: true, granted: granted, at: millis).read)
+                var reading = HealthTests.nothing(plan.ticket)
+                try change(&reading)
+                return try take(reading, at: millis)
+            }
+
+            var values: HealthValues { app.health.values }
+            func today(at millis: Int64 = now) throws -> TodayScreen { try Today.today(app, millis) }
+        }
+
+        static func setUp(_ answers: OnboardingAnswers = Today.answers, _ seed: (LiftApp) throws -> Void = { _ in }) throws -> Phone {
+            Phone(try Today.setUp(answers, seed))
+        }
+
+        /// A reading that found nothing.
+        static func nothing(_ ticket: Int) -> HealthReading {
+            HealthReading(
+                ticket: ticket, failed: [], wholeFromMillis: [:], weight: nil, bodyFat: nil, vo2Max: nil, restingHeartRate: nil, sleep: [],
+                hrv: [], restingDays: [], steps: [], workouts: [])
+        }
+
+        static func sleep(_ from: Int64, _ to: Int64, _ stage: String = "light") -> HealthSleep {
+            HealthSleep(fromMillis: from, toMillis: to, stage: stage)
+        }
+
+        /// Eight hours to 7 in the morning of `day` in December, or `hours` of them.
+        static func night(_ day: Int, hours: Int64 = 8) throws -> HealthSleep {
+            let end = try Today.decemberAt(day, 7)
+            return sleep(end - hours * hour, end)
+        }
+
+        /// `count` steps on each of the `days` days up to today.
+        static func steps(_ count: Int64, days: Int) -> [HealthSteps] {
+            (0..<days).map { HealthSteps(day: Today.december(16).adding(days: -$0).iso, count: count) }
+        }
+
+        static let ran = "4F3B2A10-5C6D-4E7F-8091-A2B3C4D5E6F7"
+
+        /// Forty minutes' run in Sample Runner, from 18:00 on `day` in December.
+        static func run(_ day: Int = 14, id: String = ran, minutes: Int64 = 40, _ change: (inout HealthWorkout) -> Void = { _ in }) throws
+            -> HealthWorkout
+        {
+            let start = try Today.decemberAt(day, 18)
+            var workout = HealthWorkout(
+                id: id.lowercased(), type: "running", fromMillis: start, toMillis: start + minutes * minute, pauses: [], averageHeartRate: 150,
+                meters: 7200, source: "com.example.samplerunner", app: "Sample Runner")
+            change(&workout)
+            return workout
+        }
+
+        static func workouts(_ app: LiftApp) throws -> [ActivityLog] { try app.database.all(ActivityRecord.self).map(\.log) }
+
+        // MARK: How things stand
+
+        @Test func nothingIsReadBeforeALook() throws {
+            let phone = try Self.setUp()
+            let revision = try phone.app.statusRevision()
+            #expect(try phone.today().steps == nil && phone.today().stepsWaiting == nil, "nobody knows yet")
+            var reading = Self.nothing(1)
+            reading.weight = HealthSample(atMillis: Self.now, value: 81)
+            #expect(try phone.take(reading).revision == revision, "nothing was asked for")
+            #expect(phone.values == HealthValues())
+        }
+
+        @Test func aLookSaysHowThingsStand() throws {
+            let phone = try Self.setUp()
+            #expect(try phone.ask(availability: nil, granted: nil).link == nil, "it couldn't be told, and never has been")
+            #expect(try phone.ask(availability: "unavailable", granted: nil).link?.state == "unavailable")
+            #expect(try phone.ask(availability: "missing", granted: nil).link?.state == "missing")
+            var answer = try phone.ask(granted: [])
+            #expect(answer.link == HealthLinkView(state: "notAsked", saves: true, notAllowed: []) && answer.read == nil)
+            // The sheet came up and nothing was allowed on it.
+            answer = try phone.ask("asked", force: true, granted: [])
+            #expect(answer.link?.state == "refused" && answer.read == nil)
+            #expect(try phone.ask(granted: []).link?.state == "refused", "it's kept that it was asked")
+            answer = try phone.ask(granted: [.weight, .sleep])
+            #expect(answer.link?.state == "savingOff" && answer.link?.notAllowed.first == "bodyFat")
+            #expect(try phone.ask().link == HealthLinkView(state: "connected", saves: true, notAllowed: []))
+            // One that can't tell leaves it as it was, and asks for nothing.
+            answer = try phone.ask(force: true, granted: nil)
+            #expect(answer.link?.state == "connected" && answer.read == nil)
+            #expect(try phone.ask(availability: nil, granted: nil).link?.state == "connected")
+        }
+
+        /// Allowed in Health Connect's own pages, and all of it taken back there.
+        @Test func allTakenBackIsTurnedDown() throws {
+            let phone = try Self.setUp()
+            try phone.ask()
+            #expect(try phone.ask(granted: []).link?.state == "refused")
+        }
+
+        @Test func theSwitchIsKept() throws {
+            let phone = try Self.setUp()
+            #expect(try phone.ask("saves", on: false).link?.saves == false)
+            #expect(try phone.ask().link?.saves == false)
+            // Kept by Kotlin, for the next launch.
+            let next = Phone(try Today.setUp(), kept: phone.kept)
+            #expect(try next.ask().link?.saves == false)
+            #expect(try next.ask("saves", on: true).link?.saves == true)
+        }
+
+        /// Reading what somebody had disconnected is worse than not reading what they hadn't.
+        @Test func aChoiceThatCantBeReadIsADisconnect() throws {
+            for kept in ["", "{", "[]", #"{"disconnected":"perhaps"}"#] {
+                let phone = Phone(try Today.setUp(), kept: kept)
+                let answer = try phone.ask(force: true)
+                #expect(answer.link?.state == "disconnected" && answer.read == nil, "\(kept)")
+                #expect(try phone.ask("asked").link?.state == "connected", "and connecting mends it")
+            }
+            // Written by a version that had less to keep.
+            #expect(try Phone(try Today.setUp(), kept: "{}").ask().link?.state == "connected")
+        }
+
+        @Test func aRequestThatSaysTooLittleIsRefused() throws {
+            let phone = try Self.setUp()
+            let millis = Self.now
+            func send(_ json: String) -> () throws -> Void {
+                { _ = try phone.app.healthJSON(requestJSON: json, nowMillis: millis, zoneID: Today.oslo) }
+            }
+            func take(_ change: (inout HealthReading) -> Void) -> () throws -> Void {
+                var reading = Self.nothing(1)
+                change(&reading)
+                let json = BridgeJSON.string(reading)
+                return { _ = try phone.app.takeHealthJSON(readingJSON: json, nowMillis: millis, zoneID: Today.oslo) }
+            }
+            try Self.expectInvalid(
+                phone.app,
+                [
+                    ("not JSON", send("{")), ("another kind of look", send(#"{"kind":"peek","force":false}"#)),
+                    ("the switch, without which way", send(#"{"kind":"saves","force":false}"#)),
+                    ("another availability", send(#"{"kind":"look","force":false,"availability":"perhaps"}"#)),
+                    ("another kind", send(#"{"kind":"look","force":false,"granted":["bloodPressure"]}"#)),
+                    ("another kind that failed", take { $0.failed = ["bloodPressure"] }),
+                    ("another kind cut short", take { $0.wholeFromMillis = ["bloodPressure": 0] }),
+                ])
+        }
+
+        // MARK: What's asked for
+
+        @Test func aPlanAsksOnlyForWhatIsAllowed() throws {
+            let whole = try #require(try Self.setUp().ask().read)
+            #expect(whole.newest == ["weight", "bodyFat", "vo2Max", "restingHeartRate"] && whole.known.isEmpty)
+            let zone = try #require(TimeZone(identifier: Today.oslo))
+            // The first night of the forty-two is the one to 4 November. It starts at noon the day before, and a sleep across that noon sooner.
+            let first = Today.december(16).adding(days: -42)
+            #expect(first.iso == "2026-11-04")
+            #expect(whole.sleepFromMillis == first.adding(days: -2).at(hour: 12, minute: 0, timeZone: zone).wholeMilliseconds)
+            #expect(whole.daysFromMillis == first.date(timeZone: zone).wholeMilliseconds)
+            // By the calendar: the clocks were put back in between.
+            #expect(whole.workoutsFromMillis == Self.now - 60 * Self.day - Self.hour)
+            #expect(whole.stepsFrom == "2026-10-21", "eight weeks: nobody has said since when")
+
+            let some = try #require(try Self.setUp().ask(granted: [.weight, .steps, .saveWorkouts]).read)
+            #expect(some == HealthPlan(ticket: 1, newest: ["weight"], stepsFrom: "2026-10-21", known: []))
+            #expect(try #require(try Self.setUp().ask(granted: [.hrv]).read).daysFromMillis == whole.daysFromMillis)
+            let resting = try #require(try Self.setUp().ask(granted: [.restingHeartRate]).read)
+            #expect(resting.newest == ["restingHeartRate"] && resting.daysFromMillis == whole.daysFromMillis && resting.sleepFromMillis == nil)
+            // Kinds that say nothing by themselves, or are only saved.
+            #expect(try Self.setUp().ask(granted: [.heartRate, .distance, .saveWorkouts, .saveBodyFat]).read == nil)
+        }
+
+        @Test func twoLooksInTenMinutesGiveOnePlan() throws {
+            let phone = try Self.setUp()
+            #expect(try phone.ask().read?.ticket == 1)
+            #expect(try phone.ask(at: Self.now + 10 * Self.minute - 1).read == nil)
+            #expect(try phone.ask(at: Self.now + 10 * Self.minute).read?.ticket == 2)
+        }
+
+        @Test func aForcedLookAlwaysDoes() throws {
+            let phone = try Self.setUp()
+            #expect(try phone.ask().read?.ticket == 1)
+            #expect(try phone.ask(force: true, at: Self.now + 1000).read?.ticket == 2)
+            #expect(try phone.ask("asked", force: true, at: Self.now + 2000).read?.ticket == 3)
+        }
+
+        /// They've just been to allow it, and shouldn't have to wait ten minutes to see it.
+        @Test func whatsNewlyAllowedIsReadAtOnce() throws {
+            let phone = try Self.setUp()
+            try phone.ask(granted: [.weight])
+            #expect(try phone.ask(granted: [.weight], at: Self.now + 1000).read == nil)
+            #expect(try phone.ask(granted: [.weight, .steps], at: Self.now + 2000).read?.stepsFrom != nil)
+            #expect(try phone.ask(granted: [.weight, .steps, .saveWorkouts], at: Self.now + 3000).read == nil, "that's nothing to read")
+            #expect(try phone.ask(granted: [.steps], at: Self.now + 4000).read == nil)
+        }
+
+        /// As on iOS: it waits until the clock has come round again, and a pull doesn't.
+        @Test func aClockSetBackWaits() throws {
+            let phone = try Self.setUp()
+            try phone.ask()
+            #expect(try phone.ask(at: Self.now - 2 * Self.hour).read == nil)
+            #expect(try phone.ask(force: true, at: Self.now - 2 * Self.hour).read != nil)
+            #expect(try phone.ask(at: Self.now - 2 * Self.hour + 10 * Self.minute).read != nil)
+        }
+
+        // MARK: What's taken of it
+
+        @Test func aNightEndsOnItsDay() throws {
+            let phone = try Self.setUp()
+            try phone.read { $0.sleep = [try Self.night(15), try Self.night(16, hours: 6)] }
+            #expect(phone.values.sleepHours == [Today.december(15): 8, Today.december(16): 6])
+            let recovery = phone.values.recovery(through: Today.december(16))
+            #expect(recovery.last?.day == Today.december(16) && recovery.last?.sleepHours == 6)
+        }
+
+        @Test func awakeAndInBedDontCount() throws {
+            let phone = try Self.setUp()
+            let start = try Today.decemberAt(16, 0)
+            try phone.read { reading in
+                let stages = ["light", "awake", "deep", "awake_in_bed", "rem", "out_of_bed", "sleeping", "something new"]
+                reading.sleep = stages.enumerated().map { Self.sleep(start + Int64($0) * Self.hour, start + Int64($0 + 1) * Self.hour, $1) }
+            }
+            #expect(phone.values.sleepHours == [Today.december(16): 4])
+        }
+
+        /// Many watches write a night as one stretch. Taking it for no sleep would tell them they never do.
+        @Test func aNightWithoutStagesCountsWhole() throws {
+            let phone = try Self.setUp()
+            let end = try Today.decemberAt(16, 7)
+            try phone.read { $0.sleep = [Self.sleep(end - 7 * Self.hour, end, "whole")] }
+            #expect(phone.values.sleepHours == [Today.december(16): 7])
+        }
+
+        @Test func twoSourcesOfOneNightCountOnce() throws {
+            let phone = try Self.setUp()
+            let end = try Today.decemberAt(16, 7)
+            try phone.read { $0.sleep = [Self.sleep(end - 8 * Self.hour, end, "whole"), Self.sleep(end - 7 * Self.hour, end + Self.hour, "deep")] }
+            #expect(phone.values.sleepHours == [Today.december(16): 9])
+        }
+
+        @Test func aNightThatEndsBeforeItStartsIsLeftOut() throws {
+            let phone = try Self.setUp()
+            let end = try Today.decemberAt(15, 7)
+            try phone.read { $0.sleep = [Self.sleep(end, end - Self.hour), Self.sleep(end, end), try Self.night(16)] }
+            #expect(phone.values.sleepHours == [Today.december(16): 8])
+        }
+
+        @Test func aDaysAverageAndTheNewest() throws {
+            let phone = try Self.setUp()
+            let morning = try Today.decemberAt(16, 8)
+            try phone.read { reading in
+                reading.hrv = [HealthSample(atMillis: morning, value: 60), HealthSample(atMillis: morning + Self.hour, value: 70)]
+                reading.restingDays = [
+                    HealthSample(atMillis: morning, value: 52), HealthSample(atMillis: morning - Self.day, value: 54),
+                    HealthSample(atMillis: morning - 2 * Self.day, value: 4_000),
+                ]
+                reading.restingHeartRate = HealthSample(atMillis: morning, value: 52)
+                reading.vo2Max = HealthSample(atMillis: morning, value: 47.5)
+                reading.weight = HealthSample(atMillis: morning, value: 81.5)
+                reading.bodyFat = HealthSample(atMillis: morning, value: 17)
+            }
+            #expect(phone.values.hrv == [Today.december(16): 65])
+            #expect(phone.values.restingDays == [Today.december(16): 52, Today.december(15): 54])
+            let analysis = try #require(phone.app.read?.analysis)
+            #expect(analysis.strength.bodyweightKg == 81.5, "the newest body weight there is, and not the one from setting up")
+            let endurance = try ProgressScreenTests.endurance(phone.app)
+            #expect(endurance.vo2Max == 47.5 && endurance.restingHeartRate == 52)
+        }
+
+        /// The zones a session's heart rates are told by go by the resting rate, as on iOS.
+        @Test func theZonesGoByTheRestingRate() throws {
+            let phone = try Self.setUp()
+            let moment = try LiftApp.Moment(nowMillis: Self.now, zoneID: Today.oslo)
+            let before = phone.app.zones(try phone.app.current(moment), moment)
+            try phone.read { $0.restingHeartRate = HealthSample(atMillis: Self.now, value: 48) }
+            let after = phone.app.zones(try phone.app.current(moment), moment)
+            #expect(before != after && after == .estimated(age: 36, resting: 48))
+        }
+
+        @Test func aBodyFatCountsForTwoWeeks() throws {
+            let phone = try Self.setUp()
+            try phone.read { $0.bodyFat = HealthSample(atMillis: Self.now - Self.day, value: 17) }
+            func counted(_ millis: Int64) throws -> Double? {
+                let moment = try LiftApp.Moment(nowMillis: millis, zoneID: Today.oslo)
+                let state = try phone.app.current(moment)
+                return phone.app.liftState(state, profile: try #require(state.profile), moment).bodyFatPercent
+            }
+            #expect(try counted(Self.now) == 17 && counted(Self.now + 12 * Self.day) == 17)
+            #expect(try counted(Self.now + 13 * Self.day) == nil)
+        }
+
+        @Test func anAbsurdWeightIsLeftOut() throws {
+            let phone = try Self.setUp()
+            try phone.read { $0.weight = HealthSample(atMillis: Self.now - Self.day, value: 81) }
+            for absurd in [7_000, 0, -80, 1e300] {
+                try phone.read { reading in
+                    reading.weight = HealthSample(atMillis: Self.now, value: absurd)
+                    reading.bodyFat = HealthSample(atMillis: Self.now, value: absurd)
+                    reading.restingHeartRate = HealthSample(atMillis: Self.now, value: absurd == 0 ? -1 : absurd)
+                }
+                #expect(phone.values.weight?.value == 81 && phone.values.bodyFat == nil && phone.values.restingHeartRate == nil, "\(absurd)")
+            }
+            // One that's gone from Health Connect is gone.
+            try phone.read { _ in }
+            #expect(phone.values.weight == nil)
+        }
+
+        @Test func stepsGiveAnAim() throws {
+            let phone = try Self.setUp()
+            let before = try phone.read { _ in }.revision
+            #expect(try phone.today().steps == nil && phone.today().stepsWaiting == "week")
+            let after = try phone.read { $0.steps = Self.steps(6_040, days: 30) }.revision
+            let screen = try phone.today()
+            let steps = try #require(screen.steps)
+            let aim = try #require(phone.app.read?.analysis?.steps)
+            #expect(screen.stepsWaiting == nil && after > before)
+            #expect(steps.today == 6_040 && steps.aim == aim.aim && steps.target == aim.target && steps.reason == aim.reason)
+            #expect(steps.week.count == 7 && steps.week.allSatisfy { $0.count == 6_040 } && steps.week.last?.day == "2026-12-15")
+            #expect(steps.recent == 6_000, "to the hundred")
+        }
+
+        /// A day's steps that can't be don't stop the days that can.
+        @Test func stepsPastBeliefAreHeld() throws {
+            let phone = try Self.setUp()
+            try phone.read { reading in
+                reading.steps = [
+                    HealthSteps(day: "2026-12-14", count: .max), HealthSteps(day: "2026-12-15", count: -5), HealthSteps(day: "the 16th", count: 9),
+                ]
+            }
+            #expect(phone.values.steps == [Today.december(14): 1_000_000, Today.december(15): 0])
+        }
+
+        @Test func whatTheStepsWaitFor() throws {
+            let phone = try Self.setUp()
+            func waiting() throws -> String? { try phone.today().stepsWaiting }
+            try phone.ask(granted: [])
+            #expect(try waiting() == "connect")
+            try phone.ask("asked", granted: [])
+            #expect(try waiting() == "notAllowed")
+            try phone.ask(granted: [.weight])
+            #expect(try waiting() == "notAllowed")
+            try phone.ask(granted: [.weight, .steps])
+            #expect(try waiting() == nil, "they're being read")
+            try phone.read(granted: [.weight, .steps]) { $0.failed = ["steps"] }
+            #expect(try waiting() == nil, "and couldn't be")
+            try phone.read(granted: [.weight, .steps]) { $0.steps = Self.steps(5_000, days: 2) }
+            #expect(try waiting() == "week")
+            try phone.ask("disconnect")
+            #expect(try waiting() == "connect")
+            for (availability, granted) in [("missing", nil), ("unavailable", [Kind]?.none)] {
+                try phone.ask("asked", availability: availability, granted: granted)
+                #expect(try waiting() == nil, "\(availability)")
+            }
+        }
+
+        /// The sample lifter sleeps eight hours a night, and then five and a half. A reading every morning: the budget says so from the fifth
+        /// short night on, and with the heart telling the same it gives them less to do.
+        @Test func aWeekOfShortNightsReachesTheBudget() throws {
+            let phone = Phone(try PlanScreenTests.seeded())
+            func fatigue(after short: Int, tired: Bool = false) throws -> FatigueAssessment {
+                let millis = Self.now + Int64(short) * Self.day
+                try phone.read(at: millis) { reading in
+                    for back in 0..<42 {
+                        let end = try Today.decemberAt(16, 7) + Int64(short - back) * Self.day
+                        reading.sleep.append(Self.sleep(end - (back < short ? 330 : 480) * Self.minute, end))
+                        reading.hrv.append(HealthSample(atMillis: end, value: tired && back < short ? 45 : 60))
+                        reading.restingDays.append(HealthSample(atMillis: end, value: tired && back < short ? 58 : 52))
+                    }
+                }
+                return try #require(phone.app.read?.analysis).fatigue
+            }
+            let rested = try fatigue(after: 0)
+            #expect(!rested.signals.contains { $0.contains("Sleep") })
+            for short in 1...7 {
+                let signals = try fatigue(after: short).signals.filter { $0.contains("Sleep") }
+                #expect(signals.isEmpty == (short < 5), "after \(short)")
+            }
+            let worn = try fatigue(after: 7, tired: true)
+            #expect(worn.signals.contains("Sleep has averaged 5.5 hours this week.") && worn.signals.contains("HRV is below your usual."))
+            #expect(worn.signals.contains("Resting heart rate is up.") && worn.status >= .strained && worn.budgetFactor < rested.budgetFactor)
+        }
+
+        // MARK: What's no news
+
+        @Test func aFailedKindKeepsWhatWasKnown() throws {
+            let phone = try Self.setUp()
+            try phone.read { reading in
+                reading.weight = HealthSample(atMillis: Self.now, value: 81)
+                reading.sleep = [try Self.night(15)]
+                reading.steps = Self.steps(5_000, days: 10)
+            }
+            let known = phone.values
+            // Failed and cut short at once, as a reading that broke off in the middle can be.
+            try phone.read { reading in
+                reading.failed = ["weight", "sleep", "steps"]
+                reading.wholeFromMillis = ["sleep": Self.now - 3 * Self.day]
+                reading.sleep = [try Self.night(16)]
+            }
+            #expect(phone.values == known)
+        }
+
+        /// Three weeks known, and a reading that has nine days of them: older nights stand, and of the nine days it has the last word.
+        @Test func aReadingCutShortKeepsWhatCameBefore() throws {
+            let phone = try Self.setUp()
+            try phone.read { reading in
+                reading.sleep = try (1...15).map { try Self.night($0) }
+                reading.steps = Self.steps(5_000, days: 21)
+                reading.weight = HealthSample(atMillis: Self.now - 20 * Self.day, value: 80)
+            }
+            let cut = try Today.decemberAt(7, 22, 50)
+            try phone.read { reading in
+                reading.wholeFromMillis = ["sleep": cut, "steps": cut, "weight": cut]
+                // The night to the 8th began ten minutes before, so all that came of it is from after a waking at 5. The 12th's is gone.
+                reading.sleep = [Self.sleep(try Today.decemberAt(8, 5), try Today.decemberAt(8, 7))]
+                reading.sleep += try [9, 10, 11, 13, 14, 15].map { try Self.night($0, hours: 6) }
+                reading.steps = Self.steps(6_000, days: 9)
+            }
+            let nights = phone.values.sleepHours
+            #expect((1...9).allSatisfy { nights[Today.december($0)] == 8 }, "and the 9th's, which a sleep across noon could be missing from")
+            #expect([10, 11, 13, 14, 15].allSatisfy { nights[Today.december($0)] == 6 } && nights[Today.december(12)] == nil)
+            let steps = phone.values.steps
+            #expect(steps[Today.december(7)] == 5_000 && steps[Today.december(8)] == 6_000 && steps[Today.december(1)] == 5_000)
+            #expect(phone.values.weight?.value == 80, "it's from before what was read")
+        }
+
+        @Test func aKindTakenBackIsDropped() throws {
+            let phone = try Self.setUp()
+            try phone.read { reading in
+                reading.weight = HealthSample(atMillis: Self.now, value: 81)
+                reading.vo2Max = HealthSample(atMillis: Self.now, value: 47)
+                reading.steps = Self.steps(5_000, days: 30)
+            }
+            let before = try phone.ask().status.revision
+            let answer = try phone.ask(granted: [.weight, .sleep])
+            #expect(phone.values.weight != nil && phone.values.vo2Max == nil && phone.values.steps.isEmpty)
+            #expect(answer.status.revision > before)
+            #expect(try phone.today().steps == nil)
+        }
+
+        /// Allowed when it was asked for, and taken back while it was read.
+        @Test func aKindTakenBackMeanwhileIsntTaken() throws {
+            let phone = try Self.setUp()
+            let plan = try #require(try phone.ask().read)
+            try phone.ask(granted: [.sleep], at: Self.now + 1000)
+            var reading = Self.nothing(plan.ticket)
+            reading.weight = HealthSample(atMillis: Self.now, value: 81)
+            reading.sleep = [try Self.night(16)]
+            try phone.take(reading, at: Self.now + 2000)
+            #expect(phone.values.weight == nil && phone.values.sleepHours.count == 1)
+        }
+
+        @Test func anOldTicketIsDropped() throws {
+            let phone = try Self.setUp()
+            let first = try #require(try phone.ask().read)
+            let second = try #require(try phone.ask(force: true).read)
+            func weight(_ ticket: Int, _ kg: Double) throws {
+                var reading = Self.nothing(ticket)
+                reading.weight = HealthSample(atMillis: Self.now, value: kg)
+                try phone.take(reading)
+            }
+            try weight(first.ticket, 70)
+            #expect(phone.values.weight == nil)
+            try weight(second.ticket, 80)
+            #expect(phone.values.weight?.value == 80)
+            // Handed over twice, as a call that was cut off and tried again is.
+            try weight(second.ticket, 90)
+            #expect(phone.values.weight?.value == 80)
+        }
+
+        @Test func nothingNewMovesNoRevision() throws {
+            let phone = try Self.setUp()
+            func read(at millis: Int64) throws -> Int {
+                try phone.read(at: millis) { reading in
+                    reading.weight = HealthSample(atMillis: Self.now, value: 81)
+                    reading.sleep = [try Self.night(16)]
+                    reading.steps = Self.steps(5_000, days: 30)
+                    reading.workouts = [try Self.run()]
+                }.revision
+            }
+            let first = try read(at: Self.now)
+            #expect(try read(at: Self.now + Self.minute) == first)
+            #expect(try phone.ask(at: Self.now + 20 * Self.minute).status.revision == first)
+        }
+
+        // MARK: Workouts
+
+        @Test func aWorkoutIsImportedOnce() throws {
+            let phone = try Self.setUp()
+            let status = try phone.read { $0.workouts = [try Self.run()] }
+            let log = try #require(try Self.workouts(phone.app).first)
+            let start = Self.date(try Today.decemberAt(14, 18))
+            #expect(log.type == .running && log.start == start && log.minutes == 40 && log.distanceMeters == 7200 && log.averageHeartRate == 150)
+            #expect(log.source == .health(try #require(UUID(uuidString: Self.ran)), sourceName: "Sample Runner"))
+            #expect(try phone.app.database.all(ActivityRecord.self).first?.updatedAt == start, "stamped with when it was")
+            // Said to be known, as Health Connect writes ids, and once is enough whether it comes again or not.
+            let plan = try #require(try phone.ask(force: true).read)
+            #expect(plan.known == [Self.ran.lowercased()])
+            var again = Self.nothing(plan.ticket)
+            again.workouts = [try Self.run { $0.averageHeartRate = nil }]
+            #expect(try phone.take(again).revision == status.revision)
+            #expect(try Self.workouts(phone.app) == [log])
+            #expect(try HistoryScreenTests.history(phone.app).months.flatMap(\.rows).map(\.source) == ["Sample Runner"])
+        }
+
+        @Test func aDeletedImportStaysDeleted() throws {
+            try DataTests.inAFolder { folder in
+                func open() throws -> LiftApp { try LiftApp(path: folder.appending(path: "lift.sqlite").path, inMemory: false) }
+                let phone = Phone(try open())
+                _ = try LiftAppTests.finish(phone.app, Today.answers, nowMillis: Self.now)
+                try phone.read { $0.workouts = [try Self.run()] }
+                let id = try #require(UUID(uuidString: Self.ran))
+                #expect(try Records.ask(phone.app, "delete", "activity", id, at: Self.now + 1000).done)
+                for _ in 0..<2 {
+                    let plan = try #require(try phone.ask(force: true, at: Self.now + 2000).read)
+                    #expect(plan.known == [Self.ran.lowercased()])
+                    var reading = Self.nothing(plan.ticket)
+                    reading.workouts = [try Self.run()]
+                    try phone.take(reading, at: Self.now + 3000)
+                    #expect(try Self.workouts(phone.app).isEmpty)
+                    // And in the next process.
+                    phone.app = try open()
+                }
+            }
+        }
+
+        @Test func itsOwnSessionsArentImported() throws {
+            let phone = try Self.setUp()
+            let own = ["dev.svindland.stadig.lift", "dev.svindland.stadig.lift.debug"]
+            let ids = own.map { _ in UUID().uuidString.lowercased() }
+            try phone.read { $0.workouts = try zip(own, ids).map { source, id in try Self.run(id: id) { $0.source = source } } }
+            #expect(try Self.workouts(phone.app).isEmpty)
+            // They'd take up the hundred it looks into, if they weren't said to be known.
+            #expect(try phone.ask(force: true).read?.known == ids.sorted())
+        }
+
+        @Test func pausesDontCount() throws {
+            func minutes(_ pauses: [(Int64, Int64)]) throws -> Int? {
+                let phone = try Self.setUp()
+                try phone.read { reading in
+                    reading.workouts = [
+                        try Self.run { run in
+                            let start = run.fromMillis
+                            run.pauses = pauses.map { HealthSpan(fromMillis: start + $0 * Self.minute, toMillis: start + $1 * Self.minute) }
+                        }
+                    ]
+                }
+                return try Self.workouts(phone.app).first?.minutes
+            }
+            #expect(try minutes([(10, 20)]) == 30)
+            #expect(try minutes([(10, 20), (15, 25)]) == 25, "two that overlap")
+            #expect(try minutes([(-30, 5), (35, 90)]) == 30, "past either end")
+            #expect(try minutes([(20, 10), (5, 5)]) == 40, "no pause at all")
+            #expect(try minutes([(0, 40)]) == 1, "it was something")
+        }
+
+        @Test func aWorkoutThatCantBeIsLeftOut() throws {
+            let phone = try Self.setUp()
+            let ids = (0..<2).map { _ in UUID().uuidString.lowercased() }
+            try phone.read { reading in
+                reading.workouts = [
+                    try Self.run(id: ids[0]) { $0.toMillis = $0.fromMillis }, try Self.run(id: ids[1]) { $0.toMillis = $0.fromMillis - 1 },
+                    try Self.run { $0.id = "not an id" }, try Self.run(12) { $0.toMillis = Int64.max / 1000 },
+                ]
+            }
+            let logs = try Self.workouts(phone.app)
+            #expect(logs.count == 1 && logs.first?.minutes == 1_000_000)
+            #expect(try phone.ask(force: true).read?.known == (ids + ["not an id", Self.ran.lowercased()]).sorted())
+        }
+
+        @Test func intensityNeedsAHeartRateAndABirthYear() throws {
+            func intensity(_ rate: Double?, _ type: String = "running", birthYear: Int? = 1990) throws -> Int? {
+                let phone = try Self.setUp(Self.with(Today.answers) { $0.birthYear = birthYear })
+                try phone.read { $0.workouts = [try Self.run { ($0.averageHeartRate, $0.type) = (rate, type) }] }
+                return try #require(try Self.workouts(phone.app).first).intensity
+            }
+            let usual = ActivityLog(type: .running, start: Self.date(Self.now), minutes: 40).intensity
+            #expect(try intensity(nil) == usual && intensity(150, birthYear: nil) == usual)
+            #expect(try intensity(9_000) == usual, "nobody's heart beats that")
+            let gentle = try #require(try intensity(100))
+            let hard = try #require(try intensity(180))
+            #expect(gentle < hard && hard == HealthMath.intensity(averageHeartRate: 180, maxHeartRate: HealthMath.maxHeartRate(age: 36)))
+            // A type this app has no name for is still a workout.
+            #expect(try intensity(nil, "something new") == ActivityLog(type: .other, start: Self.date(Self.now), minutes: 40).intensity)
+        }
+
+        /// The store is full, say: what else came is here, the workout isn't lost, and the next reading brings it.
+        @Test func workoutsThatCantBeSavedComeAgain() throws {
+            let phone = try Self.setUp()
+            let connection = phone.app.database.connection
+            try connection.exec(
+                "CREATE TRIGGER stop BEFORE INSERT ON record WHEN new.kind = 'activity' BEGIN SELECT RAISE(ABORT, 'stopped'); END")
+            DataTests.expectStorage {
+                try phone.read { reading in
+                    reading.weight = HealthSample(atMillis: Self.now, value: 81)
+                    reading.workouts = [try Self.run()]
+                }
+            }
+            #expect(phone.values.weight?.value == 81)
+            try connection.exec("DROP TRIGGER stop")
+            #expect(try phone.ask(force: true).read?.known.isEmpty == true)
+            try phone.read { $0.workouts = [try Self.run()] }
+            #expect(try Self.workouts(phone.app).count == 1)
+        }
+
+        /// Read on setup's last pages, before there's anybody to have a birth year.
+        @Test func whatCameDuringSetupIsTakenAtItsEnd() throws {
+            let phone = Phone(try LiftApp(path: "", inMemory: true))
+            #expect(try phone.ask().read?.stepsFrom == "2026-10-21")
+            try phone.read { reading in
+                reading.workouts = [try Self.run { $0.averageHeartRate = 180 }]
+                reading.steps = Self.steps(5_000, days: 30)
+            }
+            #expect(try Self.workouts(phone.app).isEmpty)
+            // Read again meanwhile, and there was another.
+            let other = UUID().uuidString
+            try phone.read(at: Self.now + 1000) { reading in
+                reading.workouts = [try Self.run { $0.averageHeartRate = 180 }, try Self.run(13, id: other)]
+                reading.steps = Self.steps(5_000, days: 30)
+            }
+            _ = try LiftAppTests.finish(phone.app, Today.answers, nowMillis: Self.now + 2000)
+            let logs = try Self.workouts(phone.app)
+            let hard = HealthMath.intensity(averageHeartRate: 180, maxHeartRate: HealthMath.maxHeartRate(age: 36))
+            #expect(logs.count == 2 && logs.contains { $0.id.uuidString == Self.ran && $0.intensity == hard })
+            #expect(phone.app.read?.analysis?.steps != nil)
+            #expect(phone.app.health.held.isEmpty)
+        }
+
+        @Test func aDisconnectDuringSetupTakesNothing() throws {
+            let phone = Phone(try LiftApp(path: "", inMemory: true))
+            try phone.read { $0.workouts = [try Self.run()] }
+            try phone.ask(granted: [.steps])
+            _ = try LiftAppTests.finish(phone.app, Today.answers, nowMillis: Self.now)
+            #expect(try Self.workouts(phone.app).isEmpty, "they aren't in the log yet, and may no longer be read")
+        }
+
+        // MARK: Letting go of it
+
+        @Test func disconnectingDropsTheValuesAndKeepsTheWorkouts() throws {
+            let phone = try Self.setUp()
+            try phone.read { reading in
+                reading.weight = HealthSample(atMillis: Self.now, value: 81)
+                reading.steps = Self.steps(5_000, days: 30)
+                reading.workouts = [try Self.run()]
+            }
+            let before = try phone.ask().status.revision
+            let answer = try phone.ask("disconnect", force: true)
+            #expect(answer.link?.state == "disconnected" && answer.read == nil && answer.status.revision > before)
+            #expect(phone.values == HealthValues())
+            #expect(try phone.today().steps == nil && Self.workouts(phone.app).count == 1)
+            #expect(try phone.ask(force: true).read == nil, "it's kept")
+            // Connected again, it's read at once, though it's a minute since.
+            #expect(try phone.ask("asked", at: Self.now + Self.minute).read != nil)
+        }
+
+        /// Connecting again with no answer from the phone: they aren't disconnected any more, and nobody knows more than that.
+        @Test func connectingAgainWithoutAnAnswer() throws {
+            let phone = try Self.setUp()
+            try phone.ask("disconnect")
+            #expect(try phone.ask("asked", availability: nil, granted: nil).link == nil)
+            #expect(try phone.ask().link?.state == "connected")
+        }
+
+        @Test func disconnectedMeanwhile() throws {
+            let phone = try Self.setUp()
+            let plan = try #require(try phone.ask().read)
+            try phone.ask("disconnect")
+            var reading = Self.nothing(plan.ticket)
+            reading.weight = HealthSample(atMillis: Self.now, value: 81)
+            reading.workouts = [try Self.run()]
+            try phone.take(reading)
+            #expect(try phone.values == HealthValues() && Self.workouts(phone.app).isEmpty)
+            // Nor once it's connected again: it was asked for before.
+            try phone.ask("asked")
+            try phone.take(reading)
+            #expect(try phone.values == HealthValues() && Self.workouts(phone.app).isEmpty)
+        }
+
+        @Test func aRestoreForgetsHealth() throws {
+            let phone = Phone(try LiftApp(path: "", inMemory: true))
+            _ = try LiftAppTests.finish(phone.app, Today.answers, nowMillis: Today.monday)
+            let october = DataTests.october
+            try phone.read(at: october) { reading in
+                reading.weight = HealthSample(atMillis: october, value: 81)
+                reading.workouts = [try Self.run { ($0.fromMillis, $0.toMillis) = (october - Self.hour, october) }]
+            }
+            let plan = try #require(try phone.ask(force: true, at: october).read)
+            try DataTests.restore(phone.app)
+            #expect(phone.values == HealthValues())
+            var reading = Self.nothing(plan.ticket)
+            reading.weight = HealthSample(atMillis: october, value: 81)
+            try phone.take(reading, at: october)
+            #expect(phone.values == HealthValues(), "asked for before the backup went in")
+            // The choice is this phone's and stays, and the next look reads again.
+            let answer = try phone.ask(at: october + 1000)
+            #expect(answer.link?.state == "connected" && answer.read != nil)
+        }
+
+        @Test func sampleStepsStandInUntilThereAreSome() throws {
+            let phone = Phone(try PlanScreenTests.seeded())
+            #expect(try phone.today().steps != nil)
+            try phone.read { $0.steps = Self.steps(3_000, days: 30) }
+            #expect(try phone.today().steps?.today == 3_000)
+        }
+
+        // MARK: What Stadig Macro gets
+
+        /// A phone that shares with Stadig Macro, with two sessions done, and what's in its files at the time.
+        static func sharing(_ body: (Phone, _ files: () -> [String: Data]) throws -> Void) throws {
+            let folder = try LiftAppSharedTests.Phone()
+            defer { folder.remove() }
+            let phone = Phone(try folder.setUp())
+            try phone.app.save([try Today.session(14, "Upper A"), try Today.session(15, "Lower A")])
+            _ = try phone.today()
+            try body(phone) { LiftAppSharedTests.bytes(folder) }
+        }
+
+        /// Steps far under the aim, short nights, a body weight and a climb from another app.
+        static func everything(_ reading: inout HealthReading) throws {
+            // Walking less for the last two weeks than before: behind the aim, so that Lift asks for a walk.
+            reading.steps = steps(9_000, days: 56).enumerated().map { $0 < 14 ? HealthSteps(day: $1.day, count: 3_000) : $1 }
+            reading.sleep = try (1...16).map { try night($0, hours: $0 > 9 ? 5 : 8) }
+            reading.weight = HealthSample(atMillis: now, value: 95)
+            reading.bodyFat = HealthSample(atMillis: now, value: 12)
+            reading.vo2Max = HealthSample(atMillis: now, value: 47)
+            reading.restingHeartRate = HealthSample(atMillis: now, value: 51)
+            reading.workouts = [try run(13, minutes: 90) { $0.type = "rockClimbing" }]
+        }
+
+        /// What's in the files, by the file and the place in it.
+        static func places(_ files: [String: Data]) throws -> [String: Data] {
+            func json(_ value: Any) throws -> Data { try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .fragmentsAllowed]) }
+            var places: [String: Data] = [:]
+            for (name, data) in files {
+                let file = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any], "\(name)")
+                let payload = try #require(file["payload"] as? [String: Any], "\(name)")
+                for (key, value) in file where key != "payload" { places["\(name) \(key)"] = try json(value) }
+                for (key, value) in payload { places["\(name) \(key)"] = try json(value) }
+            }
+            return places
+        }
+
+        /// Each app is allowed its own kinds in Health Connect, so one doesn't hand the other what that one wasn't allowed. What Stadig Lift
+        /// makes of them itself is its own: the scores. They move, and with them when their files were written. Nothing else does.
+        @Test func nothingFromHealthConnectIsPublished() throws {
+            try Self.sharing { phone, files in
+                let (before, plain) = (try Self.places(files()), try #require(phone.app.read?.analysis))
+                try phone.read(Self.everything)
+                let (after, own) = (try Self.places(files()), try #require(phone.app.read?.analysis))
+                // It's in the analysis, or this would hold of itself.
+                #expect(own.steps?.onTrack == false && own.fatigue != plain.fatigue && own.strength.bodyweightKg != plain.strength.bodyweightKg)
+                #expect(before.keys.sorted() == after.keys.sorted() && before["apps/liftTrack/summary.json sessions"] != nil)
+                #expect(
+                    before.keys.filter { before[$0] != after[$0] }.sorted() == [
+                        "apps/liftTrack/scores.json stats", "apps/liftTrack/scores.json writtenAt", "apps/liftTrack/summary.json stats",
+                        "apps/liftTrack/summary.json writtenAt",
+                    ])
+                let words = files().values.map { String(decoding: $0, as: UTF8.self) }
+                #expect(words.allSatisfy { !$0.contains("Sample Runner") && !$0.contains(Self.ran) && !$0.contains("climbing") })
+            }
+        }
+
+        /// Where no score moves, not even the time of a file says that something was read.
+        @Test func aReadingThatMovesNoScoreWritesNoFile() throws {
+            try Self.sharing { phone, files in
+                let (before, plain) = (files(), try #require(phone.app.read?.analysis))
+                try phone.read(at: Self.now + Self.hour) { reading in
+                    try Self.everything(&reading)
+                    (reading.weight, reading.bodyFat, reading.vo2Max, reading.restingHeartRate) = (nil, nil, nil, nil)
+                    reading.workouts = [try Self.run(13, minutes: 60) { $0.type = "yoga" }]
+                }
+                let own = try #require(phone.app.read?.analysis)
+                #expect(own.steps?.onTrack == false && own.fatigue != plain.fatigue && phone.app.read?.activities.count == 1)
+                #expect(files() == before)
+            }
+        }
+
+        /// And here it's all there.
+        @Test func liftsOwnScreensHaveIt() throws {
+            let phone = try Self.setUp()
+            try phone.read(Self.everything)
+            let today = try phone.today()
+            let steps = try #require(today.steps)
+            #expect(steps.onTrack == false && (steps.short ?? 0) > 0)
+            #expect(today.quests.contains { $0.id.hasSuffix("walk") }, "a walk, for the steps")
+            let progress = try ProgressScreenTests.progress(phone.app)
+            #expect(progress.activities == 1)
+            let endurance = try ProgressScreenTests.endurance(phone.app)
+            #expect(endurance.vo2Max == 47 && endurance.restingHeartRate == 51)
+        }
+    }
+}
+
+extension LiftApp {
+    fileprivate func statusRevision() throws -> Int {
+        try LiftAppTests.status(statusJSON(nowMillis: HealthTests.now, zoneID: HealthTests.Today.oslo)).revision
+    }
+    private typealias LiftAppTests = LiftCoreSuites.LiftAppTests
+    private typealias HealthTests = LiftCoreSuites.HealthTests
+}

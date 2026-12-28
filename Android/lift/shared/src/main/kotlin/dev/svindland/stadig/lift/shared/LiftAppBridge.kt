@@ -334,6 +334,23 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<SwapScreen>
 
+    /**
+     * How things stand with Health Connect after a look, and what to read when a reading is due. A look says what the phone says; what the
+     * person chose goes with it, and the answer has the line to keep of it.
+     */
+    suspend fun health(
+        request: HealthRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HealthAnswer>
+
+    /** Hands over what was read, and returns the status after it. A reading that isn't the last one asked for changes nothing. */
+    suspend fun takeHealth(
+        reading: HealthReading,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
+
     /** Debug builds only: moves the app to the state the launch arguments ask for, and returns the status. */
     suspend fun debugSession(
         arguments: DebugSession,
@@ -692,6 +709,26 @@ class RealLiftAppBridge(
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
             bridgeJson<SwapScreen>(app.use { it.swapJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun health(
+        request: HealthRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HealthAnswer> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<HealthAnswer>(app.use { it.healthJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun takeHealth(
+        reading: HealthReading,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(reading)
+            bridgeJson<AppStatus>(app.use { it.takeHealthJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun debugSession(

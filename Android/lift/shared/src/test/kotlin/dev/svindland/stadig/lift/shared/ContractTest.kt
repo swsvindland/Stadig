@@ -125,6 +125,25 @@ class ContractTest {
     @Test
     fun theSourcesDecodeAndEncodeBack() = assertRoundTrips<SourcesView>("sources.json")
 
+    /** Each value of them is somebody's health, which a line in a log or a crash's message could have by mistake. */
+    @Test
+    fun healthDecodesAndEncodesBackAndSaysNoValue() {
+        assertRoundTrips<HealthRequest>("health-request.json")
+        assertRoundTrips<HealthAnswer>("health-answer.json")
+        assertRoundTrips<HealthAnswer>("health-answer-refused.json")
+        assertRoundTrips<HealthReading>("health-reading.json")
+        assertRoundTrips<TodayScreen>("today-screen-steps.json")
+        assertRoundTrips<TodayScreen>("today-screen-steps-waiting.json")
+        val reading = BridgeJson.decodeFromString<HealthReading>(resource("health-reading.json"))
+        val plan = BridgeJson.decodeFromString<HealthAnswer>(resource("health-answer.json")).read
+        val steps = BridgeJson.decodeFromString<TodayScreen>(resource("today-screen-steps.json")).steps
+        val said =
+            listOf(plan, reading, reading.weight, reading.sleep, reading.steps, reading.workouts, steps)
+                .plus(reading.workouts.map { it.pauses })
+                .joinToString()
+        assertTrue(said.none(Char::isDigit), said)
+    }
+
     @Test
     fun theTodayRequestDecodesAndEncodesBack() = assertRoundTrips<TodayRequest>("today-request.json")
 
@@ -833,6 +852,12 @@ class ContractTest {
                 "load-views.json" to typeOf<List<LoadView>>(),
                 "today-screen.json" to typeOf<TodayScreen>(),
                 "today-screen-empty.json" to typeOf<TodayScreen>(),
+                "today-screen-steps.json" to typeOf<TodayScreen>(),
+                "today-screen-steps-waiting.json" to typeOf<TodayScreen>(),
+                "health-request.json" to typeOf<HealthRequest>(),
+                "health-answer.json" to typeOf<HealthAnswer>(),
+                "health-answer-refused.json" to typeOf<HealthAnswer>(),
+                "health-reading.json" to typeOf<HealthReading>(),
                 "widget-screen.json" to typeOf<WidgetScreen>(),
                 "widget-screen-rest-day.json" to typeOf<WidgetScreen>(),
                 "widget-screen-empty.json" to typeOf<WidgetScreen>(),
@@ -1013,6 +1038,8 @@ class ContractTest {
                             moved = true,
                         ),
                     ),
+                steps = null,
+                stepsWaiting = null,
                 declared = listOf(DeclaredView(TODAY_CLASS, "BJJ", "Evening", logged = true)),
                 logged =
                     listOf(
@@ -1125,6 +1152,8 @@ class ContractTest {
                 replan = null,
                 recovery = null,
                 quests = emptyList(),
+                steps = null,
+                stepsWaiting = null,
                 declared = emptyList(),
                 logged = emptyList(),
                 weekQuestions = null,

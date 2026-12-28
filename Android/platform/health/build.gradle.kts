@@ -17,6 +17,13 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    sourceSets {
+        // The names Swift's ContractTests write of what it knows, held to the ones here.
+        getByName("test") {
+            resources.directories.add(rootDir.resolve("bridge/Contract").path)
+        }
+    }
 }
 
 dependencies {

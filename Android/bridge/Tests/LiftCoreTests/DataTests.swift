@@ -144,6 +144,8 @@ extension LiftCoreSuites {
             try Self.inAFolder { folder in
                 let made = try Self.backup(app, in: folder)
                 let phone = try LiftApp(path: "", inMemory: true)
+                // The steps are in no record, so in no backup: they're Health Connect's, or the sample's as here.
+                phone.health.hasSampleSteps = true
                 let answer = try Self.restore(phone, URL(fileURLWithPath: made.path), at: Self.now)
                 #expect(try answer.records == made.records && Self.contents(phone) == Self.contents(app))
                 #expect(try Today.today(phone, Self.now) == today)

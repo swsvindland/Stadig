@@ -47,6 +47,13 @@ data class TodayScreen(
     val recovery: RecoveryQuestionView?,
     /** Later today: the day's own, then what moved out of today's session ([QuestView.moved]). */
     val quests: List<QuestView>,
+    /** The steps against their aim; null without one. */
+    val steps: StepsView?,
+    /**
+     * Why there's none, where there's something to say of it: "week" (they're read, and there's no week of them yet), "connect" (Health
+     * Connect isn't connected) or "notAllowed".
+     */
+    val stepsWaiting: String?,
     /** Outside the gym: the classes declared for today. */
     val declared: List<DeclaredView>,
     /** What else is logged today. */

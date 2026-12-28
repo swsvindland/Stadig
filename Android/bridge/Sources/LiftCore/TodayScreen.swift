@@ -46,6 +46,10 @@ struct TodayScreen: Codable, Equatable {
     var recovery: RecoveryQuestionView?
     /// Later today: the day's own, then what moved out of today's session (`moved`).
     var quests: [QuestView]
+    /// The steps against their aim; nil without one.
+    var steps: StepsView?
+    /// Why there's none, where there's something to say of it: a `StepsWaiting`.
+    var stepsWaiting: String?
     /// Outside the gym: the classes declared for today, then what else is logged today.
     var declared: [DeclaredView]
     var logged: [LoggedView]
@@ -269,7 +273,7 @@ extension TodayScreen {
     /// Today for `state` at `moment`: the week from the sessions and the training days, the rows from the analysis, and, with a
     /// block, the plan the snapshot makes for it, fitted to `minutes` when one is picked. With a session in progress (`live`) it
     /// is that, not a plan, as iOS's hero shows it.
-    init(_ state: LiftApp.ReadState, moment: LiftApp.Moment, minutes: Int?, live: LiveSession?) {
+    init(_ state: LiftApp.ReadState, moment: LiftApp.Moment, minutes: Int?, live: LiveSession?, stepsWaiting: StepsWaiting?) {
         let analysis = state.analysis
         let next = analysis?.next
         // A session in progress is what Today shows, planned for or not: iOS plans nothing while one runs.
@@ -290,6 +294,7 @@ extension TodayScreen {
                 ? RecoveryQuestionView(popUp: analysis != nil && live == nil) : nil,
             quests: quests.map { QuestView($0, moved: false) }
                 + TodayRows.moved(plan: plan, dayQuests: quests).map { QuestView($0, moved: true) },
+            steps: analysis?.steps.map(StepsView.init), stepsWaiting: stepsWaiting?.rawValue,
             declared: outside.declared.map(DeclaredView.init), logged: outside.others.map(LoggedView.init),
             weekQuestions: analysis?.week.map(WeekQuestionsView.init))
         if let plan, let next, let analysis, let catalog = state.snapshot?.catalog {

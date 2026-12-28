@@ -1,0 +1,77 @@
+{
+  "bodyFat" : {
+    "atMillis" : 1797400000000,
+    "value" : 17
+  },
+  "failed" : [
+    "bodyFat"
+  ],
+  "hrv" : [
+    {
+      "atMillis" : 1797390000000,
+      "value" : 62.4
+    }
+  ],
+  "restingDays" : [
+    {
+      "atMillis" : 1797375600000,
+      "value" : 52
+    }
+  ],
+  "restingHeartRate" : {
+    "atMillis" : 1797375600000,
+    "value" : 52
+  },
+  "sleep" : [
+    {
+      "fromMillis" : 1797373800000,
+      "stage" : "light",
+      "toMillis" : 1797381000000
+    },
+    {
+      "fromMillis" : 1797381000000,
+      "stage" : "awake",
+      "toMillis" : 1797381900000
+    }
+  ],
+  "steps" : [
+    {
+      "count" : 8412,
+      "day" : "2026-12-15"
+    },
+    {
+      "count" : 3120,
+      "day" : "2026-12-16"
+    }
+  ],
+  "ticket" : 3,
+  "vo2Max" : {
+    "atMillis" : 1797300000000,
+    "value" : 47.5
+  },
+  "weight" : {
+    "atMillis" : 1797400000000,
+    "value" : 80.5
+  },
+  "wholeFromMillis" : {
+    "sleep" : 1796000000000
+  },
+  "workouts" : [
+    {
+      "app" : "Sample Runner",
+      "averageHeartRate" : 150,
+      "fromMillis" : 1797267600000,
+      "id" : "4f3b2a10-5c6d-4e7f-8091-a2b3c4d5e6f7",
+      "meters" : 7200,
+      "pauses" : [
+        {
+          "fromMillis" : 1797268200000,
+          "toMillis" : 1797268500000
+        }
+      ],
+      "source" : "com.example.samplerunner",
+      "toMillis" : 1797270000000,
+      "type" : "running"
+    }
+  ]
+}

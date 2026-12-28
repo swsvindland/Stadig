@@ -370,7 +370,8 @@ extension LiftCoreSuites {
             #expect(try Self.debug(app, at: Self.now + 1_000) { $0.seedSampleData = true } == status)
             let own = try Today.setUp()
             let revision = own.revision
-            #expect(try Self.debug(own) { $0.seedSampleData = true }.revision == revision)
+            #expect(try Self.debug(own) { $0.seedSampleData = true }.revision == revision + 1, "the sample's steps, which are in no record")
+            #expect(try Self.debug(own) { $0.seedSampleData = true }.revision == revision + 1)
             #expect(try own.database.all(SessionRecord.self).isEmpty)
         }
 

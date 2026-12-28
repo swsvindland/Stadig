@@ -24,6 +24,23 @@ class WorkoutTypesTest {
         assertEquals(types.keys.associateWith { it }, types.mapValues { (_, type) -> WorkoutTypes.name(type) })
     }
 
+    /** The same names in Swift (HealthWorkoutType), which says what each counts as. */
+    @Test
+    fun swiftKnowsThemByTheSameNames() {
+        val types = constants(ExerciseSessionRecord::class.java, "EXERCISE_TYPE_").values.map { WorkoutTypes.name(it) }
+        assertEquals(types.toSortedSet(), contract("health-workout-types.json").toSortedSet())
+        assertEquals(HealthKind.entries.map { it.key }, contract("health-kinds.json"))
+    }
+
+    /** One of the files in Android/bridge/Contract that is a list of names. */
+    private fun contract(name: String): List<String> {
+        val text =
+            requireNotNull(javaClass.classLoader?.getResource(name)) {
+                "$name isn't among the test resources"
+            }.readText()
+        return Regex("\"([^\"]+)\"").findAll(text).map { it.groupValues[1] }.toList()
+    }
+
     @Test
     fun everyStageOfTheLibraryHasAName() {
         val stages = constants(SleepSessionRecord::class.java, "STAGE_TYPE_")
