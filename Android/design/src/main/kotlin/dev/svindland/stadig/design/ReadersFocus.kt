@@ -123,7 +123,8 @@ class ReadersFocus internal constructor(
      * If it's on the [place], that's brought clear of the message that has come up, which can be higher than what was left for it. Not
      * before what it's about has [gone] from the page: the place goes up by as much then. It can be out of sight by that, where Compose has
      * no focus on it, or not drawn any more, and a page that doesn't draw all of its rows has to [bring] it. So it is for one that it's still
-     * on its way to. With a sheet or a menu over the page by then it's on that.
+     * on its way to. With a sheet or a menu over the page by then it's on that. And somebody can be on what should have gone: it's back, or
+     * it never went. They stay there.
      */
     internal fun staysInSightOn(
         place: String,
@@ -154,7 +155,7 @@ class ReadersFocus internal constructor(
                     withFrameNanos {}
                     look()
                 }
-                if (has != place || !window.isWindowFocused) return@launch
+                if (has != place || !window.isWindowFocused || gone?.let(::find)?.let(::isOn) == true) return@launch
                 // It has its own way to there from here.
                 going?.cancel()
                 bring()

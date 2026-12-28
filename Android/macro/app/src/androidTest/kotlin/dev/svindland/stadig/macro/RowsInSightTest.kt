@@ -20,6 +20,8 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.RowsFocus
@@ -84,9 +86,13 @@ class RowsInSightTest {
 
     private fun waitForTheReaderOn(tag: String) = rule.waitUntil("It's on $tag", 5_000) { reader.isOn(node(tag)) }
 
-    /** Each says the same, whichever row it's about, and so is as high as the others. */
+    /** Each says the same, whichever row it's about, and so is as high as the others. Its Undo has the row be the first again. */
     private fun say(row: String) {
-        said = UndoMessage(Any(), "Deleted", "Undo", "Dismiss", onUndo = {}, onGone = {}, row = row)
+        val takeBack = {
+            rows = listOf(row) + rows
+            said = null
+        }
+        said = UndoMessage(Any(), "Deleted", "Undo", "Dismiss", onUndo = takeBack, onGone = {}, row = row)
     }
 
     private fun frames(until: () -> Boolean) =
@@ -137,6 +143,18 @@ class RowsInSightTest {
         rule.waitForIdle()
         assertEquals("The page is where it was", before, scroll.value)
         assertFalse("It's on b", reader.isOn(node("b")))
+    }
+
+    private fun nobodyIsTakenFromAByAMessage() {
+        reader.goTo(node("a"))
+        rule.waitForIdle()
+        val before = scroll.value
+        say("d")
+        rule.waitUntil("The message is up", 5_000) { isThere("toast") }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertTrue("It's on a still", reader.isOn(node("a")))
+        assertEquals("The page is where it was", before, scroll.value)
     }
 
     private fun isInSightWithTheReader(tag: String) {
@@ -336,6 +354,24 @@ class RowsInSightTest {
         rule.mainClock.advanceTimeBy(300)
         rows = listOf("b")
         nobodyIsTakenToBBy("a")
+    }
+
+    /** Its delete was taken back, and they've gone back to it as a message about something else comes. */
+    @Test
+    fun nobodyIsTakenFromTheDeletedOneOnceItsBack() {
+        itsOnBWithAGone()
+        rule.letADoubleTapPass()
+        reader.goTo(rule.onNodeWithText("Undo"))
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil("It's back, and the message has gone", 5_000) { isThere("a") && !isThere("toast") }
+        nobodyIsTakenFromAByAMessage()
+    }
+
+    /** Nor when it never went, as its delete failed. */
+    @Test
+    fun nobodyIsTakenFromTheDeletedOneThatNeverWent() {
+        goOnFromA()
+        nobodyIsTakenFromAByAMessage()
     }
 
     /** The row it's on is asked for its menu just as a message comes up. */
