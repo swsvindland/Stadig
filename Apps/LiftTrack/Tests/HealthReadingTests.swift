@@ -6,42 +6,11 @@ import Testing
 
 @testable import LiftTrack
 
-/// What the app does with what Health gives it: how often it's read, how far back, and what of it counts.
+/// What the app does with what Health gives it, and what it gives Health. The rules are `HealthWindows` and `HealthWorkouts`.
 @MainActor
 @Suite("What Health's readings are used for")
 struct HealthReadingTests {
     let now = Date(timeIntervalSince1970: 1_792_000_000)
-
-    @Test("Health is read again ten minutes after the last time")
-    func aReadingIsDueAfterTenMinutes() {
-        #expect(AppModel.healthIsDue(last: nil, now: now))
-        #expect(!AppModel.healthIsDue(last: now, now: now))
-        #expect(!AppModel.healthIsDue(last: now.addingTimeInterval(-599), now: now))
-        #expect(AppModel.healthIsDue(last: now.addingTimeInterval(-600), now: now))
-    }
-
-    @Test("A body fat counts for two weeks")
-    func anOldBodyFatDoesntCount() {
-        #expect(AppModel.recentBodyFat(18, on: now, now: now) == 18)
-        #expect(AppModel.recentBodyFat(18, on: now.addingTimeInterval(-14 * 86_400 + 1), now: now) == 18)
-        #expect(AppModel.recentBodyFat(18, on: now.addingTimeInterval(-14 * 86_400), now: now) == nil)
-    }
-
-    @Test("Steps are read for eight weeks, or from four weeks before the phase began")
-    func stepsReachBackBeforeThePhase() {
-        let fresh = TestApp().model()
-        #expect(fresh.stepsSince == fresh.today.adding(days: -56), "before setup")
-        let model = TestApp().onboarded()
-        for (days, since) in [(14, 56), (28, 56), (100, 128), (900, 365)] {
-            var settings = model.settings
-            settings.selfReportedPhase = .cutting
-            settings.selfReportedPhaseSince = model.today.adding(days: -days)
-            settings.updatedAt = Date()
-            model.store.save(settings)
-            model.reload()
-            #expect(model.stepsSince == model.today.adding(days: -since), "a cut begun \(days) days ago")
-        }
-    }
 
     @Test("An outside workout is stamped with when it began, and known by Health's id for it")
     func anImportIsStampedWithItsStart() throws {
@@ -71,17 +40,5 @@ struct HealthReadingTests {
             await model.workoutTask?.value
             #expect(watch.savedToHealth == (saves ? [record.id] : []), "\(device), saved by the Watch: \(savedByWatch)")
         }
-    }
-
-    @Test("The sample's steps are ten weeks with an aim")
-    func sampleStepsGiveAnAim() throws {
-        let today = Day(year: 2026, month: 12, day: 16)
-        let steps = SampleData.steps(today: today)
-        #expect(steps.map(\.day) == DayRange(today.adding(days: -70), today).days)
-        #expect(steps.suffix(8).map(\.steps) == [4_324, 5_043, 5_762, 5_881, 6_600, 5_519, 6_238, 3_150])
-        #expect(steps.reduce(0) { $0 + $1.steps } == 402_625)
-        let model = TestApp().model()
-        SampleData.seedIfEmpty(model)
-        #expect(model.analysis?.steps?.aim != nil)
     }
 }

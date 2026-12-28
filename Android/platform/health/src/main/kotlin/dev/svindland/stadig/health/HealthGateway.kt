@@ -87,7 +87,7 @@ data class HealthReading(
     val failed: Set<HealthKind> = emptySet(),
     /**
      * The kinds that were cut short, and from what moment on each of them is whole. None of a record that started before it is here, a night's
-     * stages among it, so what's known from then still stands: it's neither news nor gone.
+     * stages among it, so what's known from then still stands: it's neither news nor gone. One that's in [failed] isn't here.
      */
     val wholeFromMillis: Map<HealthKind, Long> = emptyMap(),
     val weight: HealthSample? = null,
@@ -100,7 +100,10 @@ data class HealthReading(
     val restingDays: List<HealthSample> = emptyList(),
     /** The days that have any, each source's counted once. */
     val steps: List<HealthSteps> = emptyList(),
-    /** The newest first. */
+    /**
+     * The newest first. New ones beyond a hundred, and all that come after two whose totals couldn't be read, aren't here, and [wholeFromMillis]
+     * doesn't say so: one that's absent is never one that's gone.
+     */
     val workouts: List<HealthWorkout> = emptyList(),
 ) {
     override fun toString() = "HealthReading"

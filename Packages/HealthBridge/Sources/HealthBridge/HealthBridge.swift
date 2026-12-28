@@ -178,7 +178,7 @@ extension HealthBridge {
                 heartRate = await averageHeartRate(store: store, from: workout.startDate, to: workout.endDate)
             }
             var intensity: Int?
-            if let heartRate, let birth, let age = HealthMath.age(birth: birth, on: workout.startDate) {
+            if let heartRate, let birth, let age = HealthMath.age(birth: birth, on: workout.startDate, calendar: .current) {
                 intensity = HealthMath.intensity(averageHeartRate: heartRate, maxHeartRate: HealthMath.maxHeartRate(age: age))
             }
             logs.append(

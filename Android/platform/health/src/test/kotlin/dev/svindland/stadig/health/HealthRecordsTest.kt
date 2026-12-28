@@ -141,6 +141,21 @@ class HealthRecordsTest {
             )
         }
 
+    /** Its pages ran out, and then the name of the app it's from couldn't be had. */
+    @Test
+    fun whatFailsAfterItWasCutShortIsAFailureAlone() =
+        runTest {
+            val minutes = (0..20_000L).map { 20_000 - it }
+            client.records = mapOf(ExerciseSessionRecord::class to minutes.map { workout("$it", minute = it) })
+            val known = workouts.copy(known = minutes.map(Long::toString).toSet())
+            assertEquals(setOf(HealthKind.WORKOUTS), records.read(known).wholeFromMillis.keys)
+            val nameless = HealthRecords({ client }, OWN, { error("No package manager") }, { now })
+            val reading = nameless.read(known)
+            assertEquals(setOf(HealthKind.WORKOUTS), reading.failed)
+            assertEquals(emptyMap(), reading.wholeFromMillis)
+            assertEquals(emptyList(), reading.workouts)
+        }
+
     @Test
     fun asManyAsTwentyPagesHoldIsAllOfThem() =
         runTest {

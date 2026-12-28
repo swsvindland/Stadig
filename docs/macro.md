@@ -74,7 +74,7 @@ The Watch app is the shortest visit of all: a glance at what's left, and a tap t
 
 ### Connecting Apple Health
 
-Health's permission is each device's own and never syncs, and iOS shows its sheet once. A phone whose setup came from iCloud skips onboarding, so it has never been asked. `HealthLink` keeps this device's side of it: what Health allows (`HealthConnection`, from HealthBridge), read as the app opens, each time it comes to the front and after asking, and what the person chose here (`HealthChoice`, from HealthBridge, which Stadig Lift uses too).
+Health's permission is each device's own and never syncs, and iOS shows its sheet once. A phone whose setup came from iCloud skips onboarding, so it has never been asked. `HealthLink` keeps this device's side of it: what Health allows (`HealthConnection`, from HealthBridge), read as the app opens, each time it comes to the front and after asking, and what the person chose here (`HealthChoice`, from SystemCore, which Stadig Lift uses too).
 
 The choice, connected or not and saving or not, is this app's on this device: it's in the app's own `UserDefaults`, not in a synced record or the App Group, so it changes nothing in Stadig Lift or on another device. Up to 1.2 the saving switch was `MacroSettings.saveToHealth`, one for every device; it still stands on a device until its own is used, so an update never starts saving for someone who'd turned it off, and nothing writes it any more.
 

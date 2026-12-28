@@ -6,24 +6,8 @@ import Testing
 
 @testable import HealthBridge
 
+/// The choice as it's kept. SystemCore's suite of the same name has what it means.
 @Suite struct HealthChoiceTests {
-    @Test func theSyncedSwitchStandsUntilThisDeviceHasItsOwn() {
-        var choice = HealthChoice()
-        #expect(choice.savesNow(synced: true) && !choice.savesNow(synced: false))
-        choice.setSaves(false)
-        #expect(!choice.savesNow(synced: true))
-        choice.setSaves(true)
-        #expect(choice.savesNow(synced: false), "another device's switch no longer counts here")
-    }
-
-    @Test func disconnectingStopsSavingAndConnectingTurnsItOn() {
-        var choice = HealthChoice(saves: false)
-        choice.disconnect()
-        #expect(choice.isDisconnected && !choice.savesNow(synced: true))
-        choice.connect()
-        #expect(!choice.isDisconnected && choice.savesNow(synced: false))
-    }
-
     @Test func eachAppKeepsItsOwn() throws {
         let names = ["HealthChoiceTests-lift-\(UUID().uuidString)", "HealthChoiceTests-macro-\(UUID().uuidString)"]
         let lift = try #require(UserDefaults(suiteName: names[0]))

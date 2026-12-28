@@ -122,6 +122,17 @@ extension SampleLifter {
             benchmark: BenchmarkResult(benchmark: .stairs10min, day: start.adding(days: 4), value: 52), start: start)
     }
 
+    /// The steps the phone would have by now, for one that has none: about 5,700 a day for ten weeks, busier at weekends, and this
+    /// morning's so far.
+    public static func steps(today: Day) -> [StepDay] {
+        (0...70).reversed().map { back in
+            let day = today.adding(days: -back)
+            let wobble = (day.ordinal * 7_919) % 2_400 - 1_200
+            let weekend = day.weekday == .saturday || day.weekday == .sunday ? 1_800 : 0
+            return StepDay(day: day, steps: back == 0 ? 3_150 : 5_200 + weekend + wobble)
+        }
+    }
+
     /// The scores each day from `start` to yesterday, as the lifter's store would have recorded them,
     /// arriving at today's: Strength climbing as the assessment found working weights, Discipline
     /// settling in, Endurance a little up, Agility steady, and Physique up a point at the second

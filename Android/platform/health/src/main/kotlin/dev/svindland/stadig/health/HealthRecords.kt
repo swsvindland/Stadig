@@ -193,6 +193,8 @@ internal class HealthRecords(
             } catch (e: Exception) {
                 note(kind.key, e)
                 failed += kind
+                // It can have been cut short before it failed, and nothing of it is handed over.
+                wholeFrom -= kind
                 none
             }
         }
