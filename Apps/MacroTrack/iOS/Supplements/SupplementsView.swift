@@ -1,5 +1,6 @@
 import FoodDatabase
 import FoodIntelligence
+import FoodLogging
 import NutritionEngine
 import PhotosUI
 import SwiftUI
@@ -415,8 +416,7 @@ struct AddSupplementView: View {
 
     /// A supplement in the stack, or one the NIH labels know.
     func lookup(_ digits: String, _ symbology: Barcode.Symbology?) -> LiveScanOutcome? {
-        if let own = model.ownSupplement(barcode: digits, symbology: symbology) { return .supplement(own) }
-        return model.supplementFacts(barcode: digits, symbology: symbology).map { .supplement(Supplement(facts: $0)) }
+        LiveScanOutcome(model.barcodes.meaning(digits, symbology: symbology, for: .supplement))
     }
 
     // MARK: Search
@@ -487,9 +487,9 @@ struct AddSupplementView: View {
             let catalog = model.supplementCatalog
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
-            let own = model.supplements.map(\.facts).filter { $0.title.localizedCaseInsensitiveContains(query) }
-            let found = await Task.detached { catalog?.search(query) ?? [] }.value
-            if !Task.isCancelled { results = own + found.filter { f in !own.contains { $0.id == f.id } } }
+            let stack = model.supplements.map(\.facts)
+            let found = await Task.detached { SupplementMatches.list(query, stack: stack, labels: catalog) }.value
+            if !Task.isCancelled { results = found }
         }
         .addStep("Search", place: place)
     }
@@ -521,16 +521,10 @@ struct AddSupplementView: View {
         .background(Ink.raised, in: .rect(cornerRadius: 14, style: .continuous))
     }
 
-    /// "300 mg caffeine, 1.1 g omega-3": caffeine first, then what it gives most of a day's need.
+    /// "300 mg caffeine, 1.1 g omega-3".
     func highlights(_ facts: SupplementFacts) -> String? {
-        let amounts = facts.amounts
-        let ranked = Micronutrients.all.filter { $0.goal == .atLeast || $0.key == "caffeine" }.compactMap { info -> (String, Double)? in
-            guard let value = amounts[info.key], value > 0 else { return nil }
-            let target = Micronutrients.target(info.key, sex: .unspecified, age: 35, kcal: 2000) ?? 1
-            return ("\(Format.nutrient(value, info.unit)) \(info.inSentence)", info.key == "caffeine" ? .infinity : value / target)
-        }
-        let list = ranked.sorted { $0.1 > $1.1 }.map(\.0)
-        return list.isEmpty ? nil : list.prefix(2).joined(separator: ", ")
+        let list = SupplementMatches.highlights(facts).map { "\(Format.nutrient($0.value, $0.info.unit)) \($0.info.inSentence)" }
+        return list.isEmpty ? nil : list.joined(separator: ", ")
     }
 
     // MARK: Label

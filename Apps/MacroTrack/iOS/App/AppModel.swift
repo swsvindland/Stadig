@@ -876,8 +876,7 @@ final class AppModel {
     }
 
     func food(barcode: String, symbology: Barcode.Symbology? = nil) -> Food? {
-        if let own = ownFoods.food(barcode: barcode, symbology: symbology) { return own }
-        return catalog.food(barcode: barcode, symbology: symbology).map { corrected($0) }
+        barcodes.food(barcode: barcode, symbology: symbology)
     }
 
     // MARK: Corrections

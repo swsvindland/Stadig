@@ -1,4 +1,5 @@
 import FoodDatabase
+import FoodLogging
 import Foundation
 import HealthBridge
 import NutritionEngine
@@ -76,22 +77,12 @@ extension AppModel {
         save(supplement: supplement)
     }
 
+    /// What a barcode is asked of.
+    var barcodes: BarcodeLookup { BarcodeLookup(own: ownFoods, stack: supplements, foods: catalog, labels: supplementCatalog) }
+
     /// A supplement already in the stack, by any of its barcode's forms.
     func ownSupplement(barcode: String, symbology: Barcode.Symbology? = nil) -> Supplement? {
-        let keys = Set(Barcode.keys(for: barcode, symbology: symbology))
-        return supplements.first { $0.facts.barcode.map(keys.contains) ?? false }
-    }
-
-    /// A label from the NIH catalog. Packaged foods sold as supplements (protein powders, meal
-    /// replacements) are foods when the food catalog knows them too.
-    func supplementFacts(barcode: String, symbology: Barcode.Symbology? = nil) -> SupplementFacts? {
-        supplementCatalog?.supplement(barcode: barcode, symbology: symbology)
-    }
-
-    /// Whether a scanned code is better logged as a supplement than as a food.
-    func isSupplement(_ facts: SupplementFacts, food: Food?) -> Bool {
-        guard food != nil else { return true }
-        return (facts.nutrients?.kcal ?? 0) < 50
+        barcodes.supplement(barcode: barcode, symbology: symbology)
     }
 
     // MARK: Doses

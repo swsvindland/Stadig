@@ -1,5 +1,6 @@
 import FoodDatabase
 import FoodIntelligence
+import FoodLogging
 import NutritionEngine
 import OSLog
 import SwiftUI
@@ -16,6 +17,17 @@ enum LiveScanOutcome {
     case label(LabelResult, barcode: String?)
     /// A Supplement Facts panel read live, named.
     case supplementLabel(SupplementFacts, barcode: String?)
+}
+
+extension LiveScanOutcome {
+    /// What a barcode's end is; nil for one nothing knows, which goes on to the label.
+    init?(_ meaning: BarcodeMeaning) {
+        switch meaning {
+        case .supplement(let supplement, _): self = .supplement(supplement)
+        case .food(let food): self = .food(food)
+        case .unknown: return nil
+        }
+    }
 }
 
 /// Lets one frame through to the reader at a time, at most five a second; the rest are dropped.

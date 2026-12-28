@@ -312,12 +312,7 @@ struct CameraLogView: View {
 
     /// What a barcode is: the person's supplement, a supplement label, or a food.
     func lookup(_ digits: String, _ symbology: Barcode.Symbology?) -> LiveScanOutcome? {
-        let food = model.food(barcode: digits, symbology: symbology)
-        if let own = model.ownSupplement(barcode: digits, symbology: symbology) { return .supplement(own) }
-        if let facts = model.supplementFacts(barcode: digits, symbology: symbology), model.isSupplement(facts, food: food) {
-            return .supplement(Supplement(facts: facts))
-        }
-        return food.map(LiveScanOutcome.food)
+        LiveScanOutcome(model.barcodes.meaning(digits, symbology: symbology, for: .food))
     }
 
     func finish(_ outcome: LiveScanOutcome) {
