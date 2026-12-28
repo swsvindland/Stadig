@@ -31,6 +31,14 @@ enum HealthMath {
         return total + (current?.duration ?? 0)
     }
 
+    /// When a measurement was taken, which is kept by its day: now for today's, noon for an earlier one's.
+    static func sampleTime(_ day: Day, now: Date, calendar: Calendar) -> Date {
+        let midnight = day.date(calendar: calendar)
+        return day == Day(now, calendar: calendar)
+            ? now
+            : calendar.date(bySettingHour: 12, minute: 0, second: 0, of: midnight) ?? midnight
+    }
+
     /// Age-predicted maximum heart rate (Tanaka: 208 − 0.7 × age).
     static func maxHeartRate(age: Int) -> Double { 208 - 0.7 * Double(age) }
 

@@ -154,6 +154,21 @@ private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: 
     }
 }
 
+@Suite struct SampleTimeTests {
+    @Test func aMeasurementIsNowTodayAndNoonBefore() {
+        let now = date(2026, 11, 1, 7, 20)
+        let today = Day(year: 2026, month: 11, day: 1)
+        #expect(HealthMath.sampleTime(today, now: now, calendar: chicago) == now)
+        #expect(HealthMath.sampleTime(today.adding(days: -1), now: now, calendar: chicago) == date(2026, 10, 31, 12))
+        // The day the clocks go back, and the one they go forward: noon by the clock.
+        #expect(HealthMath.sampleTime(today, now: date(2026, 11, 2, 9), calendar: chicago) == date(2026, 11, 1, 12))
+        #expect(HealthMath.sampleTime(Day(year: 2026, month: 3, day: 8), now: now, calendar: chicago) == date(2026, 3, 8, 12))
+        // Today is the person's own: still the evening before in Chicago when it's tomorrow in London.
+        let evening = date(2026, 10, 31, 21)
+        #expect(HealthMath.sampleTime(today.adding(days: -1), now: evening, calendar: chicago) == evening)
+    }
+}
+
 @Suite struct IntensityTests {
     @Test func maxHeartRateFallsWithAge() {
         #expect(HealthMath.maxHeartRate(age: 20) == 194)

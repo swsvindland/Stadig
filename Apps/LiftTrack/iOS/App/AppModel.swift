@@ -1425,8 +1425,18 @@ final class AppModel {
     /// night's sleep, this morning's weigh-in and today's steps and outside workouts came in while it
     /// was suspended, and the observer hears nothing then.
     func refreshHealthIfStale(now: Date = Date()) async {
-        if let lastHealthRefresh, now.timeIntervalSince(lastHealthRefresh) < 10 * 60 { return }
+        guard Self.healthIsDue(last: lastHealthRefresh, now: now) else { return }
         await refreshHealth()
+    }
+
+    static func healthIsDue(last: Date?, now: Date) -> Bool {
+        if let last, now.timeIntervalSince(last) < 10 * 60 { return false }
+        return true
+    }
+
+    /// A body fat from Health, while it's recent enough to count.
+    static func recentBodyFat(_ percent: Double, on date: Date, now: Date) -> Double? {
+        date > now.addingTimeInterval(-14 * 86_400) ? percent : nil
     }
 
     /// Body weight, recovery signals, steps and workouts other apps wrote.
@@ -1447,7 +1457,7 @@ final class AppModel {
         guard usesHealth else { return }
         bodyweightKg = w?.kg
         bodyweightDate = w?.date
-        bodyFatPercent = f.flatMap { $0.date > Date().addingTimeInterval(-14 * 86_400) ? $0.percent : nil }
+        bodyFatPercent = f.flatMap { Self.recentBodyFat($0.percent, on: $0.date, now: Date()) }
         self.recovery = r
         vo2Max = v
         restingHeartRate = h
@@ -1475,7 +1485,7 @@ final class AppModel {
     }
 
     /// Far enough back for the usual count before the current phase began.
-    private var stepsSince: Day { state?.stepsNeededSince ?? Day.today.adding(days: -56) }
+    var stepsSince: Day { state?.stepsNeededSince ?? Day.today.adding(days: -56) }
 
     private func stepsOrSample(_ steps: [StepDay]) -> [StepDay] {
         #if DEBUG
