@@ -136,6 +136,45 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<ExerciseScreen>
 
+    /**
+     * Program's desk: the block running now, or the next one, its weeks across and each day's lifts down. Asking is as for [plan],
+     * here and in the four after it.
+     */
+    suspend fun program(
+        request: DeskRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<DeskScreen>
+
+    /**
+     * A slot of either block in full, with no [SlotScreen.slot] once it has gone. Its day at another length is worked out to look
+     * at, and never saved.
+     */
+    suspend fun programSlot(
+        request: SlotRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SlotScreen>
+
+    /** The block with nothing selected: why it's as it is, and its calendar. */
+    suspend fun blockOverview(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BlockOverviewScreen>
+
+    /** The next block in a column beside this one. Swift plans one to look at the first time it's asked since the records changed. */
+    suspend fun offeredBlock(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<NextBlockColumnScreen>
+
+    /** The library's list for what's typed and picked. The exercise beside it is [exercise]'s. */
+    suspend fun library(
+        request: LibraryRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LibraryScreen>
+
     /** The session in progress for the bar over the tabs, with no [LiveBarScreen.live] without one. Asking is as for [plan]. */
     suspend fun liveBar(
         nowMillis: Long,
@@ -475,6 +514,48 @@ class RealLiftAppBridge(
         zoneId: String,
     ): BridgeResult<ExerciseScreen> =
         swiftCall(TAG) { bridgeJson<ExerciseScreen>(app.use { it.exerciseJSON(exerciseId, nowMillis, zoneId) }) }
+
+    override suspend fun program(
+        request: DeskRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<DeskScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<DeskScreen>(app.use { it.programJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun programSlot(
+        request: SlotRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SlotScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<SlotScreen>(app.use { it.programSlotJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun blockOverview(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BlockOverviewScreen> =
+        swiftCall(TAG) { bridgeJson<BlockOverviewScreen>(app.use { it.overviewJSON(nowMillis, zoneId) }) }
+
+    override suspend fun offeredBlock(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<NextBlockColumnScreen> =
+        swiftCall(TAG) { bridgeJson<NextBlockColumnScreen>(app.use { it.offeredBlockJSON(nowMillis, zoneId) }) }
+
+    override suspend fun library(
+        request: LibraryRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LibraryScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<LibraryScreen>(app.use { it.libraryJSON(sent, nowMillis, zoneId) })
+        }
 
     override suspend fun liveBar(
         nowMillis: Long,

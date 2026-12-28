@@ -82,6 +82,10 @@ public final class LiftApp {
     /// The next block's sheet: the plan on it, as it was generated, and whether it's been saved. Kept here, in memory, as iOS's sheet
     /// keeps it: Kotlin holds its id.
     var preview: BlockPreview?
+    /// The next block as Program shows it before it's planned (`LiftApp+Program.swift`). Nil until it's asked for.
+    var offered: OfferedBlock?
+    /// The swaps for the block made lately, which can be put back (`PlanAnswers.swift`).
+    var lastSwapped = LastSwapped()
 
     /// A finish of setup that this handle has begun and not ended: one that failed is made again whole, from what's answered by then.
     private struct Setup {
@@ -498,6 +502,8 @@ public final class LiftApp {
         state.nutrition = state.shared.plan?.inForce(today: moment.today, now: moment.now, timeZone: moment.zone)
         state.fastHours = FastingTraining.hoursSaid(state.nutrition?.fast, now: moment.now)
         defer { read = state }
+        // Planned from what's analysed here.
+        offered = nil
         guard let profile = state.profile else {
             state.analysis = nil
             state.snapshot = nil
@@ -550,6 +556,7 @@ public final class LiftApp {
         preview = nil
         photoList = nil
         lastDeleted = LastDeleted()
+        lastSwapped = LastSwapped()
         checkInRefusals = nil
         measurementRefusals = nil
         endings = [:]

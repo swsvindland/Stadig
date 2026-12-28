@@ -146,6 +146,26 @@ class ContractTest {
     }
 
     @Test
+    fun programsScreensDecodeAndEncodeBack() {
+        assertRoundTrips<DeskRequest>("desk-request.json")
+        assertRoundTrips<DeskScreen>("desk-screen.json")
+        assertRoundTrips<DeskScreen>("desk-screen-next.json")
+        assertRoundTrips<DeskScreen>("desk-screen-none.json")
+        assertRoundTrips<SlotRequest>("slot-request.json")
+        assertRoundTrips<SlotScreen>("slot-screen.json")
+        assertRoundTrips<SlotScreen>("slot-screen-cardio.json")
+        assertRoundTrips<SlotScreen>("slot-screen-gone.json")
+        assertRoundTrips<BlockOverviewScreen>("block-overview.json")
+        assertRoundTrips<NextBlockColumnScreen>("next-block-column.json")
+    }
+
+    @Test
+    fun theLibraryDecodesAndEncodesBack() {
+        assertRoundTrips<LibraryRequest>("library-request.json")
+        assertRoundTrips<LibraryScreen>("library-screen.json")
+    }
+
+    @Test
     fun theExerciseScreensDecodeAndEncodeBack() {
         assertRoundTrips<ExerciseScreen>("exercise-screen.json")
         assertRoundTrips<ExerciseScreen>("exercise-screen-drill.json")
@@ -681,6 +701,18 @@ class ContractTest {
                 "plan-day-screen.json" to typeOf<PlanDayScreen>(),
                 "program-swap-request.json" to typeOf<ProgramSwapRequest>(),
                 "program-swap-screen.json" to typeOf<ProgramSwapScreen>(),
+                "desk-request.json" to typeOf<DeskRequest>(),
+                "desk-screen.json" to typeOf<DeskScreen>(),
+                "desk-screen-next.json" to typeOf<DeskScreen>(),
+                "desk-screen-none.json" to typeOf<DeskScreen>(),
+                "slot-request.json" to typeOf<SlotRequest>(),
+                "slot-screen.json" to typeOf<SlotScreen>(),
+                "slot-screen-cardio.json" to typeOf<SlotScreen>(),
+                "slot-screen-gone.json" to typeOf<SlotScreen>(),
+                "block-overview.json" to typeOf<BlockOverviewScreen>(),
+                "next-block-column.json" to typeOf<NextBlockColumnScreen>(),
+                "library-request.json" to typeOf<LibraryRequest>(),
+                "library-screen.json" to typeOf<LibraryScreen>(),
                 "exercise-screen.json" to typeOf<ExerciseScreen>(),
                 "exercise-screen-drill.json" to typeOf<ExerciseScreen>(),
                 "exercise-screen-injured.json" to typeOf<ExerciseScreen>(),

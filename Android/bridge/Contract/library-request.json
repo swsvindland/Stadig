@@ -1,0 +1,11 @@
+{
+  "easyOn" : "knee",
+  "equipment" : "barbell",
+  "inMyGym" : true,
+  "kind" : "strength",
+  "muscle" : "chest",
+  "pattern" : "horizontalPress",
+  "query" : "press",
+  "safe" : true,
+  "selected" : "barbell-bench-press"
+}

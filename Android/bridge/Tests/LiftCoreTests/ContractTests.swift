@@ -28,7 +28,7 @@ extension LiftCoreSuites {
         static let updating = ProcessInfo.processInfo.environment["UPDATE_CONTRACT"] == "1"
 
         /// `value` as the bridge writes it, against the file `name`: byte for byte, and decoded back.
-        private func check<Value: Codable & Equatable>(_ value: Value, against name: String) throws {
+        func check<Value: Codable & Equatable>(_ value: Value, against name: String) throws {
             let file = Self.contract.appendingPathComponent(name)
             let expected = BridgeJSON.pretty(value) + "\n"
             if Self.updating {

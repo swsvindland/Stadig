@@ -43,6 +43,16 @@ class FakeLiftAppBridge(
     val exerciseAnswers = ConcurrentLinkedQueue<BridgeResult<ExerciseScreen>>()
     val liveBarAnswers = ConcurrentLinkedQueue<BridgeResult<LiveBarScreen>>()
 
+    /** Program's and the library's. */
+    val programAnswers = ConcurrentLinkedQueue<BridgeResult<DeskScreen>>()
+    val programSlotAnswers = ConcurrentLinkedQueue<BridgeResult<SlotScreen>>()
+    val blockOverviewAnswers = ConcurrentLinkedQueue<BridgeResult<BlockOverviewScreen>>()
+    val offeredBlockAnswers = ConcurrentLinkedQueue<BridgeResult<NextBlockColumnScreen>>()
+    val libraryAnswers = ConcurrentLinkedQueue<BridgeResult<LibraryScreen>>()
+    val programCalls = mutableListOf<DeskRequest>()
+    val programSlotCalls = mutableListOf<SlotRequest>()
+    val libraryCalls = mutableListOf<LibraryRequest>()
+
     val progressAnswers = ConcurrentLinkedQueue<BridgeResult<ProgressScreen>>()
     val shapeAnswers = ConcurrentLinkedQueue<BridgeResult<ShapeScreen>>()
     val scoreAnswers = ConcurrentLinkedQueue<BridgeResult<ScoreScreen>>()
@@ -425,6 +435,57 @@ class FakeLiftAppBridge(
         return planHeldBack(
             exerciseAnswers.poll() ?: checkNotNull(exerciseNow?.invoke()) { "No exercise answer queued" },
         )
+    }
+
+    override suspend fun program(
+        request: DeskRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<DeskScreen> {
+        log += "program"
+        programCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(programAnswers.poll()) { "No program answer queued" }
+    }
+
+    override suspend fun programSlot(
+        request: SlotRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SlotScreen> {
+        log += "programSlot"
+        programSlotCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(programSlotAnswers.poll()) { "No slot answer queued" }
+    }
+
+    override suspend fun blockOverview(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BlockOverviewScreen> {
+        log += "blockOverview"
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(blockOverviewAnswers.poll()) { "No overview answer queued" }
+    }
+
+    override suspend fun offeredBlock(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<NextBlockColumnScreen> {
+        log += "offeredBlock"
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(offeredBlockAnswers.poll()) { "No offered block answer queued" }
+    }
+
+    override suspend fun library(
+        request: LibraryRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LibraryScreen> {
+        log += "library"
+        libraryCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(libraryAnswers.poll()) { "No library answer queued" }
     }
 
     override suspend fun liveBar(
