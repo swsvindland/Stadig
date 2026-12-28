@@ -353,7 +353,9 @@ interface LiftAppBridge {
 
     /**
      * What there is to save to Health Connect and to delete there, in order, once the request has said what became of the last ones. A
-     * session that finishes, a check-in and a delete put something on the list, so it's asked after each, and again until it's empty.
+     * session that finishes, a check-in and a delete put something on the list, so it's asked after each, and again for as long as all of the
+     * last ones are done or refused. When one had to wait, that's said once, and the next try is for the next time the person comes back:
+     * each is let go of after five that didn't work, which asked at once are over in a second.
      */
     suspend fun healthWrites(
         request: HealthWritesRequest,

@@ -151,6 +151,13 @@ extension LiftCoreSuites {
             #expect(try next.ask("saves", on: true).link?.saves == true)
         }
 
+        /// Until it's been turned here, it's as the settings have it, which can be another phone's by a backup. The sample lifter's have it off.
+        @Test func theSwitchStartsAsTheSettingsHaveIt() throws {
+            let phone = Phone(try PlanScreenTests.seeded())
+            #expect(try phone.ask().link?.saves == false)
+            #expect(try phone.ask("saves", on: true).link?.saves == true && phone.ask().link?.saves == true)
+        }
+
         /// Reading what somebody had disconnected is worse than not reading what they hadn't.
         @Test func aChoiceThatCantBeReadIsADisconnect() throws {
             for kept in ["", "{", "[]", #"{"disconnected":"perhaps"}"#] {
@@ -235,6 +242,24 @@ extension LiftCoreSuites {
             #expect(try phone.ask(granted: [.steps], at: Self.now + 4000).read == nil)
         }
 
+        /// What it gave went with the permission, so there's nothing to show until it has been read again.
+        @Test(arguments: [1, 9]) func whatsAllowedAgainIsReadAtOnce(_ minutes: Int64) throws {
+            let phone = try Self.setUp()
+            try phone.read { $0.steps = Self.steps(5_000, days: 30) }
+            try phone.ask(granted: Kind.allCases.filter { $0 != .steps }, at: Self.now + 1000)
+            #expect(try phone.values.steps.isEmpty && phone.today().stepsWaiting == "notAllowed")
+            #expect(try phone.ask(at: Self.now + minutes * Self.minute).read?.stepsFrom != nil)
+        }
+
+        /// The usual count is the one from before the phase, so that has to be read too.
+        @Test func stepsAreAskedForFromBeforeThePhase() throws {
+            let phone = try Self.setUp()
+            var settings = try SettingsScreenTests.stored(phone.app)
+            (settings.selfReportedPhase, settings.selfReportedPhaseSince) = (.cutting, Today.december(16).adding(days: -60))
+            try phone.app.save([settings])
+            #expect(try phone.ask().read?.stepsFrom == Today.december(16).adding(days: -88).iso)
+        }
+
         /// As on iOS: it waits until the clock has come round again, and a pull doesn't.
         @Test func aClockSetBackWaits() throws {
             let phone = try Self.setUp()
@@ -306,6 +331,15 @@ extension LiftCoreSuites {
             #expect(analysis.strength.bodyweightKg == 81.5, "the newest body weight there is, and not the one from setting up")
             let endurance = try ProgressScreenTests.endurance(phone.app)
             #expect(endurance.vo2Max == 47.5 && endurance.restingHeartRate == 52)
+        }
+
+        /// The 80 kg typed in setup, today, counts for more than one from yesterday, and for less than one from today.
+        @Test func theLaterWeightCounts() throws {
+            let phone = try Self.setUp()
+            for (day, counted) in [(15, 80.0), (16, 81)] {
+                try phone.read { $0.weight = HealthSample(atMillis: try Today.decemberAt(day, 8), value: 81) }
+                #expect(phone.app.read?.analysis?.strength.bodyweightKg == counted, "Health Connect's of the \(day)th")
+            }
         }
 
         /// The zones a session's heart rates are told by go by the resting rate, as on iOS.
@@ -394,6 +428,14 @@ extension LiftCoreSuites {
             }
         }
 
+        /// Nothing has been read, and what Today says of the steps is another thing all the same: it has to be asked for again.
+        @Test func anotherWaitMovesTheRevision() throws {
+            let phone = try Self.setUp()
+            let first = try phone.ask(granted: []).status.revision
+            #expect(try phone.ask(granted: []).status.revision == first)
+            #expect(try phone.ask("asked", granted: []).status.revision > first, "not to connect, but to allow them")
+        }
+
         /// The sample lifter sleeps eight hours a night, and then five and a half. A reading every morning: the budget says so from the fifth
         /// short night on, and with the heart telling the same it gives them less to do.
         @Test func aWeekOfShortNightsReachesTheBudget() throws {
@@ -464,6 +506,28 @@ extension LiftCoreSuites {
             #expect(phone.values.weight?.value == 80, "it's from before what was read")
         }
 
+        /// The same of what's an average of the day: the day it was cut short in is only half there.
+        @Test func aHeartCutShortKeepsTheDaysBefore() throws {
+            let phone = try Self.setUp()
+            func mornings(_ days: some Sequence<Int>, _ value: Double) throws -> [HealthSample] {
+                try days.map { HealthSample(atMillis: try Today.decemberAt($0, 8), value: value) }
+            }
+            try phone.read { reading in
+                reading.hrv = try mornings(1...16, 60)
+                reading.restingDays = try mornings(1...16, 52)
+            }
+            let cut = try Today.decemberAt(7, 7)
+            try phone.read { reading in
+                reading.wholeFromMillis = ["hrv": cut, "restingHeartRate": cut]
+                reading.hrv = try mornings([7, 8, 9, 11], 45)
+                reading.restingDays = try mornings([7, 8, 9, 11], 58)
+            }
+            for (values, was, now) in [(phone.values.hrv, 60.0, 45.0), (phone.values.restingDays, 52, 58)] {
+                #expect((1...7).allSatisfy { values[Today.december($0)] == was })
+                #expect([8, 9, 11].allSatisfy { values[Today.december($0)] == now } && values.count == 10)
+            }
+        }
+
         @Test func aKindTakenBackIsDropped() throws {
             let phone = try Self.setUp()
             try phone.read { reading in
@@ -476,6 +540,27 @@ extension LiftCoreSuites {
             #expect(phone.values.weight != nil && phone.values.vo2Max == nil && phone.values.steps.isEmpty)
             #expect(answer.status.revision > before)
             #expect(try phone.today().steps == nil)
+        }
+
+        @Test func eachKindGoesWithItsPermission() throws {
+            let phone = try Self.setUp()
+            let gone: [(Kind, (inout HealthValues) -> Void)] = [
+                (.weight, { $0.weight = nil }), (.bodyFat, { $0.bodyFat = nil }), (.vo2Max, { $0.vo2Max = nil }),
+                (.sleep, { $0.sleepHours = [:] }), (.hrv, { $0.hrv = [:] }), (.steps, { $0.steps = [:] }),
+                (.restingHeartRate, { ($0.restingHeartRate, $0.restingDays) = (nil, [:]) }),
+            ]
+            for (kind, drop) in gone {
+                try phone.read { reading in
+                    try Self.everything(&reading)
+                    reading.hrv = [HealthSample(atMillis: Self.now, value: 60)]
+                    reading.restingDays = [HealthSample(atMillis: Self.now, value: 52)]
+                }
+                var left = phone.values
+                drop(&left)
+                #expect(left != phone.values, "there was none of \(kind) to go")
+                try phone.ask(granted: Kind.allCases.filter { $0 != kind })
+                #expect(phone.values == left, "\(kind)")
+            }
         }
 
         /// Allowed when it was asked for, and taken back while it was read.
@@ -674,6 +759,17 @@ extension LiftCoreSuites {
             #expect(try Self.workouts(phone.app).isEmpty, "they aren't in the log yet, and may no longer be read")
         }
 
+        /// A backup restored on the welcome is somebody with a log of their own.
+        @Test func aRestoreDuringSetupTakesNothing() throws {
+            let phone = Phone(try LiftApp(path: "", inMemory: true))
+            try phone.read(at: DataTests.october) { $0.workouts = [try Self.run()] }
+            #expect(phone.app.health.held.count == 1)
+            try DataTests.restore(phone.app)
+            #expect(phone.app.health.held.isEmpty)
+            _ = try phone.today(at: DataTests.october + 1000)
+            #expect(try !Self.workouts(phone.app).contains { $0.id.uuidString == Self.ran })
+        }
+
         // MARK: Letting go of it
 
         @Test func disconnectingDropsTheValuesAndKeepsTheWorkouts() throws {
@@ -750,7 +846,10 @@ extension LiftCoreSuites {
             let folder = try LiftAppSharedTests.Phone()
             defer { folder.remove() }
             let phone = Phone(try folder.setUp())
-            try phone.app.save([try Today.session(14, "Upper A"), try Today.session(15, "Lower A")])
+            var sessions = [try Today.session(14, "Upper A"), try Today.session(15, "Lower A")]
+            // With a sore knee as well, short nights are enough to be strained by.
+            sessions[1].feedback = SessionFeedback(jointPain: [.knee])
+            try phone.app.save(sessions)
             _ = try phone.today()
             try body(phone) { LiftAppSharedTests.bytes(folder) }
         }
@@ -788,7 +887,7 @@ extension LiftCoreSuites {
                 try phone.read(Self.everything)
                 let (after, own) = (try Self.places(files()), try #require(phone.app.read?.analysis))
                 // It's in the analysis, or this would hold of itself.
-                #expect(own.steps?.onTrack == false && own.fatigue != plain.fatigue && own.strength.bodyweightKg != plain.strength.bodyweightKg)
+                #expect(own.steps?.onTrack == false && own.fatigue.status != plain.fatigue.status && own.strength.bodyweightKg != 80)
                 #expect(before.keys.sorted() == after.keys.sorted() && before["apps/liftTrack/summary.json sessions"] != nil)
                 #expect(
                     before.keys.filter { before[$0] != after[$0] }.sorted() == [
@@ -797,6 +896,28 @@ extension LiftCoreSuites {
                     ])
                 let words = files().values.map { String(decoding: $0, as: UTF8.self) }
                 #expect(words.allSatisfy { !$0.contains("Sample Runner") && !$0.contains(Self.ran) && !$0.contains("climbing") })
+            }
+        }
+
+        /// Nor is one that's the only one they allow. Each of these would move something in the summary but for the scores.
+        @Test(arguments: [Kind.workouts, .sleep, .steps, .weight]) func noKindIsPublishedByItself(_ kind: Kind) throws {
+            try Self.sharing { phone, files in
+                let before = try Self.places(files())
+                try phone.read(granted: [kind], Self.everything)
+                let moment = try LiftApp.Moment(nowMillis: Self.now, zoneID: Today.oslo)
+                let state = try phone.app.current(moment)
+                let input = phone.app.liftState(state, profile: try #require(state.profile), moment)
+                var whole = Analyst.summary(input, try #require(state.analysis))
+                let own = LiftApp.withoutHealth(whole, of: input)
+                whole.stats = own.stats
+                #expect(whole != own, "there's nothing to leave out")
+                let after = try Self.places(files())
+                let moved = Set(before.keys.filter { before[$0] != after[$0] })
+                #expect(
+                    moved.isSubset(of: [
+                        "apps/liftTrack/scores.json stats", "apps/liftTrack/scores.json writtenAt", "apps/liftTrack/summary.json stats",
+                        "apps/liftTrack/summary.json writtenAt",
+                    ]), "\(moved)")
             }
         }
 

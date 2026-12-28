@@ -190,7 +190,9 @@ extension HistoryRowView {
 
 extension SessionRecord {
     /// The device it was done on, unless that's an Android phone, as this is.
-    fileprivate var elsewhere: String? { device == LiftApp.deviceName ? nil : device }
+    fileprivate var elsewhere: String? { isFromAPhoneLikeThis ? nil : device }
+
+    var isFromAPhoneLikeThis: Bool { device == LiftApp.deviceName }
 }
 
 extension SessionDetailScreen {

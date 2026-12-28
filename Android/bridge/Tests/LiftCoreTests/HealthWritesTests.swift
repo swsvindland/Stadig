@@ -91,6 +91,15 @@ extension LiftCoreSuites {
             }
         }
 
+        /// Turned on before anybody had asked what there is to save: what ended while it was off isn't for that.
+        @Test func theSwitchTurnedOnIsForTheNextSession() throws {
+            try DataTests.inAFolder { folder in
+                let (phone, _) = try Self.finished(in: folder) { try $0.ask("saves", on: false, at: Live.at(0)) }
+                try phone.ask("saves", on: true, at: Live.at(601))
+                #expect(try Self.ask(phone, at: Live.at(602)).isEmpty)
+            }
+        }
+
         @Test func notWithoutThePermission() throws {
             for granted: [HealthStanding.Kind] in [[], [.weight, .saveBodyFat]] {
                 try DataTests.inAFolder { folder in
@@ -134,6 +143,9 @@ extension LiftCoreSuites {
             let writes = try Self.ask(phone)
             #expect(Self.kinds(writes) == ["deleteSession", "saveSession"] && writes.map(\.number) == [1, 2])
             #expect(writes.last?.fromMillis == session.start.wholeMilliseconds && writes.last?.title == session.title)
+            // Put back already, and asked again: once is enough.
+            #expect(try Records.ask(phone.app, "undo", "session", session.id, at: Self.now + 2000).done)
+            #expect(try Self.ask(phone).count == 2)
         }
 
         @Test func severalDeletedAndOneUndoSavesThemAll() throws {
@@ -146,12 +158,53 @@ extension LiftCoreSuites {
             #expect(writes.suffix(3).map(\.id) == ids.map { $0.uuidString.lowercased() })
         }
 
+        /// From an iPhone's backup, say: this app never saved it there, so there's nothing to delete, and an Undo doesn't put it there.
+        @Test(arguments: ["iPhone", "Watch", "Apple Watch"]) func anotherDevicesSessionStaysOut(_ device: String) throws {
+            var session = try Today.session(14, "Upper A")
+            session.device = device
+            let phone = Phone(try Today.setUp { try $0.save([session]) })
+            try phone.ask()
+            #expect(try Records.ask(phone.app, "delete", "session", session.id).done)
+            #expect(try Records.ask(phone.app, "undo", "session", session.id, at: Self.now + 1000).done)
+            #expect(try Self.ask(phone).isEmpty && Live.records(phone.app).map(\.id) == [session.id])
+        }
+
+        /// Finished, and not in the store: it's still running, and goes to Health Connect with the finish that works.
+        @Test func aFinishThatIsntKeptIsntSavedThere() throws {
+            try DataTests.inAFolder { folder in
+                let (app, start) = try Live.started(in: folder)
+                let phone = Phone(app)
+                try phone.ask(at: Live.at(0))
+                _ = try Live.send(app, Live.request("log", set: try Live.logger(start).setID), at: Live.at(10))
+                let id = try #require(start.live?.id)
+                app.database.nextCommitFailure = .database(code: 13, message: "disk full")
+                #expect(throws: LiftCoreError.self) { try Live.finish(app, id, at: Live.at(600)) }
+                #expect(try Self.ask(phone, at: Live.at(601)).isEmpty)
+                _ = try Live.finish(app, id, at: Live.at(602))
+                #expect(try Self.kinds(Self.ask(phone, at: Live.at(603))) == ["saveSession"])
+            }
+        }
+
+        /// The session is over once it's in the store, and nobody finishes it again: what fails after that doesn't keep it out.
+        @Test func aFinishWhoseAnswerFailsIsSavedThere() throws {
+            try DataTests.inAFolder { folder in
+                let (app, start) = try Live.started(in: folder)
+                let phone = Phone(app)
+                try phone.ask(at: Live.at(0))
+                _ = try Live.send(app, Live.request("log", set: try Live.logger(start).setID), at: Live.at(10))
+                app.beforeRead = { .storage("gone") }
+                DataTests.expectStorage { _ = try Live.finish(app, try #require(start.live?.id), at: Live.at(600)) }
+                app.beforeRead = nil
+                #expect(try Self.kinds(Self.ask(phone, at: Live.at(601))) == ["saveSession"])
+            }
+        }
+
         /// Health Connect refuses one of no length, and one that ends before it began.
         @Test func aSessionWithoutALengthIsntWritten() throws {
             for seconds in [0.0, -60] {
                 let start = Self.date(Self.now - 7_200_000)
                 var session = try Today.session(14, "Upper A")
-                (session.start, session.end) = (start, start.addingTimeInterval(seconds))
+                (session.start, session.end, session.device) = (start, start.addingTimeInterval(seconds), LiftApp.deviceName)
                 let phone = Phone(try Today.setUp { try $0.save([session]) })
                 try phone.ask()
                 #expect(try Records.ask(phone.app, "delete", "session", session.id).done)
@@ -167,6 +220,7 @@ extension LiftCoreSuites {
             for (zone, offsets) in [("Europe/London", [3600, 0]), (nil, [7200, 3600])] {
                 var session = try Today.session(14, "Night shift")
                 (session.start, session.end, session.timeZoneID) = (start, start.addingTimeInterval(7200), zone)
+                session.device = LiftApp.deviceName
                 let phone = Phone(try Today.setUp { try $0.save([session]) })
                 try phone.ask()
                 #expect(try Records.ask(phone.app, "delete", "session", session.id).done)
@@ -228,6 +282,8 @@ extension LiftCoreSuites {
             #expect(Self.kinds(writes) == ["deleteBodyFat", "saveBodyFat"])
             // Noon of its own day, and past the version it had.
             #expect(writes.last?.fromMillis == (try Today.decemberAt(10)) && (writes.last?.version ?? 0) >= Self.now + 1000)
+            #expect(try Records.ask(phone.app, "undo", "measurement", Tape.id, at: Self.now + 2000).done)
+            #expect(try Self.ask(phone).count == 2, "it was back already")
         }
 
         /// It would go on counting for as long as it was the last that was read.
@@ -249,6 +305,55 @@ extension LiftCoreSuites {
             #expect(try Tape.stored(phone.app).contains { $0.id == id })
             #expect(try Records.ask(phone.app, "delete", "measurement", id).done)
             #expect(try Self.ask(phone).isEmpty)
+        }
+
+        // MARK: Before it's known, and while it isn't there
+
+        /// Finished before the app had looked at all. The look that says the switch is off can't tell of Health Connect, and the choice stands
+        /// all the same.
+        @Test func aNoCountsThoughHealthConnectSaidNothing() throws {
+            for no in ["saves", "disconnect"] {
+                try DataTests.inAFolder { folder in
+                    let (phone, _) = try Self.finished(in: folder)
+                    try phone.ask(no, on: no == "saves" ? false : nil, granted: nil, at: Live.at(601))
+                    try phone.ask(no == "saves" ? "saves" : "asked", on: no == "saves" ? true : nil, at: Live.at(602))
+                    #expect(try Self.ask(phone, at: Live.at(603)).isEmpty, "\(no)")
+                }
+            }
+        }
+
+        /// Health Connect is missing for a moment while it's updated. What waits is there afterwards, and what came up meanwhile.
+        @Test func theListIsKeptWhileHealthConnectIsMissing() throws {
+            try DataTests.inAFolder { folder in
+                let (phone, id) = try Self.finished(in: folder) { try $0.ask(at: Live.at(0)) }
+                try phone.ask(availability: "missing", granted: nil, at: Live.at(601))
+                #expect(try Self.ask(phone, at: Live.at(602)).isEmpty, "there's nothing to write to")
+                #expect(try Records.ask(phone.app, "delete", "session", id, at: Live.at(603)).done)
+                // It can't be told next, and then it's back.
+                try phone.ask(granted: nil, at: Live.at(604))
+                try phone.ask(at: Live.at(605))
+                #expect(try Self.kinds(Self.ask(phone, at: Live.at(606))) == ["saveSession", "deleteSession"])
+            }
+        }
+
+        /// What's a no counts meanwhile too, and so does a phone that can't have it, and a permission that's gone when it's back.
+        @Test func aNoWhileItsMissingEmptiesTheList() throws {
+            let noes: [(String, (Phone) throws -> Void)] = [
+                ("switch", { try $0.ask("saves", on: false, availability: "missing", granted: nil, at: Live.at(602)) }),
+                ("disconnect", { try $0.ask("disconnect", availability: "missing", granted: nil, at: Live.at(602)) }),
+                ("unavailable", { try $0.ask(availability: "unavailable", granted: nil, at: Live.at(602)) }),
+                ("permission", { try $0.ask(granted: [.weight], at: Live.at(602)) }),
+            ]
+            for (name, no) in noes {
+                try DataTests.inAFolder { folder in
+                    let (phone, _) = try Self.finished(in: folder) { try $0.ask(at: Live.at(0)) }
+                    try phone.ask(availability: "missing", granted: nil, at: Live.at(601))
+                    try no(phone)
+                    #expect(try Self.ask(phone, at: Live.at(603)).isEmpty, "\(name)")
+                    try phone.ask("asked", at: Live.at(604))
+                    #expect(try Self.ask(phone, at: Live.at(605)).isEmpty, "\(name)")
+                }
+            }
         }
 
         // MARK: What becomes of them

@@ -65,8 +65,8 @@ extension LiftApp {
     }
 
     /// What there is to save to Health Connect and to delete there, in order, less what the request (a `HealthWritesRequest`) says is done or
-    /// refused, as `BridgeJSON` of `HealthWrites`. None before a look has told how things stand: what came up before that is held, and judged
-    /// then.
+    /// refused, as `BridgeJSON` of `HealthWrites`. None before a look has told how things stand, or while Health Connect is missing: what
+    /// comes up until then is held.
     public func healthWritesJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: HealthWritesRequest = try Self.decode(requestJSON)
@@ -77,16 +77,17 @@ extension LiftApp {
             Self.log.error("Health Connect couldn't in \(HealthWriting.mostRounds) rounds, let go of: \(kind.rawValue, privacy: .public)")
         }
         try judgeWrites(moment)
-        return BridgeJSON.string(HealthWrites(writes: health.standing == nil ? [] : health.writing.waiting.map(\.write)))
+        return BridgeJSON.string(HealthWrites(writes: health.knowsAllowed ? health.writing.waiting.map(\.write) : []))
     }
 
-    /// Lets go of what may not go, by the permissions, the switch and the choice as they are. It's done before a list is given out, and before
-    /// a look changes any of it: what came up while the switch was off isn't for when it's on again.
+    /// Lets go of what may not go, by what's known: the person's choice and the switch from the first look on, and the permissions where a look
+    /// could tell. It's done before a list is given out, and before a look changes any of it: what came up while the switch was off isn't for
+    /// when it's on again.
     func judgeWrites(_ moment: Moment) throws(LiftCoreError) {
-        guard health.standing != nil, !health.writing.waiting.isEmpty else { return }
+        guard health.knowsChoice, !health.writing.waiting.isEmpty else { return }
         let saves = health.choice.savesNow(synced: try current(moment).settings.saveToHealth)
-        let allowed = health.allowed
-        health.writing.keep { allowed.contains($0.permission) && ($0 != .saveSession || saves) }
+        let (isUsed, allowed) = (!health.choice.isDisconnected, health.knowsAllowed ? health.allowed : nil)
+        health.writing.keep { isUsed && (allowed?.contains($0.permission) ?? true) && ($0 != .saveSession || saves) }
     }
 
     /// Puts a finished session on the list, as iOS's `keep` saves it. One without a length isn't a workout there.
@@ -120,14 +121,16 @@ extension LiftApp {
         }
     }
 
-    /// What a delete made here, or its Undo, is to Health Connect: `before` is what there was. One asked for again has changed nothing.
+    /// What a delete made here, or its Undo, is to Health Connect: `before` is what there was. One asked for again has changed nothing. A
+    /// session that a backup brought from an iPhone or a watch was never saved there by this app, so an Undo doesn't either.
     func tellHealth(_ action: RecordAction, _ key: RecordKey, before: ReadState, _ moment: Moment) {
-        let session = before.sessions.contains { $0.id == key.id }
+        let session = before.sessions.first { $0.id == key.id }
         let measurement = before.measurements.first { $0.id == key.id }
         switch (action, key.kind) {
-        case (.delete, .session): if session { health.writing.add(.deleteSession, key.id) }
+        case (.delete, .session): if session?.isFromAPhoneLikeThis == true { health.writing.add(.deleteSession, key.id) }
         case (.delete, .measurement): if measurement?.bodyFatPercent != nil { health.writing.add(.deleteBodyFat, key.id) }
-        case (.undo, .session): if !session, let record = stored(SessionRecord.self, key.id) { saveToHealth(record, moment) }
+        case (.undo, .session):
+            if session == nil, let record = stored(SessionRecord.self, key.id), record.isFromAPhoneLikeThis { saveToHealth(record, moment) }
         case (.undo, .measurement):
             if measurement == nil, let record = stored(MeasurementRecord.self, key.id) { saveToHealth(record, was: nil, moment) }
         case (_, .activity), (_, .photo): break

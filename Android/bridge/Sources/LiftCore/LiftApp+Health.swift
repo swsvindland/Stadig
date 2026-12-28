@@ -18,6 +18,8 @@ extension LiftApp {
         var values = HealthValues()
         /// The person's, as Kotlin last sent it.
         var choice = HealthChoice()
+        /// Whether a look has brought it, which one that couldn't tell of Health Connect has too.
+        var knowsChoice = false
         /// How things stood at the last look that could tell; nil until there has been one.
         var standing: HealthStanding?
         /// What was allowed at that look, and none where Health Connect isn't used.
@@ -41,11 +43,12 @@ extension LiftApp {
         /// `-seedSampleData`: the sample lifter's steps stand in while there are none.
         var hasSampleSteps = false
 
-        /// Keeps to what's allowed: what a kind gave goes with its permission. With none left, a reading that's still to come is of no use, and
-        /// the next one is due at once.
+        /// Keeps to what's allowed: what a kind gave goes with its permission, and allowed again it's one that hasn't been read. With none left,
+        /// a reading that's still to come is of no use, and the next one is due at once.
         mutating func allow(_ kinds: Set<HealthKind>) {
             for kind in HealthKind.allCases where !kinds.contains(kind) { values.drop(kind) }
             allowed = kinds
+            planned.formIntersection(kinds)
             if !kinds.contains(.steps) { stepsCame = false }
             // They aren't in the person's log yet.
             if !kinds.contains(.workouts) { held = [] }
@@ -68,6 +71,10 @@ extension LiftApp {
             lastRead = nil
             planned = []
         }
+
+        /// Whether `allowed` is what the person allows: not before a look could tell, and not while Health Connect is missing, which it is for a
+        /// moment whenever it's updated.
+        var knowsAllowed: Bool { standing.map { $0.state != .missing } ?? false }
 
         func steps(on today: Day) -> [StepDay] {
             if values.steps.isEmpty, hasSampleSteps { return SampleLifter.steps(today: today) }
@@ -144,7 +151,7 @@ extension LiftApp {
         try restoreLive(moment)
         let before = try healthShown(moment)
         try judgeWrites(moment)
-        health.choice = kept.choice
+        (health.choice, health.knowsChoice) = (kept.choice, true)
         let standing = HealthStanding(availability: availability, granted: granted, asked: kept.asked, choice: kept.choice)
         if let standing {
             health.standing = standing
@@ -265,7 +272,7 @@ extension LiftApp {
         let before = try healthShown(moment)
         health.isAwaited = false
         // Allowed when it was asked for and at the last look since. One that failed can be among those cut short too: it has nothing here.
-        let kinds = health.planned.intersection(health.allowed).subtracting(failed)
+        let kinds = health.planned.subtracting(failed)
         let odd = health.values.take(reading, of: kinds, wholeFrom: wholeFrom, calendar: moment.calendar)
         for (kind, count) in odd { Self.log.notice("Health Connect: left out \(count) of \(kind.rawValue, privacy: .public), which can't be") }
         if kinds.contains(.steps) { health.stepsCame = true }
