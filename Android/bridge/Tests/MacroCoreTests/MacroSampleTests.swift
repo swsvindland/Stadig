@@ -108,6 +108,17 @@ extension MacroCoreSuites {
             #expect(try app.database.all(SavedMeal.self).isEmpty)
         }
 
+        /// Every day since they began, arriving at today's: the change this month that Your shape shows, and the shape it's drawn over.
+        @Test(arguments: [false, true]) func theScoresAreKeptDayByDay(onAPlan: Bool) throws {
+            let app = try Self.app()
+            try Self.run(Self.seed { $0.plan = onAPlan }, on: app)
+            let days = try app.database.all(ScoreDayRecord.self).sorted { $0.day < $1.day }
+            #expect(days.map(\.day) == (-24...0).map { Self.monday.adding(days: $0) })
+            #expect(days.allSatisfy { Set($0.scores.keys) == [.vitality, .discipline] })
+            #expect(days.last?.updatedAt == MacroAppTests.date(Self.evening))
+            #expect(app.scores.history == ScoreHistory(app: .macroTrack, days: days, today: Self.monday), "read back, and measured from")
+        }
+
         // MARK: What comes after
 
         @Test func aPlanIsTheOneRecommended() throws {

@@ -1,0 +1,52 @@
+{
+  "apps" : [
+    "macro",
+    "lift"
+  ],
+  "began" : [
+    "today",
+    "yesterday",
+    "weekday",
+    "date"
+  ],
+  "periods" : [
+    "thisMonth",
+    "since"
+  ],
+  "places" : [
+    "phase",
+    "assessment",
+    "trend"
+  ],
+  "ranges" : [
+    "30",
+    "60",
+    "182",
+    "365"
+  ],
+  "sentences" : [
+    "ownHoldingSoFar",
+    "ownHolding",
+    "ownDrifting",
+    "ownSoFar",
+    "ownOnPace",
+    "ownFaster",
+    "ownSlower",
+    "ownOffCourse",
+    "swings",
+    "holding",
+    "drifting",
+    "onPace",
+    "faster",
+    "slower",
+    "offCourse"
+  ],
+  "stats" : [
+    "strength",
+    "endurance",
+    "agility",
+    "vitality",
+    "discipline",
+    "physique"
+  ]
+}

@@ -10,7 +10,11 @@ public struct ShapeFacts: Hashable, Sendable {
         case food(known: Int)
     }
 
-    /// Measured scores first, each group in the board's order; the figure keeps its fixed corners.
+    /// The figure's corners, clockwise from the top, wherever it's drawn: they keep their places whatever is measured, or the same person
+    /// would have another shape every week.
+    public static let corners: [StatKind] = [.strength, .endurance, .agility, .vitality, .discipline, .physique]
+
+    /// Measured scores first, each group in the board's order; the figure keeps its `corners`.
     public var rows: [StatLine]
     public var summary: Summary
     /// The first scores known, three at most. Empty with none.

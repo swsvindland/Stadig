@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sentences Progress builds from what Swift sends (ProgressText), in iOS's words (ProgressTab.swift). -->
+<resources>
+    <!-- Over the title: "Cut, week 1 of 4". %1$s is the phase. -->
+    <string name="progress_phase_place">%1$s, week %2$d of %3$d</string>
+    <string name="progress_assessment_place">Assessment, day %1$d of %2$d</string>
+    <string name="progress_trend_place">Your trend</string>
+
+    <!-- Under a week's change, which stands over it by itself, and the two as a screen reader says them: "−0.40 kg a week". -->
+    <string name="progress_a_week">%1$s a week</string>
+    <string name="progress_weekly">%1$s %2$s a week</string>
+
+    <!-- What a week's change means. %1$s is what the person's own targets aim for: "−0.40 kg a week". -->
+    <string name="progress_own_holding_so_far">Your own targets aim to hold steady, from maintenance so far.</string>
+    <string name="progress_own_holding">Holding steady, as your own targets aim to.</string>
+    <string name="progress_own_drifting">Drifting: your own targets aim to hold steady.</string>
+    <string name="progress_own_so_far">Your own targets aim for about %1$s, from maintenance so far.</string>
+    <string name="progress_own_on_pace">On pace for your own targets: about %1$s.</string>
+    <string name="progress_own_faster">Faster than your own targets aim for, about %1$s.</string>
+    <string name="progress_own_slower">Slower than your own targets aim for, about %1$s.</string>
+    <string name="progress_own_off_course">Going the other way from your own targets, which aim for about %1$s.</string>
+    <string name="progress_swings">The line is the trend; the dots are the scale\'s day-to-day swings, mostly water.</string>
+    <string name="progress_holding">Holding steady, as maintenance should.</string>
+    <string name="progress_drifting">Drifting: maintenance aims to hold steady.</string>
+    <!-- %1$s is a weight and %2$s a day: "On pace to reach 80.5 kg by Jan 17." -->
+    <string name="progress_on_pace">On pace to reach %1$s by %2$s.</string>
+    <string name="progress_faster">Ahead of the plan, which aims for %1$s by %2$s.</string>
+    <string name="progress_slower">Behind the plan, which aims for %1$s by %2$s.</string>
+    <!-- %1$s is the phase, "cut", then the weight and the day. -->
+    <string name="progress_off_course">Going the wrong way for a %1$s: the plan aims for %2$s by %3$s.</string>
+
+    <plurals name="progress_misreads">
+        <item quantity="one">%1$d reading far from the days around it left out as likely misreads.</item>
+        <item quantity="other">%1$d readings far from the days around them left out as likely misreads.</item>
+    </plurals>
+
+    <!-- How far back the weight goes: a month, two, six and a year. The second of each is a screen reader's, after "the last". -->
+    <string name="progress_range_month">1M</string>
+    <string name="progress_range_two_months">2M</string>
+    <string name="progress_range_half">6M</string>
+    <string name="progress_range_year">1Y</string>
+    <string name="progress_range_month_spoken">month</string>
+    <string name="progress_range_two_months_spoken">2 months</string>
+    <string name="progress_range_half_spoken">6 months</string>
+    <string name="progress_range_year_spoken">year</string>
+    <!-- The chart for a screen reader: "Weight over the last 2 months, from 84.1 to 82.3 kg". -->
+    <string name="progress_chart_spoken">Weight over the last %1$s, from %2$s to %3$s %4$s</string>
+
+    <!-- Across from "Calories". %1$s is a phase, and %2$s "Monday" or "Dec 7". -->
+    <string name="progress_four_weeks">Last 4 weeks</string>
+    <string name="progress_began_today">%1$s began today</string>
+    <string name="progress_began_yesterday">%1$s began yesterday</string>
+    <string name="progress_began">%1$s began %2$s</string>
+    <!-- The bars for a screen reader. %2$d is how many days were logged in part. -->
+    <plurals name="progress_bars_spoken">
+        <item quantity="one">Daily calories, last 4 weeks: %1$d day logged in full, %2$d in part</item>
+        <item quantity="other">Daily calories, last 4 weeks: %1$d days logged in full, %2$d in part</item>
+    </plurals>
+    <string name="progress_maintenance">Maintenance %1$s</string>
+    <string name="progress_target">Target %1$s</string>
+
+    <!-- Discipline: "In the zone", and what it means. -->
+    <string name="progress_band">%1$s. %2$s</string>
+    <string name="progress_logged">Logged %1$d%% of days in the last four weeks. Unlogged days are unknown, not misses.</string>
+</resources>

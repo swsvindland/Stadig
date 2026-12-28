@@ -273,6 +273,58 @@ class MacroContractTest {
     @Test
     fun theCheckInsMatch() = assertMatches("macro-check-ins.json", PlanFixtures.CHECK_INS)
 
+    @Test
+    fun progressMatches() {
+        assertMatches("macro-progress-request.json", MacroProgressRequest(MacroRange.HALF.days))
+        assertMatches("macro-progress.json", ProgressFixtures.CUT)
+        assertMatches("macro-progress-assessment.json", ProgressFixtures.ASSESSMENT)
+        assertMatches("macro-progress-first-day.json", ProgressFixtures.FIRST_DAY)
+        assertMatches("macro-progress-own.json", ProgressFixtures.OWN)
+    }
+
+    @Test
+    fun yourShapeMatches() {
+        assertMatches("macro-shape.json", ProgressFixtures.SHAPE)
+        assertMatches("macro-shape-first-day.json", ProgressFixtures.SHAPE_FIRST_DAY)
+    }
+
+    @Test
+    fun theSourcesMatch() = assertMatches("macro-sources.json", ProgressFixtures.SOURCES)
+
+    /** Every name Swift can send in Progress's and Your shape's, by the constants words are picked by. */
+    @Test
+    fun progressNamesMatch() =
+        assertMatches(
+            "macro-progress-names.json",
+            mapOf(
+                "apps" to listOf(MacroStatApps.MACRO, MacroStatApps.LIFT),
+                "began" to listOf(MacroBegan.TODAY, MacroBegan.YESTERDAY, MacroBegan.WEEKDAY, MacroBegan.DATE),
+                "periods" to listOf(MacroPeriods.THIS_MONTH, MacroPeriods.SINCE),
+                "places" to
+                    listOf(MacroProgressPlaces.PHASE, MacroProgressPlaces.ASSESSMENT, MacroProgressPlaces.TREND),
+                "ranges" to MacroRange.entries.map { it.days.toString() },
+                "sentences" to
+                    listOf(
+                        MacroPaceSentences.OWN_HOLDING_SO_FAR,
+                        MacroPaceSentences.OWN_HOLDING,
+                        MacroPaceSentences.OWN_DRIFTING,
+                        MacroPaceSentences.OWN_SO_FAR,
+                        MacroPaceSentences.OWN_ON_PACE,
+                        MacroPaceSentences.OWN_FASTER,
+                        MacroPaceSentences.OWN_SLOWER,
+                        MacroPaceSentences.OWN_OFF_COURSE,
+                        MacroPaceSentences.SWINGS,
+                        MacroPaceSentences.HOLDING,
+                        MacroPaceSentences.DRIFTING,
+                        MacroPaceSentences.ON_PACE,
+                        MacroPaceSentences.FASTER,
+                        MacroPaceSentences.SLOWER,
+                        MacroPaceSentences.OFF_COURSE,
+                    ),
+                "stats" to ProgressFixtures.SHAPE.axes.map { it.stat },
+            ),
+        )
+
     /** Every name Swift can send in Plan's answers, by the constants words and colours are picked by. */
     @Test
     fun plansNamesMatch() =
@@ -566,6 +618,14 @@ class MacroContractTest {
                 "macro-life-request.json" to typeOf<MacroLifeRequest>(),
                 "macro-life-save.json" to typeOf<MacroLifeSave>(),
                 "macro-onboarding-finish.json" to typeOf<MacroOnboardingFinish>(),
+                "macro-progress-request.json" to typeOf<MacroProgressRequest>(),
+                "macro-progress.json" to typeOf<MacroProgressScreen>(),
+                "macro-progress-assessment.json" to typeOf<MacroProgressScreen>(),
+                "macro-progress-first-day.json" to typeOf<MacroProgressScreen>(),
+                "macro-progress-own.json" to typeOf<MacroProgressScreen>(),
+                "macro-shape.json" to typeOf<MacroShapeScreen>(),
+                "macro-shape-first-day.json" to typeOf<MacroShapeScreen>(),
+                "macro-sources.json" to typeOf<SourcesView>(),
             )
     }
 }

@@ -18,9 +18,8 @@ extension MacroApp {
     /// - `upcoming`: dinner later today, while that's still to come, then lunch and dinner on the next two days, for either person;
     /// - `today`: yesterday's food from before 17:00, today, as far as the day has got.
     ///
-    /// A store with a profile or any food in it is somebody's, and is left as it is. The days of scores iOS's launch adds aren't
-    /// saved: they come with the screen that shows them. A phase that isn't one is refused before anything is saved, or the launch
-    /// after, with the slip put right, would find somebody's store.
+    /// A store with a profile or any food in it is somebody's, and is left as it is. A phase that isn't one is refused before anything
+    /// is saved, or the launch after, with the slip put right, would find somebody's store.
     public func debugSeed(argumentsJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let arguments: MacroDebugSeed = try Self.decode(argumentsJSON)
@@ -90,6 +89,17 @@ extension MacroApp {
         try fill(sample.weighIns, moment)
         try fill(sample.statuses, moment)
         try fill(sample.savedMeals, moment)
+        // The scores day by day since they began, arriving at today's.
+        let (records, analysed) = try analysed(at: moment)
+        let lines = board(records, analysed.analysis, moment)
+        let start = sample.settings.assessmentStart ?? moment.today
+        // To the database itself, as the day's own are (`saveScores`): it's no write that a screen hears of, and the analysis stands.
+        do {
+            _ = try database.save(SampleEater.scores(arrivingAt: lines, since: start, today: moment.today, timeZone: moment.zone))
+        } catch {
+            throw MacroCoreError(error)
+        }
+        scores.days = nil
     }
 
     /// `-seedOwnTargets`: a coach's 180 g protein, 210 g carbs and 60 g fat, which is 2,100 kcal, as the person's own: from today over
