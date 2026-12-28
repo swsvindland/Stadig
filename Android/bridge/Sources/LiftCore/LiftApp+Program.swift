@@ -68,7 +68,7 @@ extension LiftApp {
         try restoreLive(moment)
         let state = try current(moment)
         guard let snapshot = state.snapshot, let shown = shownBlock(blockID, state, moment),
-            let (day, slot) = snapshot.slot(slotID, in: shown.mesocycle), day.id == dayID
+            let (day, slot) = snapshot.slot(slotID, in: shown.mesocycle, day: dayID)
         else { return BridgeJSON.string(SlotScreen(slot: nil)) }
         return BridgeJSON.string(
             SlotScreen(
@@ -102,7 +102,7 @@ extension LiftApp {
             NextBlockColumnScreen(
                 title: next.saved ? "starts" : "offered", start: next.saved ? next.mesocycle.block.start.iso : nil,
                 block: NextBlockColumnView(next.mesocycle, heat: state.heat(after: next.mesocycle), snapshot: snapshot, catalog: catalog),
-                canPlan: !next.saved && analysis.nextBlockOffered(today: moment.today)))
+                canPlan: analysis.nextBlockOffered(today: moment.today)))
     }
 
     /// The block after this one: planned and waiting, or offered and as it would be now. Either has the days its trips leave it.

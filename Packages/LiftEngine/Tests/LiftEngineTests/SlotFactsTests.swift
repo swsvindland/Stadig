@@ -109,6 +109,64 @@ struct SlotFactsTests {
         #expect(snapshot.slot(try #require(day.strengthSlots.first).id, in: block)?.slot == day.strengthSlots.first)
     }
 
+    /// A lift is found without its day's mobility being worked out, and is still what its row shows: no pair while supersets are off.
+    @Test(arguments: [true, false]) func aLiftIsFoundAsItsDayShowsIt(pairs: Bool) throws {
+        var (snapshot, block, _, _) = try desk(pairs: pairs)
+        for d in block.days.indices {
+            for b in block.days[d].blocks.indices {
+                for s in block.days[d].blocks[b].slots.indices { block.days[d].blocks[b].slots[s].supersetGroup = 9 }
+            }
+        }
+        for offersMobility in [true, false] {
+            snapshot.settings.offersMobility = offersMobility
+            for day in block.days {
+                for lift in day.strengthSlots {
+                    let found = try #require(snapshot.slot(lift.id, in: block))
+                    #expect(found.slot.exerciseID == lift.exerciseID && found.slot.supersetGroup == (pairs ? 9 : nil))
+                    #expect(found.slot == snapshot.shown(day, minutes: block.minutesPerSession).slots.first { $0.id == lift.id } && found.day == day)
+                }
+            }
+        }
+    }
+
+    /// A damaged block can have one id in two places: it's the first day's to show it, a drill's too, and a day that's named has its own.
+    @Test func anIdInTwoPlacesIsTheFirstDaysToShowIt() throws {
+        let (snapshot, block, _, _) = try desk()
+        /// The block with the second day's first lift under this id.
+        func damaged(_ id: UUID) throws -> Mesocycle {
+            var damaged = block
+            let main = try #require(damaged.days[1].blocks.firstIndex { $0.kind == .main })
+            damaged.days[1].blocks[main].slots[0].id = id
+            return damaged
+        }
+        func shown(_ mesocycle: Mesocycle, _ day: Int, _ id: UUID, by snapshot: LiftSnapshot) -> SlotPlan? {
+            snapshot.shown(mesocycle.days[day], minutes: mesocycle.minutesPerSession).slots.first { $0.id == id }
+        }
+        let lift = try #require(block.days[0].strengthSlots.first)
+        let drill = try #require(block.days[0].blocks.first { $0.kind == .cooldown }?.slots.first)
+        for id in [lift.id, drill.id] {
+            let two = try damaged(id)
+            #expect(shown(two, 0, id, by: snapshot) != shown(two, 1, id, by: snapshot))
+            let first = try #require(snapshot.slot(id, in: two))
+            #expect(first.day == two.days[0] && first.slot == shown(two, 0, id, by: snapshot))
+            for (at, day) in two.days.prefix(2).enumerated() {
+                let own = try #require(snapshot.slot(id, in: two, day: day.id))
+                #expect(own.day == day && own.slot == shown(two, at, id, by: snapshot))
+            }
+            #expect(snapshot.slot(id, in: two, day: two.days[2].id) == nil && snapshot.slot(id, in: two, day: UUID()) == nil)
+        }
+        // With mobility off the first day hasn't the drill, so the id is the second day's lift's.
+        var off = snapshot
+        off.settings.offersMobility = false
+        let two = try damaged(drill.id)
+        #expect(off.slot(drill.id, in: two)?.day == two.days[1] && off.slot(drill.id, in: two)?.slot == two.days[1].strengthSlots[0])
+        // A warm-up from before days were in session order isn't shown, so its id is the lift's after it.
+        var (old, warmup) = (block, drill)
+        warmup.id = lift.id
+        old.days[0].blocks.insert(SessionBlockPlan(kind: .warmup, minutes: 5, slots: [warmup]), at: 0)
+        #expect(snapshot.slot(lift.id, in: old)?.slot == lift)
+    }
+
     @Test func itsRestsItsFillerAndItsPartners() throws {
         var (snapshot, block, day, _) = try desk()
         let index = try #require(day.blocks.firstIndex { $0.kind == .accessory && $0.slots.count >= 2 })

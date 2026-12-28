@@ -164,9 +164,19 @@ public struct LiftSnapshot: Sendable {
 
     /// The slot a row of a shown day stands for, by its id, and the stored day it's in. Looked up in the days as they're shown: a lift
     /// keeps its id there, but mobility is worked out for today, so the program's own drill in the same place is another exercise. The
-    /// day is the stored one, which is what's fitted to another length and what a swap is saved to.
-    public func slot(_ id: UUID, in mesocycle: Mesocycle) -> (day: PlannedDay, slot: SlotPlan)? {
-        for day in mesocycle.days {
+    /// day is the stored one, which is what's fitted to another length and what a swap is saved to. With `dayID` it's looked for in that
+    /// day alone: a damaged block can have one id on two.
+    public func slot(_ id: UUID, in mesocycle: Mesocycle, day dayID: UUID? = nil) -> (day: PlannedDay, slot: SlotPlan)? {
+        let days = mesocycle.days.filter { dayID == nil || $0.id == dayID }
+        // A lift is shown as it's stored but for its pair. So its day's mobility, which is picked out of the whole catalog, isn't worked
+        // out to find one, and a screen can ask as it draws. Where a drill of the first day with this id has it too, the days say whose it is.
+        if let day = days.first(where: { $0.slots.contains { $0.id == id } }),
+            let block = day.showingSupersets(settings.pairsSupersets).blocks.first(where: { $0.slots.contains { $0.id == id } }),
+            block.kind == .main || block.kind == .accessory, let lift = block.slots.first(where: { $0.id == id })
+        {
+            return (day, lift)
+        }
+        for day in days {
             if let slot = shown(day, minutes: mesocycle.minutesPerSession).slots.first(where: { $0.id == id }) { return (day, slot) }
         }
         return nil

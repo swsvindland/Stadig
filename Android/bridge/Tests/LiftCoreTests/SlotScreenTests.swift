@@ -292,6 +292,24 @@ extension LiftCoreSuites {
             #expect(slot.refit.blocks.filter { $0.slots.contains(where: \.superset) }.map(\.label) == ["Accessories"])
         }
 
+        /// A damaged block with one lift's id on two of its days: each day's row opens its own.
+        @Test func oneIdOnTwoDaysOpensEachDaysOwn() throws {
+            let app = try Plan.seeded()
+            try Plan.edit(app) {
+                let id = try #require($0.days[0].strengthSlots.first).id
+                let main = try #require($0.days[1].blocks.firstIndex { $0.kind == .main })
+                $0.days[1].blocks[main].slots[0].id = id
+            }
+            let desk = try Program.desk(app)
+            let rows = try desk.days.prefix(2).map { (day: $0, row: try #require($0.rows.first)) }
+            #expect(rows[0].row.slotID == rows[1].row.slotID && rows[0].row.name != rows[1].row.name)
+            for (day, row) in rows {
+                let slot = try #require(try Self.ask(app, desk.mesocycleID, day.dayID, row.slotID), "\(day.name)'s \(row.name)")
+                #expect(slot.name == row.name && slot.dayName == day.name)
+            }
+            #expect(try Self.ask(app, desk.mesocycleID, desk.days[2].dayID, rows[0].row.slotID) == nil, "a day without it")
+        }
+
         // MARK: What has gone
 
         @Test func aGoneSlotIsNil() throws {
