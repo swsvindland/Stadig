@@ -488,7 +488,7 @@ struct AddSupplementView: View {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
             let stack = model.supplements.map(\.facts)
-            let found = await Task.detached { SupplementMatches.list(query, stack: stack, labels: catalog) }.value
+            let found = await Task.detached { SupplementMatches.list(query, stack: stack, labels: catalog, locale: .current) }.value
             if !Task.isCancelled { results = found }
         }
         .addStep("Search", place: place)

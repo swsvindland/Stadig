@@ -5,8 +5,10 @@ import SystemCore
 
 /// What a barcode turned out to be.
 public enum BarcodeMeaning: Hashable, Sendable {
-    /// A supplement: the person's own, from their stack, or one made from the label catalog's.
-    case supplement(Supplement, own: Bool)
+    /// One of the person's own supplements, from their stack.
+    case supplement(Supplement)
+    /// A bottle from the label catalog, which is no supplement of theirs until it's made one.
+    case label(SupplementFacts)
     case food(Food)
     /// Nothing knows it.
     case unknown
@@ -29,10 +31,10 @@ public struct BarcodeLookup: Sendable {
     /// Scanning a package, a supplement in the stack comes first, then a label that's better taken as a supplement than logged as a food, then
     /// the food. Scanning a bottle, it's a supplement or nothing.
     public func meaning(_ digits: String, symbology: Barcode.Symbology? = nil, for kind: PackageScan.Kind) -> BarcodeMeaning {
-        if let supplement = supplement(barcode: digits, symbology: symbology) { return .supplement(supplement, own: true) }
+        if let supplement = supplement(barcode: digits, symbology: symbology) { return .supplement(supplement) }
         let food = kind == .food ? food(barcode: digits, symbology: symbology) : nil
         if let facts = labels?.supplement(barcode: digits, symbology: symbology), Self.isSupplement(facts, food: food) {
-            return .supplement(Supplement(facts: facts), own: false)
+            return .label(facts)
         }
         return food.map(BarcodeMeaning.food) ?? .unknown
     }

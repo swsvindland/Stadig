@@ -161,9 +161,9 @@ public struct PackageScan: Sendable {
 
     // MARK: What review is handed
 
-    /// The food's label as read so far; nil until a panel has been seen.
-    public var scannedLabel: ScannedLabel? {
-        label.reading.map { ScannedLabel(reading: $0, lines: panelLines + otherLines, suggestedName: name, brand: checkedBrand) }
+    /// The food's label as read so far, without a reading until a panel has been seen.
+    public var scannedLabel: ScannedLabel {
+        ScannedLabel(reading: label.reading, lines: panelLines + otherLines, suggestedName: name, brand: checkedBrand)
     }
 
     /// The bottle as read so far, under an id of the caller's; nil until there's something to show of it.

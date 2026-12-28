@@ -7,6 +7,8 @@ import Testing
 
 /// What a search for a supplement lists, over the made-up labels of `one-code.db`, and what its rows say.
 struct SupplementMatchesTests {
+    private let english = Locale(identifier: "en_US")
+
     private func labels() throws -> SupplementCatalog {
         try SupplementCatalog(url: try #require(Bundle.module.url(forResource: "one-code", withExtension: "db", subdirectory: "Fixtures")))
     }
@@ -21,12 +23,21 @@ struct SupplementMatchesTests {
         let found = labels.search("zinc").map(\.id)
         #expect(Set(found) == ["dsld:3", "dsld:4"])
         let stack = [facts("custom:a", "Magnesium"), facts("custom:b", "Evening mix", brand: "Zinc & Co"), facts("dsld:3", "My zinc")]
-        let list = SupplementMatches.list("zinc", stack: stack, labels: labels)
+        let list = SupplementMatches.list("zinc", stack: stack, labels: labels, locale: english)
         // By name or by brand, in the stack's order; the label that's in the stack isn't listed twice.
         #expect(list.map(\.id) == ["custom:b", "dsld:3", "dsld:4"] && list[1].name == "My zinc")
-        #expect(SupplementMatches.list("ZINC", stack: stack, labels: nil).map(\.id) == ["custom:b", "dsld:3"])
-        #expect(SupplementMatches.list("copper", stack: stack, labels: labels).map(\.id) == ["dsld:4"])
-        #expect(SupplementMatches.list("", stack: stack, labels: labels).isEmpty)
+        #expect(SupplementMatches.list("ZINC", stack: stack, labels: nil, locale: english).map(\.id) == ["custom:b", "dsld:3"])
+        #expect(SupplementMatches.list("copper", stack: stack, labels: labels, locale: english).map(\.id) == ["dsld:4"])
+        #expect(SupplementMatches.list("", stack: stack, labels: labels, locale: english).isEmpty)
+    }
+
+    /// In Turkish the big letter of "i" is "İ", and "I" is another.
+    @Test func bigAndSmallLettersAreTheLocales() {
+        let stack = [facts("custom:a", "ZINC"), facts("custom:b", "ZİNC")]
+        func found(_ locale: String) -> [String] {
+            SupplementMatches.list("zinc", stack: stack, labels: nil, locale: Locale(identifier: locale)).map(\.id)
+        }
+        #expect(found("en_US") == ["custom:a"] && found("tr_TR") == ["custom:b"])
     }
 
     @Test func caffeineBeforeAll() {

@@ -23,7 +23,8 @@ extension LiveScanOutcome {
     /// What a barcode's end is; nil for one nothing knows, which goes on to the label.
     init?(_ meaning: BarcodeMeaning) {
         switch meaning {
-        case .supplement(let supplement, _): self = .supplement(supplement)
+        case .supplement(let supplement): self = .supplement(supplement)
+        case .label(let facts): self = .supplement(Supplement(facts: facts))
         case .food(let food): self = .food(food)
         case .unknown: return nil
         }
@@ -585,8 +586,7 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
         await scan.finalCheck(model.ai)
         switch scan.kind {
         case .food:
-            guard let label = scan.package.scannedLabel else { return }
-            scan.end(.label(label, barcode: scan.newBarcode))
+            scan.end(.label(scan.package.scannedLabel, barcode: scan.newBarcode))
         case .supplement:
             guard let facts = scan.package.supplement(id: "custom:\(UUID().uuidString)") else { return }
             scan.end(.supplementLabel(facts, barcode: scan.newBarcode))

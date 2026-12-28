@@ -194,16 +194,16 @@ struct PackageScanTests {
     @Test func whatReviewIsHanded() throws {
         var scan = PackageScan(kind: .food)
         for _ in 0..<2 { scan.add(front("Oat Crunch"), parsed: frame(panel: false)) }
-        #expect(scan.scannedLabel == nil, "no panel yet")
+        #expect(scan.scannedLabel.reading == nil && scan.scannedLabel.suggestedName == "Oat Crunch", "no panel yet")
         let line = LabelText([TextBox(text: "Total Fat 8g", x: 0.1, y: 0.1, width: 0.5, height: 0.03)])
         scan.add(line, parsed: frame(["fat": 8]))
         scan.add(nothing, parsed: frame(["fat": 8, "carbs": 37, "protein": 3]))
-        let label = try #require(scan.scannedLabel)
+        let label = scan.scannedLabel
         #expect(label.reading?.nutrients.fat == 8 && label.reading?.estimatedCalories == true)
         #expect(label.suggestedName == "Oat Crunch" && label.brand == nil)
         #expect(label.lines == ["Total Fat 8g", "Whole grain oats", "Baked in small batches", "Made with honey", "Oat Crunch"], "the panel's first")
         scan.checked(name: "Crunchy Oats", brand: "Made Up", values: ["kcal": 230], servingGrams: 55, servingLabel: "2/3 cup")
-        let checked = try #require(scan.scannedLabel)
+        let checked = scan.scannedLabel
         #expect(checked.suggestedName == "Crunchy Oats" && checked.brand == "Made Up" && scan.isChecked)
         #expect(checked.reading?.nutrients.kcal == 230 && checked.reading?.servingGrams == 55 && checked.reading?.servingLabel == "2/3 cup")
     }
@@ -260,7 +260,7 @@ struct PackageScanTests {
             let amounts = try #require(label.reads.amounts)
             let estimated = label.reads.unread?.contains("kcal") == true
             #expect(Dictionary(uniqueKeysWithValues: scan.label.keys.map { ($0, scan.label.value($0)) }) == amounts.mapValues(LiveValue.locked))
-            let reading = try #require(scan.scannedLabel?.reading)
+            let reading = try #require(scan.scannedLabel.reading)
             #expect(reading.servingLabel == label.reads.serving && reading.warnings.isEmpty && reading.estimatedCalories == estimated)
             #expect(reading.servingGrams == label.reads.grams && reading.servingMilliliters == label.reads.milliliters)
             let photo = try #require(text.nutrition)

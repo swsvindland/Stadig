@@ -418,7 +418,7 @@ struct LabelReviewView: View {
             }
             .primaryAction().controlSize(.large)
             .padding()
-            .disabled(fields.name.trimmingCharacters(in: .whitespaces).isEmpty || Format.parse(fields.kcal) == nil)
+            .disabled(!review.canSave(Self.counted(fields)) { Format.parse($0) })
         }
         .onAppear {
             // Once: this view appears again on the way back from the portion, and the person's
@@ -452,13 +452,21 @@ struct LabelReviewView: View {
         }
     }
 
+    /// The fields as Save counts them: what isn't a number in fat, carbs or protein is none.
+    static func counted(_ fields: LabelReview.Fields) -> LabelReview.Fields {
+        var fields = fields
+        if Format.parse(fields.protein) == nil { fields.protein = "" }
+        if Format.parse(fields.carbs) == nil { fields.carbs = "" }
+        if Format.parse(fields.fat) == nil { fields.fat = "" }
+        return fields
+    }
+
     func save() {
         if let lastSave, lastSave.fields == fields {
             saved(lastSave.food)
             return
         }
-        // What isn't a number in fat, carbs or protein counts as none.
-        guard let food = review.food(fields, id: "custom:\(UUID().uuidString)", number: { Format.parse($0) ?? 0 }) else { return }
+        guard let food = review.food(Self.counted(fields), id: "custom:\(UUID().uuidString)", number: { Format.parse($0) }) else { return }
         // Corrected after an earlier save: the same food, updated.
         let kept = model.save(customFood: food, replacing: lastSave.flatMap { CustomFoodRecord.recordID(fromFoodID: $0.food.id) })
         lastSave = (kept, fields)

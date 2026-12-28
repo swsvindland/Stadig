@@ -58,7 +58,7 @@ struct LabelReviewTests {
         #expect(view(reading(grams: 0.25)).servingTitle == "Per \(Format.number(0.25, digits: 2)) g", "a spray's, as printed")
     }
 
-    /// Whole calories and every digit of a gram, in the phone's own way of writing numbers and with nothing between the thousands:
+    /// Calories to a tenth and every digit of a gram, in the phone's own way of writing numbers and with nothing between the thousands:
     /// what's typed is read back by `Format.parse`.
     @Test func theFieldsOpenAsNumbersAreTyped() {
         var read = reading()
@@ -66,5 +66,18 @@ struct LabelReviewTests {
         let fields = view(read).review.opened { Format.editable($0, digits: $1) }
         #expect(Format.parse(fields.kcal) == 1230.4 && fields.fat == "8")
         #expect(Format.parse(fields.carbs) == 37.24 && Format.parse(fields.protein) == 3.04)
+    }
+
+    /// Save is on when there's a name and the calories are a number. What isn't one beside them counts as none.
+    @Test func whatSaveTakes() {
+        let review = view(reading()).review
+        func saved(name: String = "Oat Crunch", kcal: String = "230", fat: String = "8") -> Double? {
+            let fields = LabelReviewView.counted(LabelReview.Fields(name: name, kcal: kcal, protein: "3", carbs: "37", fat: fat))
+            let food = review.food(fields, id: "custom:mine") { Format.parse($0) }
+            #expect(review.canSave(fields) { Format.parse($0) } == (food != nil))
+            return food?.nutrients.fat
+        }
+        #expect(saved() == 8 && saved(fat: "lots") == 0 && saved(fat: "") == 0)
+        #expect(saved(name: "\n") == nil && saved(name: " ") == nil && saved(kcal: "lots") == nil && saved(kcal: "") == nil)
     }
 }

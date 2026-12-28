@@ -280,8 +280,10 @@ struct LabelTests {
         let fat = { (text: String) in NutritionLabel.read(boxes([("Total Fat less than \(text)", 0.03, 0.1)])).amounts["fat"] }
         #expect([fat("0,5 g"), fat("0.5 g"), fat("0,125 g"), fat("65g"), fat("65,5 g"), fat("1,000 g")] == [0.25, 0.25, 0.0625, nil, nil, nil])
         // Only the words that end a box go with the next one's number.
-        let row = boxes([("Dietary Fiber less than 1g Sodium", 0.03, 0.1), ("160mg", 0.6, 0.1)])
-        #expect(NutritionLabel.read(row).amounts == ["fiber": 0.5, "sodium": 160])
+        for (fiber, grams) in [("1g", 0.5), ("0,5 g", 0.25)] {
+            let row = boxes([("Dietary Fiber less than \(fiber) Sodium", 0.03, 0.1), ("160mg", 0.6, 0.1)])
+            #expect(NutritionLabel.read(row).amounts == ["fiber": grams, "sodium": 160], "\(fiber)")
+        }
     }
 
     /// ".5 g" was 5 g. The dots up to an amount aren't its point, nor is the one that ends the name.

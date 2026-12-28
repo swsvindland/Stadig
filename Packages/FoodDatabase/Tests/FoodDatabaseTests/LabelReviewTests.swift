@@ -82,17 +82,21 @@ struct LabelReviewTests {
         #expect(second.id == first.id && second.nutrients.kcal == 500 && first.nutrients.kcal == 460)
     }
 
+    /// Save is there for what it makes a food of, and for nothing else.
     @Test func whatCantBeSaved() {
         func food(_ change: (inout LabelReview.Fields) -> Void) -> Food? {
             var fields = typed
             change(&fields)
-            return review(reading()).food(fields, id: "custom:mine", number: Double.init)
+            let food = review(reading()).food(fields, id: "custom:mine", number: Double.init)
+            #expect(review(reading()).canSave(fields, number: Double.init) == (food != nil), "\(fields)")
+            return food
         }
         #expect(food { _ in } != nil)
         #expect(food { $0.name = "  " } == nil && food { $0.kcal = " " } == nil, "a name and calories are asked for")
+        #expect(food { $0.name = "\n" } == nil, "a new line is no name")
         #expect(food { $0.kcal = "lots" } == nil && food { $0.fat = "8 g" } == nil)
         #expect(food { ($0.protein, $0.carbs, $0.fat) = ("", " ", "") } != nil)
-        #expect(review(nil).food(typed, id: "custom:mine", number: Double.init) == nil)
+        #expect(review(nil).food(typed, id: "custom:mine", number: Double.init) == nil && !review(nil).canSave(typed, number: Double.init))
     }
 
     @Test func whatIsRefused() {

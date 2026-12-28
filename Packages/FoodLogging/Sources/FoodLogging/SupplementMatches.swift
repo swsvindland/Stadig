@@ -5,9 +5,10 @@ import SystemCore
 
 /// What a search for a supplement lists, and what a row says is in it.
 public enum SupplementMatches {
-    /// The person's own bottles by name or brand first, then the label catalog's without those.
-    public static func list(_ query: String, stack: [SupplementFacts], labels: SupplementCatalog?) -> [SupplementFacts] {
-        let own = stack.filter { $0.title.localizedCaseInsensitiveContains(query) }
+    /// The person's own bottles by name or brand first, then the label catalog's without those. Which letters are the same, big and small,
+    /// is `locale`'s to say.
+    public static func list(_ query: String, stack: [SupplementFacts], labels: SupplementCatalog?, locale: Locale) -> [SupplementFacts] {
+        let own = stack.filter { $0.title.range(of: query, options: .caseInsensitive, locale: locale) != nil }
         return own + (labels?.search(query) ?? []).filter { facts in !own.contains { $0.id == facts.id } }
     }
 

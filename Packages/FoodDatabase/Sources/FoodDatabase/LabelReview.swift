@@ -113,12 +113,16 @@ public struct LabelReview: Sendable {
         typed.numbers.filter { !Self.isBlank($0.text) && number($0.text) == nil }.map(\.key)
     }
 
-    /// The food a save makes of the fields, or nil when it can't: without a name or calories, or with a number that isn't one. Fat, carbs and
-    /// protein left empty are none. The rest of the label goes along as it was read. Saved again, it's the same food when `id` is.
+    /// Whether a save makes a food of the fields, for its button: with a panel behind them, a name and calories, and no number that isn't one.
+    /// Fat, carbs and protein can be left empty.
+    public func canSave(_ typed: Fields, number: (String) -> Double?) -> Bool {
+        label.reading != nil && !Self.isBlank(typed.name) && !Self.isBlank(typed.kcal) && refused(typed, number: number).isEmpty
+    }
+
+    /// The food a save makes of the fields, or nil when it can't (``canSave(_:number:)``). Fat, carbs and protein left empty are none. The rest
+    /// of the label goes along as it was read. Saved again, it's the same food when `id` is.
     public func food(_ typed: Fields, id: String, number: (String) -> Double?) -> Food? {
-        guard var reading = label.reading, !Self.isBlank(typed.name), !Self.isBlank(typed.kcal), refused(typed, number: number).isEmpty else {
-            return nil
-        }
+        guard canSave(typed, number: number), var reading = label.reading else { return nil }
         func value(_ text: String) -> Double { Self.isBlank(text) ? 0 : number(text) ?? 0 }
         reading.nutrients.kcal = value(typed.kcal)
         reading.nutrients.protein = value(typed.protein)

@@ -32,7 +32,8 @@ struct BarcodeLookupTests {
 
     private func name(_ meaning: BarcodeMeaning) -> String {
         switch meaning {
-        case .supplement(let supplement, let own): "\(own ? "own" : "label"): \(supplement.facts.name)"
+        case .supplement(let supplement): "own: \(supplement.facts.name)"
+        case .label(let facts): "label: \(facts.name)"
         case .food(let food): "food: \(food.name)"
         case .unknown: "unknown"
         }
@@ -61,6 +62,16 @@ struct BarcodeLookupTests {
         #expect(name(try lookup(own: [mine], foods: true).meaning(shared, for: .supplement)) == "unknown")
         // A shake the food catalog has too is still the bottle that was asked for.
         #expect(name(try lookup(foods: true, labels: true).meaning(shake, for: .supplement)) == "label: Whey shake")
+    }
+
+    /// Nothing in an answer is made up for it, an id or a date, so what's asked again can be told from something new.
+    @Test func askedTwiceItsTheSameAnswer() throws {
+        let stack = [bottle("My capsules", barcode: "00036000291452")]
+        let (bottles, foods, own) = (try lookup(labels: true), try lookup(foods: true), try lookup(stack: stack))
+        for (lookup, said) in [(bottles, "label: Energy capsules"), (foods, "food: Oat bar"), (own, "own: My capsules")] {
+            let first = lookup.meaning(shared, for: .food)
+            #expect(name(first) == said && lookup.meaning(shared, for: .food) == first)
+        }
     }
 
     @Test func underFiftyCaloriesItsASupplement() throws {
