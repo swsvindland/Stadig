@@ -112,7 +112,7 @@ public final class MacroApp {
 
     /// Whether something was written that `records` isn't kept in step with, so the next call reads them all again: a retry never
     /// works from what was there before the write that did land.
-    private var stale = false
+    var stale = false
 
     /// Tests: called at the start of every read of the store; an error it returns fails that read.
     var beforeRead: (() -> MacroCoreError?)?

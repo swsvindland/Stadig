@@ -225,6 +225,20 @@ extension MacroCoreSuites {
             #expect(amounts[1].times != nil && amounts[1].ruler == nil && amounts[1].units.isEmpty)
         }
 
+        @Test func aFoodsNumbersAndItsStarMatchTheContract() throws {
+            try check(MacroFoodEditorRequest.contractEveryField, against: "macro-food-editor-request.json")
+            try check(MacroFoodEditorScreen(editor: .contractTyped), against: "macro-food-editor.json")
+            try check(MacroFoodEditorScreen.contractOwn(), against: "macro-food-editor-own.json")
+            try check(MacroFoodEditorScreen(), against: "macro-food-editor-gone.json")
+            try check(MacroFoodSave.contractTyped, against: "macro-food-save.json")
+            try check(MacroFoodSaved.contractSaved, against: "macro-food-saved.json")
+            try check(MacroFoodSaved.contractLate, against: "macro-food-saved-late.json")
+            try check(MacroFavoriteChange(food: "usda:173944", on: true), against: "macro-favorite-change.json")
+            try check(MacroFavorite(food: "usda:173944", on: true, status: .contractOnboarded), against: "macro-favorite.json")
+            try check(MacroFoodSavedKind.allCases.map(\.rawValue), against: "macro-food-saved-kinds.json")
+            try check(MacroFoodField.allCases.map(\.rawValue), against: "macro-food-fields.json")
+        }
+
         @Test func aQuickAddMatchesTheContract() throws {
             try check(MacroQuickAdd.contractLunch, against: "macro-quick-add.json")
             try check(MacroQuickAddSave.contractLunch, against: "macro-quick-add-save.json")
@@ -851,7 +865,7 @@ extension MacroAmountScreen {
                 MacroAmountChoice(value: 1.5, text: "1½", unit: "cups", chosen: true),
             ],
             ruler: MacroAmountRuler(value: 1.5, most: 4, step: 0.5, text: "1½", unit: "cups"), kcal: 308, protein: 6, carbs: 67, fat: 1,
-            canSave: true,
+            canSave: true, canEdit: true,
             fractions: true, changed: true, timeMillis: HandLog.at(8)), letGo: true)
 
     /// A food that's in no catalog, opened: `macro-amount-screen-times.json`, and Kotlin's fixture too.
@@ -869,6 +883,52 @@ extension MacroAmountSave {
     static let contractAdd = MacroAmountSave(
         action: "3B9F6C52-0D7E-4A18-8C45-E2A1F7D06B93", request: .contractFraction, record: "A4D81E07-5C2B-4F96-B3E0-7D19C6F2A548",
         toMillis: HandLog.at(12, 30), day: "2026-12-14", source: "search")
+}
+
+extension MacroFoodTyped {
+    /// Typed on a Norwegian phone, with a word for the fat.
+    static let contractNorwegian = MacroFoodTyped(
+        name: "Bananas, small", brand: "Corner Kitchen", kcal: "120", protein: "1,5", carbs: "", fat: "none", mark: ",")
+}
+
+extension MacroFoodEditorRequest {
+    /// `macro-food-editor-request.json`, and Kotlin's fixture too.
+    static let contractEveryField = MacroFoodEditorRequest(
+        amount: MacroAmountRequest(food: "usda:173944", state: .contractCups), copy: "usda:173944-1797260400000", typed: .contractNorwegian)
+}
+
+extension MacroFoodEditor {
+    /// `macro-food-editor.json`, and Kotlin's fixture too. Nothing is refused and too much at once; this one is, so that no field has what
+    /// a mirror without it would.
+    static let contractTyped = MacroFoodEditor(
+        copy: "usda:173944-1797260400000", typed: .contractNorwegian, short: "Bananas", marker: "🍌", per: "1 medium · 118 g", own: false,
+        catalog: "usda", refused: ["fat"], tooMuch: true, canSave: false)
+}
+
+extension MacroFoodEditorScreen {
+    /// One of the person's own as it opens: `macro-food-editor-own.json`, and Kotlin's fixture too.
+    static func contractOwn() throws -> MacroFoodEditorScreen {
+        let app = try HandLog.app()
+        let granola = HandLog.granola(id: contractID(5))
+        try app.put([granola], try HandLog.moment())
+        return MacroFoodEditorScreen(editor: try HandLog.editor(app, MacroFoodEditorRequest(amount: MacroAmountRequest(food: granola.food.id))))
+    }
+}
+
+extension MacroFoodSave {
+    /// `macro-food-save.json`, and Kotlin's fixture too.
+    static let contractTyped = MacroFoodSave(
+        action: "6D0C4B1E-93A7-4F58-A2E6-1B7C5F80D9A3", amount: MacroAmountRequest(food: "usda:173944", state: .contractCups),
+        copy: "usda:173944-1797260400000", typed: .contractNorwegian)
+}
+
+extension MacroFoodSaved {
+    /// `macro-food-saved.json`, and Kotlin's fixture too.
+    static let contractSaved = MacroFoodSaved(kind: "saved", amount: MacroAmountScreen.contractCups.amount, status: .contractOnboarded)
+
+    /// `macro-food-saved-late.json`, and Kotlin's fixture too.
+    static let contractLate = MacroFoodSaved(
+        kind: "tooLate", amount: MacroAmountScreen.contractCups.amount, editor: .contractTyped, status: .contractOnboarded)
 }
 
 extension MacroQuickAdd {

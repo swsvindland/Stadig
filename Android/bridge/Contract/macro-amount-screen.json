@@ -1,6 +1,7 @@
 {
   "amount" : {
     "brand" : "Corner Kitchen",
+    "canEdit" : true,
     "canSave" : true,
     "carbs" : 67,
     "changed" : true,

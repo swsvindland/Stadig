@@ -80,6 +80,19 @@ class MacroContractTest {
     }
 
     @Test
+    fun aFoodsNumbersAndItsStarMatch() {
+        assertMatches("macro-food-editor-request.json", OwnFoodsFixtures.REQUEST)
+        assertMatches("macro-food-editor.json", OwnFoodsFixtures.TYPED)
+        assertMatches("macro-food-editor-own.json", OwnFoodsFixtures.OWN)
+        assertMatches("macro-food-editor-gone.json", MacroFoodEditorScreen(null))
+        assertMatches("macro-food-save.json", OwnFoodsFixtures.SAVE)
+        assertMatches("macro-food-saved.json", OwnFoodsFixtures.SAVED)
+        assertMatches("macro-food-saved-late.json", OwnFoodsFixtures.LATE)
+        assertMatches("macro-favorite-change.json", OwnFoodsFixtures.STAR)
+        assertMatches("macro-favorite.json", OwnFoodsFixtures.STARRED)
+    }
+
+    @Test
     fun aQuickAddMatches() {
         assertMatches("macro-quick-add.json", AmountFixtures.LUNCH)
         assertMatches("macro-quick-add-screen.json", AmountFixtures.LUNCH_READ)
@@ -212,6 +225,10 @@ class MacroContractTest {
         assertEquals(tiles.toSet(), names(MacroWeightTiles::class.java))
         val weighIns = BridgeJson.decodeFromString<List<String>>(resource("macro-weigh-in-kinds.json"))
         assertEquals(weighIns.toSet(), names(MacroWeighIns::class.java))
+        val savedFoods = BridgeJson.decodeFromString<List<String>>(resource("macro-food-saved-kinds.json"))
+        assertEquals(savedFoods.toSet(), names(MacroFoodSavedKinds::class.java))
+        val foodFields = BridgeJson.decodeFromString<List<String>>(resource("macro-food-fields.json"))
+        assertEquals(foodFields.toSet(), names(MacroFoodFields::class.java))
         val edits = BridgeJson.decodeFromString<List<String>>(resource("macro-targets-edits.json"))
         assertEquals(edits.toSet(), names(MacroTargetsEdits::class.java))
         val fields = BridgeJson.decodeFromString<List<String>>(resource("macro-targets-fields.json"))
@@ -584,6 +601,15 @@ class MacroContractTest {
                 "macro-amount-screen.json" to typeOf<MacroAmountScreen>(),
                 "macro-amount-screen-times.json" to typeOf<MacroAmountScreen>(),
                 "macro-amount-save.json" to typeOf<MacroAmountSave>(),
+                "macro-food-editor-request.json" to typeOf<MacroFoodEditorRequest>(),
+                "macro-food-editor.json" to typeOf<MacroFoodEditorScreen>(),
+                "macro-food-editor-own.json" to typeOf<MacroFoodEditorScreen>(),
+                "macro-food-editor-gone.json" to typeOf<MacroFoodEditorScreen>(),
+                "macro-food-save.json" to typeOf<MacroFoodSave>(),
+                "macro-food-saved.json" to typeOf<MacroFoodSaved>(),
+                "macro-food-saved-late.json" to typeOf<MacroFoodSaved>(),
+                "macro-favorite-change.json" to typeOf<MacroFavoriteChange>(),
+                "macro-favorite.json" to typeOf<MacroFavorite>(),
                 "macro-quick-add.json" to typeOf<MacroQuickAdd>(),
                 "macro-quick-add-screen.json" to typeOf<MacroQuickAddScreen>(),
                 "macro-quick-add-save.json" to typeOf<MacroQuickAddSave>(),

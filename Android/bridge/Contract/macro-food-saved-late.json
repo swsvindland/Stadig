@@ -1,0 +1,93 @@
+{
+  "amount" : {
+    "brand" : "Corner Kitchen",
+    "canEdit" : true,
+    "canSave" : true,
+    "carbs" : 67,
+    "changed" : true,
+    "choices" : [
+      {
+        "chosen" : false,
+        "text" : "½",
+        "unit" : "cup",
+        "value" : 0.5
+      },
+      {
+        "chosen" : true,
+        "text" : "1½",
+        "unit" : "cups",
+        "value" : 1.5
+      }
+    ],
+    "corrected" : true,
+    "fat" : 1,
+    "favorite" : true,
+    "fractions" : true,
+    "kcal" : 308,
+    "marker" : "🍚",
+    "name" : "Rice, white, cooked",
+    "protein" : 6,
+    "ruler" : {
+      "most" : 4,
+      "step" : 0.5,
+      "text" : "1½",
+      "unit" : "cups",
+      "value" : 1.5
+    },
+    "shown" : "1½",
+    "source" : "usda",
+    "state" : {
+      "base" : 1,
+      "copy" : "00000000-0000-0000-0000-000000000001-1797260400000",
+      "openedCount" : 1,
+      "openedUnit" : "cup",
+      "selected" : false,
+      "sheet" : "00000000-0000-0000-0000-00000000001E",
+      "text" : "1½",
+      "typed" : true,
+      "unit" : "cup"
+    },
+    "timeMillis" : 1797253200000,
+    "unit" : "cup",
+    "unitLabel" : "cup",
+    "units" : [
+      {
+        "id" : "cup",
+        "label" : "cup"
+      },
+      {
+        "id" : "g",
+        "label" : "g"
+      }
+    ]
+  },
+  "editor" : {
+    "canSave" : false,
+    "catalog" : "usda",
+    "copy" : "usda:173944-1797260400000",
+    "marker" : "🍌",
+    "own" : false,
+    "per" : "1 medium · 118 g",
+    "refused" : [
+      "fat"
+    ],
+    "short" : "Bananas",
+    "tooMuch" : true,
+    "typed" : {
+      "brand" : "Corner Kitchen",
+      "carbs" : "",
+      "fat" : "none",
+      "kcal" : "120",
+      "mark" : ",",
+      "name" : "Bananas, small",
+      "protein" : "1,5"
+    }
+  },
+  "kind" : "tooLate",
+  "status" : {
+    "analysis" : 2,
+    "onboarded" : true,
+    "revision" : 3,
+    "today" : "2026-12-14"
+  }
+}

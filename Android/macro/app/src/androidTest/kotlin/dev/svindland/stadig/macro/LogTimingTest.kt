@@ -15,7 +15,11 @@ import dev.svindland.stadig.macro.shared.MacroAppStatus
 import dev.svindland.stadig.macro.shared.MacroComposerLog
 import dev.svindland.stadig.macro.shared.MacroComposerRequest
 import dev.svindland.stadig.macro.shared.MacroDebugSeed
+import dev.svindland.stadig.macro.shared.MacroFavoriteChange
+import dev.svindland.stadig.macro.shared.MacroFoodEditorRequest
 import dev.svindland.stadig.macro.shared.MacroFoodRow
+import dev.svindland.stadig.macro.shared.MacroFoodSave
+import dev.svindland.stadig.macro.shared.MacroFoodSavedKinds
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogRequest
@@ -101,6 +105,7 @@ class LogTimingTest {
             bridge(store) { measureTheComposer(it) }
             bridge(store) { measureTheAmount(it) }
             bridge(store) { measureTheLogger(it) }
+            bridge(store) { measureTheirOwnFoods(it) }
             measureTheOtherWrites(store)
         }
         val optimized = runBlocking { optimized(store) }
@@ -259,6 +264,51 @@ class LogTimingTest {
         }
     }
 
+    /**
+     * With fifty foods corrected: a star, a food's numbers opened, typed in and saved, and the first search after either, which ranks the
+     * person's foods anew as after a food logged.
+     */
+    private suspend fun measureTheirOwnFoods(bridge: RealMacroAppBridge) {
+        val now = NOW + 3_000 * 60_000L
+        val search = MacroComposerRequest("banana", day = null, search = true, submitted = null, keeping = null)
+        val _ = bridge.status(now, OSLO).ok()
+        val foods = mutableSetOf<String>()
+        for (words in TYPED) {
+            val list = MacroLoggerRequest(words, day = null, pickedMillis = null, search = true)
+            val listed = bridge.logger(list, now, OSLO).ok()
+            val rows = listed.groups.flatMap { it.rows }
+            foods += rows.mapNotNull { it.food }.take(CORRECTED_A_WORD)
+        }
+
+        suspend fun correct(
+            food: String,
+            kcal: String,
+            at: Long,
+        ) {
+            val asked = MacroAmountRequest(entry = null, food, meal = null, state = null, key = null)
+            val amount = asked.copy(state = checkNotNull(bridge.amount(asked, at, OSLO).ok().amount).state)
+            val opening = MacroFoodEditorRequest(amount, copy = null, typed = null)
+            val opened = checkNotNull(time(NUMBERS) { bridge.foodEditor(opening, at, OSLO) }.editor)
+            val typed = opened.typed.copy(kcal = kcal)
+            val typing = opening.copy(copy = opened.copy, typed = typed)
+            check(time(NUMBERS_KEY) { bridge.foodEditor(typing, at, OSLO) }.editor?.canSave == true)
+            val save = MacroFoodSave(newAction(), amount, opened.copy, typed)
+            val saved = time(CORRECT) { bridge.saveFood(save, at, OSLO) }
+            check(saved.kind == MacroFoodSavedKinds.SAVED && saved.amount != null)
+        }
+        check(foods.size >= CORRECTED)
+        for (food in foods.take(CORRECTED)) correct(food, kcal = "111", now)
+        for (run in 0 until RUNS) {
+            val at = now + (run + 1) * 60_000L
+            val food = foods.elementAt(run % CORRECTED)
+            check(time(STAR) { bridge.favorite(MacroFavoriteChange(food, on = true), at, OSLO) }.on)
+            time(SEARCH_AFTER_STAR) { bridge.composer(search, at, OSLO) }
+            correct(food, kcal = "${120 + run}", at)
+            time(SEARCH_AFTER_CORRECTION) { bridge.composer(search, at, OSLO) }
+            check(!bridge.favorite(MacroFavoriteChange(food, on = false), at, OSLO).ok().on)
+        }
+    }
+
     /** What's waiting on Today once it looks for food to finish the day with, over eight weeks of the log, and a weigh-in's sheet and its keys. */
     private suspend fun measureTheEvening(bridge: RealMacroAppBridge) {
         val _ = bridge.status(EVENING, OSLO).ok()
@@ -414,6 +464,14 @@ class LogTimingTest {
         const val LOGGER_TIME = "a time picked"
         const val LOGGER_LIST = "the logger at that time"
         const val LOGGER_ADD = "a row's +"
+        const val CORRECTED = 50
+        const val CORRECTED_A_WORD = 3
+        const val STAR = "a star"
+        const val SEARCH_AFTER_STAR = "the first search after it"
+        const val NUMBERS = "a food's numbers opened"
+        const val NUMBERS_KEY = "a key in them"
+        const val CORRECT = "the numbers saved"
+        const val SEARCH_AFTER_CORRECTION = "the first search after that"
 
         /** What people type: words of the catalog's and of the sample's log, short, long, several at once, and one that isn't food. */
         val TYPED =
@@ -481,6 +539,7 @@ class LogTimingTest {
                 ) +
                 listOf(MORE, MORE_IN_THE_EVENING, WEIGH_IN_SHEET, WEIGH_IN_KEY) +
                 listOf(LOGGER_FIRST, LOGGER_KEY, LOGGER_SEARCH, LOGGER_TIME, LOGGER_LIST, LOGGER_ADD) +
+                listOf(STAR, SEARCH_AFTER_STAR, NUMBERS, NUMBERS_KEY, CORRECT, SEARCH_AFTER_CORRECTION) +
                 listOf(WEIGH_IN, MARK).flatMap { listOf(it.save, it.after, it.settle) }
 
         val SEED = NO_SEED

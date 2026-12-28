@@ -437,7 +437,7 @@ extension MacroCoreSuites {
             let page = try #require(try HandLog.page(app, Self.bowl))
             #expect(page.kcal == 180 && page.protein == 3 && page.foods.map(\.food.kcal) == [180])
             let amount = try sheet()
-            #expect(amount.kcal == 180 && amount.corrected && amount.favorite == nil)
+            #expect(amount.kcal == 180 && amount.corrected && amount.favorite == nil && !amount.canEdit)
             #expect(try HandLog.savedMeals(app).first?.foods == Self.bowl.foods)
             // Its brand and name are found as they were saved, as on iOS.
             #expect(try HandLog.logger(app, "raw").groups.flatMap(\.rows).contains { $0.kind == "meal" })

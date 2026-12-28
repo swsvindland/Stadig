@@ -111,6 +111,9 @@ struct MacroAmount: Codable, Equatable {
     var fat: Int
     /// Whether there's an amount to save.
     var canSave: Bool
+    /// Whether the food's own numbers can be put right from here (`MacroFoodEditorRequest`): not a saved meal's, nor a food that's in no
+    /// catalog.
+    var canEdit: Bool
     /// Whether the fraction keys do anything: nobody halves a gram.
     var fractions: Bool
     /// Whether the amount is another than it opened at.

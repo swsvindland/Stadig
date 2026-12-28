@@ -126,6 +126,8 @@ data class MacroAmount(
     val fat: Int,
     /** Whether there's an amount to save. */
     val canSave: Boolean,
+    /** Whether the food's own numbers can be put right from here: not a saved meal's, nor a food that's in no catalog. */
+    val canEdit: Boolean,
     /** Whether the fraction keys do anything: nobody halves a gram. */
     val fractions: Boolean,
     /** Whether the amount is another than it opened at. */

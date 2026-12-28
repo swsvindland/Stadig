@@ -94,7 +94,10 @@ struct FoodSearch {
 
     /// A food by its id, which is all that asks the catalog for one: the person's own or their correction of it, as `own` has it now, else
     /// the catalog's. Nil for one that neither has.
-    func food(_ id: String, own: OwnFoods) -> Food? { own.food(id) ?? read[id] ?? catalog.food(id: id) }
+    func food(_ id: String, own: OwnFoods) -> Food? { own.food(id) ?? catalogFood(id) }
+
+    /// The catalog's own, whatever the person has made of it.
+    func catalogFood(_ id: String) -> Food? { read[id] ?? catalog.food(id: id) }
 
     /// Lets go of what can be found again: the answers, and what the catalog keeps between searches.
     mutating func releaseMemory() {

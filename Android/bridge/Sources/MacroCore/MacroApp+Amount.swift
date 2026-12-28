@@ -26,11 +26,19 @@ extension MacroApp {
         guard var open = try open(request, records, moment) else { return BridgeJSON.string(MacroAmountScreen(letGo: false)) }
         // A key on an amount that's gone was for what isn't on screen any more.
         if let key = request.key, open.isAsSent { try open.draft.press(key) }
+        return BridgeJSON.string(MacroAmountScreen(amount: shown(open, request, records.own), letGo: !open.isAsSent))
+    }
+
+    /// An amount as its sheet shows it, for a key and for new numbers of its food alike.
+    func shown(_ open: OpenAmount, _ request: MacroAmountRequest, _ own: OwnFoods) -> MacroAmount {
         let copy = open.draft.entry.map { openedFoods.offer($0, as: Self.copyID($0, in: request.meal)) }
-        var amount = MacroAmount(open.draft, copy: copy, records.own, locale: Self.plain)
+        var amount = MacroAmount(open.draft, copy: copy, own, locale: Self.plain)
         if copy != nil { amount.state.sheet = (open.isAsSent ? request.state?.sheet : nil) ?? UUID().uuidString }
-        if request.meal != nil { amount.timeMillis = nil }
-        return BridgeJSON.string(MacroAmountScreen(amount: amount, letGo: !open.isAsSent))
+        if request.meal != nil {
+            amount.timeMillis = nil
+            amount.canEdit = false
+        }
+        return amount
     }
 
     /// Saves an amount, a time or both, or logs the food (a `MacroAmountSave`), and says so as `BridgeJSON` of a `MacroReceipt`: "saved",
@@ -146,14 +154,23 @@ extension MacroApp {
 
     // MARK: - Quick add
 
+    /// The phone's decimal mark, as it's sent beside what's typed.
+    static func decimalMark(_ text: String) throws(MacroCoreError) -> Character {
+        guard let mark = text.first, text.count == 1 else { throw .invalidRequest("A decimal mark is one character") }
+        return mark
+    }
+
+    /// A number typed in a field, by the phone's own mark. Nil for what isn't one, and for more than anybody eats.
+    static func typedNumber(_ text: String, mark: Character) -> Double? {
+        // What isn't in digits alone may be a fraction, "1½", which iOS reads in these fields too.
+        let value = TypedNumber.amount(text, decimalMark: mark) ?? FoodUnits.parseCount(text)
+        return value.flatMap { $0 <= mostTyped ? $0 : nil }
+    }
+
     /// What the fields come to, on the day and at the time it would be logged at.
     private static func entry(_ typed: MacroQuickAdd, _ moment: Moment) throws(MacroCoreError) -> FoodEntry {
-        guard let mark = typed.mark.first, typed.mark.count == 1 else { throw .invalidRequest("A decimal mark is one character") }
-        func number(_ text: String) -> Double {
-            // What isn't in digits alone may be a fraction, "1½", which iOS reads in these fields too.
-            let value = TypedNumber.amount(text, decimalMark: mark) ?? FoodUnits.parseCount(text) ?? 0
-            return value <= mostTyped ? value : 0
-        }
+        let mark = try decimalMark(typed.mark)
+        func number(_ text: String) -> Double { typedNumber(text, mark: mark) ?? 0 }
         let nutrients = QuickAdd.nutrients(
             kcal: number(typed.kcal), protein: number(typed.protein), carbs: number(typed.carbs), fat: number(typed.fat))
         let date = LogTime.date(
@@ -248,7 +265,8 @@ extension MacroAmount {
                 }
             },
             kcal: Int(whole: nutrients.kcal), protein: Int(whole: nutrients.protein), carbs: Int(whole: nutrients.carbs),
-            fat: Int(whole: nutrients.fat), canSave: count != nil, fractions: draft.takesFractions, changed: draft.amountChanged,
+            fat: Int(whole: nutrients.fat), canSave: count != nil, canEdit: amount.unit != nil, fractions: draft.takesFractions,
+            changed: draft.amountChanged,
             timeMillis: draft.entry?.date.wholeMilliseconds)
     }
 }

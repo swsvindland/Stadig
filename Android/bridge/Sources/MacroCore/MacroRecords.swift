@@ -142,4 +142,9 @@ struct OwnRecords: Equatable {
         (self.foods, self.corrections, self.favorites) = (foods, corrections, favorites)
         own = OwnFoods(foods: foods, corrections: corrections, favorites: favorites)
     }
+
+    /// When the record a food's numbers are from was written. Nil for one that goes by the catalog's.
+    func stamp(of food: String) -> Date? {
+        corrections.first { $0.food.id == food }?.updatedAt ?? foods.first { $0.food.id == food }?.updatedAt
+    }
 }

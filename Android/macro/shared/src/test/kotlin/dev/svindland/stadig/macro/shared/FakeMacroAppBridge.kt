@@ -94,6 +94,14 @@ class FakeMacroAppBridge : MacroAppBridge {
     /** By the page's name. */
     val sourcesCalls = mutableListOf<Pair<String, CallMoment>>()
 
+    /** The answers of [foodEditor], [saveFood] and [favorite], in the order they're called. */
+    val foodEditorAnswers = ArrayDeque<BridgeResult<MacroFoodEditorScreen>>()
+    val foodSavedAnswers = ArrayDeque<BridgeResult<MacroFoodSaved>>()
+    val favoriteAnswers = ArrayDeque<BridgeResult<MacroFavorite>>()
+
+    /** What those three were called with, in order, and when. */
+    val ownFoodsCalls = mutableListOf<Pair<Any, CallMoment>>()
+
     /** What a [targets] call answers, and what they were called with. */
     var targetsOf: ((MacroTargetsRequest) -> MacroTargetsScreen)? = null
     val targetsCalls = mutableListOf<Pair<MacroTargetsRequest, CallMoment>>()
@@ -608,6 +616,33 @@ class FakeMacroAppBridge : MacroAppBridge {
         val answer = checkNotNull(targetsOf) { "No answer for the targets" }(request)
         gate?.await()
         return BridgeResult.Ok(answer)
+    }
+
+    override suspend fun foodEditor(
+        request: MacroFoodEditorRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroFoodEditorScreen> {
+        ownFoodsCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(foodEditorAnswers.removeFirstOrNull()) { "No food's numbers queued" }
+    }
+
+    override suspend fun saveFood(
+        save: MacroFoodSave,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroFoodSaved> {
+        ownFoodsCalls += save to CallMoment(nowMillis, zoneId)
+        return checkNotNull(foodSavedAnswers.removeFirstOrNull()) { "No saved food queued" }
+    }
+
+    override suspend fun favorite(
+        change: MacroFavoriteChange,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroFavorite> {
+        ownFoodsCalls += change to CallMoment(nowMillis, zoneId)
+        return checkNotNull(favoriteAnswers.removeFirstOrNull()) { "No star queued" }
     }
 
     override suspend fun saveFinishLine(

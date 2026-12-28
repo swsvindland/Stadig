@@ -1,0 +1,10 @@
+{
+  "food" : "usda:173944",
+  "on" : true,
+  "status" : {
+    "analysis" : 2,
+    "onboarded" : true,
+    "revision" : 3,
+    "today" : "2026-12-14"
+  }
+}
