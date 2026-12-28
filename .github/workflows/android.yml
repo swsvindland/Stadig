@@ -158,6 +158,17 @@ jobs:
           STRICT: "1"
         run: Scripts/build.sh android-connected
 
+      - name: The two apps together
+        # On the oldest Android the apps run on: a newer one is tried by hand. A device test that failed above says nothing of this.
+        if: ${{ !cancelled() && matrix.level == 'min' }}
+        env:
+          ANDROID_BOOT_TIMEOUT: "420"
+          ANDROID_AVD_RAM: "4096"
+          ANDROID_EMULATOR_TIMEZONE: America/New_York
+          ANDROID_TEST_ABI: x86_64
+          STRICT: "1"
+        run: Scripts/build.sh android-family
+
       - name: Keep the device tests' reports
         # Gradle's log only says "There were failing tests"; the report names which and why.
         if: failure()

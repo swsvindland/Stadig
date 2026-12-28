@@ -35,11 +35,17 @@ class WindowSizes : ExternalResource() {
     private val resources = instrumentation.targetContext.resources
     private var usual: Pair<Int, Int>? = null
 
-    fun resize(size: WindowSize) {
+    fun resize(size: WindowSize) = resize(size.across, size.down)
+
+    /** To a size that not every page is tried in, in dp. */
+    fun resize(
+        across: Int,
+        down: Int,
+    ) {
         if (usual == null) usual = now()
         val density = resources.displayMetrics.density
-        shell("wm size ${(size.across * density).roundToInt()}x${(size.down * density).roundToInt()}")
-        waitFor("$size") { (across, down) -> across == size.across && down in size.down - BARS..size.down }
+        shell("wm size ${(across * density).roundToInt()}x${(down * density).roundToInt()}")
+        waitFor("$across by $down") { (isAcross, isDown) -> isAcross == across && isDown in down - BARS..down }
     }
 
     override fun after() {

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "writtenBy": "macroTrack",
+  "writtenAt": 1796083200000,
+  "payload": {
+    "goals": [
+      "leaner",
+      "stronger"
+    ],
+    "schedule": {
+      "daysPerWeek": 3,
+      "minutesPerSession": 60,
+      "preferredDays": []
+    },
+    "recurring": [],
+    "experience": "intermediate",
+    "equipment": "fullGym",
+    "sex": "female",
+    "birthYear": 1991,
+    "heightCm": 168,
+    "units": {
+      "weight": "kg",
+      "length": "cm"
+    },
+    "createdBy": "macroTrack",
+    "createdAt": 1796083200000,
+    "updatedAt": 1796083200000
+  }
+}

@@ -29,6 +29,8 @@
 #                  SIZE=phone|side|side-small|fold|tablet|tablet-upright|chromebook the window, and WAIT=<seconds>, 3 by
 #                  default, when the shot is taken;
 #                  install first with android-gradle :lift:app:installDebug or :macro:app:installDebug)
+#   android-family  both apps' debug builds together on the phone emulator, which has neither afterwards: whether each reads
+#                  the other's shared files, and nobody else does
 #   android-size   build Stadig Lift's release bundles and print, per ABI, the phone and Wear download sizes and
 #                  the Swift's share (bundletool; slow the first time, not in CI)
 #   android-bridge-test [args]  the Swift tests of the bridge the Android apps call (Android/bridge), on this Mac: a run
