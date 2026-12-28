@@ -120,10 +120,13 @@ struct LiveLabelTests {
     }
 
     /// Two frames of a footer were enough to save it as the food's own.
-    @Test(arguments: ["Less than", "Less then", "Less thar", "Max."])
+    @Test(arguments: ["Less than", "Less then", "Less thar", "Max.", "17% Less than", "160 Less than"])
     func aFootersLimitIsNeverSettledOn(words: String) {
         var live = LiveLabel()
-        for _ in 0..<3 { live.add(frame(["Nutrition Facts", "Calories 230", "Protein 3g", "Sodium \(words) 2,400mg"])) }
+        let rows = ["Nutrition Facts", "Calories 230", "Protein 3g", "Sodium \(words) 2,400mg"]
+        var boxes = rows.enumerated().map { LabelTextBox(text: $1, x: 0.05, y: 0.1 + Double($0) * 0.06, width: 0.6, height: 0.05) }
+        boxes.append(LabelTextBox(text: "2,400mg", x: 0.7, y: 0.28, width: 0.2, height: 0.05))
+        for _ in 0..<3 { live.add(NutritionLabel.frame(boxes: boxes)) }
         #expect(live.value("kcal") == .locked(230) && live.value("sodium") == .missing)
     }
 

@@ -100,7 +100,11 @@ struct LiveScanTests {
     }
 
     /// The food's own amount with the limit after it, in one line and in two.
-    @Test(arguments: [["Sodium 160mg 7% Less than 2,400mg"], ["Sodium", "160mg Menos de 2,400mg"], ["Sodium 160mg", "Max. 2,400mg"]])
+    @Test(arguments: [
+        ["Sodium 160mg 7% Less than 2,400mg"], ["Sodium", "160mg Menos de 2,400mg"], ["Sodium 160mg", "Max. 2,400mg"],
+        ["Sodium 160mg (7%) Less than 2,400mg"], ["Sodium 160mg 7%* Menos de 2,400mg"], ["Sodium 160mg <1% Less than 2,400mg"],
+        ["Sodium 160mg (max 2,400mg)"], ["Sodium", "160mg, max 2,400mg"],
+    ])
     func aModelsCheckTakesTheAmountBeforeALimit(panel: [String]) {
         #expect(LiveCheck.Printed(panel).contains(160, as: .sodium) && !LiveCheck.Printed(panel).contains(2400, as: .sodium))
     }

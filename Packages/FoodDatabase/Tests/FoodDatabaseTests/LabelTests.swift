@@ -347,7 +347,12 @@ struct LabelTests {
         // A whole footer in one piece, whose other rows have no such words.
         ["Calories: 2,000 2,500 Total Fat Less than 65g 80g"], ["Total Fat Less than 65g 80g Total Carbohydrate 300g 375g"],
         ["Dietary Fiber 25g 30g Sodium Less than 2,400mg 2,400mg"], ["Dietary Fiber 25g Sodium Less than 2,400mg"],
-        ["Calories: 2,000 2,500 Less than 65g 80g"],
+        ["Calories: 2,000 2,500 Less than 65g 80g"], ["Total Fat Less than 65g, Total Carbohydrate 300g (Sodium Less than 2,400mg)"],
+        // The limit's second column to the right, after a number or a % that gives no amount.
+        ["Sodium 160 Less than 2,400mg", "2,400mg"], ["Total Fat 12% Less than 65g", "80g"], ["Calories 1.5% max 2,000"],
+        ["Cholesterol 160 17% Max. 300mg", "300mg"], ["Sodium Less then 2,400mg", "2,400mg"], ["Sodium 17% Less han 2,400mg", "2,400mg"],
+        // A % is no amount, also where its 9 could be a "g".
+        ["Total Fat 19% Less than 65g"], ["Sodium", "19 % Less than 2,400mg"], ["Calories 17% Less than 2,000", "2,500"],
     ])
     func aDaysLimitHoweverItsCutOrWorded(row: [String]) {
         #expect(NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) })).amounts.isEmpty)
@@ -368,6 +373,10 @@ struct LabelTests {
             (["Dietary Fiber Less than 0", ".5g"], "fiber", 0.25),
             (["Dietary Fiber 3g Less than 25g"], "fiber", 3), (["Dietary Fiber 3g 11% Menos de 25g 30g"], "fiber", 3),
             (["Calories 140 max 12 fl oz"], "kcal", 140), (["Sodium", "160mg Less than 2,400mg"], "sodium", 160),
+            (["Total Fat 8g (10%) Menos de 65g"], "fat", 8), (["Total Fat 8g 10%* Menos de 65g", "80g"], "fat", 8),
+            (["Total Fat 8g <1% Menos de 65g"], "fat", 8), (["Sodium 160mg, max 2,400mg"], "sodium", 160),
+            (["Sodium 160mg (max 2,400mg)"], "sodium", 160), (["Calories 140 (max 12 fl oz)"], "kcal", 140),
+            (["Sodium", "160mg* (7%) – Max. 2,400mg", "2,400mg"], "sodium", 160),
         ] as [([String], String, Double)])
     func anAmountBesideThoseWords(row: [String], key: String, amount: Double) {
         #expect(NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.3 * Double($0), 0.1) })).amounts == [key: amount])
