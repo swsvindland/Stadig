@@ -7,6 +7,8 @@ import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -93,8 +95,10 @@ class OnboardingViewModel(
         val run: () -> Unit,
     )
 
+    private val first = Sent.Step(request(step = this.firstStep, move = 0, answers = null, typed = null))
+
     /** The last thing sent, whole, so [retry] repeats it: a failed finish repeats the finish, not the step before it. */
-    private var lastSent: Sent = Sent.Step(request(step = this.firstStep, move = 0, answers = null, typed = null))
+    private var lastSent: Sent = first
 
     private sealed interface Sent {
         data class Step(
@@ -107,7 +111,32 @@ class OnboardingViewModel(
     }
 
     init {
-        send(lastSent)
+        // The one it's made under, or else the first there is, which is no news either.
+        var known = model.mark?.revision
+        send(first)
+        viewModelScope.launch {
+            // Until somebody has set up, what moves the revision is what a reading of Stadig Macro brought. This outlives setup, and may
+            // have sent nothing but the first: a backup restored from the welcome ends it too.
+            model.state
+                .mapNotNull { (it as? AppState.Ready)?.status }
+                .takeWhile { !it.onboarded }
+                .collect { status ->
+                    val moved = known != null && known != status.revision
+                    known = status.revision
+                    if (moved) beginAgain()
+                }
+        }
+    }
+
+    /**
+     * The first request once more, for a profile that has come since: only while the welcome is as it was, with nothing sent from it. Until
+     * it's answered there's no draft, and so no way on, as before the first screen: the answers there were are blank ones, and sent from here
+     * they'd be what the person made of the profile's.
+     */
+    private fun beginAgain() {
+        if (firstStep != WELCOME || lastSent !== first) return
+        draft = null
+        send(first)
     }
 
     /**

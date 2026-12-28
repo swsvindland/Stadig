@@ -458,7 +458,7 @@ class PhotosPageTest {
     /** The next one has it, or from the end the one before, and with none left the button to add one. */
     @Test
     fun theFocusOfAPhotoThatGoesStaysOnThePage() {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        useTheKeys()
         aloneWithThree()
         photo(2).performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus)
         delete(2)

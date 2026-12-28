@@ -26,6 +26,15 @@ public enum FastingTraining {
         return day.at(minutes: minutes[minutes.count / 2], calendar: calendar)
     }
 
+    /// The whole hours the word gives a fast at `now`; nil before it's long enough for one, and for a start that's no date. An analysis
+    /// made when this was something else has the wrong word, or none.
+    public static func hoursSaid(_ fast: PublishedFast?, now: Date) -> Int? {
+        // A damaged shared file can hold a start that's no date, and its hours are too many for an Int.
+        guard let fast, fast.start.storedMilliseconds != nil else { return nil }
+        let into = fast.hours(at: now)
+        return into >= hours ? Int(into) : nil
+    }
+
     /// The word for today, when a strength session is planned and not done yet, outside a deload, and
     /// the person is a day or more into a fast now, or will be by their usual start with the fast's
     /// goal still running then.
@@ -33,16 +42,14 @@ public enum FastingTraining {
         fast: PublishedFast?, next: NextSession?, deload: Bool, trainedToday: Bool, usualStart: Date?, now: Date
     ) -> NextAction? {
         guard let fast, let next, next.scheduledToday, !next.day.strengthSlots.isEmpty, !deload, !trainedToday else { return nil }
-        // A damaged shared file can hold a start that's no date, and its hours are too many for the words below.
         guard fast.start.storedMilliseconds != nil else { return nil }
-        let nowHours = fast.hours(at: now)
+        let said = hoursSaid(fast, now: now)
         let session = max(now, usualStart ?? now)
         let sessionHours = fast.hours(at: session)
         let byThen = session > now && session < fast.goalEnd && sessionHours >= hours
-        guard nowHours >= hours || byThen else { return nil }
+        guard said != nil || byThen else { return nil }
         let into =
-            nowHours >= hours
-            ? "You're \(Int(nowHours)) hours into a fast" : "You'll be about \(Int(sessionHours)) hours into a fast by your usual start"
+            said.map { "You're \($0) hours into a fast" } ?? "You'll be about \(Int(sessionHours)) hours into a fast by your usual start"
         return NextAction(
             id: "fasting-\(Int(fast.start.timeIntervalSince1970))", kind: .fasting, stat: .vitality, title: "Lifting on a long fast",
             detail:

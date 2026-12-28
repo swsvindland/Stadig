@@ -68,6 +68,16 @@ public struct SharedKey<T: Codable & Sendable>: Sendable {
         }
         return try decoder.decode(SharedEnvelope<T>.self, from: JSONSerialization.data(withJSONObject: json))
     }
+
+    /// `decodeEnvelope`, with nil for a file that's damaged too. `problem` hears why it's nil.
+    func open(_ data: Data, problem: (SharedFileProblem) -> Void) -> SharedEnvelope<T>? {
+        do {
+            return try decodeEnvelope(data) { problem(.newerSchema(path: path, onDisk: $0, known: schemaVersion)) }
+        } catch {
+            problem(.unreadable(path: path, kind: LogWords.of(error)))
+            return nil
+        }
+    }
 }
 
 extension SharedKey where T == SharedProfile {

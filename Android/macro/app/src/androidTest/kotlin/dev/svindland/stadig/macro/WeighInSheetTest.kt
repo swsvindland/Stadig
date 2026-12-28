@@ -612,7 +612,7 @@ class WeighInSheetTest {
     fun afterDeletingTheOnlyOneAKeyboardIsThereToo() {
         openOnTheOnlyOne()
         rule.letADoubleTapPass()
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        useTheKeys()
 
         fun enter(tag: String) {
             val node = rule.onNodeWithTag(tag)

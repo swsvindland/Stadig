@@ -326,9 +326,11 @@ class SettingsPageTest {
         }
     }
 
+    /** The phase as Stadig Macro has it, too, whose words are longer than the question's. */
     @Test
     fun atTwiceTheFontNothingIsCut() {
-        host.launch("-openSettings", twiceTheText = true, first = "settings.focus")
+        host.launch("-macro", "cut", "-openSettings", twiceTheText = true, first = "settings.focus")
+        host.waitFor("settings.macroPhase")
         rule.assertTextsUncut("settings.screen")
         host.tap("settings.focus")
         host.waitFor("settings.focusCalves")

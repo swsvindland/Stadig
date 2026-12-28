@@ -361,7 +361,7 @@ class OnboardingStepsTest {
         tap("onboarding.birthYear")
         waitFor("onboarding.birthYears")
         try {
-            phone.setInTouchMode(false)
+            useTheKeys()
             rule.waitForIdle()
             phone.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
             rule.waitForIdle()

@@ -1,11 +1,13 @@
 package dev.svindland.stadig.macro
 
+import android.view.inspector.WindowInspector
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlin.math.roundToInt
 
 /**
@@ -27,5 +29,22 @@ internal fun ComposeTestRule.waitForTheKeyboard(
             if (keyboard > 0) over = window.height - keyboard
         }
         there.boundsInWindow.bottom.roundToInt() + between == over
+    }
+}
+
+/**
+ * Puts a keyboard with keys to work, as a person's first key does: nothing is in touch mode then, where no button takes the focus. As Stadig
+ * Lift's tests do it.
+ *
+ * Each window that's up is told by itself. Android 17 tells it as the phone's own mode changes, and Android 12 not before it next comes to
+ * the front: it would spend the test's first key on that, and give no button the focus until then.
+ */
+internal fun useTheKeys() {
+    val phone = InstrumentationRegistry.getInstrumentation()
+    phone.setInTouchMode(false)
+    phone.runOnMainSync {
+        WindowInspector.getGlobalWindowViews().filter { it.isInTouchMode }.forEach { window ->
+            (window.findFocus() ?: window).requestFocusFromTouch()
+        }
     }
 }

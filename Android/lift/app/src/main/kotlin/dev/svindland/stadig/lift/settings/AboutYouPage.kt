@@ -59,6 +59,7 @@ internal fun AboutYouPage(
                 ?.invoke()
         },
         modifier = modifier,
+        detail = stringResource(SharedR.string.settings_about_you_shared),
     ) {
         if (screen == null) return@SettingsColumn
         Goals(screen, model)

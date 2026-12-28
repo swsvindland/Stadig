@@ -712,7 +712,7 @@ class LoggerTest {
         waitFor("toast.undo")
         waitUntil { typed() == "" }
         rule.letADoubleTapPass()
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        useTheKeys()
         waitUntil {
             tab()
             nodes("toast.undo").singleOrNull()?.config?.getOrNull(SemanticsProperties.Focused) == true
@@ -734,7 +734,7 @@ class LoggerTest {
         open()
         type("banana")
         waitUntil { isKeyboardUp() }
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        useTheKeys()
         tab()
         rule.onNodeWithTag("logger.clearSearch").assertIsFocused()
         waitUntil { !isKeyboardUp() }

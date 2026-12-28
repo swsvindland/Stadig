@@ -84,8 +84,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        model?.leavesTheFront()
         AppForeground.paused()
+        model?.leavesTheFront()
         super.onPause()
     }
 

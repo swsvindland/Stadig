@@ -21,17 +21,20 @@ struct OnboardingRecords {
     var waistCm: Double?
     var shouldersCm: Double?
 
-    /// Where a new person starts: the region's units, and every other answer at the records' defaults.
-    init(locale: Locale, now: Date) {
-        profile = SharedProfile(units: .regional(for: locale), createdBy: .liftTrack, createdAt: now, updatedAt: now)
+    /// Where a person starts: with the profile another app has `shared`, or as somebody new, with the region's units. Every other answer is
+    /// at the records' defaults.
+    init(reusing shared: SharedProfile?, locale: Locale, now: Date) {
+        profile = shared ?? SharedProfile(units: .regional(for: locale), createdBy: .liftTrack, createdAt: now, updatedAt: now)
         settings = LiftSettings(updatedAt: now)
         focus = []
         rooms = []
     }
 
     /// The answers as the records hold them: names looked up (an unknown one is `.invalidRequest`), and what the
-    /// records and the editors keep to is kept to. `now` stamps the profile and the settings.
-    init(_ answers: OnboardingAnswers, today: Day, now: Date) throws(LiftCoreError) {
+    /// records and the editors keep to is kept to. `now` stamps a new profile and the settings. With a `shared` profile the answers began
+    /// from, only what they changed goes on it: who made it and when stays, and so does what no control here could have set. The save
+    /// dates it.
+    init(_ answers: OnboardingAnswers, over shared: SharedProfile?, today: Day, now: Date) throws(LiftCoreError) {
         var goals: [OutcomeGoal] = []
         for raw in answers.goals {
             let goal: OutcomeGoal = try LiftApp.named(raw, "goal")
@@ -65,6 +68,11 @@ struct OnboardingRecords {
             birthYear: answers.birthYear.flatMap { SharedProfile.plausibleBirthYears(on: today).contains($0) ? $0 : nil },
             heightCm: answers.heightCm, units: UnitPreference(weight: weight, length: length), createdBy: .liftTrack,
             createdAt: now, updatedAt: now)
+        if let shared {
+            let equipment = profile.equipment
+            profile = try ProfileDraft(answers).profile(over: shared, today: today)
+            profile.equipment = equipment
+        }
         let limited = OnboardingGuide.limitedFocus(picked)
         focus = limited
         settings = LiftSettings(selfReportedPhase: phase, updatedAt: now)
@@ -73,6 +81,24 @@ struct OnboardingRecords {
         bodyweightKg = BodyMeasurements.plausibleWeight(answers.bodyweightKg)
         waistCm = BodyMeasurements.plausibleSize(answers.waistCm)
         shouldersCm = BodyMeasurements.plausibleSize(answers.shouldersCm)
+    }
+
+    /// Puts the answers' profile over the `shared` one as it is now that setup ends, so that what was typed in Stadig Macro while it was open
+    /// isn't lost. Over the one it `began` with, what they changed of that. Where it began with none they stand, and what they left blank
+    /// is the other's, with who made it and when.
+    mutating func end(over shared: SharedProfile?, begunWith began: SharedProfile?) {
+        guard let shared else { return }
+        guard let began else {
+            if profile.sex == .unspecified { profile.sex = shared.sex }
+            profile.birthYear = profile.birthYear ?? shared.birthYear
+            profile.heightCm = profile.heightCm ?? shared.heightCm
+            (profile.createdBy, profile.createdAt) = (shared.createdBy, shared.createdAt)
+            return
+        }
+        // Asked of everybody, so it's an answer as it stands: the gym is made from it.
+        let equipment = profile.equipment
+        profile = shared.applying(profile, from: began)
+        profile.equipment = equipment
     }
 
     /// Applies the text just typed in one field. Whether it was refused: empty text clears the field and is fine; text

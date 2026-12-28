@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.time.Duration.Companion.seconds
 
 /** What the app knows of the person's setup: still reading it, read, or unable to. */
 sealed interface AppState {
@@ -64,6 +65,9 @@ val AppStatus.mark: StatusMark
  * the screen each answer shows (P70). An alarm is taken back when its rest is cut short, when the person watched it run out
  * ([inFront] at the answer), and when the session ends; one left to ring after a rest ran out in the background stays until
  * it rings, which an inexact alarm may do late.
+ *
+ * What Stadig Macro shares is read through [macro]: after the first status that works, each time the app comes to the front, and when Stadig
+ * Macro says something changed while it's there. A reading that fails is nobody's problem: what's held stands, and the next may do better.
  */
 class LiftAppModel(
     private val bridge: LiftAppBridge,
@@ -77,6 +81,8 @@ class LiftAppModel(
     internal val inFront: () -> Boolean,
     /** Tells of each time the app comes on screen, for what waits for that ([waitUntil]). */
     private val cameToFront: Flow<Unit> = MutableSharedFlow(),
+    /** The link to Stadig Macro on this phone, made with what takes its files in. Null for a launch that keeps nothing: it reads nobody. */
+    linkToMacro: ((TakesFiles) -> MacroLink)? = null,
 ) : ProblemPlace {
     private val current = MutableStateFlow<AppState>(AppState.Opening)
     val state: StateFlow<AppState> = current.asStateFlow()
@@ -176,6 +182,15 @@ class LiftAppModel(
     private var readIn: String? = null
     private val watchingTheZone: Job
 
+    private val macro = linkToMacro?.invoke(::takeFromMacro)
+
+    /** Whether a status has worked, which is when Stadig Macro is first read. */
+    private var readsMacro = false
+    private val watchingTheFront: Job?
+
+    /** Hears what Stadig Macro says has changed, while the app is in front. */
+    private var hearing: Job? = null
+
     init {
         refresh()
         // After the first read, whose status would else be news to a page that has had a newer one.
@@ -184,6 +199,53 @@ class LiftAppModel(
             scope.launch {
                 zone.filterNotNull().collect { id -> if (readIn != null && id != readIn) refresh() }
             }
+        watchingTheFront =
+            macro?.let { link ->
+                scope.launch {
+                    // The activity that asked for this model can be in front before this runs.
+                    if (inFront()) hear(link)
+                    cameToFront.collect {
+                        if (readsMacro) link.ask()
+                        hear(link)
+                    }
+                }
+            }
+    }
+
+    private fun hear(link: MacroLink) {
+        hearing?.cancel()
+        hearing = scope.launch { link.changes().collect { if (readsMacro) link.ask() } }
+    }
+
+    /**
+     * [files] that Stadig Macro shares and that are new, each handed to Swift, and then read in one go. Those are done with that Swift had an
+     * answer to: one the disk refused is handed over again, and so are all of them when they couldn't be read.
+     */
+    private suspend fun takeFromMacro(files: Map<String, ByteArray>): Set<String> {
+        val done = files.filter { (path, file) -> bridge.takeShared(path, file, clock()) is BridgeResult.Ok }.keys
+        val zoneId = knownZone()
+        val read = bridge.readShared(clock(), zoneId)
+        if (read !is BridgeResult.Ok) return emptySet()
+        ready(read.value)
+        return done
+    }
+
+    /**
+     * The first status that works has Stadig Macro read. Nobody who has set up waits for that. Setup does, for a moment: a profile that's
+     * there already is its first page's to say, and leaves out most of its questions.
+     */
+    private suspend fun isRead(status: AppStatus) {
+        val link = macro
+        if (link == null || readsMacro) return ready(status)
+        readsMacro = true
+        if (status.onboarded || !link.isThere()) {
+            ready(status)
+            link.ask()
+            return
+        }
+        link.askAndWait(SETUPS_WAIT)
+        // What the reading brought has a status of its own, which is newer.
+        if (current.value is AppState.Opening) ready(status)
     }
 
     /**
@@ -358,7 +420,7 @@ class LiftAppModel(
         if (closed) return
         when (answer) {
             is BridgeResult.Ok -> {
-                ready(answer.value)
+                isRead(answer.value)
             }
 
             is BridgeResult.Failed -> {
@@ -544,10 +606,14 @@ class LiftAppModel(
     }
 
     /**
-     * The app is about to leave the front. A rest whose end has come was seen out, on whichever page they were, and only the session's own
-     * page takes its alarm back: an inexact one could still come, minutes later, to say what they know.
+     * A window of the app leaves the front, and [inFront] says by now whether another is there still, as beside it on a split screen: then
+     * the app is too, and this is for the last of them. What Stadig Macro changes from here on is read on coming back. A rest whose end has
+     * come was seen out, on whichever page they were, and only the session's own page takes its alarm back: an inexact one could still
+     * come, minutes later, to say what they know.
      */
     fun leavesTheFront() {
+        if (inFront()) return
+        hearing?.cancel()
         val ends = armed ?: return
         if (clock() < ends) return
         armed = null
@@ -623,7 +689,8 @@ class LiftAppModel(
     /**
      * Restores the backup at [path]. One that was taken in sets [AppState.Ready] with its status, and what's held here about the records
      * there were before is let go of: tried again or put back now, it would go over the restored ones. The session goes on, and so does
-     * what there is to say of it. Whoever asked may have gone by the time it's in, and it's let go of all the same.
+     * what there is to say of it. Whoever asked may have gone by the time it's in, and it's let go of all the same. Stadig Macro is read
+     * again, whole: of each file the restore leaves the later by its date, and a date from a clock that was wrong isn't the last word.
      */
     suspend fun restoreBackup(path: String): BridgeResult<RestoreAnswer> {
         val zoneId = knownZone()
@@ -633,6 +700,8 @@ class LiftAppModel(
                 if (result.value.refused == null) forgetWhatWasDone()
                 // In, and not read again: what's shown is from before, until a read works.
                 result.value.status?.let(::ready) ?: refresh()
+                // Nothing of it has been taken before the first reading, which takes it all.
+                if (result.value.refused == null && readsMacro) macro?.askAfresh()
             }
             result
         }
@@ -900,6 +969,9 @@ class LiftAppModel(
     fun close() {
         closed = true
         watchingTheZone.cancel()
+        watchingTheFront?.cancel()
+        hearing?.cancel()
+        macro?.close()
         turns.close()
         SwiftThread.scope.launch { bridge.close() }
     }
@@ -908,6 +980,9 @@ class LiftAppModel(
 /** What a failed read of the status is about. */
 private val STATUS = Any()
 private const val MINUTE_MILLIS = 60_000L
+
+/** How long setup's first page waits for what Stadig Macro shares. */
+private val SETUPS_WAIT = 1.seconds
 
 /** Where the app's data lives: the person's file, or memory alone (a debug launch's `-inMemoryStore`). */
 enum class LiftStoreChoice { File, InMemory }

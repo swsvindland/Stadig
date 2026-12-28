@@ -496,7 +496,7 @@ extension LiftCoreSuites {
         /// between blocks.
         static func beforeTheQuestion(savingGym: Bool, planned: Bool = true) throws -> LiftApp {
             let app = try LiftApp(path: "", inMemory: true)
-            let records = try OnboardingRecords(answers, today: december(16), now: noonDate)
+            let records = try OnboardingRecords(answers, over: nil, today: december(16), now: noonDate)
             let gym = Gym.preset(.fullGym, unit: .kg)
             var settings = LiftSettings()
             settings.id = LiftSettings.singletonID

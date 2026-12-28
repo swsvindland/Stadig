@@ -3,15 +3,18 @@ import ExerciseLibrary
 import Foundation
 import LiftEngine
 import SystemCore
+import SystemRecords
 
 // The debug entry Android's `-seedSampleData`, `-outOfStep`, `-strengthBlock`, `-forgotClass`, `-gymSauna`, `-askRecovery`,
-// `-startSession` and `-sessionAt` launch arguments use: the same states iOS's debug launch reaches, by the same names, so a screen can
-// be looked at without living three weeks or playing a session to it (`SampleLifter` does both; its rules are LiftEngine's). Kotlin
-// calls it in debug builds only (P72); a release build never does.
+// `-startSession`, `-sessionAt`, `-macro` and `-sharedProfile` launch arguments use, so a screen can be looked at without living three
+// weeks or playing a session to it (`SampleLifter` does both; its rules are LiftEngine's), or having Stadig Macro on the phone. The
+// states iOS's debug launch reaches have its names for them; the last two are Android's own. Kotlin calls it in debug builds only (P72);
+// a release build never does.
 
 extension LiftApp {
     /// Moves the app to the states a debug launch asks for (a `DebugSession`), in iOS's order, and returns the status as `BridgeJSON`
     /// of an `AppStatus`:
+    /// - `sharedProfile`: Stadig Macro has set the profile up already, where nobody is set up here;
     /// - `seedSampleData`: the sample lifter's three weeks (`SampleLifter.life`), in a store with nobody in it;
     /// - `outOfStep`: a training block in the assessment's place from today, then a schedule of a day a week more, so Plan and Today say
     ///   it's out of step;
@@ -19,6 +22,7 @@ extension LiftApp {
     /// - `forgotClass`: the Thursday class of the week Today asks about is unlogged, and setup dated three weeks back so it's asked about;
     /// - `gymSauna`: the gym gets a sauna;
     /// - `askRecovery`: the gym is one from before setup asked about a sauna, with neither room, so Today asks;
+    /// - `macro`: what Stadig Macro has shared (`MacroSeed`);
     /// - `startSession`: today's session is started, if none is running;
     /// - `sessionAt`: the running session is moved to that point (`SampleLifter.Point`; one that isn't a point is `set`), or for
     ///   `summary` done as the sample lifter would and finished with `SampleLifter.todaysFeedback`, its summary the status's.
@@ -26,12 +30,14 @@ extension LiftApp {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let arguments: DebugSession = try Self.decode(argumentsJSON)
         try restoreLive(moment)
+        if arguments.sharedProfile { try seedSharedProfile(moment) }
         if arguments.seedSampleData { try seedSampleLifter(moment) }
         if arguments.outOfStep { try fallOutOfStep(moment) }
         if arguments.strengthBlock { try startStrengthBlock(moment) }
         if arguments.forgotClass { try forgetClass(moment) }
         if arguments.gymSauna { try addSauna(moment) }
         if arguments.askRecovery { try unanswerRecovery(moment) }
+        if let seed = arguments.macro.flatMap(MacroSeed.init) { try seedMacro(seed, moment) }
         if arguments.startSession, live == nil { try startToday(moment) }
         if let at = arguments.sessionAt, let session = live {
             if at == SampleLifter.Point.summary.rawValue {
@@ -132,6 +138,99 @@ extension LiftApp {
         gym.recoveryAnswered = false
         guard gym != state.gym || !state.gymIsSaved else { return }
         try save(gym: gym, state, moment)
+        try reload(moment)
+    }
+
+    /// What Stadig Macro can have shared, for `-macro`.
+    enum MacroSeed: String, CaseIterable {
+        /// Three weeks into a cut of eleven.
+        case cut
+        /// A cut that ends in the third week of the block there is, or of one from today, and then maintenance.
+        case plan
+        /// Set up, and with no phase yet.
+        case learning
+        /// Thirty hours into a fast of forty-eight.
+        case fast
+        /// Its scores, with six weeks behind them.
+        case scores
+        /// `cut`, last touched twenty-nine days ago.
+        case old
+        /// Half a file.
+        case damaged
+        /// One from a version after this.
+        case newer
+    }
+
+    /// `-macro`: its files in the folder this launch has of its own, as they'd be once handed over. Never in the real one, where a made-up
+    /// plan would be Stadig Macro's until it next publishes.
+    private func seedMacro(_ seed: MacroSeed, _ moment: Moment) throws(LiftCoreError) {
+        guard temporaryFolder != nil else { return Self.log.error("-macro needs a store in memory: the real files are left alone") }
+        let today = moment.today
+        func phase(_ kind: PhaseKind, from start: Day, weeks: Int) -> NutritionPhase {
+            NutritionPhase(kind: kind, plannedWeeks: weeks, start: start, source: .macroTrack)
+        }
+        func publish(_ now: NutritionPhase?, then upcoming: [NutritionPhase] = [], fast: PublishedFast? = nil, daysAgo: Int = 0) throws {
+            let updated = daysAgo == 0 ? moment.now : today.adding(days: -daysAgo).date(timeZone: moment.zone)
+            let summary = NutritionSummary(phase: now, upcoming: upcoming, maintenanceKcal: 2_600, days: [], fast: fast, updated: updated)
+            try sharedFiles.write(summary, to: .nutrition, by: .macroTrack, now: updated, pastTheCopy: true)
+        }
+        let cut = phase(.cut, from: today.adding(weeks: -3), weeks: 11)
+        do {
+            switch seed {
+            case .cut: try publish(cut)
+            case .plan:
+                let block = try current(moment).analysis?.block?.start ?? today
+                let upTo = block.adding(weeks: 3)
+                try publish(phase(.cut, from: upTo.adding(weeks: -8), weeks: 8), then: [phase(.maintenance, from: upTo, weeks: 6)])
+            case .learning: try publish(nil)
+            case .fast: try publish(nil, fast: PublishedFast(start: moment.now.addingTimeInterval(-30 * 3600), goalHours: 48))
+            case .scores: try seedMacrosScores(moment)
+            case .old: try publish(cut, daysAgo: StatsBoard.staleDays + 1)
+            case .damaged, .newer:
+                try publish(cut)
+                let url = sharedFiles.directory.appending(path: SharedKey.nutrition.path)
+                let file = try Data(contentsOf: url)
+                let newer = String(decoding: file, as: UTF8.self)
+                    .replacing("\"schemaVersion\":\(NutritionSummary.schemaVersion)", with: "\"schemaVersion\":99")
+                try (seed == .newer ? Data(newer.utf8) : file.prefix(file.count / 2)).write(to: url)
+            }
+        } catch let error as LiftCoreError {
+            throw error
+        } catch {
+            throw .storage("Couldn't seed Stadig Macro's files: \(LogWords.of(error))")
+        }
+        try reload(moment)
+    }
+
+    private func seedMacrosScores(_ moment: Moment) throws {
+        let now: [(stat: StatKind, score: Double, label: String)] = [(.vitality, 71, "Steady"), (.discipline, 64, "Most days")]
+        let stats = now.map { StatReading(stat: $0.stat, score: $0.score, label: $0.label, trend: .onPace, updated: moment.now) }
+        // A tenth of a point a day, up to today's.
+        var history: [StatKind: [ScorePoint]] = [:]
+        for one in now {
+            history[one.stat] = (0...42).reversed().map { ScorePoint(day: moment.today.adding(days: -$0), score: one.score - Double($0) / 10) }
+        }
+        try sharedFiles.write(
+            AppSummary(app: .macroTrack, updated: moment.now, stats: stats), to: .summary(.macroTrack), by: .macroTrack, now: moment.now,
+            pastTheCopy: true)
+        try sharedFiles.write(
+            ScoreHistory(app: .macroTrack, stats: history), to: .scores(.macroTrack), by: .macroTrack, now: moment.now, pastTheCopy: true)
+    }
+
+    /// `-sharedProfile`: somebody who set up Stadig Macro a month ago, for a setup here to go on from. Nothing where somebody is set up.
+    private func seedSharedProfile(_ moment: Moment) throws(LiftCoreError) {
+        guard temporaryFolder != nil else { return Self.log.error("-sharedProfile needs a store in memory: the real files are left alone") }
+        guard try current(moment).profile == nil else { return }
+        let made = moment.today.adding(days: -30).date(timeZone: moment.zone)
+        let profile = SharedProfile(
+            goals: [.leaner, .stronger], schedule: TrainingSchedule(daysPerWeek: 3, minutesPerSession: 60), experience: .intermediate,
+            sex: .female, birthYear: moment.today.year - 34, heightCm: 168, units: UnitPreference(weight: .kg, length: .cm),
+            createdBy: .macroTrack, createdAt: made, updatedAt: made)
+        do {
+            try sharedFiles.write(profile, to: .profile, by: .macroTrack, now: made, pastTheCopy: true)
+        } catch {
+            throw .storage("Couldn't seed the shared profile: \(LogWords.of(error))")
+        }
         try reload(moment)
     }
 

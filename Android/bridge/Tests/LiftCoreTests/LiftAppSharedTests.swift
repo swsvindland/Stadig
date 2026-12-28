@@ -56,12 +56,17 @@ extension LiftCoreSuites {
             /// Every file Stadig Macro serves, handed over, and read once they're all in. How many changed anything on disk, and the status.
             @discardableResult
             func hand(to app: LiftApp, at millis: Int64 = LiftAppSharedTests.now) throws -> (changed: Int, status: AppStatus) {
+                (try take(into: app, at: millis), try LiftAppTests.status(app.readSharedJSON(nowMillis: millis, zoneID: Today.oslo)))
+            }
+
+            /// The first half of that: they're in, and nothing has asked for them to be read.
+            func take(into app: LiftApp, at millis: Int64 = LiftAppSharedTests.now) throws -> Int {
                 var changed = 0
                 for path in SharedExchange.served(by: .macroTrack) {
                     guard let file = try? Data(contentsOf: macro.directory.appending(path: path)) else { continue }
                     if try app.takeShared(path: path, file: [UInt8](file), nowMillis: millis) { changed += 1 }
                 }
-                return (changed, try LiftAppTests.status(app.readSharedJSON(nowMillis: millis, zoneID: Today.oslo)))
+                return changed
             }
 
             /// Stadig Macro takes what Stadig Lift serves, and has it.
@@ -655,6 +660,108 @@ extension LiftCoreSuites {
                     _ = try phone.status(app)
                     #expect(app.read?.lifeModes.isEmpty == true && phone.files.read(.lifeModes)?.first?.isDeleted == true, "\(action)")
                 }
+            }
+        }
+
+        // MARK: A save between the taking and the reading
+
+        /// Whether the files are read before About you's save or by it, both edits are kept: made over what was held, the save would be the
+        /// later profile, and take Stadig Macro's height with it.
+        @Test(arguments: [true, false]) func aProfilesSaveKeepsWhatCameBeforeIt(read: Bool) throws {
+            try Self.phone { phone in
+                let app = try phone.setUp()
+                let typed = try ProfileEditTests.edit(app, try ProfileEditTests.open(app)) { $0.draft.experience = "experienced" }
+                try phone.write(Self.inMacro(try #require(app.read?.profile)) { $0.heightCm = 171 }, .profile, at: Self.now + Self.minute)
+                let later = Self.now + 2 * Self.minute
+                if read { try phone.hand(to: app, at: later) } else { #expect(try phone.take(into: app, at: later) == 1) }
+                let revision = app.revision
+                #expect(try ProfileEditTests.edit(app, typed, save: true, at: later).draft.heightCm == 171)
+                #expect(app.revision > revision)
+                try phone.hand(to: app, at: later + Self.minute)
+                try phone.handBack(at: later + Self.minute)
+                let profiles = [app.read?.profile, try ProfileEditTests.stored(app), phone.files.read(.profile), phone.macro.read(.profile)]
+                for profile in profiles { #expect(profile?.heightCm == 171 && profile?.experience == .experienced) }
+            }
+        }
+
+        /// An injury's end is put off in Stadig Macro, and an exercise allowed on it here.
+        @Test(arguments: [true, false]) func anAnswerKeepsWhatCameBeforeIt(read: Bool) throws {
+            try Self.phone { phone in
+                let app = try phone.setUp()
+                let knee = LifeModePeriod(
+                    kind: .injury(Injury(parts: [InjuredPart(.knee)], severity: .severe)), start: Today.december(14), end: Today.december(20),
+                    createdBy: .macroTrack, updatedAt: Self.date(Self.now - 2 * Self.minute))
+                try phone.write([knee], .lifeModes)
+                try phone.hand(to: app)
+                let since = Self.with(knee) { ($0.end, $0.updatedAt) = (Today.december(30), Self.date(Self.now - Self.minute)) }
+                try phone.write([since], .lifeModes, at: Self.now + 1)
+                if read { try phone.hand(to: app) } else { #expect(try phone.take(into: app) == 1) }
+                try PlanAnswersTests.answer(app, "allow") { ($0.exerciseID, $0.periodID) = ("barbell-back-squat", knee.id.uuidString) }
+                try phone.hand(to: app)
+                let kept = try #require(app.read?.lifeModes.first)
+                #expect(kept.end == Today.december(30) && kept.updatedAt > since.updatedAt)
+                #expect(try ExerciseScreenTests.page(app, "barbell-back-squat").standing?.injuries.first?.out != true)
+            }
+        }
+
+        /// One that was deleted in Stadig Macro stays so, though its sheet was open here and is saved after.
+        @Test(arguments: [true, false]) func aDeleteThatCameBeforeASaveHolds(read: Bool) throws {
+            try Self.phone { phone in
+                let app = try phone.setUp()
+                let trip = Self.trip(at: Self.now - 2 * Self.minute)
+                try phone.write([trip], .lifeModes)
+                try phone.hand(to: app)
+                let sheet = try LifeModeSheetTests.lifeMode(app, period: trip.id.uuidString)
+                try phone.write([trip.deleted(at: Self.date(Self.now - Self.minute))], .lifeModes, at: Self.now + 1)
+                if read { try phone.hand(to: app) } else { #expect(try phone.take(into: app) == 1) }
+                #expect(try LifeModeSheetTests.lifeMode(app, "save", draft: sheet.draft).done != nil)
+                try phone.hand(to: app)
+                #expect(app.read?.lifeModes.isEmpty == true && phone.files.read(.lifeModes)?.map(\.isDeleted) == [true])
+            }
+        }
+
+        /// A question that comes between two files has the first of them, and the second is read after it. Whoever asks for the reading then
+        /// hears that the screens have changed, though those questions read it all before.
+        @Test func whatAQuestionReadIsToldAfterIt() throws {
+            try Self.phone { phone in
+                let app = try phone.setUp()
+                let before = try phone.status(app)
+                try phone.write(Self.inMacro(try #require(app.read?.profile)) { $0.heightCm = 171 }, .profile, at: Self.now + Self.minute)
+                let later = Self.now + 2 * Self.minute
+                #expect(try phone.take(into: app, at: later) == 1)
+                _ = try app.todayJSON(minutes: 0, nowMillis: later, zoneID: Today.oslo)
+                #expect(app.read?.profile?.heightCm == 171 && app.read?.lifeModes == [])
+                try phone.write([Self.trip()], .lifeModes, at: Self.now + Self.minute)
+                #expect(try phone.take(into: app, at: later) == 1)
+                _ = try app.settingsJSON(nowMillis: later, zoneID: Today.oslo)
+                #expect(app.read?.profile?.heightCm == 171 && app.read?.lifeModes.count == 1)
+                let told = try phone.hand(to: app, at: later)
+                #expect(told.changed == 0 && told.status.revision == before.revision + 2)
+                #expect(try phone.hand(to: app, at: later).status == told.status)
+            }
+        }
+
+        /// The store can't give its own life modes for a while. About you is saved, over the profile that came, and nothing that came counts
+        /// as read until it all is.
+        @Test func aReadingThatFailsFailsNoSave() throws {
+            try Self.phone { phone in
+                let app = try phone.setUp()
+                let typed = try ProfileEditTests.edit(app, try ProfileEditTests.open(app)) { $0.draft.experience = "experienced" }
+                try phone.write(Self.inMacro(try #require(app.read?.profile)) { $0.heightCm = 171 }, .profile, at: Self.now + Self.minute)
+                try phone.write([Self.trip()], .lifeModes, at: Self.now + Self.minute)
+                let later = Self.now + 2 * Self.minute
+                app.beforeReadOf = { $0 is LifeModeRecord.Type ? .storage("gone") : nil }
+                #expect(try phone.take(into: app, at: later) == 2)
+                #expect(throws: LiftCoreError.self) { try app.readSharedJSON(nowMillis: later, zoneID: Today.oslo) }
+                #expect(app.sharedIsStale)
+                #expect(try ProfileEditTests.edit(app, typed, save: true, at: later).done != nil)
+                #expect(throws: LiftCoreError.self) { try app.readSharedJSON(nowMillis: later, zoneID: Today.oslo) }
+                app.beforeReadOf = nil
+                try phone.hand(to: app, at: later + Self.minute)
+                #expect(try !app.sharedIsStale && Self.periods(app).count == 1 && app.read?.lifeModes.count == 1)
+                try phone.handBack(at: later + Self.minute)
+                let profiles = [app.read?.profile, try ProfileEditTests.stored(app), phone.files.read(.profile), phone.macro.read(.profile)]
+                for profile in profiles { #expect(profile?.heightCm == 171 && profile?.experience == .experienced) }
             }
         }
 

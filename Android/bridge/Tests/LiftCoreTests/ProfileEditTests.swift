@@ -21,8 +21,8 @@ extension LiftCoreSuites {
         typealias Plan = PlanScreenTests
 
         @discardableResult
-        static func page(_ app: LiftApp, _ request: ProfileEditRequest) throws -> ProfileEditScreen {
-            try decoded(app.profileEditJSON(requestJSON: BridgeJSON.string(request), nowMillis: now, zoneID: Today.oslo))
+        static func page(_ app: LiftApp, _ request: ProfileEditRequest, at millis: Int64 = now) throws -> ProfileEditScreen {
+            try decoded(app.profileEditJSON(requestJSON: BridgeJSON.string(request), nowMillis: millis, zoneID: Today.oslo))
         }
 
         static let nothingTyped = ProfileTyping(birthYear: nil, height: nil, heightUnit: nil)
@@ -33,11 +33,12 @@ extension LiftCoreSuites {
 
         /// The page as Kotlin has it after `change`, sent back.
         @discardableResult
-        static func edit(_ app: LiftApp, _ on: ProfileEditScreen, save: Bool = false, _ change: (inout ProfileEditScreen) -> Void = { _ in }) throws
-            -> ProfileEditScreen
-        {
+        static func edit(
+            _ app: LiftApp, _ on: ProfileEditScreen, save: Bool = false, at millis: Int64 = now,
+            _ change: (inout ProfileEditScreen) -> Void = { _ in }
+        ) throws -> ProfileEditScreen {
             let sent = with(on, change)
-            return try page(app, ProfileEditRequest(save: save, original: sent.original, draft: sent.draft, typing: sent.typing))
+            return try page(app, ProfileEditRequest(save: save, original: sent.original, draft: sent.draft, typing: sent.typing), at: millis)
         }
 
         static func stored(_ app: LiftApp) throws -> SharedProfile { try #require(app.database.all(ProfileRecord.self).first).profile }

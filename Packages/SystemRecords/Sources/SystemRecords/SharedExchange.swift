@@ -18,6 +18,23 @@ public enum SharedExchange {
         }
     }
 
+    /// Of the `files` in a backup, those to restore where each app has its own folder: all but the apps' files that this app can't read. By
+    /// its date a damaged one could take a good one's place, and one from a newer app would keep out whatever the other app writes next
+    /// (`take`). They're still in the backup once this app is updated. `left` hears of each, and why.
+    public static func readable(_ files: [String: Data], left: (SharedFileProblem) -> Void) -> [String: Data] {
+        files.filter { path, file in
+            guard let problem = Kind.all[path]?.problem(file) else { return true }
+            left(problem)
+            return false
+        }
+    }
+
+    /// Whether a file at `path` would have the name of a folder that the apps' files are in, or be in a folder with the name of one of
+    /// them. The apps couldn't write theirs any more.
+    static func isInTheWay(_ path: String) -> Bool {
+        Kind.all.keys.contains { $0.hasPrefix(path + "/") || path.hasPrefix($0 + "/") }
+    }
+
     /// What became of a file that was handed over.
     public enum Taken: Hashable, Sendable {
         /// Written as it came.
@@ -94,13 +111,19 @@ public enum SharedExchange {
     /// One of the files the apps write, whatever its payload.
     private struct Kind: Sendable {
         let schemaVersion: Int
-        /// Whether the bytes decode, migrated when they're older.
-        let reads: @Sendable (Data) -> Bool
+        /// Why the bytes can't be read. Nil when they decode, migrated when they're older.
+        let problem: @Sendable (Data) -> SharedFileProblem?
 
         init<T>(_ key: SharedKey<T>) {
             schemaVersion = key.schemaVersion
-            reads = { Self.payload(key, $0) != nil }
+            problem = { file in
+                var problem: SharedFileProblem?
+                _ = key.open(file) { problem = $0 }
+                return problem
+            }
         }
+
+        func reads(_ file: Data) -> Bool { problem(file) == nil }
 
         static let all: [String: Kind] = [
             SharedKey.profile.path: Kind(.profile),
@@ -113,11 +136,6 @@ public enum SharedExchange {
             SharedKey.scores(.macroTrack).path: Kind(.scores(.macroTrack)),
         ]
 
-        static func lifeModes(_ file: Data) -> [LifeModePeriod]? { payload(.lifeModes, file) }
-
-        private static func payload<T>(_ key: SharedKey<T>, _ file: Data) -> T? {
-            guard let envelope = try? key.decodeEnvelope(file) else { return nil }
-            return envelope.payload
-        }
+        static func lifeModes(_ file: Data) -> [LifeModePeriod]? { SharedKey.lifeModes.open(file) { _ in }?.payload }
     }
 }

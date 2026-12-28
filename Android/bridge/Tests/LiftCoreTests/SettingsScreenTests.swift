@@ -16,8 +16,8 @@ extension LiftCoreSuites {
     struct SettingsScreenTests: SheetSuite {
         typealias Plan = PlanScreenTests
 
-        static func settings(_ app: LiftApp) throws -> SettingsScreen {
-            try decoded(app.settingsJSON(nowMillis: now, zoneID: Today.oslo))
+        static func settings(_ app: LiftApp, at millis: Int64 = now) throws -> SettingsScreen {
+            try decoded(app.settingsJSON(nowMillis: millis, zoneID: Today.oslo))
         }
 
         @discardableResult
@@ -161,7 +161,7 @@ extension LiftCoreSuites {
         @Test func anOldRecordKeepsItsId() throws {
             let id = UUID()
             let app = try LiftApp(path: "", inMemory: true)
-            let records = try OnboardingRecords(Today.answers, today: Today.december(14), now: Self.date(Self.now))
+            let records = try OnboardingRecords(Today.answers, over: nil, today: Today.december(14), now: Self.date(Self.now))
             let gym = Gym.preset(.fullGym, unit: .kg)
             var settings = LiftSettings(id: id, gymID: gym.id)
             settings.onboardedAt = Self.date(Self.now)

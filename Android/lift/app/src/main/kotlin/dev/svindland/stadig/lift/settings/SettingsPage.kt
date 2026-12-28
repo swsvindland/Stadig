@@ -49,7 +49,10 @@ internal fun SettingsPage(
     ) {
         val screen = state.screen ?: return@SettingsColumn
         screen.profile?.let { profile ->
-            SettingsSection(stringResource(SharedR.string.settings_about_you)) {
+            SettingsSection(
+                stringResource(SharedR.string.settings_about_you),
+                stringResource(SharedR.string.settings_about_you_shared),
+            ) {
                 PageRow(
                     stringResource(SharedR.string.settings_profile),
                     SettingsText.profile(profile, strings()),
@@ -111,15 +114,20 @@ private fun ColumnScope.Training(
         Choices(SharedR.string.settings_benchmark, screen.benchmarks, screen.benchmark, "settings.benchmark") {
             model.choose("benchmark", it)
         }
-        MenuRow(
-            stringResource(SharedR.string.settings_phase),
-            options =
-                listOf(null to stringResource(SharedR.string.settings_phase_not_set)) +
-                    screen.phases.map { it.id to it.label },
-            selected = screen.phase,
-            tag = "settings.phase",
-            optionTag = { "settings.phase.${it ?: "none"}" },
-        ) { model.choose("phase", it) }
+        val macroPhase = screen.macroPhase
+        if (macroPhase == null) {
+            MenuRow(
+                stringResource(SharedR.string.settings_phase),
+                options =
+                    listOf(null to stringResource(SharedR.string.settings_phase_not_set)) +
+                        screen.phases.map { it.id to it.label },
+                selected = screen.phase,
+                tag = "settings.phase",
+                optionTag = { "settings.phase.${it ?: "none"}" },
+            ) { model.choose("phase", it) }
+        } else {
+            FactRow(stringResource(SharedR.string.settings_phase_macro), macroPhase, "settings.macroPhase")
+        }
     }
     SettingsSection(
         title = null,

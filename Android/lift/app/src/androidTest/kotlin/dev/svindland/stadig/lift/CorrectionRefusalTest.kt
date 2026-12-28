@@ -3,10 +3,7 @@ package dev.svindland.stadig.lift
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -95,8 +92,6 @@ class CorrectionRefusalTest {
         refusedNews = news,
     )
 
-    private lateinit var modes: InputModeManager
-
     /** How much had been sent as Try again was pressed. */
     private var retriedAfter: Int? = null
 
@@ -110,7 +105,6 @@ class CorrectionRefusalTest {
             }.takeIf { failed }
         val send: (SessionRequest) -> Unit = { sent += it }
         rule.setContent {
-            modes = LocalInputModeManager.current
             StadigTheme(accent = Ink.lift) {
                 if (cardio == null) {
                     EditSetSheet(edit, problem, send)
@@ -272,7 +266,7 @@ class CorrectionRefusalTest {
     fun aSecondEnterOnSaveKeepsTheCorrection() {
         fun actions() = sent.map { it.action }
         host()
-        rule.runOnUiThread { modes.requestInputMode(InputMode.Keyboard) }
+        useTheKeys()
         rule.letADoubleTapPass()
         rule.mainClock.autoAdvance = false
         rule.onNodeWithTag("editSet.save").performSemanticsAction(SemanticsActions.RequestFocus)

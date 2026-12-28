@@ -69,7 +69,9 @@ extension LiftCoreSuites {
             _ = try plan(app)
             let state = try #require(app.read)
             var next = try #require(state.snapshot).generate(kind: .standard, start: start)
-            next.createdAt = date(now)
+            // Never at the instant the one it follows was made, as a test that has only just set up would have it: which of two that start
+            // the same day counts would then turn on their random ids.
+            next.createdAt = date(now).addingTimeInterval(1)
             try app.save(Replan.stamped(Replan.records(next: next, current: state.analysis?.mesocycle), now: date(now)))
             _ = try plan(app)
         }
