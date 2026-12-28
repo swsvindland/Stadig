@@ -159,7 +159,8 @@ public struct LiftAnalysis: Sendable {
     public var mesocycle: Mesocycle?
     /// The current block after vacations: what the calendar, the Plan screen and today's session follow.
     public var block: TrainingBlock?
-    /// A block accepted to start after the current one.
+    /// A block accepted to start after the current one, as stored: what's rebuilt, compared and saved. What's said of its days is
+    /// `waiting`'s.
     public var upcoming: Mesocycle?
     /// The stored block with its deload moved to today, when the Fatigue Budget calls for one after two
     /// loading weeks: what "Deload now" saves as the mesocycle's block (or its deload start, end and
@@ -187,9 +188,24 @@ public struct LiftAnalysis: Sendable {
     public var learnedRests: [String: LearnedRest] = [:]
     /// The day each mobility drill was last done, so a session's are the ones that have waited longest.
     public var drillsDone: [String: Day] = [:]
+    /// The trips the blocks are reshaped around, an open one up to today.
+    public var vacations: [DayRange] = []
     /// Each lift's best estimate in every session, oldest first, by its own load basis and `trust`
     /// (`StrengthEstimator.sessionBests`), so nothing that follows reads the whole history again.
     public var bests: [String: [(day: Day, e1rm: Double)]] = [:]
+
+    /// A stored block as its trips leave it, by the rule the block running now goes by.
+    public func reshaped(_ mesocycle: Mesocycle) -> Mesocycle { mesocycle.reshaped(around: vacations) }
+
+    /// The block that waits for its start, as its trips leave it. Every date that's said of it is this one's: a trip over its first days
+    /// has it start after them.
+    public var waiting: Mesocycle? { upcoming.map(reshaped) }
+
+    /// The day a replan's sheet says its block starts. For the waiting block, rebuilt for its start, that's `waiting`'s. Any other starts
+    /// where the block running now stops, which the same sentence says, so it's the target's own.
+    public func shownStart(of target: ReplanTarget) -> Day {
+        target.effect == .waiting ? waiting?.block.start ?? target.start : target.start
+    }
 
     /// Whether "Plan the next block" is offered on `today`: the assessment is done (or can finish early), or
     /// the block is over or in the last days of its deload, and no next block is waiting already.
@@ -198,6 +214,15 @@ public struct LiftAnalysis: Sendable {
         let assessmentDone = assessment.map { $0.complete || $0.canFinishEarly } ?? false
         let ending = today > block.end || block.week(of: today) == .deload && today.days(until: block.end) <= 2
         return assessmentDone || ending
+    }
+}
+
+extension Mesocycle {
+    /// As the trips leave it (`BlockScheduler.reflow`): its dates, and why when they moved. All else of it stays.
+    func reshaped(around vacations: [DayRange]) -> Mesocycle {
+        var reshaped = self
+        reshaped.block = BlockScheduler.reflow(block, vacations: vacations)
+        return reshaped
     }
 }
 
@@ -280,15 +305,8 @@ public enum Analyst {
         let upcoming = later.last { $0.block.start == later.first?.block.start }
         // Reshaped around vacations. The planner, the widget and the assessment read the block from
         // the mesocycle, so they get the reshaped one too and agree with the calendar.
-        let vacations = state.lifeModes.compactMap { period -> DayRange? in
-            if case .vacation = period.kind { return period.range(openUntil: today) }
-            return nil
-        }
-        let reshaped = mesocycle.map { mesocycle in
-            var reshaped = mesocycle
-            reshaped.block = BlockScheduler.reflow(mesocycle.block, vacations: vacations)
-            return reshaped
-        }
+        let vacations = PlanFacts.vacations(state.lifeModes, today: today)
+        let reshaped = mesocycle?.reshaped(around: vacations)
         let block = reshaped?.block
 
         // Stalls, read by phase and fatigue.
@@ -351,13 +369,13 @@ public enum Analyst {
             if BlockScheduler.reflow(taken, vacations: vacations).week(of: today) == .deload { suggestedDeload = taken }
         }
 
-        let upcomingBlock = upcoming.map { BlockScheduler.reflow($0.block, vacations: vacations) }
-        let calendar = BlockScheduler.calendar(blocks: [block, upcomingBlock].compactMap { $0 }, today: today)
+        let calendar = BlockScheduler.calendar(blocks: [block, upcoming?.reshaped(around: vacations).block].compactMap { $0 }, today: today)
         var analysis = LiftAnalysis(
             trust: trust, history: history, strength: strength, stalls: stalls, fatigue: fatigue, discipline: discipline,
             physique: physique, agility: agility, endurance: endurance, phase: phase, life: life, mesocycle: mesocycle,
             block: block, upcoming: upcoming, suggestedDeload: suggestedDeload, next: next, assessment: assessment,
             actions: [], quests: [], calendar: calendar, adherence: adherence)
+        analysis.vacations = vacations
         analysis.heat = sessions.flatMap { $0.heat ?? [] }.sorted { $0.date < $1.date }
         analysis.cardio = Dictionary(grouping: sessions.flatMap(\.conditioning), by: \.exerciseID)
         analysis.steps = stepAim

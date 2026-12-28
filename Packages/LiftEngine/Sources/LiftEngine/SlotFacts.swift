@@ -32,7 +32,8 @@ public struct SlotFacts: Hashable, Sendable {
         public var partners: [Exercise]
     }
 
-    /// Nil unless the next session is this day's and has the slot's own exercise in it.
+    /// Nil unless the next session is this day's and has the slot's own exercise in it, and for anything but a lift: a stretch and a
+    /// bike are planned as a set of one, which says nothing of the hold or the minutes.
     public var next: Next?
     public var rests: Rests
 
@@ -42,7 +43,7 @@ public struct SlotFacts: Hashable, Sendable {
     }
 
     public static func next(_ slot: SlotPlan, day: PlannedDay, current: Bool, in snapshot: LiftSnapshot) -> Next? {
-        guard current, let plan = snapshot.plan(), plan.dayID == day.id, let item = plan.item(for: slot) else { return nil }
+        guard current, slot.isLift, let plan = snapshot.plan(), plan.dayID == day.id, let item = plan.item(for: slot) else { return nil }
         return Next(item, today: snapshot.analysis?.next?.scheduledToday == true)
     }
 

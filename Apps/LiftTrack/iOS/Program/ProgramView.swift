@@ -70,12 +70,13 @@ struct ProgramView: View {
         Group {
             if pane == .next, let next {
                 BlockPane(
-                    mesocycle: next.mesocycle, block: next.mesocycle.block, selection: $selection, title: nextTitle(next), editable: next.planned)
+                    mesocycle: next.mesocycle, block: next.mesocycle.block, selection: $selection, title: nextTitle(next.planned),
+                    editable: next.planned)
             } else if sideBySide, let next {
                 HStack(spacing: 0) {
                     BlockPane(mesocycle: current, block: block, selection: $selection, title: nil, editable: true)
                     Divider()
-                    NextBlockColumn(mesocycle: next.mesocycle, title: nextTitle(next), planned: next.planned) { pane = .next }
+                    NextBlockColumn(mesocycle: next.mesocycle, title: nextTitle(next.planned), planned: next.planned) { pane = .next }
                         .frame(width: 380)
                 }
             } else {
@@ -89,8 +90,11 @@ struct ProgramView: View {
         }
     }
 
-    private func nextTitle(_ next: (mesocycle: Mesocycle, planned: Bool)) -> String {
-        next.planned ? "Next block · starts \(Format.day(next.mesocycle.block.start))" : "Next block · offered, not planned yet"
+    /// The date is the one a trip leaves the block, as Plan and the calendar have it. The weeks under it are the block's as it was
+    /// planned, as the running block's are under theirs.
+    private func nextTitle(_ planned: Bool) -> String {
+        guard planned, let waiting = model.analysis?.waiting else { return "Next block · offered, not planned yet" }
+        return "Next block · starts \(Format.day(waiting.block.start))"
     }
 
     @ToolbarContentBuilder
@@ -144,16 +148,15 @@ struct ProgramView: View {
         }
     }
 
-    /// The selected slot, in whichever block it's in.
+    /// The selected slot, in whichever block it's in, as the desk's row for it shows it (`LiftSnapshot.slot(_:in:)`).
     private func findSlot() -> (mesocycle: Mesocycle, day: PlannedDay, slot: SlotPlan, editable: Bool)? {
         guard let selection else { return nil }
         var blocks: [(Mesocycle, Bool)] = []
         if let current = model.analysis?.mesocycle { blocks.append((current, true)) }
         if let next { blocks.append((next.mesocycle, next.planned)) }
+        let known = model.knownNow
         for (mesocycle, editable) in blocks {
-            for day in mesocycle.days {
-                if let slot = day.slots.first(where: { $0.id == selection }) { return (mesocycle, day, slot, editable) }
-            }
+            if let found = known.slot(selection, in: mesocycle) { return (mesocycle, found.day, found.slot, editable) }
         }
         return nil
     }

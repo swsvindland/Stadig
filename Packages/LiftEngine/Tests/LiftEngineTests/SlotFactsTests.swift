@@ -50,6 +50,14 @@ struct SlotFactsTests {
         #expect(SlotFacts.next(other, day: day, current: true, in: snapshot) != nil, "the others are asked what they were")
     }
 
+    /// They're in the session, as a set of one each, or of the drill's repetitions with no load: "1 × 1" over a stretch or a bike.
+    @Test func aDrillAndCardioAreAskedNoSets() throws {
+        let (snapshot, block, day, plan) = try desk()
+        let others = snapshot.shown(day, minutes: block.minutesPerSession).slots.filter { !$0.isLift }
+        #expect(others.contains { plan.item(for: $0)?.workSets.isEmpty == false })
+        #expect(others.allSatisfy { SlotFacts.next($0, day: day, current: true, in: snapshot) == nil })
+    }
+
     /// On a rest day the next session is another day's.
     @Test func nextWhenItIsntTodays() throws {
         var (snapshot, _, day, _) = try desk()
@@ -69,6 +77,36 @@ struct SlotFactsTests {
         var twin = day
         twin.id = UUID()
         #expect(SlotFacts.next(slot, day: twin, current: true, in: snapshot) == nil, "the same slot, on a day that isn't next")
+    }
+
+    /// By the id its row has on the desk: a session's mobility is worked out for today, so the program's own drill in the same place is
+    /// another exercise, and while a test is offered every one is a place further on.
+    @Test(arguments: [true, false]) func aSlotIsFoundAsItsDayShowsIt(offersTest: Bool) throws {
+        var (snapshot, block, _, _) = try desk()
+        snapshot.offersMobilityTests = offersTest
+        var moved = 0
+        for day in block.days {
+            let shown = snapshot.shown(day, minutes: block.minutesPerSession)
+            for slot in shown.slots {
+                let found = try #require(snapshot.slot(slot.id, in: block))
+                #expect(found.slot == slot && found.day == day, "the stored day, which is what's fitted to another length and saved")
+                if day.slots.first(where: { $0.id == slot.id })?.exerciseID != slot.exerciseID { moved += 1 }
+            }
+            let tests = shown.blocks.first { $0.kind == .cooldown }?.slots.filter { MobilityTest(exerciseID: $0.exerciseID) != nil }
+            #expect(tests?.count == (offersTest ? 1 : 0))
+        }
+        #expect(moved > 0, "the program's own mobility is another")
+        #expect(snapshot.slot(UUID(), in: block) == nil)
+    }
+
+    /// The program's own drills aren't on the desk of somebody who has mobility off.
+    @Test func aSlotThatIsntShownIsNone() throws {
+        var (snapshot, block, day, _) = try desk()
+        let drill = try #require(day.blocks.first { $0.kind == .cooldown }?.slots.first)
+        #expect(snapshot.slot(drill.id, in: block) != nil)
+        snapshot.settings.offersMobility = false
+        #expect(snapshot.slot(drill.id, in: block) == nil)
+        #expect(snapshot.slot(try #require(day.strengthSlots.first).id, in: block)?.slot == day.strengthSlots.first)
     }
 
     @Test func itsRestsItsFillerAndItsPartners() throws {

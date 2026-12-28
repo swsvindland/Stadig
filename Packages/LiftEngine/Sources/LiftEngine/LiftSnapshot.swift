@@ -162,6 +162,16 @@ public struct LiftSnapshot: Sendable {
         inSessionOrder(day, minutes: minutes).showingSupersets(settings.pairsSupersets)
     }
 
+    /// The slot a row of a shown day stands for, by its id, and the stored day it's in. Looked up in the days as they're shown: a lift
+    /// keeps its id there, but mobility is worked out for today, so the program's own drill in the same place is another exercise. The
+    /// day is the stored one, which is what's fitted to another length and what a swap is saved to.
+    public func slot(_ id: UUID, in mesocycle: Mesocycle) -> (day: PlannedDay, slot: SlotPlan)? {
+        for day in mesocycle.days {
+            if let slot = shown(day, minutes: mesocycle.minutesPerSession).slots.first(where: { $0.id == id }) { return (day, slot) }
+        }
+        return nil
+    }
+
     /// The weeks each of a day's lifts ends in a rest-pause or drop set, by slot and then loading
     /// week, as the session planner will style them (`SetStyles.byWeek`). It's the day's few slots
     /// over the block's weeks, with each lift's history a lookup in what the analysis already

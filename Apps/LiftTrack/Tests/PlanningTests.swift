@@ -318,6 +318,32 @@ struct PlanningTests {
         #expect(model.analysis?.mesocycle?.id == current.id && model.analysis?.block?.end == end)
     }
 
+    @Test("A trip over a planned next block's first days moves the date that's said, and a swap and a replan keep the one it's planned for")
+    func aTripOverTheNextBlocksStart() throws {
+        let app = TestApp()
+        let model = app.onboarded()
+        _ = blockRunningAWeek(app, model)
+        let start = model.nextBlockStart
+        model.accept(nextBlock: model.generate(kind: .standard, start: start))
+        let next = try #require(model.analysis?.upcoming)
+        let trip = LifeModePeriod(kind: .vacation, start: start, end: start.adding(days: 6), createdBy: .liftTrack)
+        #expect(model.save(lifeMode: trip))
+        #expect(model.analysis?.waiting?.block.start == start.adding(days: 7) && model.analysis?.upcoming?.block == next.block)
+
+        let day = try #require(next.days.first)
+        let slot = try #require(day.strengthSlots.first)
+        let other = try #require(model.swapCandidates(for: slot.exerciseID).first)
+        #expect(model.swap(slot: slot.id, day: day.id, of: next.id, to: other.id))
+        let swapped = try #require(model.mesocycles.first { $0.id == next.id })
+        #expect(swapped.block == next.block && swapped.days.first?.strengthSlots.first?.exerciseID == other.id)
+
+        let target = try #require(model.replanTarget)
+        #expect(target.waiting && target.start == start)
+        model.replan(target, with: model.generate(kind: .standard, start: target.start, replanning: target))
+        #expect(model.mesocycles.first { $0.id == next.id }?.block.start == start)
+        #expect(model.analysis?.waiting?.block.start == start.adding(days: 7))
+    }
+
     @Test("An assessment finished early gives way today and ends yesterday")
     func assessmentFinishedEarly() throws {
         let model = TestApp().onboarded()
