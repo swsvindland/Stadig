@@ -40,7 +40,7 @@ data class MacroAmountState(
     /** The unit and the count it opened at, which tell whether it's been changed. */
     val openedUnit: String?,
     val openedCount: Double,
-    /** The logged food as it was when the sheet opened. Null for a food to log. */
+    /** The logged food as it was when the sheet opened. Of a food to log, the numbers it was shown at: null for the catalog's. */
     val copy: String?,
     /** The sheet itself, as two can be opened on the same copy. Null for a food to log. */
     val sheet: String?,

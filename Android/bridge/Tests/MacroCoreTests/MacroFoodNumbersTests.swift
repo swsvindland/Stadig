@@ -86,6 +86,10 @@ extension MacroCoreSuites {
                 editor.typed == MacroFoodTyped(name: "Bananas, raw", brand: "", kcal: "105", protein: "1.3", carbs: "26.9", fat: "0.4", mark: "."))
             #expect(editor.short == "Bananas" && editor.marker == FoodMarker.of("Bananas, raw") && editor.per == "1 medium · 118 g")
             #expect(!editor.own && editor.catalog == nil && editor.refused.isEmpty && !editor.tooMuch && editor.canSave)
+            var renamed = try HandLog.bananaNumbers(app)
+            try renamed.type(\.name, "Coffee")
+            #expect(
+                renamed.editor.marker == FoodMarker.of("Coffee") && renamed.editor.short == "Bananas", "the marker follows the name as it's typed")
             #expect(try HandLog.bananaNumbers(app, "g", "1500").editor.typed.kcal == "1335", "with no comma, which would be a decimal mark to some")
 
             try HandLog.correct(app)
@@ -564,6 +568,18 @@ extension MacroCoreSuites {
         }
 
         // MARK: - The log
+
+        /// A save that's refused has read nothing new, since a refusal can't say that there's something to read.
+        @Test func aMarkThatIsntOneIsRefusedFirst() throws {
+            let app = try Self.app()
+            var numbers = try HandLog.bananaNumbers(app)
+            try app.database.save([FoodCorrection(food: try HandLog.packaged(app), updatedAt: MacroAppTests.date(HandLog.now))])
+            numbers.editor.typed.mark = ".."
+            #expect(throws: MacroCoreError.self) { try numbers.save() }
+            #expect(app.records?.own.corrections.isEmpty == true)
+            numbers.editor.typed.mark = "."
+            #expect(try numbers.save().kind == "tooLate" && app.records?.own.corrections.count == 1)
+        }
 
         /// Kotlin logs an error's words, and nobody's food or numbers belong there.
         @Test func noErrorSaysWhatWasTyped() throws {

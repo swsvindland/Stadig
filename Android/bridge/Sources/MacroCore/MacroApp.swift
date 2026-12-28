@@ -67,8 +67,9 @@ public final class MacroApp {
     /// What the logger offers at the time it logs at, as last made.
     var loggerSuggestions: LoggerSuggestions?
 
-    /// The taps in a composer or the logger whose save failed, by their action's id: each logs the same when it's tried again. One that the
-    /// store has answered isn't among them, whatever it answered: what it refused can't be tried again.
+    /// The taps in a composer or the logger whose save failed, by their action's id: each logs the same when it's tried again, until a
+    /// food's numbers change (`forgetOffers`). One that the store has answered isn't among them, whatever it answered: what it refused can't
+    /// be tried again.
     var failedTaps = Offers<FoodTap>(kept: 16)
 
     /// The logged foods whose amounts have been opened, each as it was then: a day's worth of sheets.
@@ -93,10 +94,9 @@ public final class MacroApp {
     /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
     /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
     /// can, has to put both back to false, and `setupsWeighIn` and `setupsTargets` to nil, or the setup after it would save nothing. It has to empty
-    /// `actions`, `nowChips`, `usualOffers`, `tileOffers`, `matchOffers`, `fitsOffers`, `loggerOffers`, `loggerSuggestions`, `failedTaps` and
-    /// `openedFoods` as well, which hold food as it was logged and offered: an Undo, a chip, a usual meal, a tile, a match, what fits tonight,
-    /// a row of the logger's or a Try again from before would bring some of it back. What was read, and what's made of it (the days' scores,
-    /// the person's own foods and what was found with them, the log as suggestions read it), goes with `forgetRecords`, for a restore too.
+    /// `actions` as well, or an Undo from before would bring some of it back. What was read, what's made of it (the days' scores, the person's
+    /// own foods and what was found with them, the log as suggestions read it) and what's on offer or was opened of it goes with
+    /// `forgetRecords`, for a restore too.
     /// `unfinished` and `finishedUnsaid` too, or Try again, or the next change, would save the rest of a change to a plan that's gone. The
     /// last start needs nothing: it's known by its plan (`PlansOnOffer.started`), so its tap has changed once that is erased. What
     /// `MacroAppModel` holds to try again has to go with them: the offers are numbered from 1 again, and an old number would log another

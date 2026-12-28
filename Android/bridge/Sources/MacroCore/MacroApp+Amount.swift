@@ -26,13 +26,13 @@ extension MacroApp {
         guard var open = try open(request, records, moment) else { return BridgeJSON.string(MacroAmountScreen(letGo: false)) }
         // A key on an amount that's gone was for what isn't on screen any more.
         if let key = request.key, open.isAsSent { try open.draft.press(key) }
-        return BridgeJSON.string(MacroAmountScreen(amount: shown(open, request, records.own), letGo: !open.isAsSent))
+        return BridgeJSON.string(MacroAmountScreen(amount: shown(open, request, records.ownRecords), letGo: !open.isAsSent))
     }
 
     /// An amount as its sheet shows it, for a key and for new numbers of its food alike.
-    func shown(_ open: OpenAmount, _ request: MacroAmountRequest, _ own: OwnFoods) -> MacroAmount {
+    func shown(_ open: OpenAmount, _ request: MacroAmountRequest, _ own: OwnRecords) -> MacroAmount {
         let copy = open.draft.entry.map { openedFoods.offer($0, as: Self.copyID($0, in: request.meal)) }
-        var amount = MacroAmount(open.draft, copy: copy, own, locale: Self.plain)
+        var amount = MacroAmount(open.draft, copy: copy ?? Self.numbersID(open.draft.food, own), own.own, locale: Self.plain)
         if copy != nil { amount.state.sheet = (open.isAsSent ? request.state?.sheet : nil) ?? UUID().uuidString }
         if request.meal != nil {
             amount.timeMillis = nil
@@ -43,7 +43,8 @@ extension MacroApp {
 
     /// Saves an amount, a time or both, or logs the food (a `MacroAmountSave`), and says so as `BridgeJSON` of a `MacroReceipt`: "saved",
     /// which has nothing to say and no Undo, or "logged". It's "tooLate" when the food has gone, or when anything but this sheet has
-    /// changed it since the sheet opened, and "notSaved" without an amount.
+    /// changed it since the sheet opened, and "notSaved" without an amount. A food to log is "tooLate" at other numbers than the sheet
+    /// showed: asked for again it has them, at the amount that was set.
     public func saveAmountJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroAmountSave = try Self.decode(requestJSON)
@@ -63,6 +64,7 @@ extension MacroApp {
             guard let record = request.record, let source = request.source.flatMap(EntrySource.init(rawValue:)) else {
                 throw .invalidRequest("A food to log needs its record's id and a source")
             }
+            if let state = request.request.state, state.copy != Self.numbersID(draft.food, records.ownRecords) { return tooLate(moment) }
             guard let food = draft.food, let unit = draft.amount.unit, let count = draft.amount.count else {
                 return notSaved(draft.food.map { [$0.name] } ?? [], moment)
             }
@@ -134,6 +136,11 @@ extension MacroApp {
 
     /// What names a food as it is now, in the log or in a saved meal, where a food keeps the id and the stamp it was logged with.
     static func copyID(_ food: FoodEntry, in meal: String?) -> String { MacroTile.id(food) + (meal.map { "/\($0)" } ?? "") }
+
+    /// What names the numbers that a food to log has now. Nil for the catalog's.
+    private static func numbersID(_ food: Food?, _ own: OwnRecords) -> String? {
+        food.flatMap { food in own.stamp(of: food.id).map { "\(food.id)-\($0.wholeMilliseconds)" } }
+    }
 
     /// The logged food as it was when its sheet opened, which is what the amount was set on: twice what was logged is twice that, also when
     /// it's saved again after an answer that was lost. On iOS the sheet holds the food itself. Nil when anything but this sheet has changed

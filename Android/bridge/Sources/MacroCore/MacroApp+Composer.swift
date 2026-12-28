@@ -66,12 +66,13 @@ extension MacroApp {
     }
 
     /// Logs what a tap is for, as `making` works it out, and keeps that while it can be tried again. Nil when `making` finds that what was
-    /// tapped isn't known any more.
+    /// tapped isn't known any more, and for one that failed before a food's numbers changed (`FoodTap.outdate`).
     func log(
         _ action: String, asked: FoodTap.Asked, _ moment: Moment, making: () throws(MacroCoreError) -> FoodTap?
     ) throws(MacroCoreError) -> (tap: FoodTap, receipt: MacroReceipt)? {
         var made = failedTaps[action]
         if let made, made.asked != asked { throw Self.anothers(action, sentTo: made.asked.call, now: asked.call) }
+        if made?.isOutdated == true { return nil }
         if made == nil { made = try making() }
         guard let tap = made else { return nil }
         let receipt: MacroReceipt
@@ -245,6 +246,12 @@ struct FoodTap {
     var said = MacroApp.Logged.foods
     /// What a composer's took of the words. Nil for a tile's, and the logger's.
     var typed: TypedFoods?
+    /// Whether it's too late to try it again.
+    private(set) var isOutdated = false
+
+    /// It said numbers that may not be the ones there are now. The tap itself is still known, since one that wasn't would be worked out
+    /// anew, at numbers that weren't on the screen.
+    mutating func outdate() { (foods, typed, isOutdated) = ([], nil, true) }
 }
 
 /// What a tap takes of the words typed, and what it leaves.
@@ -296,8 +303,9 @@ struct Offers<Offered> {
     init(kept: Int) { self.kept = kept }
 
     /// Lets go of what has been offered. What's offered from then on goes by another id, or a tap on a screen from before would be one on
-    /// what has its place now.
+    /// what has its place now. With nothing offered since the last time there's no screen from before.
     mutating func forget() {
+        guard !offered.isEmpty else { return }
         offered = []
         times += 1
     }
@@ -312,6 +320,14 @@ struct Offers<Offered> {
     }
 
     mutating func remove(_ id: String) { offered.removeAll { $0.id == id } }
+
+    /// Lets go of all of it where the ids are looked up by name (`openedFoods`): what's kept from then on goes by the same names.
+    mutating func empty() { offered = [] }
+
+    /// Changes each one where it is.
+    mutating func change(_ change: (inout Offered) -> Void) {
+        for index in offered.indices { change(&offered[index].what) }
+    }
 
     /// Nil for one that was never offered, or too long ago to know.
     subscript(id: String) -> Offered? { offered.first { $0.id == id }?.what }

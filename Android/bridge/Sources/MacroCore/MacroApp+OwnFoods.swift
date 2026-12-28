@@ -16,16 +16,22 @@ extension MacroApp {
         search.logChanged()
         // A star changes which foods are listed, and not what any of them comes to.
         guard own.foods != before.foods || own.corrections != before.corrections else { return }
-        // What's on offer says the numbers from before, and a tap logs the ones there are now, which nobody has read: it's too late for it.
-        // What couldn't be saved can still be tried again as it was.
+        forgetOffers()
+        // As from another time of day, so that it's ranked again when it's next asked for.
+        analysed?.ranking.at = .distantPast
+    }
+
+    /// Lets go of all that's on offer, when the numbers it says may not be the ones a tap would log now: nobody has read those, so it's too
+    /// late for it. It's too late for what couldn't be saved as well, whichever food it was, or trying it again would log the old numbers or
+    /// ones that weren't on the screen.
+    func forgetOffers() {
         nowChips.forget()
         usualOffers.forget()
         tileOffers.forget()
         matchOffers.forget()
         fitsOffers.forget()
         loggerOffers.forget()
-        // As from another time of day, so that it's ranked again when it's next asked for.
-        analysed?.ranking.at = .distantPast
+        failedTaps.change { $0.outdate() }
     }
 
     // MARK: - The log as suggestions read it
@@ -127,7 +133,7 @@ extension MacroApp {
         let refused = numbers.refused(fields, number: number)
         return MacroFoodEditor(
             copy: copy ?? Self.copy(of: food.id, records.ownRecords), typed: typed, short: FoodLabel.short(food.name),
-            marker: FoodMarker.of(food.name), per: numbers.per, own: CustomFoodRecord.recordID(fromFoodID: food.id) != nil,
+            marker: FoodMarker.of(typed.name), per: numbers.per, own: CustomFoodRecord.recordID(fromFoodID: food.id) != nil,
             catalog: records.own.isCorrected(food.id) ? search.catalogFood(food.id)?.source.rawValue : nil,
             refused: MacroFoodField.allCases.filter { refused.contains($0.field) }.map(\.rawValue),
             tooMuch: numbers.tooMuch(fields, number: number) != nil, canSave: numbers.corrected(fields, number: number) != nil)
@@ -159,7 +165,7 @@ extension MacroApp {
             var open = open
             if let food { open.draft.use(food) }
             return MacroFoodSaved(
-                kind: kind.rawValue, amount: shown(open, request.amount, self.records?.own ?? records.own), status: status(moment))
+                kind: kind.rawValue, amount: shown(open, request.amount, self.records?.ownRecords ?? records.ownRecords), status: status(moment))
         }
         guard let typed = request.typed else {
             let corrections = stored.corrections.filter { $0.food.id == food.id }
@@ -189,6 +195,8 @@ extension MacroApp {
     /// The answer to a save on a food that has changed since its numbers were opened. Where it says what was typed already, an answer was
     /// lost, and it's saved. Else it's too late, with the food as it is now.
     private func changedSince(_ request: MacroFoodSave, _ moment: Moment) throws(MacroCoreError) -> MacroFoodSaved {
+        // Before the store is read again: a mark that isn't one is refused, and nothing says then that the revision has moved.
+        let number = try Self.reader(request.typed?.mark ?? ".")
         // The store can have what this handle hasn't read.
         stale = true
         let records = try records(at: moment)
@@ -196,13 +204,13 @@ extension MacroApp {
             return MacroFoodSaved(kind: MacroFoodSavedKind.tooLate.rawValue, status: status(moment))
         }
         var saved = MacroFoodSaved(
-            kind: MacroFoodSavedKind.tooLate.rawValue, amount: shown(open, request.amount, records.own), status: status(moment))
+            kind: MacroFoodSavedKind.tooLate.rawValue, amount: shown(open, request.amount, records.ownRecords), status: status(moment))
         guard let numbers = Self.numbers(of: open) else { return saved }
         let saysSo: Bool
         if let typed = request.typed {
             // An amount the food hasn't got any more was in calories, before it was put at none: its numbers were for 100 g, or a serving.
             let typedFor = open.isAsSent ? numbers : FoodNumbers(food: numbers.food, count: 0, unit: numbers.unit)
-            saysSo = typedFor.corrected(typed.fields, number: try Self.reader(typed.mark)) == numbers.food
+            saysSo = typedFor.corrected(typed.fields, number: number) == numbers.food
         } else {
             saysSo = !records.own.isCorrected(numbers.food.id)
         }

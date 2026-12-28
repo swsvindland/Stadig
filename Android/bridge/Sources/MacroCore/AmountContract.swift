@@ -36,7 +36,8 @@ struct MacroAmountState: Codable, Equatable {
     /// The unit and the count it opened at, which tell whether it's been changed.
     var openedUnit: String?
     var openedCount: Double
-    /// The logged food as it was when the sheet opened: its id with the time it was last changed. Nil for a food to log.
+    /// The logged food as it was when the sheet opened: its id with the time it was last changed. Of a food to log it's the numbers that
+    /// `text` was shown at: the person's own by when they were written, and nil for the catalog's.
     var copy: String?
     /// The sheet itself, as two can be opened on the same copy: an id made as it opens, and another when what was sent is let go of. Nil for
     /// a food to log.

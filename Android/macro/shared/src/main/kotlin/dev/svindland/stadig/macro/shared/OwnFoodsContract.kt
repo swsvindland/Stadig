@@ -43,6 +43,7 @@ data class MacroFoodEditor(
     val typed: MacroFoodTyped,
     /** What the heading calls it: "Banana". */
     val short: String,
+    /** Of the name as it's typed. */
     val marker: String,
     /** What the numbers are for: "1 serving · 28 g". */
     val per: String,

@@ -41,6 +41,7 @@ struct MacroFoodEditor: Codable, Equatable {
     var typed: MacroFoodTyped
     /// What the heading calls it: "Banana", in "Logging · Banana".
     var short: String
+    /// Of the name as it's typed.
     var marker: String
     /// What the numbers are for: "1 serving · 28 g".
     var per: String

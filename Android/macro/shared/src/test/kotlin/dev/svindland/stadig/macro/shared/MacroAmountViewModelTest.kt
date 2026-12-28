@@ -36,6 +36,9 @@ class MacroAmountViewModelTest {
         /** The food as it's stored; null once it has gone. */
         var food: MacroAmount? = AmountFixtures.CUPS.amount
 
+        /** Whether a food to log has only got other numbers, and what's set on it stays. Without, it hasn't got the unit any more. */
+        var onlyNumbersChange = false
+
         /** While it's here every amount waits for it. */
         var hold: CompletableDeferred<Unit>? = null
 
@@ -57,9 +60,11 @@ class MacroAmountViewModelTest {
             val food = food ?: return BridgeResult.Ok(MacroAmountScreen(null, letGo = false))
             val state = request.state ?: return BridgeResult.Ok(MacroAmountScreen(food, letGo = false))
             // As Swift does, whatever the key is.
-            if (state.copy != food.state.copy) return BridgeResult.Ok(MacroAmountScreen(food, letGo = true))
+            if (state.copy != food.state.copy && !onlyNumbersChange) {
+                return BridgeResult.Ok(MacroAmountScreen(food, letGo = true))
+            }
             val text = request.key?.let { state.after(it) } ?: state.text
-            val now = state.copy(text = text, selected = request.key == null && state.selected)
+            val now = food.state.copy(text = text, selected = request.key == null && state.selected)
             val amount = food.copy(state = now, shown = text, changed = text != food.state.text)
             return BridgeResult.Ok(MacroAmountScreen(amount, letGo = false))
         }
@@ -1085,6 +1090,24 @@ class MacroAmountViewModelTest {
         amount.save()
         assertEquals(listOf(null, null), saves.map { it.day })
         assertEquals(listOf(null, null), saves.map { it.toMillis })
+        assertTrue(amount.now.done)
+    }
+
+    /** A food to log at other numbers than the sheet said: how much of it stays as it was set, and one more tap logs what's shown then. */
+    @Test
+    fun whatsSetOnAFoodToLogStaysAtItsNewNumbers() {
+        val amount = adding()
+        amount.type("9")
+        keypad.food = changed
+        keypad.onlyNumbersChange = true
+        fake.receipts += listOf(receipt(MacroReceipts.TOO_LATE, canRetry = false), receipt(MacroReceipts.LOGGED))
+        amount.save()
+        assertTrue(amount.now.screen!!.hasChanged)
+        assertEquals("9", amount.text)
+        assertFalse(amount.now.done)
+        amount.save()
+        assertEquals(listOf("9", "9"), saves.map { it.request.state?.text })
+        assertEquals(listOf(opened.state.copy, "newer"), saves.map { it.request.state?.copy })
         assertTrue(amount.now.done)
     }
 

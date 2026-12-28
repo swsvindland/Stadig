@@ -303,15 +303,49 @@ extension MacroCoreSuites {
             #expect(try tap().kcal == kcal)
         }
 
-        /// A tap whose save failed logs what it said, though the food has been corrected since.
-        @Test func aTapThatFailedIsTriedAgainAsItWas() throws {
-            let app = try Self.week()
-            let tile = try #require(try HandLog.compose(app, "").tiles.first { $0.fullName == "Bananas, raw" })
+        /// The ways a tap's foods are kept to be tried again.
+        enum Kept: CaseIterable { case tile, match, words, loggerRow, loggerWords, meal }
+
+        /// That tap, to send as often as it's wanted, each time as the same one.
+        private static func kept(_ way: Kept, _ app: MacroApp) throws -> Tap {
             let action = UUID().uuidString
-            HandLog.failNextSave(app)
-            #expect(throws: MacroCoreError.self) { try HandLog.send(app, "", tile: tile.id, action: action) }
-            try HandLog.correct(app)
-            #expect(try HandLog.send(app, "", tile: tile.id, action: action).receipt.kcal == tile.kcal)
+            switch way {
+            case .tile:
+                let tile = try #require(try HandLog.compose(app, "").tiles.first { $0.fullName == "Bananas, raw" })
+                return { try HandLog.send(app, "", tile: tile.id, action: action).receipt }
+            case .match:
+                let match = try #require(try HandLog.compose(app, "banana raw").matches.first)
+                return { try HandLog.send(app, "banana raw", pick: match.id, action: action).receipt }
+            case .words:
+                _ = try HandLog.compose(app, "banana raw 150 g")
+                return { try HandLog.send(app, "banana raw 150 g", action: action).receipt }
+            case .loggerRow:
+                let row = try #require(try HandLog.logger(app, "banana raw").groups.flatMap(\.rows).first { $0.food == HandLog.bananaID })
+                return { try HandLog.loggerAdd(app, row: row, action: action) }
+            case .loggerWords:
+                _ = try HandLog.logger(app, "banana raw 150 g")
+                return { try HandLog.loggerAdd(app, "banana raw 150 g", action: action) }
+            case .meal: return { try HandLog.change(app, .log, bowl, action: action) }
+            }
+        }
+
+        /// A tap whose save failed logs what it said when it's tried again. It's too late for it once a food's numbers have changed: it would log
+        /// ones that nobody has read, or the ones from before. A tap made after that logs the new ones.
+        @Test(arguments: Kept.allCases) func aTapThatFailedIsTooLateAfterACorrection(way: Kept) throws {
+            for corrected in [false, true] {
+                let app = try Self.week()
+                let tap = try Self.kept(way, app)
+                HandLog.failNextSave(app)
+                #expect(throws: MacroCoreError.self) { try tap() }
+                if corrected { try HandLog.correct(app) } else { try HandLog.star(app) }
+                let before = try Self.ids(app)
+                let again = try tap()
+                #expect((again.kind == "tooLate") == corrected, "corrected: \(corrected)")
+                #expect(try Self.logged(app, since: before).map { Int(whole: $0.nutrients.kcal) } == (corrected ? [] : [134]))
+                guard corrected else { continue }
+                #expect(try tap().kind == "tooLate", "for good")
+                #expect(try Self.kept(way, app)().kcal == 180)
+            }
         }
 
         /// Food that's waiting to be analysed isn't forgotten for a star that has nothing to.
@@ -450,6 +484,65 @@ extension MacroCoreSuites {
             #expect(try HandLog.savedMeals(app).first?.foods.map(\.nutrients.kcal) == [120])
         }
 
+        /// The sheet of a food to log says what the amount on it comes to. At other numbers by now, Save is too late, also when it's tried again
+        /// after it failed. The amount that was set stays on the sheet, which says what it comes to then, and that's what the next tap logs.
+        @Test(arguments: [false, true]) func aSheetLogsTheNumbersItShowed(failed: Bool) throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            var sheet = try AmountSheet(app, food: HandLog.bananaID)
+            try sheet.press(.unit, "g")
+            try sheet.type("200")
+            #expect(sheet.amount.kcal == 178)
+            let (action, record) = (UUID().uuidString, UUID().uuidString)
+            func isTooLate(_ change: () throws -> Void) throws {
+                if failed {
+                    HandLog.failNextSave(app)
+                    #expect(throws: MacroCoreError.self) { try sheet.save(action: action, record: record) }
+                }
+                try change()
+                let before = try Self.ids(app)
+                #expect(try sheet.save(action: action, record: record).kind == "tooLate")
+                #expect(try Self.ids(app) == before)
+            }
+            func again() throws { sheet.amount = try #require(try HandLog.amount(app, sheet.request)) }
+
+            try isTooLate { try HandLog.correct(app) }
+            try again()
+            #expect(sheet.amount.kcal == 240 && sheet.amount.corrected && sheet.amount.state.text == "200")
+            try isTooLate { try HandLog.correct(app, kcal: 60, at: HandLog.now + 1_000) }
+            try again()
+            #expect(sheet.amount.kcal == 120)
+            try isTooLate {
+                try app.delete(FoodCorrection.self, ids: [FoodCorrection.id(for: HandLog.bananaID)], try HandLog.moment(HandLog.now + 2_000))
+            }
+            try again()
+            #expect(sheet.amount.kcal == 178 && !sheet.amount.corrected && sheet.amount.state.copy == nil)
+
+            // A star is no other number.
+            try HandLog.star(app)
+            #expect(try sheet.save(action: action, record: record).kcal == 178)
+        }
+
+        /// The sheet of a meal's food has it at the person's numbers, and Save with the amount left alone doesn't put those in the meal: they'd
+        /// stay in it once the correction was taken away.
+        @Test func aMealsFoodSavedAsItIsKeepsItsNumbers() throws {
+            let app = try Self.week()
+            let food = Self.bowl.foods[0]
+            try HandLog.correct(app)
+            let sheet = MacroAmountRequest(entry: food.id.uuidString, meal: Self.bowl.id.uuidString)
+            func save(_ change: (inout MacroAmountState) -> Void = { _ in }) throws -> String {
+                var state = try #require(try HandLog.amount(app, sheet)).state
+                change(&state)
+                var request = sheet
+                request.state = state
+                return try HandLog.change(app, .replace, Self.bowl, amount: request).kind
+            }
+            func stored() throws -> [Double?] { try HandLog.savedMeals(app).first?.foods.map(\.nutrients.kcal) ?? [] }
+            #expect(try save() == "saved")
+            #expect(try stored() == [133.5])
+            #expect(try save { $0.text = "100" } == "saved")
+            #expect(try stored() == [120], "another amount is of the food as it is now, as on iOS")
+        }
+
         // MARK: - Whose they are
 
         @Test func anAmountSaysWhoseNumbersTheyAre() throws {
@@ -538,6 +631,76 @@ extension MacroCoreSuites {
             #expect(app.suggestedLog == nil)
         }
 
+        /// A backup with the banana at a package's numbers in it, brought into the app.
+        private static func restore(_ app: MacroApp) throws {
+            let theirs = try HandLog.app(catalog: HandLog.usda)
+            try HandLog.correct(theirs)
+            let file = try theirs.database.exportBackup(app: .macroTrack, created: MacroAppTests.date(HandLog.now))
+            _ = try app.database.importBackup(file, app: .macroTrack)
+            app.forgetRecords()
+        }
+
+        /// What was on the screen as a restore began says the numbers from before it.
+        @Test(arguments: Offered.allCases) func anOldTapIsTooLateAfterARestore(way: Offered) throws {
+            let app = try Self.week()
+            let (_, tap) = try Self.offer(way, app)
+            try Self.restore(app)
+            let before = try Self.ids(app)
+            #expect(try tap().kind == "tooLate")
+            #expect(try Self.ids(app) == before)
+            let now = try Self.offer(way, app)
+            #expect(try now.tap().kcal == now.kcal && Self.logged(app, since: before).allSatisfy(Self.isPackaged))
+        }
+
+        @Test func whatFitIsTooLateAfterARestore() throws {
+            let evening = HandLog.at(18)
+            let app = try HandPlan.cutting(own: true)
+            #expect(try HandPlan.change(app, "gotIt", of: HandPlan.checkInID()).result == "saved")
+            let chicken = HandLog.food("Chicken", 290, at: HandLog.at(19, daysAgo: 3))
+            try app.database.save([chicken, HandLog.food("Lunch", 1_500, at: HandLog.at(12))])
+            app.forgetRecords()
+            let before = try #require(try HandLog.more(app, at: evening).fits)
+            app.forgetRecords()
+            #expect(try HandLog.fits(app, before.id, at: evening).kind == "tooLate")
+            let now = try #require(try HandLog.more(app, at: evening).fits)
+            #expect(try HandLog.fits(app, now.id, at: evening).kcal == now.kcal)
+        }
+
+        /// A sheet opened after a restore, or an erase, finds its own food again, over its own save too. One from before it that has saved isn't
+        /// known any more.
+        @Test func aSheetOpenedAfterARestoreSaves() throws {
+            let eaten = HandLog.banana(at: HandLog.at(8))
+            let app = try HandLog.app([eaten], catalog: HandLog.usda)
+            var old = try AmountSheet(app, entry: eaten)
+            try old.type("100")
+            #expect(try old.save().kind == "saved")
+            let copy = try #require(old.amount.state.copy)
+            let saved = MacroApp.copyID(try #require(try HandLog.stored(app).first), in: nil)
+            try #require(app.openedFoods[copy] == eaten && app.sheetSaves[saved] != nil)
+            try Self.restore(app)
+            #expect(app.openedFoods[copy] == nil && app.sheetSaves[saved] == nil)
+            #expect(try old.save().kind == "tooLate")
+            var sheet = try AmountSheet(app, entry: eaten)
+            try sheet.type("200")
+            #expect(try sheet.save().kind == "saved")
+            try sheet.press(.delete)
+            #expect(try sheet.save().kind == "saved", "over what it saved itself")
+            #expect(try HandLog.stored(app).map(\.grams) == [20])
+        }
+
+        /// A tap that fails after a restore is known when it's tried again: it's still the one of the minute it was made in.
+        @Test func aTapThatFailsAfterARestoreCanBeTriedAgain() throws {
+            let app = try Self.week()
+            try Self.restore(app)
+            let before = try Self.ids(app)
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.send(app, "banana raw 150 g", action: action) }
+            let later = HandLog.now + 5 * 60_000
+            #expect(try HandLog.send(app, "banana raw 150 g", action: action, at: later).receipt.kcal == 180)
+            #expect(try Self.logged(app, since: before).map(\.date) == [MacroAppTests.date(HandLog.now)])
+        }
+
         /// The next person finds nothing of the one before.
         @Test func anEraseForgetsThem() throws {
             let app = try Self.week()
@@ -546,9 +709,18 @@ extension MacroCoreSuites {
             try HandLog.correct(app)
             _ = try Self.offer(.tile, app)
             _ = try HandLog.compose(app, "banana raw")
+            _ = try HandLog.logger(app)
+            try #require(app.loggerSuggestions != nil)
+            let action = UUID().uuidString
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.send(app, "banana raw", action: action) }
             try app.database.eraseAll()
             app.forgetRecords()
             #expect(app.search.personal.isEmpty && app.suggestedLog == nil && app.search.own(for: "banana").isEmpty)
+            #expect(app.loggerSuggestions == nil)
+            // The tap is still known, to be too late, and not what it was to log.
+            #expect(app.failedTaps[action]?.foods.isEmpty == true && app.failedTaps[action]?.typed == nil)
+            #expect(try HandLog.send(app, "banana raw", action: action).receipt.kind == "tooLate")
             #expect(app.search.answers(to: "banana raw", searching: false).isEmpty)
 
             #expect(try HandLog.compose(app, "banana raw 100 g").matches.first?.kcal == 89)

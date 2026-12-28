@@ -166,7 +166,8 @@ extension MacroApp {
     /// Every new entry is made ready here, whichever engine function or package made it, since most of those read the clock and
     /// the zone of the process: an id nothing else has, the day its time falls on in the call's zone, and the call's moment as
     /// its stamp, which is also when it was first logged. A food the person has corrected gets their numbers here and nowhere else, so
-    /// there's no way to log one without them. Then the batch is closed up to now, as iOS does (`LogAgain.settled`).
+    /// there's no way to log one without them: a tap that failed before the correction, whose foods were made ready then, is too late
+    /// (`FoodTap.outdate`). Then the batch is closed up to now, as iOS does (`LogAgain.settled`).
     func newEntries(_ made: [FoodEntry], _ moment: Moment) throws(MacroCoreError) -> [FoodEntry] {
         let corrections = try records(at: moment).own.corrections
         let entries = made.map { entry in
@@ -320,8 +321,9 @@ struct NowChips {
     /// would be one on the chip that has its place now.
     func id(of chip: String) -> String { times == 0 ? chip : "\(chip)~\(times)" }
 
-    /// Lets go of what has been offered.
+    /// Lets go of what has been offered. With nothing offered since the last time there's no chip from before.
     mutating func forget() {
+        guard !lines.isEmpty else { return }
         lines = []
         times += 1
     }

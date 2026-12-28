@@ -352,6 +352,8 @@ class MacroAmountViewModel(
     /**
      * The food as it is now, when the save [answered] that something else has changed it, for the sheet to go on with. Null for any other
      * answer, and when there's nothing to go on with: the food has gone, or the sheet has. Then it's said as a save that failed.
+     *
+     * What was set on a food to log stays: only its numbers are others, and Save is of those once they're shown.
      */
     private suspend fun asItIsNow(
         answered: BridgeResult<MacroReceipt>,
@@ -360,7 +362,8 @@ class MacroAmountViewModel(
         opening: MacroSheet<AmountAsk, AmountDraft, MacroAmountShown>,
     ): BridgeResult<MacroAmountShown>? {
         if ((answered as? BridgeResult.Ok)?.value?.kind != MacroReceipts.TOO_LATE || !opening.isOpen) return null
-        val now = model.amount(MacroAmountRequest(sheet.entry, sheet.food, sheet.meal, state = null, key = null))
+        val set = draft.state.takeIf { sheet.food != null }
+        val now = model.amount(MacroAmountRequest(sheet.entry, sheet.food, sheet.meal, set, key = null))
         if (now !is BridgeResult.Ok) return null
         if (now.value.amount == null) opening.goes()
         if (!opening.isOpen) return null
