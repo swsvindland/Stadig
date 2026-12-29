@@ -653,6 +653,33 @@ for file in files:
 PYTHON
 }
 
+# An emulator that boots on a busy machine can say that its own System UI isn't responding, and that box has the focus until somebody
+# answers it: no app gets a keyboard under it, and each test that waits for one runs into its limit. So its Wait is pressed, once, and if
+# the box is there again nothing is run. A box about any other app is left: one of ours is what a test has to find.
+android_unboxed() { # <serial>
+  local adb=$ANDROID_HOME/platform-tools/adb at
+  android_boxed $1 || return 0
+  print -u2 "== $1 says its System UI isn't responding, as after a boot on a busy machine: pressing Wait"
+  at=$($adb -s $1 shell 'uiautomator dump /sdcard/stadig-box.xml >/dev/null && cat /sdcard/stadig-box.xml; rm -f /sdcard/stadig-box.xml' </dev/null 2>/dev/null \
+    | python3 -c '
+import re, sys
+wait = re.search(r"resource-id=\"android:id/aerr_wait\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", sys.stdin.read())
+if wait:
+    left, top, right, bottom = map(int, wait.groups())
+    print((left + right) // 2, (top + bottom) // 2)')
+  [[ -z $at ]] || $adb -s $1 shell input tap $at </dev/null
+  sleep 10
+  android_boxed $1 || return 0
+  print -u2 "$1's System UI still isn't responding, so no test was run: under its box no app gets a keyboard." \
+    "Stop the emulator ($adb -s $1 emu kill) and try again when the machine is less busy."
+  return 1
+}
+
+android_boxed() { # <serial>
+  [[ $($ANDROID_HOME/platform-tools/adb -s $1 shell 'dumpsys window | grep mCurrentFocus' </dev/null 2>/dev/null) \
+    == *"Application Not Responding: com.android.systemui"* ]]
+}
+
 # The device tests of the modules named, or of `lift` or `macro`, each app's part of them all, which CI runs in a job of its own
 # (without one of these it's both), on this checkout's phone emulator, which is booted if it isn't running and left running.
 # ANDROID_SERIAL points Gradle's connected tasks at it alone, so another device or emulator on the machine never runs them. Each
@@ -661,7 +688,7 @@ PYTHON
 # next runs only if it had begun by then.
 android_connected() {
   local serial module code=0
-  serial=$(android_serial phone) || return 1
+  serial=$(android_serial phone) && android_unboxed $serial || return 1
   local -a modules=() lift=(:sharing :swift :lift:app) macro=(:macro:swift :macro:app)
   (( $# )) || set -- lift macro
   for module in "$@"; do
@@ -680,6 +707,7 @@ android_connected() {
   # What they install is built first, by itself. Gradle gives the phone two seconds to say which Android it is, and while Swift compiles
   # on the same few cores that isn't enough: the phone is of no known version then, and none of the module's tests run on it.
   gradle_run --continue $builds || code=$?
+  android_unboxed $serial || return 1
   # The foldable's screen, once, here: the tests that fold the phone read it from their instrumentation arguments.
   ANDROID_SERIAL=$serial gradle_run --continue $tasks \
     -Pandroid.testInstrumentationRunnerArguments.foldableSize=$FOLDABLE_SIZE \
