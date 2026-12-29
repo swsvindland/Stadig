@@ -15,6 +15,8 @@ struct BackupReader {
     static func read(_ data: Data) -> BackupFile? {
         guard BackupLayout.isTheEncoders else { return nil }
         return data.withUnsafeBytes { raw in
+            // A file with something after its end is seen to be the decoder's before all of it has been read into memory for nothing.
+            guard raw.suffix(2).elementsEqual("\n}".utf8) else { return nil }
             var reader = BackupReader(bytes: raw.bindMemory(to: UInt8.self))
             return reader.file()
         }

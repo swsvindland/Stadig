@@ -65,6 +65,15 @@ struct RestampedTests {
         #expect(throws: (any Error).self) { try row(Data(#"{"a":""#.utf8) + bytes + Data(#"","updatedAt":1}"#.utf8)).restamped(t) }
     }
 
+    /// One nested deeper than a value is followed can't be put back, so it isn't deleted either.
+    @Test func howeverDeepItIs() {
+        for (levels, isTaken) in [(30, true), (33, true), (98, true), (99, true), (100, false), (150, false), (400, false)] {
+            let nested = String(repeating: "[", count: levels) + "1" + String(repeating: "]", count: levels)
+            let row = row(Data(#"{"a":\#(nested),"updatedAt":1}"#.utf8))
+            #expect(((try? row.restamped(t)) != nil) == isTaken, "\(levels)")
+        }
+    }
+
     @Test func payloadsOfEveryKindComeOutAsTheEncoders() throws {
         var numbers = SeededNumbers(6)
         var quick = 0

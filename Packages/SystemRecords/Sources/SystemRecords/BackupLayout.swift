@@ -104,7 +104,10 @@ public struct BackupLayout {
         let record = BackupRecord(
             kind: "a-kind", uuid: id, updatedAt: Date(wholeMilliseconds: 1_792_386_000_123), schemaVersion: 2, payload: payload, deleted: false)
         let gone = BackupRecord(kind: "a-kind", uuid: id, updatedAt: Date(wholeMilliseconds: -1), schemaVersion: 1, payload: Data(), deleted: true)
-        guard let layout = try? BackupLayout(BackupFile(app: .liftTrack, created: Date(wholeMilliseconds: 0), records: [])) else { return false }
+        // Payloads are read from a backup, and given a new stamp, in the form they're stored in.
+        guard let value = try? JSONDecoder().decode(JSONValue.self, from: payload), (try? SystemJSON.encoder().encode(value)) == payload,
+            let layout = try? BackupLayout(BackupFile(app: .liftTrack, created: Date(wholeMilliseconds: 0), records: []))
+        else { return false }
         return [record, gone].allSatisfy { record in (try? layout.encoded(record, isFirst: false)) == laidOut(record, isFirst: false) }
     }()
 

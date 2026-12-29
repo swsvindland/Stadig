@@ -33,7 +33,7 @@ enum ReadBothWays: Equatable {
     }
 }
 
-/// Some text with bits and bytes changed, taken out, put in, said twice and swapped, the same in every run.
+/// Some text with bits, bytes and whole lines changed, taken out, put in, said twice and swapped, the same in every run.
 struct Damage {
     /// How many are looked at. Fewer on a phone's emulator, whose few threads the tests with a time limit wait for: with all of them there
     /// the suite took five minutes, and those ran out of time.
@@ -57,16 +57,29 @@ struct Damage {
         for _ in 0..<(run % 4 == 0 ? 2 : 1) {
             let place = Int.random(in: 0..<bytes.count, using: &numbers)
             let until = min(bytes.count, place + Int.random(in: 1...12, using: &numbers))
-            switch run % 7 {
+            switch run % 10 {
             case 0, 1: bytes[place] ^= 1 << UInt8.random(in: 0...7, using: &numbers)
             case 2: bytes[place] = UInt8.random(in: 0...255, using: &numbers)
             case 3: bytes.removeSubrange(place..<until)
             case 4: bytes.insert(contentsOf: bytes[place..<until], at: place)
             case 5: bytes.replaceSubrange(place..<place + 1, with: pieces.randomElement(using: &numbers)!)
-            default: bytes.swapAt(place, Int.random(in: 0..<bytes.count, using: &numbers))
+            case 6: bytes.swapAt(place, Int.random(in: 0..<bytes.count, using: &numbers))
+            default: bytes = linesMoved(bytes, run % 10)
             }
         }
         return bytes
+    }
+
+    private mutating func linesMoved(_ bytes: [UInt8], _ how: Int) -> [UInt8] {
+        var lines = bytes.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
+        let line = Int.random(in: 0..<lines.count, using: &numbers)
+        let other = Int.random(in: 0..<lines.count, using: &numbers)
+        switch how {
+        case 7: lines.insert(lines[line], at: other)
+        case 8: lines.insert(lines.remove(at: line), at: other)
+        default: lines.swapAt(line, other)
+        }
+        return Array(lines.joined(separator: [UInt8(ascii: "\n")]))
     }
 }
 

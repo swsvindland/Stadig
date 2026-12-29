@@ -76,10 +76,26 @@ enum JSONValue: Codable, Sendable, Equatable {
     case array([JSONValue])
     case object([String: JSONValue])
 
+    /// How many levels down a value is followed: past it, it's damaged. A file from outside can have hundreds, each takes its part of the
+    /// stack, and 150 used up the half a megabyte some threads have, which stopped the app. The deepest of ours, a training block, has twelve.
+    static let deepest = 100
+
+    /// The lists and objects around what's furthest in.
+    var levels: Int {
+        switch self {
+        case .array(let values): 1 + (values.lazy.map(\.levels).max() ?? 0)
+        case .object(let fields): 1 + (fields.values.lazy.map(\.levels).max() ?? 0)
+        default: 0
+        }
+    }
+
     /// Decodable can't ask a value's type, so each miss is a thrown error: the common leaf types go
     /// first (a payload is mostly strings and numbers), integers before doubles so they stay whole.
     /// JSONDecoder never reads a number as a Bool or the other way round, so the order is safe.
     init(from decoder: any Decoder) throws {
+        guard decoder.codingPath.count <= Self.deepest else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Nested too deep"))
+        }
         let container = try decoder.singleValueContainer()
         if container.decodeNil() {
             self = .null
@@ -112,7 +128,8 @@ enum JSONValue: Codable, Sendable, Equatable {
     }
 }
 
-/// Bytes that are JSON (an object or array) embed as that JSON; anything else as a base64 string.
+/// Bytes that are JSON (an object or array) embed as that JSON; anything else as a base64 string, and so does what would be nested too
+/// deep for a restore where it stands in the file.
 /// Decoding takes a string as base64 and re-encodes anything else, so either form reads back.
 struct EmbeddedJSONData: Codable, Sendable {
     var data: Data
@@ -133,7 +150,9 @@ struct EmbeddedJSONData: Codable, Sendable {
 
     func encode(to encoder: any Encoder) throws {
         var container = encoder.singleValueContainer()
-        if !data.isEmpty, let value = try? JSONDecoder().decode(JSONValue.self, from: data) {
+        if !data.isEmpty, let value = try? JSONDecoder().decode(JSONValue.self, from: data),
+            value.levels <= JSONValue.deepest - BackupLayout.payloadDepth
+        {
             switch value {
             case .object, .array:
                 try container.encode(value)
