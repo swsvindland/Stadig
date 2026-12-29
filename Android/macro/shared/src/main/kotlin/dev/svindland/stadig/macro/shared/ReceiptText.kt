@@ -182,10 +182,37 @@ object ReceiptText {
                 }
             }
 
+            MacroReceipts.WATER -> {
+                receipt.tracker?.volume?.let {
+                    strings.get(R.string.receipt_water, counted(it.value, it.unit, strings, locale))
+                }
+            }
+
+            MacroReceipts.DOSES_TAKEN -> {
+                receipt.tracker?.doses?.let {
+                    strings.plural(R.plurals.receipt_doses_taken, it, it, receipt.tracker.time.orEmpty())
+                }
+            }
+
+            MacroReceipts.EXTRA_TAKEN -> {
+                receipt.tracker?.serving?.let {
+                    val serving = counted(it.count, it.unit, strings, locale)
+                    strings.get(R.string.receipt_extra_taken, receipt.name.orEmpty(), serving)
+                }
+            }
+
             else -> {
                 null
             }
         }
+
+    /** "250 ml" or "2 softgels". */
+    private fun counted(
+        value: Double,
+        unit: String,
+        strings: Strings,
+        locale: Locale,
+    ): String = strings.get(R.string.number_with_unit, MacroNumbers.amount(value, locale), unit)
 
     /** Where foods were taken: "today, 9:00", "tomorrow", "3 days" or "now". */
     private fun place(

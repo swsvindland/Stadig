@@ -42,14 +42,35 @@ public enum DoseTime: String, Codable, Sendable, CaseIterable, Comparable, Ident
     /// Whether a bedtime, in minutes after midnight, is past the end of its day: before noon it's still that night.
     static func isPastMidnight(bedtime minutes: Int) -> Bool { minutes < 12 * 60 }
 
-    /// The time of day it's nearest to now: what "take it now" means for an extra dose.
+    /// The time of day it's nearest to now: what "take it now" means for an extra dose. A bedtime past midnight is both that night's and the
+    /// one the day began with, so ten to twelve is nearer to a bedtime of half past than to the evening.
     public static func nearest(minutes: Int, times: [DoseTime: Int] = [:]) -> DoseTime {
-        allCases.min { abs((times[$0] ?? $0.defaultMinutes) - minutes) < abs((times[$1] ?? $1.defaultMinutes) - minutes) } ?? .morning
+        func away(_ time: DoseTime) -> Int {
+            let at = times[time] ?? time.defaultMinutes
+            guard time == .bedtime, isPastMidnight(bedtime: at) else { return abs(at - minutes) }
+            return min(abs(at - minutes), abs(at + 24 * 60 - minutes))
+        }
+        return allCases.min { away($0) < away($1) } ?? .morning
     }
 
     /// The time of day it is at `now`, by the person's own times.
     public static func at(_ now: Date, settings: MacroSettings, calendar: Calendar) -> DoseTime {
         nearest(minutes: SupplementPlan.minutes(now, calendar: calendar), times: settings.doseTimes ?? [:])
+    }
+
+    /// When it's another time of day than it is at `now` (`at`), if that's before the day is over. Looked for a minute at a time, as the
+    /// clock goes: on the days the clocks change an hour of them isn't there, or is there twice.
+    public static func change(after now: Date, settings: MacroSettings, calendar: Calendar) -> Date? {
+        let times = settings.doseTimes ?? [:]
+        let present = at(now, settings: settings, calendar: calendar)
+        let midnight = Day(now, calendar: calendar).adding(days: 1).date(calendar: calendar)
+        var clock = WallClock(calendar.timeZone)
+        var minute = Date(timeIntervalSinceReferenceDate: ((now.timeIntervalSinceReferenceDate / 60).rounded(.down) + 1) * 60)
+        while minute < midnight {
+            if nearest(minutes: Int(whole: clock.hour(of: minute) * 60), times: times) != present { return minute }
+            minute += 60
+        }
+        return nil
     }
 
     private var order: Int { DoseTime.allCases.firstIndex(of: self) ?? 0 }

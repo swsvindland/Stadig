@@ -75,7 +75,7 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /**
      * The answers of [logAgain], [deleteFoods], [undo], [saveAmount], [saveQuickAdd], [loggerAdd], [placeFoods], [changeMeal], [logFits],
-     * [logFix], [markDay] and [saveWeighIn], in the order they're called.
+     * [logFix], [markDay], [saveWeighIn], [markDoses], [takeExtra], [deleteDoses], [addWater] and [logDrink], in the order they're called.
      */
     val receipts = ArrayDeque<BridgeResult<MacroReceipt>>()
 
@@ -121,6 +121,10 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /** The change those two were called with, null for a reading, in order, and when. */
     val settingsCalls = mutableListOf<Pair<MacroSettingChange?, CallMoment>>()
+
+    /** The answers of [trackers], and what it was called with. */
+    val trackersAnswers = ArrayDeque<BridgeResult<MacroTrackers>>()
+    val trackersCalls = mutableListOf<Pair<MacroTrackersRequest, CallMoment>>()
 
     /** The answers of [makeBackup], [restoreBackup], [makeCsv] and [debugErase], in the order they're called. */
     val backupAnswers = ArrayDeque<BridgeResult<MacroBackupMade>>()
@@ -535,6 +539,45 @@ class FakeMacroAppBridge : MacroAppBridge {
         nowMillis: Long,
         zoneId: String,
     ) = write(token, CallMoment(nowMillis, zoneId))
+
+    override suspend fun trackers(
+        request: MacroTrackersRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroTrackers> {
+        trackersCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(trackersAnswers.removeFirstOrNull()) { "No trackers queued" }
+    }
+
+    override suspend fun markDoses(
+        mark: MacroDoseMark,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(mark, CallMoment(nowMillis, zoneId))
+
+    override suspend fun takeExtra(
+        request: MacroExtraRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun deleteDoses(
+        request: MacroDosesRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun addWater(
+        request: MacroWaterRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun logDrink(
+        request: MacroDrinkRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
 
     private suspend fun write(
         what: Any,

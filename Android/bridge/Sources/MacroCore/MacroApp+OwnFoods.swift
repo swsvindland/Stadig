@@ -33,6 +33,7 @@ extension MacroApp {
         fitsOffers.forget()
         loggerOffers.forget()
         fixes.forget()
+        drinkOffers.forget()
         failedTaps.change { $0.outdate() }
     }
 

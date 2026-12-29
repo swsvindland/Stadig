@@ -14,6 +14,10 @@ enum UndoStep: Equatable {
     case deleted([FoodEntry], past: Date)
     /// The same for a saved meal.
     case meal(SavedMeal, past: Date)
+    /// Water that was added: it's deleted.
+    case water(UUID)
+    /// Doses that were marked taken, each with the stamp it got: those that have been marked again since stay.
+    case doses([UUID: Date])
 
     /// The records it changes.
     var ids: Set<UUID> {
@@ -22,6 +26,8 @@ enum UndoStep: Equatable {
         case .edited(let foods), .deleted(let foods, _): Set(foods.map(\.id))
         case .moved(let foods, let copies): Set(foods.map(\.id) + copies)
         case .meal(let meal, _): [meal.id]
+        case .water(let id): [id]
+        case .doses(let marks): Set(marks.keys)
         }
     }
 }

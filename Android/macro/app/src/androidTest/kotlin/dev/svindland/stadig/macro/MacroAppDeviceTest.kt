@@ -15,6 +15,11 @@ import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroAppStatus
 import dev.svindland.stadig.macro.shared.MacroChooserRequest
+import dev.svindland.stadig.macro.shared.MacroDoseMark
+import dev.svindland.stadig.macro.shared.MacroDoseStates
+import dev.svindland.stadig.macro.shared.MacroDosesRequest
+import dev.svindland.stadig.macro.shared.MacroDrinkRequest
+import dev.svindland.stadig.macro.shared.MacroExtraRequest
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogDay
@@ -35,6 +40,8 @@ import dev.svindland.stadig.macro.shared.MacroReceipts
 import dev.svindland.stadig.macro.shared.MacroRelativeDay
 import dev.svindland.stadig.macro.shared.MacroRelativeDays
 import dev.svindland.stadig.macro.shared.MacroReplanRequest
+import dev.svindland.stadig.macro.shared.MacroTrackersRequest
+import dev.svindland.stadig.macro.shared.MacroWaterRequest
 import dev.svindland.stadig.macro.shared.MacroWeekAnswer
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.macro.shared.logAgain
@@ -255,6 +262,72 @@ class MacroAppDeviceTest {
                 assertEquals(null, bridge.amount(opened, NOW, OSLO).ok().amount)
             }
         }
+
+    /** Every tap on what's tracked, each in the page that's read after it: a dose, one outside the plan, a glass and a drink of their own. */
+    @Test
+    fun whatsTrackedEndToEnd() =
+        runBlocking {
+            bridge(inMemory = false) { assertTrue(it.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded) }
+            trackEverything()
+            bridge(inMemory = false) { bridge ->
+                suspend fun page() = bridge.trackers(MacroTrackersRequest(day = null), NOW, OSLO).ok()
+                val before = page()
+                assertEquals(TODAY, before.day)
+
+                val dose =
+                    before.doses!!
+                        .times
+                        .first()
+                        .doses
+                        .first()
+
+                suspend fun mark(state: String): String {
+                    val mark = MacroDoseMark(newAction(), before.day, state, listOf(dose.id), time = null)
+                    assertEquals(MacroReceipts.SAVED, bridge.markDoses(mark, NOW, OSLO).ok().kind)
+                    return page()
+                        .doses!!
+                        .times
+                        .flatMap { it.doses }
+                        .single { it.id == dose.id }
+                        .state
+                }
+                val (taken, skipped) = MacroDoseStates.TAKEN to MacroDoseStates.SKIPPED
+                for (state in listOf(if (dose.state == skipped) taken else skipped, MacroDoseStates.OPEN, taken)) {
+                    assertEquals(state, mark(state))
+                }
+
+                val bottle = before.doses!!.canTake.first()
+                val extra = bridge.takeExtra(MacroExtraRequest(newAction(), before.day, bottle.id), NOW, OSLO).ok()
+                assertEquals(MacroReceipts.EXTRA_TAKEN to bottle.name, extra.kind to extra.name)
+                val row = page().doses!!.extras.single()
+                assertEquals(extra.tracker!!.serving, row.serving)
+                val delete = MacroDosesRequest(newAction(), listOf(row.id))
+                assertEquals(MacroReceipts.SAVED, bridge.deleteDoses(delete, NOW, OSLO).ok().kind)
+                assertTrue(page().doses!!.extras.isEmpty())
+
+                val glass = before.drinks!!.glasses.first()
+                val water = bridge.addWater(MacroWaterRequest(newAction(), before.day, glass.ml), NOW, OSLO).ok()
+                assertEquals(MacroReceipts.WATER to glass.volume, water.kind to water.tracker!!.volume)
+                val full = page().drinks!!
+                assertTrue(full.fraction > before.drinks!!.fraction)
+
+                val shake = full.usual.first()
+                val drink = MacroDrinkRequest(newAction(), before.day, quick = null, usual = shake.id)
+                val logged = bridge.logDrink(drink, NOW, OSLO).ok()
+                assertEquals(MacroReceipts.LOGGED to shake.name, logged.kind to logged.name)
+                assertTrue(page().drinks!!.fraction > full.fraction)
+            }
+        }
+
+    /** Turns on water, caffeine, doses and meal times, which have no switches of their own yet. */
+    private suspend fun trackEverything() {
+        val app = SwiftHandle<MacroApp>(open = { arena -> MacroApp.init(file.path, "", false, arena) })
+        try {
+            swiftCall("trackEverything") { app.use { it.debugSave("trackers", NOW, OSLO) } }.ok()
+        } finally {
+            withContext(SwiftThread.dispatcher) { app.close() }
+        }
+    }
 
     /** A tap through the app's model over the real bridge: its answer, the line, the state after it, then the analysis. */
     @Test

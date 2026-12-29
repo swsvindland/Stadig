@@ -205,6 +205,8 @@ extension MacroApp {
             let back = SavedMealEdits.stamped(meal, at: max(moment.now, past))
             guard try save([back], moment)[back.id] == .written else { return notSaved(meal.foods.map(\.name), as: .notUndone, moment) }
             return receipt(.undone, meal.foods, name: meal.name, moment)
+        case .water(let id): return try takeBack(water: id, records, moment)
+        case .doses(let marks): return try takeBack(doses: marks, records, moment)
         }
     }
 

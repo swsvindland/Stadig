@@ -85,6 +85,9 @@ public final class MacroApp {
     /// The foods found for what the week's food calls for.
     var fixes = FixesOnOffer()
 
+    /// The drinks beside the day's water, ten at most in an answer: those of the last three.
+    var drinkOffers = Offers<DrinkOffer>(kept: 32)
+
     /// The plans Plan and Replan have put before the person.
     var offers = PlansOnOffer()
 

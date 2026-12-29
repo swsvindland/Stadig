@@ -24,6 +24,7 @@ struct MicronutrientTests {
         #expect(Micronutrients.target("calcium", sex: .female, age: 52, kcal: 2000) == 1200)
         #expect(Micronutrients.target("fiber", sex: .male, age: 30, kcal: 2500) == 35)
         #expect(Micronutrients.target("saturatedFat", sex: .male, age: 30, kcal: 2700) == 30)
+        #expect(Micronutrients.target("caffeine", sex: .female, age: 30, kcal: 2000) == 400 && Caffeine.defaultLimit == 400)
         // Unspecified takes the higher target, so nothing is flagged that might be fine.
         #expect(Micronutrients.target("magnesium", sex: .unspecified, age: 40, kcal: 2000) == 420)
     }
@@ -195,6 +196,16 @@ struct MicronutrientTests {
             facts: SupplementFacts(
                 id: "custom:d", name: "Vitamin D", servingCount: 1, unit: "drop",
                 ingredients: [SupplementIngredient(name: "Vitamin D3", amount: 5, unit: "mcg")], source: .label))
-        #expect(try reading(days.map { SupplementLog(supplement: drops, doseID: nil, date: $0.date(), count: 1) }).overUpper)
+        let taken = days.map { SupplementLog(supplement: drops, doseID: nil, date: $0.date(), count: 1) }
+        #expect(try reading(taken).overUpper)
+        // One that was skipped counts for nothing, whatever it says it holds.
+        var skipped = taken
+        for n in skipped.indices { skipped[n].taken = false }
+        #expect(try !reading(skipped).overUpper)
+        // Past the limit comes before more than twice the day's sodium.
+        let salty = days.map { entry($0, "Ramen", kcal: 2000, sodium: 6000, micros: ["vitaminD": 140]) }
+        let report = MicroAnalyst.report(
+            entries: salty, supplements: taken, complete: Set(days), profile: profile(), kcal: 2000, today: today)
+        #expect(report.flagged.prefix(2).map(\.nutrient.key) == ["vitaminD", "sodium"])
     }
 }

@@ -24,6 +24,18 @@
   "toDays" : 2,
   "toMillis" : 1797357600000,
   "toNow" : false,
+  "tracker" : {
+    "doses" : 2,
+    "serving" : {
+      "count" : 0.5,
+      "unit" : "tsp"
+    },
+    "time" : "morning",
+    "volume" : {
+      "unit" : "fl oz",
+      "value" : 8
+    }
+  },
   "undo" : 7,
   "unsaved" : 1,
   "weight" : {

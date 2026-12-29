@@ -1,4 +1,5 @@
 import BridgeSupport
+import FoodLogging
 import Foundation
 import NutritionEngine
 import SystemCore
@@ -146,6 +147,7 @@ extension MacroCoreSuites {
             #expect(all.count == Mirror(reflecting: MacroReceipt.contractEveryField).children.count, "every field is in the file")
             try check(MacroReceipt.contractDeleted, against: "macro-receipt-deleted.json")
             #expect(try keys("macro-receipt-deleted.json")["toDay"] == nil, "left out, not null")
+            try check(MacroReceipt.contractWater, against: "macro-receipt-water.json")
         }
 
         @Test func todaysRestMatchesTheContract() throws {
@@ -497,6 +499,45 @@ extension MacroCoreSuites {
             try check(both, against: "macro-put-away.json")
         }
 
+        /// Between the two glasses, and in the one advice, every optional of each is present in today's file.
+        @Test func trackersMatchTheContract() throws {
+            try check(MacroTrackers.contractEveryField, against: "macro-trackers.json")
+            func has(_ names: [String], _ parts: String...) throws {
+                var object = try keys("macro-trackers.json")
+                for part in parts { object = try #require(object[part] as? [String: Any]) }
+                #expect(names.allSatisfy { object[$0] != nil }, "\(parts)")
+            }
+            try has(["asksAgainMillis", "drinks", "doses", "lastMeal", "overnight"])
+            try has(["fromDrinks", "caffeine", "caffeineTaken", "advice"], "drinks")
+            try has(["lastMillis", "atBedtime"], "drinks", "caffeine")
+            try has(["goal", "day", "bedtimeMillis", "cutoffMillis"], "drinks", "advice")
+            try has(["lasted", "fraction", "goal", "meal"], "lastMeal")
+            try has(["days", "hours", "minutes"], "lastMeal", "lasted")
+            try has(["days"], "lastMeal", "goal")
+            let glasses = try #require((try keys("macro-trackers.json")["drinks"] as? [String: Any])?["glasses"] as? [[String: Any]])
+            #expect(glasses.contains { $0["name"] != nil } && glasses.contains { $0["size"] != nil })
+
+            try check(MacroTrackers.contractYesterday, against: "macro-trackers-past.json")
+            #expect(try keys("macro-trackers-past.json")["asksAgainMillis"] == nil, "left out, not null")
+        }
+
+        @Test func theTapsOnTrackersMatchTheContract() throws {
+            try check(MacroTrackersRequest(day: "2026-12-13"), against: "macro-trackers-request.json")
+            let doses = [1, 2].map { MacroDoseID(supplement: contractID($0).uuidString, dose: contractID($0 + 10).uuidString) }
+            try check(
+                MacroDoseMark(action: contractAction, day: "2026-12-14", state: "taken", doses: doses, time: "morning"),
+                against: "macro-dose-mark.json")
+            try check(
+                MacroExtraRequest(action: contractAction, day: "2026-12-14", supplement: contractID(1).uuidString),
+                against: "macro-extra-request.json")
+            try check(MacroDosesRequest(action: contractAction, ids: [contractID(3).uuidString]), against: "macro-doses-request.json")
+            try check(MacroWaterRequest(action: contractAction, day: "2026-12-14", ml: 236.6), against: "macro-water-request.json")
+            // One of the two is sent; this has both, so that the file names them.
+            try check(
+                MacroDrinkRequest(action: contractAction, day: "2026-12-14", quick: "coffee", usual: "cold brew"),
+                against: "macro-drink-request.json")
+        }
+
         @Test func theShapeMatchesTheContract() throws {
             try check(MacroShapeScreen.contractFood, against: "macro-shape.json")
             try check(MacroShapeScreen.contractFirstDay, against: "macro-shape-first-day.json")
@@ -686,6 +727,11 @@ extension MacroCoreSuites {
             try check(CheckInNote.When.allCases.map(\.rawValue), against: "macro-check-in-days.json")
             try check(MacroWeightTileKind.allCases.map(\.rawValue), against: "macro-weight-tiles.json")
             try check(MacroWeighInKind.allCases.map(\.rawValue), against: "macro-weigh-in-kinds.json")
+            try check(MacroAdviceKind.allCases.map(\.rawValue), against: "macro-caffeine-advice.json")
+            try check(DoseTime.allCases.map(\.rawValue), against: "macro-dose-times.json")
+            try check(MacroDoseState.allCases.map(\.rawValue), against: "macro-dose-states.json")
+            try check(MacroMealClock.allCases.map(\.rawValue), against: "macro-meal-clocks.json")
+            try check(QuickDrink.standard.map(\.id), against: "macro-quick-drinks.json")
         }
 
         @Test func theDebugSeedMatchesTheContract() throws {
@@ -826,8 +872,13 @@ extension MacroReceipt {
     static let contractEveryField = MacroReceipt(
         kind: "copied", name: "Greek yogurt", foods: 2, of: 3, unsaved: 1, meals: 1, kcal: 165, caffeine: 63,
         toDay: MacroRelativeDay(day: "2026-12-15", said: "tomorrow"), toMillis: HandLog.at(13, daysAgo: -1), toNow: false, toDays: 2,
-        left: [contractID(2).uuidString], weight: MacroWeight(text: "81.4", unit: "kg"), undo: 7, canRetry: false,
+        left: [contractID(2).uuidString], weight: MacroWeight(text: "81.4", unit: "kg"), tracker: .contractEveryField, undo: 7, canRetry: false,
         repeated: true, status: .contractOnboarded)
+
+    /// A glass of water: `macro-receipt-water.json`, and Kotlin's fixture too.
+    static let contractWater = MacroReceipt(
+        kind: "water", foods: 0, kcal: 0, toNow: false, tracker: MacroTrackerNews(volume: MacroQuantity(value: 250, unit: "ml")), undo: 9,
+        status: .contractOnboarded)
 
     /// One food deleted: `macro-receipt-deleted.json`, and Kotlin's fixture too.
     static let contractDeleted = MacroReceipt(
@@ -1569,4 +1620,87 @@ extension SourcesView {
                     CitationView(title: "Caffeine and sleep", authors: "Berg", published: "Sleep Rev, 2020", url: "https://example.org/sleep")
                 ])
         ])
+}
+
+extension MacroTrackerNews {
+    /// In `macro-receipt.json`. A receipt says one of the three; this has them all, so that the file names every field.
+    static let contractEveryField = MacroTrackerNews(
+        volume: MacroQuantity(value: 8, unit: "fl oz"), doses: 2, time: "morning", serving: MacroServing(count: 0.5, unit: "tsp"))
+}
+
+extension MacroTrackers {
+    /// A Monday morning in a long fast, with coffee, two doses taken and one skipped: `macro-trackers.json`, and Kotlin's fixture too. No
+    /// day says all of this at once (a past day's caffeine beside today's, advice of every kind, a fast and a last meal); this one does so
+    /// that the file names every field.
+    static let contractEveryField = MacroTrackers(
+        revision: 3, analysis: 2, today: "2026-12-14", day: "2026-12-14", past: false, asksAgainMillis: HandLog.at(9, 1),
+        drinks: MacroDrinks(
+            total: MacroQuantity(value: 1.1, unit: "L"), target: MacroQuantity(value: 3, unit: "L"),
+            fromDrinks: MacroQuantity(value: 330, unit: "ml"), fraction: 0.36, tileTotal: 1.08, tileTarget: 3, tileUnit: "L",
+            glasses: [
+                MacroGlass(ml: 250, name: "Glass", volume: MacroQuantity(value: 250, unit: "ml")),
+                MacroGlass(ml: 236.6, size: MacroQuantity(value: 8, unit: "oz"), volume: MacroQuantity(value: 8, unit: "fl oz")),
+            ],
+            caffeine: MacroCaffeineDay(total: 285, limit: 320, fraction: 0.890625, over: false, lastMillis: HandLog.at(8, 40), atBedtime: 51),
+            caffeineTaken: 190,
+            advice: MacroCaffeineAdvice(
+                kind: "step", mg: 320, goal: 100, day: "2027-01-04", bedtimeMillis: HandLog.at(22, 30), cutoffMillis: HandLog.at(14, 30)),
+            cuttingBack: true, quick: [MacroQuickDrink(id: "green-tea", kind: "green-tea", name: "Green tea")],
+            usual: [MacroUsualDrink(id: "cold brew", name: "Cold brew", amount: "1 can")]),
+        doses: MacroDoses(
+            taken: 2, skipped: 1, open: 1, allMarked: false, count: 1,
+            times: [
+                MacroDoseTime(
+                    time: "morning", label: "Morning", isNow: true, done: 1, total: 1, open: 0,
+                    doses: [
+                        MacroDueDose(
+                            supplement: contractID(1).uuidString, dose: contractID(11).uuidString, name: "Fish oil",
+                            serving: MacroServing(count: 2, unit: "softgels"), state: "taken", takenMillis: HandLog.at(8, 5))
+                    ]),
+                MacroDoseTime(
+                    time: "bedtime", label: "Bedtime", isNow: false, done: 0, total: 1, open: 1,
+                    doses: [
+                        MacroDueDose(
+                            supplement: contractID(2).uuidString, dose: contractID(12).uuidString, name: "Magnesium",
+                            serving: MacroServing(count: 0.5, unit: "tsp"), state: "open")
+                    ]),
+            ],
+            extras: [
+                MacroExtraDose(
+                    id: contractID(3).uuidString, name: "Vitamin C", serving: MacroServing(count: 1, unit: "tablet"),
+                    takenMillis: HandLog.at(8, 50))
+            ],
+            openNames: ["Magnesium"], names: ["Fish oil", "Magnesium"],
+            canTake: [MacroStackName(id: contractID(1).uuidString, name: "Fish oil", form: "softgel")]),
+        lastMeal: MacroLastMeal(
+            kind: "fasting", lasted: MacroDuration(days: 1, hours: 13, minutes: 10), fraction: 0.774, goal: MacroGoal(hours: 48, days: 2),
+            goalReached: false, meal: "dinner", isNamed: true),
+        overnight: MacroOvernight(
+            lasted: MacroDuration(hours: 11, minutes: 30), from: MacroMoment(millis: HandLog.at(21, 10, daysAgo: 1), onToday: false),
+            toMillis: HandLog.at(8, 40)))
+
+    /// The day before, all of its doses marked and nothing drunk but water: `macro-trackers-past.json`, and Kotlin's fixture too.
+    static let contractYesterday = MacroTrackers(
+        revision: 3, analysis: 2, today: "2026-12-14", day: "2026-12-13", past: true,
+        drinks: MacroDrinks(
+            total: MacroQuantity(value: 500, unit: "ml"), target: MacroQuantity(value: 3, unit: "L"), fraction: 0.167, tileTotal: 0.5,
+            tileTarget: 3, tileUnit: "L",
+            glasses: [
+                MacroGlass(ml: 250, name: "Glass", volume: MacroQuantity(value: 250, unit: "ml")),
+                MacroGlass(ml: 500, name: "Bottle", volume: MacroQuantity(value: 500, unit: "ml")),
+            ],
+            cuttingBack: false, quick: [], usual: []),
+        doses: MacroDoses(
+            taken: 0, skipped: 1, open: 0, allMarked: true, count: 0,
+            times: [
+                MacroDoseTime(
+                    time: "morning", label: "Morning", isNow: false, done: 1, total: 1, open: 0,
+                    doses: [
+                        MacroDueDose(
+                            supplement: contractID(1).uuidString, dose: contractID(11).uuidString, name: "Fish oil",
+                            serving: MacroServing(count: 2, unit: "softgels"), state: "skipped")
+                    ])
+            ],
+            extras: [], openNames: [], names: ["Fish oil"],
+            canTake: [MacroStackName(id: contractID(1).uuidString, name: "Fish oil", form: "softgel")]))
 }

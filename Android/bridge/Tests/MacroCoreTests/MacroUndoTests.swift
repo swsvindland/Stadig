@@ -110,6 +110,41 @@ extension MacroCoreSuites {
             #expect(try HandLog.undo(app, other.undo).kind == "undone", "that was another food")
         }
 
+        /// Each of the taps on what's tracked: taken back once, still there to take back after something newer was done, and gone when that
+        /// newer thing took it away itself.
+        @Test(arguments: ["water", "doses", "extra", "drink"]) func whatsTrackedIsTakenBack(what: String) throws {
+            typealias Hand = HandTrackers
+            func tap(_ app: MacroApp, at millis: Int64) throws -> MacroReceipt {
+                switch what {
+                case "water": return try Hand.water(app, at: millis)
+                case "doses": return try Hand.mark(app, Hand.ids(Hand.fishOil), time: "morning", at: millis)
+                case "extra": return try Hand.extra(app, Hand.fishOil, at: millis)
+                default: return try Hand.drink(app, usual: try #require(try Hand.page(app).drinks).usual[0].id, at: millis)
+                }
+            }
+            func left(_ app: MacroApp) throws -> Int { try Hand.waters(app).count + Hand.logs(app).count + HandLog.stored(app).count - 1 }
+            let cola = Hand.drunk("Cola, diet", 355, caffeine: 46, at: HandLog.at(12, daysAgo: 1))
+            let app = try Hand.app([Hand.fishOil], entries: [cola])
+            let count = what == "doses" ? 2 : 1
+            let first = try tap(app, at: HandLog.now)
+            #expect(try first.undo != nil && left(app) == count)
+            let undone = try HandLog.undo(app, first.undo)
+            #expect(try undone.kind == "undone" && undone.undo == nil && left(app) == 0)
+            #expect(try HandLog.undo(app, first.undo).kind == "nothing", "twice")
+
+            let second = try tap(app, at: HandLog.now + 1_000)
+            _ = try Hand.water(app, 500, at: HandLog.now + 2_000)
+            #expect(try HandLog.undo(app, second.undo).kind == "undone", "after something newer")
+            #expect(try left(app) == 1 && Hand.waters(app).map(\.ml) == [500])
+
+            let third = try tap(app, at: HandLog.now + 3_000)
+            let moment = try HandLog.moment(HandLog.now + 4_000)
+            try app.delete(WaterLog.self, ids: Hand.waters(app).map(\.id), moment)
+            try app.delete(SupplementLog.self, ids: Hand.logs(app).map(\.id), moment)
+            try app.delete(FoodEntry.self, ids: HandLog.stored(app).map(\.id).filter { $0 != cola.id }, moment)
+            #expect(try HandLog.undo(app, third.undo).kind == "nothing" && left(app) == 0)
+        }
+
         /// It couldn't be taken back, and something else was logged before it was tried again.
         @Test func aFailedUndoIsThereAfterTheNextAction() throws {
             let app = try HandLog.app([Self.soup, Self.eggs])

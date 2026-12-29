@@ -43,6 +43,13 @@ object LogFixtures {
             toDays = 2,
             left = listOf(id(2)),
             weight = MacroWeight(text = "81.4", unit = "kg"),
+            tracker =
+                MacroTrackerNews(
+                    volume = MacroQuantity(8.0, "fl oz"),
+                    doses = 2,
+                    time = "morning",
+                    serving = MacroServing(0.5, "tsp"),
+                ),
             undo = 7,
             canRetry = false,
             repeated = true,
@@ -66,10 +73,22 @@ object LogFixtures {
             toDays = null,
             left = null,
             weight = null,
+            tracker = null,
             undo = 8,
             canRetry = null,
             repeated = false,
             status = STATUS,
+        )
+
+    /** A glass of water. */
+    val WATER =
+        DELETED.copy(
+            kind = MacroReceipts.WATER,
+            name = null,
+            foods = 0,
+            kcal = 0,
+            tracker = MacroTrackerNews(MacroQuantity(250.0, "ml"), doses = null, time = null, serving = null),
+            undo = 9,
         )
 
     /** Monday at 09:00 under a coach's targets: breakfast eaten, dinner logged for later, and a chip of each kind. */

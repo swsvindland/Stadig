@@ -135,6 +135,7 @@ class MacroContractTest {
     fun theReceiptsMatch() {
         assertMatches("macro-receipt.json", LogFixtures.EVERY_FIELD)
         assertMatches("macro-receipt-deleted.json", LogFixtures.DELETED)
+        assertMatches("macro-receipt-water.json", LogFixtures.WATER)
     }
 
     @Test
@@ -230,6 +231,16 @@ class MacroContractTest {
         assertEquals(tiles.toSet(), names(MacroWeightTiles::class.java))
         val weighIns = BridgeJson.decodeFromString<List<String>>(resource("macro-weigh-in-kinds.json"))
         assertEquals(weighIns.toSet(), names(MacroWeighIns::class.java))
+        val advice = BridgeJson.decodeFromString<List<String>>(resource("macro-caffeine-advice.json"))
+        assertEquals(advice.toSet(), names(MacroCaffeineAdvices::class.java))
+        val quick = BridgeJson.decodeFromString<List<String>>(resource("macro-quick-drinks.json"))
+        assertEquals(quick.toSet(), names(MacroQuickDrinks::class.java))
+        val doseTimes = BridgeJson.decodeFromString<List<String>>(resource("macro-dose-times.json"))
+        assertEquals(doseTimes.toSet(), names(MacroDoseTimes::class.java))
+        val doseStates = BridgeJson.decodeFromString<List<String>>(resource("macro-dose-states.json"))
+        assertEquals(doseStates.toSet(), names(MacroDoseStates::class.java))
+        val clocks = BridgeJson.decodeFromString<List<String>>(resource("macro-meal-clocks.json"))
+        assertEquals(clocks.toSet(), names(MacroMealClocks::class.java))
         val savedFoods = BridgeJson.decodeFromString<List<String>>(resource("macro-food-saved-kinds.json"))
         assertEquals(savedFoods.toSet(), names(MacroFoodSavedKinds::class.java))
         val foodFields = BridgeJson.decodeFromString<List<String>>(resource("macro-food-fields.json"))
@@ -353,6 +364,29 @@ class MacroContractTest {
         )
         assertMatches("macro-put-away-request.json", MacroPutAwayRequest("magnesium", away))
         assertMatches("macro-put-away.json", MacroPutAwayList(away + MacroPutAway("magnesium", 1_797_512_400_000)))
+    }
+
+    @Test
+    fun trackersMatch() {
+        assertMatches("macro-trackers.json", TrackerFixtures.EVERY_FIELD)
+        assertMatches("macro-trackers-past.json", TrackerFixtures.YESTERDAY)
+    }
+
+    @Test
+    fun theTapsOnTrackersMatch() {
+        assertMatches("macro-trackers-request.json", MacroTrackersRequest("2026-12-13"))
+        assertMatches("macro-dose-mark.json", TrackerFixtures.TAKE_ALL)
+        assertMatches(
+            "macro-extra-request.json",
+            MacroExtraRequest(TrackerFixtures.ACTION, "2026-12-14", TrackerFixtures.id(1)),
+        )
+        val delete = MacroDosesRequest(TrackerFixtures.ACTION, listOf(TrackerFixtures.id(3)))
+        assertMatches("macro-doses-request.json", delete)
+        assertMatches("macro-water-request.json", MacroWaterRequest(TrackerFixtures.ACTION, "2026-12-14", 236.6))
+        assertMatches(
+            "macro-drink-request.json",
+            MacroDrinkRequest(TrackerFixtures.ACTION, "2026-12-14", "coffee", "cold brew"),
+        )
     }
 
     /** Every name Swift can send in Progress's and Your shape's, by the constants words are picked by. */
@@ -650,6 +684,7 @@ class MacroContractTest {
                 "macro-log-day-past.json" to typeOf<MacroLogDay>(),
                 "macro-receipt.json" to typeOf<MacroReceipt>(),
                 "macro-receipt-deleted.json" to typeOf<MacroReceipt>(),
+                "macro-receipt-water.json" to typeOf<MacroReceipt>(),
                 "macro-plan-assessment.json" to typeOf<MacroPlanScreen>(),
                 "macro-plan-ready.json" to typeOf<MacroPlanScreen>(),
                 "macro-plan-running.json" to typeOf<MacroPlanScreen>(),
@@ -740,6 +775,14 @@ class MacroContractTest {
                 "macro-fix-request.json" to typeOf<MacroFixRequest>(),
                 "macro-put-away-request.json" to typeOf<MacroPutAwayRequest>(),
                 "macro-put-away.json" to typeOf<MacroPutAwayList>(),
+                "macro-trackers-request.json" to typeOf<MacroTrackersRequest>(),
+                "macro-trackers.json" to typeOf<MacroTrackers>(),
+                "macro-trackers-past.json" to typeOf<MacroTrackers>(),
+                "macro-dose-mark.json" to typeOf<MacroDoseMark>(),
+                "macro-extra-request.json" to typeOf<MacroExtraRequest>(),
+                "macro-doses-request.json" to typeOf<MacroDosesRequest>(),
+                "macro-water-request.json" to typeOf<MacroWaterRequest>(),
+                "macro-drink-request.json" to typeOf<MacroDrinkRequest>(),
                 "macro-sources.json" to typeOf<SourcesView>(),
                 "macro-settings-screen.json" to typeOf<MacroSettingsScreen>(),
                 "macro-setting-change.json" to typeOf<MacroSettingChange>(),

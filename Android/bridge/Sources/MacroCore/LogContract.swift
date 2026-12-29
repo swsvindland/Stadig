@@ -239,6 +239,8 @@ struct MacroReceipt: Codable, Equatable {
     /// The `unsaved` foods of a move, which are where they were and stay picked out.
     var left: [String]?
     var weight: MacroWeight?
+    /// What a glass of water or a dose came to.
+    var tracker: MacroTrackerNews?
     /// What `undo` takes to take it back; nil when there's nothing to.
     var undo: Int?
     /// For what was refused, whether trying the same again may do it. Nil for what was done, and when there was nothing to do.
@@ -250,9 +252,13 @@ struct MacroReceipt: Codable, Equatable {
 
 /// What an action did. Kotlin's names for them are `MacroReceipts`, and `macro-receipt-kinds.json` holds the two to one list.
 enum MacroReceiptKind: String, CaseIterable {
-    case logged, loggedAgain, loggedMeal, loggedMeals, moved, copied, deleted, mealSaved, mealUpdated, mealDeleted, weighedIn
-    /// What its own row or button shows (an amount or a time, a weigh-in ignored, used again or deleted, a day marked): it has no line
-    /// of its own and no Undo.
+    case logged, loggedAgain, loggedMeal, loggedMeals, moved, copied, deleted, mealSaved, mealUpdated, mealDeleted, weighedIn, water
+    /// Doses with a time of day's "Take all".
+    case dosesTaken
+    /// One outside the plan.
+    case extraTaken
+    /// What its own row or button shows (an amount or a time, a weigh-in ignored, used again or deleted, a day marked, a dose tapped): it
+    /// has no line of its own and no Undo.
     case saved
     case undone
     /// There was nothing to do: it's in, gone or taken back already.

@@ -99,11 +99,12 @@ class ReceiptTextTest {
     fun everyKindThatIsSentHasItsWords() {
         // A refusal is said as what failed.
         val weight = MacroWeight("82.3", "kg")
+        val news = LogFixtures.EVERY_FIELD.tracker
         val unsaid =
             MacroContractTest.RECEIPT_KINDS
                 .filter {
                     line(
-                        receipt(it, "Lunch").copy(weight = weight),
+                        receipt(it, "Lunch").copy(weight = weight, tracker = news),
                     ) == null
                 }.toSet()
         assertEquals(ReceiptText.SILENT + REFUSALS, unsaid - MacroContractTest.UNSENT_KINDS)
@@ -155,6 +156,41 @@ class ReceiptTextTest {
         assertEquals("Weighed in · 82.3 kg", line(receipt))
         assertEquals("Weighed in · 82,3 kg", line(receipt, Locale.GERMANY))
         assertEquals("Weighed in · 181 lb", line(receipt.copy(weight = MacroWeight("181", "lb"))))
+    }
+
+    /** iOS's words, with the numbers as the phone writes them. */
+    @Test
+    fun whatWasDrunkAndTaken() {
+        val nothing = MacroTrackerNews(volume = null, doses = null, time = null, serving = null)
+
+        fun water(
+            value: Double,
+            unit: String,
+            locale: Locale = Locale.US,
+        ) = line(LogFixtures.WATER.copy(tracker = nothing.copy(volume = MacroQuantity(value, unit))), locale)
+        assertEquals("Water · 250 ml", water(250.0, "ml"))
+        assertEquals("Water · 8 fl oz", water(8.0, "fl oz"))
+        assertEquals("Water · 1,5 L", water(1.5, "L", Locale.GERMANY))
+
+        val morning = nothing.copy(doses = 2, time = "morning")
+        val taken = receipt(MacroReceipts.DOSES_TAKEN, foods = 0).copy(tracker = morning)
+        assertEquals("Took 2 morning supplements", line(taken))
+
+        fun extra(
+            count: Double,
+            unit: String,
+            locale: Locale = Locale.US,
+        ): String? {
+            val receipt = receipt(MacroReceipts.EXTRA_TAKEN, "Fish oil", foods = 0)
+            return line(receipt.copy(tracker = nothing.copy(serving = MacroServing(count, unit))), locale)
+        }
+        assertEquals("Took Fish oil · 2 softgels", extra(2.0, "softgels"))
+        assertEquals("Took Fish oil · 0.5 tsp", extra(0.5, "tsp"))
+        assertEquals("Took Fish oil · 0,5 tsp", extra(0.5, "tsp", Locale.GERMANY))
+        // A dose that the store wouldn't take is known by its name, and a glass has none.
+        val refused = receipt(MacroReceipts.NOT_SAVED, "Fish oil")
+        assertEquals("Couldn't save Fish oil", failed(MacroDoing.SAVE, "Fish oil", refused))
+        assertEquals("Couldn't save that", failed(MacroDoing.SAVE, null, receipt(MacroReceipts.NOT_SAVED, foods = 0)))
     }
 
     @Test

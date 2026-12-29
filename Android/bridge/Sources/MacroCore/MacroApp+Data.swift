@@ -130,7 +130,7 @@ extension MacroApp {
     /// (`everythingHeldIsNamed`).
     enum Held: String, CaseIterable {
         case database, catalog, revision, analyses, records, analysed, due, scores, actions, nowChips, usualOffers, search, suggestedLog
-        case tileOffers, matchOffers, loggerOffers, loggerSuggestions, failedTaps, openedFoods, sheetSaves, fitsOffers, fixes, offers
+        case tileOffers, matchOffers, loggerOffers, loggerSuggestions, failedTaps, openedFoods, sheetSaves, fitsOffers, fixes, drinkOffers, offers
         case unfinished, finishedUnsaid, settingUp, stale, beforeRead, beforeReadOf, beforeSave, beforeDelete
     }
 
@@ -143,7 +143,7 @@ extension MacroApp {
         case .records: forgetRecords()
         // With the records. A tap that failed stays known, as one that it's too late for.
         case .scores, .search, .suggestedLog, .loggerSuggestions, .nowChips, .usualOffers, .tileOffers, .matchOffers, .loggerOffers, .fitsOffers,
-            .fixes, .failedTaps, .sheetSaves:
+            .fixes, .drinkOffers, .failedTaps, .sheetSaves:
             break
         // Kept after a restore. The iPhone sets an amount in a saved meal without another stamp for the food, and a backup can bring one:
         // only by the food as it was does the sheet that's open on it know that this is another.

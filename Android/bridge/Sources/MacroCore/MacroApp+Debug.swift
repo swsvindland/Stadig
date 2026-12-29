@@ -75,8 +75,9 @@ extension MacroApp {
         return optimized
     }
 
-    /// For the timings (`LogTimingTest`), until these have calls of their own: saves a weigh-in at the moment ("weighIn"), or marks
-    /// yesterday finished and then partly logged by turns ("mark"), as those calls will. Returns the status, as a write does.
+    /// For the timings (`LogTimingTest`), until these have calls of their own: saves a weigh-in at the moment ("weighIn"), marks yesterday
+    /// finished and then partly logged by turns ("mark"), or turns on all that's tracked ("trackers"), with a supplement for somebody who
+    /// has none, as those calls will. Returns the status, as a write does.
     public func debugSave(_ kind: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         #if DEBUG
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
@@ -89,6 +90,14 @@ extension MacroApp {
             if let mark = DayStateEdit.change(to: state, on: day, today: moment.today, now: moment.now, stored: held.dayStatus)?.save {
                 _ = try save([mark], moment)
             }
+        case "trackers":
+            var settings = held.settings
+            (settings.tracksDrinks, settings.tracksSupplements, settings.tracksMealTiming) = (true, true, true)
+            settings.updatedAt = moment.now
+            _ = try save([settings], moment)
+            guard held.supplements.isEmpty else { break }
+            let facts = SupplementFacts(id: "custom:Fish oil", name: "Fish oil", unit: "softgel", ingredients: [], source: .custom)
+            _ = try save([Supplement(facts: facts, doses: [Dose(time: .morning)], updatedAt: moment.now)], moment)
         default: throw .invalidRequest("There's no saving a '\(kind)'")
         }
         return BridgeJSON.string(status(moment))

@@ -45,6 +45,13 @@ class NumbersInTextTest {
     private val hero = TodayFixtures.PLANNED.hero
     private val week = TodayFixtures.PLANNED.week
     private val deleted = LogFixtures.DELETED.copy(name = null, foods = 1102)
+    private val drunk =
+        MacroTrackerNews(
+            volume = MacroQuantity(1500.5, "ml"),
+            doses = 12,
+            time = "morning",
+            serving = MacroServing(1002.5, "tsp"),
+        )
     private val moments = ReceiptMoments(day = { it.day }, time = { "9:00" })
 
     /** By the function that says them, what each says of numbers this phone would write its own way: said once the phone is Arabic. */
@@ -76,6 +83,9 @@ class NumbersInTextTest {
                     deleted.copy(kind = MacroReceipts.MOVED, toDays = 12),
                     deleted.copy(kind = MacroReceipts.COPIED, toDays = 12, kcal = 1410),
                     deleted.copy(kind = MacroReceipts.MEAL_SAVED, name = "Lunch"),
+                    LogFixtures.WATER.copy(tracker = drunk),
+                    LogFixtures.WATER.copy(kind = MacroReceipts.DOSES_TAKEN, tracker = drunk),
+                    LogFixtures.WATER.copy(kind = MacroReceipts.EXTRA_TAKEN, name = "Fish oil", tracker = drunk),
                 ).map { ReceiptText.line(it, strings, locale, moments) },
             "ReceiptText.undoDeleting" to listOf(ReceiptText.undoDeleting(deleted, strings)),
             "ReceiptText.failed" to listOf(ReceiptText.failed(refused(), planShows = true, strings)),

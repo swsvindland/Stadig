@@ -302,6 +302,8 @@ data class MacroReceipt(
     /** The [unsaved] foods of a move, which are where they were and stay picked out. */
     val left: List<String>?,
     val weight: MacroWeight?,
+    /** What was drunk or taken, for what's tracked beside the food. */
+    val tracker: MacroTrackerNews?,
     /** What [MacroLogBridge.undo] takes to take it back; null when there's nothing to. */
     val undo: Int?,
     /** For what was refused, whether trying the same again may do it. Null for what was done, and when there was nothing to do. */
@@ -324,10 +326,17 @@ object MacroReceipts {
     const val MEAL_UPDATED = "mealUpdated"
     const val MEAL_DELETED = "mealDeleted"
     const val WEIGHED_IN = "weighedIn"
+    const val WATER = "water"
+
+    /** "Take all" of a time of day. One dose alone is [SAVED]. */
+    const val DOSES_TAKEN = "dosesTaken"
+
+    /** A dose outside the plan. */
+    const val EXTRA_TAKEN = "extraTaken"
 
     /**
-     * What its own row or button shows (an amount or a time, a weigh-in ignored, used again or deleted, a day marked): it has no line of its
-     * own and no Undo.
+     * What its own row or button shows (an amount or a time, a weigh-in ignored, used again or deleted, a day marked, a dose tapped): it has
+     * no line of its own and no Undo.
      */
     const val SAVED = "saved"
     const val UNDONE = "undone"

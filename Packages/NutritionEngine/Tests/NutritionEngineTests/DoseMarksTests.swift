@@ -104,6 +104,71 @@ struct DoseMarksTests {
         #expect(DoseTime.at(zone.at(today, 19, 5), settings: settings, calendar: zone.calendar) == .evening)
     }
 
+    // MARK: The time of day it is
+
+    private func at(_ hour: Int, _ minute: Int = 0, bed: Int?, on day: Day? = nil, _ zone: TestZone = .newYork) -> DoseTime {
+        DoseTime.at(zone.at(day ?? today, hour, minute), settings: settings(bed: bed), calendar: zone.calendar)
+    }
+
+    private func settings(bed: Int?) -> MacroSettings {
+        var own = settings
+        own.doseTimes = bed.map { [.bedtime: $0] }
+        return own
+    }
+
+    /// Somebody who goes to bed at half past twelve is nearer to that than to the evening from a quarter to ten on.
+    @Test(arguments: TestZone.both) func aBedtimePastMidnightIsThatNightsToo(_ zone: TestZone) {
+        func present(_ hour: Int, _ minute: Int, bed: Int? = 30) -> DoseTime { at(hour, minute, bed: bed, zone) }
+        #expect(present(23, 50) == .bedtime && present(21, 46) == .bedtime && present(21, 45) == .evening && present(19, 0) == .evening)
+        #expect(present(0, 20) == .bedtime && present(3, 0) == .bedtime, "and the one the day began with, as before")
+        #expect(present(4, 14) == .bedtime && present(4, 15) == .morning && present(12, 0) == .midday)
+        #expect(present(23, 50, bed: 0) == .bedtime && present(0, 1, bed: 0) == .bedtime, "midnight itself")
+        // A bedtime of the day's own is that day's alone.
+        for bed in [nil, 22 * 60 + 30, 23 * 60 + 59] { #expect(present(0, 20, bed: bed) == .morning && present(23, 50, bed: bed) == .bedtime) }
+        // Somebody who sleeps by day.
+        #expect(present(9, 0, bed: 9 * 60) == .bedtime && present(23, 50, bed: 9 * 60) == .evening)
+        // Bedtime alone is the night's before and after midnight: the morning's doses aren't due the evening before.
+        var early = settings
+        early.doseTimes = [.morning: 60]
+        #expect(DoseTime.at(zone.at(today, 23, 50), settings: early, calendar: zone.calendar) == .bedtime)
+    }
+
+    @Test(arguments: TestZone.both) func whenItsAnotherTimeOfDay(_ zone: TestZone) {
+        func change(_ hour: Int, _ minute: Int = 0, bed: Int? = nil) -> Date? {
+            DoseTime.change(after: zone.at(today, hour, minute), settings: settings(bed: bed), calendar: zone.calendar)
+        }
+        // Halfway from eight to half past twelve is a quarter past ten, which is still as near to the morning.
+        #expect(change(8) == zone.at(today, 10, 16) && change(10, 15) == zone.at(today, 10, 16) && change(10, 16) == zone.at(today, 13, 46))
+        #expect(change(20) == zone.at(today, 20, 46) && change(20, 46) == nil, "bedtime until the day is over")
+        #expect(change(20, bed: 30) == zone.at(today, 21, 46) && change(0, 10, bed: 30) == zone.at(today, 4, 15))
+        #expect(change(22, bed: 30) == nil, "midnight doesn't change it")
+        let late = zone.at(today, 10, 15).addingTimeInterval(59.9)
+        #expect(DoseTime.change(after: late, settings: settings, calendar: zone.calendar) == zone.at(today, 10, 16))
+    }
+
+    /// Whatever hour the clocks take out or put in twice: it's the same time of day until the change, and another from it on.
+    @Test func theTimeOfDayOverAChangeOfTheClocks() throws {
+        let zone = TestZone.newYork
+        let days = [Day(year: 2026, month: 3, day: 8), Day(year: 2026, month: 11, day: 1), today]
+        // Bed at one and up at three, so that the time of day changes at two, when the clocks do; half an hour before, in the hour that comes
+        // twice; and bed at three, which it is from eleven at night, in the last hour of a day of 25.
+        for (day, bed) in days.flatMap({ day in [60, 30, 180].map { (day, $0) } }) {
+            var own = settings
+            own.doseTimes = [.bedtime: bed, .morning: bed + 2 * 60]
+            let midnight = zone.at(day.adding(days: 1), 0)
+            for quarter in 0..<100 {
+                let now = zone.at(day, 0).addingTimeInterval(Double(quarter) * 900 + 7)
+                guard now < midnight else { break }
+                let present = DoseTime.at(now, settings: own, calendar: zone.calendar)
+                let next = DoseTime.change(after: now, settings: own, calendar: zone.calendar)
+                let until = next ?? midnight
+                #expect(until > now && until <= midnight)
+                for minute in stride(from: now, to: until, by: 60) { #expect(DoseTime.at(minute, settings: own, calendar: zone.calendar) == present) }
+                if let next { #expect(DoseTime.at(next, settings: own, calendar: zone.calendar) != present) }
+            }
+        }
+    }
+
     /// Bottles of one name, each with two doses at one time in its plan and two taken off it, whose order a dictionary would shuffle.
     @Test func theSameNameKeepsItsOrder() {
         let stack = (0..<8).map { _ in supplement("Magnesium", doses: [Dose(time: .morning, count: 2), Dose(time: .morning, count: 1)]) }

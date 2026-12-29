@@ -85,6 +85,22 @@ struct MacroRecords: Equatable {
                 return a.updatedAt != b.updatedAt ? a.updatedAt < b.updatedAt : Self.comesBefore(a, b)
             }
             return .now
+        // What a dose holds, a glass and a fast count toward the day where it's shown, straight from the records. The week's vitamins, the
+        // check-in and the actions are the analysis's, and wait as they do for food.
+        case is Supplement.Type:
+            supplements = MacroReading.supplements(Self.merged(supplements, saved, deleted, by: Self.comesBefore))
+            return .settle
+        case is SupplementLog.Type:
+            supplementLogs = Self.merged(supplementLogs, saved, deleted) { a, b in
+                a.date != b.date ? a.date < b.date : Self.comesBefore(a, b)
+            }
+            return .settle
+        case is WaterLog.Type:
+            water = Self.merged(water, saved, deleted) { a, b in a.date != b.date ? a.date < b.date : Self.comesBefore(a, b) }
+            return .settle
+        case is Fast.Type:
+            fasts = Self.merged(fasts, saved, deleted) { a, b in a.start != b.start ? a.start < b.start : Self.comesBefore(a, b) }
+            return .settle
         // What's logged keeps its numbers, so there's nothing in these to analyse.
         case is CustomFoodRecord.Type:
             ownRecords.foods = Self.merged(ownRecords.foods, saved, deleted, by: Self.comesBefore)

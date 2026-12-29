@@ -15,6 +15,8 @@ import dev.svindland.stadig.macro.shared.MacroAppStatus
 import dev.svindland.stadig.macro.shared.MacroComposerLog
 import dev.svindland.stadig.macro.shared.MacroComposerRequest
 import dev.svindland.stadig.macro.shared.MacroDebugSeed
+import dev.svindland.stadig.macro.shared.MacroDoseMark
+import dev.svindland.stadig.macro.shared.MacroDoseStates
 import dev.svindland.stadig.macro.shared.MacroFavoriteChange
 import dev.svindland.stadig.macro.shared.MacroFoodEditorRequest
 import dev.svindland.stadig.macro.shared.MacroFoodRow
@@ -27,10 +29,12 @@ import dev.svindland.stadig.macro.shared.MacroLoggerAdd
 import dev.svindland.stadig.macro.shared.MacroLoggerRequest
 import dev.svindland.stadig.macro.shared.MacroPickedTime
 import dev.svindland.stadig.macro.shared.MacroQuickAdd
+import dev.svindland.stadig.macro.shared.MacroReceipts
 import dev.svindland.stadig.macro.shared.MacroSettingChange
 import dev.svindland.stadig.macro.shared.MacroSettingNames
 import dev.svindland.stadig.macro.shared.MacroTodayMoreRequest
 import dev.svindland.stadig.macro.shared.MacroTodayScreen
+import dev.svindland.stadig.macro.shared.MacroTrackersRequest
 import dev.svindland.stadig.macro.shared.MacroWeighInRequest
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.swift.BridgeResult
@@ -115,6 +119,8 @@ class LogTimingTest {
             bridge(store) { measureTheirOwnFoods(it) }
             bridge(store) { measureTheSettings(it) }
             measureTheOtherWrites(store)
+            trackEverything(store)
+            bridge(store) { measureWhatsTracked(it) }
         }
         val optimized = runBlocking { optimized(store) }
         Log.i(TAG, "$who · Swift is ${if (optimized) "optimized" else "NOT optimized: these times mean nothing"}")
@@ -349,6 +355,38 @@ class LogTimingTest {
         }
     }
 
+    /** Turns on water, caffeine, doses and meal times, which have no switches of their own yet. */
+    private suspend fun trackEverything(store: String) {
+        val app = SwiftHandle<MacroApp>(open = { arena -> MacroApp.init(store, "", false, arena) })
+        try {
+            val at = NOW + 5_000 * 60_000L
+            swiftCall(TAG) { bridgeJson<MacroAppStatus>(app.use { it.debugSave("trackers", at, OSLO) }) }.ok()
+        } finally {
+            withContext(SwiftThread.dispatcher) { app.close() }
+        }
+    }
+
+    /** Today's water, caffeine, doses and meal times, and a tap on a dose until its answer: taken, and the next time skipped. */
+    private suspend fun measureWhatsTracked(bridge: RealMacroAppBridge) {
+        val now = NOW + 5_000 * 60_000L
+        val _ = bridge.status(now, OSLO).ok()
+        val today = MacroTrackersRequest(day = null)
+        for (run in 0 until RUNS) {
+            val at = now + (run + 1) * 60_000L
+            val page = time(TRACKERS) { bridge.trackers(today, at, OSLO) }
+            check(page.drinks != null && page.lastMeal != null)
+            val dose =
+                checkNotNull(page.doses)
+                    .times
+                    .first()
+                    .doses
+                    .first()
+            val state = if (dose.state == MacroDoseStates.TAKEN) MacroDoseStates.SKIPPED else MacroDoseStates.TAKEN
+            val mark = MacroDoseMark(newAction(), page.day, state, listOf(dose.id), time = null)
+            check(time(DOSE) { bridge.markDoses(mark, at, OSLO) }.kind == MacroReceipts.SAVED)
+        }
+    }
+
     /**
      * What else is saved from the Log and Today pages, and the call after each: a page asks for itself again as soon as the status
      * moves. They have no calls of their own yet, so these go to Swift's debug entry, and the time is Swift's.
@@ -505,6 +543,8 @@ class LogTimingTest {
         const val LAST_HOUR = "Log's last hour set"
         const val LATELY = "Lately set"
         const val TODAY_AFTER_LATELY = "Today after it"
+        const val TRACKERS = "what's tracked"
+        const val DOSE = "a dose marked"
 
         /** What people type: words of the catalog's and of the sample's log, short, long, several at once, and one that isn't food. */
         val TYPED =
@@ -574,6 +614,7 @@ class LogTimingTest {
                 listOf(LOGGER_FIRST, LOGGER_KEY, LOGGER_SEARCH, LOGGER_TIME, LOGGER_LIST, LOGGER_ADD) +
                 listOf(STAR, SEARCH_AFTER_STAR, NUMBERS, NUMBERS_KEY, CORRECT, SEARCH_AFTER_CORRECTION) +
                 listOf(SETTINGS, SWITCH, LAST_HOUR, LATELY, TODAY_AFTER_LATELY) +
+                listOf(TRACKERS, DOSE) +
                 listOf(WEIGH_IN, MARK).flatMap { listOf(it.save, it.after, it.settle) }
 
         val SEED = NO_SEED
