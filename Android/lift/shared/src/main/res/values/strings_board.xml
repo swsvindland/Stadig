@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The session's scoreboard, in iOS's words (ScoreboardSet, ScoreboardRest, ScoreboardPlates and SessionTape in Session/). -->
+
+    <!-- The set. "Main lifts · Chest · Exercise 1 of 6" is over its name. -->
+    <string name="board_exercise">Exercise %1$d of %2$d</string>
+    <string name="board_last_time">Last time %1$s</string>
+    <string name="board_prompt_rate">How did it feel?</string>
+    <string name="board_prompt_warmup">Warm-up: log it when it\'s done</string>
+    <string name="board_prompt_fast">Lift it as fast as you can with good form. It should feel easy.</string>
+    <string name="board_prompt_stop">Stop when your form slips</string>
+    <string name="board_prompt_max">As many as you can</string>
+    <string name="board_prompt_hold">Hold for %1$s</string>
+    <string name="board_prompt_holding">Holding</string>
+    <string name="board_prompt_log">Log it when it\'s done</string>
+    <!-- Under "25 kg a side": "20 + 5 · bar 20". -->
+    <string name="board_plates_bar">%1$s · bar %2$s</string>
+    <string name="board_rest_exercise">Rest · exercise %1$d of %2$d</string>
+
+    <!-- The tape. "Today" is over the session's name when it's in no block. -->
+    <string name="board_today">Today</string>
+    <string name="board_rest_then">Rest, then %1$s</string>
+    <string name="board_mobility_test">Mobility test</string>
+    <string name="board_rest_then_mobility">Rest, then mobility</string>
+    <string name="board_rest_then_cardio">Rest, then cardio</string>
+    <string name="board_done">Done</string>
+    <string name="board_row_spoken">%1$s, %2$s</string>
+    <string name="board_now">now</string>
+    <string name="board_rest_after">Rest after</string>
+    <string name="board_resting">Resting</string>
+    <string name="board_done_by">Done by</string>
+</resources>

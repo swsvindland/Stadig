@@ -123,6 +123,7 @@ class FakeLiftAppBridge(
     val historyTableCalls = mutableListOf<HistoryTableRequest>()
     var historyTableNow: ((HistoryTableRequest) -> BridgeResult<HistoryTableScreen>)? = null
     val activityDetailAnswers = ConcurrentLinkedQueue<BridgeResult<ActivityDetailScreen>>()
+    val boardAnswers = ConcurrentLinkedQueue<BridgeResult<BoardScreen>>()
     val sessionCalls = mutableListOf<SessionRequest>()
     val finishCalls = mutableListOf<FinishRequest>()
     val summaryCalls = mutableListOf<String>()
@@ -787,6 +788,15 @@ class FakeLiftAppBridge(
         log += "activityDetail"
         moments += StatusCall(nowMillis, zoneId)
         return checkNotNull(activityDetailAnswers.poll()) { "No activity answer queued" }
+    }
+
+    override suspend fun board(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BoardScreen> {
+        log += "board"
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(boardAnswers.poll()) { "No board answer queued" }
     }
 
     /** [answer], once [progressHold] lets it go. */

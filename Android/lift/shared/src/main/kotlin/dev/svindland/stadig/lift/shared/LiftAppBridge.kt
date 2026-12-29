@@ -326,6 +326,12 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<ActivityDetailScreen>
 
+    /** The scoreboard of the session in progress. Asked after each answer of [session] and at each new minute, never each second. */
+    suspend fun board(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BoardScreen>
+
     /**
      * Deletes several sessions and activities, or puts them back: all of them or none. However many they are, they're one of the last
      * eight. Asked again as [recordAnswer] is, with the same id and records.
@@ -738,6 +744,14 @@ class RealLiftAppBridge(
     ): BridgeResult<ActivityDetailScreen> =
         swiftCall(TAG) {
             bridgeJson<ActivityDetailScreen>(app.use { it.activityDetailJSON(activityId, nowMillis, zoneId) })
+        }
+
+    override suspend fun board(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BoardScreen> =
+        swiftCall(TAG) {
+            bridgeJson<BoardScreen>(app.use { it.boardJSON(nowMillis, zoneId) })
         }
 
     override suspend fun records(

@@ -183,6 +183,13 @@ class ContractTest {
     }
 
     @Test
+    fun theScoreboardDecodesAndEncodesBack() {
+        assertRoundTrips<BoardScreen>("board-set.json")
+        assertRoundTrips<BoardScreen>("board-rest.json")
+        assertRoundTrips<BoardScreen>("board-hold.json")
+    }
+
+    @Test
     fun historysScreensDecodeAndEncodeBack() {
         assertRoundTrips<HistoryScreen>("history-screen.json")
         assertRoundTrips<HistoryScreen>("history-screen-empty.json")
@@ -753,6 +760,9 @@ class ContractTest {
                 "history-table.json" to typeOf<HistoryTableScreen>(),
                 "activity-detail.json" to typeOf<ActivityDetailScreen>(),
                 "record-batch-request.json" to typeOf<RecordBatchRequest>(),
+                "board-set.json" to typeOf<BoardScreen>(),
+                "board-rest.json" to typeOf<BoardScreen>(),
+                "board-hold.json" to typeOf<BoardScreen>(),
                 "session-detail.json" to typeOf<SessionDetailScreen>(),
                 "record-request.json" to typeOf<RecordRequest>(),
                 "record-answer.json" to typeOf<RecordAnswer>(),

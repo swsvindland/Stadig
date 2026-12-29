@@ -760,6 +760,12 @@ class LiftAppModel(
         return bridge.activityDetail(id, clock(), zoneId)
     }
 
+    /** The scoreboard of the session in progress, as [plan]. */
+    suspend fun board(): BridgeResult<BoardScreen> {
+        val zoneId = knownZone()
+        return bridge.board(clock(), zoneId)
+    }
+
     /** As [recordAnswer], for several at once. */
     internal suspend fun records(request: RecordBatchRequest): BridgeResult<RecordAnswer> {
         val zoneId = knownZone()
