@@ -297,6 +297,17 @@ Their own foods (`CustomFoodRecord`), the numbers they've corrected a catalog's 
 - All three kinds are stamped past the store's own copy, a deletion's included: on a phone whose clock was set back, what's saved now stands.
 - **An erase and a restore let go of what was found with them** (`forgetRecords`).
 
+### Stadig Macro's settings
+
+`settingsJSON` answers the Settings page and `changeSettingJSON` takes one change (`MacroSettingChange`): carbs and fat, "Lately", or the first or last hour on Log. Tracking and the life modes have calls of their own. `MacroSettingsBridge` is Kotlin's side. The page comes later.
+
+- **A change says how the setting should be**, and not that it was tapped: the same one twice writes nothing the second time and moves no revision. No hour is automatic, so an hour with something else beside it is refused, or one whose number went missing would be automatic. The answer is the whole page as it is after, which is therefore not asked for again.
+- **What isn't saved is a failure**, a newer version's settings that the store keeps included, so the row goes back and the person is told. A refusal says nothing of what was sent.
+- **One function writes the settings** (`putSettings`), for this page, a plan that starts, a check-in that's put away and the finish line, each on the store's own copy as it is then. Any of them can be waiting for Try again while another is saved, and none brings back what the other changed. Setup writes the same record, on the store's copy too.
+- **A change has worked out again only what goes by it** (`MacroRecords.take`), and none of them reads the records again. Carbs and fat and Log's hours are only shown (`MacroSettings.differsOnlyInWhatsShown`), so nothing is; what's tracked (`differsOnlyInTracking`) waits for `settle`; and the next page that needs an analysis makes one after any other, "Lately" among them. A plan that was recommended before "Lately" changed can't be started any more. What's offered to log stays on offer: none of it goes by a setting.
+- **What automatic comes to** is on the page beside what's set, from the bedtime there is.
+- **`foodDataJSON`** is what the food lists say of themselves, their licences and addresses among it, and needs no store. With no list open there are no sources.
+
 ### Moving food and saved meals
 
 `MacroApp` moves and copies food (`placeFoodsJSON`), answers a saved meal or the foods logged around a time (`mealJSON`), and makes, changes, deletes and logs a meal (`changeMealJSON`). `MacroMealBridge` is Kotlin's side, called through `MacroAppModel.placeFoods(…)`, `meal(request)` and `changeMeal(…)`. Where each food lands and what a change to a meal comes to are NutritionEngine's (`FoodMove`, `SavedMealEdits`), as on iOS. Foods are picked out on the Log tab (`SelectionBar`, in the composer's place, with `MacroLogViewModel.selection`), and a saved meal and the meal so far are pages of the logger's sheet (`meals/`, with `MacroMealViewModel`).

@@ -59,8 +59,8 @@ struct MacroRecords: Equatable {
 
     /// Puts what a write stored in its place, and takes out what it deleted. Says when that has to be analysed, and nil for a kind
     /// that isn't kept in step: then everything has to be read again. The kinds here are those saved from the pages food is logged
-    /// on, minutes apart; a plan or a setting changes once in a week, and can wait for the reading. Another kind gets a case here
-    /// and one in `MacroPatchTests`, which compares with a fresh read.
+    /// on, minutes apart, and the settings, where a switch waits for its answer; a plan changes once in weeks, and can wait for the
+    /// reading. Another kind gets a case here and one in `MacroPatchTests`, which compares with a fresh read.
     mutating func take<Record: StoredRecord>(
         _ type: Record.Type, saved: [Record], deleted: Set<UUID>, now: Date
     ) -> MacroApp.AnalysisDue? {
@@ -95,6 +95,16 @@ struct MacroRecords: Equatable {
         case is FavoriteRecord.Type:
             ownRecords.favorites = Self.merged(ownRecords.favorites, saved, deleted, by: Self.comesBefore)
             return .no
+        case is MacroSettings.Type:
+            // The ones in force are held, and not the others there may be: any other change can put another in force, which only a reading finds.
+            guard deleted.isEmpty, saved.count == 1, let changed = Self.asRead(saved[0]) as? MacroSettings, changed.id == settings.id,
+                changed.onboardedAt == settings.onboardedAt
+            else { return nil }
+            let before = settings
+            settings = changed
+            if changed.differsOnlyInWhatsShown(from: before) { return .no }
+            // The day's caffeine and water are worked out by what's tracked, and no target is.
+            return changed.differsOnlyInTracking(from: before) ? .settle : .now
         default: return nil
         }
     }

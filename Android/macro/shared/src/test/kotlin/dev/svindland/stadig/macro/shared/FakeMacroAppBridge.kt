@@ -102,6 +102,13 @@ class FakeMacroAppBridge : MacroAppBridge {
     /** What those three were called with, in order, and when. */
     val ownFoodsCalls = mutableListOf<Pair<Any, CallMoment>>()
 
+    /** The answers of [settings] and [changeSetting], in the order they're called, and [foodData]'s. */
+    val settingsAnswers = ArrayDeque<BridgeResult<MacroSettingsScreen>>()
+    val foodDataAnswers = ArrayDeque<BridgeResult<MacroFoodData>>()
+
+    /** The change those two were called with, null for a reading, in order, and when. */
+    val settingsCalls = mutableListOf<Pair<MacroSettingChange?, CallMoment>>()
+
     /** What a [targets] call answers, and what they were called with. */
     var targetsOf: ((MacroTargetsRequest) -> MacroTargetsScreen)? = null
     val targetsCalls = mutableListOf<Pair<MacroTargetsRequest, CallMoment>>()
@@ -644,6 +651,26 @@ class FakeMacroAppBridge : MacroAppBridge {
         ownFoodsCalls += change to CallMoment(nowMillis, zoneId)
         return checkNotNull(favoriteAnswers.removeFirstOrNull()) { "No star queued" }
     }
+
+    override suspend fun settings(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroSettingsScreen> {
+        settingsCalls += null to CallMoment(nowMillis, zoneId)
+        return checkNotNull(settingsAnswers.removeFirstOrNull()) { "No settings queued" }
+    }
+
+    override suspend fun changeSetting(
+        change: MacroSettingChange,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroSettingsScreen> {
+        settingsCalls += change to CallMoment(nowMillis, zoneId)
+        return checkNotNull(settingsAnswers.removeFirstOrNull()) { "No settings queued" }
+    }
+
+    override suspend fun foodData(): BridgeResult<MacroFoodData> =
+        checkNotNull(foodDataAnswers.removeFirstOrNull()) { "No food data queued" }
 
     override suspend fun saveFinishLine(
         save: MacroFinishLineSave,

@@ -27,6 +27,8 @@ import dev.svindland.stadig.macro.shared.MacroLoggerAdd
 import dev.svindland.stadig.macro.shared.MacroLoggerRequest
 import dev.svindland.stadig.macro.shared.MacroPickedTime
 import dev.svindland.stadig.macro.shared.MacroQuickAdd
+import dev.svindland.stadig.macro.shared.MacroSettingChange
+import dev.svindland.stadig.macro.shared.MacroSettingNames
 import dev.svindland.stadig.macro.shared.MacroTodayMoreRequest
 import dev.svindland.stadig.macro.shared.MacroTodayScreen
 import dev.svindland.stadig.macro.shared.MacroWeighInRequest
@@ -111,6 +113,7 @@ class LogTimingTest {
             bridge(store) { measureTheAmount(it) }
             bridge(store) { measureTheLogger(it) }
             bridge(store) { measureTheirOwnFoods(it) }
+            bridge(store) { measureTheSettings(it) }
             measureTheOtherWrites(store)
         }
         val optimized = runBlocking { optimized(store) }
@@ -314,6 +317,25 @@ class LogTimingTest {
         }
     }
 
+    /** Settings opened, each kind of change on it until its answer, and Today after Lately, which has all the years analysed again. */
+    private suspend fun measureTheSettings(bridge: RealMacroAppBridge) {
+        val now = NOW + 4_000 * 60_000L
+        val _ = bridge.status(now, OSLO).ok()
+        for (run in 0 until RUNS) {
+            val at = now + (run + 1) * 60_000L
+            val odd = run % 2 == 1
+            val page = time(SETTINGS) { bridge.settings(at, OSLO) }
+            val macros = MacroSettingChange(MacroSettingNames.ALL_MACROS, on = odd, choice = null, hour = null)
+            check(time(SWITCH) { bridge.changeSetting(macros, at, OSLO) }.allMacros == odd)
+            val hour = MacroSettingChange(MacroSettingNames.LAST_HOUR, on = null, choice = null, if (odd) 21 else 22)
+            check(time(LAST_HOUR) { bridge.changeSetting(hour, at, OSLO) }.lastHour == hour.hour)
+            val choice = page.latelyChoices.first { it.id != page.lately }.id
+            val lately = MacroSettingChange(MacroSettingNames.LATELY, on = null, choice, hour = null)
+            check(time(LATELY) { bridge.changeSetting(lately, at, OSLO) }.lately == choice)
+            time(TODAY_AFTER_LATELY) { bridge.today(at, OSLO) }
+        }
+    }
+
     /** What's waiting on Today once it looks for food to finish the day with, over eight weeks of the log, and a weigh-in's sheet and its keys. */
     private suspend fun measureTheEvening(bridge: RealMacroAppBridge) {
         val _ = bridge.status(EVENING, OSLO).ok()
@@ -477,6 +499,11 @@ class LogTimingTest {
         const val NUMBERS_KEY = "a key in them"
         const val CORRECT = "the numbers saved"
         const val SEARCH_AFTER_CORRECTION = "the first search after that"
+        const val SETTINGS = "the settings"
+        const val SWITCH = "carbs and fat switched"
+        const val LAST_HOUR = "Log's last hour set"
+        const val LATELY = "Lately set"
+        const val TODAY_AFTER_LATELY = "Today after it"
 
         /** What people type: words of the catalog's and of the sample's log, short, long, several at once, and one that isn't food. */
         val TYPED =
@@ -545,6 +572,7 @@ class LogTimingTest {
                 listOf(MORE, MORE_IN_THE_EVENING, WEIGH_IN_SHEET, WEIGH_IN_KEY) +
                 listOf(LOGGER_FIRST, LOGGER_KEY, LOGGER_SEARCH, LOGGER_TIME, LOGGER_LIST, LOGGER_ADD) +
                 listOf(STAR, SEARCH_AFTER_STAR, NUMBERS, NUMBERS_KEY, CORRECT, SEARCH_AFTER_CORRECTION) +
+                listOf(SETTINGS, SWITCH, LAST_HOUR, LATELY, TODAY_AFTER_LATELY) +
                 listOf(WEIGH_IN, MARK).flatMap { listOf(it.save, it.after, it.settle) }
 
         val SEED = NO_SEED

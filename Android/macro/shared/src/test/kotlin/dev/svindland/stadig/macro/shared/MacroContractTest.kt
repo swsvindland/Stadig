@@ -229,6 +229,8 @@ class MacroContractTest {
         assertEquals(savedFoods.toSet(), names(MacroFoodSavedKinds::class.java))
         val foodFields = BridgeJson.decodeFromString<List<String>>(resource("macro-food-fields.json"))
         assertEquals(foodFields.toSet(), names(MacroFoodFields::class.java))
+        val settings = BridgeJson.decodeFromString<List<String>>(resource("macro-setting-names.json"))
+        assertEquals(settings.toSet(), names(MacroSettingNames::class.java))
         val edits = BridgeJson.decodeFromString<List<String>>(resource("macro-targets-edits.json"))
         assertEquals(edits.toSet(), names(MacroTargetsEdits::class.java))
         val fields = BridgeJson.decodeFromString<List<String>>(resource("macro-targets-fields.json"))
@@ -308,6 +310,18 @@ class MacroContractTest {
 
     @Test
     fun theSourcesMatch() = assertMatches("macro-sources.json", ProgressFixtures.SOURCES)
+
+    @Test
+    fun theSettingsMatch() {
+        assertMatches("macro-settings-screen.json", SettingsFixtures.CHANGED)
+        assertMatches("macro-setting-change.json", SettingsFixtures.CHANGE)
+    }
+
+    @Test
+    fun theFoodDataMatches() {
+        assertMatches("macro-food-data.json", SettingsFixtures.FOOD_DATA)
+        assertMatches("macro-food-data-none.json", MacroFoodData(sources = emptyList(), packagedFoods = false))
+    }
 
     /** Every name Swift can send in Progress's and Your shape's, by the constants words are picked by. */
     @Test
@@ -655,6 +669,10 @@ class MacroContractTest {
                 "macro-shape-first-day.json" to typeOf<MacroShapeScreen>(),
                 "macro-shape-whole.json" to typeOf<MacroShapeScreen>(),
                 "macro-sources.json" to typeOf<SourcesView>(),
+                "macro-settings-screen.json" to typeOf<MacroSettingsScreen>(),
+                "macro-setting-change.json" to typeOf<MacroSettingChange>(),
+                "macro-food-data.json" to typeOf<MacroFoodData>(),
+                "macro-food-data-none.json" to typeOf<MacroFoodData>(),
             )
     }
 }

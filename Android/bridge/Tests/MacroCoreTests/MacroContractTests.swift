@@ -460,6 +460,19 @@ extension MacroCoreSuites {
 
         @Test func theSourcesMatchTheContract() throws { try check(SourcesView.contractTwo, against: "macro-sources.json") }
 
+        @Test func theSettingsMatchTheContract() throws {
+            try check(MacroSettingsScreen.contractChanged, against: "macro-settings-screen.json")
+            // Every optional is present in the file, so Kotlin's mirror has to name each of them.
+            #expect(["firstHour", "lastHour"].allSatisfy { ((try? keys("macro-settings-screen.json")) ?? [:])[$0] != nil })
+            try check(MacroSettingChange(name: "lately", on: true, choice: "longCut", hour: 22), against: "macro-setting-change.json")
+            try check(MacroSettingName.allCases.map(\.rawValue), against: "macro-setting-names.json")
+        }
+
+        @Test func theFoodDataMatchesTheContract() throws {
+            try check(MacroFoodData.contractBoth, against: "macro-food-data.json")
+            try check(MacroFoodData(sources: [], packagedFoods: false), against: "macro-food-data-none.json")
+        }
+
         /// Every name in Progress's and Your shape's answers, as Kotlin's constants have them.
         @Test func progressNamesMatchTheContract() throws {
             func cases<Case>(from first: Case, _ next: @escaping (Case) -> Case?, _ name: (Case) -> String) -> [String] {
@@ -1411,6 +1424,35 @@ extension MacroShapeScreen {
                 stat: "strength", label: "Strength", score: 60, app: "lift", lifts: false, says: "Intermediate",
                 change: MacroScoreChange(points: 0, period: "thisMonth"))
         ])
+}
+
+extension MacroSettingsScreen {
+    /// With every setting changed, Log's hours the wrong way round, and a bedtime at eleven: `macro-settings-screen.json`, and Kotlin's fixture
+    /// too.
+    static let contractChanged: MacroSettingsScreen = {
+        var settings = MacroSettings(dietHistory: .longCut, showAllMacros: false)
+        settings.logFirstHour = 22
+        settings.logLastHour = 5
+        settings.doseTimes = [.bedtime: 23 * 60]
+        return MacroSettingsScreen(settings, status: .contractOnboarded)
+    }()
+}
+
+extension MacroFoodData {
+    /// Two lists, one with an address in its notice and one with two: `macro-food-data.json`.
+    static let contractBoth = MacroFoodData(
+        sources: [
+            MacroFoodSource(
+                name: "USDA FoodData Central", foods: 7_834, license: "Public domain", attribution: "A list of foods. example.org/foods",
+                links: [MacroLink(title: "Foods", url: "https://example.org/foods")]),
+            MacroFoodSource(
+                name: "Open Food Facts", foods: 120_000, license: "An open licence", attribution: "Packaged foods, from their labels.",
+                links: [
+                    MacroLink(title: "Packaged foods", url: "https://example.org/packaged"),
+                    MacroLink(title: "Licence", url: "https://example.org/licence"),
+                ]),
+        ],
+        packagedFoods: true)
 }
 
 extension SourcesView {
