@@ -110,7 +110,7 @@ internal fun WeightCard(
                 style = bodyStyle().copy(color = Ink.text2.resolve()),
             )
         }
-        if (card.choosesRange(range)) RangeAndLegend(range, taps.range, hasLegend = chart != null)
+        if (screen.choosesRange(range)) RangeAndLegend(range, taps.range, hasLegend = chart != null)
         ProgressText.stillShows(state, range, strings)?.let {
             BasicText(
                 it,

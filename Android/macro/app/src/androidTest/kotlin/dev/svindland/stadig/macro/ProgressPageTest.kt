@@ -40,6 +40,10 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkColor
 import dev.svindland.stadig.macro.progress.ProgressContent
@@ -85,6 +89,13 @@ private class Ranges(
         asked += request.range
         return if (isUnread) BridgeResult.Failed(BridgeProblem.Storage) else real.progress(request, nowMillis, zoneId)
     }
+}
+
+private val TAPS = ProgressTaps(retry = {}, range = {}, weighIn = {}, sources = { error("Nobody asked") })
+
+/** An app that's in front until a test says otherwise. */
+private class App : LifecycleOwner {
+    override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
 }
 
 /** Progress on a device, over the real Swift core with the sample person, or on somebody's first day. */
@@ -397,6 +408,75 @@ class ProgressPageTest {
         waitUntil { abs(top("progress.weightCard") - cardsPlace()) <= 1f }
     }
 
+    /** Progress as the Weight tile opens it, with nothing read yet: the page [goes] to the card once that's there, unless that's over by then. */
+    private inner class Wish(
+        private val owner: LifecycleOwner? = null,
+    ) {
+        private val screen = app.seed("-seedSampleData", "-seedPlan").let { sent() }
+        private var state by mutableStateOf(MacroPageState<MacroProgressScreen>(null, null))
+        var goes by mutableStateOf(true)
+
+        fun open() {
+            show {
+                CompositionLocalProvider(LocalLifecycleOwner provides (owner ?: LocalLifecycleOwner.current)) {
+                    ProgressContent(
+                        state,
+                        MacroRange.FIRST,
+                        TAPS,
+                        goesToWeight = goes,
+                        onWentToWeight = { goes = false },
+                    )
+                }
+            }
+            rule.waitForIdle()
+            assertTrue("There's nothing to go to yet", goes)
+        }
+
+        fun fails() {
+            state = MacroPageState(null, BridgeProblem.Storage)
+            waitFor("progress.retry")
+        }
+
+        /** How far down the page is, once it's there. */
+        fun isRead(): Float {
+            state = MacroPageState(screen, null)
+            waitFor("progress.weightCard")
+            rule.waitForIdle()
+            return rule
+                .onNodeWithTag("progress.screen")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.VerticalScrollAxisRange]
+                .value()
+        }
+    }
+
+    @Test
+    fun thePageGoesToTheWeightOnceItsRead() {
+        val wish = Wish().also { it.open() }
+        assertTrue("It goes to the card", wish.isRead() > 0f)
+        assertFalse(wish.goes)
+    }
+
+    /** Whoever has read that and tries again is at the page's top, and isn't moved from there. */
+    @Test
+    fun aFirstReadThatFailsEndsTheWayToTheWeight() {
+        val wish = Wish().also { it.open() }
+        wish.fails()
+        assertFalse(wish.goes)
+        assertEquals(0f, wish.isRead())
+    }
+
+    @Test
+    fun leavingTheAppEndsTheWayToTheWeight() {
+        val owner = App()
+        val wish = Wish(owner).also { it.open() }
+        rule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        rule.waitForIdle()
+        assertFalse(wish.goes)
+        rule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        assertEquals("Back in it, the page is where it was", 0f, wish.isRead())
+    }
+
     /** Who weighed in once knows what to do next, and has nothing to choose. */
     @Test
     fun withOneReadingTheCardSaysWhatToDo() {
@@ -501,7 +581,7 @@ class ProgressPageTest {
     ) = ProgressContent(
         MacroPageState(screen, problem),
         range,
-        ProgressTaps(retry = {}, range = {}, weighIn = {}, sources = { error("Nobody asked") }),
+        TAPS,
     )
 
     /** The sample person's page with the widest numbers there are, and all there can be on it. */

@@ -22,9 +22,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogRequest
+import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.deleteFoods
 import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.swift.BridgeResult
@@ -114,6 +116,21 @@ class MainTabsTest {
         choose("tab.progress")
         rule.onNodeWithTag("tab.progress").assertIsSelected()
         assertFalse("Two pages at once", exists("plan.place"))
+    }
+
+    /** The page doesn't move by itself in an app that has come back, whoever tapped the Weight tile before. */
+    @Test
+    fun aRecreateEndsTheWayToTheWeight() {
+        val log = MacroLogViewModel(app.model, SavedStateHandle())
+        lateinit var tabs: MainTabs
+        screen.setContent { tabs = rememberMainTabs(asked = MacroTab.TODAY, log, LastTab.NONE) }
+        rule.runOnIdle { tabs.showWeight() }
+        assertTrue(rule.runOnIdle { tabs.goesToWeight })
+        screen.emulateSavedInstanceStateRestore()
+        rule.runOnIdle {
+            assertEquals(MacroTab.PROGRESS, tabs.shown)
+            assertFalse(tabs.goesToWeight)
+        }
     }
 
     @Test

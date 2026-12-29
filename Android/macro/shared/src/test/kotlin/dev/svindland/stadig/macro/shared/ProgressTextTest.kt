@@ -141,11 +141,28 @@ class ProgressTextTest {
     /** With a range picked that leaves it without a chart, the card without a picker would stay without one. */
     @Test
     fun aRangeWithoutAChartCanBeLeft() {
-        val drawn = ProgressFixtures.CUT.weight!!
-        val bare = drawn.copy(chart = null)
+        val drawn = ProgressFixtures.CUT
+        val bare = drawn.copy(weight = drawn.weight!!.copy(chart = null))
         for (range in MacroRange.entries) assertTrue(drawn.choosesRange(range), "$range")
         assertFalse(bare.choosesRange(MacroRange.TWO_MONTHS), "As on iOS, with nothing to choose between")
         for (range in MacroRange.entries - MacroRange.TWO_MONTHS) assertTrue(bare.choosesRange(range), "$range")
+    }
+
+    /** The last weigh-in is five weeks ago: a month has no chart, and two months have one. The picker is there all the way back. */
+    @Test
+    fun aRangeWithoutAChartKeepsThePickerOnTheWayBack() {
+        val twoMonths = ProgressFixtures.CUT
+        val month = twoMonths.copy(range = 30, weight = twoMonths.weight!!.copy(chart = null))
+        val walk =
+            listOf(
+                Triple("A month is answered", MacroPageState(month, null), MacroRange.MONTH),
+                Triple("Two months are tapped", MacroPageState(month, null), MacroRange.TWO_MONTHS),
+                Triple("They can't be read", MacroPageState(month, BridgeProblem.Storage), MacroRange.TWO_MONTHS),
+                Triple("They're tried again", MacroPageState(month, null), MacroRange.TWO_MONTHS),
+                Triple("And answered", MacroPageState(twoMonths, null), MacroRange.TWO_MONTHS),
+            )
+        for ((step, state, picked) in walk) assertTrue(state.screen!!.choosesRange(picked), step)
+        assertEquals("Still showing the last month.", ProgressText.stillShows(walk[2].second, walk[2].third, strings))
     }
 
     @Test

@@ -80,10 +80,12 @@ data class MacroWeightCard(
 )
 
 /**
- * Whether the card has the picker of how far back it goes. As on iOS there's none without a chart. But a [picked] range can be the one
- * that leaves the card without, after weeks with no readings, and then the picker is the only way back to one that has it.
+ * Whether the weight's card has the picker of how far back it goes. As on iOS there's none without a chart. But a [picked] range can be the
+ * one that leaves the card without, after weeks with no readings, and then the picker is the only way back to one that has it. On that way
+ * the card is still of the range before, and stays it if the next can't be read: the picker is there for as long.
  */
-fun MacroWeightCard.choosesRange(picked: MacroRange): Boolean = chart != null || picked != MacroRange.FIRST
+fun MacroProgressScreen.choosesRange(picked: MacroRange): Boolean =
+    weight?.chart != null || picked != MacroRange.FIRST || range != MacroRange.FIRST.days
 
 /** The sentence under the weight, with what it names. */
 @Serializable
