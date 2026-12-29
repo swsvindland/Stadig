@@ -484,11 +484,12 @@ private fun RowsAndField(
 ) = Layout(listOf(rows, field), modifier.fillMaxSize()) { (rows, field), room ->
     val side = 16.dp.roundToPx()
     val across = if (isLow) (room.maxWidth - HANDLE_WIDTH.roundToPx()) / 2 - side else room.maxWidth - 2 * side
-    val words = field.single().measure(Constraints(across, across, minHeight = 0, room.maxHeight))
+    val up = if (isLow) HANDLE_ROW.roundToPx() else 0
+    val words = field.single().measure(Constraints(across, across, minHeight = 0, room.maxHeight + up))
     val below = if (isLow) 0 else minOf(side, room.maxHeight - words.height)
     val between = if (isLow) 0 else minOf(8.dp.roundToPx(), room.maxHeight - words.height - below)
     // What's higher than the handle's row goes on under it.
-    val takes = if (isLow) maxOf(0, words.height - HANDLE_ROW.roundToPx()) else between + words.height + below
+    val takes = if (isLow) maxOf(0, words.height - up) else between + words.height + below
     val list = rows.single().measure(Constraints.fixed(room.maxWidth, room.maxHeight - takes))
     layout(room.maxWidth, room.maxHeight) {
         val top = if (isLow) takes - words.height else room.maxHeight - below - words.height

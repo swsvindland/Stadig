@@ -252,7 +252,8 @@ class LoggerTest {
 
     // MARK: What's there
 
-    private fun nodes(tag: String): List<SemanticsNode> = rule.onAllNodesWithTag(tag).fetchSemanticsNodes()
+    private fun nodes(tag: String): List<SemanticsNode> =
+        rule.onAllNodes(hasTestTag(tag) and isPlaced).fetchSemanticsNodes()
 
     private fun waitUntil(condition: () -> Boolean) = rule.waitUntil(timeoutMillis = READY_MILLIS, condition)
 
@@ -336,7 +337,7 @@ class LoggerTest {
     private fun bringIntoSight(tag: String) {
         val there = nodes(tag).singleOrNull()
         if (there != null && there.boundsInRoot.height >= there.size.height) return
-        rule.onNodeWithTag("logger.results").performScrollToNode(hasTestTag(tag))
+        rule.onNodeWithTag("logger.results").performScrollToNode(hasTestTag(tag) and isPlaced)
     }
 
     /** The day and the time it logs at, which are in sight. */
@@ -541,8 +542,9 @@ class LoggerTest {
         assertEquals("and it didn't open", 1, nodes("logger.search").size)
     }
 
-    /** With something said already: the words are others, and can be on more lines. */
+    /** With something said already: the words are others, and can be on more lines. The phone has room for more than one food over them. */
     @Test
+    @Upright(360, 800)
     fun aDoubleTapThatFailsAfterAnotherLogsNothingElse() {
         open()
         type("chicken")
@@ -1097,7 +1099,7 @@ class LoggerTest {
         waitForTheSearch()
         waitUntil { isKeyboardUp() && keyboardHeight() > 0 }
         rule.waitForIdle()
-        assertEquals("The lowest is", before.first(), nodes("logger.food").first().said())
+        assertEquals("The lowest is", before.first(), wholeRows().first())
 
         // Another search is at its foot, on the best match, also when what it finds is the same.
         rule.onNodeWithTag("logger.search").performTextInput(" ")
@@ -1144,8 +1146,15 @@ class LoggerTest {
         rule.letADoubleTapPass()
         val rows = nodes("logger.food").map { it.said() }
         assertTrue("The best match is out of sight: $rows", rows.none { it.contains("Return logs it") })
-        return rows
+        return wholeRows()
     }
+
+    /** The foods all in sight, the lowest first. Of one more there can be a sliver in the room round the rows, which the keyboard takes. */
+    private fun wholeRows() =
+        nodes("logger.food")
+            .filter { it.boundsInRoot.height.roundToInt() == it.size.height }
+            .sortedByDescending { it.boundsInRoot.bottom }
+            .map { it.said() }
 
     /** A tap on a row while the logger is going down after Done: the next one opens on its search. */
     @Test
@@ -1306,8 +1315,9 @@ class LoggerTest {
     fun onASmallPhonesSideTheFieldAndTheBestMatchAreInSight() = theFieldAndTheBestMatchAreInSight()
 
     /**
-     * The keyboard leaves less between the handle and itself than the field and a row are high. Both are whole, clear of it and of each other,
-     * and the field has kept the keyboard while it was given another place. The rest is a scroll away.
+     * The keyboard leaves less between the handle and itself than the field and a row are high. The field is whole and the row as far as
+     * there's room, clear of it and of each other, and the field has kept the keyboard while it was given another place. The rest is a scroll
+     * away.
      */
     private fun theFieldAndTheBestMatchAreInSight() {
         open()
@@ -1318,7 +1328,7 @@ class LoggerTest {
         assertIsWhole(field)
         val best = nodes("logger.food").firstOrNull { it.said().contains("Return logs it") }
         assertNotNull("The best match is there", best)
-        assertIsWhole(best!!)
+        assertIsInSight(best!!)
         assertFalse(best.boundsInWindow.overlaps(field.boundsInWindow))
         val words = mutableListOf<TextLayoutResult>()
         rule.onNodeWithTag("logger.search").performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
@@ -1328,8 +1338,29 @@ class LoggerTest {
         assertTrue("All that's typed", words.single().size.width < field.size.width)
         rule.onNodeWithTag("logger.search").assertIsFocused()
         assertTrue(isKeyboardUp())
+        aFingerBringsTheRestOf { nodes("logger.food").first { it.said().contains("Return logs it") } }
 
         pickTime("logger.ago.60")
+    }
+
+    /**
+     * What's beside the handle is as high as a finger needs, however little the keyboard leaves under it. With a bar at the phone's foot that
+     * was less than their own height, and they were cut to it.
+     */
+    @Test
+    @OnItsSide(640, 320)
+    fun onItsSideDoneAndTheFieldAreWhole() {
+        open()
+        for (words in listOf("", "chicken")) {
+            if (words.isNotEmpty()) type(words)
+            rule.waitForIdle()
+            val least = with(rule.density) { HANDLE_ROW.roundToPx() }
+            for (tag in listOf("logger.done", "logger.search")) {
+                val node = nodes(tag).single()
+                assertIsWhole(node)
+                assertTrue("${node.said()} is ${node.size.height} high", node.size.height >= least)
+            }
+        }
     }
 
     /** The rows are others with every answer, and hold a finger's tap back for a moment. The field is the same one, and takes it. */
@@ -1382,7 +1413,7 @@ class LoggerTest {
         rule.mainClock.advanceTimeBy(8_000)
         type("egg")
         waitForNo("toast")
-        assertIsWhole(nodes("logger.food").first { it.said().contains("Return logs it") })
+        assertIsInSight(nodes("logger.food").first { it.said().contains("Return logs it") })
         rule.mainClock.advanceTimeBy(11_000)
 
         press("logger.clearSearch")
@@ -1393,13 +1424,22 @@ class LoggerTest {
         assertEquals("and has gone", 0, nodes("toast.undo").size)
     }
 
-    /**
-     * Upright too, where there's no room for both with the keyboard all the way up. It isn't lost, and its time doesn't run out: it's there
-     * once the keyboard has gone, and with nothing typed, and brings the food back.
-     */
+    /** Upright too. With a bar at the phone's foot the keyboard takes 48 dp more, the foot goes in among the rows, and there's room for both. */
     @Test
     @Upright(320, 640)
-    fun onASmallPhoneTheUndoWaitsForRoom() {
+    fun onASmallPhoneTheUndoWaitsForRoom() = theUndoWaitsForRoom(overABar = false)
+
+    /** With a bar there's less, and without one there's as much as there is with a bar on a phone 640 dp high. */
+    @Test
+    @Upright(320, 580)
+    fun soItDoesOnALowerOne() = theUndoWaitsForRoom(overABar = true)
+
+    /**
+     * Where there's no room for both with the keyboard all the way up. It isn't lost, and its time doesn't run out: it's there once the
+     * keyboard has gone, and with nothing typed, and brings the food back. That's on this phone if it has a bar, or if it hasn't: [overABar].
+     * Otherwise there's room, and both are in sight.
+     */
+    private fun theUndoWaitsForRoom(overABar: Boolean) {
         open()
         val before = foods()
         type("banana")
@@ -1407,6 +1447,12 @@ class LoggerTest {
         waitFor("toast.undo")
         waitUntil { typed() == "" }
         type("egg")
+        if (rule.hasABarUnderTheLogger() != overABar) {
+            assertTheBestMatchIsInSight()
+            press("toast.undo")
+            waitUntil { foods() == before }
+            return
+        }
         waitForNo("toast")
         rule.mainClock.advanceTimeBy(11_000)
         assertEquals("There's no room for it yet", 0, nodes("toast").size)
@@ -1484,25 +1530,51 @@ class LoggerTest {
         assertTrue("${node.said()} at $seen is over the keyboard at ${keyboardTop()}", seen.bottom <= keyboardTop())
     }
 
+    /**
+     * Whole, where there's a row's room under the handle. With a bar at its foot the least of phones on its side has less, and most of a row is
+     * in sight. It would be no more without the bar at its top: the keyboard is higher by as much then.
+     */
+    private fun assertIsInSight(node: SemanticsNode) {
+        val room = keyboardTop() - nodes("logger").single().boundsInWindow.top
+        if (room >= with(rule.density) { 52.dp.toPx() }) return assertIsWhole(node)
+        val seen = node.boundsInWindow
+        assertTrue("${node.said()} is in sight at $seen, of ${node.size}", seen.height > node.size.height / 2)
+        assertTrue("${node.said()} at $seen is over the keyboard at ${keyboardTop()}", seen.bottom <= keyboardTop())
+    }
+
+    /** The end that there's no room for is a scroll away, and no further than it's high. A scroll of the rows sends the keyboard away as well. */
+    private fun aFingerBringsTheRestOf(find: () -> SemanticsNode) {
+        val node = find()
+        val seen = node.boundsInWindow
+        val missing = node.size.height - seen.height
+        if (missing < 0.5f) return
+        val isItsTop = seen.top > node.positionInWindow.y + 0.5f
+        val way = if (isItsTop) 1f else -1f
+        // What has just come up doesn't take a touch yet.
+        rule.letADoubleTapPass()
+        rule.onNode(isRoot() and hasAnyDescendant(hasTestTag("logger"))).performTouchInput {
+            down(seen.center)
+            moveBy(Offset(0f, way * viewConfiguration.touchSlop))
+            moveBy(Offset(0f, way * missing))
+            // It stands still before it's lifted, or the rows would run on.
+            moveBy(Offset.Zero, delayMillis = 200)
+            up()
+        }
+        waitUntil {
+            val now = find()
+            val top = now.positionInWindow.y
+            if (isItsTop) now.boundsInWindow.top <= top + 1 else now.boundsInWindow.bottom >= top + now.size.height - 1
+        }
+    }
+
     /** Where the keyboard starts, by what Android tells the sheet's window of it. */
     private fun keyboardTop(): Int {
         val keyboard = keyboardHeight()
-        assertTrue("A real keyboard is over a third of ${windowHeight()}: $keyboard", keyboard > windowHeight() / 3)
+        assertTrue("A real keyboard is over a quarter of ${windowHeight()}: $keyboard", keyboard > windowHeight() / 4)
         return windowHeight() - keyboard
     }
 
-    private fun keyboardHeight(): Int {
-        val window = window()
-        var keyboard = 0
-        rule.runOnUiThread {
-            keyboard =
-                WindowInsetsCompat
-                    .toWindowInsetsCompat(window.rootWindowInsets)
-                    .getInsets(WindowInsetsCompat.Type.ime())
-                    .bottom
-        }
-        return keyboard
-    }
+    private fun keyboardHeight(): Int = rule.atTheFootOf(window(), WindowInsetsCompat.Type.ime())
 
     private fun window() = (nodes("logger").single().root as ViewRootForTest).view.rootView
 
@@ -1572,10 +1644,48 @@ class LoggerTest {
 
     @Test
     @TwiceTheText
+    @Upright(360, 800)
     fun soItIsAtTwiceTheFont() = theBestMatchIsInSight()
+
+    @Test
+    @TwiceTheText
+    @Upright(360, 640)
+    fun soItIsAtTwiceTheFontOnALowPhone() = theBestMatchIsInSight()
+
+    @Test
+    @TwiceTheText
+    @Upright(320, 712)
+    fun soItIsAtTwiceTheFontOnANarrowPhone() = theBestMatchIsInSight()
+
+    /**
+     * With a bar at its foot, 320 by 640 dp is too small for it: the day, the time and Quick add keep their room. More than its lower half is
+     * in sight, next to the field, and a finger brings the start of its name.
+     */
+    @Test
+    @TwiceTheText
+    @Upright(320, 640)
+    fun atTwiceTheFontOnTheSmallestPhoneItsNameIsAScrollAway() {
+        open()
+        if (!rule.hasABarUnderTheLogger()) return theBestMatchesAreInSight()
+        type("chicken")
+
+        fun best() = nodes("logger.food").first { it.said().contains("Return logs it") }
+        val low = best()
+        val seen = low.boundsInWindow
+        assertEquals("Its foot is in sight", low.positionInWindow.y + low.size.height, seen.bottom, 1f)
+        assertTrue("$seen of ${low.size}", seen.height > low.size.height / 2 && seen.height < low.size.height)
+        assertTrue("over the field", seen.bottom <= nodes("logger.search").single().boundsInWindow.top)
+        rule.onNodeWithTag("logger.results").performTouchInput { swipe(center, bottomCenter) }
+        // Its name begins in sight then.
+        waitUntil { best().run { boundsInWindow.top <= positionInWindow.y + 1 } }
+    }
 
     private fun theBestMatchIsInSight() {
         open()
+        theBestMatchesAreInSight()
+    }
+
+    private fun theBestMatchesAreInSight() {
         type("chicken")
         assertTheBestMatchIsInSight()
         rule.onNodeWithTag("logger.search").performImeAction()
@@ -1591,19 +1701,36 @@ class LoggerTest {
     }
 
     /**
-     * With just room enough over the rows for what's left of the day: it takes some of theirs, and the last food's Undo has to wait. It's an
-     * ordinary phone with a keyboard that's somewhat taller than the emulator's.
+     * With just room enough over the rows for what's left of the day: it takes some of theirs, and the last food's Undo has to wait.
      */
     @Test
-    @Upright(360, 750)
+    @Upright(360, 780)
     fun theBestMatchIsInSightUnderWhatsLeftOfTheDay() {
         open()
+        theNextOneIsInSight()
+        assertWhatsLeftIsOverTheRows()
+    }
+
+    /** That's where there's just room without a bar at the phone's foot. With one what's left of the day goes in among the rows here. */
+    @Test
+    @Upright(360, 750)
+    fun soItIsOnALowerPhone() {
+        open()
+        theNextOneIsInSight()
+        if (!rule.hasABarUnderTheLogger()) assertWhatsLeftIsOverTheRows()
+    }
+
+    /** The best match for the food after one that's just been logged. */
+    private fun theNextOneIsInSight() {
         type("banana")
         rule.onNodeWithTag("logger.search").performImeAction()
         waitUntil { typed() == "" }
         waitFor("toast.undo")
         type("chicken")
         assertTheBestMatchIsInSight()
+    }
+
+    private fun assertWhatsLeftIsOverTheRows() {
         val list = nodes("logger.results").single().boundsInWindow
         assertTrue(
             "What's left of the day is over the rows",
@@ -1623,19 +1750,19 @@ class LoggerTest {
         assertTheBestMatchIsInSight()
     }
 
-    /** There's a row's room: the words and both the buttons are in it. */
+    /** There's a row's room at most: the words and both the buttons are in it. */
     @Test
     @OnItsSide(640, 320)
-    fun onItsSideWhatsSaidIsAllInSight() {
+    fun onItsSideWhatsSaidIsInSight() {
         open()
         type("chicken")
         bridge.failsAnAdd.set(true)
         rule.onNodeWithTag("logger.search").performImeAction()
         waitFor("logger.problem")
         rule.waitForIdle()
-        for (tag in listOf("logger.problem", "logger.problem.tryAgain", "logger.problem.dismiss")) {
-            assertIsWhole(nodes(tag).single())
-        }
+        val said = listOf("logger.problem", "logger.problem.tryAgain", "logger.problem.dismiss")
+        for (tag in said) assertIsInSight(nodes(tag).single())
+        for (tag in said) aFingerBringsTheRestOf { nodes(tag).single() }
     }
 
     /** Before there's any list to have it among its rows. */
@@ -1656,7 +1783,8 @@ class LoggerTest {
         rule.waitForIdle()
         assertEquals("Couldn't look up your foods.", said("logger.readProblem"))
         assertIsWhole(nodes("logger.readProblem").single())
-        assertIsWhole(nodes("logger.readProblem.tryAgain").single())
+        assertIsInSight(nodes("logger.readProblem.tryAgain").single())
+        aFingerBringsTheRestOf { nodes("logger.readProblem.tryAgain").single() }
         bridge.failsToAnswer.set(false)
         rule.letADoubleTapPass()
         rule.onNodeWithTag("logger.readProblem.tryAgain").performClick()

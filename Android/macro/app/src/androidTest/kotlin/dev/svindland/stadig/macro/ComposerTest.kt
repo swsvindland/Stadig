@@ -5,10 +5,9 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewGroup
-import android.view.WindowManager.LayoutParams
+import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -98,7 +97,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
@@ -164,6 +162,12 @@ class ComposerTest {
     val app = ModelRule { real -> HeldComposer(real).also { bridge = it } }
 
     @get:Rule(order = 1)
+    val phone = PhoneRule()
+
+    @get:Rule(order = 2)
+    val appsWindow = AppsWindow()
+
+    @get:Rule(order = 3)
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val screen by lazy { StateRestorationTester(rule) }
@@ -173,14 +177,6 @@ class ComposerTest {
 
     /** How much of the screen the keyboard has as it comes and goes. [keyboardHeight] is where it's going. */
     private var keyboardNow: () -> Int = { 0 }
-
-    @Before
-    fun asTheAppsManifestSays() =
-        rule.runOnUiThread {
-            rule.activity.enableEdgeToEdge()
-            @Suppress("DEPRECATION")
-            rule.activity.window.setSoftInputMode(LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
 
     /** A key takes the whole phone out of touch mode, and an Enter could pass for the first of two in the next test. */
     @After
@@ -291,17 +287,45 @@ class ComposerTest {
 
     private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
 
-    private fun keyboardHeight(): Int {
+    private fun keyboardHeight(): Int = atTheFoot(WindowInsetsCompat.Type.ime())
+
+    /** What the phone's own bar has of its foot: 24 dp or 48 on most. That isn't the app's, so a window's height is reckoned without it. */
+    private fun phonesBar(): Dp = with(rule.density) { atTheFoot(WindowInsetsCompat.Type.navigationBars()).toDp() }
+
+    private fun atTheFoot(what: Int): Int {
         var pixels = 0
         rule.runOnUiThread {
             val insets = rule.activity.window.decorView.rootWindowInsets
-            pixels =
-                WindowInsetsCompat
-                    .toWindowInsetsCompat(insets)
-                    .getInsets(WindowInsetsCompat.Type.ime())
-                    .bottom
+            pixels = WindowInsetsCompat.toWindowInsetsCompat(insets).getInsets(what).bottom
         }
         return pixels
+    }
+
+    /**
+     * Android lifts a window over the keyboard by itself, unless it had asked for another way before it was up ([AppsWindow]). Where things
+     * stand as the keyboard comes up would be Android's doing here, and not the app's.
+     */
+    @Test
+    fun theWindowStandsStillAsTheKeyboardComes() {
+        open()
+        val root = rule.activity.window.decorView
+        val lifts = ConcurrentLinkedQueue<Int>()
+        val look =
+            ViewTreeObserver.OnDrawListener {
+                // Once the frame is drawn, which is when it's lifted.
+                val _ =
+                    root.handler.postAtFrontOfQueue {
+                        val at = IntArray(2).also(root::getLocationInWindow)
+                        val _ = lifts.add(-at[1])
+                    }
+            }
+        rule.runOnUiThread { root.viewTreeObserver.addOnDrawListener(look) }
+        startTyping()
+        waitUntil { keyboardHeight() > 0 && keyboardNow() == keyboardHeight() }
+        rule.waitForIdle()
+        rule.runOnUiThread { root.viewTreeObserver.removeOnDrawListener(look) }
+        assertTrue("It was drawn as the keyboard came", lifts.size > 1)
+        assertEquals("How far it was lifted, frame by frame: $lifts", setOf(0), lifts.toSet())
     }
 
     // MARK: Logging
@@ -1051,7 +1075,8 @@ class ComposerTest {
     private fun aDayOverTheField(over: Dp): Offset {
         val at = bounds("today.composer").top - with(rule.density) { over.toPx() }
         val day = "today.thisWeek.day.0"
-        val below = bounds(day).center.y - at
+        // Wherever it is: with a bar at the phone's foot it's out of sight before this.
+        val below = nodes(day).single().let { it.positionInRoot.y + it.size.height / 2f } - at
         rule.onNodeWithTag("today.screen").performSemanticsAction(SemanticsActions.ScrollBy) { val _ = it(0f, below) }
         rule.waitForIdle()
         val row = bounds(day)
@@ -1179,8 +1204,17 @@ class ComposerTest {
             val heading = isHeading() and hasText(title)
             val high = rule.onNode(heading).fetchSemanticsNode()
             val fade = with(rule.density) { 40.dp.toPx() }
-            for ((window, isThere) in listOf(320.dp to false, 460.dp to true)) {
-                windowHeight = window
+            // Without a bar there's just no room for the best match at 320, and just enough at 436.
+            val windows =
+                if (phonesBar() ==
+                    0.dp
+                ) {
+                    listOf(320.dp to false, 436.dp to true)
+                } else {
+                    listOf(296.dp to false, 436.dp to true)
+                }
+            for ((window, isThere) in windows) {
+                windowHeight = window + phonesBar()
                 rule.waitForIdle()
                 val low = rule.onNode(heading).fetchSemanticsNode()
                 assertEquals("$title is whole in $window", high.size.height, low.boundsInRoot.height.toInt())
@@ -1382,12 +1416,14 @@ class ComposerTest {
     @Test
     fun aSecondTapDoesntReachThePage() {
         openLog()
-        val at =
+        // Its top: the foods' title comes up over the rest of it.
+        val day =
             rule
                 .onAllNodesWithTag("log.day")
                 .onFirst()
                 .fetchSemanticsNode()
-                .boundsInRoot.center
+                .boundsInRoot
+        val at = day.topCenter + with(rule.density) { Offset(0f, 6.dp.toPx()) }
         startTyping("tab.composer")
         waitUntil { keyboardHeight() > 0 }
         waitFor("tab.usual")
@@ -1525,15 +1561,53 @@ class ComposerTest {
         }
     }
 
-    /** What's typed, what it could be and the day after it; then the one-tap foods. */
     @Test
-    fun nothingIsCutAtTwiceTheFont() {
+    @Upright(360, 800)
+    fun nothingIsCutAtTwiceTheFont() = nothingIsCut()
+
+    @Test
+    @Upright(320, 712)
+    fun norOnANarrowPhone() = nothingIsCut()
+
+    /** What's typed, what it could be and the day after it; then the one-tap foods. */
+    private fun nothingIsCut() {
+        openAtTwiceTheFont()
+        type("2 eggs, 300 kcal, greek", best = "Greek")
+        rule.assertNothingIsCut(atLeast = 12)
+    }
+
+    private fun openAtTwiceTheFont() {
         open(fontScale = 2f)
         startTyping()
         waitFor("today.usual.0")
         rule.assertNothingIsCut(atLeast = 8)
+    }
+
+    /**
+     * On a phone 640 dp high with a bar at its foot there isn't room for all of it. What Return logs is whole, and what's left of the day goes
+     * on under it: its top is in sight, and a finger brings the rest.
+     */
+    @Test
+    @Upright(320, 640)
+    fun onALowPhoneWhatsLeftOfTheDayScrollsAtTwiceTheFont() {
+        openAtTwiceTheFont()
         type("2 eggs, 300 kcal, greek", best = "Greek")
-        rule.assertNothingIsCut(atLeast = 12)
+        rule.assertNothingIsCut(atLeast = 6, except = "today.typingHeader")
+
+        fun header() = nodes("today.typingHeader").single()
+        val top = header()
+        val shown = top.boundsInRoot
+        assertTrue("$shown of ${top.size}", shown.height > 0 && shown.height < top.size.height)
+        assertEquals("It begins with its top", top.positionInRoot.y, shown.top, 1f)
+        val up = shown.center.copy(y = shown.center.y - with(rule.density) { 60.dp.toPx() })
+        repeat(5) { rule.onRoot().performTouchInput { swipe(shown.center, up) } }
+        rule.waitForIdle()
+        val foot = header()
+        assertTrue("Something of it is in sight", foot.boundsInRoot.height > 0)
+        assertEquals("It ends with its foot", foot.positionInRoot.y + foot.size.height, foot.boundsInRoot.bottom, 1f)
+        rule.onNodeWithTag("today.composer").assertIsFocused()
+        // Without a bar there's as much room as each of its lines needs.
+        if (phonesBar() == 0.dp) rule.assertNothingIsCut(atLeast = 12)
     }
 
     /** One stop for each thing there is, and each says all of itself. */

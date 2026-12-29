@@ -27,13 +27,17 @@ import org.junit.Assert.assertTrue
  *
  * A sheet is a window of its own, and [sheet] its tag. It's looked at at twice the text, which only [TwiceTheText] gives it: with a density
  * for the page alone, what's in the sheet would pass at its usual size.
+ *
+ * What has the tag [except] isn't looked at: a test that names it says itself what there is of it.
  */
 fun ComposeTestRule.assertNothingIsCut(
     atLeast: Int,
     sheet: String? = null,
+    except: String? = null,
 ) {
     waitForIdle()
-    val here = if (sheet == null) hasLayout else hasLayout and hasAnyAncestor(hasTestTag(sheet))
+    val all = if (sheet == null) hasLayout else hasLayout and hasAnyAncestor(hasTestTag(sheet))
+    val here = if (except == null) all else all and !hasAnyAncestor(hasTestTag(except))
     val texts = onAllNodes(here, useUnmergedTree = true).fetchSemanticsNodes()
     val page = (if (sheet == null) onRoot() else onNodeWithTag(sheet)).fetchSemanticsNode().boundsInRoot
     if (sheet != null) assertEquals("How large the sheet's text is", 2f, scale(texts.first()))
