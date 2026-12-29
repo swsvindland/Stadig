@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkStepper
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.repeatingClickable
 import dev.svindland.stadig.design.resolve
@@ -165,7 +166,8 @@ internal fun SetPartsRow(
             }
         } else {
             FlowRow(
-                Modifier.fillMaxWidth(),
+                // One more can bring the rows up under the finger, and its + to where "Add a burst" was.
+                Modifier.fillMaxWidth().ignoringSecondTap(parts.parts.size, fromTheFirst = false),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 maxItemsInEachRow = if (burst) BURSTS_A_ROW else 1,

@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift
 import android.animation.ValueAnimator
 import android.content.Intent
 import android.os.Build
+import android.view.ViewConfiguration
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toPixelMap
@@ -286,9 +287,6 @@ class DockTest {
                 rule.drawn("logger.load.entry").startsWith("82,5")
         }
         assertEquals("82,5 $unit", rule.drawn("logger.load.entry"))
-        // They come up as the keyboard goes, and take no tap at first.
-        waitForNoKeyboard()
-        rule.waitToStandStill("logger.ratingOrange")
         click("logger.ratingOrange")
         waitFor("session.loggedSet")
         assertTrue(
@@ -534,6 +532,41 @@ class DockTest {
         assertEquals("What doesn't show whole", emptyList<String>(), cut)
     }
 
+    /** The usual way to log a set: a number, Done and an answer at once. Where all of it shows nothing jumps, and the tap counts. */
+    @Test
+    fun anAnswerIsTakenTheMomentTheKeyboardHasGone() {
+        sizes.resize(411, 891)
+        // The keyboard goes in one step then, and the tap can't come sooner.
+        withAnimations(false) {
+            launchAgain("set")
+            waitFor("logger.load.entry")
+            rule.waitUntil("Animations are off", timeoutMillis = 10_000) { !ValueAnimator.areAnimatorsEnabled() }
+            click("logger.load.entry")
+            rule.waitForTheKeyboard(checkNotNull(scenario), "logger.load.entry")
+            rule.onNodeWithTag("logger.load.entry").performTextReplacement("100")
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithTag("logger.load.entry").performImeAction()
+            rule.waitUntil("The keyboard goes", timeoutMillis = 10_000) {
+                rule.mainClock.advanceTimeByFrame()
+                keyboardHeight(checkNotNull(scenario)) == 0
+            }
+            tapForSomeFrames(RATINGS[0])
+            waitFor("rest.clock")
+            waitFor("session.loggedSet")
+            assertEquals("Logged once", 1, rule.onAllNodesWithTag("session.loggedSet").fetchSemanticsNodes().size)
+            assertTrue(words("session.loggedSet"), words("session.loggedSet").contains("100"))
+        }
+    }
+
+    /** A finger's tap on [tag] while the test's clock is held: some frames go by between down and up. The clock runs again after it. */
+    private fun tapForSomeFrames(tag: String) {
+        rule.onNodeWithTag(tag).performTouchInput { down(center) }
+        repeat(4) { rule.mainClock.advanceTimeByFrame() }
+        rule.onNodeWithTag(tag).performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+    }
+
     /** The answers come up from under the edge as the keyboard goes, and a tap that was meant for a number would log the set. */
     @Test
     fun anAnswerThatComesUpUnderTheFingerTakesNoTap() {
@@ -551,12 +584,7 @@ class DockTest {
                 rule.mainClock.advanceTimeByFrame()
                 scrolling("logger.reps.entry").config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0
             }
-            // A tap lasts some frames.
-            rule.onNodeWithTag(RATINGS[1]).performTouchInput { down(center) }
-            repeat(4) { rule.mainClock.advanceTimeByFrame() }
-            rule.onNodeWithTag(RATINGS[1]).performTouchInput { up() }
-            rule.mainClock.autoAdvance = true
-            rule.waitForIdle()
+            tapForSomeFrames(RATINGS[1])
             Thread.sleep(500)
             assertFalse("The set is logged", exists("rest.clock"))
             click(RATINGS[1])
@@ -588,6 +616,79 @@ class DockTest {
             cut += cut("$width by $height", "logger.part.4")
         }
         assertEquals("What doesn't show whole", emptyList<String>(), cut)
+    }
+
+    /** And while a number is typed, which the tap ends: the keyboard goes, and it's what was opened or added that comes back into sight. */
+    @Test
+    fun whatATapOpensOrAddsIsInSightAlsoAfterTyping() {
+        sizes.resize(360, 800)
+        launchAgain("drop-set")
+        click("logger.part.1.weight")
+        type("logger.part.1.load.entry", "12.5")
+        click("logger.part.2.weight")
+        waitFor("logger.part.2.load.entry")
+        waitForNoKeyboard()
+        rule.waitToStandStill("logger.part.2.load.entry")
+        val cut = cut("360 by 800", "logger.part.2.load.entry", "logger.part.2.load.plus").toMutableList()
+        sizes.resize(320, 640)
+        launchAgain("rest-pause")
+        type("logger.reps.entry", "7")
+        rule.onNodeWithTag("logger.addBurst").performScrollTo()
+        click("logger.addBurst")
+        waitFor("logger.part.4")
+        waitForNoKeyboard()
+        rule.waitToStandStill("logger.part.4")
+        cut += cut("320 by 640", "logger.part.4")
+        assertEquals("What doesn't show whole", emptyList<String>(), cut)
+    }
+
+    private fun type(
+        tag: String,
+        text: String,
+    ) {
+        waitFor(tag)
+        rule.onNodeWithTag(tag).performScrollTo()
+        click(tag)
+        rule.waitForTheKeyboard(checkNotNull(scenario), tag)
+        rule.onNodeWithTag(tag).performTextReplacement(text)
+    }
+
+    /** The fourth burst comes into view with the rows going up under the finger, and its + to where "Add a burst" was. */
+    @Test
+    fun aSecondTapOnAddABurstChangesNoReps() {
+        sizes.resize(320, 640)
+        launchAgain("rest-pause")
+        waitFor("logger.addBurst")
+        rule.onNodeWithTag("logger.addBurst").performScrollTo()
+        rule.letADoubleTapPass()
+        val button = place("logger.addBurst")
+        val finger = Offset(button.left + button.width * 0.9f, button.center.y)
+        rule.mainClock.autoAdvance = false
+        rule.onRoot().performTouchInput { click(finger) }
+        rule.waitUntil("The fourth comes", timeoutMillis = 10_000) {
+            rule.mainClock.advanceTimeByFrame()
+            exists("logger.part.4")
+        }
+        val planned = rule.drawn("logger.part.4")
+        // It comes below the edge, and a tap on rows that are still on their way only stops them.
+        val came = rule.mainClock.currentTime
+        val still = mutableListOf<Rect>()
+        while (still.size < 4 && rule.mainClock.currentTime - came < 2_000) {
+            rule.mainClock.advanceTimeByFrame()
+            val now = place("logger.part.4.plus")
+            if (now.isEmpty || now != still.lastOrNull()) still.clear()
+            still += now
+        }
+        val since = rule.mainClock.currentTime - came
+        assertTrue("$finger is on ${still.last()}", finger in still.last())
+        assertTrue("It's a double tap's second, $since ms after", since < ViewConfiguration.getDoubleTapTimeout())
+        rule.onRoot().performTouchInput { click(finger) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        Thread.sleep(500)
+        assertEquals("The fourth's reps, tapped $since ms after it came", planned, rule.drawn("logger.part.4"))
+        click("logger.part.4.plus")
+        rule.waitUntil("Later it's taken", timeoutMillis = 10_000) { rule.drawn("logger.part.4") != planned }
     }
 
     /** What's said to a screen reader stands in the dock too, and a set that just fits has nothing to give it. */

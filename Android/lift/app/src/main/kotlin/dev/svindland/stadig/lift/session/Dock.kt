@@ -28,6 +28,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -258,14 +259,14 @@ private val LocalDockRoom = staticCompositionLocalOf<IntState> { mutableIntState
 
 /**
  * The numbers of an [AnsweredDock]: where the first of them ends, from the top of its [column], in pixels, and whether all of it scrolls.
- * The one that's being typed is [typing], and stays [typed] until the dock has scrolled another way since.
+ * The one that's being typed is [typing]. It's [latest] too, until a tap opens or adds something or the dock has scrolled another way since.
  */
 private class DockNumbers {
     var column: LayoutCoordinates? = null
     val firstEnds = mutableIntStateOf(0)
     val scrollWhole = mutableStateOf(false)
     var typing: BringIntoViewRequester? = null
-    var typed: BringIntoViewRequester? = null
+    var latest: BringIntoViewRequester? = null
 }
 
 private val LocalDockNumbers = staticCompositionLocalOf<DockNumbers?> { null }
@@ -291,7 +292,7 @@ internal fun Modifier.staysInSight(): Modifier {
     return onFocusChanged {
         if (it.hasFocus) {
             numbers.typing = number
-            numbers.typed = number
+            numbers.latest = number
         } else if (numbers.typing === number) {
             numbers.typing = null
         }
@@ -313,11 +314,16 @@ internal fun Modifier.keepsItsRoom(refused: Boolean): Modifier {
     }
 }
 
-/** On what a tap has just opened or added, which can be under the edge of what scrolls: comes into view as it's made. */
+/**
+ * On what a tap has just opened or added, which can be under the edge of what scrolls: comes into view as it's made. If the tap ended some
+ * typing it's this that's brought back once the keyboard has gone.
+ */
 @Composable
 internal fun Modifier.comesInSight(): Modifier {
+    val numbers = LocalDockNumbers.current
     val place = remember { BringIntoViewRequester() }
     LaunchedEffect(place) {
+        numbers?.latest = place
         // Once it's laid out.
         withFrameNanos {}
         place.bringIntoView()
@@ -330,8 +336,8 @@ internal fun Modifier.comesInSight(): Modifier {
  * both, as iOS's cardio ratings do at its largest text sizes: nobody should have to guess that there's a third answer. All of it scrolls
  * where that would leave too little for the first number, and from when a number is [refused] until the next set: that number comes before
  * the answers, and once + has put it right a second tap has to find + where it was. While the keyboard is up all of it does too, also where
- * the answers would fit over it, so that what scrolls is the same from its first step to its last. Once it has gone they can come up under a
- * finger meant for something else, and take no tap for a double tap's time.
+ * the answers would fit over it, so that what scrolls is the same from its first step to its last. Where the numbers scroll by themselves
+ * once it has gone, the answers have come up under a finger meant for something else, and take no tap for a double tap's time.
  */
 @Composable
 internal fun AnsweredDock(
@@ -347,13 +353,15 @@ internal fun AnsweredDock(
     if (refused.all.isNotEmpty()) wasRefused = true
     LaunchedEffect(over) {
         snapshotFlow { over.scrollWhole.value }.drop(1).collectLatest {
-            val typed = over.typed
-            over.typed = over.typing
-            typed?.bringIntoView()
+            val latest = over.latest
+            over.latest = over.typing
+            latest?.bringIntoView()
         }
     }
+    // Not at every change of the rule: where all of it shows nothing jumps, and an answer right after Done is meant.
+    val jumped by remember { derivedStateOf { !over.scrollWhole.value && scroll.maxValue in 1 until Int.MAX_VALUE } }
     val answering: @Composable () -> Unit = {
-        Box(Modifier.ignoringSecondTap(over.scrollWhole.value, fromTheFirst = false)) { answers() }
+        Box(Modifier.ignoringSecondTap(jumped, fromTheFirst = false)) { answers() }
     }
     val scrolling: @Composable () -> Unit = {
         CompositionLocalProvider(LocalDockNumbers provides over) {
