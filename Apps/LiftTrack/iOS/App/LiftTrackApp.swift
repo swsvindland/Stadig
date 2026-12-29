@@ -38,6 +38,13 @@ struct LiftTrackApp: App {
             edited.schedule.daysPerWeek = min(7, profile.schedule.daysPerWeek + 1)
             model.save(profileEdits: edited, from: profile)
         }
+        // -dayTwice ends the sample's assessment this Sunday, a week or so past its planned weeks, so the last of them runs on and Program has
+        // days done twice in its column (with -seedSampleData).
+        if launch.has("-dayTwice"), var block = model.currentMesocycle, block.block.kind == .assessment {
+            block.block.loadingWeeks = max(1, block.block.start.days(until: model.today.startOfWeek) / 7)
+            block.block.endOverride = model.today.startOfWeek.adding(days: 6)
+            model.save(block)
+        }
         // -strengthBlock puts a block for strength alone in the assessment's place from today, for its
         // effort and its fast sets (with -seedSampleData).
         if launch.has("-strengthBlock"), let profile = model.profile, model.currentMesocycle?.block.kind == .assessment {

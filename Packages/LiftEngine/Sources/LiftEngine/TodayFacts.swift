@@ -50,19 +50,9 @@ public enum HeroFacts {
     }
 
     public static func eyebrow(plan: SessionPlan, next: NextSession) -> Eyebrow {
-        let stage: Stage? =
-            if plan.assessment {
-                .assessment
-            } else if plan.deload {
-                .deload
-            } else if let week = plan.week {
-                .week(week + 1)
-            } else {
-                nil
-            }
-        return Eyebrow(
+        Eyebrow(
             sessionIndex: next.scheduledToday ? min(next.doneThisWeek + 1, max(1, next.plannedThisWeek)) : nil,
-            sessionCount: next.plannedThisWeek, stage: stage, checkIn: plan.checkIn)
+            sessionCount: next.plannedThisWeek, stage: plan.stage, checkIn: plan.checkIn)
     }
 
     public static func contents(plan: SessionPlan, catalog: ExerciseCatalog, names count: Int = 3) -> Contents {
@@ -87,6 +77,15 @@ public enum HeroFacts {
 
     public static func extras(plan: SessionPlan, catalog: ExerciseCatalog) -> Extras {
         Extras(mobilityMinutes: mobilityMinutes(plan: plan), heat: heat(plan: plan, catalog: catalog))
+    }
+}
+
+extension SessionPlan {
+    /// Where the session sits in its block: Today says it over the session's name, and the scoreboard over its tape. Nil outside a block.
+    public var stage: HeroFacts.Stage? {
+        if assessment { return .assessment }
+        if deload { return .deload }
+        return week.map { .week($0 + 1) }
     }
 }
 
