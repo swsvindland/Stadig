@@ -396,17 +396,103 @@ extension LiftCoreSuites {
             #expect(try Self.ask(phone).isEmpty, "what was done meanwhile isn't Health Connect's")
         }
 
-        @Test func aRestoreForgetsTheWrites() throws {
+        // MARK: After a restore
+
+        /// A backup is merged in, so a session that waits is still theirs, and still isn't there.
+        @Test func aRestoreKeepsWhatWaits() throws {
             try DataTests.inAFolder { folder in
-                let (phone, _) = try Self.finished(in: folder) { try $0.ask(at: Live.at(0)) }
+                let (phone, id) = try Self.finished(in: folder) { try $0.ask("saves", on: true, at: Live.at(0)) }
+                try phone.ask(availability: "missing", granted: nil, at: Live.at(601))
                 try DataTests.restore(phone.app)
-                #expect(try Self.ask(phone, at: DataTests.october).isEmpty)
+                #expect(try Self.ask(phone, at: DataTests.october).isEmpty, "it's missing still")
+                try phone.ask(at: DataTests.october)
+                let writes = try Self.ask(phone, at: DataTests.october)
+                #expect(Self.kinds(writes) == ["saveSession"] && writes.first?.id == id.uuidString.lowercased())
+                // What became of the one before the restore isn't said of this one.
+                #expect(try Self.ask(phone, tried: [1], done: [1], at: DataTests.october) == writes)
+                #expect(try Self.ask(phone, tried: [2], done: [2], at: DataTests.october).isEmpty)
+            }
+        }
+
+        @Test func aRestoreKeepsADeletionThatWaits() throws {
+            let (phone, sessions) = try Self.sample()
+            let id = try #require(sessions.first).id
+            #expect(try Records.ask(phone.app, "delete", "session", id).done)
+            try DataTests.restore(phone.app, at: Self.now)
+            let writes = try Self.ask(phone)
+            #expect(Self.kinds(writes) == ["deleteSession"] && writes.first?.id == id.uuidString.lowercased())
+        }
+
+        /// Restores on `phone` a backup from another one that had all this one has, or what's in the backup at `path`, and then `change`.
+        static func restore(on phone: Phone, had path: String? = nil, after change: (LiftApp) throws -> Void) throws {
+            try DataTests.inAFolder { folder in
+                let other = try LiftApp(path: "", inMemory: true)
+                let mine = try path ?? DataTests.backup(phone.app, in: folder.appending(path: "mine"), at: now + 10_000).path
+                try DataTests.restore(other, URL(fileURLWithPath: mine), at: now + 11_000)
+                try change(other)
+                let theirs = try DataTests.backup(other, in: folder.appending(path: "theirs"), at: now + 20_000)
+                #expect(try DataTests.restore(phone.app, URL(fileURLWithPath: theirs.path), at: now + 21_000).records == 1)
+            }
+        }
+
+        /// The backup's copy is the later one, and it's that which the store has now.
+        @Test func whatARestoreChangedGoesAsItIsNow() throws {
+            let (phone, sessions) = try Self.sample()
+            var session = try #require(sessions.first)
+            #expect(try Records.ask(phone.app, "delete", "session", session.id).done)
+            #expect(try Records.ask(phone.app, "undo", "session", session.id, at: Self.now + 1000).done)
+            #expect(try Self.kinds(Self.ask(phone)) == ["deleteSession", "saveSession"])
+            try Self.restore(on: phone) {
+                (session.title, session.updatedAt) = ("As it was put right", Self.date(Self.now + 12_000))
+                try $0.save([session])
+            }
+            var writes = try Self.ask(phone, at: Self.now + 22_000)
+            #expect(Self.kinds(writes) == ["deleteSession", "saveSession"] && writes.last?.title == "As it was put right")
+            // Taken away there, it isn't written from the list.
+            try Self.restore(on: phone) {
+                let answer = try Records.ask($0, "delete", "session", session.id, at: Self.now + 13_000)
+                #expect(answer.done)
+            }
+            writes = try Self.ask(phone, at: Self.now + 22_000)
+            #expect(Self.kinds(writes) == ["deleteSession"] && writes.first?.id == session.id.uuidString.lowercased())
+        }
+
+        /// Its deletion waited here, and the backup has it from after that.
+        @Test func aSessionARestoreBroughtBackIsSaved() throws {
+            try DataTests.inAFolder { folder in
+                let (phone, sessions) = try Self.sample()
+                var session = try #require(sessions.first)
+                let before = try DataTests.backup(phone.app, in: folder, at: Self.now).path
+                #expect(try Records.ask(phone.app, "delete", "session", session.id).done)
+                try Self.restore(on: phone, had: before) {
+                    (session.title, session.updatedAt) = ("Changed since", Self.date(Self.now + 12_000))
+                    try $0.save([session])
+                }
+                let writes = try Self.ask(phone, at: Self.now + 22_000)
+                #expect(Self.kinds(writes) == ["deleteSession", "saveSession"] && writes.last?.title == "Changed since")
+                #expect(Set(writes.map(\.id)) == [session.id.uuidString.lowercased()])
+            }
+        }
+
+        @Test func aBodyFatARestoreChangedGoesAsItIsNow() throws {
+            for (text, written) in [("16", ["saveBodyFat"]), ("", ["deleteBodyFat"])] {
+                let phone = Phone(try Tape.kept())
+                try phone.ask()
+                _ = try Self.checkIn(phone, "17.5", over: Tape.id)
+                let first = try #require(try Self.ask(phone).first)
+                #expect(first.kind == "saveBodyFat")
+                try Self.restore(on: phone) { _ = try Self.checkIn(Phone($0), text, over: Tape.id, at: Self.now + 12_000) }
+                let write = try #require(try Self.ask(phone, at: Self.now + 22_000).first)
+                #expect([write.kind] == written && write.id == first.id && write.percent == (text.isEmpty ? nil : 16))
+                if !text.isEmpty { #expect(write.version > first.version) }
             }
         }
 
         @Test func anEraseForgetsTheWrites() throws {
             let (phone, sessions) = try Self.sample()
             #expect(try Records.ask(phone.app, "delete", "session", try #require(sessions.first).id).done)
+            // Restored before it, nothing has been asked for since.
+            try DataTests.restore(phone.app, at: Self.now)
             _ = try phone.app.debugErase(nowMillis: Self.now, zoneID: Today.oslo)
             #expect(try Self.ask(phone).isEmpty)
             // An answer about the ones before isn't about the next, which has a number of its own.

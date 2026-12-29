@@ -730,6 +730,31 @@ class HealthRecordsTest {
             assertEquals(5_000, currentTime)
         }
 
+    /** Twelve that take three seconds each: what's done is handed back while somebody still waits for it, and the next round has the rest. */
+    @Test
+    fun aRoundOfWritesHasAnEnd() =
+        runTest {
+            elapsed = { currentTime }
+            client.before = { delay(3_000) }
+            val waiting = (1..12).map { gone.copy(number = it, id = "s$it") }
+            val first = records.write(waiting)
+            assertTrue(currentTime <= 30_000, "It took $currentTime ms")
+            val rest = waiting.filter { it.number !in first.done }
+            assertEquals(HealthWritten(rest.map { it.number }, emptyList()), records.write(rest))
+            assertEquals(waiting.map { it.id }, client.deleted.flatMap { it.second })
+        }
+
+    /** One that's begun late could take the whole of its time, and the round would be over before it. */
+    @Test
+    fun noWriteIsBegunWithoutItsTime() =
+        runTest {
+            elapsed = { currentTime }
+            client.before = { if (client.deleted.size == 6) awaitCancellation() else delay(4_100) }
+            val written = records.write((1..12).map { gone.copy(number = it, id = "s$it") })
+            assertEquals((1..6).toList(), written.done)
+            assertEquals(6 * 4_100L + 5_000, currentTime)
+        }
+
     // Writes
 
     private val session =

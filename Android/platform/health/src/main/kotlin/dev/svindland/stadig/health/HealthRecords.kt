@@ -40,8 +40,8 @@ import kotlin.reflect.KClass
  * What [HealthConnectGateway] reads and writes, over the library's client. Nothing is thrown but the end of the coroutine it runs in, and
  * the log has a kind and an error's class, never its message, which can have a value in it.
  *
- * Each question has a limit on how long it may take, and a reading one for all of it: Health Connect answers from another process, which can be
- * busy, updating or hung. What had no answer in time has failed, as if it had been refused, and what came stands.
+ * Each question has a limit on how long it may take, and a reading and the writes of a round one for all of it: Health Connect answers from
+ * another process, which can be busy, updating or hung. What had no answer in time has failed, as if it had been refused, and what came stands.
  */
 internal class HealthRecords(
     /** Asked for once a call: it throws while Health Connect isn't there. */
@@ -81,7 +81,10 @@ internal class HealthRecords(
         val done = mutableListOf<Int>()
         val refused = mutableListOf<Int>()
         val client = connected() ?: return HealthWritten(done, refused)
+        val end = elapsed() + WRITES_MILLIS
         for (write in writes) {
+            // One that's begun has its whole time. What there's none left for is the next round's, which this one's have made shorter.
+            if (elapsed() + WRITE_MILLIS > end) break
             try {
                 withTimeout(WRITE_MILLIS) { client.send(write) }
                 done += write.number
@@ -467,10 +470,11 @@ internal class HealthRecords(
         const val SHORTEST = 60_000L
         const val MOST_QUESTIONS = 200
 
-        /** For one kind, for all of them, for one workout's totals and for one thing to save. */
+        /** For one kind, for all of them, for one workout's totals, for one thing to save and for all there are to. */
         const val KIND_MILLIS = 10_000L
         const val READ_MILLIS = 30_000L
         const val TOTALS_MILLIS = 2_000L
         const val WRITE_MILLIS = 5_000L
+        const val WRITES_MILLIS = 30_000L
     }
 }

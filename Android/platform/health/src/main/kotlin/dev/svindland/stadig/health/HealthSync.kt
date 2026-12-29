@@ -55,7 +55,7 @@ class HealthSync(
     /** What the app asks for on the sheet: what's in its manifest. */
     private val kinds: Set<HealthKind>,
     scope: CoroutineScope,
-    /** Whether the app is on screen: Health Connect lets nobody read who isn't. */
+    /** Whether the app is on screen: Health Connect doesn't tell one that isn't of what others have saved ([read]). */
     private val inFront: () -> Boolean,
     /** Where a call to Health Connect is made and its answer put as Swift takes it: a first reading can be a long one. */
     private val away: CoroutineContext = Dispatchers.Default,
@@ -72,9 +72,6 @@ class HealthSync(
         var looks = false
         var forces = false
 
-        /** The sheet was answered. A disconnect meanwhile takes it back. */
-        var asked = false
-
         /** Whether the person has disconnected since it was asked for: there's nothing to read then. */
         var isOff = false
         val isOver = CompletableDeferred<Unit>()
@@ -87,7 +84,7 @@ class HealthSync(
     /** One at a time asks Swift with the kept line and keeps the new one, or a look that began before a disconnect would undo it. */
     private val asking = Mutex()
 
-    /** What the person chose that Swift couldn't take, by its kind. */
+    /** What the person chose that Swift hasn't taken yet: the last word on each kind, in the order they came. */
     private val owed = linkedMapOf<String, HealthRequest>()
 
     /** What's being read. */
@@ -99,8 +96,11 @@ class HealthSync(
      */
     private var isMissing = false
 
-    /** The app left the screen while it read, and Swift takes that reading for the last one for ten minutes. */
+    /** The app wasn't on screen all the while it read, and Swift takes that reading for the last one for ten minutes. */
     private var readsAgain = false
+
+    /** How often the app has come on screen: it can have left and be back before a reading is over. */
+    private var returns = 0
 
     init {
         this.scope.launch {
@@ -129,6 +129,7 @@ class HealthSync(
 
     /** The app has come on screen: how things stand may have changed in Health Connect, and a reading may be due. */
     fun look() {
+        returns += 1
         ask { looks = true }
     }
 
@@ -168,50 +169,57 @@ class HealthSync(
             false
         }
 
-    /** The sheet has gone, whatever was answered on it. One whose answer never came, since the app was ended, shows at the next look. */
+    /**
+     * The sheet has gone, whatever was answered on it. Swift hears of it now, whatever is being read or saved: what the person taps next is to
+     * come after it. One whose answer never came, since the app was ended, shows at the next look.
+     */
     fun answered() {
+        owe(HealthRequest(ASKED, null, force = false, null, null, null))
+        scope.launch { settle() }
         ask {
             looks = true
             forces = true
-            asked = true
             isOff = false
         }
     }
 
     /** Uses Health Connect no more. False when that couldn't be kept: it's tried again before anything else is read or written. */
     suspend fun disconnect(): Boolean {
-        listOfNotNull(running, next).forEach {
-            it.asked = false
-            it.isOff = true
-        }
+        owe(HealthRequest(DISCONNECT, null, force = false, null, null, null))
+        listOfNotNull(running, next).forEach { it.isOff = true }
         // Swift lets go of what it brings, but the person has just said not to read.
         reading?.cancel()
-        return chose(HealthRequest(DISCONNECT, null, force = false, null, null, null))
+        return settle()
     }
 
     /** Whether sessions are saved there, from this phone. As [disconnect]. */
-    suspend fun saves(on: Boolean): Boolean = chose(HealthRequest(SAVES, on, force = false, null, null, null))
+    suspend fun saves(on: Boolean): Boolean {
+        owe(HealthRequest(SAVES, on, force = false, null, null, null))
+        return settle()
+    }
 
     /** With the app model it's for. */
     fun close() = scope.cancel()
 
-    private suspend fun chose(request: HealthRequest): Boolean {
-        core.opened()
-        return asking.withLock {
-            // The last word on it holds, and goes after what was chosen before it.
-            owed.remove(request.kind)
-            owed[request.kind] = request
-            settleTheChoice()
-        }
+    /** The last word on it holds, and goes after all that was chosen before it. */
+    private fun owe(request: HealthRequest) {
+        owed.remove(request.kind)
+        owed[request.kind] = request
     }
 
-    /** Whether Swift has all that the person chose. */
+    private suspend fun settle(): Boolean {
+        core.opened()
+        return asking.withLock { settleTheChoice() }
+    }
+
+    /** Has Swift take what the person chose, in its order. False when it couldn't: what's left goes first the next time. Inside [asking]. */
     private suspend fun settleTheChoice(): Boolean {
-        for ((kind, request) in owed.toList()) {
+        while (true) {
+            val (kind, request) = owed.entries.firstOrNull() ?: return true
             if (tell(request) == null) return false
+            // They can have chosen again meanwhile.
             if (owed[kind] === request) owed.remove(kind)
         }
-        return true
     }
 
     /** Has Swift take [request], and keeps the line it answers with before anything else is done. Inside [asking]. */
@@ -240,7 +248,7 @@ class HealthSync(
                 if (!settleTheChoice()) return
                 tell(
                     HealthRequest(
-                        kind = if (round.asked) ASKED else LOOK,
+                        kind = LOOK,
                         on = null,
                         force = round.forces || readsAgain,
                         availability = availability?.key,
@@ -255,15 +263,23 @@ class HealthSync(
         if (!round.isOff) answer.read?.let { read(it) }
     }
 
+    /**
+     * Reads what Swift asked for, and hands it over if the app was on screen all the while. One that isn't is told nothing of what others have
+     * saved. Android 17 refuses it, and by Android's own description it gets its own records and no error, from which Swift would take a weight
+     * or a night of another app's for gone. So that reading is nothing, and it's made again at the next look, however soon that is.
+     */
     private suspend fun read(plan: SwiftPlan) {
+        val before = returns
         val came =
-            within(READ_MILLIS, isTheReading = true) {
-                val reading = gateway.read(plan.forHealthConnect())
-                reading.failed.isNotEmpty() to BridgeJson.encodeToString(reading.forSwift(plan.ticket))
+            if (inFront()) {
+                within(READ_MILLIS, isTheReading = true) {
+                    BridgeJson.encodeToString(gateway.read(plan.forHealthConnect()).forSwift(plan.ticket))
+                }
+            } else {
+                null
             }
-        // Out of sight, it's refused or frozen. The app can have come back since: then there's a look waiting.
-        readsAgain = (came == null || came.first) && (!inFront() || next?.looks == true)
-        if (came != null) core.take(came.second)
+        readsAgain = !inFront() || returns != before
+        if (came != null && !readsAgain) core.take(came)
     }
 
     /** Works through Swift's list. What has to wait does so until the next round: asked for again at once, it would be given up in a second. */
@@ -274,7 +290,7 @@ class HealthSync(
         while (true) {
             val writes = tellWhatBecame(became) ?: return
             // Swift knows by now.
-            if (looksAgain) look()
+            if (looksAgain) ask { looks = true }
             val tried = writes.mapNotNull { it.forHealthConnect() }
             if (tried.isEmpty()) return
             // What became of those that took too long isn't known. Done again, each is the same record.
@@ -284,7 +300,7 @@ class HealthSync(
             val fatIsGone = tried.any { it.kind == HealthWrite.Kind.DELETE_BODY_FAT && it.number in written.done }
             looksAgain = fatIsGone || written.refused.isNotEmpty()
             if (written.done.size + written.refused.size < tried.size) {
-                if (tellWhatBecame(became) != null && looksAgain) look()
+                if (tellWhatBecame(became) != null && looksAgain) ask { looks = true }
                 return
             }
         }

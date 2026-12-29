@@ -18,6 +18,7 @@ extension LiftApp {
 
             /// What the person has to allow for it.
             var permission: HealthKind { self == .saveSession || self == .deleteSession ? .saveWorkouts : .saveBodyFat }
+            var isDeletion: Bool { self == .deleteSession || self == .deleteBodyFat }
         }
 
         struct Waiting {
@@ -31,6 +32,8 @@ extension LiftApp {
         static let mostRounds = 5
 
         private(set) var waiting: [Waiting] = []
+        /// Whether a restore has put other records in the store since these were put on the list (`followTheStore`).
+        private(set) var isBehind = false
         /// The last number given out. It never goes back, or what became of one that's forgotten would be another's.
         private var last = 0
 
@@ -61,7 +64,9 @@ extension LiftApp {
             waiting.contains { $0.kind == kind && request.done.contains($0.write.number) }
         }
 
-        mutating func forget() { waiting = [] }
+        mutating func recordsChanged() { isBehind = !waiting.isEmpty }
+
+        mutating func forget() { (waiting, isBehind) = ([], false) }
     }
 
     /// What there is to save to Health Connect and to delete there, in order, less what the request (a `HealthWritesRequest`) says is done or
@@ -85,9 +90,36 @@ extension LiftApp {
     /// when it's on again.
     func judgeWrites(_ moment: Moment) throws(LiftCoreError) {
         guard health.knowsChoice, !health.writing.waiting.isEmpty else { return }
-        let saves = health.choice.savesNow(synced: try current(moment).settings.saveToHealth)
+        let state = try current(moment)
+        if health.writing.isBehind { followTheStore(state, moment) }
+        let saves = health.choice.savesNow(synced: state.settings.saveToHealth)
         let (isUsed, allowed) = (!health.choice.isDisconnected, health.knowsAllowed ? health.allowed : nil)
         health.writing.keep { isUsed && (allowed?.contains($0.permission) ?? true) && ($0 != .saveSession || saves) }
+    }
+
+    /// After a restore, what waits is still to be done, but by the records there are now: one that's there is saved as it is, and one that
+    /// isn't is deleted. Each has a new number, since what becomes of the old one isn't this one's, and what was done twice is done once.
+    private func followTheStore(_ state: ReadState, _ moment: Moment) {
+        let before = health.writing.waiting
+        health.writing.forget()
+        var followed: Set<UUID> = []
+        for waiting in before {
+            guard let id = UUID(uuidString: waiting.write.id), followed.insert(id).inserted else { continue }
+            let isDeleted = before.contains { $0.write.id == waiting.write.id && $0.kind.isDeletion }
+            if waiting.kind.permission == .saveWorkouts {
+                let session = state.sessions.first { $0.id == id }
+                if isDeleted || session == nil { health.writing.add(.deleteSession, id) }
+                if let session { saveToHealth(session, moment) }
+            } else {
+                let measurement = state.measurements.first { $0.id == id }
+                let hasFat = (measurement?.bodyFatPercent ?? 0) > 0
+                if isDeleted || !hasFat { health.writing.add(.deleteBodyFat, id) }
+                if let measurement, hasFat {
+                    let stamp = copies[MeasurementRecord.kind]?[id] ?? moment.now
+                    saveToHealth(MeasurementRecord(measurement, updatedAt: stamp), was: nil, moment)
+                }
+            }
+        }
     }
 
     /// Puts a finished session on the list, as iOS's `keep` saves it. One without a length isn't a workout there.

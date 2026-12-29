@@ -53,6 +53,10 @@ class HealthSyncTest {
         /** How things stand, when it isn't what the phone has. */
         var state: String? = null
 
+        /** The switch, and how things stood at the last look that could tell. */
+        private var saves = true
+        private var stood: String? = null
+
         /** Swift's list. */
         val list = mutableListOf<SwiftWrite>()
         var fails: (String) -> Boolean = { false }
@@ -72,8 +76,12 @@ class HealthSyncTest {
             val looked = asked.availability == "available" && asked.granted.orEmpty().isNotEmpty()
             val reads = !isOff && looked && (asked.force || isDue)
             if (reads) isDue = false
-            val state = state ?: if (isOff) "disconnected" else asked.availability.orEmpty()
-            val link = BridgeJson.encodeToString(HealthLinkView(state, saves = true, notAllowed = emptyList()))
+            when (asked.kind) {
+                "asked" -> saves = true
+                "saves" -> saves = checkNotNull(asked.on)
+            }
+            stood = state ?: if (isOff) "disconnected" else asked.availability ?: stood?.takeIf { it != "disconnected" }
+            val link = BridgeJson.encodeToString(stood?.let { HealthLinkView(it, saves, notAllowed = emptyList()) })
             val read = if (reads) ""","read":${BridgeJson.encodeToString(PLAN.copy(ticket = ++ticket))}""" else ""
             val keep = if (isOff) "off" else "on"
             return BridgeResult.Ok("""{"status":{"revision":1},"link":$link,"keep":"$keep"$read}""")
@@ -201,8 +209,9 @@ class HealthSyncTest {
             launch { sync.pull() }
             sync.changed()
             advanceUntilIdle()
-            val one = listOf("look!", "writes?", "read", "take")
-            assertEquals("What's asked for during one is the next, and it's one", one + one, log)
+            // The app came on screen during the first reading, so that one isn't handed over.
+            val first = listOf("look!", "writes?", "read")
+            assertEquals("What's asked for during one is the next, and it's one", first + first + "take", log)
         }
 
     @Test
@@ -318,14 +327,54 @@ class HealthSyncTest {
             sync.answered()
             sync.disconnect()
             advanceUntilIdle()
-            assertEquals(listOf("disconnect", "look!", "writes?"), log)
+            assertEquals(listOf("asked", "disconnect", "look!", "writes?"), log)
             assertEquals("disconnected", sync.link.value?.state)
             // And connected again after that, it's connected.
             log.clear()
             sync.answered()
             advanceUntilIdle()
-            assertEquals(listOf("asked!", "writes?", "read", "take"), log)
+            assertEquals(listOf("asked", "look!", "writes?", "read", "take"), log)
             assertEquals("on", choice.read())
+        }
+
+    /** The sheet goes while something is being read, and they turn saving off before that's over. Connecting had turned it on. */
+    @Test
+    fun theSwitchAfterTheSheetHolds() =
+        runTest {
+            val sync = settled()
+            gateway.reading = {
+                delay(5_000)
+                HealthReading()
+            }
+            launch { sync.pull() }
+            advanceTimeBy(1_000)
+            log.clear()
+            sync.answered()
+            assertTrue(sync.saves(false))
+            assertEquals("Neither waits for the reading", 1_000, currentTime)
+            assertEquals(listOf("asked", "saves"), log)
+            advanceUntilIdle()
+            assertEquals(false, sync.link.value?.saves)
+        }
+
+    /** They had disconnected, and the store couldn't be read just as they connected again. */
+    @Test
+    fun aConnectThatFailsIsTriedAgain() =
+        runTest {
+            val sync = settled()
+            sync.disconnect()
+            swift.fails = { it == "asked" }
+            sync.answered()
+            advanceUntilIdle()
+            assertEquals("off", choice.read())
+            assertEquals("Nor is anything read", 1, gateway.plans.size)
+            swift.fails = { false }
+            log.clear()
+            sync.look()
+            advanceUntilIdle()
+            assertEquals(listOf("asked", "look"), log.take(2))
+            assertEquals("on", choice.read())
+            assertEquals("available", sync.link.value?.state)
         }
 
     @Test
@@ -472,9 +521,56 @@ class HealthSyncTest {
             assertEquals(listOf(1), swift.became.last().tried)
         }
 
-    /** Health Connect lets nobody read who isn't on screen, and Swift would take that for the reading of the next ten minutes. */
+    /**
+     * Out of sight an app isn't told of what others have saved, and there need be no error: a weight that's there comes as none. Swift would let
+     * go of what it had, and take that for the reading of the next ten minutes.
+     */
     @Test
     fun aReadingTheAppWasLeftDuringIsMadeAgain() =
+        runTest {
+            val sync = settled()
+            // Left, and back a minute later or before it's over.
+            for (away in listOf(60_000L, 200L)) {
+                swift.readings.clear()
+                gateway.reading = {
+                    delay(1_000)
+                    HealthReading()
+                }
+                launch { sync.pull() }
+                advanceTimeBy(500)
+                inFront = false
+                advanceTimeBy(away)
+                assertEquals("Away for $away", emptyList<Any>(), swift.readings)
+                gateway.reading = { HealthReading(weight = HealthSample(5, 80.0)) }
+                inFront = true
+                sync.look()
+                advanceUntilIdle()
+                assertTrue(swift.requests.last().force)
+                assertEquals("Away for $away", listOf(80.0), swift.readings.map { it.weight?.value })
+                sync.look()
+                advanceUntilIdle()
+                assertFalse("It's been read", swift.requests.last().force)
+            }
+        }
+
+    /** The app was left before the round came to its reading. */
+    @Test
+    fun outOfSightNothingIsRead() =
+        runTest {
+            inFront = false
+            val sync = sync()
+            advanceUntilIdle()
+            assertEquals(emptyList<Any>(), gateway.plans + swift.readings)
+            inFront = true
+            sync.look()
+            advanceUntilIdle()
+            assertTrue(swift.requests.last().force)
+            assertEquals(1, swift.readings.size)
+        }
+
+    /** It failed on screen, which is no reason to ask at once again. A pull during it is no return. */
+    @Test
+    fun aReadingThatFailsOnScreenIsHandedOver() =
         runTest {
             val sync = settled()
             gateway.reading = {
@@ -483,13 +579,9 @@ class HealthSyncTest {
             }
             launch { sync.pull() }
             advanceTimeBy(500)
-            inFront = false
+            launch { sync.pull() }
             advanceUntilIdle()
-            inFront = true
-            sync.look()
-            advanceUntilIdle()
-            assertTrue(swift.requests.last().force)
-            // It failed in front this time, which is no reason to ask at once again.
+            assertEquals(listOf("steps", "steps"), swift.readings.takeLast(2).flatMap { it.failed })
             sync.look()
             advanceUntilIdle()
             assertFalse(swift.requests.last().force)

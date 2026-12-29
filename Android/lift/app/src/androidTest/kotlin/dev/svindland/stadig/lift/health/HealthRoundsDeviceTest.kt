@@ -91,7 +91,9 @@ class HealthRoundsDeviceTest {
         asked.orEmpty().filter { it.startsWith("android.permission.health.") }.forEach {
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, it)
         }
-        instrumentation.uiAutomation.grantRuntimePermission(OTHER, "android.permission.health.WRITE_EXERCISE")
+        for (kind in listOf("WRITE_EXERCISE", "READ_EXERCISE")) {
+            instrumentation.uiAutomation.grantRuntimePermission(OTHER, "android.permission.health.$kind")
+        }
         other("delete")
         before = saved().map { it.id }.toSet()
         runBlocking(Dispatchers.Main) {
@@ -132,9 +134,14 @@ class HealthRoundsDeviceTest {
     private fun other(
         method: String,
         times: String = "none",
-    ) {
+    ) = assertEquals(method, "done", otherSays(method, times))
+
+    private fun otherSays(
+        method: String,
+        times: String = "none",
+    ): String {
         val said = RestTestSupport.shell("content call --uri content://$OTHER.health --method $method --arg $times")
-        assertTrue("$method: $said", "said=done" in said)
+        return said.substringAfter("said=", missingDelimiterValue = said).substringBefore('}')
     }
 
     /** The workouts this app has saved there, from the last two hours. */
@@ -209,6 +216,24 @@ class HealthRoundsDeviceTest {
             onMain { sync.pull() }
             assertEquals(1, onMain { model.history(50).ok() }.activities)
         }
+    }
+
+    /**
+     * Why a reading is let go of when the app is left during it (HealthSync): one that isn't on screen isn't told of what others have saved,
+     * by a refusal (Android 17) or without a word. It's the tests' own app that reads, since the one that's tested counts as on screen.
+     */
+    @Test
+    fun outOfSightAnAppIsntToldOfOthers() {
+        finished()
+        await("It isn't there") { saved().size == 1 }
+        val now = System.currentTimeMillis()
+        other("save", "${now - 90 * MINUTE}-${now - 60 * MINUTE}")
+        RestTestSupport.shell("am start -W -n $OTHER/dev.svindland.stadig.lift.health.OtherScreen")
+        assertEquals("On screen", "own and others", otherSays("read"))
+        RestTestSupport.shell("input keyevent KEYCODE_HOME")
+        // Android waits some seconds before it counts an app that was left as out of sight.
+        await("It's told all the same") { "others" !in otherSays("read") }
+        assertTrue("The time they come to", otherSays("total") != "some")
     }
 
     @Test

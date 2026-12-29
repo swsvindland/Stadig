@@ -55,10 +55,10 @@ extension LiftApp {
             if !kinds.contains(where: \.isRead) { forgetReading() }
         }
 
-        /// Lets go of all that was read, for a restore or an erase: it's read again at the next look, over the records there are then. What was
-        /// still to be written was about the records there were.
+        /// Lets go of all that was read, for a restore or an erase: it's read again at the next look, over the records there are then. What's
+        /// still to be written goes by those too.
         mutating func forget() {
-            writing.forget()
+            writing.recordsChanged()
             values = HealthValues()
             stepsCame = false
             unwanted = []
@@ -139,8 +139,9 @@ extension LiftApp {
         switch change {
         case .look: break
         case .asked:
+            // It turns saving on, as on iOS. Asked for more kinds, the switch stays as the person has it.
+            if !kept.asked || kept.choice.saves == nil || kept.choice.isDisconnected { kept.choice.connect() }
             kept.asked = true
-            kept.choice.connect()
         case .disconnect: kept.choice.disconnect()
         case .saves:
             guard let on = request.on else { throw .invalidRequest("The switch is on or off") }

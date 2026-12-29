@@ -158,6 +158,32 @@ extension LiftCoreSuites {
             #expect(try phone.ask("saves", on: true).link?.saves == true && phone.ask().link?.saves == true)
         }
 
+        /// Connecting is asking for it to work, so it turns saving on, as on iOS: the first time, and after a disconnect. Somebody who has turned it
+        /// off since and then allows more kinds has it off.
+        @Test func onlyConnectingTurnsSavingOn() throws {
+            let phone = try Self.setUp()
+            try phone.ask("saves", on: false, granted: [])
+            #expect(try phone.ask("asked", granted: [.saveWorkouts]).link?.saves == true)
+            try phone.ask("saves", on: false)
+            #expect(try phone.ask("asked").link?.saves == false, "the sheet came up for more")
+            try phone.ask("disconnect")
+            #expect(try phone.ask("asked").link?.saves == true)
+            // Allowed before the word of it came, by an app that was ended under the sheet. Its settings have the switch off.
+            let next = Phone(try PlanScreenTests.seeded())
+            #expect(try next.ask().link?.saves == false)
+            #expect(try next.ask("asked").link?.saves == true)
+        }
+
+        /// The sheet has just gone, and nobody has looked at what was allowed on it.
+        @Test func aConnectCountsBeforeALook() throws {
+            let phone = try Self.setUp()
+            try phone.ask("disconnect")
+            let answer = try phone.ask("asked", availability: nil, granted: nil)
+            #expect(answer.link == nil && answer.read == nil)
+            try phone.ask("saves", on: false, availability: nil, granted: nil)
+            #expect(try phone.ask(force: true).link == HealthLinkView(state: "connected", saves: false, notAllowed: []))
+        }
+
         /// Reading what somebody had disconnected is worse than not reading what they hadn't.
         @Test func aChoiceThatCantBeReadIsADisconnect() throws {
             for kept in ["", "{", "[]", #"{"disconnected":"perhaps"}"#] {

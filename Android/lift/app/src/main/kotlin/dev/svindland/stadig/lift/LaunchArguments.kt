@@ -89,7 +89,7 @@ data class LaunchArguments(
     val widgetFile: Boolean = false,
     /**
      * `-health <state>`: a made-up Health Connect in the place of the phone's (`off`, `missing`, `unavailable`, `notAsked`, `refused`, `noSteps`,
-     * `connected`, `slow`, `failing`), and what was chosen about it is forgotten. A launch that keeps nothing has none without it.
+     * `connected`, `slow`, `failing`). What was chosen for the phone's own is left as it is. A launch that keeps nothing has none without it.
      */
     val health: String? = null,
 ) {
