@@ -54,6 +54,7 @@ public enum RecordCoding {
             throw SystemStoreError.newerRecordSchema(kind: T.kind, stored: schemaVersion, known: T.schemaVersion)
         }
         guard schemaVersion < T.schemaVersion else { return stamped(try decoder.decode(T.self, from: payload)) }
+        try JSONValue.refuseNestedTooDeep(payload)
         guard var json = try JSONSerialization.jsonObject(with: payload) as? [String: Any] else {
             throw SystemStoreError.payloadNotAnObject(kind: T.kind)
         }

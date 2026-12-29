@@ -93,9 +93,7 @@ enum JSONValue: Codable, Sendable, Equatable {
     /// first (a payload is mostly strings and numbers), integers before doubles so they stay whole.
     /// JSONDecoder never reads a number as a Bool or the other way round, so the order is safe.
     init(from decoder: any Decoder) throws {
-        guard decoder.codingPath.count <= Self.deepest else {
-            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Nested too deep"))
-        }
+        guard decoder.codingPath.count <= Self.deepest else { throw Self.tooDeep }
         let container = try decoder.singleValueContainer()
         if container.decodeNil() {
             self = .null
@@ -126,6 +124,36 @@ enum JSONValue: Codable, Sendable, Equatable {
         case .object(let value): try container.encode(value)
         }
     }
+}
+
+extension JSONValue {
+    /// Throws for JSON nested past `deepest`, before `JSONSerialization` gets it. That gives up past 512 levels, and some 400 use up the
+    /// same half a megabyte. What an older app wrote is read with it, to be brought up to date.
+    static func refuseNestedTooDeep(_ data: Data) throws {
+        let isShallow: Bool? = data.withUnsafeBytes { raw in
+            var levels = 0
+            var isText = false
+            var bytes = raw.makeIterator()
+            while let byte = bytes.next() {
+                switch byte {
+                // Only UTF-16 and UTF-32 have one, where the byte of a quote or a bracket can be half of another letter.
+                case 0: return nil
+                case UInt8(ascii: "\""): isText.toggle()
+                case UInt8(ascii: "\\"): _ = bytes.next()
+                case UInt8(ascii: "["), UInt8(ascii: "{"):
+                    if !isText { levels += 1 }
+                    if levels > deepest { return false }
+                case UInt8(ascii: "]"), UInt8(ascii: "}"):
+                    if !isText { levels -= 1 }
+                default: break
+                }
+            }
+            return true
+        }
+        guard isShallow ?? ((try? JSONDecoder().decode(JSONValue.self, from: data)) != nil) else { throw tooDeep }
+    }
+
+    fileprivate static var tooDeep: DecodingError { .dataCorrupted(.init(codingPath: [], debugDescription: "Nested too deep")) }
 }
 
 /// Bytes that are JSON (an object or array) embed as that JSON; anything else as a base64 string, and so does what would be nested too

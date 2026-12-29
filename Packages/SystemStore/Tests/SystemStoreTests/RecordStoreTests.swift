@@ -287,6 +287,21 @@ struct RecordStoreTests {
         #expect(row.payload == future)
     }
 
+    /// `NestingTests` in SystemRecords have why: a few hundred levels in what an older app wrote stopped the app.
+    @Test func anOlderRowNestedTooDeepIsSkippedAndKept() throws {
+        let store = memoryStore()
+        let (deep, plain) = (UUID(), UUID())
+        let lists = String(repeating: "[", count: 450) + String(repeating: "]", count: 450)
+        let nested = Data(#"{"id":"\#(deep)","more":\#(lists),"reps":5,"title":"Squat","updatedAt":\#(t0.wholeMilliseconds)}"#.utf8)
+        store.insertRawRow(kind: Lift.kind, uuid: deep, updatedAt: t0, schemaVersion: 1, payload: nested)
+        store.insertRawRow(
+            kind: Lift.kind, uuid: plain, updatedAt: t0, schemaVersion: 1, payload: try v1Payload(id: plain, title: "Bench", reps: 5, updatedAt: t0))
+
+        #expect(store.all(Lift.self).map(\.id) == [plain])
+        #expect(store.get(Lift.self, id: deep) == nil)
+        #expect(store.rows(kind: Lift.kind).contains { $0.uuid == deep && $0.payload == nested })
+    }
+
     @Test func deletedIDsAreOnlyTheDeletions() throws {
         let store = memoryStore()
         let keep = Lift(name: "Bench", updatedAt: t0)

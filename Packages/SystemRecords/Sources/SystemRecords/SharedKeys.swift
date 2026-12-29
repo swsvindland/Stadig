@@ -59,6 +59,7 @@ public struct SharedKey<T: Codable & Sendable>: Sendable {
             envelope.schemaVersion = schemaVersion
             return envelope
         }
+        try JSONValue.refuseNestedTooDeep(data)
         guard var json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw SystemStoreError.payloadNotAnObject(kind: path)
         }
