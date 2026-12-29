@@ -20,7 +20,8 @@ extension ProgramLayout {
 
         public var week: BlockWeek
         public var state: State
-        /// Working sets done, or planned, a rest-pause or drop set counted as two.
+        /// Working sets done, or planned, a rest-pause or drop set counted as two. A day done twice in the column has both sessions' here,
+        /// and in everything said of them below.
         public var sets: Int
         /// The heaviest working set's reps when done ("7"), the next session's target ("6"), or the
         /// block's range ("5–8").
@@ -48,8 +49,9 @@ extension ProgramLayout {
     /// A day of the block in one week: done on a day, the next session, or to come.
     public struct LedgerDayWeek: Hashable, Sendable {
         public var week: BlockWeek
-        /// When it was done that week.
+        /// When it was done that week, the last time.
         public var done: Day?
+        /// With `done` too when a column of more than a week has the day coming once more.
         public var isNext: Bool
         /// Gone without being done: never in a week outside the block, which asked nothing.
         public var missed: Bool
@@ -89,18 +91,21 @@ extension ProgramLayout {
         return totals.map { peak > 0 ? $0 / peak : 0 }
     }
 
-    /// A day across the block's weeks: when it was done in each, and which week has it next.
-    public static func ledger(day: PlannedDay, of mesocycle: Mesocycle, records: [SessionRecord], next: SessionPlan?, today: Day)
-        -> [LedgerDayWeek]
-    {
+    /// A day across the block's weeks: when it was done in each, and which week has it next. `nextOn` is the date the next session falls
+    /// on, for a column that has the day done already and has it coming once more.
+    public static func ledger(
+        day: PlannedDay, of mesocycle: Mesocycle, records: [SessionRecord], next: SessionPlan?, nextOn: Day? = nil, today: Day
+    ) -> [LedgerDayWeek] {
         let block = mesocycle.block
         let current = block.week(of: today)
         let weeks = weeks(of: mesocycle, records: records)
         let done = sessions(of: day, in: mesocycle, weeks: weeks, records: records)
-        let nextWeek = nextWeek(of: day, in: mesocycle, weeks: weeks, next: next, done: done)
+        let nextWeek =
+            nextWeek(of: day, in: mesocycle, weeks: weeks, next: next, done: done)
+            ?? weekAgain(of: day, in: mesocycle, weeks: weeks, next: next, on: nextOn, done: done)
         return weeks.enumerated().map { index, week in
             LedgerDayWeek(
-                week: week.week, done: done[index]?.day, isNext: index == nextWeek,
+                week: week.week, done: done[index]?.last?.day, isNext: index == nextWeek,
                 missed: done[index] == nil && index != nextWeek && !week.week.isOutside && isBefore(week.week, current))
         }
     }
@@ -123,8 +128,8 @@ extension ProgramLayout {
         for (index, week) in weeks.map(\.week).enumerated() {
             let plannedWeek = planned.first { $0.week == week }
             var cell: LedgerCell
-            if let record = done[index] {
-                cell = doneCell(slot, record: record, week: week)
+            if let records = done[index] {
+                cell = doneCell(slot, records: records, week: week)
             } else if index == nextWeek, let next, let item = next.item(for: slot) {
                 let work = item.workSets
                 cell = LedgerCell(
@@ -147,12 +152,20 @@ extension ProgramLayout {
         return cells
     }
 
-    /// The working sets one session logged for a slot: by the slot when the log carries it, else the
-    /// slot's exercise (a session saved before logs kept their slot). A slot the session swapped
-    /// keeps the sets done in its place.
-    private static func doneCell(_ slot: SlotPlan, record: SessionRecord, week: BlockWeek) -> LedgerCell {
-        let log = record.exercises.first { $0.slotID == slot.id } ?? record.exercises.first { $0.slotID == nil && $0.exerciseID == slot.exerciseID }
-        let work = log?.sets.filter(\.kind.countsAsWork) ?? []
+    /// The working sets a column's sessions logged for a slot, the oldest session's first: by the slot when the log carries it, else the
+    /// slot's exercise (a session saved before logs kept their slot). A slot the session swapped keeps the sets done in its place, but
+    /// two exercises' sets aren't one list: with the slot's own done in another of the sessions it's those alone, else the last one's.
+    private static func doneCell(_ slot: SlotPlan, records: [SessionRecord], week: BlockWeek) -> LedgerCell {
+        let logs = records.compactMap { record -> (exerciseID: String, work: [LoggedSet])? in
+            let log =
+                record.exercises.first { $0.slotID == slot.id }
+                ?? record.exercises.first { $0.slotID == nil && $0.exerciseID == slot.exerciseID }
+            guard let log else { return nil }
+            let work = log.sets.filter(\.kind.countsAsWork)
+            return work.isEmpty ? nil : (log.exerciseID, work)
+        }
+        let exerciseID = logs.contains { $0.exerciseID == slot.exerciseID } ? slot.exerciseID : logs.last?.exerciseID
+        let work = logs.filter { $0.exerciseID == exerciseID }.flatMap(\.work)
         guard let top = work.max(by: { ($0.loadKg, $0.reps) < ($1.loadKg, $1.reps) }) else {
             return LedgerCell(
                 week: week, state: .missed, sets: 0, reps: slot.repRange.label, loadKg: nil, seconds: nil, ratings: [], changeKg: nil)
@@ -164,27 +177,41 @@ extension ProgramLayout {
             style: work.first { !($0.parts ?? []).isEmpty }?.style)
     }
 
-    /// The latest session of a day in each of the columns, by its place.
+    /// A day's sessions in each of the columns, by its place, the oldest first. There can be two in one of more than a week: a block's last
+    /// loading week has the days the block gained.
     private static func sessions(of day: PlannedDay, in mesocycle: Mesocycle, weeks: [TrainingBlock.Week], records: [SessionRecord])
-        -> [Int: SessionRecord]
+        -> [Int: [SessionRecord]]
     {
-        var byWeek: [Int: SessionRecord] = [:]
+        var byWeek: [Int: [SessionRecord]] = [:]
         for record in records where record.mesocycleID == mesocycle.id && record.dayID == day.id {
             guard let week = weeks.firstIndex(where: { $0.range.contains(record.day) }) else { continue }
-            if let kept = byWeek[week], kept.start > record.start { continue }
-            byWeek[week] = record
+            byWeek[week, default: []].append(record)
         }
-        return byWeek
+        return byWeek.mapValues { $0.sorted { $0.start < $1.start } }
     }
 
     /// The week of the block the next session falls in, when it's this day and the day isn't done that week yet.
     private static func nextWeek(
-        of day: PlannedDay, in mesocycle: Mesocycle, weeks: [TrainingBlock.Week], next: SessionPlan?, done: [Int: SessionRecord]
+        of day: PlannedDay, in mesocycle: Mesocycle, weeks: [TrainingBlock.Week], next: SessionPlan?, done: [Int: [SessionRecord]]
     ) -> Int? {
         guard let next, next.mesocycleID == mesocycle.id, next.dayID == day.id,
             let week = weeks.firstIndex(where: { !$0.week.isOutside && $0.range.contains(next.day) })
         else { return nil }
         return done[week] == nil ? week : nil
+    }
+
+    /// The column of more than a week that has this day done, and has it coming once more: `date`, the next session's, is in it, and in a
+    /// later Monday-to-Sunday week than the last time.
+    private static func weekAgain(
+        of day: PlannedDay, in mesocycle: Mesocycle, weeks: [TrainingBlock.Week], next: SessionPlan?, on date: Day?,
+        done: [Int: [SessionRecord]]
+    ) -> Int? {
+        guard let next, let date, next.mesocycleID == mesocycle.id, next.dayID == day.id,
+            let index = weeks.firstIndex(where: { !$0.week.isOutside && $0.range.contains(date) }),
+            weeks[index].range.start.days(until: weeks[index].range.end) >= 7,
+            let last = done[index]?.last, last.day.startOfWeek < date.startOfWeek
+        else { return nil }
+        return index
     }
 
     private static func isBefore(_ week: BlockWeek, _ current: BlockWeek) -> Bool { order(week) < order(current) }

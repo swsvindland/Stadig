@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - On the iPad, the Mac and Vision Pro, Program no longer shows another exercise's weight as a lift's own. When the next session has something else in a lift's place, because you set the lift aside, say, its row had the stand-in's sets and weight.
 - On the iPad, the Mac and Vision Pro, Program shows only the weeks a block has. After an early deload it still showed the weeks you skipped, with the wrong dates, and could call one of them done. What you trained after a block's last day is on it now too, under After.
 - Plan says the day your next block really starts when a trip is in the way: the day after the trip. It said the day the block was planned for, while Stadig Macro already went by the later one. On the iPad, the Mac and Vision Pro, so does Program.
+- On the iPad, the Mac and Vision Pro, Program counts both sessions of a day that comes round twice in a longer week, as the last before a deload can be. It showed the second one alone, and didn't say it was next while you still had it to do.
 - On the iPad, the Mac and Vision Pro, a mobility drill you select in Program opens that drill. It could open another one, or nothing.
 - On the iPad, the Mac and Vision Pro, Program no longer says "1 × 1" over the cardio of your next session when you select it.
 

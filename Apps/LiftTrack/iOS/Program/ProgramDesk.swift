@@ -362,15 +362,16 @@ private struct DaySection<Menu: View>: View {
             .frame(width: layout.names, alignment: .leading)
             ForEach(Array(day.weeks.enumerated()), id: \.offset) { _, week in
                 Group {
-                    if let done = week.done {
-                        Label(Format.day(done, style: .dateTime.weekday(.abbreviated).day()), systemImage: "checkmark")
-                            .foregroundStyle(Ink.text3)
-                    } else if week.isNext {
+                    // Before the day it was done: a longer last week can have it done once and coming again.
+                    if week.isNext {
                         HStack(spacing: 6) {
                             Circle().fill(Color.accentColor).frame(width: 7, height: 7)
                             Text(nextLabel).fontWeight(.bold)
                         }
                         .foregroundStyle(Ink.words(.accentColor))
+                    } else if let done = week.done {
+                        Label(Format.day(done, style: .dateTime.weekday(.abbreviated).day()), systemImage: "checkmark")
+                            .foregroundStyle(Ink.text3)
                     } else if week.missed {
                         Text("Not done").foregroundStyle(Ink.text3)
                     }
@@ -592,11 +593,7 @@ private struct LedgerCellView: View {
             }
             switch cell.state {
             case .done:
-                HStack(spacing: 3) {
-                    ForEach(Array(cell.ratings.enumerated()), id: \.offset) { _, rating in
-                        Circle().fill(rating.color).frame(width: 6, height: 6)
-                    }
-                }
+                ratings
             case .next:
                 if let change = cell.change(unit: unit) {
                     Text(words(change)).font(.system(size: 11.5, weight: cell.changeKg == 0 ? .regular : .semibold))
@@ -607,6 +604,29 @@ private struct LedgerCellView: View {
                 EmptyView()
             case .missed:
                 EmptyView()
+            }
+        }
+    }
+
+    /// How each set went. Two sessions in one column can have more ratings than it has room for, and then as many as fit are drawn: the
+    /// cell's label says them all.
+    @ViewBuilder
+    private var ratings: some View {
+        let count = cell.ratings.count
+        if count <= 5 {
+            dots(count)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                ForEach((0...count).reversed(), id: \.self) { dots($0) }
+            }
+            .layoutPriority(1)
+        }
+    }
+
+    private func dots(_ count: Int) -> some View {
+        HStack(spacing: 3) {
+            ForEach(Array(cell.ratings.prefix(count).enumerated()), id: \.offset) { _, rating in
+                Circle().fill(rating.color).frame(width: 6, height: 6)
             }
         }
     }

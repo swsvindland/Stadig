@@ -1381,25 +1381,25 @@ Full body B | 4 lifts · 12 sets · ~63 min | +9 min mobility | 4 lifts · 12 se
     score 69.74 · estimate 173.43 · bars 1.00 1.00 0.67 0.00
     loading(0): done 3 × 7, 130.00 kg, green green orange
     loading(1): missed 3 × 5–8
-    deload: done 3 × 7, 135.00 kg, change 5.00, green orange orange
+    deload: done 6 × 7, 135.00 kg, change 5.00, green orange green green orange orange
     after: missed 0 × 5–8
   Overhead Press (barbell-overhead-press) | Main lifts | 4·4 · 3 | 6–10 | rest 2 min | Overhead press is the weakest lift relative to the rest.
     score 53.60 · estimate 58.37 · bars 1.00 1.00 0.75 0.00
     loading(0): done 4 × 6, 45.00 kg, green orange green orange
     loading(1): missed 4 × 6–10
-    deload: done 5 × 8, 45.00 kg, change 0.00, orange orange green orange orange
+    deload: done 9 × 8, 45.00 kg, change 0.00, green orange orange orange orange orange green orange orange
     after: missed 0 × 6–10
   Barbell Row (barbell-row) | Accessories | 3·3 · 2 | 6–10 | rest 2 min | Kept so every scored lift is trained each week. In the rests: Pigeon Stretch.
     score 63.59 · estimate 84.31 · bars 1.00 1.00 0.67 0.00
     loading(0): done 3 × 8, 62.50 kg, green green orange
     loading(1): missed 3 × 6–10
-    deload: done 3 × 8, 65.00 kg, change 2.50, green orange orange
+    deload: done 6 × 8, 65.00 kg, change 2.50, orange green orange green orange orange
     after: missed 0 × 6–10
   Plank (plank) | Accessories | 2·2 · 2 | 1 | rest 45 s | An accessory: volume for the muscles the main lifts leave short.
     score - · estimate - · bars 1.00 1.00 1.00 0.00
     loading(0): done 2 × 1, 5.00 kg, 30 s, green orange
     loading(1): missed 2 × 1, 40 s
-    deload: done 3 × 4, 0.00 kg, change -5.00, green green green
+    deload: done 5 × 4, 0.00 kg, change -5.00, green green green green green
     after: missed 0 × 1, 40 s
   StairMaster (stairmaster-zone-2) [no lift] | Conditioning | 22 min · steady |  | rest  | Your aerobic base is light, so cardio can run five minutes longer.
   Mobility:

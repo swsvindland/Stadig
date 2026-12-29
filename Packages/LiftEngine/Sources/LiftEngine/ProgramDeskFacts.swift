@@ -77,6 +77,7 @@ public struct ProgramDeskFacts: Sendable {
         let block = mesocycle.block
         let today = snapshot.today
         let next = current ? snapshot.plan() : nil
+        let nextOn = snapshot.analysis?.next.flatMap { $0.scheduledToday ? today : $0.nextDay }
         let records = current ? sessions : []
         let weeks = ProgramLayout.weeks(of: mesocycle, records: records)
         // The block's weeks among the columns. One outside it is there because it was trained in.
@@ -140,7 +141,7 @@ public struct ProgramDeskFacts: Sendable {
             return DeskDay(
                 id: day.id, name: day.name, workSets: day.strengthSlots.map { $0.sets(week: 0) }.reduce(0, +), minutes: day.minutes,
                 mobilityMinutes: day.mobilityMinutes,
-                weeks: ProgramLayout.ledger(day: day, of: mesocycle, records: records, next: next, today: today),
+                weeks: ProgramLayout.ledger(day: day, of: mesocycle, records: records, next: next, nextOn: nextOn, today: today),
                 nextMinutes: next?.dayID == day.id ? next?.estimatedMinutes : nil, lifts: lifts, conditioning: conditioning, extras: extras)
         }
         self.order = order

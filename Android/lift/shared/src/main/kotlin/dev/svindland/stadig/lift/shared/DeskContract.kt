@@ -115,9 +115,9 @@ data class DeskDayView(
 
 @Serializable
 data class DeskDayWeekView(
-    /** The day it was done. */
+    /** The day it was done, the later of two in one column. */
     val done: String?,
-    /** The next session. */
+    /** The next session. With [done] too, in a column of more than a week that has the day coming once more: it's drawn as next. */
     val next: Boolean,
     /** Gone without being done: "Not done". */
     val missed: Boolean,
@@ -153,7 +153,7 @@ data class DeskCellView(
     /** Null with none to show, and then the [seconds] of a timed one are, if it's that. */
     val load: LoadView?,
     val seconds: Int?,
-    /** How each set went: green, orange or red. */
+    /** How each set went: green, orange or red. All of them, and a cell draws as many as it has room for. */
     val ratings: List<String>,
     /** The style its last sets are done in, by its name, and the tag a cell has room for: "pause" or "drop". */
     val style: String?,

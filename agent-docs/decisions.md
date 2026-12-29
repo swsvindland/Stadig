@@ -2,6 +2,12 @@
 
 Product calls an agent made without your sign-off, newest first: what was decided, why when it isn't obvious, and what's still open. "You" is the owner. A call that's settled, superseded or no longer true is changed or deleted, not kept as history: git has every older version, including the 445 KB one this was compacted from on 2026-11-30.
 
+- **A day done twice in one of Program's columns is both sessions** (2026-12-29, `claude/android-apps`, all platforms). Not signed off by the owner. A block begun on a Friday has a last loading week of ten days, and Friday's session comes round twice in it; so can a session in a deload that a trip makes longer.
+  - **The cell says of both sessions' sets what it says of one's:** how many, the heaviest one's load and reps, and how each went. It showed the later session alone. Ten ratings can be more than an iPad's column holds, so a cell draws as many as fit and VoiceOver reads them all. If wrong, one function (`ProgramLayout.doneCell`).
+  - **Another lift done in its place one of the two times isn't added to it,** nor compared with it: the cell has the lift's own sets alone, and what the other did is in History. With another lift both times it has theirs, as a week with one session does, or the last one's when they differ.
+  - **While the second is still to come the column says Today or Next,** in place of the day the first was done, and its cells keep what the first did.
+  - **The rulers over the weeks stay the plan's,** one session of each day, though more is trained in such a week.
+
 - **Android M3b: the history as a table** (2026-12-29, `claude/android-apps`). Not signed off by the owner. No page shows it yet. How it works is in `docs/android.md` (The app model).
   - **Up to 5,000 sessions and activities in one delete,** as many as the table shows, where the plan said 200. iOS has no limit, and "select all" would have been refused at 201. If wrong, one number in `recordsJSON`.
   - **Names are ordered by one fixed rule, not the phone's language.** Swift on Android isn't told the language. Numbers, capitals and accents go as on iOS; "Ø" can come elsewhere. If wrong, the language has to be passed with the request.
