@@ -14,7 +14,8 @@ extension MacroApp {
 
     /// Changes one setting (a `MacroSettingChange`), and answers with the page as it is then, as `settingsJSON` has it. What's so already
     /// writes nothing. A setting the page doesn't have, or a value it doesn't offer, is `.invalidRequest`; one the store won't take throws, as
-    /// any that isn't saved does, so that the page doesn't look as if it had changed.
+    /// any that isn't saved does, so that the page doesn't look as if it had changed. So does one that's saved when the page can't be read
+    /// after it: the same again finds it saved.
     public func changeSettingJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroSettingChange = try Self.decode(requestJSON)
@@ -43,8 +44,8 @@ extension MacroApp {
         return try save([settings], moment)[settings.id] == .written
     }
 
-    /// What `request` does to the settings. One that says anything beside what goes with its name is refused with the rest: an hour whose
-    /// number went missing would otherwise be automatic.
+    /// What `request` does to the settings. One that says anything beside what goes with its name is refused with the rest. An hour with
+    /// nothing beside it is automatic.
     private static func change(_ request: MacroSettingChange) throws(MacroCoreError) -> (inout MacroSettings) -> Void {
         switch (MacroSettingName(rawValue: request.name), request.on, request.choice, request.hour) {
         case (.allMacros, let on?, nil, nil): return { $0.showAllMacros = on }

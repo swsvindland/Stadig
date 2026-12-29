@@ -61,6 +61,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - What you type on Today no longer goes into your device's own log. When it matched no food, up to 60 characters of it used to be written there.
 - A backup with a number far too big to be real no longer stops the app from opening once it's restored. A number like that is brought back to what could be, or left out.
 - A meal logged or copied to another day in the last seconds before midnight stays on that day. Its last foods could land on the day after.
+- If you go to bed at midnight or later, the Log tab offers hours from 7 AM to the end of the day. It offered midnight to 7 AM instead.
 
 ## Stadig Lift 1.2 and Stadig Macro 1.2 (2026-12-17)
 

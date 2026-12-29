@@ -39,6 +39,9 @@ public enum DoseTime: String, Codable, Sendable, CaseIterable, Comparable, Ident
         }
     }
 
+    /// Whether a bedtime, in minutes after midnight, is past the end of its day: before noon it's still that night.
+    static func isPastMidnight(bedtime minutes: Int) -> Bool { minutes < 12 * 60 }
+
     /// The time of day it's nearest to now: what "take it now" means for an extra dose.
     public static func nearest(minutes: Int, times: [DoseTime: Int] = [:]) -> DoseTime {
         allCases.min { abs((times[$0] ?? $0.defaultMinutes) - minutes) < abs((times[$1] ?? $1.defaultMinutes) - minutes) } ?? .morning

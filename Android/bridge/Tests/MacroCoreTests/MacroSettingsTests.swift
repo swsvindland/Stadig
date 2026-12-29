@@ -152,6 +152,12 @@ extension MacroCoreSuites {
             try HandSettings.change(app, HandSettings.first(9))
             let set = try HandSettings.change(app, HandSettings.last(18))
             #expect(set.automaticFirst == 7 && set.automaticLast == 22 && set.firstHour == 9 && set.lastHour == 18)
+            // Midnight and later are minutes after it, and run to the end of the day.
+            for minutes in [0, 30] {
+                try HandSettings.put(app, at: HandLog.now + 1 + Int64(minutes)) { $0.doseTimes = [.bedtime: minutes] }
+                let late = try HandSettings.page(app)
+                #expect(late.automaticFirst == 7 && late.automaticLast == 23, "\(minutes)")
+            }
         }
 
         // MARK: What goes by it
@@ -405,6 +411,22 @@ extension MacroCoreSuites {
                 try app.changeSettingJSON(requestJSON: #"{"name":"firstHour","hour":7.5}"#, nowMillis: HandLog.now, zoneID: HandLog.newYork)
             }
             #expect(try HandSettings.stored(app) == before.0 && HandSettings.page(app) == before.1)
+        }
+
+        /// The first thing asked after a launch, and nothing can be read any more once it's saved. That comes back as a failure, and the
+        /// same again finds it saved.
+        @Test func aSettingWhoseAnswerCantBeReadIsSaved() throws {
+            let app = try HandLog.app()
+            app.records = nil
+            var isSaved = false
+            app.beforeSave = { _ in isSaved = true }
+            app.beforeRead = { isSaved ? .storage("disk I/O error") : nil }
+            #expect(throws: MacroCoreError.storage("disk I/O error")) { try HandSettings.change(app, HandSettings.allMacros(false)) }
+            app.mend()
+            let (stored, revision) = (try HandSettings.stored(app), app.revision)
+            #expect(!stored.showAllMacros)
+            #expect(try !HandSettings.change(app, HandSettings.allMacros(false), at: HandLog.now + 1_000).allMacros)
+            #expect(try HandSettings.stored(app) == stored && app.revision == revision, "nothing new is written")
         }
 
         /// The row goes back to what the store has, and the next tap goes in.
