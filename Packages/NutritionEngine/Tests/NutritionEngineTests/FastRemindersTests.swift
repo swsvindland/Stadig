@@ -89,19 +89,22 @@ struct FastRemindersTests {
     @Test func overAtAgreesWithRuns() throws {
         var random = SampleRandom(seed: 41)
         var running = 0
-        var ends = [0, 0, 0]
+        var ends = [0, 0, 0, 0]
         var movedStarts = 0
         while running < 500 {
             func hours(_ range: ClosedRange<Double>) -> Double { (Double.random(in: range, using: &random) * 3600).rounded() / 3600 }
             let goal = try #require(Fasting.presets.randomElement(using: &random))
             var fast = Fast(start: start, goalHours: goal, updatedAt: start)
             if Int.random(in: 0..<5, using: &random) == 0 { fast.end = at(hours(0...goal + 20)) }
+            // Ended before it began, as only a damaged backup has it, and asked about in between.
+            let damaged = Int.random(in: 0..<8, using: &random) == 0
+            if damaged { fast.end = at(hours(-2...(-0.01))) }
             let food = (0..<Int.random(in: 0...8, using: &random)).map { _ in
                 TestZone.newYork.food(
                     "Food", at(hours(Bool.random(using: &random) ? -1...1 : -30...goal + 30)),
                     kcal: [3, 25, 40, 600].randomElement(using: &random) ?? 3, updatedAt: start)
             }
-            let now = at(hours(Bool.random(using: &random) ? 0...1 : 0...goal + 14))
+            let now = at(hours(damaged ? -2...0 : Bool.random(using: &random) ? 0...1 : 0...goal + 14))
             func log(_ now: Date) -> FoodLog { FoodLog(food, now: now) }
             func active(_ now: Date) -> Fast? { Fasting.active(Fasting.runs([fast], entries: log(now).eaten, now: now))?.fast }
             guard var run = active(now) else { continue }
@@ -118,11 +121,12 @@ struct FastRemindersTests {
                 movedStarts += 1
             }
             running += 1
-            ends[fast.end == over ? 0 : meal == over ? 1 : 2] += 1
+            ends[damaged ? 3 : fast.end == over ? 0 : meal == over ? 1 : 2] += 1
             #expect(over > now)
             #expect(active(over.addingTimeInterval(-1)) != nil || over.timeIntervalSince(now) <= 1, "still running a second before")
             #expect(active(over.addingTimeInterval(1)) == nil, "over a second after")
         }
-        #expect(ends.allSatisfy { $0 > 40 } && movedStarts > 10, "by hand, by a meal and by being forgotten: \(ends), \(movedStarts) moved")
+        #expect(ends.allSatisfy { $0 > 40 }, "by hand, by a meal, by being forgotten and before it began: \(ends)")
+        #expect(movedStarts > 10)
     }
 }

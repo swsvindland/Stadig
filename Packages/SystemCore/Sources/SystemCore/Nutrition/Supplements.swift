@@ -182,7 +182,7 @@ public struct SupplementFacts: Hashable, Codable, Sendable, Identifiable {
     }
 
     /// "2 softgels", "1 scoop", "10 g", "1 gummy".
-    public func amountLabel(_ count: Double) -> String { SupplementServing.label(count, unit) }
+    public func amountLabel(_ count: Double, locale: Locale = .current) -> String { SupplementServing.label(count, unit, locale: locale) }
 
     /// The label with only the lines Stadig Macro counts. A bottle's herbs, extracts and "fish oil
     /// concentrate" add nothing it tracks, so they aren't kept.
@@ -283,9 +283,9 @@ public enum SupplementServing {
         }
     }
 
-    /// "2 softgels", "1 gummy", "0.5 tsp", "10 g".
-    public static func label(_ count: Double, _ unit: String) -> String {
-        "\(count.formatted(.number.precision(.fractionLength(0...2)))) \(word(count, unit))"
+    /// "2 softgels", "1 gummy", "0.5 tsp", "10 g", with the number as the locale writes it.
+    public static func label(_ count: Double, _ unit: String, locale: Locale = .current) -> String {
+        "\(count.formatted(.number.precision(.fractionLength(0...2)).locale(locale))) \(word(count, unit))"
     }
 
     /// The unit as it's said of that many: "softgels", "gummy", "tsp".

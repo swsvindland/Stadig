@@ -19,8 +19,13 @@ public struct DoseReminder: Hashable, Sendable, Identifiable {
     /// "Morning supplements".
     public var title: String { "\(time.label) supplements" }
 
-    /// "Fish oil (2 softgels), Magnesium (1 capsule)".
-    public var body: String { doses.map { "\($0.supplement.name) (\($0.supplement.facts.amountLabel($0.dose.count)))" }.joined(separator: ", ") }
+    /// "Fish oil (2 softgels), Magnesium (1 capsule)", with the amounts as the locale writes them.
+    ///
+    /// It's the iPhone's notification. For Android each dose's name and amount go to Kotlin apart, which puts the phone's decimal mark in the
+    /// amounts: in this sentence a point in a supplement's name would be taken for one.
+    public func body(locale: Locale) -> String {
+        doses.map { "\($0.supplement.name) (\($0.supplement.facts.amountLabel($0.dose.count, locale: locale)))" }.joined(separator: ", ")
+    }
 }
 
 public enum DoseReminders {
@@ -28,7 +33,7 @@ public enum DoseReminders {
     /// next two days, from now on. None while reminders or supplements are off.
     ///
     /// A bedtime past midnight is reminded of as its day begins, not the night after it: the times are the day's own here, as they are
-    /// for the doses. Only the Log reads one as that night's.
+    /// for the doses. The Log and ``MacroState/bedtime(on:calendar:)``, by which caffeine and late meals are judged, read one as that night's.
     public static func wanted(
         tracks: Bool, settings: MacroSettings, today: Day, now: Date, timeZone: TimeZone, doses: (Day) -> [DueDose]
     ) -> [DoseReminder] {

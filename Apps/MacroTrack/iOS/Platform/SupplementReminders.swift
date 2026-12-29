@@ -47,7 +47,7 @@ enum SupplementReminders {
     @MainActor
     static func schedule(_ model: AppModel) {
         let wanted = wanted(model)
-        let signature = wanted.mapValues { "\($0.date.timeIntervalSince1970)|\($0.body)" }
+        let signature = wanted.mapValues { "\($0.date.timeIntervalSince1970)|\($0.body(locale: .current))" }
         guard signature != scheduled else { return }
         scheduled = signature
         latest = wanted
@@ -72,7 +72,7 @@ enum SupplementReminders {
             if Task.isCancelled { return }
             let content = UNMutableNotificationContent()
             content.title = reminder.title
-            content.body = reminder.body
+            content.body = reminder.body(locale: .current)
             content.sound = .default
             content.categoryIdentifier = category
             content.userInfo = ["day": reminder.day.iso, "time": reminder.time.rawValue]

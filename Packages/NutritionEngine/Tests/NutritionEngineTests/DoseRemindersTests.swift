@@ -6,6 +6,7 @@ import Testing
 
 /// Which doses are reminded of, when, and in what words.
 struct DoseRemindersTests {
+    private static let english = Locale(identifier: "en_US")
     private let today = Day(year: 2026, month: 3, day: 9)
     private let fishOil: Supplement
     private let magnesium: Supplement
@@ -51,11 +52,12 @@ struct DoseRemindersTests {
     /// A dose marked either way stops asking, and a time with none left loses its reminder.
     @Test func aTakenDoseLosesIts() throws {
         let one = wanted(logs: [try mark(fishOil, .morning, on: today, taken: true)])
-        #expect(one.count == 6 && one.first?.body == "Magnesium (1 capsule)" && one.first?.doses.map(\.supplement.name) == ["Magnesium"])
+        #expect(one.count == 6 && one.first?.body(locale: Self.english) == "Magnesium (1 capsule)")
+        #expect(one.first?.doses.map(\.supplement.name) == ["Magnesium"])
         let both = wanted(logs: [try mark(fishOil, .morning, on: today, taken: true), try mark(magnesium, .morning, on: today, taken: false)])
         #expect(both.count == 5 && both.first?.id == "dose-2026-03-09-evening")
         // Tomorrow's morning still asks for both.
-        #expect(both.dropFirst().first?.body == "Fish oil (2 softgels), Magnesium (1 capsule)")
+        #expect(both.dropFirst().first?.body(locale: Self.english) == "Fish oil (2 softgels), Magnesium (1 capsule)")
     }
 
     @Test(arguments: TestZone.both) func aPastTimeIsntWanted(_ zone: TestZone) {
@@ -87,13 +89,23 @@ struct DoseRemindersTests {
                 "Morning supplements", "Midday supplements", "Afternoon supplements", "Evening supplements", "Bedtime supplements",
             ])
         #expect(
-            day.map(\.body) == [
+            day.map { $0.body(locale: Self.english) } == [
                 "Fish oil (2 softgels), Magnesium (1 capsule)", "Magnesium (1 capsule)", "Magnesium (2 capsules)", "Fish oil (1 softgel)",
                 "Magnesium (1.5 capsules)",
             ])
         let usual = [(8, 0), (12, 30), (15, 0), (20, 0), (22, 30)]
         #expect(day.map(\.date) == usual.map { TestZone.newYork.at(today, $0.0, $0.1) })
         #expect(day.allSatisfy { $0.id.hasPrefix(DoseReminder.idPrefix) })
+    }
+
+    /// The numbers are the locale's, and what's in a supplement's name isn't one of them.
+    @Test func theAmountIsInTheLocaleGiven() {
+        var stack = [magnesium]
+        stack[0].facts.name = "Magnesium 2.5"
+        stack[0].doses[0].count = 1.5
+        let reminder = wanted(stack).first
+        #expect(reminder?.body(locale: Locale(identifier: "de_DE")) == "Magnesium 2.5 (1,5 capsules)")
+        #expect(reminder?.body(locale: Locale(identifier: "en_US_POSIX")) == "Magnesium 2.5 (1.5 capsules)")
     }
 
     /// Bedtime at half past midnight comes as the day begins, before the morning's. That's how the iPhone has it, and what comes first is

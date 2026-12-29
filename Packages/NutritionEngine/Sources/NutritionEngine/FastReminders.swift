@@ -29,8 +29,12 @@ extension Fasting {
     /// it's forgotten, whichever is first. ``runs(_:entries:now:)`` says the same when the time comes. It's for what's shown with the app
     /// closed, where nobody asks that again.
     public static func overAt(_ fast: Fast, nextMeal: Date?) -> Date {
-        // Ended by hand, by a clock that's ahead of this one: it runs until then here, and isn't forgotten.
-        if let end = fast.end { return min(nextMeal ?? end, end) }
+        // Ended by hand, by a clock that's ahead of this one: it runs until then here, and isn't forgotten. An end before the start, which
+        // only a damaged backup has, is the start.
+        if let end = fast.end {
+            let hand = max(fast.start, end)
+            return min(nextMeal ?? hand, hand)
+        }
         let forgotten = fast.goalEnd.addingTimeInterval(forgottenAfterGoal)
         return min(nextMeal ?? forgotten, forgotten)
     }

@@ -31,7 +31,7 @@ struct SupplementReminderTests {
         #expect(wanted.count == 6)
         let morning = try #require(wanted["dose-\(model.today.iso)-morning"])
         #expect(morning.date == model.today.at(minutes: 8 * 60))
-        #expect(morning.body.contains("Fish oil"))
+        #expect(morning.body(locale: .current).contains("Fish oil"))
         #expect(wanted["dose-\(model.today.adding(days: 2).iso)-evening"] != nil)
     }
 
@@ -69,17 +69,19 @@ struct SupplementReminderTests {
         #expect(Set(wanted.keys) == Set(days.flatMap { day in ["morning", "evening", "bedtime"].map { "dose-\(day.iso)-\($0)" } }))
         for day in days {
             let morning = try #require(wanted["dose-\(day.iso)-morning"])
-            #expect(morning.body == "Fish oil (2 softgels), Magnesium (1 capsule)" && morning.time == .morning && morning.day == day)
+            #expect(morning.body(locale: .current) == "Fish oil (2 softgels), Magnesium (1 capsule)")
+            #expect(morning.time == .morning && morning.day == day)
             let evening = try #require(wanted["dose-\(day.iso)-evening"])
-            #expect(evening.body == "Fish oil (1 softgel)" && evening.date == day.at(minutes: 20 * 60))
+            #expect(evening.body(locale: .current) == "Fish oil (1 softgel)" && evening.date == day.at(minutes: 20 * 60))
             let bedtime = try #require(wanted["dose-\(day.iso)-bedtime"])
-            #expect(bedtime.body == "Magnesium (1.5 capsules)" && bedtime.date == day.at(hour: 22, minute: 30), "the usual time, as none was set")
+            #expect(bedtime.body(locale: .current) == "Magnesium (1.5 capsules)")
+            #expect(bedtime.date == day.at(hour: 22, minute: 30), "the usual time, as none was set")
         }
 
         // A dose marked either way isn't named; one still open at the same time is.
         let fish = try #require(model.doses(on: today).first { $0.dose.time == .morning && $0.supplement.name == "Fish oil" })
         model.skip(fish, on: today)
-        #expect(SupplementReminders.wanted(model, now: today.date())["dose-\(today.iso)-morning"]?.body == "Magnesium (1 capsule)")
+        #expect(SupplementReminders.wanted(model, now: today.date())["dose-\(today.iso)-morning"]?.body(locale: .current) == "Magnesium (1 capsule)")
     }
 
     /// Bedtime at half past midnight is reminded of as the day begins, before anyone has slept, as the time is taken as its own day's.
