@@ -49,19 +49,22 @@ private val CARD_SHAPE = RoundedCornerShape(22.dp)
 
 /**
  * The Weight tile. Before today's reading it's "Weigh in" with the last one to go by; after it, the reading and how fast the trend is
- * moving, in the pace's colour. A tap [opens][onOpen] the weigh-in both times: there's no trend's page on Android yet. It's the only
- * number that's tracked here yet too, so it's across both of iOS's columns.
+ * moving, in the pace's colour. A tap opens the [weigh-in][onWeighIn] first, and then the [trend][onTrend] on Progress. It's the only
+ * number that's tracked here yet, so it's across both of iOS's columns.
  */
 @Composable
 internal fun WeightTile(
     tile: MacroWeightTile,
-    onOpen: () -> Unit,
+    onWeighIn: () -> Unit,
+    onTrend: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val format = logFormat()
     val name = stringResource(R.string.weight_title)
     val words = words(tile, format, stringResource(R.string.weight_weigh_in))
     val spoken = listOfNotNull(name, words.said, words.under).joinToString(", ")
+    val weighed = words.reading != null
+    val hint = stringResource(if (weighed) R.string.weight_trend_hint else R.string.weight_hint)
     val reader = rememberReadersFocus()
     Column(
         modifier
@@ -71,9 +74,13 @@ internal fun WeightTile(
             .inkCard()
             .clip(CARD_SHAPE)
             .clickable(role = Role.Button) {
-                reader.comesBackTo(WEIGHT)
-                onOpen()
-            }.spokenAs(nameAndHint(spoken, stringResource(R.string.weight_hint)))
+                if (weighed) {
+                    onTrend()
+                } else {
+                    reader.comesBackTo(WEIGHT)
+                    onWeighIn()
+                }
+            }.spokenAs(nameAndHint(spoken, hint))
             .heightIn(min = 88.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.SpaceBetween,

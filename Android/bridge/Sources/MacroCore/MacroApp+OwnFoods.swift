@@ -32,6 +32,7 @@ extension MacroApp {
         matchOffers.forget()
         fitsOffers.forget()
         loggerOffers.forget()
+        fixes.forget()
         failedTaps.change { $0.outdate() }
     }
 
@@ -165,7 +166,7 @@ extension MacroApp {
             var open = open
             if let food { open.draft.use(food) }
             return MacroFoodSaved(
-                kind: kind.rawValue, amount: shown(open, request.amount, self.records?.ownRecords ?? records.ownRecords), status: status(moment))
+                kind: kind.rawValue, amount: shown(open, request.amount, self.records ?? records, moment), status: status(moment))
         }
         guard let typed = request.typed else {
             let corrections = stored.corrections.filter { $0.food.id == food.id }
@@ -204,7 +205,7 @@ extension MacroApp {
             return MacroFoodSaved(kind: MacroFoodSavedKind.tooLate.rawValue, status: status(moment))
         }
         var saved = MacroFoodSaved(
-            kind: MacroFoodSavedKind.tooLate.rawValue, amount: shown(open, request.amount, records.ownRecords), status: status(moment))
+            kind: MacroFoodSavedKind.tooLate.rawValue, amount: shown(open, request.amount, records, moment), status: status(moment))
         guard let numbers = Self.numbers(of: open) else { return saved }
         let saysSo: Bool
         if let typed = request.typed {

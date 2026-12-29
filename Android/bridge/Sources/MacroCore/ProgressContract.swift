@@ -23,6 +23,8 @@ struct MacroProgressScreen: Codable, Equatable {
     var weight: MacroWeightCard?
     var calories: MacroCaloriesCard?
     var discipline: MacroDisciplineCard?
+    var quality: MacroQualityCard?
+    var nutrients: MacroNutrientsCard?
 }
 
 /// What the line over the page's title says.

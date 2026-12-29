@@ -27,6 +27,14 @@ extension LiftCoreSuites {
             }
         }
 
+        /// The iPhone goes by what the division left of the half, on either side of it. Here a half is a half.
+        @Test func aHalfADivisionMissedIsStillAHalf() {
+            for (amount, whole, onIOS) in [(5.225, 10, "9%"), (5.775, 10, "11%")] {
+                #expect(Int(percent: amount / 55) == whole, "\(amount) of 55")
+                #expect(iOS(amount / 55) == onIOS, "\(amount) of 55")
+            }
+        }
+
         @Test func whatIsNoNumberIsNone() { #expect(Int(percent: .nan) == 0 && Int(percent: .infinity) == Int(Int32.max)) }
     }
 }

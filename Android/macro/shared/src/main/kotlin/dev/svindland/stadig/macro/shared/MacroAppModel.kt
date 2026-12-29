@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.util.Locale
 import java.util.TimeZone
@@ -29,6 +31,11 @@ import java.util.TimeZone
 /** What a tap's refusal is held by, so that something [about] the same that failed is held too. */
 private data class Refused(
     val about: Any,
+)
+
+/** What putting [key] away is held by. */
+private data class PuttingAway(
+    val key: String,
 )
 
 /** What the app knows of the person's setup: still reading it, read, or unable to. */
@@ -68,6 +75,7 @@ class MacroAppModel(
     private val zone: StateFlow<String?>,
     private val checkZone: suspend () -> Unit,
     private val scope: CoroutineScope,
+    private val putAwayStore: PutAwayStore = PutAwayStore.NONE,
 ) {
     private val current = MutableStateFlow<MacroAppState>(MacroAppState.Opening)
     val state: StateFlow<MacroAppState> = current.asStateFlow()
@@ -561,6 +569,57 @@ class MacroAppModel(
                 val id = knownZone()
                 if (!closed) show(bridge.settle(clock(), id), byTheClock = false)
             }
+    }
+
+    private val away = MutableStateFlow(putAwayStore.read())
+
+    /** What "Not now" has put away on this phone. A page that shows less for it asks again when it moves. */
+    val putAway: StateFlow<List<MacroPutAway>> = away.asStateFlow()
+
+    /** One at a time: each is sent with the list there is, and answered with the whole of the next. */
+    private val puttingAway = Mutex()
+
+    /**
+     * "Not now" on what the week's food or Up next calls for, by its [key]. Until when is Swift's to say. It runs in the model's own scope,
+     * as a [write] does, and one that failed is said and can be tried again.
+     */
+    suspend fun putAway(key: String) {
+        scope
+            .async {
+                val answer =
+                    puttingAway.withLock {
+                        val answer =
+                            ask {
+                                nowMillis,
+                                zoneId,
+                                ->
+                                putAway(MacroPutAwayRequest(key, away.value), nowMillis, zoneId)
+                            }
+                        if (answer is BridgeResult.Ok && !closed) {
+                            putAwayStore.keep(answer.value.hidden)
+                            away.value = answer.value.hidden
+                        }
+                        answer
+                    }
+                val about = PuttingAway(key)
+                when (answer) {
+                    is BridgeResult.Ok -> {
+                        settle(about)
+                    }
+
+                    is BridgeResult.Failed -> {
+                        val again: () -> Unit = { scope.launch { putAway(key) } }
+                        say(
+                            MacroProblem(
+                                about,
+                                answer.problem,
+                                MacroTap(MacroDoing.PUT_AWAY, name = null),
+                                again = again,
+                            ),
+                        )
+                    }
+                }
+            }.await()
     }
 
     /** Today, with the clock and zone of now. */

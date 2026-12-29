@@ -16,12 +16,13 @@ extension MacroApp {
     /// clock as well, so Kotlin asks each minute while Today is shown.
     public func todayMoreJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
-        let _: MacroTodayMoreRequest = try Self.decode(requestJSON)
+        let request: MacroTodayMoreRequest = try Self.decode(requestJSON)
         let (records, analysed) = try analysed(at: moment)
         return BridgeJSON.string(
             MacroTodayMore(
-                revision: status(moment).revision, upNext: upNext(records, analysed.analysis, moment),
-                weight: MacroWeightTile(records, analysed.analysis, moment), dayState: records.dayState(of: moment.today, moment)))
+                revision: status(moment).revision, upNext: upNext(records, analysed.analysis, Self.isHidden(request.hidden, moment), moment),
+                weight: MacroWeightTile(records, analysed.analysis, moment), dayState: records.dayState(of: moment.today, moment),
+                shape: MacroShapeRow(board(records, analysed.analysis, moment))))
     }
 
     /// Logs the foods of a What fits row (a `MacroFitsRequest`) at their usual amounts, now, with one Undo, and says so as `BridgeJSON` of a
@@ -65,14 +66,17 @@ extension MacroApp {
         return BridgeJSON.string(receipt(.saved, [], moment))
     }
 
-    private func upNext(_ records: MacroRecords, _ analysis: MacroAnalysis?, _ moment: Moment) -> [MacroUpNextItem] {
+    private func upNext(
+        _ records: MacroRecords, _ analysis: MacroAnalysis?, _ isHidden: (String) -> Bool, _ moment: Moment
+    ) -> [MacroUpNextItem] {
         // The log is gone through once for the eight weeks, and only when they're asked for, which is from five on.
         lazy var days = Dictionary(grouping: records.entries(on: moment.today.adding(days: -WhatFits.historyDays)...moment.today), by: \.day)
         let fits = WhatFits.tonight(
             ranking(records, moment).logAgain.map(\.template), targets: analysis?.targets, today: moment.today, foods: { days[$0] ?? [] },
             doses: records.supplementLogs.filter { $0.day == moment.today }, now: moment.now, calendar: moment.calendar)
         let items = UpNext.items(
-            overLimit: [], weekCheckIn: Self.weekCheckIn(records, analysis), decision: analysis?.decision, goalsChange: analysis?.goalsChange,
+            overLimit: analysis?.micros.flagged.filter { $0.overUpper && !isHidden($0.nutrient.key) } ?? [],
+            weekCheckIn: Self.weekCheckIn(records, analysis), decision: analysis?.decision, goalsChange: analysis?.goalsChange,
             asksHowItFelt: analysis?.asksHowItFelt ?? false, actions: analysis?.actions ?? [], planMeals: [], whatFits: fits, now: moment.now,
             offers: { MacroUpNextKind($0) != nil })
         return items.compactMap { row($0, records, analysis, moment) }
@@ -93,6 +97,11 @@ extension MacroApp {
         }
         var made: MacroUpNextItem
         switch item {
+        case .overLimit(let reading):
+            made = row(.putAway)
+            made.overLimit = MacroOverLimit(
+                key: reading.nutrient.key, label: reading.nutrient.label, source: reading.overLimitSource,
+                upper: reading.upper.map { MacroQuantity($0, reading.nutrient.unit) })
         case .planCheck(let plan):
             made = row(.review, detail: plan.headline)
         case .decision(let decision):
@@ -132,7 +141,7 @@ extension MacroApp {
             made.questions = asked?.id == checkIn.id ? MacroWeekQuestions(on: checkIn) : nil
         case .protein(let action):
             made = row(.log, title: action.title, detail: action.detail)
-        case .overLimit, .connectHealth, .planMeal:
+        case .connectHealth, .planMeal:
             return nil
         }
         return made
@@ -245,6 +254,7 @@ extension MacroUpNextKind {
     /// Nil for what Android has no row for yet.
     init?(_ item: UpNext.Item) {
         switch item {
+        case .overLimit: self = .overLimit
         case .planCheck: self = .planCheck
         case .decision: self = .decision
         case .goalsChanged: self = .goalsChanged
@@ -253,7 +263,7 @@ extension MacroUpNextKind {
         case .whatFits: self = .whatFits
         case .checkIn: self = .checkIn
         case .protein: self = .protein
-        case .overLimit, .connectHealth, .planMeal: return nil
+        case .connectHealth, .planMeal: return nil
         }
     }
 }

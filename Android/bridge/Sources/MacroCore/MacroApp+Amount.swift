@@ -26,13 +26,15 @@ extension MacroApp {
         guard var open = try open(request, records, moment) else { return BridgeJSON.string(MacroAmountScreen(letGo: false)) }
         // A key on an amount that's gone was for what isn't on screen any more.
         if let key = request.key, open.isAsSent { try open.draft.press(key) }
-        return BridgeJSON.string(MacroAmountScreen(amount: shown(open, request, records.ownRecords), letGo: !open.isAsSent))
+        return BridgeJSON.string(MacroAmountScreen(amount: shown(open, request, records, moment), letGo: !open.isAsSent))
     }
 
     /// An amount as its sheet shows it, for a key and for new numbers of its food alike.
-    func shown(_ open: OpenAmount, _ request: MacroAmountRequest, _ own: OwnRecords) -> MacroAmount {
+    func shown(_ open: OpenAmount, _ request: MacroAmountRequest, _ records: MacroRecords, _ moment: Moment) -> MacroAmount {
         let copy = open.draft.entry.map { openedFoods.offer($0, as: Self.copyID($0, in: request.meal)) }
-        var amount = MacroAmount(open.draft, copy: copy ?? Self.numbersID(open.draft.food, own), own.own, locale: Self.plain)
+        var amount = MacroAmount(
+            open.draft, copy: copy ?? Self.numbersID(open.draft.food, records.ownRecords), records.own, locale: Self.plain)
+        amount.nutrients = nutrients(of: open.draft, records.profile, moment)
         if copy != nil { amount.state.sheet = (open.isAsSent ? request.state?.sheet : nil) ?? UUID().uuidString }
         if request.meal != nil {
             amount.timeMillis = nil
@@ -93,6 +95,16 @@ extension MacroApp {
             return try log(entry, record: request.record, records, moment)
         }
         return BridgeJSON.string(receipt)
+    }
+
+    /// What the amount has of vitamins and minerals, against the day's targets as they were last worked out. At no amount too, as on iOS:
+    /// the list stays as the last digit is deleted.
+    private func nutrients(of draft: AmountDraft, _ profile: SharedProfile?, _ moment: Moment) -> MacroPortionNutrients? {
+        guard let food = draft.food, let amount = draft.foldAmount else { return nil }
+        return MacroPortionNutrients(
+            PortionNutrients(
+                food, count: amount.count, unit: amount.unit, sex: profile?.sex, age: profile?.age(on: moment.today),
+                kcal: PortionNutrients.kcal(analysed?.analysis)))
     }
 
     // MARK: - The amount a request is of

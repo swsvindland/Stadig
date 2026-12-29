@@ -40,6 +40,11 @@
     <string name="sources_byline">%1$s · %2$s</string>
     <string name="sources_link">link</string>
     <string name="sources_no_app">No app here can open the link. It goes to %1$s</string>
+    <!-- Android's own, under a Sources link whose studies couldn't be read (iOS has them in the app), and when they still can't be, with
+         the app's name; and in its place on a page that has none. -->
+    <string name="sources_problem">Couldn\'t read the sources. Tap to try again.</string>
+    <string name="sources_problem_again">Still couldn\'t read the sources. Tap to try again, or close %1$s and open it again.</string>
+    <string name="sources_none">There are no sources for this page.</string>
 
     <!-- Your shape, in iOS's words (ScoreShape and ShapeLegend in Components/Stadig.swift, the same file in both apps): the figure to a
          screen reader, "Strength 62, Endurance 48, Vitality not measured yet", and the legend under it, which names a month. -->

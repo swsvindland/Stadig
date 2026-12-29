@@ -14,13 +14,17 @@ internal fun todayTaps(
     retry: () -> Unit = {},
     openDay: (String) -> Unit = {},
     upNext: UpNextTaps = UpNextTaps(act = { _, _ -> }, answer = { _, _, _ -> }),
-) = TodayTaps(retry, openDay, weight = {}, mark = { _, _ -> }, upNext)
+) = TodayTaps(retry, openDay, weighIn = {}, trend = {}, mark = { _, _ -> }, upNext)
 
 /** What's at [tag] on Today, where a finger reaches it: scrolled to, it can be at the page's foot, which the composer is over. */
 internal fun ComposeTestRule.reachOnToday(tag: String) = reach(tag, page = "today.screen", composer = "today.composer")
 
 /** The same on Plan. */
 internal fun ComposeTestRule.reachOnPlan(tag: String) = reach(tag, page = "plan.screen", composer = "tab.composer")
+
+/** The same on Progress. */
+internal fun ComposeTestRule.reachOnProgress(tag: String) =
+    reach(tag, page = "progress.screen", composer = "tab.composer")
 
 private fun ComposeTestRule.reach(
     tag: String,

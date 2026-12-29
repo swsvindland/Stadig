@@ -1241,6 +1241,15 @@ struct DisciplineTests {
         #expect((lower.credit ?? 1) < 1)
     }
 
+    /// Every day done is worth what nine in ten are, and says to rest rather than to go on.
+    @Test func pastTheZoneTheresNoExtraCredit() {
+        let window = Discipline.window(ending: today)
+        let all = window.days.map { AdherenceItem(day: $0, kind: .mealLog, label: "Targets", done: true) }
+        let score = Discipline.score(all, exempt: [], window: window)
+        #expect(score.rate == 1 && score.credit == 1 && score.band?.label == "In the zone")
+        #expect(score.note == "Steady. There's no extra credit past 90%; rest when the plan says rest.")
+    }
+
     @Test func exemptAndUnknownDaysDontCount() {
         let window = Discipline.window(ending: today)
         let items = [

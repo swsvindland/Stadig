@@ -30,6 +30,13 @@ class FakeMacroAppBridge : MacroAppBridge {
     val progressAnswers = ArrayDeque<BridgeResult<MacroProgressScreen>>()
     val shapeAnswers = ArrayDeque<BridgeResult<MacroShapeScreen>>()
     val sourcesAnswers = ArrayDeque<BridgeResult<SourcesView>>()
+    val nutrientsAnswers = ArrayDeque<BridgeResult<MacroNutrientsScreen>>()
+    val weekFoodAnswers = ArrayDeque<BridgeResult<MacroWeekFood>>()
+
+    /** What a [weekFood] call answers when nothing is queued for it. */
+    var weekFoodOf: ((MacroWeekFoodRequest) -> MacroWeekFood)? = null
+
+    val putAwayAnswers = ArrayDeque<BridgeResult<MacroPutAwayList>>()
 
     /** The answers of those, in the order they're called. */
     val changeAnswers = ArrayDeque<BridgeResult<MacroPlanResult>>()
@@ -55,6 +62,9 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     val moreAnswers = ArrayDeque<BridgeResult<MacroTodayMore>>()
 
+    /** What each [todayMore] was sent as put away. */
+    val moreAway = mutableListOf<List<MacroPutAway>>()
+
     /** What a [todayMore] call answers when nothing is queued for it. */
     var moreOf: ((CallMoment) -> MacroTodayMore)? = null
 
@@ -65,7 +75,7 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /**
      * The answers of [logAgain], [deleteFoods], [undo], [saveAmount], [saveQuickAdd], [loggerAdd], [placeFoods], [changeMeal], [logFits],
-     * [markDay] and [saveWeighIn], in the order they're called.
+     * [logFix], [markDay] and [saveWeighIn], in the order they're called.
      */
     val receipts = ArrayDeque<BridgeResult<MacroReceipt>>()
 
@@ -93,6 +103,9 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /** By the page's name. */
     val sourcesCalls = mutableListOf<Pair<String, CallMoment>>()
+    val nutrientsCalls = mutableListOf<CallMoment>()
+    val weekFoodCalls = mutableListOf<Pair<MacroWeekFoodRequest, CallMoment>>()
+    val putAwayCalls = mutableListOf<Pair<MacroPutAwayRequest, CallMoment>>()
 
     /** The answers of [foodEditor], [saveFood] and [favorite], in the order they're called. */
     val foodEditorAnswers = ArrayDeque<BridgeResult<MacroFoodEditorScreen>>()
@@ -207,6 +220,12 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /** The same for the next [progress] call. */
     var progressHold: CompletableDeferred<Unit>? = null
+
+    /** The same for the next [weekFood] call that looks for a food. */
+    var searchHold: CompletableDeferred<Unit>? = null
+
+    /** The same for the next [putAway] call. */
+    var putAwayHold: CompletableDeferred<Unit>? = null
 
     /** The same for the next start. */
     var startHold: CompletableDeferred<Unit>? = null
@@ -449,9 +468,9 @@ class FakeMacroAppBridge : MacroAppBridge {
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MacroTodayMore> {
-        check(request.hidden.isEmpty()) { "Nothing can be put away yet" }
         val moment = CallMoment(nowMillis, zoneId)
         moreCalls += moment
+        moreAway += request.hidden
         val gate = moreHold
         moreHold = null
         val answer =
@@ -548,6 +567,44 @@ class FakeMacroAppBridge : MacroAppBridge {
     ): BridgeResult<MacroShapeScreen> {
         shapeCalls += CallMoment(nowMillis, zoneId)
         return checkNotNull(shapeAnswers.removeFirstOrNull()) { "No answer for Your shape queued" }
+    }
+
+    override suspend fun nutrients(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroNutrientsScreen> {
+        nutrientsCalls += CallMoment(nowMillis, zoneId)
+        return checkNotNull(nutrientsAnswers.removeFirstOrNull()) { "No answer for the nutrients queued" }
+    }
+
+    override suspend fun weekFood(
+        request: MacroWeekFoodRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroWeekFood> {
+        weekFoodCalls += request to CallMoment(nowMillis, zoneId)
+        val answer =
+            weekFoodAnswers.removeFirstOrNull()
+                ?: BridgeResult.Ok(checkNotNull(weekFoodOf) { "No answer for the week's food queued" }(request))
+        if (request.search) searchHold.also { searchHold = null }?.await()
+        return answer
+    }
+
+    override suspend fun logFix(
+        request: MacroFixRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun putAway(
+        request: MacroPutAwayRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroPutAwayList> {
+        putAwayCalls += request to CallMoment(nowMillis, zoneId)
+        val answer = checkNotNull(putAwayAnswers.removeFirstOrNull()) { "No answer to putting away queued" }
+        putAwayHold.also { putAwayHold = null }?.await()
+        return answer
     }
 
     override suspend fun sources(

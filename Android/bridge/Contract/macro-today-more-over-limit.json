@@ -1,0 +1,62 @@
+{
+  "revision" : 12,
+  "shape" : {
+    "axes" : [
+      {
+        "app" : "lift",
+        "label" : "Strength",
+        "stat" : "strength"
+      },
+      {
+        "app" : "lift",
+        "label" : "Endurance",
+        "stat" : "endurance"
+      },
+      {
+        "app" : "lift",
+        "label" : "Agility",
+        "stat" : "agility"
+      },
+      {
+        "app" : "macro",
+        "label" : "Vitality",
+        "stat" : "vitality"
+      },
+      {
+        "app" : "lift",
+        "label" : "Discipline",
+        "stat" : "discipline"
+      },
+      {
+        "app" : "lift",
+        "label" : "Physique",
+        "stat" : "physique"
+      }
+    ],
+    "known" : [
+
+    ]
+  },
+  "upNext" : [
+    {
+      "actions" : [
+        "putAway"
+      ],
+      "foods" : [
+
+      ],
+      "id" : "overLimit.zinc",
+      "kind" : "overLimit",
+      "onTarget" : false,
+      "overLimit" : {
+        "key" : "zinc",
+        "label" : "Zinc",
+        "source" : "Zinc 50",
+        "upper" : {
+          "unit" : "mg",
+          "value" : 40
+        }
+      }
+    }
+  ]
+}

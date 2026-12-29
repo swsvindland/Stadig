@@ -207,6 +207,21 @@ class MacroForgetTest {
             assertEquals(start, model.starts.request("an offer", null, check = "a check-in"))
         }
 
+    /** It's this phone's and not the records', as on iOS. */
+    @Test
+    fun whatsPutAwayStaysThroughBoth() =
+        runTest {
+            val model = open()
+            fake.putAwayAnswers += BridgeResult.Ok(MacroPutAwayList(NutrientFixtures.AWAY))
+            model.putAway("sodium")
+            fake.restoreAnswers += restored
+            model.restoreBackup("/cache/restore/picked")
+            assertEquals(NutrientFixtures.AWAY, model.putAway.value)
+            fake.eraseAnswers += BridgeResult.Ok(status(revision = 9, onboarded = false))
+            model.debugErase()
+            assertEquals(NutrientFixtures.AWAY, model.putAway.value)
+        }
+
     /** What's tried again as it's all erased is of nobody any more. */
     @Test
     fun whatIsTriedAgainEndsWithAnErase() =

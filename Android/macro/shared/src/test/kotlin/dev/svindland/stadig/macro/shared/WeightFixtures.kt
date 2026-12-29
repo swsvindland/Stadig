@@ -9,11 +9,9 @@ object WeightFixtures {
     /** Seven in the morning of December 13, 2026, in New York. */
     private const val YESTERDAY_AT_SEVEN = 1_797_163_200_000
 
-    /** Yesterday's row put away for a week. Nothing sends one yet. */
+    /** Zinc put away until Thursday. */
     val PUT_AWAY =
-        MacroTodayMoreRequest(
-            hidden = listOf(MacroPutAway(key = "yesterday-2026-12-13", untilMillis = 1_797_861_600_000)),
-        )
+        MacroTodayMoreRequest(hidden = listOf(MacroPutAway(key = "zinc", untilMillis = 1_797_516_000_000)))
 
     val FITS = MacroFitsRequest(action = "B3E1D7C4-0A52-4F6B-9D18-62F5A7C09E34", id = "1")
 
@@ -39,6 +37,7 @@ object WeightFixtures {
                         leaves = null,
                         change = null,
                         questions = null,
+                        overLimit = null,
                         onTarget = false,
                     ),
                     MacroUpNextItem(
@@ -67,6 +66,7 @@ object WeightFixtures {
                         leaves = 1_035,
                         change = null,
                         questions = null,
+                        overLimit = null,
                         onTarget = true,
                     ),
                     MacroUpNextItem(
@@ -83,6 +83,7 @@ object WeightFixtures {
                         leaves = null,
                         change = null,
                         questions = null,
+                        overLimit = null,
                         onTarget = false,
                     ),
                     MacroUpNextItem(
@@ -112,6 +113,7 @@ object WeightFixtures {
                                         ),
                                     ),
                             ),
+                        overLimit = null,
                         onTarget = false,
                     ),
                 ),
@@ -126,6 +128,42 @@ object WeightFixtures {
                     paceShort = "slower",
                 ),
             dayState = dayState(day = "2026-12-14", chosen = "partial"),
+            shape = ProgressFixtures.CUT.shape,
+        )
+
+    /** A capsule with more zinc in it than a day is safe with. */
+    val OVER_LIMIT =
+        MacroTodayMore(
+            revision = 12,
+            upNext =
+                listOf(
+                    MacroUpNextItem(
+                        id = "overLimit.zinc",
+                        kind = MacroUpNextKinds.OVER_LIMIT,
+                        actions = listOf(MacroUpNextActions.PUT_AWAY),
+                        title = null,
+                        detail = null,
+                        of = null,
+                        day = null,
+                        said = null,
+                        foods = emptyList(),
+                        kcal = null,
+                        leaves = null,
+                        change = null,
+                        questions = null,
+                        overLimit =
+                            MacroOverLimit(
+                                "zinc",
+                                "Zinc",
+                                source = "Zinc 50",
+                                upper = MacroQuantity(40.0, "mg"),
+                            ),
+                        onTarget = false,
+                    ),
+                ),
+            weight = null,
+            dayState = null,
+            shape = ProgressFixtures.FIRST_DAY.shape,
         )
 
     /** A day with food in it. */

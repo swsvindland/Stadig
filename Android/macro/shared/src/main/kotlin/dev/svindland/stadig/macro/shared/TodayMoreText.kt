@@ -37,6 +37,10 @@ object TodayMoreText {
     ): UpNextWords {
         val detail = item.detail.orEmpty()
         return when (item.kind) {
+            MacroUpNextKinds.OVER_LIMIT -> {
+                overLimit(item, strings, locale)
+            }
+
             MacroUpNextKinds.PLAN_CHECK -> {
                 UpNextWords(strings.get(R.string.up_next_plan_check), detail)
             }
@@ -62,6 +66,30 @@ object TodayMoreText {
                 UpNextWords(item.title.orEmpty(), detail)
             }
         }
+    }
+
+    /**
+     * "Zinc is over the safe upper limit" over where most of it's from and what to do about that, or over the limit where that isn't
+     * known. In full, which on an iPhone it's only at the larger text sizes: the doctor comes last.
+     */
+    private fun overLimit(
+        item: MacroUpNextItem,
+        strings: Strings,
+        locale: Locale,
+    ): UpNextWords {
+        val over = item.overLimit
+        val limit =
+            over?.upper?.let {
+                strings.get(
+                    R.string.up_next_over_limit_of,
+                    NutrientText.quantity(it, strings, locale),
+                )
+            }
+        return UpNextWords(
+            strings.get(R.string.up_next_over_limit, over?.label.orEmpty()),
+            over?.source?.let { strings.get(R.string.up_next_over_limit_from, it) } ?: limit.orEmpty(),
+            inFull = true,
+        )
     }
 
     /** "Weekly check-in · Monday" over "2,340 kcal a day −100. You're losing slower than planned.", or "2,340 kcal a day holds.". */
@@ -191,6 +219,16 @@ object TodayMoreText {
 
                 MacroUpNextActions.LOG -> {
                     log(item, strings, locale)
+                }
+
+                MacroUpNextActions.PUT_AWAY -> {
+                    item.overLimit?.let {
+                        UpNextAction(
+                            does,
+                            strings.get(R.string.up_next_not_now),
+                            strings.get(R.string.up_next_put_away_spoken, it.label),
+                        )
+                    }
                 }
 
                 else -> {

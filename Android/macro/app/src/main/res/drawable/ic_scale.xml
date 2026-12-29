@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Weigh in: a bathroom scale from above, with its dial, drawn in black for the button to tint. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M7,3.5H17A3.5,3.5 0 0 1 20.5,7V17A3.5,3.5 0 0 1 17,20.5H7A3.5,3.5 0 0 1 3.5,17V7A3.5,3.5 0 0 1 7,3.5Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M7.4,11.6A4.8,4.8 0 0 1 16.6,11.6Z M12,11.4L13.3,9"
+        android:strokeColor="#000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

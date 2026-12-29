@@ -50,6 +50,7 @@ import dev.svindland.stadig.macro.plan.LifeModeSheet
 import dev.svindland.stadig.macro.plan.PlanPage
 import dev.svindland.stadig.macro.plan.PlanSheets
 import dev.svindland.stadig.macro.plan.TargetsSheet
+import dev.svindland.stadig.macro.progress.ProgressPage
 import dev.svindland.stadig.macro.shared.ComposerText
 import dev.svindland.stadig.macro.shared.MacroAmountViewModel
 import dev.svindland.stadig.macro.shared.MacroAppModel
@@ -70,6 +71,7 @@ import dev.svindland.stadig.macro.shared.MacroNumbers
 import dev.svindland.stadig.macro.shared.MacroPickedTime
 import dev.svindland.stadig.macro.shared.MacroPlanSheetsViewModel
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
+import dev.svindland.stadig.macro.shared.MacroProgressViewModel
 import dev.svindland.stadig.macro.shared.MacroQuickAddViewModel
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroTargetsViewModel
@@ -78,6 +80,7 @@ import dev.svindland.stadig.macro.shared.MacroWeekAnswersViewModel
 import dev.svindland.stadig.macro.shared.MacroWeighInViewModel
 import dev.svindland.stadig.macro.shared.loggerTime
 import dev.svindland.stadig.macro.shared.plan
+import dev.svindland.stadig.macro.shared.sources
 import dev.svindland.stadig.macro.today.TodayPage
 import dev.svindland.stadig.macro.weight.WeighInSheet
 import dev.svindland.stadig.swift.BridgeResult
@@ -155,7 +158,8 @@ fun MainScreen(
                         changing,
                         week,
                         onOpenDay = tabs::showInLog,
-                        onWeight = { weighIn.open() },
+                        onWeighIn = { weighIn.open() },
+                        onTrend = tabs::showWeight,
                         onPlan = { tabs.choose(MacroTab.PLAN) },
                         onReplan = sheets::replan,
                         onLogger = { logger.open() },
@@ -195,6 +199,17 @@ fun MainScreen(
                         finishLine,
                         life,
                         onOpenCheckIns = { tabs.open(CheckInsKey, from = PlanKey) },
+                    )
+                }
+            }
+            entry<ProgressKey>(sinceTheErase, metadata = AT_ONCE) {
+                Tab(model, MacroComposerField.PROGRESS, onFind = { logger.open(words = it) }) {
+                    ProgressPage(
+                        viewModel { MacroProgressViewModel(model, createSavedStateHandle()) },
+                        onWeighIn = { weighIn.open() },
+                        sources = { model.sources(it) },
+                        goesToWeight = tabs.goesToWeight,
+                        onWentToWeight = tabs::wentToWeight,
                     )
                 }
             }

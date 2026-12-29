@@ -13,7 +13,7 @@ class MacroProgressViewModel(
     private val model: MacroAppModel,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
-    val range: StateFlow<MacroRange> = saved.getStateFlow(RANGE, MacroRange.TWO_MONTHS)
+    val range: StateFlow<MacroRange> = saved.getStateFlow(RANGE, MacroRange.FIRST)
 
     private val page = MacroPageReader(viewModelScope, model) { model.progress(range.value) }
     val state: StateFlow<MacroPageState<MacroProgressScreen>> = page.state

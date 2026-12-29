@@ -82,6 +82,9 @@ public final class MacroApp {
     /// What Up next has said fits tonight, by its foods: a tap logs what its row said, whatever fits by then.
     var fitsOffers = Offers<WhatFits.Option>(kept: 32)
 
+    /// The foods found for what the week's food calls for.
+    var fixes = FixesOnOffer()
+
     /// The plans Plan and Replan have put before the person.
     var offers = PlansOnOffer()
 

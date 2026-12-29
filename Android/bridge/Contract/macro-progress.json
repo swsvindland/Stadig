@@ -38,11 +38,144 @@
     "percent" : 92,
     "share" : 0.92
   },
+  "nutrients" : {
+    "count" : 27,
+    "days" : 7,
+    "ready" : true,
+    "rows" : [
+      {
+        "amount" : {
+          "unit" : "mg",
+          "value" : 210
+        },
+        "estimated" : true,
+        "key" : "magnesium",
+        "label" : "Magnesium",
+        "listed" : 72,
+        "mark" : 0.5,
+        "share" : 0.25,
+        "sources" : [
+          "Oats",
+          "Banana"
+        ],
+        "standing" : "low",
+        "target" : {
+          "unit" : "mg",
+          "value" : 420
+        },
+        "why" : "Muscles, sleep and blood sugar."
+      },
+      {
+        "amount" : {
+          "unit" : "mg",
+          "value" : 58.5
+        },
+        "estimated" : false,
+        "key" : "zinc",
+        "label" : "Zinc",
+        "mark" : 0.5,
+        "share" : 2.5,
+        "sources" : [
+          "Zinc 50"
+        ],
+        "standing" : "overLimit",
+        "supplements" : {
+          "unit" : "mg",
+          "value" : 50
+        },
+        "target" : {
+          "unit" : "mg",
+          "value" : 11
+        },
+        "upper" : {
+          "unit" : "mg",
+          "value" : 40
+        },
+        "why" : "Immunity and healing."
+      }
+    ]
+  },
   "place" : {
     "kind" : "phase",
     "label" : "Cut",
     "n" : 2,
     "of" : 4
+  },
+  "quality" : {
+    "aim" : 20,
+    "days" : 7,
+    "fermentedDays" : 3,
+    "fermentedFoods" : [
+      "Greek yogurt",
+      "Kefir"
+    ],
+    "fermentedStatus" : "fair",
+    "fiber" : {
+      "amount" : {
+        "unit" : "g",
+        "value" : 31
+      },
+      "estimated" : false,
+      "key" : "fiber",
+      "label" : "Fiber",
+      "mark" : 0.5,
+      "share" : 0.375,
+      "sources" : [
+
+      ],
+      "standing" : "fine",
+      "target" : {
+        "unit" : "g",
+        "value" : 38
+      },
+      "why" : "Keeps you full."
+    },
+    "groups" : [
+      {
+        "kind" : "whole",
+        "label" : "Whole",
+        "listed" : true,
+        "percent" : 50,
+        "share" : 0.5
+      },
+      {
+        "kind" : "culinary",
+        "label" : "Cooking",
+        "listed" : false,
+        "percent" : 3,
+        "share" : 0.03125
+      },
+      {
+        "kind" : "processed",
+        "label" : "Processed",
+        "listed" : true,
+        "percent" : 25,
+        "share" : 0.25
+      },
+      {
+        "kind" : "ultraProcessed",
+        "label" : "Ultra-processed",
+        "listed" : true,
+        "percent" : 22,
+        "share" : 0.21875
+      }
+    ],
+    "known" : 81,
+    "mostFrom" : [
+      {
+        "name" : "Protein bar",
+        "percent" : 9
+      },
+      {
+        "name" : "Frozen pizza",
+        "percent" : 6
+      }
+    ],
+    "partly" : true,
+    "ready" : true,
+    "trial" : true,
+    "ultra" : 22,
+    "ultraStatus" : "fair"
   },
   "range" : 60,
   "revision" : 12,

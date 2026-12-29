@@ -588,8 +588,12 @@ class WeighInSheetTest {
         saveComesOn()
         rule.onNodeWithTag("weighIn.save").performClick()
         waitUntilGone("weighIn.sheet")
+        // Today's reading is in, so the tile there is the way to the trend, and the sheet's is beside that.
         rule.letADoubleTapPass()
         press("today.glance.weight")
+        waitFor("progress.weightCard")
+        rule.letADoubleTapPass()
+        press("progress.weighIn")
         waitFor("weighIn.recent")
     }
 

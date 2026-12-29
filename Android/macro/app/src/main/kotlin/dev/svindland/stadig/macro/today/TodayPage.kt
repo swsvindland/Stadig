@@ -55,8 +55,8 @@ import dev.svindland.stadig.macro.shortDate
  * Today: the date and where the plan is, what's left of the day's calories and macros, what's waiting and the weight, this week, and
  * whether the day's logging is done. It pads itself for the system bars (`safeDrawingPadding`, which a parent's consumed insets reduce).
  *
- * [changing] and [week] do what the plan's rows ask for. [onOpenDay] shows a day on the Log tab, [onWeight] opens the weigh-in, [onPlan]
- * shows the Plan tab, [onReplan] opens Replan and [onLogger] the logger.
+ * [changing] and [week] do what the plan's rows ask for. [onOpenDay] shows a day on the Log tab, [onWeighIn] opens the weigh-in, [onTrend]
+ * shows the weight's trend on Progress, [onPlan] the Plan tab, [onReplan] opens Replan and [onLogger] the logger.
  */
 @Composable
 fun TodayPage(
@@ -64,7 +64,8 @@ fun TodayPage(
     changing: MacroChangePlanViewModel,
     week: MacroWeekAnswersViewModel,
     onOpenDay: (String) -> Unit,
-    onWeight: () -> Unit,
+    onWeighIn: () -> Unit,
+    onTrend: () -> Unit,
     onPlan: () -> Unit,
     onReplan: () -> Unit,
     onLogger: () -> Unit,
@@ -81,7 +82,8 @@ fun TodayPage(
         TodayTaps(
             retry = model::retry,
             openDay = onOpenDay,
-            weight = onWeight,
+            weighIn = onWeighIn,
+            trend = onTrend,
             mark = model::mark,
             upNext =
                 UpNextTaps(
@@ -105,6 +107,10 @@ fun TodayPage(
                                     MacroUpNextKinds.WHAT_FITS -> model.log(row)
                                     MacroUpNextKinds.PROTEIN -> onLogger()
                                 }
+                            }
+
+                            MacroUpNextActions.PUT_AWAY -> {
+                                model.putAway(row)
                             }
 
                             // The rest change the plan or put the check-in away, by the names those changes have.
@@ -135,7 +141,9 @@ fun TodayPage(
 class TodayTaps(
     val retry: () -> Unit,
     val openDay: (String) -> Unit,
-    val weight: () -> Unit,
+    /** The Weight tile's, before today's reading and after it. */
+    val weighIn: () -> Unit,
+    val trend: () -> Unit,
     val mark: (MacroDayState, MacroChoice) -> Unit,
     val upNext: UpNextTaps,
 )
@@ -192,7 +200,7 @@ fun TodayContent(
                     Hero(screen.hero, inset)
                     more?.let {
                         UpNext(it, held, state.holdsFits, given, taps.upNext)
-                        it.weight?.let { tile -> WeightTile(tile, taps.weight) }
+                        it.weight?.let { tile -> WeightTile(tile, taps.weighIn, taps.trend) }
                     }
                     WeekCard(screen.week, taps.openDay)
                     more?.dayState?.let { day ->

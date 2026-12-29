@@ -43,6 +43,11 @@
     <string name="progress_range_two_months_spoken">2 months</string>
     <string name="progress_range_half_spoken">6 months</string>
     <string name="progress_range_year_spoken">year</string>
+    <!-- The two of them that are named otherwise by themselves, as a screen reader comes to them on the picker. -->
+    <string name="progress_range_month_name">1 month</string>
+    <string name="progress_range_year_name">1 year</string>
+    <!-- Android's own: another range was picked and couldn't be read. %1$s is "2 months". -->
+    <string name="progress_still_shows">Still showing the last %1$s.</string>
     <!-- The chart for a screen reader: "Weight over the last 2 months, from 84.1 to 82.3 kg". -->
     <string name="progress_chart_spoken">Weight over the last %1$s, from %2$s to %3$s %4$s</string>
 

@@ -47,7 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // Where an app's numbers and advice come from, drawn as both iOS apps draw it (Components/Sources.swift): the quiet link under a
-// page's numbers, and a topic with its studies. The words come in as text, so each app brings its own types, and its own sheet.
+// page's numbers, and a topic with its studies. The words come in as text, so each app brings its own types. The two put together, with
+// the sheet a link opens, are in SourcesSheet.kt.
 
 /** "Sources", under a page's numbers: [onClick] opens what they rest on. [testTag] is iOS's identifier for it ("heat.sources"). */
 @Composable

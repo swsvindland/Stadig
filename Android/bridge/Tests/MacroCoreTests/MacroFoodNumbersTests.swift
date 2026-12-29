@@ -328,6 +328,7 @@ extension MacroCoreSuites {
             #expect(saved.kind == "saved")
             let amount = try #require(saved.amount)
             #expect(amount.corrected && amount.name == before.name && amount.canSave && amount.canEdit)
+            #expect(amount.nutrients != nil && before.nutrients != nil, "its vitamins stay on the sheet")
             switch open {
             case .half: #expect(amount.shown == "½" && amount.unit == Self.medium && amount.kcal == 120, "for half of one, as was typed")
             case .inCalories: #expect(amount.shown == "200" && amount.unit == "kcal" && amount.kcal == 200 && amount.protein == 3)

@@ -95,6 +95,8 @@ object ProgressFixtures {
                     note = "Steady. There's no extra credit past 90%.",
                     logged = 96,
                 ),
+            quality = NutrientFixtures.QUALITY,
+            nutrients = NutrientFixtures.READY,
         )
 
     /** The ninth day of the assessment, with weigh-ins and no phase. */
@@ -136,6 +138,8 @@ object ProgressFixtures {
                     note = "Below the zone.",
                     logged = 32,
                 ),
+            quality = NutrientFixtures.QUALITY_UNKNOWN,
+            nutrients = NutrientFixtures.WAITING,
         )
 
     /** Just set up. */
@@ -177,6 +181,8 @@ object ProgressFixtures {
                     note = "Nothing planned yet.",
                     logged = null,
                 ),
+            quality = NutrientFixtures.QUALITY_WAITING,
+            nutrients = NutrientFixtures.WAITING,
         )
 
     /** On targets of their own, losing at the pace they aim for. */
@@ -225,6 +231,8 @@ object ProgressFixtures {
                     note = "In the zone.",
                     logged = 100,
                 ),
+            quality = null,
+            nutrients = null,
         )
 
     /** Two scores since October, one up and one down. */

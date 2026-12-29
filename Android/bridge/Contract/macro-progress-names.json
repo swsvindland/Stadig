@@ -9,6 +9,24 @@
     "weekday",
     "date"
   ],
+  "fixes" : [
+    "low",
+    "high",
+    "ultra",
+    "fermented"
+  ],
+  "groups" : [
+    "whole",
+    "culinary",
+    "processed",
+    "ultraProcessed"
+  ],
+  "nutrients" : [
+    "low",
+    "high",
+    "ok",
+    "unknown"
+  ],
   "periods" : [
     "thisMonth",
     "since"
@@ -17,6 +35,12 @@
     "phase",
     "assessment",
     "trend"
+  ],
+  "qualities" : [
+    "good",
+    "fair",
+    "off",
+    "unknown"
   ],
   "ranges" : [
     "30",
@@ -40,6 +64,13 @@
     "faster",
     "slower",
     "offCourse"
+  ],
+  "standings" : [
+    "low",
+    "overLimit",
+    "over",
+    "fine",
+    "unknown"
   ],
   "stats" : [
     "strength",

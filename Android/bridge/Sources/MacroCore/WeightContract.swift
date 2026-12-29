@@ -7,11 +7,11 @@ import Foundation
 
 /// What Today is asked for with.
 struct MacroTodayMoreRequest: Codable, Equatable {
-    /// What the person has put away on this phone for some days. Nothing Android offers yet can be, so it's sent empty and isn't read.
+    /// What the person has put away on this phone for some days: a nutrient past its safe limit isn't among what waits until then.
     var hidden: [MacroPutAway]
 }
 
-/// A row of Up next that's been put away, and until when.
+/// Something that's been put away, by its key, and until when: a nutrient, or what food quality calls for.
 struct MacroPutAway: Codable, Equatable {
     var key: String
     var untilMillis: Int64
@@ -28,6 +28,8 @@ struct MacroTodayMore: Codable, Equatable {
     var weight: MacroWeightTile?
     /// Nil on a day with no food in it and no mark on it.
     var dayState: MacroDayState?
+    /// Your shape, as the row on Progress has it.
+    var shape: MacroShapeRow
 }
 
 /// One thing waiting (`UpNext.Item`), with what its kind has and nothing of the others.
@@ -57,8 +59,22 @@ struct MacroUpNextItem: Codable, Equatable {
     var change: Int?
     /// On a check-in while a cut asks how the week felt.
     var questions: MacroWeekQuestions?
+    /// What "overLimit" is about.
+    var overLimit: MacroOverLimit?
     /// Whether that's close enough to the target to call it there.
     var onTarget: Bool
+}
+
+/// A nutrient past its safe upper limit, with supplements part of it.
+struct MacroOverLimit: Codable, Equatable {
+    /// What its button puts away.
+    var key: String
+    /// "Zinc".
+    var label: String
+    /// Where most of it comes from, "Zinc 50", which is what to take less of. Nil when that isn't known, and the limit is said.
+    var source: String?
+    /// The most a day that's safe.
+    var upper: MacroQuantity?
 }
 
 struct MacroUpNextFood: Codable, Equatable {
@@ -73,6 +89,8 @@ struct MacroUpNextFood: Codable, Equatable {
 /// What waits in Up next: those whose button does something on Android by now. The rest are left out before Up next is cut to two.
 /// Kotlin's names for them are `MacroUpNextKinds`, and `macro-up-next-kinds.json` holds the two to one list.
 enum MacroUpNextKind: String, CaseIterable {
+    /// A nutrient is past its safe upper limit, supplements and food together.
+    case overLimit
     /// The week's check-in found a change to the plan.
     case planCheck
     /// What a managed plan's deload week decided.
@@ -107,6 +125,8 @@ enum MacroUpNextAction: String, CaseIterable {
     case log
     /// Puts the check-in away.
     case gotIt
+    /// Puts the row's `overLimit` away for a few days, on this phone (`putAwayJSON`).
+    case putAway
 }
 
 /// Today's Weight tile (`WeightGlance`).

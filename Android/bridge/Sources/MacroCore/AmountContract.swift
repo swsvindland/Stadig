@@ -110,6 +110,8 @@ struct MacroAmount: Codable, Equatable {
     var protein: Int
     var carbs: Int
     var fat: Int
+    /// What that has of vitamins and minerals. Nil without a food behind it, and for one that lists none.
+    var nutrients: MacroPortionNutrients?
     /// Whether there's an amount to save.
     var canSave: Bool
     /// Whether the food's own numbers can be put right from here (`MacroFoodEditorRequest`): not a saved meal's, nor a food that's in no

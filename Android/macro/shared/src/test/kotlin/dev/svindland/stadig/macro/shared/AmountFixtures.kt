@@ -54,6 +54,15 @@ object AmountFixtures {
                 protein = 6,
                 carbs = 67,
                 fat = 1,
+                nutrients =
+                    MacroPortionNutrients(
+                        rows =
+                            listOf(
+                                MacroPortionNutrient("iron", "Iron", MacroQuantity(2.8, "mg"), percent = 35),
+                                MacroPortionNutrient("omega6", "Omega-6", MacroQuantity(0.15, "g"), percent = null),
+                            ),
+                        sugar = MacroQuantity(0.12, "g"),
+                    ),
                 canSave = true,
                 canEdit = true,
                 fractions = true,
@@ -102,6 +111,7 @@ object AmountFixtures {
                 protein = 32,
                 carbs = 64,
                 fat = 24,
+                nutrients = null,
                 canSave = true,
                 canEdit = false,
                 fractions = true,

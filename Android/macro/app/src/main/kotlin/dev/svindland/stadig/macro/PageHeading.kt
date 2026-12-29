@@ -22,18 +22,23 @@ import java.util.Locale
 
 /**
  * The head of a tab's page: [eyebrow] over its [title], in large type. What a page has beside them begins higher than the title, and a screen
- * reader goes from the top: the two are read as one group, or it would come between them.
+ * reader goes from the top: the two are read as one group, or it would come between them. An eyebrow that isn't known yet is null and
+ * has its line all the same, so that the title doesn't move as it comes.
  */
 @Composable
 internal fun PageHeading(
-    eyebrow: String,
+    eyebrow: String?,
     eyebrowTag: String,
     title: String,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.semantics { isTraversalGroup = true }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        // Read as it's written, not in the capitals it's drawn in.
-        Eyebrow(eyebrow, Modifier.testTag(eyebrowTag).clearAndSetSemantics { text = AnnotatedString(eyebrow) })
+        if (eyebrow == null) {
+            Eyebrow(" ", Modifier.clearAndSetSemantics {})
+        } else {
+            // Read as it's written, not in the capitals it's drawn in.
+            Eyebrow(eyebrow, Modifier.testTag(eyebrowTag).clearAndSetSemantics { text = AnnotatedString(eyebrow) })
+        }
         BasicText(title, modifier = Modifier.semantics { heading() }, style = titleStyle())
     }
 }

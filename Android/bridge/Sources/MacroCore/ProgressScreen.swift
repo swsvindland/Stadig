@@ -16,6 +16,8 @@ extension MacroProgressScreen {
         weight = MacroWeightCard(WeightFacts(analysis, range: range.days, today: moment.today), in: records.weightUnit, today: moment.today)
         calories = MacroCaloriesCard(CalorieFacts(analysis, days: Self.daysOfCalories, today: moment.today))
         discipline = MacroDisciplineCard(analysis.discipline, logged: analysis.loggingRate)
+        quality = MacroQualityCard(QualityFacts(analysis.quality, fiber: analysis.micros.reading("fiber")))
+        nutrients = MacroNutrientsCard(analysis.micros)
     }
 
     /// Whatever the range, as on an iPhone: only its wide pages have the two go together.
