@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityNodeInfo
@@ -17,12 +18,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -30,7 +33,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -90,6 +95,7 @@ import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -178,6 +184,9 @@ class ComposerTest {
     /** How much of the screen the keyboard has as it comes and goes. [keyboardHeight] is where it's going. */
     private var keyboardNow: () -> Int = { 0 }
 
+    /** Compose's own view, which the page is in. */
+    private lateinit var page: View
+
     /** A key takes the whole phone out of touch mode, and an Enter could pass for the first of two in the next test. */
     @After
     fun afterTheKeys() {
@@ -185,21 +194,38 @@ class ComposerTest {
         forgetEnters()
     }
 
+    /** With [connects] false a field with the focus has nothing that types into it, and so brings up no keyboard. */
+    @OptIn(ExperimentalComposeUiApi::class)
     private fun open(
         vararg arguments: String,
         fontScale: Float = 1f,
         waitFor: String = "today.calories",
+        connects: Boolean = true,
     ) {
         app.seed("-seedSampleData", "-seedPlan", "-seedToday")
         val parsed = LaunchArguments.parse(arguments.toList(), debug = true)
         screen.setContent {
             val keyboard = WindowInsets.ime
             val density = LocalDensity.current
-            SideEffect { keyboardNow = { keyboard.getBottom(density) } }
+            val view = LocalView.current
+            SideEffect {
+                keyboardNow = { keyboard.getBottom(density) }
+                page = view
+            }
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                 Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
                     Box(windowHeight?.let { Modifier.height(it) } ?: Modifier.fillMaxHeight()) {
-                        MacroTheme { RootScreen(app.model, parsed, clock = { app.now }) }
+                        val content: @Composable () -> Unit = {
+                            MacroTheme { RootScreen(app.model, parsed, clock = { app.now }) }
+                        }
+                        if (connects) {
+                            content()
+                        } else {
+                            InterceptPlatformTextInput(
+                                { _, _ -> awaitCancellation() },
+                                content,
+                            )
+                        }
                     }
                 }
             }
@@ -707,6 +733,153 @@ class ComposerTest {
         rule.waitForIdle()
         rule.onNodeWithTag("today.composer").assertIsNotFocused()
         rule.onNodeWithTag("today.screen").assertIsDisplayed()
+    }
+
+    /**
+     * Has the page hear of a keyboard only as [ToldKeyboard] tells of it, with the caret in the field and [words] there. From here the time
+     * goes on only as the test has it.
+     */
+    private fun typeWithAToldKeyboard(words: String = "eg"): ToldKeyboard {
+        open(connects = false)
+        val told = rule.runOnUiThread { ToldKeyboard(page, rule.activity.window) }
+        startTyping()
+        rule.onNodeWithTag("today.composer").performTextInput(words)
+        rule.waitForIdle()
+        assertEquals("The phone's own keyboard is up", 0, keyboardHeight())
+        rule.mainClock.autoAdvance = false
+        return told
+    }
+
+    /** The keyboard does [what], and the page has a few frames with it: a fraction of the time that one has to come back. */
+    private fun ToldKeyboard.then(what: ToldKeyboard.() -> Unit) {
+        rule.runOnUiThread { what() }
+        repeat(FRAMES) { rule.mainClock.advanceTimeByFrame() }
+    }
+
+    private fun isTyping(): Boolean = nodes("today.typingHeader").isNotEmpty()
+
+    /** Asked for a moment after it went, Android says it's coming, that it isn't, and brings it then. The composer closed as it came up. */
+    @Test
+    fun aKeyboardThatsCalledOffAndComesAfterAllDoesntCloseIt() {
+        val keyboard = typeWithAToldKeyboard()
+        keyboard.then { headsFor(TALL + 24) }
+        keyboard.then { passes(TALL / 2) }
+        keyboard.then { isCalledOff() }
+        assertTrue("Called off on its way up", isTyping())
+        keyboard.then { passes(TALL) }
+        keyboard.then { passes(TALL + 24) }
+        keyboard.then { stops() }
+        assertTrue("Where it was headed, though it isn't there", isTyping())
+        rule.mainClock.advanceTimeBy(1_000)
+        keyboard.then { headsFor(TALL) }
+        rule.mainClock.advanceTimeBy(COMES_BACK)
+        assertTrue("On its way again", isTyping())
+        keyboard.then { arrives() }
+        rule.mainClock.advanceTimeBy(COMES_BACK)
+        assertTrue("Up", isTyping())
+        assertEquals("eg", typed())
+        // Now it has been up, and its going is the way out.
+        keyboard.then { headsFor(0) }
+        assertFalse("Put away", isTyping())
+        assertEquals("eg", typed())
+    }
+
+    /** What's still seen of it on its way is no news: its time is from when it was called off. */
+    @Test
+    fun oneThatDoesntComeBackClosesItOnceItsTimeIsUp() {
+        val keyboard = typeWithAToldKeyboard()
+        keyboard.then { headsFor(TALL) }
+        keyboard.then { passes(TALL / 2) }
+        keyboard.then { isCalledOff() }
+        for (step in 9..16) {
+            keyboard.then { passes(TALL * step / 16) }
+        }
+        val gone = (1 + 8) * FRAMES * FRAME_MILLIS
+        rule.mainClock.advanceTimeBy(COMES_BACK - gone - 2 * FRAME_MILLIS)
+        assertTrue("Before its time is up", isTyping())
+        rule.mainClock.advanceTimeBy(6 * FRAME_MILLIS)
+        assertFalse("After it", isTyping())
+        assertEquals("eg", typed())
+        rule.onNodeWithTag("today.composer").assertIsNotFocused()
+        // And that was that: the field is there to be typed in again.
+        rule.mainClock.autoAdvance = true
+        startTyping()
+        rule.mainClock.advanceTimeBy(COMES_BACK)
+        assertTrue("Typed in again", isTyping())
+    }
+
+    @Test
+    fun oneThatWasUpClosesItAsItGoes() {
+        val keyboard = typeWithAToldKeyboard()
+        keyboard.then { headsFor(TALL) }
+        keyboard.then { arrives() }
+        // Another of its faces, with emoji, is higher, and it's as much up on the way there.
+        keyboard.then { headsFor(TALL + 40) }
+        keyboard.then { headsFor(0) }
+        assertFalse(isTyping())
+        assertEquals("eg", typed())
+    }
+
+    /** Back is no less the way out while a keyboard has its time to come back, and what's typed in next has nothing to do with that one. */
+    @Test
+    fun backDoesntWaitForAKeyboardToComeBack() {
+        val keyboard = typeWithAToldKeyboard()
+        keyboard.then { headsFor(TALL) }
+        keyboard.then { isCalledOff() }
+        assertTrue(isTyping())
+        back()
+        repeat(FRAMES) { rule.mainClock.advanceTimeByFrame() }
+        assertFalse("After Back", isTyping())
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithTag("today.composer").performClick()
+        waitFor("today.typingHeader")
+        rule.mainClock.advanceTimeBy(COMES_BACK)
+        assertTrue("Typed in again", isTyping())
+        assertEquals("eg", typed())
+    }
+
+    @Test
+    fun norDoesATapBesideIt() {
+        val keyboard = typeWithAToldKeyboard()
+        keyboard.then { headsFor(TALL) }
+        keyboard.then { isCalledOff() }
+        assertTrue(isTyping())
+        rule.onNodeWithTag("today.typingHeader").performTouchInput { click(topCenter) }
+        repeat(FRAMES) { rule.mainClock.advanceTimeByFrame() }
+        assertFalse(isTyping())
+        assertEquals("eg", typed())
+    }
+
+    /** The focus goes on to what's over the field by a key, and with it the keyboard. */
+    @Test
+    fun aKeyboardThatGoesWithTheFocusHasNothingToComeBackFor() {
+        val keyboard = typeWithAToldKeyboard(words = " ")
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        keyboard.then { headsFor(TALL) }
+        keyboard.then { isCalledOff() }
+        rule.mainClock.autoAdvance = true
+        tabBack()
+        waitForTheFocusOn("today.usual.3")
+        rule.mainClock.advanceTimeBy(COMES_BACK)
+        assertTrue(isTyping())
+        waitForTheFocusOn("today.usual.3")
+    }
+
+    /** Two taps, one on what puts the keyboard away and one on the field while it goes. */
+    @Test
+    fun theFieldTappedAsTheKeyboardGoesIsTypedIn() {
+        open()
+        startTyping()
+        waitUntil { keyboardHeight() > 0 && keyboardNow() == keyboardHeight() }
+        rule.onNodeWithTag("today.closeKeyboard").performClick()
+        waitForNo("today.typingHeader")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("today.composer").performClick()
+        waitFor("today.typingHeader")
+        waitUntil { keyboardHeight() > 0 && keyboardNow() == keyboardHeight() }
+        rule.waitForIdle()
+        assertTrue(isTyping())
+        rule.onNodeWithTag("today.composer").assertIsFocused()
     }
 
     /** Android gives the focus to the first thing there is as it's given up with a key, and that would be the field again. */
@@ -1659,5 +1832,14 @@ class ComposerTest {
 
         /** Pixels, and more than any of the pages scrolls. */
         const val FAR = 100_000f
+
+        /** Pixels, for a [ToldKeyboard]: less than any window has. */
+        const val TALL = 280
+
+        const val FRAMES = 3
+        const val FRAME_MILLIS = 16L
+
+        /** How long one that was called off on its way up has to be on its way again, by the test's clock, which runs by frames and not by the phone's. */
+        const val COMES_BACK = 1_500L
     }
 }
