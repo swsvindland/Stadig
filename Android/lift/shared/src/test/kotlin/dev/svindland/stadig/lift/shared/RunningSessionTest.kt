@@ -243,6 +243,21 @@ class RunningSessionTest {
             assertEquals(0, alarm.cancels)
         }
 
+    /** Three seconds before the end its alarm is right as it is: one set anew would ring five from now. */
+    @Test
+    fun comingBackInARestsLastSecondsLeavesItsAlarm() =
+        runTest {
+            val model = model()
+            inFront = false
+            model.answers(LiveFixtures.restScreen(endsAtMillis = NOW + 60_000), SessionActions.LOG)
+            inFront = true
+            now = NOW + 57_000
+            cameToFront.emit(Unit)
+            advanceUntilIdle()
+            assertEquals(1, alarm.sets.size)
+            assertEquals(0, alarm.cancels)
+        }
+
     /** What shows it starts a service with it, and one for a session that's ending would stand there if the app were closed just then. */
     @Test
     fun comingBackWhileItIsBeingEndedPutsNothingUp() =
