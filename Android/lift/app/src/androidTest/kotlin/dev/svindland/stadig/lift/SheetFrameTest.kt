@@ -1,5 +1,7 @@
 package dev.svindland.stadig.lift
 
+import android.content.res.Configuration
+import android.os.ParcelFileDescriptor
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -62,6 +64,7 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Covers
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkTextField
@@ -81,6 +84,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlin.math.roundToInt
 
 /**
  * A sheet with more pages than one, one whose page lays itself out, and one over another. It's shown as the apps show theirs: over a page
@@ -528,6 +532,53 @@ class SheetFrameTest {
         rule.onNodeWithTag("list").performScrollToIndex(39)
         assertEquals("The last of them can be reached", bounds("list").top, bounds("row 39").top, 1f)
         rule.onNodeWithTag("field").assertIsFocused()
+    }
+
+    /** With a small phone on its side the keyboard leaves less under the handle than the word is high, and it was cut to that. */
+    @Test
+    fun theBarsWordIsWholeOverTheKeyboardOnItsSide() =
+        onASmallPhonesSide {
+            host {
+                SheetFrame("sheet", "Cancel", "sheet.bar", onBar = { told += "bar" }, onDismiss = {}) {
+                    keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+                    BasicTextField("", {}, Modifier.testTag("field").fillMaxWidth().height(48.dp))
+                }
+            }
+            rule.onNodeWithTag("field").performClick()
+            rule.waitUntil("The keyboard is up", 30_000) { keyboard > 0 }
+            rule.waitForTheKeyboard(scenario, "field")
+            val word = rule.onNodeWithTag("sheet.bar").fetchSemanticsNode()
+            assertTrue("It's ${word.size.height} high", word.size.height >= px(48) - 1)
+            assertEquals("All of it is in sight", word.size.height.toFloat(), word.boundsInRoot.height, 1f)
+            tapTheBar()
+            assertEquals(listOf("bar"), told)
+        }
+
+    /** 640 by 320 dp, for as long as [act] takes. */
+    private fun onASmallPhonesSide(act: () -> Unit) {
+        val phone = InstrumentationRegistry.getInstrumentation()
+        val resources = phone.targetContext.resources
+
+        fun shell(command: String) =
+            ParcelFileDescriptor.AutoCloseInputStream(phone.uiAutomation.executeShellCommand(command)).use {
+                val _ = it.readBytes()
+            }
+
+        fun waitFor(orientation: Int) =
+            rule.waitUntil("It's turned", 15_000) {
+                resources.configuration.orientation ==
+                    orientation
+            }
+        val was = resources.configuration.orientation
+        val density = resources.displayMetrics.density
+        try {
+            shell("wm size ${(640 * density).roundToInt()}x${(320 * density).roundToInt()}")
+            waitFor(Configuration.ORIENTATION_LANDSCAPE)
+            act()
+        } finally {
+            shell("wm size reset")
+            waitFor(was)
+        }
     }
 
     /** Where it hurts, and over that the exercises it sets aside: both as tall as the window, with their words in the same place. */

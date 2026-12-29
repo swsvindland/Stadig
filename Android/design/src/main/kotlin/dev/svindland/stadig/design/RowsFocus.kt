@@ -56,7 +56,7 @@ class RowsFocus internal constructor(
      *
      * Of several that go at once [rows] has only the one with [id]. The reader's focus can be on a button that deletes them and goes with them,
      * and not on a row: that's the place it goes [from]. A page that doesn't draw all of them has to [bring] the one it goes to in sight, now
-     * and when the message about it is answered.
+     * and when the message about it is answered, and is left where it is if the reader's stays on something else.
      */
     fun leave(
         id: String,
@@ -70,9 +70,10 @@ class RowsFocus internal constructor(
         place = next
         left = id
         bringing = bring
-        if (!reader.isApartFrom(from, next)) reader.goTo(next, left = from)
+        val goesOn = !reader.isApartFrom(from, next)
+        if (goesOn) reader.goTo(next, left = from)
         moveOn(id, rows, across)
-        if (next != IN_THEIR_PLACE) bringing(next)
+        if (goesOn && next != IN_THEIR_PLACE) bringing(next)
     }
 
     /** The same for a keyboard's focus. */
@@ -155,7 +156,10 @@ fun rememberRowsFocus(): RowsFocus {
             snapshotFlow { places.press }.drop(1).filterNotNull().collect { focus.answered(it.row) }
         }
         LaunchedEffect(focus, places) {
-            snapshotFlow { places.covered }.collect { if (it > 0) focus.staysInSight() }
+            // One that takes another's place can be as high, and say the same.
+            snapshotFlow { places.message.value?.about to places.covered }.collect { (about, covered) ->
+                if (about != null && covered > 0) focus.staysInSight()
+            }
         }
     }
     return focus
