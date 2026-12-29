@@ -25,6 +25,8 @@ struct EncodedJSON {
     private var written: [UInt8]
     /// Bytes past ASCII were copied, which may not be UTF-8.
     private var hasMore = false
+    /// Where the value of the outermost object's `updatedAt` stands, when the walk began at no depth.
+    private var stamp: Range<Int>?
 
     private init(_ bytes: UnsafeBufferPointer<UInt8>, at index: Int, _ form: Form, capacity: Int) {
         (self.bytes, self.index, self.form) = (bytes, index, form)
@@ -46,6 +48,20 @@ struct EncodedJSON {
         var walk = EncodedJSON(bytes, at: index, .laidOut, capacity: 1_024)
         guard walk.container(depth, within: depth + deepest), walk.isText else { return nil }
         return (Data(walk.written), walk.index)
+    }
+
+    /// A compact record with `milliseconds` for its `updatedAt`, and the rest as it was: gone over as for a backup, since bytes the encoder
+    /// didn't write could come out of it otherwise, or be no JSON. Nil too for one without an `updatedAt`.
+    static func restamped(_ compact: Data, _ milliseconds: Int64) -> Data? {
+        compact.withUnsafeBytes { raw in
+            var walk = EncodedJSON(raw.bindMemory(to: UInt8.self), at: 0, .compact, capacity: compact.count * 2 + 64)
+            guard walk.container(0, within: deepest), walk.index == compact.count, walk.isText, let stamp = walk.stamp else { return nil }
+            var restamped = Data(capacity: compact.count + 20)
+            restamped.append(contentsOf: raw[..<stamp.lowerBound])
+            restamped.append(contentsOf: "\(milliseconds)".utf8)
+            restamped.append(contentsOf: raw[stamp.upperBound...])
+            return restamped
+        }
     }
 
     /// Text that isn't UTF-8 is no JSON, and what's outside ASCII is only ever in texts.
@@ -86,7 +102,9 @@ struct EncodedJSON {
                 guard let name = name(), last.map({ precedes($0, name) }) ?? true, colon() else { return false }
                 last = name
             }
+            let start = index
             guard value(depth + 1, within: deepest) else { return false }
+            if depth == 0, let last, bytes[last].elementsEqual("updatedAt".utf8) { stamp = start..<index }
             if next == UInt8(ascii: ",") {
                 copy()
                 continue

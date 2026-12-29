@@ -30,6 +30,17 @@ enum BackupBytes {
         return true
     }
 
+    /// How many of `records` are given a new stamp from their bytes, each as the encoder does it. None that it refuses may be: a record is
+    /// deleted once it's known that it can be put back.
+    static func restamped(_ records: [BackupRecord]) -> Int {
+        let stamp: Int64 = 1_792_429_200_123
+        return records.reduce(0) { count, record in
+            guard let quick = EncodedJSON.restamped(record.payload, stamp) else { return count }
+            #expect(quick == (try? RecordVersion(record).restampedByTheEncoder(stamp)), "\(record.kind) \(record.uuid)")
+            return count + 1
+        }
+    }
+
     /// Each record `times` over with other things in it: numbers and texts changed, lists emptied and fields left out here and there.
     static func madeUp(from records: [BackupRecord], times: Int) throws -> [BackupRecord] {
         var numbers = Numbers()

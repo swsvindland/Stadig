@@ -244,6 +244,16 @@ struct BackupGoldenTests {
         #expect(laidOut > madeUp.count / 5 && laidOut < madeUp.count, "\(laidOut) of \(madeUp.count): both ways are taken")
     }
 
+    /// A record that's put back after a delete has its new stamp put in its bytes. The two that go through the encoder are a newer app's,
+    /// which say nothing of when they're from.
+    @Test(arguments: ["ios", "android"]) func everyRecordIsRestampedFromItsBytes(file: String) throws {
+        let records = try BackupFile(data: golden(file)).records.filter { !$0.deleted }
+        #expect(BackupBytes.restamped(records) == records.count - 2)
+        let madeUp = try BackupBytes.madeUp(from: records, times: 20)
+        let restamped = BackupBytes.restamped(madeUp)
+        #expect(restamped > madeUp.count / 5 && restamped < madeUp.count, "\(restamped) of \(madeUp.count): both ways are taken")
+    }
+
     /// The iPhone's file and Android's are both read from their bytes, whatever is in the records, and as the decoder reads them.
     @Test(arguments: ["ios", "android"]) func everyRecordIsReadFromItsBytes(file: String) throws {
         #expect(try BackupBytes.isRead(golden(file)))

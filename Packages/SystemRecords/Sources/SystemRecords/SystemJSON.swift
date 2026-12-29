@@ -49,13 +49,20 @@ extension RecordVersion {
     /// This copy of the record, live, as made at `time`: by its row and in its payload, where the rest stays as it was written, fields this
     /// version of the app doesn't read included.
     public func restamped(_ time: Date) throws -> RecordVersion {
+        let quick = BackupLayout.isTheEncoders ? EncodedJSON.restamped(payload, time.wholeMilliseconds) : nil
+        return RecordVersion(
+            kind: kind, uuid: uuid, updatedAt: time.roundedToMilliseconds, schemaVersion: schemaVersion,
+            payload: try quick ?? restampedByTheEncoder(time.wholeMilliseconds), deleted: false)
+    }
+
+    /// The payload read into values and encoded again with `milliseconds` for its `updatedAt`: what `EncodedJSON.restamped` has to come to
+    /// for each it takes, and what decides about the others. It takes twenty times as long, and thousands are deleted, and put back, at once.
+    func restampedByTheEncoder(_ milliseconds: Int64) throws -> Data {
         guard case .object(var fields) = try JSONDecoder().decode(JSONValue.self, from: payload) else {
             throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "The payload isn't a record"))
         }
-        fields["updatedAt"] = .int(time.wholeMilliseconds)
-        return RecordVersion(
-            kind: kind, uuid: uuid, updatedAt: time.roundedToMilliseconds, schemaVersion: schemaVersion,
-            payload: try SystemJSON.encoder().encode(JSONValue.object(fields)), deleted: false)
+        fields["updatedAt"] = .int(milliseconds)
+        return try SystemJSON.encoder().encode(JSONValue.object(fields))
     }
 }
 
