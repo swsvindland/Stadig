@@ -14,7 +14,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -98,6 +100,11 @@ class LiftAppModel(
     /** The newest of [marks]; null until the first read has been answered. */
     val mark: StatusMark?
         get() = (current.value as? AppState.Ready)?.status?.mark
+
+    private val toldOfHealth = MutableSharedFlow<HealthNews>(extraBufferCapacity = Int.MAX_VALUE)
+
+    /** What was done that Health Connect may have to hear of. */
+    val healthNews: SharedFlow<HealthNews> = toldOfHealth.asSharedFlow()
 
     /** What failed while the app was open and hasn't been put right, by what it was about, in the order it failed. */
     private val unresolved = LinkedHashMap<Any, AppProblem>()
@@ -628,7 +635,9 @@ class LiftAppModel(
 
     /** The tape's sheet after [request], as [lifeMode]: over Body, or over the check-in. */
     suspend fun measurement(request: MeasurementRequest): BridgeResult<MeasurementScreen> =
-        sheet({ it.done }) { at, zoneId -> bridge.measurement(request, at, zoneId) }
+        sheet({ it.done }) { at, zoneId -> bridge.measurement(request, at, zoneId) }.also {
+            if (it is BridgeResult.Ok && it.value.done != null) toldOfHealth.tryEmit(HealthNews.WRITES)
+        }
 
     /** Settings, as [plan]. */
     suspend fun settings(): BridgeResult<SettingsScreen> {
@@ -678,9 +687,11 @@ class LiftAppModel(
         return withContext(NonCancellable) {
             val result = bridge.restoreBackup(path, clock(), zoneId)
             if (result is BridgeResult.Ok) {
-                if (result.value.refused == null) forgetWhatWasDone()
+                val isIn = result.value.refused == null
+                if (isIn) forgetWhatWasDone()
                 // In, and not read again: what's shown is from before, until a read works.
                 result.value.status?.let(::ready) ?: refresh()
+                if (isIn) toldOfHealth.tryEmit(HealthNews.READ_AGAIN)
             }
             result
         }
@@ -705,6 +716,7 @@ class LiftAppModel(
                 untoldCancel = null
                 unheard.value = emptyList()
                 ready(result.value)
+                toldOfHealth.tryEmit(HealthNews.READ_AGAIN)
             }
             result
         }
@@ -798,7 +810,10 @@ class LiftAppModel(
     internal suspend fun recordAnswer(request: RecordRequest): BridgeResult<RecordAnswer> {
         val zoneId = knownZone()
         val result = bridge.recordAnswer(request, clock(), zoneId)
-        if (result is BridgeResult.Ok) ready(result.value.status)
+        if (result is BridgeResult.Ok) {
+            ready(result.value.status)
+            toldOfHealth.tryEmit(HealthNews.WRITES)
+        }
         return result
     }
 
@@ -855,6 +870,7 @@ class LiftAppModel(
                 ready(result.value.status)
                 lastScreen = null
                 armed = null
+                toldOfHealth.tryEmit(HealthNews.WRITES)
             }
 
             is BridgeResult.Failed -> {
@@ -873,6 +889,33 @@ class LiftAppModel(
         val result = bridge.summary(id, clock(), zoneId)
         if (result is BridgeResult.Ok) refresh()
         return result
+    }
+
+    /** Returns once the person's data has been read. With a store that won't open it doesn't. */
+    suspend fun opened() {
+        current.first { it is AppState.Ready }
+    }
+
+    /** A look at Health Connect, or what the person chose about it, and Swift's answer: JSON in and out, which :health writes and reads. */
+    suspend fun health(request: String): BridgeResult<HealthAnswer> {
+        val zoneId = knownZone()
+        val result = bridge.health(request, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value.status)
+        return result
+    }
+
+    /** Hands over what was read there. After a failure the status is read again: only the workouts weren't saved, and the rest was taken. */
+    suspend fun takeHealth(reading: String): BridgeResult<AppStatus> {
+        val zoneId = knownZone()
+        val result = bridge.takeHealth(reading, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value) else read()
+        return result
+    }
+
+    /** What there is to save there and to delete, once [request] has said what became of the last ones. */
+    suspend fun healthWrites(request: String): BridgeResult<String> {
+        val zoneId = knownZone()
+        return bridge.healthWrites(request, clock(), zoneId)
     }
 
     /** An exercise's swaps, with the clock and zone of now. Nothing is saved, so the state doesn't move. */
@@ -1017,11 +1060,18 @@ enum class LiftStoreChoice { File, InMemory }
  * - a fresh launch that wants [LiftStoreChoice.InMemory] gets a new in-memory model, and the old one is closed;
  * - a fresh launch that wants [LiftStoreChoice.File] keeps the file model, or reopens it if the one held is in memory.
  * [build] makes a model for a choice (and for `-uiTesting`, which gets no platform alarm, `-liveNotice`, whose session is shown outside
- * the window though nothing of it is kept, and whether the home screen's widget is this lifter's); a model let go is closed with
+ * the window though nothing of it is kept, whether the home screen's widget is this lifter's, and the made-up Health Connect that `-health`
+ * names); a model let go is closed with
  * [LiftAppModel.close], which frees its bridge on SwiftThread.
  */
 class LiftModels(
-    private val build: (LiftStoreChoice, uiTesting: Boolean, liveNotice: Boolean, homeWidget: Boolean) -> LiftAppModel,
+    private val build: (
+        LiftStoreChoice,
+        uiTesting: Boolean,
+        liveNotice: Boolean,
+        homeWidget: Boolean,
+        health: String?,
+    ) -> LiftAppModel,
 ) {
     private var held: Pair<LiftStoreChoice, LiftAppModel>? = null
 
@@ -1032,6 +1082,7 @@ class LiftModels(
         uiTesting: Boolean = false,
         liveNotice: Boolean = false,
         homeWidget: Boolean = false,
+        health: String? = null,
     ): LiftAppModel {
         val have = held
         if (have != null) {
@@ -1044,6 +1095,6 @@ class LiftModels(
             if (keep) return have.second
             have.second.close()
         }
-        return build(store, uiTesting, liveNotice, homeWidget).also { held = store to it }
+        return build(store, uiTesting, liveNotice, homeWidget, health).also { held = store to it }
     }
 }

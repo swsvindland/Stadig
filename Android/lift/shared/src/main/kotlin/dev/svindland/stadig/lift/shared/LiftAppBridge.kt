@@ -336,17 +336,18 @@ interface LiftAppBridge {
 
     /**
      * How things stand with Health Connect after a look, and what to read when a reading is due. A look says what the phone says; what the
-     * person chose goes with it, and the answer has the line to keep of it.
+     * person chose goes with it, and the answer has the line to keep of it. This and the next two have JSON in and out: :health writes and
+     * reads it (HealthCore).
      */
     suspend fun health(
-        request: HealthRequest,
+        request: String,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<HealthAnswer>
 
     /** Hands over what was read, and returns the status after it. A reading that isn't the last one asked for changes nothing. */
     suspend fun takeHealth(
-        reading: HealthReading,
+        reading: String,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<AppStatus>
@@ -358,10 +359,10 @@ interface LiftAppBridge {
      * each is let go of after five that didn't work, which asked at once are over in a second.
      */
     suspend fun healthWrites(
-        request: HealthWritesRequest,
+        request: String,
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<HealthWrites>
+    ): BridgeResult<String>
 
     /** Debug builds only: moves the app to the state the launch arguments ask for, and returns the status. */
     suspend fun debugSession(
@@ -724,34 +725,24 @@ class RealLiftAppBridge(
         }
 
     override suspend fun health(
-        request: HealthRequest,
+        request: String,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<HealthAnswer> =
-        swiftCall(TAG) {
-            val sent = BridgeJson.encodeToString(request)
-            bridgeJson<HealthAnswer>(app.use { it.healthJSON(sent, nowMillis, zoneId) })
-        }
+        swiftCall(TAG) { HealthAnswer(app.use { it.healthJSON(request, nowMillis, zoneId) }) }
 
     override suspend fun takeHealth(
-        reading: HealthReading,
+        reading: String,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<AppStatus> =
-        swiftCall(TAG) {
-            val sent = BridgeJson.encodeToString(reading)
-            bridgeJson<AppStatus>(app.use { it.takeHealthJSON(sent, nowMillis, zoneId) })
-        }
+        swiftCall(TAG) { bridgeJson<AppStatus>(app.use { it.takeHealthJSON(reading, nowMillis, zoneId) }) }
 
     override suspend fun healthWrites(
-        request: HealthWritesRequest,
+        request: String,
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<HealthWrites> =
-        swiftCall(TAG) {
-            val sent = BridgeJson.encodeToString(request)
-            bridgeJson<HealthWrites>(app.use { it.healthWritesJSON(sent, nowMillis, zoneId) })
-        }
+    ): BridgeResult<String> = swiftCall(TAG) { app.use { it.healthWritesJSON(request, nowMillis, zoneId) } }
 
     override suspend fun debugSession(
         arguments: DebugSession,

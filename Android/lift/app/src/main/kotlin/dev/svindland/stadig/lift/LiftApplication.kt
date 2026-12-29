@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.res.Configuration
 import dev.svindland.stadig.alerts.AppForeground
 import dev.svindland.stadig.files.AppFiles
+import dev.svindland.stadig.health.healthSync
+import dev.svindland.stadig.lift.health.LiftHealth
 import dev.svindland.stadig.lift.rest.AlarmManagerRestAlarm
 import dev.svindland.stadig.lift.rest.PreferencesRestRecord
 import dev.svindland.stadig.lift.rest.RestAlarmClock
@@ -56,8 +58,12 @@ class LiftApplication :
     /** Only the widget has a use for WorkManager, which asks for this when it's first drawn. */
     override val workManagerConfiguration: WorkConfiguration get() = widgetWork()
 
+    /** The rounds with Health Connect, for the model there is; null before the first. */
+    internal var health: LiftHealth? = null
+        private set
+
     private val models =
-        LiftModels { store, uiTesting, liveNotice, homeWidget ->
+        LiftModels { store, uiTesting, liveNotice, homeWidget, health ->
             LiftAppModel(
                 // The folder its provider serves from.
                 bridge =
@@ -83,7 +89,15 @@ class LiftApplication :
                         RunningSession.None
                     },
                 homeWidget = if (homeWidget && nextSession.areThere) nextSession else null,
-            )
+            ).also {
+                // A launch that keeps nothing asks the phone's nothing, or a test would read what's somebody's.
+                val keepsNothing = store == LiftStoreChoice.InMemory || uiTesting
+                this.health?.close()
+                this.health =
+                    LiftHealth(it, scope) { core ->
+                        healthSync(this, core, LiftHealth.KINDS, scope, { AppForeground.inFront }, keepsNothing, health)
+                    }
+            }
         }
 
     override fun onCreate() {
@@ -114,6 +128,7 @@ class LiftApplication :
         uiTesting: Boolean = false,
         liveNotice: Boolean = false,
         homeWidget: Boolean = false,
+        health: String? = null,
     ): LiftAppModel =
         // A release build never takes an in-memory store, whatever the caller passes: the person's data is the file's.
         models.model(
@@ -122,5 +137,6 @@ class LiftApplication :
             uiTesting && BuildConfig.DEBUG,
             liveNotice && BuildConfig.DEBUG,
             homeWidget,
+            health.takeIf { BuildConfig.DEBUG },
         )
 }

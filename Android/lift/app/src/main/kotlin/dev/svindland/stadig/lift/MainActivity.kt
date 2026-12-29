@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
                 uiTesting = arguments.uiTesting,
                 liveNotice = arguments.liveNotice,
                 homeWidget = arguments.feedsTheWidget,
+                health = arguments.health,
             )
         model = app
         val factory = viewModelFactory { initializer { LiftLinks(app.state, app.data.replacing) } }
@@ -91,7 +92,7 @@ class MainActivity : ComponentActivity() {
                     if (waiting) {
                         Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
                     } else {
-                        RootScreen(app, arguments, links)
+                        RootScreen(app, arguments, links, onPull = ::pull)
                     }
                 }
             }
@@ -137,5 +138,12 @@ class MainActivity : ComponentActivity() {
         // A night in the background moves today on, and a flight the zone, whose broadcast only reaches a running process: read
         // the status now, not up to a minute on. The model checks the zone before every read it makes (LiftAppModel's checkZone).
         model?.refresh()
+        // What's allowed, and what a watch has sent meanwhile. A pull on Today asks for both too.
+        (application as LiftApplication).health?.sync?.look()
+    }
+
+    private suspend fun pull() {
+        model?.refresh()
+        (application as LiftApplication).health?.sync?.pull()
     }
 }

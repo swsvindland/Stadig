@@ -35,6 +35,20 @@ private val TRANSITIVE_GROUPS =
         "com.google.guava",
     )
 
+/**
+ * What a watch's app may not have though a phone's may: a watch has no Health Connect. A module both share would bring it along without a word,
+ * and its service with it.
+ */
+fun phonesAlone(
+    modulePath: String,
+    groups: Collection<String>,
+): List<String> =
+    if (modulePath.endsWith(":wear")) {
+        groups.filter { it.startsWith("androidx.health.connect") }.distinct().sorted()
+    } else {
+        emptyList()
+    }
+
 /** The groups among [groups] that may not ship, sorted and without repeats. */
 fun disallowed(groups: Collection<String>): List<String> =
     groups

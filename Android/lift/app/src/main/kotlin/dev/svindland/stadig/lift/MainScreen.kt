@@ -139,6 +139,7 @@ fun MainScreen(
     sessionLook: Int? = null,
     clock: () -> Long = System::currentTimeMillis,
     links: LiftLinks? = null,
+    onPull: suspend () -> Unit = {},
 ) {
     val stacks = rememberMainStacks(initial)
     // The ids already opened: kept through a recreate, so a rotation doesn't open the same summary again.
@@ -296,6 +297,7 @@ fun MainScreen(
                                 today.retry()
                                 bar.refresh()
                             },
+                            onPull = onPull,
                         )
                     }
                 }

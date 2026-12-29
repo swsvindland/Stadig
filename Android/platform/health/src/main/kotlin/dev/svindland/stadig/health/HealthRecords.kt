@@ -1,5 +1,6 @@
 package dev.svindland.stadig.health
 
+import android.os.SystemClock
 import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.aggregate.AggregateMetric
@@ -25,6 +26,7 @@ import androidx.health.connect.client.units.Percentage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeout
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
@@ -37,6 +39,9 @@ import kotlin.reflect.KClass
 /**
  * What [HealthConnectGateway] reads and writes, over the library's client. Nothing is thrown but the end of the coroutine it runs in, and
  * the log has a kind and an error's class, never its message, which can have a value in it.
+ *
+ * Each question has a limit on how long it may take, and a reading one for all of it: Health Connect answers from another process, which can be
+ * busy, updating or hung. What had no answer in time has failed, as if it had been refused, and what came stands.
  */
 internal class HealthRecords(
     /** Asked for once a call: it throws while Health Connect isn't there. */
@@ -44,6 +49,8 @@ internal class HealthRecords(
     private val ownPackage: String,
     private val appName: (String) -> String?,
     private val now: () -> ZonedDateTime,
+    /** Milliseconds that no change of the clock moves. */
+    private val elapsed: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private suspend fun connected(): HealthConnectClient? =
         try {
@@ -76,7 +83,7 @@ internal class HealthRecords(
         val client = connected() ?: return HealthWritten(done, refused)
         for (write in writes) {
             try {
-                client.send(write)
+                withTimeout(WRITE_MILLIS) { client.send(write) }
                 done += write.number
             } catch (e: Exception) {
                 note(write.kind.key, e)
@@ -138,6 +145,10 @@ internal class HealthRecords(
         private val failed = mutableSetOf<HealthKind>()
         private val wholeFrom = mutableMapOf<HealthKind, Long>()
         private val names = mutableMapOf<String, String?>()
+        private val end = elapsed() + READ_MILLIS
+
+        /** How long the next kind may take. */
+        private fun timeLeft() = minOf(KIND_MILLIS, end - elapsed())
 
         private fun sample(
             at: Instant,
@@ -189,7 +200,7 @@ internal class HealthRecords(
         ): T {
             if (from == null || kind !in allowed) return none
             return try {
-                read(from)
+                withTimeout(timeLeft()) { read(from) }
             } catch (e: Exception) {
                 note(kind.key, e)
                 failed += kind
@@ -355,16 +366,18 @@ internal class HealthRecords(
          * The workouts since [from]. One that's neither known nor the app's own gets its heart rate and distance, which are a question or two
          * each, so there's a most of those in one reading: the ones beyond it aren't handed over, and are new the next time. Nor is one
          * whose totals couldn't be read, since Swift takes a workout in once. The one before it is still asked about, or one that always fails
-         * would keep every older one out, but after two in a row it's the service, too many questions among it.
+         * would keep every older one out, but after two in a row it's the service, too many questions among it. And they stop a while before the
+         * time is up, so that those there was time for are handed over.
          */
         private suspend fun workouts(from: Long): List<HealthWorkout> {
             var left = MOST_NEW
             var missed = 0
+            val until = elapsed() + timeLeft() - 2 * TOTALS_MILLIS
             return all(HealthKind.WORKOUTS, ExerciseSessionRecord::class, from) { it.startTime }.mapNotNull { session ->
                 if (session.metadata.id in plan.known || session.metadata.dataOrigin.packageName == ownPackage) {
                     return@mapNotNull workout(session, Totals())
                 }
-                if (left == 0 || missed == 2) return@mapNotNull null
+                if (left == 0 || missed == 2 || elapsed() >= until) return@mapNotNull null
                 val totals = totals(session)
                 left -= 1
                 missed = if (totals == null) missed + 1 else 0
@@ -404,12 +417,11 @@ internal class HealthRecords(
             if (asked.isEmpty()) return Totals()
             val time = TimeRangeFilter.between(session.startTime, session.endTime)
             return try {
-                val own = client.aggregate(AggregateRequest(asked, time, setOf(session.metadata.dataOrigin)))
-                Totals(
-                    averageHeartRate =
-                        rate?.let { own[it] ?: client.aggregate(AggregateRequest(setOf(it), time))[it] }?.toDouble(),
-                    meters = distance?.let { own[it] }?.inMeters,
-                )
+                withTimeout(TOTALS_MILLIS) {
+                    val own = client.aggregate(AggregateRequest(asked, time, setOf(session.metadata.dataOrigin)))
+                    val beats = rate?.let { own[it] ?: client.aggregate(AggregateRequest(setOf(it), time))[it] }
+                    Totals(averageHeartRate = beats?.toDouble(), meters = distance?.let { own[it] }?.inMeters)
+                }
             } catch (e: IllegalArgumentException) {
                 // It can't be asked about this one, today or tomorrow, and mustn't stand in the way of the ones before it.
                 note("a workout's totals", e)
@@ -454,5 +466,11 @@ internal class HealthRecords(
         /** Of [Round.around]: a minute, which a few weeks come down to in some twenty halvings. */
         const val SHORTEST = 60_000L
         const val MOST_QUESTIONS = 200
+
+        /** For one kind, for all of them, for one workout's totals and for one thing to save. */
+        const val KIND_MILLIS = 10_000L
+        const val READ_MILLIS = 30_000L
+        const val TOTALS_MILLIS = 2_000L
+        const val WRITE_MILLIS = 5_000L
     }
 }

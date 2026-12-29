@@ -29,6 +29,21 @@
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />
 
+    <!-- Health Connect: ten kinds to read and two to save, each a line on its sheet and each asked for in Play's form (HealthKind). Nothing is
+         read with the app closed, nor what's older than thirty days before the first yes: those would be permissions of their own. -->
+    <uses-permission android:name="android.permission.health.READ_WEIGHT" />
+    <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_VO2_MAX" />
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+    <uses-permission android:name="android.permission.health.WRITE_BODY_FAT" />
+
     <!-- Stadig Macro's shared files (:sharing, which has this app's own provider and permission too). Android hides an app that isn't
          named here. -->
     <uses-permission android:name="dev.svindland.stadig.macro.permission.READ_SHARED" />

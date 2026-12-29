@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The tests' own app is the other app that saves workouts (OtherApp), in HealthRoundsDeviceTest. -->
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+
+    <application android:label="Sample Runner">
+        <!-- For the shell alone, which the tests ask through. -->
+        <provider
+            android:name="dev.svindland.stadig.lift.health.OtherApp"
+            android:authorities="dev.svindland.stadig.lift.test.health"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
+        <!-- Health Connect takes nothing from an app without a page that says what for. Nothing opens this. -->
+        <activity
+            android:name="dev.svindland.stadig.lift.health.ReasonsActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

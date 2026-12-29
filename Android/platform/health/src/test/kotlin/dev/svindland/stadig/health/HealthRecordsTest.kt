@@ -22,8 +22,12 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Mass
 import dev.svindland.stadig.health.FakeHealthConnectClient.Companion.result
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
@@ -37,6 +41,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HealthRecordsTest {
     private val client = FakeHealthConnectClient()
     private val zone = ZoneId.of("America/New_York")
@@ -45,6 +50,7 @@ class HealthRecordsTest {
     // The day after the clocks went forward there.
     private var now = ZonedDateTime.of(2026, 3, 9, 21, 0, 0, 0, zone)
     private var connections = 0
+    private var elapsed: () -> Long = { 0 }
     private val records =
         HealthRecords(
             client = {
@@ -57,6 +63,7 @@ class HealthRecordsTest {
                 "Sample Runner".takeIf { source == RUNNER }
             },
             now = { now },
+            elapsed = { elapsed() },
         )
 
     private val nothing = HealthPlan(emptySet(), null, null, null, null, emptySet())
@@ -659,6 +666,68 @@ class HealthRecordsTest {
             assertEquals(sources, reading.workouts.map { it.source })
             assertEquals(listOf("Sample Runner", null, "Sample Runner", null), reading.workouts.map { it.app })
             assertEquals(listOf(RUNNER, "com.example.watch"), named)
+        }
+
+    // Time
+
+    /** Health Connect answers from another process, which can hang. */
+    @Test
+    fun aKindThatNeverAnswersKeepsOutItselfAlone() =
+        runTest {
+            elapsed = { currentTime }
+            client.records =
+                mapOf(
+                    WeightRecord::class to listOf(WeightRecord(at(0), null, Mass.kilograms(80.0), saved("w"))),
+                    ExerciseSessionRecord::class to listOf(workout("a")),
+                )
+            client.before = { if (it == SleepSessionRecord::class) awaitCancellation() }
+            val reading = records.read(everything)
+            assertEquals(setOf(HealthKind.SLEEP), reading.failed)
+            assertEquals(80.0, reading.weight?.value)
+            assertEquals(listOf("a"), reading.workouts.map { it.id })
+            assertEquals(10_000, currentTime)
+        }
+
+    @Test
+    fun aReadingHasAnEnd() =
+        runTest {
+            elapsed = { currentTime }
+            client.before = { if (it != "granted") awaitCancellation() }
+            val reading = records.read(everything)
+            assertEquals(everything.kinds - HealthKind.HEART_RATE - HealthKind.DISTANCE, reading.failed)
+            assertEquals(30_000, currentTime)
+        }
+
+    /** They're new the next time, and the ones that came aren't: a phone that's slow gets through them all. */
+    @Test
+    fun theWorkoutsThereWasTimeForCome() =
+        runTest {
+            elapsed = { currentTime }
+            client.allowed = setOf(HealthKind.WORKOUTS.permission, HealthKind.DISTANCE.permission)
+            client.records = mapOf(ExerciseSessionRecord::class to (1..90L).map { workout("$it", minute = -60 * it) })
+            client.before = { if (it is AggregateRequest) delay(500) }
+            val reading = records.read(workouts.copy(known = setOf("90")))
+            assertEquals((1..12).map { "$it" } + "90", reading.workouts.map { it.id })
+            assertEquals(emptySet(), reading.failed)
+        }
+
+    @Test
+    fun totalsThatNeverComeKeepOutTheirWorkoutAlone() =
+        runTest {
+            elapsed = { currentTime }
+            client.records =
+                mapOf(ExerciseSessionRecord::class to (0..2L).map { workout("$it", minute = -60 * it) })
+            client.before = { if (it == ofItsOwn(0)) awaitCancellation() }
+            assertEquals(listOf("1", "2"), records.read(workouts).workouts.map { it.id })
+        }
+
+    /** Whether it's saved isn't known then: saved again, it's the same record. */
+    @Test
+    fun aWriteThatNeverAnswersIsNotNow() =
+        runTest {
+            client.before = { if (it is ExerciseSessionRecord) awaitCancellation() }
+            assertEquals(HealthWritten(listOf(3), emptyList()), records.write(listOf(fat, session, gone)))
+            assertEquals(5_000, currentTime)
         }
 
     // Writes

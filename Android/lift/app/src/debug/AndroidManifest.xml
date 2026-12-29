@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Health Connect gives nothing to an app without a page that says what for: one address up to Android 13, another from 14. Until that page is
+         written (M3a's Task 13, which takes this file away), a debug build has the app itself in its place, and a release has none and is given
+         nothing. -->
+    <application>
+        <activity-alias
+            android:name="dev.svindland.stadig.lift.health.ReasonsUpTo13"
+            android:exported="true"
+            android:targetActivity="dev.svindland.stadig.lift.MainActivity">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="dev.svindland.stadig.lift.health.ReasonsFrom14"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity="dev.svindland.stadig.lift.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+    </application>
+
+</manifest>

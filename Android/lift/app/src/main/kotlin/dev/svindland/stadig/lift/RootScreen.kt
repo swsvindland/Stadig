@@ -65,17 +65,19 @@ internal val LocalMessageHeight = compositionLocalOf { 0 }
 /**
  * The app's root: what the model's status says to show. Reading it is the plain Ink page; a store that won't open is
  * said in words with Try again (never onboarding laid over it); a person who hasn't set up gets onboarding, and one who
- * has gets the main screen, which follows [links]. Test tags are exposed as resource ids here, for UI automation.
+ * has gets the main screen, which follows [links], and whose pull on Today is [onPull]. Test tags are exposed as resource ids here, for UI
+ * automation.
  */
 @Composable
 fun RootScreen(
     model: LiftAppModel,
     arguments: LaunchArguments,
     links: LiftLinks? = null,
+    onPull: suspend () -> Unit = {},
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     TextLayoutDirection {
-        RootContent(model, arguments, links, state)
+        RootContent(model, arguments, links, onPull, state)
     }
 }
 
@@ -84,6 +86,7 @@ private fun RootContent(
     model: LiftAppModel,
     arguments: LaunchArguments,
     links: LiftLinks?,
+    onPull: suspend () -> Unit,
     state: AppState,
 ) {
     val problem by model.problem.collectAsStateWithLifecycle()
@@ -115,7 +118,7 @@ private fun RootContent(
     val root = Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true }
     RootPage(said, undo, root) { problemHeight ->
         CompositionLocalProvider(LocalMessageHeight provides problemHeight) {
-            Page(model, arguments, links, state)
+            Page(model, arguments, links, onPull, state)
         }
     }
 }
@@ -126,6 +129,7 @@ private fun Page(
     model: LiftAppModel,
     arguments: LaunchArguments,
     links: LiftLinks?,
+    onPull: suspend () -> Unit,
     state: AppState,
 ) {
     when (state) {
@@ -149,6 +153,7 @@ private fun Page(
                         sessionSheet = arguments.sessionSheet,
                         sessionLook = arguments.sessionLook,
                         links = links,
+                        onPull = onPull,
                     )
                 } else {
                     // There's nothing to start yet, and the end of setup isn't to start what was asked for before it.

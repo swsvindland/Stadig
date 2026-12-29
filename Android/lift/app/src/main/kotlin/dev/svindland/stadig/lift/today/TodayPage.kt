@@ -19,10 +19,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +84,7 @@ import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayText
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.shared.WeekDayView
+import kotlinx.coroutines.launch
 import java.util.Locale
 import dev.svindland.stadig.lift.shared.R as SharedR
 import java.time.format.TextStyle as DayStyle
@@ -103,7 +111,7 @@ private const val PERCENT = 100f
  * Start asks for notifications the first time ([arguments] says when not to). While [asksRecovery], the gym's sauna question pops up
  * too; [onRecoveryAsked] is it being answered or put away.
  *
- * [onRetry] is Try again's, for a page that couldn't be read.
+ * [onRetry] is Try again's, for a page that couldn't be read. [onPull] is a pull on the page, which has its mark turning until that returns.
  *
  * It pads itself for the system bars (`safeDrawingPadding`, which a parent's consumed insets reduce).
  */
@@ -125,6 +133,7 @@ fun TodayPage(
     launchSheet: TodaySheet? = null,
     onLaunched: () -> Unit = {},
     onRetry: () -> Unit = model::retry,
+    onPull: suspend () -> Unit = {},
 ) {
     // The first Start asks for notifications, so "Rest's up" can come (P71); the session starts either way.
     val askForNotifications = rememberNotificationAsk(arguments.uiTesting)
@@ -147,12 +156,7 @@ fun TodayPage(
     // As Plan's column, it has the place it was left at back with its first answer.
     val answered = state.screen != null || state.problem != null
     val scrolls = if (answered) Modifier.verticalScroll(rememberScrollState()) else Modifier
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(Ink.ground.resolve()),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    PulledPage(onPull, modifier.fillMaxSize().background(Ink.ground.resolve())) {
         Column(
             Modifier
                 .safeDrawingPadding()
@@ -198,6 +202,44 @@ fun TodayPage(
         )
     }
     TodaySheets(sheets, tape)
+}
+
+/** [content] with a pull at its top, whose mark turns until [onPull] has returned. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PulledPage(
+    onPull: suspend () -> Unit,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val pull = rememberPullToRefreshState()
+    var turns by remember { mutableStateOf(false) }
+    PullToRefreshBox(
+        isRefreshing = turns,
+        onRefresh = {
+            scope.launch {
+                turns = true
+                try {
+                    onPull()
+                } finally {
+                    turns = false
+                }
+            }
+        },
+        modifier = modifier,
+        state = pull,
+        contentAlignment = Alignment.TopCenter,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pull,
+                isRefreshing = turns,
+                modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().testTag("today.pull"),
+                containerColor = Ink.raised.resolve(),
+                color = LocalAccent.current.resolve(),
+            )
+        },
+    ) { content() }
 }
 
 /** The page's cards, in iOS's order. */

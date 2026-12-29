@@ -309,6 +309,8 @@ class LaunchArgumentsTest {
                     "-sharedProfile",
                     "-liveNotice",
                     "-widgetFile",
+                    "-health",
+                    "connected",
                 )
         val parsed = LaunchArguments.parse(args, debug = false)
         assertEquals(LaunchArguments.NONE, parsed)

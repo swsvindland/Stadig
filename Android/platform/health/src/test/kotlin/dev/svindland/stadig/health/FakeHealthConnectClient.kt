@@ -44,8 +44,8 @@ internal class FakeHealthConnectClient(
     /** When there's a record the library won't build, by its type: a page with one on it throws. */
     var unbuildable: Map<KClass<out Record>, List<Instant>> = emptyMap()
 
-    /** Called before anything is answered, with what's asked: to throw what Health Connect throws. */
-    var before: (Any) -> Unit = {}
+    /** Called before anything is answered, with what's asked: to throw what Health Connect throws, or to take its time. */
+    var before: suspend (Any) -> Unit = {}
 
     override val permissionController get() = this
 

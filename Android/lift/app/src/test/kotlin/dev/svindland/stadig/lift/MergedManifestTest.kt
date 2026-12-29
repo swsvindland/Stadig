@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift
 
+import dev.svindland.stadig.lift.health.LiftHealth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,7 +35,7 @@ class MergedManifestTest {
                 .flatMap(::all)
                 .filter { it.android("exported") != "false" }
         val names = open.map { it.android("name") }
-        assertEquals(setOf("dev.svindland.stadig.lift.MainActivity", PROVIDER) + ASKING.keys, names.toSet())
+        assertEquals(setOf("dev.svindland.stadig.lift.MainActivity", PROVIDER, HEALTH) + ASKING.keys, names.toSet())
         assertEquals(names.size, names.toSet().size)
         // androidx's, each for one who alone has what it asks for: adb, or Android itself.
         for ((name, permission) in ASKING) {
@@ -108,6 +109,19 @@ class MergedManifestTest {
                 "android.permission.SCHEDULE_EXACT_ALARM",
                 // WorkManager's, which a widget is drawn in.
                 "android.permission.WAKE_LOCK",
+                // Ten kinds to read and two to save. None to read with the app closed, nor what's older than Health Connect gives by itself.
+                "android.permission.health.READ_BODY_FAT",
+                "android.permission.health.READ_DISTANCE",
+                "android.permission.health.READ_EXERCISE",
+                "android.permission.health.READ_HEART_RATE",
+                "android.permission.health.READ_HEART_RATE_VARIABILITY",
+                "android.permission.health.READ_RESTING_HEART_RATE",
+                "android.permission.health.READ_SLEEP",
+                "android.permission.health.READ_STEPS",
+                "android.permission.health.READ_VO2_MAX",
+                "android.permission.health.READ_WEIGHT",
+                "android.permission.health.WRITE_BODY_FAT",
+                "android.permission.health.WRITE_EXERCISE",
                 // androidx's, for receivers of the app's own.
                 "dev.svindland.stadig.lift.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
                 OTHERS,
@@ -167,11 +181,14 @@ class MergedManifestTest {
         )
     }
 
-    /** Without it Android 11 and later say the other app isn't there. */
+    /** Without it Android 11 and later say the other app isn't there, and up to Android 13 that Health Connect isn't. */
     @Test
-    fun stadigMacroIsNamedToBeSeen() {
+    fun stadigMacroAndHealthConnectAreNamedToBeSeen() {
         val seen = all("queries").flatMap { queries -> all("package").filter { it.parentNode === queries } }
-        assertEquals(listOf("dev.svindland.stadig.macro"), seen.map { it.android("name") })
+        assertEquals(
+            setOf("dev.svindland.stadig.macro", "com.google.android.apps.healthdata"),
+            seen.map { it.android("name") }.toSet(),
+        )
     }
 
     /**
@@ -187,8 +204,18 @@ class MergedManifestTest {
         assertEquals(null, layout.android("minHeight"))
     }
 
+    /** A kind that's asked for and isn't in the manifest is left off Health Connect's sheet without a word. */
+    @Test
+    fun healthConnectsSheetAsksForWhatTheManifestHas() {
+        val named = all("uses-permission").map { it.android("name").orEmpty() }.filter { ".permission.health." in it }
+        assertEquals(LiftHealth.KINDS.map { it.permission }.sorted(), named.sorted())
+    }
+
     private companion object {
         const val PROVIDER = "dev.svindland.stadig.sharing.SharedFilesProvider"
+
+        /** The library's: Health Connect's app, up to Android 13, asks it whether this one is on screen. It hands out nothing of the person's. */
+        const val HEALTH = "androidx.health.platform.client.impl.sdkservice.HealthDataSdkService"
         val ASKING =
             mapOf(
                 // Sets the app's profile up.

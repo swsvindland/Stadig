@@ -76,13 +76,13 @@ class FakeLiftAppBridge(
     val swapAnswers = ConcurrentLinkedQueue<BridgeResult<SwapScreen>>()
     val healthAnswers = ConcurrentLinkedQueue<BridgeResult<HealthAnswer>>()
     val takeHealthAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
-    val healthWritesAnswers = ConcurrentLinkedQueue<BridgeResult<HealthWrites>>()
+    val healthWritesAnswers = ConcurrentLinkedQueue<BridgeResult<String>>()
     val debugAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
 
     val tapCalls = mutableListOf<TodayRequest>()
-    val healthCalls = mutableListOf<HealthRequest>()
-    val takeHealthCalls = mutableListOf<HealthReading>()
-    val healthWritesCalls = mutableListOf<HealthWritesRequest>()
+    val healthCalls = mutableListOf<String>()
+    val takeHealthCalls = mutableListOf<String>()
+    val healthWritesCalls = mutableListOf<String>()
     val lifeModeCalls = mutableListOf<LifeModeRequest>()
     val activityCalls = mutableListOf<ActivityRequest>()
     val checkInCalls = mutableListOf<CheckInRequest>()
@@ -778,18 +778,18 @@ class FakeLiftAppBridge(
     }
 
     override suspend fun health(
-        request: HealthRequest,
+        request: String,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<HealthAnswer> {
-        log += "health:${request.kind}"
+        log += "health"
         healthCalls += request
         moments += StatusCall(nowMillis, zoneId)
         return checkNotNull(healthAnswers.poll()) { "No answer to a look at Health Connect queued" }
     }
 
     override suspend fun takeHealth(
-        reading: HealthReading,
+        reading: String,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<AppStatus> {
@@ -800,10 +800,10 @@ class FakeLiftAppBridge(
     }
 
     override suspend fun healthWrites(
-        request: HealthWritesRequest,
+        request: String,
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<HealthWrites> {
+    ): BridgeResult<String> {
         log += "healthWrites"
         healthWritesCalls += request
         moments += StatusCall(nowMillis, zoneId)

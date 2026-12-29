@@ -1,8 +1,10 @@
 // Health Connect for both phone apps: whether it's there, what the person allows, what's in it, and what the app puts in it. It hands
 // over what it read as it read it, and decides nothing about it: what counts, and as what, is Swift's. The permissions are in each app's
-// manifest, or one app would ask for the other's.
+// manifest, or one app would ask for the other's. The rounds are here too (HealthSync), over the three calls that each app's Swift answers.
 plugins {
     id("stadig.android-library")
+    // What goes to and fro with an app's Swift (core/HealthContract.kt).
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -28,6 +30,8 @@ android {
 
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
+    // How both apps read what Swift sends, and what a call that failed says. It packs no Swift: each app's own answers (HealthCore).
+    api(project(":swiftcall"))
     // The sheet that asks is an activity's contract, which the apps launch.
     api(libs.androidx.activity)
     implementation(libs.androidx.health.connect) {

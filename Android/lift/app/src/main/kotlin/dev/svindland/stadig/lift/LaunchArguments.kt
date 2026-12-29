@@ -87,6 +87,11 @@ data class LaunchArguments(
     val liveNotice: Boolean = false,
     /** `-widgetFile`: the next session on the home screen is this launch's, though its lifter is made up or nothing of theirs is kept. */
     val widgetFile: Boolean = false,
+    /**
+     * `-health <state>`: a made-up Health Connect in the place of the phone's (`off`, `missing`, `unavailable`, `notAsked`, `refused`, `noSteps`,
+     * `connected`, `slow`, `failing`), and what was chosen about it is forgotten. A launch that keeps nothing has none without it.
+     */
+    val health: String? = null,
 ) {
     /** Whether the home screen's widget is fed: the person's own launch does it, and a made-up lifter's only when it's asked for. */
     val feedsTheWidget: Boolean
@@ -219,6 +224,7 @@ data class LaunchArguments(
                 sharedProfile = "-sharedProfile" in args,
                 liveNotice = "-liveNotice" in args,
                 widgetFile = "-widgetFile" in args,
+                health = valueAfter("-health", args),
             )
         }
 
