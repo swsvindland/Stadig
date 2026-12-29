@@ -90,7 +90,8 @@ extension MacroCoreSuites {
                 try !isUp([MacroPutAway(key: "zinc", untilMillis: HandLog.now + 1)]) && isUp([MacroPutAway(key: "zinc", untilMillis: HandLog.now)]))
         }
 
-        /// One at a time, as on iOS: the next is up once the first has been put away.
+        /// One at a time, as on iOS, and the one furthest past its limit first: 65 mg of iron with the most at 45, before 50 of zinc at 40. The
+        /// next is up once that has been put away.
         @Test func theNextLimitTakesItsPlace() throws {
             let app = try HandWeek.app { [HandWeek.bowl($0)] }
             try HandWeek.take("Zinc 50", "Zinc", mg: 50, app)
@@ -98,10 +99,8 @@ extension MacroCoreSuites {
             func limits(_ away: [MacroPutAway] = []) throws -> [String] {
                 try HandLog.more(app, away: away).upNext.compactMap { $0.overLimit?.key }
             }
-            let first = try #require(try limits().first)
-            #expect(try limits().count == 1)
-            let second = try limits(try HandWeek.putAway(app, first))
-            #expect(Set([first] + second) == ["zinc", "iron"] && second.count == 1)
+            #expect(try limits() == ["iron"])
+            #expect(try limits(try HandWeek.putAway(app, "iron")) == ["zinc"])
         }
 
         // MARK: Your shape

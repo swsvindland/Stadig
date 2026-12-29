@@ -2,6 +2,9 @@
 
 Product calls an agent made without your sign-off, newest first: what was decided, why when it isn't obvious, and what's still open. "You" is the owner. A call that's settled, superseded or no longer true is changed or deleted, not kept as history: git has every older version, including the 445 KB one this was compacted from on 2026-11-30.
 
+- **Android M5d: a nutrient past its safe limit, in Stadig Macro's Up next** (2026-12-28, `claude/android-apps`). How it works is in `docs/android.md` (Stadig Macro's nutrients, food quality and the week's food).
+  - **Open, yours, and not signed off by the owner: "Not now" on "Low on iron" also hides "Iron is over the safe upper limit",** for the rest of the three days, on the iPhone and on Android alike. Both are put away under the nutrient's own key. So somebody who puts the food advice away and then takes too much of a supplement isn't told in Up next until the three days are over, though the nutrients' card and page still say it. To mend it, the limit gets a key of its own, in both apps.
+  - **The limit's line is never cut on Android.** An iPhone cuts it at two lines at the usual text sizes, and what goes is "Ask your doctor first if it was prescribed.". If wrong, one word; if right, the iPhone should have it too.
 - **Android: what Stadig Macro's weigh-in says and saves** (2026-12-26, `claude/android-apps`). How it works is in `docs/android.md` (What's waiting on Today, and weighing in).
   - **Open, yours: a number nobody has typed is asked for again when the unit changes under the open sheet.** It opens with the last weight, 82.3 kg. Left as it is, that becomes 82.3 lb with Save on, and is kept as 37 kg, which is what the iPhone does. Should it ask again too? If wrong, one condition.
   - **A weight nobody could have is said to be one:** "That doesn't look like a weight in kg. Check the number.", once its field is left. On iOS Save is only off, and nothing says why. If wrong, one sentence.

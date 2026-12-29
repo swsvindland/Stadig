@@ -25,7 +25,10 @@ data class MacroTodayState(
     val problem: BridgeProblem?,
     /** What's waiting, the Weight tile and the day's mark. */
     val more: MacroTodayMore? = null,
-    /** What fits' Log takes no tap: its dinner is on its way, or it's in and [more] is from before that. */
+    /**
+     * What fits' Log takes no tap: its dinner is on its way, or it's in and [more] is from before that. So it is when [more] couldn't be
+     * read since something else was written, but not while it's being read: the button would go off and on with each write.
+     */
     val holdsFits: Boolean = false,
 )
 
@@ -111,11 +114,12 @@ class MacroTodayViewModel(
                 more = (more as? BridgeResult.Ok)?.value ?: before.more,
                 holdsFits = before.holdsFits,
             )
-        if (logging?.isActive != true) letGoOfFits()
+        if (logging?.isActive != true) holdOrLetGoOfFits()
     }
 
-    /** What fits takes a tap again, once the page has been read since the last write. */
-    private fun letGoOfFits() = mutableState.update { it.copy(holdsFits = it.holdsFits && isBehind()) }
+    /** What fits takes a tap again once the page has been read since the last write, and none from when that failed until then. */
+    private fun holdOrLetGoOfFits() =
+        mutableState.update { it.copy(holdsFits = isBehind() && (it.holdsFits || more is BridgeResult.Failed)) }
 
     private fun isBehind(): Boolean {
         val written = (model.state.value as? MacroAppState.Ready)?.status?.revision ?: return true
@@ -136,7 +140,7 @@ class MacroTodayViewModel(
             viewModelScope.launch {
                 if (model.logFits(tap.request.action, row) is BridgeResult.Failed) lost.lost(tap)
                 pullMore()
-                letGoOfFits()
+                holdOrLetGoOfFits()
             }
     }
 

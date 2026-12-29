@@ -395,6 +395,27 @@ class MacroTodayViewModelTest {
             assertEquals(emptyList(), dinners())
         }
 
+    /** The page couldn't be read after something else was written: a tap on its row does nothing until it has been, and the button says so. */
+    @Test
+    fun aRowThatCantBeReadAfterAWriteIsHeld() =
+        runTest {
+            val viewModel = evening(receipt(revision = 3))
+            fake.moreAnswers += List(4) { BridgeResult.Failed(BridgeProblem.Storage) }
+            written = 2
+            model.refresh()
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+            assertTrue(viewModel.state.value.holdsFits)
+            viewModel.log(dinner)
+            assertEquals(emptyList(), dinners())
+
+            read = 2
+            fake.moreAnswers.clear()
+            viewModel.retry()
+            assertFalse(viewModel.state.value.holdsFits)
+            viewModel.log(dinner)
+            assertEquals(1, dinners().size)
+        }
+
     /** With an action of its own the second tap could log it twice, and Undo take back only the last. */
     @Test
     fun aDinnerThatFailedIsTheSameOneAgainUntilItsLetGoOf() =

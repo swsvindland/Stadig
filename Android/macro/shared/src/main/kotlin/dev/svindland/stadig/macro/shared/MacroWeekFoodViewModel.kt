@@ -17,7 +17,10 @@ data class MacroWeekFoodState(
     val food: MacroWeekFood?,
     /** Why the newest read failed. */
     val problem: BridgeProblem?,
-    /** The fix's Log takes no tap: its food is on its way, or [food] is from before the last write, whatever that was. */
+    /**
+     * The fix's Log takes no tap: its food is on its way, or it's in and [food] is from before that. So it is when [food] couldn't be read
+     * since something else was written, but not while it's being read: the button would go off and on with each write.
+     */
     val holdsFix: Boolean = false,
 )
 
@@ -37,12 +40,16 @@ class MacroWeekFoodViewModel(
         ) { model.weekFood(search = false) }
 
     private val logging = MutableStateFlow(false)
+
+    /** The [revision][MacroWeekFood.revision] of the card whose food went into the log. */
+    private val loggedFrom = MutableStateFlow<Long?>(null)
     private val lost = MacroLostTaps(model, MacroFixRequest::action) { it.copy(action = "") }
 
     val state: StateFlow<MacroWeekFoodState> =
-        combine(reader.state, logging, model.state) { page, logging, app ->
-            val isBehind = page.screen?.isBehind(app) == true
-            MacroWeekFoodState(page.screen, page.problem, holdsFix = logging || isBehind)
+        combine(reader.state, logging, loggedFrom, model.state) { page, logging, loggedFrom, app ->
+            val card = page.screen
+            val isOver = card != null && (card.revision == loggedFrom || page.problem != null) && card.isBehind(app)
+            MacroWeekFoodState(card, page.problem, holdsFix = logging || isOver)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), MacroWeekFoodState(food = null, problem = null))
 
     /** After a failure: asks again. */
@@ -65,7 +72,11 @@ class MacroWeekFoodViewModel(
                 }
 
                 is BridgeResult.Ok -> {
-                    if (answer.value.canRetry != null) reader.pull().join()
+                    if (answer.value.canRetry == null) {
+                        loggedFrom.value = card.revision
+                    } else {
+                        reader.pull().join()
+                    }
                 }
             }
             logging.value = false

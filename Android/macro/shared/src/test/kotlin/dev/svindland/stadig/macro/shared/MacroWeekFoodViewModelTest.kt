@@ -156,6 +156,33 @@ class MacroWeekFoodViewModelTest {
             assertEquals(2, logs().distinct().size)
         }
 
+    /** It's in, and the card that comes is still from before it. */
+    @Test
+    fun aFoodThatsLoggedHoldsTheFixUntilTheCardIsRead() =
+        runTest {
+            val card = shown(receipt(revision = 2))
+            written = 2
+            card.log(NutrientFixtures.SEEDS)
+            assertNull(card.state.value.problem)
+            assertTrue(card.state.value.holdsFix)
+            written = 3
+            read = 3
+            model.refresh()
+            assertFalse(card.state.value.holdsFix)
+        }
+
+    /** Something else was logged. No tap is on its way, so the button isn't seen to go off and on while the card is read. */
+    @Test
+    fun anotherWriteDoesntHoldTheFix() =
+        runTest {
+            val card = shown()
+            written = 2
+            model.refresh()
+            assertFalse(card.state.value.holdsFix)
+            card.log(NutrientFixtures.SEEDS)
+            assertEquals(emptyList(), logs())
+        }
+
     /** Something else was logged, and the card can't be read after it. A tap would do nothing, and the button says so. */
     @Test
     fun aCardFromBeforeAnotherWriteTakesNoTap() =
