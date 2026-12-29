@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -219,8 +220,7 @@ private fun DockSlab(
     val keyboard = WindowInsets.ime
     val scroll = rememberScrollState()
     val room = remember { mutableIntStateOf(0) }
-    val said = if (announcement.text.isEmpty()) 0.dp else DOCK_GAP + 1.dp
-    Column(
+    Box(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -228,20 +228,27 @@ private fun DockSlab(
                 // The page gives it all that's left under its top. While a number is typed the sets can do without theirs.
                 val sets = (SETS_LEAST.roundToPx() - keyboard.getBottom(this)).coerceAtLeast(0)
                 val most = minOf(tallest.roundToPx(), page.maxHeight - sets).coerceAtLeast(0)
-                room.intValue = most - DOCK_PADDING.roundToPx() * 2 - said.roundToPx()
+                room.intValue = most - DOCK_PADDING.roundToPx() * 2
                 val placed = dock.measure(page.copy(minHeight = 0, maxHeight = most))
                 layout(placed.width, placed.height) { placed.place(0, 0) }
             }.clip(shape)
             .background(Ink.surface.resolve())
             .border(1.dp, Ink.hairline.resolve(), shape)
             .testTag("session.dock")
-            .ignoringSecondTap(step, fromTheFirst = false)
-            .scrollMark(scroll, inside = DOCK_PADDING)
-            .verticalScroll(scroll)
-            .padding(DOCK_PADDING),
-        verticalArrangement = Arrangement.spacedBy(DOCK_GAP),
+            .ignoringSecondTap(step, fromTheFirst = false),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        CompositionLocalProvider(LocalDockRoom provides room) { content() }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .scrollMark(scroll, inside = DOCK_PADDING)
+                .verticalScroll(scroll)
+                .padding(DOCK_PADDING),
+            verticalArrangement = Arrangement.spacedBy(DOCK_GAP),
+        ) {
+            CompositionLocalProvider(LocalDockRoom provides room) { content() }
+        }
+        // Over the rest: a set that just fits has no room to give it.
         Said(announcement, tag = "session.announcement")
     }
 }
@@ -249,11 +256,16 @@ private fun DockSlab(
 /** How much of what's in it the slab can show, in pixels. */
 private val LocalDockRoom = staticCompositionLocalOf<IntState> { mutableIntStateOf(NO_END) }
 
-/** The numbers of an [AnsweredDock]: where the first of them ends, from the top of its [column], in pixels, and whether all of it scrolls. */
+/**
+ * The numbers of an [AnsweredDock]: where the first of them ends, from the top of its [column], in pixels, and whether all of it scrolls.
+ * The one that's being typed is [typing], and stays [typed] until the dock has scrolled another way since.
+ */
 private class DockNumbers {
     var column: LayoutCoordinates? = null
     val firstEnds = mutableIntStateOf(0)
     val scrollWhole = mutableStateOf(false)
+    var typing: BringIntoViewRequester? = null
+    var typed: BringIntoViewRequester? = null
 }
 
 private val LocalDockNumbers = staticCompositionLocalOf<DockNumbers?> { null }
@@ -269,27 +281,61 @@ internal fun Modifier.dockBeginsWith(): Modifier {
 }
 
 /**
- * On each number of an [AnsweredDock]: brings the one being typed back into view once the dock scrolls another way. Compose looks after a
- * field that a smaller window cuts off, but goes by where it was before that.
+ * On each number of an [AnsweredDock]: the one being typed, or just typed, is brought back into view once the dock scrolls another way, as it
+ * does when the keyboard comes and when it goes. Compose looks after a field that a smaller window cuts off, but goes by where it was before.
  */
 @Composable
 internal fun Modifier.staysInSight(): Modifier {
-    val whole = LocalDockNumbers.current?.scrollWhole ?: return this
+    val numbers = LocalDockNumbers.current ?: return this
     val number = remember { BringIntoViewRequester() }
-    var typing by remember { mutableStateOf(false) }
-    LaunchedEffect(whole) { snapshotFlow { whole.value }.drop(1).collectLatest { if (typing) number.bringIntoView() } }
-    return onFocusChanged { typing = it.hasFocus }.bringIntoViewRequester(number)
+    return onFocusChanged {
+        if (it.hasFocus) {
+            numbers.typing = number
+            numbers.typed = number
+        } else if (numbers.typing === number) {
+            numbers.typing = null
+        }
+    }.bringIntoViewRequester(number)
+}
+
+/**
+ * On each number of an [AnsweredDock]: the room that why it was [refused] took stays its own once it's put right, until the next set. A dock
+ * scrolled to its end would go down by as much without it, and a second tap on + would find another number's there.
+ */
+@Composable
+internal fun Modifier.keepsItsRoom(refused: Boolean): Modifier {
+    if (LocalDockNumbers.current == null) return this
+    val room = remember(LocalWindow.current) { intArrayOf(0) }
+    return layout { stepper, page ->
+        val placed = stepper.measure(page)
+        if (refused) room[0] = placed.height
+        layout(placed.width, maxOf(placed.height, room[0])) { placed.place(0, 0) }
+    }
+}
+
+/** On what a tap has just opened or added, which can be under the edge of what scrolls: comes into view as it's made. */
+@Composable
+internal fun Modifier.comesInSight(): Modifier {
+    val place = remember { BringIntoViewRequester() }
+    LaunchedEffect(place) {
+        // Once it's laid out.
+        withFrameNanos {}
+        place.bringIntoView()
+    }
+    return bringIntoViewRequester(place)
 }
 
 /**
  * A dock that ends in [answers] to pick from. They stay in sight, all of them, and the [numbers] over them scroll where there isn't room for
  * both, as iOS's cardio ratings do at its largest text sizes: nobody should have to guess that there's a third answer. All of it scrolls
- * where that would leave too little for the first number, and for as long as the keyboard is up or a number [isRefused]: that number comes
- * before the answers, and what scrolls mustn't change under it with every step the keyboard takes.
+ * where that would leave too little for the first number, and from when a number is [refused] until the next set: that number comes before
+ * the answers, and once + has put it right a second tap has to find + where it was. While the keyboard is up all of it does too, also where
+ * the answers would fit over it, so that what scrolls is the same from its first step to its last. Once it has gone they can come up under a
+ * finger meant for something else, and take no tap for a double tap's time.
  */
 @Composable
 internal fun AnsweredDock(
-    isRefused: Boolean,
+    refused: RefusedNumbers,
     answers: @Composable () -> Unit,
     numbers: @Composable ColumnScope.() -> Unit,
 ) {
@@ -297,6 +343,18 @@ internal fun AnsweredDock(
     val keyboard = WindowInsets.ime
     val scroll = rememberScrollState()
     val over = remember { DockNumbers() }
+    var wasRefused by remember { mutableStateOf(false) }
+    if (refused.all.isNotEmpty()) wasRefused = true
+    LaunchedEffect(over) {
+        snapshotFlow { over.scrollWhole.value }.drop(1).collectLatest {
+            val typed = over.typed
+            over.typed = over.typing
+            typed?.bringIntoView()
+        }
+    }
+    val answering: @Composable () -> Unit = {
+        Box(Modifier.ignoringSecondTap(over.scrollWhole.value, fromTheFirst = false)) { answers() }
+    }
     val scrolling: @Composable () -> Unit = {
         CompositionLocalProvider(LocalDockNumbers provides over) {
             Column(
@@ -310,11 +368,11 @@ internal fun AnsweredDock(
             )
         }
     }
-    Layout(listOf(scrolling, answers)) { (above, below), page ->
+    Layout(listOf(scrolling, answering)) { (above, below), page ->
         val foot = below.single().measure(page.copy(minHeight = 0))
         val gap = DOCK_GAP.roundToPx()
         val left = room.intValue - gap - foot.height
-        val whole = isRefused || keyboard.getBottom(this) > 0 || left < maxOf(over.firstEnds.intValue, 1)
+        val whole = wasRefused || keyboard.getBottom(this) > 0 || left < maxOf(over.firstEnds.intValue, 1)
         over.scrollWhole.value = whole
         val top = above.single().measure(page.copy(minHeight = 0, maxHeight = if (whole) NO_END else left))
         layout(page.maxWidth, top.height + gap + foot.height) {

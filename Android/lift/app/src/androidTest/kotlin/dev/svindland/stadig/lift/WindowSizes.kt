@@ -28,21 +28,28 @@ enum class WindowSize(
  * has the activity made again. Android holds a size to a multiple of the screen there is: this checkout's emulator gives all of these, and
  * the one at Android 12, which allows twice each side, only [WindowSize.SideSmall] and [WindowSize.FoldSmall].
  *
- * If a run is killed meanwhile: `adb shell wm size reset`.
+ * If a run is killed meanwhile: `adb shell wm size reset`, and `adb shell wm density reset`.
  */
 class WindowSizes : ExternalResource() {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val resources = instrumentation.targetContext.resources
     private var usual: Pair<Int, Int>? = null
+    private var sharper = false
 
     fun resize(size: WindowSize) = resize(size.across, size.down)
 
-    /** To a size that not every page is tried in, in dp. */
+    /** To a size that not every page is tried in, in dp. With [dpi] it's that sharp too, so nothing of the app may be open then. */
     fun resize(
         across: Int,
         down: Int,
+        dpi: Int? = null,
     ) {
         if (usual == null) usual = now()
+        if (dpi != null) {
+            sharper = true
+            shell("wm density $dpi")
+            waitFor("$dpi dpi") { resources.displayMetrics.densityDpi == dpi }
+        }
         val density = resources.displayMetrics.density
         shell("wm size ${(across * density).roundToInt()}x${(down * density).roundToInt()}")
         waitFor("$across by $down") { (isAcross, isDown) -> isAcross == across && isDown in down - BARS..down }
@@ -51,6 +58,7 @@ class WindowSizes : ExternalResource() {
     override fun after() {
         val before = usual ?: return
         shell("wm size reset")
+        if (sharper) shell("wm density reset")
         waitFor("The phone's own size") { it == before }
     }
 

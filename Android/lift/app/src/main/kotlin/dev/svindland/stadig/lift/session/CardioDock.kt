@@ -278,7 +278,7 @@ private fun Confirming(
     }
     val refused = taps.entry.refused
     AnsweredDock(
-        isRefused = refused.all.isNotEmpty(),
+        refused,
         // Just right is the accent as a set's is, but not while there's a number to read first.
         answers = { CardioRatings(filled = if (cardio.needsNumbers) null else Rating.JustRight, onRate = taps::rate) },
     ) {

@@ -19,7 +19,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -102,6 +104,10 @@ internal fun SetPartsRow(
     val strings = strings()
     // The weight being changed: the part's place from 0, kept through a recreate.
     var changing by rememberSaveable { mutableStateOf<Int?>(null) }
+    // The one a tap has opened, and how many parts there were before any was added: what's new comes into view, and only as it comes.
+    var opened by remember { mutableStateOf<Int?>(null) }
+    var had by remember { mutableIntStateOf(parts.parts.size) }
+    if (parts.parts.size < had) had = parts.parts.size
     val burst = parts.style == SetStyle.RestPause
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -171,12 +177,15 @@ internal fun SetPartsRow(
                         style = parts.style,
                         target = target,
                         send = send,
-                        onWeight = { changing = if (changing == index) null else index },
+                        onWeight = {
+                            changing = if (changing == index) null else index
+                            opened = changing
+                        },
                         modifier =
                             Modifier
-                                .weight(
-                                    1f,
-                                ).then(if (burst) Modifier else Modifier.widthIn(min = DROP_MIN_WIDTH)),
+                                .weight(1f)
+                                .then(if (burst) Modifier else Modifier.widthIn(min = DROP_MIN_WIDTH))
+                                .then(if (index >= had) Modifier.comesInSight() else Modifier),
                     )
                 }
             }
@@ -195,7 +204,10 @@ internal fun SetPartsRow(
                                     send(it)
                                 },
                                 error = isRefused,
-                                modifier = Modifier.refusedStepper(refused, EditNumber.Load, index),
+                                modifier =
+                                    Modifier
+                                        .refusedStepper(refused, EditNumber.Load, index)
+                                        .then(if (index == opened) Modifier.comesInSight() else Modifier),
                             )
                         }
                     }

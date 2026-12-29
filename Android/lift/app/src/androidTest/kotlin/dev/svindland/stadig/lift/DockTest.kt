@@ -2,14 +2,18 @@ package dev.svindland.stadig.lift
 
 import android.animation.ValueAnimator
 import android.content.Intent
+import android.os.Build
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -24,6 +28,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -281,6 +286,9 @@ class DockTest {
                 rule.drawn("logger.load.entry").startsWith("82,5")
         }
         assertEquals("82,5 $unit", rule.drawn("logger.load.entry"))
+        // They come up as the keyboard goes, and take no tap at first.
+        waitForNoKeyboard()
+        rule.waitToStandStill("logger.ratingOrange")
         click("logger.ratingOrange")
         waitFor("session.loggedSet")
         assertTrue(
@@ -443,6 +451,215 @@ class DockTest {
         return cut
     }
 
+    /**
+     * + puts a refused number right, and a second tap goes right after the first. What's under the finger by then is the same button, not an
+     * answer or another number.
+     */
+    @Test
+    fun aRefusedNumberPutRightStaysUnderTheFinger() {
+        val gone = mutableListOf<String>()
+        for ((window, text, number) in listOf(
+            Triple(360 to 800, 1.3f, "cardio.time"),
+            Triple(360 to 800, 1f, "logger.part.1.load"),
+            Triple(320 to 700, 2f, "logger.reps"),
+        )) {
+            sizes.resize(window.first, window.second)
+            withText(text) {
+                val answer = refuse(number)
+                val before = place("$number.plus")
+                rule.onNodeWithTag("$number.plus").performClick()
+                waitGone("$number.error")
+                rule.waitToStandStill("$number.entry")
+                val after = place("$number.plus")
+                if (before != after) gone += "$number, $window at $text: + was at $before and is at $after"
+                // And nothing is logged with the next tap there, whatever it's on.
+                rule.onRoot().performTouchInput { click(before.center) }
+                rule.waitForIdle()
+                Thread.sleep(500)
+                if (!exists(answer)) gone += "$number, $window at $text: it's logged"
+            }
+        }
+        assertEquals("What a second tap meets", emptyList<String>(), gone)
+    }
+
+    /** Types what [number] can't be and taps an answer over it, as Swift holds it, the keyboard gone again. The answer's tag. */
+    private fun refuse(number: String): String {
+        val answer = if (number.startsWith("cardio")) CARDIO_RATINGS[1] else RATINGS[1]
+        when {
+            number == "cardio.time" -> {
+                launchAgain("cardioBaseline")
+                click("logger.done")
+            }
+
+            number.startsWith("logger.part") -> {
+                launchAgain("drop-set")
+                click(number.removeSuffix("load") + "weight")
+            }
+
+            else -> {
+                launchAgain("set")
+            }
+        }
+        waitFor("$number.entry")
+        passTheDoubleTap()
+        rule.onNodeWithTag("$number.entry").performScrollTo()
+        click("$number.entry")
+        rule.waitForTheKeyboard(checkNotNull(scenario), "$number.entry")
+        rule.onNodeWithTag("$number.entry").performTextReplacement("1e2")
+        rule.onNodeWithTag(answer).performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("$number.error")
+        waitForNoKeyboard()
+        rule.waitToStandStill("$number.entry")
+        // Swift takes a tap right after the one it held as its second.
+        passTheDoubleTap()
+        rule.letADoubleTapPass()
+        return answer
+    }
+
+    private fun waitForNoKeyboard() =
+        rule.waitUntil("The keyboard goes", timeoutMillis = 10_000) { keyboardHeight(checkNotNull(scenario)) == 0 }
+
+    private fun place(tag: String): Rect = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    /** Done on the keyboard: it goes, the answers have their place back, and what was typed over them is still there to read. */
+    @Test
+    fun aNumberTypedIsStillInSightOnceTheKeyboardHasGone() {
+        val cut =
+            smallWithAnimationsOnAndOffThenOrdinary { where, number, _ ->
+                rule.onNodeWithTag("$number.entry").performImeAction()
+                waitForNoKeyboard()
+                rule.waitToStandStill("$number.entry")
+                cut(where, "$number.entry")
+            }
+        assertEquals("What doesn't show whole", emptyList<String>(), cut)
+    }
+
+    /** The answers come up from under the edge as the keyboard goes, and a tap that was meant for a number would log the set. */
+    @Test
+    fun anAnswerThatComesUpUnderTheFingerTakesNoTap() {
+        sizes.resize(320, 700)
+        withText(2f) {
+            launchAgain("set")
+            waitFor("logger.reps.entry")
+            rule.onNodeWithTag("logger.reps.entry").performScrollTo()
+            click("logger.reps.entry")
+            rule.waitForTheKeyboard(checkNotNull(scenario), "logger.reps.entry")
+            assertNotEquals("An answer is under the edge first", emptyList<String>(), cut("", *RATINGS))
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithTag("logger.reps.entry").performImeAction()
+            rule.waitUntil("The numbers scroll by themselves again", timeoutMillis = 10_000) {
+                rule.mainClock.advanceTimeByFrame()
+                scrolling("logger.reps.entry").config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0
+            }
+            // A tap lasts some frames.
+            rule.onNodeWithTag(RATINGS[1]).performTouchInput { down(center) }
+            repeat(4) { rule.mainClock.advanceTimeByFrame() }
+            rule.onNodeWithTag(RATINGS[1]).performTouchInput { up() }
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            Thread.sleep(500)
+            assertFalse("The set is logged", exists("rest.clock"))
+            click(RATINGS[1])
+            waitFor("rest.clock")
+        }
+    }
+
+    /** A tap on a drop's weight opens its stepper under the last of the rows, and one more burst can begin a row: both where the edge is. */
+    @Test
+    fun whatATapOpensOrAddsIsInSight() {
+        val cut = mutableListOf<String>()
+        for ((width, height) in listOf(360 to 800, 320 to 640)) {
+            sizes.resize(width, height)
+            launchAgain("drop-set")
+            waitFor("logger.part.1.weight")
+            for (drop in 1..2) {
+                rule.onNodeWithTag("logger.part.$drop.weight").performScrollTo()
+                click("logger.part.$drop.weight")
+                waitFor("logger.part.$drop.load.entry")
+                rule.waitToStandStill("logger.part.$drop.load.entry")
+                cut += cut("$width by $height", "logger.part.$drop.load.entry", "logger.part.$drop.load.plus")
+            }
+            launchAgain("rest-pause")
+            waitFor("logger.addBurst")
+            rule.onNodeWithTag("logger.addBurst").performScrollTo()
+            click("logger.addBurst")
+            waitFor("logger.part.4")
+            rule.waitToStandStill("logger.part.4")
+            cut += cut("$width by $height", "logger.part.4")
+        }
+        assertEquals("What doesn't show whole", emptyList<String>(), cut)
+    }
+
+    /** What's said to a screen reader stands in the dock too, and a set that just fits has nothing to give it. */
+    @Test
+    fun whatIsSaidTakesNoRoom() {
+        sizes.resize(360, 800)
+        launchAgain("rest-pause")
+        waitFor("logger.part.3")
+        rule.waitForIdle()
+        val before = place("session.dock") to place("logger.part.3")
+        assertEquals("Nothing is said yet, and it fits", emptyList<String>(), cut("", "logger.part.3"))
+        logOneAndTakeItBack()
+        assertEquals("The dock is as it was", before, place("session.dock") to place("logger.part.3"))
+        assertEquals("What doesn't show whole", emptyList<String>(), cut("", "logger.part.3", *RATINGS))
+        assertFalse("There's no more", aMarkSaysTheresMore())
+    }
+
+    /** The set in front is the same, and the dock has said something. */
+    private fun logOneAndTakeItBack() {
+        click(RATINGS[1])
+        waitFor("rest.undo")
+        passTheDoubleTap()
+        click("rest.undo")
+        waitFor(RATINGS[1])
+        waitFor("session.announcement")
+        rule.waitForIdle()
+    }
+
+    /**
+     * On a phone whose points aren't whole pixels too, 420 to the inch as most of Google's are: a slab one pixel too tall for its place would
+     * put a mark of its own over the right one, as long as the dock. 248 rounds the same way, on the least Android that takes no more.
+     */
+    @Test
+    fun theMarkIsAsLongAsWhatShowsAtAnyDensity() {
+        for (dpi in if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) listOf(248) else listOf(248, 420)) {
+            scenario?.close()
+            sizes.resize(360, 731, dpi)
+            launchAgain("rest-pause")
+            waitFor("logger.part.3")
+            logOneAndTakeItBack()
+            val scrolls = scrolling("logger.load.entry")
+            val more = scrolls.config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
+            assertTrue("At $dpi there's more than shows", more > 0)
+            val shows = scrolls.boundsInRoot.height
+            assertEquals("The mark at $dpi", shows * shows / (shows + more), mark().toFloat(), 2.5f * dpi / 160)
+        }
+    }
+
+    /** The nearest thing round [tag] that scrolls. */
+    private fun scrolling(tag: String): SemanticsNode =
+        generateSequence(rule.onNodeWithTag(tag).fetchSemanticsNode().parent) { it.parent }
+            .first { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+
+    /**
+     * While a number is typed the whole dock scrolls, also where the answers would fit over the keyboard, as here: what scrolls is the same
+     * from the keyboard's first step to its last.
+     */
+    @Test
+    fun allOfTheDockScrollsWhileANumberIsTyped() {
+        sizes.resize(360, 800)
+        withText(1.3f) {
+            atHowDidItGo()
+            passTheDoubleTap()
+            click("cardio.amount.entry")
+            rule.waitForTheKeyboard(checkNotNull(scenario), "cardio.amount.entry")
+            val numbers = scrolling("cardio.amount.entry").config[SemanticsProperties.VerticalScrollAxisRange]
+            assertEquals("The numbers don't by themselves", 0f, numbers.maxValue())
+            assertTrue("The dock does", aMarkSaysTheresMore())
+            assertEquals("The number shows", emptyList<String>(), cut("", "cardio.amount.entry"))
+        }
+    }
+
     /** Where everything shows there's nothing to say. */
     @Test
     fun noMarkStandsBesideADockThatShowsWhole() {
@@ -468,14 +685,21 @@ class DockTest {
         }
     }
 
-    /** Whether the mark is drawn in the dock's margin on the right, which is bare without it. */
+    /** Whether there's a mark, and not one as long as the dock, which would say that this is all. */
     private fun aMarkSaysTheresMore(): Boolean {
+        val whole = place("session.dock").height - 32 * context.resources.displayMetrics.density
+        return mark() in 1 until (whole * 0.98f).toInt()
+    }
+
+    /** How long the mark in the dock's margin on the right is, in pixels: 0 without one, since the margin is bare. */
+    private fun mark(): Int {
         val dock = rule.onNodeWithTag("session.dock").captureToImage().toPixelMap()
         val dp = context.resources.displayMetrics.density
         val mark = dock.width - (8.5f * dp).roundToInt()
         val beside = dock.width - (13 * dp).roundToInt()
-        val rounding = (40 * dp).roundToInt()
-        return (rounding until dock.height - rounding).any { dock[mark, it] != dock[beside, it] }
+        // Within the round corners, where the one is outside them before the other.
+        val corner = (14 * dp).roundToInt()
+        return (corner until dock.height - corner).count { dock[mark, it] != dock[beside, it] }
     }
 
     @Test

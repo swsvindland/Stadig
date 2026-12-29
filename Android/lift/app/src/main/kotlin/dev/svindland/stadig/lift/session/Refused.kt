@@ -72,7 +72,7 @@ internal data class RefusedNumbers(
 
 /**
  * On the stepper of a [number]: it's the one [RefusalNews] brings into view while that number is the last of [refused], the one whose
- * reason is said. With two refused at once, the other may be far from it. In the dock it [staysInSight] besides.
+ * reason is said. With two refused at once, the other may be far from it. In the dock it [staysInSight] and [keepsItsRoom] besides.
  */
 @Composable
 internal fun Modifier.refusedStepper(
@@ -80,7 +80,7 @@ internal fun Modifier.refusedStepper(
     number: EditNumber,
     part: Int? = null,
 ): Modifier {
-    val inSight = staysInSight()
+    val inSight = staysInSight().keepsItsRoom(refused.has(number, part))
     val isNews = refused.all.lastOrNull() == RefusedNumber(number, part)
     return if (isNews) inSight.bringIntoViewRequester(refused.stepper) else inSight
 }
