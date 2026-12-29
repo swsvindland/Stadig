@@ -290,14 +290,15 @@ class LogTimingTest {
 
         suspend fun correct(
             food: String,
-            kcal: String,
+            kcal: Int,
             at: Long,
         ) {
             val asked = MacroAmountRequest(entry = null, food, meal = null, state = null, key = null)
             val amount = asked.copy(state = checkNotNull(bridge.amount(asked, at, OSLO).ok().amount).state)
             val opening = MacroFoodEditorRequest(amount, copy = null, typed = null)
             val opened = checkNotNull(time(NUMBERS) { bridge.foodEditor(opening, at, OSLO) }.editor)
-            val typed = opened.typed.copy(kcal = kcal)
+            // A food that has those calories already isn't corrected by them.
+            val typed = opened.typed.copy(kcal = "${if (opened.typed.kcal == "$kcal") kcal + 1 else kcal}")
             val typing = opening.copy(copy = opened.copy, typed = typed)
             check(time(NUMBERS_KEY) { bridge.foodEditor(typing, at, OSLO) }.editor?.canSave == true)
             val save = MacroFoodSave(newAction(), amount, opened.copy, typed)
@@ -305,13 +306,13 @@ class LogTimingTest {
             check(saved.kind == MacroFoodSavedKinds.SAVED && saved.amount != null)
         }
         check(foods.size >= CORRECTED)
-        for (food in foods.take(CORRECTED)) correct(food, kcal = "111", now)
+        for (food in foods.take(CORRECTED)) correct(food, kcal = 111, now)
         for (run in 0 until RUNS) {
             val at = now + (run + 1) * 60_000L
             val food = foods.elementAt(run % CORRECTED)
             check(time(STAR) { bridge.favorite(MacroFavoriteChange(food, on = true), at, OSLO) }.on)
             time(SEARCH_AFTER_STAR) { bridge.composer(search, at, OSLO) }
-            correct(food, kcal = "${120 + run}", at)
+            correct(food, kcal = 120 + run, at)
             time(SEARCH_AFTER_CORRECTION) { bridge.composer(search, at, OSLO) }
             check(!bridge.favorite(MacroFavoriteChange(food, on = false), at, OSLO).ok().on)
         }
