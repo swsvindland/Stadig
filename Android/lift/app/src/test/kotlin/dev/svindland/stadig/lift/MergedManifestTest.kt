@@ -91,6 +91,41 @@ class MergedManifestTest {
         assertEquals(1, asked.count { it == "android.permission.POST_PROMOTED_NOTIFICATIONS" })
     }
 
+    /**
+     * All it asks for, by name: a library's manifest brings what it likes, and Android grants most of it without a word. The network isn't among
+     * them. Work that waits for one (a constraint of WorkManager's) would need ACCESS_NETWORK_STATE back, which the app's manifest takes out.
+     */
+    @Test
+    fun whatItAsksForIsNamedHere() {
+        assertEquals(
+            listOf(
+                "android.permission.FOREGROUND_SERVICE",
+                "android.permission.FOREGROUND_SERVICE_HEALTH",
+                "android.permission.HIGH_SAMPLING_RATE_SENSORS",
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.POST_PROMOTED_NOTIFICATIONS",
+                "android.permission.RECEIVE_BOOT_COMPLETED",
+                "android.permission.SCHEDULE_EXACT_ALARM",
+                // WorkManager's, which a widget is drawn in.
+                "android.permission.WAKE_LOCK",
+                // androidx's, for receivers of the app's own.
+                "dev.svindland.stadig.lift.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+                OTHERS,
+            ),
+            all("uses-permission").map { it.android("name").orEmpty() }.sorted(),
+        )
+        assertEquals("And none for some versions of Android alone", 0, all("uses-permission-sdk-23").size)
+    }
+
+    /** The process is started for a rest's alarm and for a shared file too, which have no use for WorkManager and its database. */
+    @Test
+    fun workManagerDoesntStartWithTheApp() {
+        val starter = all("provider").single { it.android("name") == "androidx.startup.InitializationProvider" }
+        val started = all("meta-data").filter { it.parentNode === starter }.map { it.android("name").orEmpty() }
+        assertTrue("The others do: $started", "androidx.lifecycle.ProcessLifecycleInitializer" in started)
+        assertEquals(emptyList<String>(), started.filter { "WorkManager" in it })
+    }
+
     /** The one service there is, of the one type that Play is to be told the reason for, with what Android asks of that type. */
     @Test
     fun theSessionsServiceIsForHealth() {

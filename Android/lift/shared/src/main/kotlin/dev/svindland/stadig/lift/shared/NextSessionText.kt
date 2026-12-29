@@ -22,8 +22,10 @@ data class NextSessionWords(
     val lifts: List<String>,
     /** All but the lifts, as a sentence for TalkBack. */
     val spoken: String,
+    /** [line] is what to open the app for, and says more than [title]: before setup, with nothing next, and once the session's day is over. */
+    val isToOpen: Boolean,
 ) {
-    /** Whether it's a session's name. If it isn't, it's the app's, and [line] is what matters. */
+    /** Whether it's a session's name. If it isn't, it's the app's. */
     val hasSession: Boolean get() = eyebrow != null
 }
 
@@ -77,6 +79,7 @@ object NextSessionText {
                     R.string.widget_sample_lift_4,
                 ).map { strings.get(it) },
             spoken = listOf(eyebrow, title, line).joinToString(", "),
+            isToOpen = false,
         )
     }
 
@@ -102,6 +105,7 @@ object NextSessionText {
             week = null,
             lifts = emptyList(),
             spoken = "$title, $line",
+            isToOpen = true,
         )
     }
 
@@ -133,6 +137,7 @@ object NextSessionText {
                     reading.minutes?.let { strings.plural(R.plurals.widget_spoken_minutes, it, it) },
                     week?.let { strings.plural(R.plurals.widget_spoken_week, it.planned, it.done, it.planned) },
                 ).joinToString(", "),
+            isToOpen = reading.day == WidgetDay.Past,
         )
     }
 

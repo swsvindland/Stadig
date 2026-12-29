@@ -7,17 +7,25 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.SharedPreferences
+import android.content.res.Configuration
+import android.database.sqlite.SQLiteFullException
 import android.graphics.Rect
 import android.os.Bundle
 import android.util.SizeF
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.core.content.edit
 import androidx.core.view.children
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.work.WorkManager
 import dev.svindland.stadig.lift.LiftApplication
+import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.SheetHost
 import dev.svindland.stadig.lift.rest.RestTestSupport
 import dev.svindland.stadig.lift.shared.WidgetCard
@@ -26,16 +34,22 @@ import dev.svindland.stadig.lift.shared.WidgetReading
 import dev.svindland.stadig.lift.shared.WidgetScreen
 import dev.svindland.stadig.lift.swiftIsLoaded
 import dev.svindland.stadig.swift.BridgeJson
+import dev.svindland.stadig.widgets.PhoneTextRoom
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -238,6 +252,87 @@ class NextSessionWidgetTest {
         widget.waitFor("Lower A")
     }
 
+    /** The app was ended when it had handed the widget to be drawn, and before it was. Nobody knows, so the next process draws it once. */
+    @Test
+    fun theFirstAnswerOfAProcessDrawsIt() {
+        runBlocking { app.nextSession.show(plan) }
+        put().waitFor("Upper A")
+        // Now that there's one to draw, that's noted.
+        runBlocking { app.nextSession.show(plan) }
+        var drawings = 0
+        val next = NextSessionWidgets(context, { app.clock() }, drawAll = { drawings += 1 })
+        runBlocking { next.show(plan) }
+        assertEquals("It's noted, and may not have been drawn", 1, drawings)
+        runBlocking { next.show(plan) }
+        assertEquals(1, drawings)
+    }
+
+    /** Glance and WorkManager both keep files of their own, which a full disk takes nothing more of. */
+    @Test
+    fun aDrawingThatFailsIsTriedAgain() {
+        runBlocking { app.nextSession.show(plan) }
+        put().waitFor("Upper A")
+        var drawings = 0
+        var failure: Throwable? = SQLiteFullException("database or disk is full")
+        val widgets =
+            NextSessionWidgets(context, { app.clock() }, drawAll = {
+                drawings += 1
+                failure?.let { throw it }
+            })
+        val next = plan.replace("Upper A", "Lower A")
+        runBlocking {
+            widgets.show(next)
+            widgets.redraw()
+            assertEquals(2, drawings)
+            failure = IOException("No space left on device")
+            widgets.show(next)
+            assertEquals(3, drawings)
+            assertNotNull("The next day tries too", alarm())
+            failure = null
+            widgets.show(next)
+            assertEquals("It isn't noted as drawn before it is", 4, drawings)
+            widgets.show(next)
+            assertEquals(4, drawings)
+        }
+        // Not everything is the disk's.
+        failure = CancellationException()
+        assertThrows(CancellationException::class.java) { runBlocking { widgets.redraw() } }
+        failure = OutOfMemoryError()
+        assertThrows(OutOfMemoryError::class.java) { runBlocking { widgets.redraw() } }
+    }
+
+    /** What it does with a disk that's full at its start, where it would end the app: only the kind of failure is said, in the log. */
+    @Test
+    fun workManagersStartEndsNothing() {
+        val work = WorkManager.getInstance(context).configuration
+        for (handler in listOf(work.initializationExceptionHandler, work.schedulingExceptionHandler)) {
+            assertNotNull("It throws what it can't do", handler)
+            handler?.accept(IllegalStateException("The file system is in a bad state", SQLiteFullException()))
+        }
+    }
+
+    /** As on a device whose Android has none, a car's or a desktop's. */
+    @Test
+    fun withoutAppWidgetsNothingIsDone() {
+        val without =
+            object : ContextWrapper(context) {
+                override fun getApplicationContext() = this
+
+                override fun getSystemService(name: String): Any? =
+                    if (name == Context.APPWIDGET_SERVICE) null else super.getSystemService(name)
+            }
+        file.delete()
+        var drawings = 0
+        val widgets = NextSessionWidgets(without, { app.clock() }, drawAll = { drawings += 1 })
+        runBlocking {
+            widgets.show(plan)
+            widgets.redraw()
+            widgets.fitAgain()
+        }
+        assertEquals(0, drawings)
+        assertFalse("There's nobody to write it down for", file.exists())
+    }
+
     @Test
     fun wideItHasTheLifts() {
         runBlocking { app.nextSession.show(plan) }
@@ -247,6 +342,54 @@ class NextSessionWidgetTest {
             listOf("IN IT", "1", "Barbell Bench Press", "2", "Barbell Row", "3", "Overhead Press"),
             widget.texts().takeLast(7),
         )
+    }
+
+    /** The one that's a layout, for Android up to 14 and for an app that hasn't been opened yet. The list of widgets fits nothing. */
+    @Test
+    fun thePreviewIsWholeAtEveryTextSize() {
+        for (scale in listOf(1f, 1.3f, 2f)) {
+            val config = Configuration(context.resources.configuration).apply { fontScale = scale }
+            val sized = context.createConfigurationContext(config)
+            val density = sized.resources.displayMetrics.density
+            onMain {
+                val preview = LayoutInflater.from(sized).inflate(R.layout.next_session_preview, null)
+                preview.layOut((140 * density).toInt(), (133 * density).toInt())
+                val texts = preview.all().filterIsInstance<TextView>()
+                assertEquals(5, texts.size)
+                for (text in texts) {
+                    assertTrue(
+                        "\"${text.text}\" is cut at $scale",
+                        text.height > 0 && text.layout.height <= text.height,
+                    )
+                }
+                val strip = (preview as ViewGroup).children.last()
+                assertTrue("The strip is cut at $scale", strip.bottom <= preview.height - preview.paddingBottom)
+            }
+        }
+    }
+
+    /** What fits was measured in the letters it's drawn in: a hair less room than a text took, and it's on two lines. */
+    @Test
+    fun itsMeasuredInItsOwnLetters() {
+        assumeTrue("The sizes are of a text that isn't larger", context.resources.configuration.fontScale == 1f)
+        runBlocking { app.nextSession.show(plan) }
+        val widget = put(width = 330, height = 210)
+        widget.waitFor("Barbell Row")
+        val room = PhoneTextRoom(context)
+        val density = context.resources.displayMetrics.density
+        for ((text, bold) in listOf("Upper A" to true, "NEXT SESSION" to true, "Barbell Row" to false)) {
+            val (sp, width) =
+                onMain {
+                    // What was drawn after it was put there has no lines yet.
+                    widget.layOut(widget.width, widget.height)
+                    val texts = widget.all().filterIsInstance<TextView>()
+                    val view = texts.single { view -> view.text.toString().filter { it != MARK } == text }
+                    assertEquals(1, view.lineCount)
+                    view.textSize / density to view.layout.getLineMax(0) / density
+                }
+            assertEquals("$text at $sp in $width", 1, room.of(text, sp, bold, width + 2).lines)
+            assertEquals("$text at $sp in less than $width", 2, room.of(text, sp, bold, width - 2).lines)
+        }
     }
 
     /** While the last drawing is still up, which doesn't hear of it by itself. */
@@ -266,6 +409,45 @@ class NextSessionWidgetTest {
             widget.waitFor("THIS WEEK")
         } finally {
             RestTestSupport.shell("settings put system font_scale $phones")
+        }
+    }
+
+    /** A home screen asks for its widgets when the text size changes, and can be ahead of the app's own word of it. Nothing is fitted by that. */
+    @Test
+    fun askedForTheWidgetsItStillFitsThem() {
+        var phones: Context = context
+        val phone =
+            object : ContextWrapper(context) {
+                override fun getApplicationContext() = this
+
+                override fun getResources() = phones.resources
+
+                // Not the app's own notes: the widgets it's drawing meanwhile are at the phone's size.
+                override fun getSharedPreferences(
+                    name: String,
+                    mode: Int,
+                ): SharedPreferences = super.getSharedPreferences("$name-test", mode)
+            }
+        phone.getSharedPreferences("next_session_widget", Context.MODE_PRIVATE).edit(commit = true) { clear() }
+
+        fun textSize(scale: Float) {
+            val config = Configuration(context.resources.configuration).apply { fontScale = scale }
+            phones = context.createConfigurationContext(config)
+        }
+        textSize(1f)
+        put()
+        var drawings = 0
+        val widgets = NextSessionWidgets(phone, { app.clock() }, drawAll = { drawings += 1 })
+        runBlocking {
+            widgets.show(plan)
+            assertEquals(1, drawings)
+            textSize(2f)
+            widgets.drawnNow()
+            widgets.fitAgain()
+            assertEquals("It's drawn for the text there was", 2, drawings)
+            assertEquals(2f, widgets.said.value.textSize)
+            widgets.fitAgain()
+            assertEquals(2, drawings)
         }
     }
 

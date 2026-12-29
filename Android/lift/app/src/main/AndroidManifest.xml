@@ -24,6 +24,11 @@
     <!-- A restart of the phone clears the session's notification and the rest's alarm. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- WorkManager's, which the widget is drawn in. It looks at the network only for work that waits for one, and nothing here does. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
+
     <!-- Stadig Macro's shared files (:sharing, which has this app's own provider and permission too). Android hides an app that isn't
          named here. -->
     <uses-permission android:name="dev.svindland.stadig.macro.permission.READ_SHARED" />
@@ -97,6 +102,18 @@
         <receiver
             android:name=".session.SessionOverReceiver"
             android:exported="false" />
+
+        <!-- WorkManager starts at the widget's first drawing (LiftApplication.workManagerConfiguration), and not with every process: a rest's
+             alarm and a shared file have no use for its database. The others the provider starts stay. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                tools:node="remove" />
+        </provider>
 
         <!-- The next session's widget. Android's own broadcasts reach both all the same, and the alarm for the next day is the app's. -->
         <receiver

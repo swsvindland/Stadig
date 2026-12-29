@@ -6,7 +6,7 @@ import dev.svindland.stadig.widgets.TextRoom
 /** What the widget has at one size: how large the name is, and what beside it there's room for. In dp, and the text in sp. */
 internal data class NextSessionFace(
     val padding: Float,
-    /** Null before setup, where there's no room for both the app's name and what to open it for. */
+    /** Null where there's no room for both a name and what to open the app for. */
     val title: Float?,
     val line: Float,
     /** With its minutes. */
@@ -20,7 +20,8 @@ internal data class NextSessionFace(
 /**
  * Decides what the widget has at a size. iOS shrinks a text to fit, which a home screen on Android can't, and there a widget has whichever size
  * its grid and the person make of it, and their text up to twice as large. So it's worked out ahead, and what's drawn is whole: the name gets
- * smaller, then the week goes, then the eyebrow and the minutes, and then what's left gets smaller. The name, and when it is, stay.
+ * smaller, then the week goes, then the eyebrow, then the minutes, and then what's left gets smaller. The name, and when it is, stay, but for a
+ * day that's over: what to open the app for is all of it where there's no room for both.
  */
 internal class NextSessionFit(
     private val room: TextRoom,
@@ -39,7 +40,8 @@ internal class NextSessionFit(
             // One lift of six says less than the name with room to itself.
             val isEnough = lifts >= minOf(2, words.lifts.size)
             val beside = if (isEnough) summary(words, half, inHeight, padding, lifts) else null
-            if (beside != null && beside.hasEyebrow && beside.hasMinutes) return beside
+            // With the eyebrow it has its minutes too: they go after it.
+            if (beside != null && beside.hasEyebrow) return beside
         }
         return summary(words, inWidth, inHeight, padding, lifts = 0) ?: least(padding)
     }
@@ -52,24 +54,24 @@ internal class NextSessionFit(
         padding: Float,
         lifts: Int,
     ): NextSessionFace? {
-        val names =
-            TITLES.filter { size ->
-                room.of(words.title, size, bold = true, width).let { it.wordsWhole && it.lines <= TITLE_LINES }
-            }
+        val whole = TITLES.associateWith { room.of(words.title, it, bold = true, width) }.filterValues { it.wordsWhole }
+        // On two lines at most, or on more where it would be smaller than what's under it otherwise.
+        val short = whole.filterValues { it.lines <= TITLE_LINES }
+        val names = (if (short.keys.any { it > LINE }) short else whole).keys.toList()
         // A name with a long word in it is small however much room there is under it, so that alone takes nothing away.
-        val large = names.filter { it >= LEAST_TITLE }.ifEmpty { names }
+        val large = names.filter { it >= LEAST_TITLE }.ifEmpty { names.take(1) }
         val all =
             NextSessionFace(padding, null, LINE, hasMinutes = true, words.eyebrow != null, words.week != null, lifts)
         val noWeek = all.copy(hasWeek = false)
         val bare = noWeek.copy(hasEyebrow = false)
+        val least = bare.copy(hasMinutes = false)
+        // Never a name smaller than what's under it. Before setup it's the app's, which the line says too.
+        val smaller = LINES.flatMap { line -> least.copy(line = line).titled(names.filter { it > line }) }
+        val alone = LINES.map { least.copy(line = it) }
         val faces =
-            all.titled(large) + noWeek.titled(large) + bare.titled(names) +
-                if (words.hasSession) {
-                    LINES.flatMap { bare.copy(hasMinutes = false, line = it).titled(names) }
-                } else {
-                    // The name is the app's, and the line says it too.
-                    LINES.map { bare.copy(line = it) }
-                }
+            listOf(all, noWeek, bare, least).flatMap { it.titled(large) } +
+                (if (words.hasSession) smaller else emptyList()) +
+                (if (words.isToOpen) alone else emptyList())
         return faces.firstOrNull { it.fits(words, width, height) }
     }
 

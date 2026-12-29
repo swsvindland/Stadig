@@ -47,7 +47,7 @@ abstract class WidgetRefreshReceiver : BroadcastReceiver() {
         val result: PendingResult? = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {
-                redraw(context.applicationContext)
+                wentThrough { redraw(context.applicationContext) }
             } finally {
                 result?.finish()
             }

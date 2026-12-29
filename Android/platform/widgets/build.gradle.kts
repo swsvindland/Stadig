@@ -11,14 +11,14 @@ android {
 
 dependencies {
     api(project(":design"))
-    // It draws in a WorkManager session, and brings WorkManager with it.
     api(libs.androidx.glance.appwidget)
+    // Glance draws in WorkManager's sessions, and brings an old one. An app that has a widget sets it up (WidgetWork.kt).
+    api(libs.androidx.work.runtime)
     // :design's Compose artifacts name no versions.
     implementation(platform(libs.androidx.compose.bom))
     constraints {
-        // Raises what Glance brings: WorkManager to the stable one, and the rest to what the apps have. Left to itself Gradle would read older
+        // Raises what the two bring to what the apps have. Left to itself Gradle would read more of the older
         // versions on its way, which aren't among those it verifies.
-        implementation(libs.androidx.work.runtime)
         implementation(libs.androidx.work.runtime.ktx)
         implementation(libs.androidx.collection)
         implementation(libs.androidx.core)

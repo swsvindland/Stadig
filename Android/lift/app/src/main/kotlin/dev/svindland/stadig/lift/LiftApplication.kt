@@ -23,11 +23,15 @@ import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.LiftSwift
 import dev.svindland.stadig.swift.SwiftProcess
 import dev.svindland.stadig.swift.liftStorePath
+import dev.svindland.stadig.widgets.widgetWork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
+import androidx.work.Configuration as WorkConfiguration
 
-class LiftApplication : Application() {
+class LiftApplication :
+    Application(),
+    WorkConfiguration.Provider {
     // The application's own scope: the models live as long as the process, so nothing cancels it. A debug launch's
     // `-skipOnboarding` runs in it too, so a rotation in the middle can't leave it half done.
     internal val scope = MainScope()
@@ -48,6 +52,9 @@ class LiftApplication : Application() {
 
     /** The next session on the home screen. Midnight, a new clock or a restart can have started the process for it, and it loads no Swift. */
     internal val nextSession by lazy { NextSessionWidgets(this, clock = { this.clock() }) }
+
+    /** Only the widget has a use for WorkManager, which asks for this when it's first drawn. */
+    override val workManagerConfiguration: WorkConfiguration get() = widgetWork()
 
     private val models =
         LiftModels { store, uiTesting, liveNotice, homeWidget ->
@@ -75,7 +82,7 @@ class LiftApplication : Application() {
                     } else {
                         RunningSession.None
                     },
-                homeWidget = if (homeWidget) nextSession else null,
+                homeWidget = if (homeWidget && nextSession.areThere) nextSession else null,
             )
         }
 

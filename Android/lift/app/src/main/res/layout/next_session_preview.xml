@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The widget in the list it's picked from, up to Android 14: a layout, since Android 15 is the first that's given a drawn one (NextSessionWidget's
-     providePreview). iOS's sample in its words, as it is in two cells by two on a narrow phone. The strip is one done, and three to come. The home
+<!-- The widget in the list it's picked from, up to Android 14, and after it until the app is first opened: Android 15 is the first that's given a
+     drawn one (NextSessionWidget's providePreview). iOS's sample in its words, as it is in two cells by two on a narrow phone. The strip is one done,
+     and three to come. It's a picture of the widget, and nothing fits it to a text size as the widget itself is, so its texts are in dp. The home
      screen draws it, and none of the app's own pages, so there's no other background under this one. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
@@ -10,24 +11,26 @@
     android:layoutDirection="ltr"
     android:orientation="vertical"
     android:padding="12dp"
-    tools:ignore="Overdraw">
+    tools:ignore="Overdraw,SpUsage">
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:includeFontPadding="false"
         android:text="@string/today_next_session"
         android:textAllCaps="true"
         android:textColor="@color/widget_text3"
-        android:textSize="11sp"
+        android:textSize="11dp"
         android:textStyle="bold" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
+        android:includeFontPadding="false"
         android:text="@string/widget_sample_title"
         android:textColor="@color/widget_text"
-        android:textSize="24sp"
+        android:textSize="18dp"
         android:textStyle="bold" />
 
     <TextView
@@ -35,9 +38,10 @@
         android:layout_height="0dp"
         android:layout_marginTop="3dp"
         android:layout_weight="1"
+        android:includeFontPadding="false"
         android:text="@string/widget_sample_line"
         android:textColor="@color/widget_text2"
-        android:textSize="13sp" />
+        android:textSize="13dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -48,18 +52,20 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:includeFontPadding="false"
             android:text="@string/plan_this_week"
             android:textAllCaps="true"
             android:textColor="@color/widget_text3"
-            android:textSize="11sp"
+            android:textSize="11dp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="@string/widget_sample_count"
             android:textColor="@color/widget_text2"
-            android:textSize="12sp"
+            android:textSize="12dp"
             android:textStyle="bold" />
     </LinearLayout>
 

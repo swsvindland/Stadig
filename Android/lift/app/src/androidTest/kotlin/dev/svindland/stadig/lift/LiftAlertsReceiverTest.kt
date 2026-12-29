@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift
 import android.app.Notification
 import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.WorkManager
 import dev.svindland.stadig.lift.rest.PreferencesRestRecord
 import dev.svindland.stadig.lift.rest.RestAlarmKey
 import dev.svindland.stadig.lift.rest.RestTestSupport
@@ -186,6 +187,16 @@ class LiftAlertsReceiverTest {
         awaitPosted()
         assertTrue(File("/proc/self/maps").canRead())
         assertFalse("Swift was loaded to put back a notification", swiftIsLoaded())
+    }
+
+    /** It opens a database of its own at its start. It only tells in a process where no widget was drawn before: run by itself. */
+    @Test
+    fun workManagerIsntStarted() {
+        assumeFalse("Another test has started it", WorkManager.isInitialized())
+        wasRunning(restEnds = now + 60_000)
+        restart()
+        awaitPosted()
+        assertFalse("It was started to put back a notification", WorkManager.isInitialized())
     }
 
     private companion object {

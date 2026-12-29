@@ -16,6 +16,7 @@ import dev.svindland.stadig.lift.shared.NextSessionText
 import dev.svindland.stadig.lift.shared.NextSessionWords
 import dev.svindland.stadig.widgets.WidgetFile
 import dev.svindland.stadig.widgets.WidgetRefreshReceiver
+import dev.svindland.stadig.widgets.wentThrough
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,8 @@ class NextSessionWidgets(
     context: Context,
     private val clock: () -> Long,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** Hands every widget there is to Glance to draw. */
+    private val drawAll: suspend (Context) -> Unit = { NextSessionWidget().updateAll(it) },
 ) : HomeWidget {
     private val context = context.applicationContext
 
@@ -52,17 +55,30 @@ class NextSessionWidgets(
     private val file = WidgetFile(this.context.noBackupFilesDir.resolve("widgets/next-session.json"))
     private val drawn by lazy { this.context.getSharedPreferences("next_session_widget", Context.MODE_PRIVATE) }
 
-    /** Whether the next day is waited for. What was before the process started isn't known: a force stop takes the alarm, and not the widget. */
-    @Volatile private var waits = false
+    /** Null on a device whose Android has no widgets: there's nobody to write down, draw or wait for anything for. */
+    private val manager: AppWidgetManager? = AppWidgetManager.getInstance(this.context)
+
+    /** Whether the device has widgets at all. */
+    val areThere: Boolean get() = manager != null
+
+    /**
+     * Whether this process has had the widgets drawn, and waits for the next day. What came of the last one's drawing isn't known: it can have been
+     * ended before WorkManager got to it, and a force stop takes the alarm.
+     */
+    @Volatile private var isDrawn = false
 
     /** One drawing at a time: a text size that changes in the middle of one is fitted after it, and not taken for what was drawn. */
     private val drawing = Mutex()
+
+    /** One reading at a time, or an older one could be what's said last. Not [drawing], in the middle of which Glance asks for a reading. */
+    private val reading = Mutex()
     private val now = MutableStateFlow(saying(null))
 
     /** What the widget says now. It watches this: Glance doesn't start a drawing over that's still up, so that one has to notice. */
     internal val said: StateFlow<NextSessionSaid> = now.asStateFlow()
 
-    override suspend fun show(text: String) =
+    override suspend fun show(text: String) {
+        if (!areThere) return
         withContext(Dispatchers.IO) {
             try {
                 file.write(text)
@@ -72,26 +88,27 @@ class NextSessionWidgets(
             }
             // By what was drawn, and not by whether this is new to the file: the app can have been ended between the two.
             drawing.withLock {
-                if (drawn.getInt(TEXT, 0) != file.read().hashCode() || hasAnotherTextSize()) {
-                    draw()
-                } else if (!waits && isOnTheHomeScreen()) {
-                    drawnNow()
-                }
+                val isNew = drawn.getInt(TEXT, 0) != file.read().hashCode()
+                if (isNew || !isDrawn || hasAnotherTextSize()) draw()
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) offerThePreview()
         }
+    }
 
     /** Has every widget there is drawn again, and waits for the next day. */
     suspend fun redraw() = drawing.withLock { draw() }
 
     private suspend fun draw() {
         if (!isOnTheHomeScreen()) return stop()
-        // From before it's drawn, since it can be another one after.
-        val size = textSize()
         val text = look()
-        NextSessionWidget().updateAll(context)
-        drawn.edit { putInt(TEXT, text.hashCode()) }
-        drawnNow(size)
+        if (wentThrough { drawAll(context) }) {
+            drawn.edit { putInt(TEXT, text.hashCode()) }
+            drawnNow()
+        } else {
+            // The next answer tries again, and with the app closed the next day does.
+            isDrawn = false
+            waitForTheNextDay()
+        }
     }
 
     /** The home screen draws the texts at the person's size by itself, but what there's room for was worked out at the size before. */
@@ -100,20 +117,29 @@ class NextSessionWidgets(
             if (hasAnotherTextSize()) draw()
         }
 
-    /** Reads what there is to say today, for a widget that's about to be drawn, and gives the text it was read from. */
+    /**
+     * Reads what there is to say today, for a widget that's about to be drawn, and gives the text it was read from. What's drawn from now on is
+     * fitted to the text size there is now, and nothing else says that it is.
+     */
     internal suspend fun look(): String? =
         withContext(Dispatchers.IO) {
-            val text = file.read()
-            now.value = saying(text)
-            text
+            reading.withLock {
+                val text = file.read()
+                val says = saying(text)
+                now.value = says
+                drawn.edit { putFloat(TEXT_SIZE, says.textSize) }
+                text
+            }
         }
 
     /** The widgets are drawn as things are now, by [redraw] or because Android asked. The next day is what changes them then. */
-    internal fun drawnNow(textSize: Float = textSize()) {
-        drawn.edit { putFloat(TEXT_SIZE, textSize) }
-        WidgetRefreshReceiver.wait(context, NextSessionRefreshReceiver::class.java, clock(), zone())
-        waits = true
+    internal fun drawnNow() {
+        waitForTheNextDay()
+        isDrawn = true
     }
+
+    private fun waitForTheNextDay() =
+        WidgetRefreshReceiver.wait(context, NextSessionRefreshReceiver::class.java, clock(), zone())
 
     /** With no widget there's nothing to wait for. */
     internal fun stop() {
@@ -122,24 +148,27 @@ class NextSessionWidgets(
             remove(TEXT)
             remove(TEXT_SIZE)
         }
-        waits = false
+        isDrawn = false
     }
 
-    private fun isOnTheHomeScreen() =
-        AppWidgetManager
-            .getInstance(context)
-            .getAppWidgetIds(ComponentName(context, NextSessionWidgetReceiver::class.java))
-            .isNotEmpty()
+    private fun isOnTheHomeScreen(): Boolean {
+        val ids = manager?.getAppWidgetIds(ComponentName(context, NextSessionWidgetReceiver::class.java))
+        return ids != null && ids.isNotEmpty()
+    }
 
     private fun hasAnotherTextSize() = drawn.contains(TEXT_SIZE) && drawn.getFloat(TEXT_SIZE, 0f) != textSize()
 
-    /** What the list of widgets shows, once for each version of the app: Android takes only a few an hour. */
+    /** What the list of widgets shows, once for each version of the app and each text size it's fitted to: Android takes only a few an hour. */
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     private suspend fun offerThePreview() {
         val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        if (drawn.getLong(PREVIEW, 0) == version) return
-        val taken = GlanceAppWidgetManager(context).setWidgetPreviews(NextSessionWidgetReceiver::class)
-        if (taken == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS) drawn.edit { putLong(PREVIEW, version) }
+        val offered = "$version at ${textSize()}"
+        if (drawn.getString(PREVIEW, null) == offered) return
+        wentThrough {
+            val taken = GlanceAppWidgetManager(context).setWidgetPreviews(NextSessionWidgetReceiver::class)
+            val isTaken = taken == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
+            if (isTaken) drawn.edit { putString(PREVIEW, offered) }
+        }
     }
 
     private fun saying(text: String?): NextSessionSaid {
@@ -156,6 +185,6 @@ class NextSessionWidgets(
         const val TAG = "NextSessionWidgets"
         const val TEXT = "text"
         const val TEXT_SIZE = "textSize"
-        const val PREVIEW = "preview"
+        const val PREVIEW = "offered"
     }
 }

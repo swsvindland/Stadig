@@ -57,6 +57,7 @@ class NextSessionTextTest {
         assertEquals("Next: Thursday · ~60 min", said.line)
         assertEquals(false, said.week?.today)
         assertEquals("Next session, Upper A, Next: Thursday, about 60 minutes, 1 of 4 sessions this week", said.spoken)
+        assertFalse(said.isToOpen)
     }
 
     @Test
@@ -77,6 +78,7 @@ class NextSessionTextTest {
         assertEquals("Open Stadig Lift for today's plan", said.line)
         assertEquals(false, said.week?.today)
         assertEquals("Next session, Upper A, Open Stadig Lift for today's plan, 1 of 4 sessions this week", said.spoken)
+        assertTrue(said.hasSession && said.isToOpen)
     }
 
     @Test
@@ -121,7 +123,7 @@ class NextSessionTextTest {
             assertEquals("Stadig Lift, Open Stadig Lift to set up", said.spoken)
             assertNull(said.eyebrow)
             assertNull(said.week)
-            assertFalse(said.hasSession)
+            assertTrue(said.isToOpen && !said.hasSession)
         }
     }
 
