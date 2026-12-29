@@ -117,6 +117,12 @@ class FakeLiftAppBridge(
     val historyCalls = mutableListOf<Int>()
     val detailCalls = mutableListOf<String>()
     val recordCalls = mutableListOf<RecordRequest>()
+    val batchCalls = mutableListOf<RecordBatchRequest>()
+    val batchAnswers = ConcurrentLinkedQueue<BridgeResult<RecordAnswer>>()
+    var batchNow: ((RecordBatchRequest) -> BridgeResult<RecordAnswer>)? = null
+    val historyTableCalls = mutableListOf<HistoryTableRequest>()
+    var historyTableNow: ((HistoryTableRequest) -> BridgeResult<HistoryTableScreen>)? = null
+    val activityDetailAnswers = ConcurrentLinkedQueue<BridgeResult<ActivityDetailScreen>>()
     val sessionCalls = mutableListOf<SessionRequest>()
     val finishCalls = mutableListOf<FinishRequest>()
     val summaryCalls = mutableListOf<String>()
@@ -745,6 +751,42 @@ class FakeLiftAppBridge(
         val answer = recordAnswers.poll() ?: checkNotNull(recordNow?.invoke(request)) { "No answer to a delete queued" }
         gate?.await()
         return answer
+    }
+
+    override suspend fun records(
+        request: RecordBatchRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RecordAnswer> {
+        log += "records:${request.action}"
+        batchCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        val gate = recordHold
+        recordHold = null
+        val answer = batchAnswers.poll() ?: checkNotNull(batchNow?.invoke(request)) { "No answer to a batch queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun historyTable(
+        request: HistoryTableRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HistoryTableScreen> {
+        log += "historyTable"
+        historyTableCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(historyTableNow?.invoke(request)) { "No table answer queued" }
+    }
+
+    override suspend fun activityDetail(
+        activityId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ActivityDetailScreen> {
+        log += "activityDetail"
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(activityDetailAnswers.poll()) { "No activity answer queued" }
     }
 
     /** [answer], once [progressHold] lets it go. */

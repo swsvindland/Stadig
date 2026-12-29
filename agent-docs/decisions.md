@@ -2,6 +2,11 @@
 
 Product calls an agent made without your sign-off, newest first: what was decided, why when it isn't obvious, and what's still open. "You" is the owner. A call that's settled, superseded or no longer true is changed or deleted, not kept as history: git has every older version, including the 445 KB one this was compacted from on 2026-11-30.
 
+- **Android M3b: the history as a table** (2026-12-29, `claude/android-apps`). Not signed off by the owner. No page shows it yet. How it works is in `docs/android.md` (The app model).
+  - **Up to 5,000 sessions and activities in one delete,** as many as the table shows, where the plan said 200. iOS has no limit, and "select all" would have been refused at 201. If wrong, one number in `recordsJSON`.
+  - **Names are ordered by one fixed rule, not the phone's language.** Swift on Android isn't told the language. Numbers, capitals and accents go as on iOS; "Ø" can come elsewhere. If wrong, the language has to be passed with the request.
+  - **Several that are all gone already answer as one record does,** not done, and the table is read again; the plan counted them as deleted. If any of them was still there, the rest count.
+
 - **A next block's date is the one its trips leave it** (2026-12-28, `claude/android-apps`, all platforms). Not signed off by the owner.
   - **With a trip over its first days, Plan's line, Program's title for it and the sheet that rebuilds it say the day after the trip,** as the calendar and Stadig Macro already had it. They said the day it was planned for, when nothing of it would start. It's saved, rebuilt and compared as it was planned, so a trip that's called off gives the old date back. If wrong, one property (`LiftAnalysis.waiting`).
   - **The weeks under that title on the iPad and the Mac stay as they were planned,** like the running block's (the entry below), so the first of them can begin before the day in the title.

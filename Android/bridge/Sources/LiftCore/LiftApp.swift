@@ -84,6 +84,8 @@ public final class LiftApp {
     var preview: BlockPreview?
     /// The next block as Program shows it before it's planned (`LiftApp+Program.swift`). Nil until it's asked for.
     var offered: OfferedBlock?
+    /// History as its table has it (`LiftApp+HistoryTable.swift`). Nil until it's asked for.
+    var historyTable: HistoryTable?
     /// The swaps for the block made lately, which can be put back (`PlanAnswers.swift`).
     var lastSwapped = LastSwapped()
 
@@ -506,8 +508,9 @@ public final class LiftApp {
         state.nutrition = state.shared.plan?.inForce(today: moment.today, now: moment.now, timeZone: moment.zone)
         state.fastHours = FastingTraining.hoursSaid(state.nutrition?.fast, now: moment.now)
         defer { read = state }
-        // Planned from what's analysed here.
+        // Planned from what's analysed here, and read with its trust.
         offered = nil
+        historyTable = nil
         guard let profile = state.profile else {
             state.analysis = nil
             state.snapshot = nil
@@ -682,16 +685,27 @@ public final class LiftApp {
         if Record.kind == ScoreDayRecord.kind { scoreDaysAreStale = true }
     }
 
+    /// Deletes sessions and activities together, all or none, as one write.
+    func delete(_ keys: [RecordKey], now: Date) throws(LiftCoreError) {
+        let kinds = Dictionary(grouping: keys, by: \.kind)
+        do {
+            try database.delete(kinds.map { ($0.key.type, Set($0.value.map(\.id))) }, now: now)
+        } catch {
+            throw LiftCoreError(error)
+        }
+        screensAreBehind()
+    }
+
     /// What a screen shows isn't what the store has. The store is read again, and the revision moves so that the screens are too.
     func screensAreBehind() {
         revision += 1
         stale = true
     }
 
-    /// Puts a deleted record back as it was stored, and counts the write. One that's there already isn't written.
-    func putBack(_ row: RecordVersion, now: Date) throws(LiftCoreError) {
+    /// Puts deleted records back as they were stored, all or none, and counts the write. One that's there already isn't written.
+    func putBack(_ rows: [RecordVersion], now: Date) throws(LiftCoreError) {
         do {
-            guard try database.putBack(row, now: now) else { return }
+            guard try database.putBack(rows, now: now) else { return }
         } catch {
             throw LiftCoreError(error)
         }

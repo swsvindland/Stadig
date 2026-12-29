@@ -676,7 +676,7 @@ class LiftAppModel(
 
     /** Whether what failed was about a tap, which is answered whatever it runs after. */
     private val Any.isATap
-        get() = this is PlanAnswer || this is SettingRequest || this is RecordRequest || this is PhotoRequest
+        get() = this is PlanAnswer || this is SettingRequest || this is DeletedRecords || this is PhotoRequest
 
     /** The newest [limit] of History, 1 to 5000, as [plan]. A list that grows asks for the whole of it each time, to where it has come. */
     suspend fun history(limit: Int): BridgeResult<HistoryScreen> {
@@ -698,6 +698,9 @@ class LiftAppModel(
         kind: String,
         id: String,
     ) = deletes.delete(kind, id)
+
+    /** Deletes several sessions and activities at once, as [delete] does one. They have one [deleted], whose Undo puts them all back. */
+    fun delete(items: List<RecordItem>) = deletes.delete(items)
 
     /** Puts [deleted] back. It's over at once, and what fails is said by [problem]. One that isn't the last any more does nothing. */
     fun undo(deleted: Deleted) = deletes.undo(deleted)
@@ -744,6 +747,26 @@ class LiftAppModel(
 
     /** The picture of [id] as it was kept. Empty when it's gone. */
     suspend fun photo(id: String): BridgeResult<ByteArray> = bridge.photo(id)
+
+    /** History's table for what's typed and the column it goes by, as [plan]. */
+    suspend fun historyTable(request: HistoryTableRequest): BridgeResult<HistoryTableScreen> {
+        val zoneId = knownZone()
+        return bridge.historyTable(request, clock(), zoneId)
+    }
+
+    /** The outside activity [id] in full, as [sessionDetail]. */
+    suspend fun activityDetail(id: String): BridgeResult<ActivityDetailScreen> {
+        val zoneId = knownZone()
+        return bridge.activityDetail(id, clock(), zoneId)
+    }
+
+    /** As [recordAnswer], for several at once. */
+    internal suspend fun records(request: RecordBatchRequest): BridgeResult<RecordAnswer> {
+        val zoneId = knownZone()
+        val result = bridge.records(request, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value.status)
+        return result
+    }
 
     /** What [delete] and [undo] ask, as [planAnswer]. */
     internal suspend fun recordAnswer(request: RecordRequest): BridgeResult<RecordAnswer> {

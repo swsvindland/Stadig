@@ -308,14 +308,21 @@ public final class RecordDatabase {
     /// Soft delete: the record's row keeps its place with `tombstone` set, the payload cleared and
     /// `updatedAt` moved past the last edit, so the deletion beats older copies. One transaction.
     public func delete<T: StoredRecord>(_ type: T.Type, ids: some Collection<UUID>, now: Date) throws(SystemStoreError) {
-        guard !ids.isEmpty else { return }
+        try delete([(type, Set(ids))], now: now)
+    }
+
+    /// As `delete(_:ids:now:)`, for records of more than one kind: all of them go, or none.
+    public func delete(_ records: [(type: any StoredRecord.Type, ids: Set<UUID>)], now: Date) throws(SystemStoreError) {
+        guard records.contains(where: { !$0.ids.isEmpty }) else { return }
         try transaction { () throws(SystemStoreError) in
-            for id in Set(ids) {
-                guard let current = try stored(kind: T.kind, id: id), RecordRules.needsTombstone([current]) else { continue }
-                try write(
-                    RecordVersion(
-                        kind: T.kind, uuid: id, updatedAt: RecordRules.deletionStamp(now: now, after: current),
-                        schemaVersion: T.schemaVersion, payload: Data(), deleted: true))
+            for (type, ids) in records {
+                for id in ids {
+                    guard let current = try stored(kind: type.kind, id: id), RecordRules.needsTombstone([current]) else { continue }
+                    try write(
+                        RecordVersion(
+                            kind: type.kind, uuid: id, updatedAt: RecordRules.deletionStamp(now: now, after: current),
+                            schemaVersion: type.schemaVersion, payload: Data(), deleted: true))
+                }
             }
         }
     }
@@ -329,19 +336,25 @@ public final class RecordDatabase {
     /// Puts a deleted record back as `row` had it, which was read before the delete. It's stamped `now`, or a millisecond past the deletion
     /// that stands if that's later, whoever made it. A live copy means it's back already, and is left alone. Whether it was written.
     @discardableResult
-    public func putBack(_ row: RecordVersion, now: Date) throws(SystemStoreError) -> Bool {
+    public func putBack(_ row: RecordVersion, now: Date) throws(SystemStoreError) -> Bool { try putBack([row], now: now) }
+
+    /// As `putBack(_:now:)`, for several deleted together: all of them are back, or none is. Whether any was written.
+    @discardableResult
+    public func putBack(_ rows: [RecordVersion], now: Date) throws(SystemStoreError) -> Bool {
         var written = false
         try transaction { () throws(SystemStoreError) in
-            let current = try stored(kind: row.kind, id: row.uuid)
-            if let current, !current.deleted { return }
-            let back: RecordVersion
-            do {
-                back = try row.restamped(RecordRules.changeStamp(now: now, after: max(current?.updatedAt ?? row.updatedAt, row.updatedAt)))
-            } catch {
-                throw SystemStoreError.database(code: 1, message: "Couldn't put a \(row.kind) back: \(LogWords.of(error))")
+            for row in rows {
+                let current = try stored(kind: row.kind, id: row.uuid)
+                if let current, !current.deleted { continue }
+                let back: RecordVersion
+                do {
+                    back = try row.restamped(RecordRules.changeStamp(now: now, after: max(current?.updatedAt ?? row.updatedAt, row.updatedAt)))
+                } catch {
+                    throw SystemStoreError.database(code: 1, message: "Couldn't put a \(row.kind) back: \(LogWords.of(error))")
+                }
+                try write(back)
+                written = true
             }
-            try write(back)
-            written = true
         }
         return written
     }

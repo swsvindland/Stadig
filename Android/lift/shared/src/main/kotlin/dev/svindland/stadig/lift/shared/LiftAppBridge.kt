@@ -312,6 +312,30 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<RecordAnswer>
 
+    /** History as a table, found and sorted by Swift over the whole of it. Asking is as for [plan]. */
+    suspend fun historyTable(
+        request: HistoryTableRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HistoryTableScreen>
+
+    /** The outside activity [activityId] in full, and not [ActivityDetailScreen.found] once it's gone. Asking is as for [plan]. */
+    suspend fun activityDetail(
+        activityId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ActivityDetailScreen>
+
+    /**
+     * Deletes several sessions and activities, or puts them back: all of them or none. However many they are, they're one of the last
+     * eight. Asked again as [recordAnswer] is, with the same id and records.
+     */
+    suspend fun records(
+        request: RecordBatchRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RecordAnswer>
+
     /** Every progress photo, without its picture. Asking is as for [plan]; the first one after the app starts reads them all, one at a time. */
     suspend fun photos(
         nowMillis: Long,
@@ -695,6 +719,35 @@ class RealLiftAppBridge(
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
             bridgeJson<RecordAnswer>(app.use { it.recordAnswerJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun historyTable(
+        request: HistoryTableRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HistoryTableScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<HistoryTableScreen>(app.use { it.historyTableJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun activityDetail(
+        activityId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ActivityDetailScreen> =
+        swiftCall(TAG) {
+            bridgeJson<ActivityDetailScreen>(app.use { it.activityDetailJSON(activityId, nowMillis, zoneId) })
+        }
+
+    override suspend fun records(
+        request: RecordBatchRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RecordAnswer> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<RecordAnswer>(app.use { it.recordsJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun photos(

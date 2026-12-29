@@ -78,3 +78,48 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
         return words.allSatisfy { searchText.contains($0) }
     }
 }
+
+// MARK: - The table's order
+
+extension HistoryRow {
+    /// The table's columns, which it can be sorted by.
+    public enum Column: String, CaseIterable, Sendable {
+        case date, name, minutes, sets, top, source
+    }
+
+    /// Where each of these words comes in a list, as iOS's table puts them: "Day 2" before "Day 10", "Élan" beside "Elan", and capitals no
+    /// different from small letters. By one rule wherever the phone is: names are the app's own, or the person's, and not a language's.
+    fileprivate static func places(_ words: some Sequence<String>) -> [String: Int] {
+        let options: String.CompareOptions = [.caseInsensitive, .numeric, .widthInsensitive, .diacriticInsensitive, .forcedOrdering]
+        let sorted = Set(words).sorted { $0.compare($1, options: options) == .orderedAscending }
+        return Dictionary(uniqueKeysWithValues: sorted.enumerated().map { ($1, $0) })
+    }
+}
+
+extension [HistoryRow] {
+    /// The rows in a column's order. Equal ones stay as they were, newest first, whichever way the column goes: iOS's table sorts so too.
+    public func sorted(by column: HistoryRow.Column, descending: Bool) -> [HistoryRow] {
+        switch column {
+        case .date: sorted(by: \.date, descending)
+        case .name: sorted(byPlaceOf: \.name, descending)
+        case .minutes: sorted(by: \.minutes, descending)
+        case .sets: sorted(by: \.workSets, descending)
+        case .top: sorted(by: \.topSetE1RM, descending)
+        case .source: sorted(byPlaceOf: \.source, descending)
+        }
+    }
+
+    /// A long history has few names, so they're compared once and the rows by their places.
+    private func sorted(byPlaceOf word: (HistoryRow) -> String, _ descending: Bool) -> [HistoryRow] {
+        let places = HistoryRow.places(map(word))
+        return sorted(by: { places[word($0)] ?? 0 }, descending)
+    }
+
+    private func sorted<Key: Comparable>(by key: (HistoryRow) -> Key, _ descending: Bool) -> [HistoryRow] {
+        let keyed = enumerated().map { (offset: $0.offset, key: key($0.element), row: $0.element) }
+        return keyed.sorted { a, b in
+            if a.key == b.key { return a.offset < b.offset }
+            return descending ? a.key > b.key : a.key < b.key
+        }.map(\.row)
+    }
+}

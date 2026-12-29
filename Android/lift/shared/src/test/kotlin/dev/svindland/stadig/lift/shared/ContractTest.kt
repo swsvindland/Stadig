@@ -186,6 +186,9 @@ class ContractTest {
     fun historysScreensDecodeAndEncodeBack() {
         assertRoundTrips<HistoryScreen>("history-screen.json")
         assertRoundTrips<HistoryScreen>("history-screen-empty.json")
+        assertRoundTrips<HistoryTableRequest>("history-table-request.json")
+        assertRoundTrips<HistoryTableScreen>("history-table.json")
+        assertRoundTrips<ActivityDetailScreen>("activity-detail.json")
         assertRoundTrips<SessionDetailScreen>("session-detail.json")
     }
 
@@ -233,6 +236,7 @@ class ContractTest {
     @Test
     fun aDeleteAndItsAnswerDecodeAndEncodeBack() {
         assertRoundTrips<RecordRequest>("record-request.json")
+        assertRoundTrips<RecordBatchRequest>("record-batch-request.json")
         assertRoundTrips<RecordAnswer>("record-answer.json")
     }
 
@@ -745,6 +749,10 @@ class ContractTest {
                 "photo-size.json" to typeOf<PhotoSize>(),
                 "history-screen.json" to typeOf<HistoryScreen>(),
                 "history-screen-empty.json" to typeOf<HistoryScreen>(),
+                "history-table-request.json" to typeOf<HistoryTableRequest>(),
+                "history-table.json" to typeOf<HistoryTableScreen>(),
+                "activity-detail.json" to typeOf<ActivityDetailScreen>(),
+                "record-batch-request.json" to typeOf<RecordBatchRequest>(),
                 "session-detail.json" to typeOf<SessionDetailScreen>(),
                 "record-request.json" to typeOf<RecordRequest>(),
                 "record-answer.json" to typeOf<RecordAnswer>(),
