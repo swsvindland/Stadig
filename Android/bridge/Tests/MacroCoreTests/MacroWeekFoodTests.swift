@@ -274,6 +274,43 @@ extension MacroCoreSuites {
             #expect(ids.dropFirst().compactMap { fixes.offered($0)?.count } == (2...9).map(Double.init))
         }
 
+        /// A food's numbers put right since the row was shown: it's too late for the row, also for a Log of it that couldn't be saved before.
+        /// The food is looked for again and offered as another, at the person's numbers.
+        @Test func aFoodCorrectedSinceIsTooLate() throws {
+            let app = try HandWeek.short()
+            let before = try HandWeek.food(app)
+            let row = try #require(before.fix?.food)
+            let action = UUID().uuidString
+            app.breakWrites(of: FoodEntry.self)
+            #expect(throws: MacroCoreError.self) { try HandWeek.log(app, row.id, action: action) }
+            app.mend()
+            let count = try HandLog.stored(app).count
+
+            let id = try #require(row.id.split(separator: "|").first).description
+            var numbers = try NumbersSheet(try AmountSheet(app, food: id))
+            try numbers.type(\.name, "From the shop")
+            let saved = try numbers.save()
+            #expect(saved.kind == "saved" && saved.status.revision > before.revision)
+            #expect(try HandWeek.log(app, row.id, action: action).kind == "tooLate")
+            #expect(try HandWeek.log(app, row.id).kind == "tooLate" && HandLog.stored(app).count == count)
+
+            let meanwhile = try HandWeek.food(app, search: false)
+            #expect(meanwhile.finding && meanwhile.fix != nil && meanwhile.fix?.food == nil, "the one from before isn't shown while it's looked for")
+            #expect(try meanwhile.revision == saved.status.revision && HandWeek.nutrients(app).revision == saved.status.revision)
+            let next = try #require(try HandWeek.food(app).fix?.food)
+            #expect(next.id != row.id)
+            #expect(try HandWeek.log(app, next.id).kind == "logged" && HandLog.stored(app).count == count + 1)
+        }
+
+        /// It changes which foods come first, so it's looked for again, and no number of the one on screen.
+        @Test func aStarLeavesTheRowAsItIs() throws {
+            let app = try HandWeek.short()
+            let row = try #require(try HandWeek.food(app).fix?.food)
+            #expect(try HandLog.favorite(app, true, try #require(row.id.split(separator: "|").first).description).on)
+            #expect(try HandWeek.food(app, search: false).finding)
+            #expect(try HandWeek.log(app, row.id).kind == "logged")
+        }
+
         // MARK: Done for the day
 
         @Test func loggingTheFixIsDoneForToday() throws {
@@ -380,20 +417,19 @@ extension MacroCoreSuites {
         /// What was found and offered was for the week there was.
         @Test func aRestoresWeekIsLookedAtAnew() throws {
             let app = try HandWeek.short()
-            let id = try HandWeek.food(app).fix?.food?.id
+            let before = try HandWeek.food(app)
             let backedUp = try HandWeek.app { [HandWeek.bowl($0, micros: ["calcium": 300])] }
-            _ = try app.database.importBackup(
-                backedUp.database.exportBackup(app: .macroTrack, created: HandWeek.MacroAppTests.date(HandLog.now)), app: .macroTrack)
-            app.forgetRecords()
+            let status = try #require(try HandData.restore(app, from: backedUp).status)
             #expect(app.fixes[Self.magnesium] == nil && app.fixes.isDue(Self.magnesium, on: HandPlan.day(0)))
-            #expect(try HandWeek.log(app, id).kind == "tooLate")
+            #expect(try HandWeek.log(app, before.fix?.food?.id).kind == "tooLate")
+            #expect(status.revision > before.revision, "which is what the pages are read again by")
+            #expect(try HandWeek.food(app).revision == status.revision && HandWeek.nutrients(app).revision == status.revision)
         }
 
         @Test func anErasedPersonsFoodIsntTheNextOnes() throws {
             let app = try HandWeek.short()
             let id = try HandWeek.food(app).fix?.food?.id
-            try app.database.eraseAll()
-            app.forgetRecords()
+            _ = try HandData.erase(app)
             #expect(try HandWeek.food(app).fix == nil && HandWeek.log(app, id).kind == "tooLate")
             #expect(try app.database.all(FoodEntry.self).isEmpty)
         }

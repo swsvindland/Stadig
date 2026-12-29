@@ -239,6 +239,14 @@ class MacroAppModel(
         logVisit += 1
     }
 
+    private val erased = MutableStateFlow(0)
+
+    /**
+     * How many times a debug build has erased everything ([debugErase]). What's held for a screen from before it is somebody else's: the
+     * activity keeps its ViewModels for as long as it lives, a setup that has finished among them, which would take no tap again.
+     */
+    val epoch: StateFlow<Int> = erased.asStateFlow()
+
     /** The actions of the starts that haven't been answered. */
     internal val starts = MacroStarts()
 
@@ -666,6 +674,64 @@ class MacroAppModel(
             is BridgeResult.Ok -> Unit
             is BridgeResult.Failed -> failed(done.problem)
         }
+    }
+
+    /** Writes a backup into [folder]. What the person has stays as it is, and whoever asked says what came of it. */
+    suspend fun makeBackup(folder: String): BridgeResult<MacroBackupMade> =
+        ask { nowMillis, zoneId -> makeBackup(folder, nowMillis, zoneId) }
+
+    /** Writes the CSV files into [folder], as [makeBackup]. */
+    suspend fun makeCsv(folder: String): BridgeResult<MacroCSVMade> =
+        ask { nowMillis, zoneId -> makeCsv(folder, nowMillis, zoneId) }
+
+    /**
+     * Restores the backup at [path]. Once it's in, the status is the one after it, and what's held here about the records there were before
+     * is let go of ([forgetWhatWasDone]): tried again or taken back now, it would go over what came in. It runs in the model's own scope,
+     * as [completeOnboarding] does, so that's done whatever becomes of the screen. A file that's refused, and a failure, change nothing.
+     */
+    suspend fun restoreBackup(path: String): BridgeResult<MacroRestoreAnswer> =
+        scope
+            .async {
+                val result = ask { nowMillis, zoneId -> restoreBackup(path, nowMillis, zoneId) }
+                if (result is BridgeResult.Ok && !closed) {
+                    if (result.value.refused == null) forgetWhatWasDone()
+                    // In, and not read again: what's shown is from before, until a read works.
+                    result.value.status?.let(::ready) ?: refresh()
+                }
+                result
+            }.await()
+
+    /** Whether something wasn't saved that a restore gives up trying, to be said before it. */
+    val restoreLetsGo: Boolean
+        get() = unresolved.values.any { it.tap != null && it.again != null }
+
+    /** For debug builds: erases everything, and all that's held here with it. Setup comes up as for somebody new. */
+    suspend fun debugErase(): BridgeResult<MacroAppStatus> =
+        scope
+            .async {
+                val result = ask { nowMillis, zoneId -> debugErase(nowMillis, zoneId) }
+                if (result is BridgeResult.Ok && !closed) {
+                    forgetWhatWasDone()
+                    starts.forget()
+                    outAgain.clear()
+                    // First, so that nobody sees setup with a screen's things from before.
+                    erased.value += 1
+                    ready(result.value)
+                }
+                result
+            }.await()
+
+    /**
+     * The records are others now. What wasn't saved, and what was refused, was about those there were, so it isn't tried again and nothing
+     * more is said of it, and the last thing done isn't taken back. The Now row is taken again. A tap that's still out is another thing:
+     * Swift has one thread, so it's answered after this, by what there is now.
+     */
+    private fun forgetWhatWasDone() {
+        val over = unresolved.filterValues { it.tap != null }
+        over.values.forEach { it.letGo() }
+        if (over.isNotEmpty()) end(*over.keys.toTypedArray(), putRight = false)
+        newest.value = null
+        endLogVisit()
     }
 
     /**

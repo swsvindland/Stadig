@@ -1,6 +1,7 @@
 package dev.svindland.stadig.macro
 
 import android.os.ParcelFileDescriptor
+import android.view.View
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -21,13 +22,22 @@ fun isKeyboardUp(): Boolean {
 fun ComposeTestRule.loggerStandsOnTheKeyboard(): Boolean {
     val sheet = onAllNodesWithTag("logger").fetchSemanticsNodes().singleOrNull() ?: return false
     val window = (sheet.root as ViewRootForTest).view.rootView
-    var keyboard = 0
-    runOnUiThread {
-        keyboard =
-            WindowInsetsCompat
-                .toWindowInsetsCompat(window.rootWindowInsets)
-                .getInsets(WindowInsetsCompat.Type.ime())
-                .bottom
-    }
+    val keyboard = atTheFootOf(window, WindowInsetsCompat.Type.ime())
     return keyboard > 0 && sheet.boundsInWindow.bottom.roundToInt() == window.height - keyboard && isKeyboardUp()
+}
+
+/** Whether the phone has a bar of its own at its foot, by what the logger's window hears: a line for the gestures, or three buttons. */
+fun ComposeTestRule.hasABarUnderTheLogger(): Boolean {
+    val sheet = onAllNodesWithTag("logger").fetchSemanticsNodes().single()
+    return atTheFootOf((sheet.root as ViewRootForTest).view.rootView, WindowInsetsCompat.Type.navigationBars()) > 0
+}
+
+/** How much [what] has of a window's foot, in pixels. */
+fun ComposeTestRule.atTheFootOf(
+    window: View,
+    what: Int,
+): Int {
+    var pixels = 0
+    runOnUiThread { pixels = WindowInsetsCompat.toWindowInsetsCompat(window.rootWindowInsets).getInsets(what).bottom }
+    return pixels
 }

@@ -289,6 +289,7 @@ data class MacroDebugSeed(
     val emptyYesterday: Boolean,
     val noMeals: Boolean,
     val upcoming: Boolean,
+    val ownFoods: Boolean,
     val checkIn: Boolean,
     val managedCut: Boolean,
     val cutDecision: Boolean,

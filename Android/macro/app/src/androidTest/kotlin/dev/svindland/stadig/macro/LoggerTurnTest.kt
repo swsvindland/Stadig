@@ -63,12 +63,13 @@ class LoggerTurnTest {
 
     /**
      * On its side the last food's Undo waits while the next is typed. Upright it's there on a phone of 360 by 780 dp, which has room for both
-     * with the keyboard all the way up. 360 by 750 hasn't, nor 320 by 640, where it goes on waiting
-     * ([LoggerTest.onASmallPhoneTheUndoWaitsForRoom]). While the keyboard is on its way there's room on any.
+     * with the keyboard all the way up, or with a bar at its foot of 360 by 840. 360 by 750 hasn't, or 360 by 780, nor 320 by 640, or 320 by
+     * 580, where it goes on waiting ([LoggerTest.onASmallPhoneTheUndoWaitsForRoom]). While the keyboard is on its way there's room on any.
      */
     @Test
     fun theUndoThatWaitsIsThereUpright() =
         withTheLogger {
+            val down = if (rule.hasABarUnderTheLogger()) 840 else 780
             phone.turn(across = 640, down = 320)
             waitUntil { fields().isNotEmpty() && isKeyboardUp() }
             rule.onNodeWithTag("logger.search").performTextInput("banana")
@@ -76,7 +77,7 @@ class LoggerTurnTest {
             waitUntil { there("toast.undo") && fields().single().config[SemanticsProperties.EditableText].text == "" }
             rule.onNodeWithTag("logger.search").performTextInput("egg")
             waitUntil { !there("toast") }
-            phone.turnUpright(across = 360, down = 780)
+            phone.turnUpright(across = 360, down = down)
             waitUntil { rule.loggerStandsOnTheKeyboard() }
             waitUntil { there("toast.undo") }
             rule.onNodeWithTag("toast.undo").assertIsDisplayed()

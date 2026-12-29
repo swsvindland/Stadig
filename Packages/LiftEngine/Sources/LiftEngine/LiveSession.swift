@@ -223,6 +223,18 @@ extension LiveItem {
     }
 }
 
+extension LiveItem {
+    /// Each of its dates as `held` has it (`LiveSession.held`).
+    fileprivate mutating func holdDates(_ held: (Date) -> Date) {
+        for set in sets.indices {
+            if let date = sets[set].logged?.date { sets[set].logged?.date = held(date) }
+        }
+        cardioStarted = cardioStarted.map(held)
+        cardioEnded = cardioEnded.map(held)
+        if let date = heat?.date { heat?.date = held(date) }
+    }
+}
+
 public struct RestState: Codable, Hashable, Sendable {
     public var started: Date
     public var plan: RestPlan
@@ -232,6 +244,11 @@ public struct RestState: Codable, Hashable, Sendable {
     /// Heart rate when the set began, for recovery thresholds.
     public var preSetHeartRate: Double?
     public var filler: String?
+
+    fileprivate mutating func holdDates(_ held: (Date) -> Date) {
+        started = held(started)
+        endsAt = held(endsAt)
+    }
 
     /// The heart rate that ends this rest early once its minimum has passed ("go at 105"): the
     /// highest whole bpm `Rest.recovered` takes as recovered. Nil when heart rate doesn't guide it.
@@ -249,6 +266,19 @@ public struct RestState: Codable, Hashable, Sendable {
             if recovered(middle) { low = middle } else { high = middle - 1 }
         }
         return low
+    }
+}
+
+extension RestState {
+    /// As it was written, but for a heart rate nobody has: every reading would be recovered beside it, so it's as though it was never read.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        started = try c.decode(Date.self, forKey: .started)
+        plan = try c.decode(RestPlan.self, forKey: .plan)
+        itemID = try c.decode(UUID.self, forKey: .itemID)
+        endsAt = try c.decode(Date.self, forKey: .endsAt)
+        preSetHeartRate = try c.decodeIfPresent(Double.self, forKey: .preSetHeartRate).flatMap { (0...1_000).contains($0) ? $0 : nil }
+        filler = try c.decodeIfPresent(String.self, forKey: .filler)
     }
 }
 
@@ -325,11 +355,74 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         lastAdjustment = try c.decodeIfPresent(AdjustmentKind.self, forKey: .lastAdjustment)
         device = try c.decodeIfPresent(String.self, forKey: .device) ?? "iPhone"
         mobilityDone = try c.decodeIfPresent([String].self, forKey: .mobilityDone) ?? []
-        heartRateSamples = try c.decodeIfPresent([HeartRatePoint].self, forKey: .heartRateSamples) ?? []
+        // One nobody has isn't a reading, and one of them would be the session's whole average.
+        heartRateSamples = (try c.decodeIfPresent([HeartRatePoint].self, forKey: .heartRateSamples) ?? []).filter { (0...1_000).contains($0.bpm) }
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? startedAt
-        takenChanges = try c.decodeIfPresent(Int.self, forKey: .takenChanges) ?? 0
+        // The next is one more than it, which the most a whole number holds has none after.
+        takenChanges = clamp(try c.decodeIfPresent(Int.self, forKey: .takenChanges) ?? 0, 0, 1_000_000_000)
         // Only a convenience, like the rest: one that can't be read leaves nothing to undo.
         undo = try? c.decodeIfPresent(LoggedSetUndo.self, forKey: .undo)
+        holdDates()
+    }
+
+    /// When anything can have been done: from 1970 to the year 3000.
+    static let ages = Date(timeIntervalSince1970: 0)...Date(timeIntervalSince1970: 32_503_680_000)
+
+    /// How far from a session's start anything in it can be, in seconds: over three years, so a clock put right part-way through
+    /// and a session left open for months keep the dates they have. In 32 bits, as some phones' `Int` holds no more.
+    static let longest = 100_000_000.0
+
+    /// Whole seconds from `start` to `end`, within `longest` either way.
+    static func seconds(from start: Date, to end: Date) -> Int { Int(clamp(end.timeIntervalSince(start), -longest, longest)) }
+
+    private static func areNear(_ a: Date, _ b: Date) -> Bool { abs(a.timeIntervalSince(b)) <= longest }
+
+    /// A date from this session, or one from another age taken for its start or its last change, whichever it's past.
+    func held(_ date: Date) -> Date { Self.held(date, first: startedAt, last: updatedAt) }
+
+    private static func held(_ date: Date, first: Date, last: Date) -> Date {
+        areNear(date, first) || areNear(date, last) ? date : date < first ? first : last
+    }
+
+    /// Puts right the dates a damaged file has from another age, which rests were timed from and never ended by (`held`).
+    private mutating func holdDates() {
+        let (ages, isNear) = (Self.ages, Self.areNear)
+        var done = doneDates.filter(ages.contains)
+        func isDoneNear(_ date: Date) -> Bool { done.contains { isNear($0, date) } }
+        if !ages.contains(startedAt) || !ages.contains(updatedAt) || !isNear(startedAt, updatedAt) || !(done.count < 2 || isDoneNear(startedAt)) {
+            done.sort()
+            // The one something else in the session was done near. Both are when the clock was put right by years part-way through, and the
+            // later is right then: one that has lost its time begins again from years ago. It isn't when a clock jumps years ahead, or was
+            // put right after the last set with only a skip or a swap since, but which it was takes knowing what time it is.
+            let own = [startedAt, updatedAt].filter { ages.contains($0) && isDoneNear($0) }.max()
+            let sound = own ?? (done.isEmpty ? nearestToThePlan : done[done.count / 2])
+            // What was done first and last stand for the one that's lost, so the session is about as long as it was.
+            if !ages.contains(startedAt) || !isNear(startedAt, sound) { startedAt = min(sound, done.first { isNear($0, sound) } ?? sound) }
+            if !ages.contains(updatedAt) || !isNear(updatedAt, startedAt) { updatedAt = max(sound, done.last { isNear($0, startedAt) } ?? sound) }
+        }
+        let (first, last) = (startedAt, updatedAt)
+        func held(_ date: Date) -> Date { Self.held(date, first: first, last: last) }
+        for index in items.indices { items[index].holdDates(held) }
+        rest?.holdDates(held)
+        // A reading isn't moved: it would be another at the same moment.
+        heartRateSamples.removeAll { held($0.date) != $0.date }
+        undo?.item.holdDates(held)
+        undo?.rest?.holdDates(held)
+        if let starts = undo?.cardioStarts { undo?.cardioStarts = starts.mapValues(held) }
+    }
+
+    /// When anything in it was done, in no order.
+    private var doneDates: [Date] {
+        items.flatMap { item in item.sets.compactMap { $0.logged?.date } + [item.cardioStarted, item.cardioEnded, item.heat?.date].compactMap(\.self)
+        }
+            + [rest?.started].compactMap(\.self) + heartRateSamples.map(\.date)
+    }
+
+    /// With nothing done in it: whichever of its two dates is nearer the day it was planned for, or that day when it has neither.
+    private var nearestToThePlan: Date {
+        let planned = clamp(plan.day.date(timeZone: .gmt), Self.ages.lowerBound, Self.ages.upperBound)
+        return [startedAt, updatedAt].filter(Self.ages.contains).min { abs($0.timeIntervalSince(planned)) < abs($1.timeIntervalSince(planned)) }
+            ?? planned
     }
 
     // MARK: Where we are
@@ -377,7 +470,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         // From the exercise's last set when there is one, so a skipped rest still counts, and in a
         // superset it's the time this exercise had, its partner's set included.
         let previous = item.sets.compactMap { $0.logged?.date }.max()
-        let restBefore = (previous ?? rest?.started).map { Int(now.timeIntervalSince($0)) }
+        let restBefore = (previous ?? rest?.started).map { Self.seconds(from: $0, to: now) }
         var logged = LoggedSet(
             exerciseID: item.exerciseID, date: now, kind: prescription.kind, loadKg: loadKg ?? prescription.loadKg ?? 0,
             reps: reps, targetReps: prescription.targetReps, rating: prescription.kind.countsAsWork ? rating : nil,
@@ -725,7 +818,8 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         if open.contains(where: { $0.prescription.style != nil }), !history.isEmpty, let style = SetStyles.style(for: exercise) {
             prescription.sets = SetStyles.styled(prescription.sets, style: style, increments: increments)
         }
-        item.plan.substitutedFor = item.plan.substitutedFor ?? item.exerciseID
+        let planned = item.plan.substitutedFor ?? item.exerciseID
+        item.plan.substitutedFor = planned == exercise.id ? nil : planned
         item.exerciseID = exercise.id
         item.sets.removeAll { $0.isOpen }
         // Swapped before anything was done or skipped: the new exercise warms up its own way.
@@ -867,7 +961,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     /// same exercise's and the rest was shorter than its reps assumed, they're worked out again.
     public mutating func endRest(now: Date = Date()) {
         if let rest, let current, items[current.item].id == rest.itemID, items[current.item].plan.supersetGroup == nil {
-            items[current.item].retarget(next: current.set, restTaken: Int(now.timeIntervalSince(rest.started)))
+            items[current.item].retarget(next: current.set, restTaken: Self.seconds(from: rest.started, to: now))
         }
         rest = nil
         updatedAt = now
@@ -888,7 +982,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         heartRateSamples.append(HeartRatePoint(date: now, bpm: bpm))
         if heartRateSamples.count > 4000 { heartRateSamples.removeFirst(heartRateSamples.count - 4000) }
         guard let state = rest, now < state.endsAt else { return false }
-        let elapsed = Int(now.timeIntervalSince(state.started))
+        let elapsed = Self.seconds(from: state.started, to: now)
         return Rest.recovered(heartRate: bpm, preSet: state.preSetHeartRate, zones: zones, elapsed: elapsed, plan: state.plan)
     }
 
@@ -932,8 +1026,9 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
                 }
             }
             // A swap partway through leaves the first exercise's sets in the item: each exercise
-            // keeps its own log, so its history and progression never see the other's loads.
-            let planned = item.plan.substitutedFor ?? item.plan.exerciseID
+            // keeps its own log, so its history and progression never see the other's loads. With nothing to
+            // stand in for, the item is on the planned one, which it may have come back to from a stand-in.
+            let planned = item.plan.substitutedFor ?? item.exerciseID
             for group in sets.groupedByExercise() {
                 exercises.append(
                     ExerciseLog(

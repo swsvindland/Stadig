@@ -91,4 +91,16 @@ extension MacroSettings {
         settings.updatedAt = old.updatedAt
         return settings == old
     }
+
+    /// Whether nothing but what the pages show sets these apart from `old`, stamps aside: carbs and fat, and the Log tab's first and last
+    /// hours. No target, score or check-in goes by any of them, nor what's offered to log, so nothing has to be worked out again. Compared as
+    /// above, for the same reason.
+    public func differsOnlyInWhatsShown(from old: MacroSettings) -> Bool {
+        var settings = self
+        settings.showAllMacros = old.showAllMacros
+        settings.logFirstHour = old.logFirstHour
+        settings.logLastHour = old.logLastHour
+        settings.updatedAt = old.updatedAt
+        return settings == old
+    }
 }

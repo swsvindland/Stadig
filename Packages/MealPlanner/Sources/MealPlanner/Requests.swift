@@ -55,7 +55,7 @@ public struct PlanChange: Hashable, Sendable {
 
 /// Reads a request ("no fish this week, and I'm sick of chicken") into a plan change, by its
 /// words. The on-device model, when there is one, reads it too, into short phrases this reads the
-/// same way; `PlanAssistant.merge` keeps the ones for foods the request names.
+/// same way; `merge` keeps the ones for foods the request names.
 public enum PlanRequests {
     /// Words for building blocks, flavours and breakfasts, longest phrases first when matched.
     static let vocabulary: [(phrase: String, ids: [String])] = {
@@ -113,7 +113,7 @@ public enum PlanRequests {
     public static func read(_ text: String) -> PlanChange { reading(text).change }
 
     /// The change a request asks for, and every food, flavour and food group it names, wanted or
-    /// not: all the model's reading may use (`PlanAssistant.merge`).
+    /// not: all the model's reading may use (`merge`).
     static func reading(_ text: String) -> (change: PlanChange, named: Set<String>) {
         var change = PlanChange()
         var named: Set<String> = []

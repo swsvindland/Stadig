@@ -342,11 +342,12 @@ extension MacroApp {
             let outcomes = try save(saves, moment)
             return saves.saves.allSatisfy { outcomes[$0.id] == .written }
         case .settings:
-            let stored = MacroReading.settings(try all(MacroSettings.self))
-            var settings = PlanStart.settled(stored, checkIns: try all(CheckIn.self), today: steps.day, now: moment.now)
-            if let day = settings.checkInPutAway, !(try isToPutAway(day, moment)) { settings.checkInPutAway = stored.checkInPutAway }
-            settings.updatedAt = try later(than: MacroSettings.self, id: settings.id, moment.now)
-            return try save([settings], moment)[settings.id] == .written
+            let checkIns = try all(CheckIn.self)
+            return try putSettings(moment) { settings throws(MacroCoreError) in
+                let before = settings.checkInPutAway
+                settings = PlanStart.settled(settings, checkIns: checkIns, today: steps.day, now: moment.now)
+                if let day = settings.checkInPutAway, !(try isToPutAway(day, moment)) { settings.checkInPutAway = before }
+            }
         case .putAway(let day):
             return try putAway(day, moment)
         case .putAwayAnswered(let id):
@@ -363,10 +364,7 @@ extension MacroApp {
             profile.updatedAt = try later(than: ProfileRecord.self, id: ProfileRecord.singletonID, moment.now)
             return try save([ProfileRecord(profile)], moment)[ProfileRecord.singletonID] == .written
         case .finishLine(let cm):
-            var settings = MacroReading.settings(try all(MacroSettings.self))
-            settings.finishWaistCm = cm
-            settings.updatedAt = try later(than: MacroSettings.self, id: settings.id, moment.now)
-            return try save([settings], moment)[settings.id] == .written
+            return try putSettings(moment) { $0.finishWaistCm = cm }
         case .life(var period):
             let stamp = try later(than: LifeModeRecord.self, id: period.id, moment.now)
             if period.isDeleted { period = period.deleted(at: stamp) } else { period.updatedAt = stamp }
@@ -394,10 +392,7 @@ extension MacroApp {
     /// Puts the check-in of `day` away on Today, if it's still to be.
     private func putAway(_ day: Day, _ moment: Moment) throws(MacroCoreError) -> Bool {
         guard try isToPutAway(day, moment) else { return true }
-        var settings = MacroReading.settings(try all(MacroSettings.self))
-        settings.checkInPutAway = day
-        settings.updatedAt = try later(than: MacroSettings.self, id: settings.id, moment.now)
-        return try save([settings], moment)[settings.id] == .written
+        return try putSettings(moment) { $0.checkInPutAway = day }
     }
 
     /// Whether the check-in of `day` is still to be put away on Today. It isn't when it is already, nor once a newer one has been made,

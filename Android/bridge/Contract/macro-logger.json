@@ -31,6 +31,7 @@
           "name" : "Greek yogurt, lowfat",
           "protein" : 20,
           "rest" : "plain",
+          "starred" : true,
           "timeMillis" : 1797080400000
         }
       ]
@@ -44,7 +45,8 @@
           "kcal" : 90,
           "key" : "quickAdd",
           "kind" : "quickAdd",
-          "name" : "Greek bowl"
+          "name" : "Greek bowl",
+          "starred" : false
         },
         {
           "best" : false,
@@ -53,7 +55,8 @@
           "kcal" : 90,
           "key" : "usual",
           "kind" : "usual",
-          "name" : "Greek bowl"
+          "name" : "Greek bowl",
+          "starred" : false
         },
         {
           "best" : false,
@@ -62,7 +65,8 @@
           "kcal" : 90,
           "key" : "meal",
           "kind" : "meal",
-          "name" : "Greek bowl"
+          "name" : "Greek bowl",
+          "starred" : false
         },
         {
           "best" : false,
@@ -71,7 +75,8 @@
           "kcal" : 90,
           "key" : "again",
           "kind" : "again",
-          "name" : "Greek bowl"
+          "name" : "Greek bowl",
+          "starred" : false
         },
         {
           "best" : false,
@@ -80,7 +85,8 @@
           "kcal" : 90,
           "key" : "favorite",
           "kind" : "favorite",
-          "name" : "Greek bowl"
+          "name" : "Greek bowl",
+          "starred" : false
         },
         {
           "best" : false,
@@ -89,7 +95,8 @@
           "kcal" : 90,
           "key" : "mine",
           "kind" : "mine",
-          "name" : "Greek bowl"
+          "name" : "Greek bowl",
+          "starred" : false
         }
       ]
     }

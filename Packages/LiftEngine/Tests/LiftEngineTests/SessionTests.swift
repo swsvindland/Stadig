@@ -171,6 +171,44 @@ struct SessionTests {
         #expect(live.items[index].plan.substitutedFor == original)
     }
 
+    /// The page would say "Instead of Bench Press" under Bench Press.
+    @Test func aLiftSwappedBackStandsInForNothing() throws {
+        let profile = Fixture.profile()
+        let m = ProgramGenerator.generate(Fixture.input(profile))
+        let ctx = context(profile)
+        let start = Fixture.start.date()
+        let session = LiveSession(plan: SessionPlanner.plan(m.days[0], of: m, on: Fixture.start, context: ctx), device: "Test", now: start)
+        let env = SessionEnvironment(
+            catalog: Fixture.catalog, gym: ctx.gym, trust: ctx.trust, phase: ctx.phase.effects, bodyweightKg: 80,
+            history: [:], enduranceScore: 50, heartRateGuidedRest: true)
+        let index = try #require(session.items.firstIndex { $0.plan.isStrength })
+        let first = Fixture.catalog.resolve(session.items[index].exerciseID)
+        let others = Array(Substitutions.candidates(for: first, in: Fixture.catalog.all, availability: nil).prefix(2))
+        try #require(others.count == 2)
+
+        var live = session
+        var said: [String?] = []
+        for exercise in [others[0], others[1], first, others[0], first, first] {
+            live.swap(item: index, to: exercise, environment: env, now: start)
+            said.append(live.items[index].plan.substitutedFor)
+        }
+        #expect(said == [first.id, first.id, nil, first.id, nil, nil])
+
+        // The planner had stood this one in for another: that other is the planned one, and the sets done before the swap were in its place.
+        live = session
+        live.items[index].plan.substitutedFor = others[0].id
+        func log(_ minute: Double) throws {
+            let set = try #require(live.items[index].nextSet)
+            live.log(item: index, set: set, reps: 8, loadKg: 40, rating: .orange, environment: env, now: start.addingTimeInterval(minute * 60))
+        }
+        try log(3)
+        live.swap(item: index, to: others[0], environment: env, now: start.addingTimeInterval(240))
+        #expect(live.items[index].plan.substitutedFor == nil)
+        try log(6)
+        let logs = live.record(feedback: nil, now: start.addingTimeInterval(600)).exercises
+        #expect(logs.map(\.exerciseID) == [first.id, others[0].id] && logs.map(\.substitutedFor) == [others[0].id, nil])
+    }
+
     @Test("a planned day warms each lift up its own way: the bar first, a curl tried once, the work after")
     func warmupsInThePlan() {
         let profile = Fixture.profile()

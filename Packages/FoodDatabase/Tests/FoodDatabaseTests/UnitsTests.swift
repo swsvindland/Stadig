@@ -215,6 +215,27 @@ struct UnitsTests {
         }
     }
 
+    /// What holds a damaged food's numbers changes none of the catalog's: each is read back as it was, and counted in calories as long as
+    /// it has any.
+    @Test("every food of the catalog is the same written and read again, and counted in the same units")
+    func everyFoodOfTheCatalogIsTheSame() throws {
+        let pool = try ConnectionPool(url: Catalogs.usdaURL, kept: 1)
+        var ids: [String] = []
+        try pool.with { connection in try connection.query("SELECT id FROM foods") { row in if let id = row.string(0) { ids.append(id) } } }
+        #expect(ids.count == 11246)
+        var different: [String] = []
+        for id in ids {
+            let food = try #require(Catalogs.usda.food(id: id))
+            let again = try JSONDecoder().decode(Food.self, from: JSONEncoder().encode(food))
+            let units = FoodUnits.units(for: food)
+            let calorie = food.nutrients.kcal > 0 ? 100 / food.nutrients.kcal : nil
+            if again != food || FoodUnits.units(for: again) != units || units.first(where: { $0.kind == .energy })?.amount != calorie {
+                different.append(id)
+            }
+        }
+        #expect(different.isEmpty)
+    }
+
     @Test(
         "amounts take fractions and mixed numbers",
         arguments: [

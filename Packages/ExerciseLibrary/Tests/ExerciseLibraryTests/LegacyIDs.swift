@@ -53,3 +53,32 @@ let legacyIDs: [String] = [
     "lying-leg-raise", "reverse-crunch", "ab-wheel-rollout", "barbell-rollout", "pallof-press", "cable-woodchop",
     "db-side-bend", "dead-bug",
 ]
+
+/// The 91 that came after: blocks, sessions, routines and set-aside lifts are stored with these ids too.
+let laterIDs: [String] = [
+    // Lifts.
+    "box-squat", "dead-hang", "deficit-deadlift", "farmers-carry", "plank", "side-plank", "suitcase-carry",
+    "wall-sit",
+    // Cardio.
+    "bike-30-30-intervals", "bike-zone-2", "brisk-walk", "jump-rope-intervals", "outdoor-run", "rower-500m-repeats",
+    "rower-zone-2", "stairmaster-intervals", "stairmaster-zone-2", "treadmill-incline-walk", "treadmill-intervals",
+    // Drills: mobility, warm-ups and stretches.
+    "active-straight-leg-raise", "adductor-rock-backs", "ankle-cars", "band-dislocates",
+    "banded-ankle-mobilisation", "bent-knee-calf-stretch", "bodyweight-good-morning", "cat-cow", "cossack-squat",
+    "couch-stretch", "deep-squat-pry", "downward-dog-pedals", "elevated-calf-stretch",
+    "foam-roller-thoracic-extension", "frog-rocks", "half-kneeling-adductor-stretch", "hamstring-floss",
+    "hip-90-90-switches", "hip-airplanes", "hip-cars", "jefferson-curl", "knee-to-wall-rocks", "leg-swings",
+    "open-books", "overhead-wall-lift-offs", "pigeon-stretch", "prone-y-t-w", "puppy-pose",
+    "quadruped-thoracic-rotation", "shoulder-cars", "side-lying-windmill", "sleeper-stretch", "squat-to-stand",
+    "thoracic-bridge", "thread-the-needle", "tibialis-raises", "wall-slides",
+    "arm-circles", "band-external-rotation", "band-pull-apart-warmup", "bodyweight-squat-warmup",
+    "easy-bike-warmup", "easy-row-warmup", "face-pull-warmup", "glute-bridge-warmup", "lateral-band-walk",
+    "lateral-leg-swings", "push-up-to-downward-dog", "quadruped-wrist-rocks", "scap-push-up",
+    "walking-lunge-warmup", "worlds-greatest-stretch", "wrist-circles",
+    "biceps-wall-stretch", "butterfly-stretch", "childs-pose", "cobra-stretch", "cross-body-shoulder-stretch",
+    "doorway-chest-stretch", "figure-four-stretch", "hamstring-stretch", "kneeling-hip-flexor-stretch",
+    "lat-stretch", "overhead-triceps-stretch", "standing-quad-stretch", "supine-spinal-twist", "upper-trap-stretch",
+    "wall-calf-stretch", "wrist-extensor-stretch", "wrist-flexor-stretch",
+    // Heat.
+    "sauna", "steam-room",
+]

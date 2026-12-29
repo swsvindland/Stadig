@@ -34,6 +34,8 @@ public struct OwnFoods: Sendable, Equatable {
     /// The log as the suggestions read it: entries of a food corrected since carry the person's numbers, so a Log Again chip or "Same as
     /// yesterday" says what a tap logs. The analysis and the timeline keep the entries as logged.
     public func asSuggested(_ entries: [FoodEntry]) -> [FoodEntry] {
-        corrections.isEmpty ? entries : entries.map { FoodEntries.withCorrection($0, from: corrections) }
+        guard !corrections.isEmpty else { return entries }
+        var numbers = CorrectedEntries(corrections)
+        return entries.map { numbers($0) }
     }
 }

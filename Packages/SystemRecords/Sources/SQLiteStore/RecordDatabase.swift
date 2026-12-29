@@ -375,7 +375,7 @@ public final class RecordDatabase {
     @discardableResult
     public func exportBackup(app: AppID, created: Date, to url: URL, shared: SharedFiles? = nil) throws(SystemStoreError) -> BackupReceipt {
         try openAgainIfClosed()
-        let layout = try BackupLayout(app: app, created: created, shared: shared?.allFiles() ?? [:])
+        let layout = try BackupLayout(BackupFile(app: app, created: created, records: [], shared: shared?.allFiles() ?? [:]))
         let file = try ReplacementFile(for: url)
         defer { file.discard() }
         // One transaction for every read, so what another connection saves meanwhile is in none of them. A read has nothing
@@ -393,15 +393,17 @@ public final class RecordDatabase {
 
         var receipt = BackupReceipt()
         try file.write(layout.head)
-        for (index, entry) in listed.enumerated() {
-            try beforeBackupRecord?(index)
-            guard let version = try stored(kind: entry.version.kind, storedID: entry.storedID) else {
-                throw .database(code: 11, message: "Couldn't write the backup: a record that was listed isn't there")
+        try connection.prepared(Self.rowByID) { rowByID throws(SystemStoreError) in
+            for (index, entry) in listed.enumerated() {
+                try beforeBackupRecord?(index)
+                guard let version = try Self.stored(rowByID, kind: entry.version.kind, storedID: entry.storedID) else {
+                    throw .database(code: 11, message: "Couldn't write the backup: a record that was listed isn't there")
+                }
+                try file.write(layout.record(BackupRecord(version), isFirst: index == 0))
+                guard !version.deleted else { continue }
+                receipt.records += 1
+                receipt.kinds[version.kind, default: 0] += 1
             }
-            try file.write(layout.record(BackupRecord(version), isFirst: index == 0))
-            guard !version.deleted else { continue }
-            receipt.records += 1
-            receipt.kinds[version.kind, default: 0] += 1
         }
         try file.write(layout.tail)
         try file.finish()
@@ -434,13 +436,18 @@ public final class RecordDatabase {
         var summary = BackupSummary()
         try transaction { () throws(SystemStoreError) in
             summary = BackupSummary()
-            for record in file.records {
-                let incoming = RecordVersion(record)
-                guard RecordRules.importReplaces(incoming, over: try stored(kind: record.kind, id: record.uuid)) else { continue }
-                try write(incoming)
-                if !incoming.deleted {
-                    summary.records += 1
-                    summary.kinds[incoming.kind, default: 0] += 1
+            try connection.prepared(Self.rowByID) { rowByID throws(SystemStoreError) in
+                try connection.prepared(Self.replaceRow) { replaceRow throws(SystemStoreError) in
+                    for record in file.records {
+                        let incoming = RecordVersion(record)
+                        let current = try Self.stored(rowByID, kind: record.kind, storedID: record.uuid.uuidString)
+                        guard RecordRules.importReplaces(incoming, over: current) else { continue }
+                        try Self.write(replaceRow, incoming)
+                        if !incoming.deleted {
+                            summary.records += 1
+                            summary.kinds[incoming.kind, default: 0] += 1
+                        }
+                    }
                 }
             }
         }
@@ -552,27 +559,37 @@ public final class RecordDatabase {
     }
 
     private func stored(kind: String, storedID: String) throws(SystemStoreError) -> RecordVersion? {
-        var found: RecordVersion?
-        try connection.query(
-            "SELECT \(Self.columns) FROM record WHERE kind = ?1 AND uuid = ?2", [.text(kind), .text(storedID)]
-        ) { row in
-            found = Self.version(row)
+        try connection.prepared(Self.rowByID) { rowByID throws(SystemStoreError) in
+            try Self.stored(rowByID, kind: kind, storedID: storedID)
         }
-        return found
     }
 
     private func write(_ version: RecordVersion) throws(SystemStoreError) {
-        try connection.run(
-            """
-            INSERT INTO record (kind, uuid, updatedAt, schemaVersion, payload, tombstone) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-            ON CONFLICT (kind, uuid) DO UPDATE SET
-                updatedAt = excluded.updatedAt, schemaVersion = excluded.schemaVersion,
-                payload = excluded.payload, tombstone = excluded.tombstone
-            """,
+        try connection.prepared(Self.replaceRow) { replaceRow throws(SystemStoreError) in try Self.write(replaceRow, version) }
+    }
+
+    private static let rowByID = "SELECT \(columns) FROM record WHERE kind = ?1 AND uuid = ?2"
+
+    private static func stored(_ rowByID: SQLiteStatement, kind: String, storedID: String) throws(SystemStoreError) -> RecordVersion? {
+        var found: RecordVersion?
+        try rowByID.query([.text(kind), .text(storedID)]) { row in found = version(row) }
+        return found
+    }
+
+    private static let replaceRow = """
+        INSERT INTO record (kind, uuid, updatedAt, schemaVersion, payload, tombstone) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        ON CONFLICT (kind, uuid) DO UPDATE SET
+            updatedAt = excluded.updatedAt, schemaVersion = excluded.schemaVersion,
+            payload = excluded.payload, tombstone = excluded.tombstone
+        """
+
+    private static func write(_ replaceRow: SQLiteStatement, _ version: RecordVersion) throws(SystemStoreError) {
+        try replaceRow.query(
             [
                 .text(version.kind), .text(version.uuid.uuidString), .integer(version.updatedAt.wholeMilliseconds),
                 .integer(Int64(version.schemaVersion)), .blob(version.payload), .integer(version.deleted ? 1 : 0),
-            ])
+            ]
+        ) { _ in }
     }
 
     private static func decode<T: StoredRecord>(_ type: T.Type, _ version: RecordVersion, _ decoder: JSONDecoder) -> T? {

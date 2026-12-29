@@ -45,7 +45,7 @@ public struct FatigueEvent: Hashable, Codable, Sendable {
     }
 }
 
-public enum FatigueStatus: String, Codable, Sendable, Comparable {
+public enum FatigueStatus: String, Codable, Sendable, CaseIterable, Comparable {
     case fresh, productive, strained, overreached
 
     public static func < (a: FatigueStatus, b: FatigueStatus) -> Bool {

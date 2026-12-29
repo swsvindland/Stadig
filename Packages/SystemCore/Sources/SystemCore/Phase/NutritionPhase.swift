@@ -42,7 +42,7 @@ public enum PhaseKind: String, CaseIterable, Codable, Sendable, Identifiable {
     }
 }
 
-public enum PhaseSource: String, Codable, Sendable {
+public enum PhaseSource: String, Codable, Sendable, CaseIterable {
     /// Decided by Stadig Macro from intake and weigh-ins.
     case macroTrack
     /// The one-tap question in Stadig Lift.

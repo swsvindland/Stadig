@@ -5,7 +5,7 @@ import SystemCore
 // scores are recomputed from them, so two devices can never disagree.
 
 /// How an entry got into the log, which says how far its numbers can be trusted.
-public enum EntrySource: String, Codable, Sendable {
+public enum EntrySource: String, Codable, Sendable, CaseIterable {
     case search, barcode, recent, favorite, copied, quickAdd, photo, description, label, shortcut
     /// One of the foods of a saved meal (``SavedMeal``), logged with the rest.
     case recipe
@@ -291,6 +291,10 @@ public struct MacroSettings: Hashable, Codable, Sendable, Identifiable {
 
     public var drinks: Bool { tracksDrinks ?? false }
     public var mealTiming: Bool { tracksMealTiming ?? false }
+    /// Whether times of day with doses still open are reminded of: not until it's turned on.
+    public var remindsOfDoses: Bool { supplementReminders ?? false }
+    /// Whether a fast's phases and its goal are reminded of: until it's turned off.
+    public var remindsOfFasts: Bool { fastAlerts ?? true }
 
     /// Whether supplements are on: the person's choice, or else whether they have a stack (any
     /// supplement, paused or not: a pause is a break, not stopping).

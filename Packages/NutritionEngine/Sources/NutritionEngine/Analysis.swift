@@ -66,7 +66,7 @@ public struct MacroState: Sendable {
     /// Bedtime on a day, from the person's bedtime (after midnight counts as that night).
     public func bedtime(on day: Day, calendar: Calendar = .current) -> Date {
         let minutes = settings.minutes(.bedtime)
-        let night = minutes < 12 * 60 ? day.adding(days: 1) : day
+        let night = DoseTime.isPastMidnight(bedtime: minutes) ? day.adding(days: 1) : day
         let clock = minutes % (24 * 60)
         // By the clock, not midnight plus so many hours, which is an hour off the days clocks change.
         // A Day is a Gregorian date whatever calendar the phone shows (Buddhist, Japanese), so the

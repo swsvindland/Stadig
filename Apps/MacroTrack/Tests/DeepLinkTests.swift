@@ -1,4 +1,5 @@
 import Foundation
+import NutritionEngine
 import SystemCore
 import Testing
 
@@ -79,17 +80,17 @@ struct MacroSnapshotTests {
 
     @Test func laterFoodCountsOnItsDayBeforeItsTime() {
         let dinner = date(2027, 3, 14, 18, 30, in: .current)
-        var snapshot = MacroSnapshot(day: MacroSnapshot.isoDay(dinner), kcal: 1000, kcalTarget: 2300, protein: 60)
+        var snapshot = MacroSnapshot(day: MacroSnapshot.isoDay(dinner, calendar: .current), kcal: 1000, kcalTarget: 2300, protein: 60)
         snapshot.later = [later(dinner, kcal: 800)]
 
-        let before = snapshot.current(now: dinner.addingTimeInterval(-3600))
+        let before = snapshot.current(now: dinner.addingTimeInterval(-3600), calendar: .current)
         #expect(before.kcal == 1800)
         #expect(before.protein == 100)
         #expect(before.kcalLeft == 500)
-        #expect(before.countedWord == "logged", "not all of it eaten yet")
-        let after = snapshot.current(now: dinner.addingTimeInterval(60))
+        #expect(LeftTodayReading(snapshot, at: dinner.addingTimeInterval(-3600), calendar: .current).counted == .logged, "not all of it eaten yet")
+        let after = snapshot.current(now: dinner.addingTimeInterval(60), calendar: .current)
         #expect(after.kcal == 1800, "counted once")
-        #expect(after.countedWord == "eaten")
+        #expect(LeftTodayReading(snapshot, at: dinner.addingTimeInterval(60), calendar: .current).counted == .eaten)
         #expect(after.later?.isEmpty == true)
         // Its time still ends a fast, so it's still on the timeline.
         #expect(snapshot.laterDates(after: dinner.addingTimeInterval(-60), before: dinner.addingTimeInterval(60)) == [dinner])
@@ -97,25 +98,25 @@ struct MacroSnapshotTests {
 
     @Test func aMealLoggedForLaterEndsTheFast() {
         let dinner = date(2027, 3, 14, 18, 30, in: .current)
-        var snapshot = MacroSnapshot(day: MacroSnapshot.isoDay(dinner))
+        var snapshot = MacroSnapshot(day: MacroSnapshot.isoDay(dinner, calendar: .current))
         snapshot.tracksMealTiming = true
         snapshot.fastStart = dinner.addingTimeInterval(-3600)
         snapshot.fastGoalHours = 16
         snapshot.later = [later(dinner.addingTimeInterval(-600), kcal: 2), later(dinner, kcal: 700)]
 
-        #expect(snapshot.current(now: dinner.addingTimeInterval(-300)).fastStart != nil)
-        let after = snapshot.current(now: dinner.addingTimeInterval(1))
+        #expect(snapshot.current(now: dinner.addingTimeInterval(-300), calendar: .current).fastStart != nil)
+        let after = snapshot.current(now: dinner.addingTimeInterval(1), calendar: .current)
         #expect(after.fastStart == nil)
         #expect(after.lastMealEnd == dinner)
     }
 
     @Test func tomorrowsFoodCountsTomorrowFromMidnight() {
         let dinner = date(2027, 3, 15, 18, 30, in: .current)
-        var snapshot = MacroSnapshot(day: MacroSnapshot.isoDay(dinner.addingTimeInterval(-86_400)), kcal: 1000)
+        var snapshot = MacroSnapshot(day: MacroSnapshot.isoDay(dinner.addingTimeInterval(-86_400), calendar: .current), kcal: 1000)
         snapshot.later = [later(dinner, kcal: 700)]
-        #expect(snapshot.current(now: date(2027, 3, 14, 23, 0, in: .current)).kcal == 1000, "it isn't today's")
-        #expect(snapshot.current(now: date(2027, 3, 15, 0, 5, in: .current)).kcal == 700)
-        #expect(snapshot.current(now: dinner.addingTimeInterval(3600)).kcal == 700)
+        #expect(snapshot.current(now: date(2027, 3, 14, 23, 0, in: .current), calendar: .current).kcal == 1000, "it isn't today's")
+        #expect(snapshot.current(now: date(2027, 3, 15, 0, 5, in: .current), calendar: .current).kcal == 700)
+        #expect(snapshot.current(now: dinner.addingTimeInterval(3600), calendar: .current).kcal == 700)
     }
 
     @Test func aSnapshotFromBeforeLaterFoodStillReads() throws {
@@ -125,6 +126,35 @@ struct MacroSnapshotTests {
         let snapshot = MacroSnapshot.load(from: url)
         #expect(snapshot.kcal == 1240)
         #expect(snapshot.later == nil)
+    }
+
+    /// The file as version 1.2 wrote it, with everything it can have: the widgets read it until the app is opened after an update.
+    @Test func aFileFromTheLastVersionReads() throws {
+        let url = URL.temporaryDirectory.appending(path: "widget-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let file = """
+            {"fatTarget":70,"tracksMealTiming":true,"day":"2027-03-14","kcalTarget":2300.4,"kcal":1240,"fat":42.25,"fastGoalHours":16,\
+            "carbs":130,"carbsTarget":240,"later":[{"isMeal":true,"date":826783200,"nutrients":{"kcal":700,"fat":20,"carbs":70,"protein":40,\
+            "fiber":6}}],"badge":"Day 5 of 21","lastMealEnd":826711200,"proteinTarget":170,"fastStart":826711200,"weighedToday":true,\
+            "protein":96.5,"updated":826761600}
+            """
+        try Data(file.utf8).write(to: url)
+        let start = Date(timeIntervalSinceReferenceDate: 826_711_200)
+        var expected = MacroSnapshot(
+            day: "2027-03-14", kcal: 1_240, kcalTarget: 2_300.4, protein: 96.5, proteinTarget: 170, carbs: 130, carbsTarget: 240, fat: 42.25,
+            fatTarget: 70)
+        expected.badge = "Day 5 of 21"
+        expected.weighedToday = true
+        expected.tracksMealTiming = true
+        expected.fastStart = start
+        expected.fastGoalHours = 16
+        expected.lastMealEnd = start
+        expected.later = [
+            LaterFood(
+                date: start.addingTimeInterval(20 * 3600), nutrients: Nutrients(kcal: 700, protein: 40, carbs: 70, fat: 20, fiber: 6), isMeal: true)
+        ]
+        expected.updated = start.addingTimeInterval(14 * 3600)
+        #expect(MacroSnapshot.load(from: url) == expected)
     }
 
     @Test func roundTripsThroughItsFile() {
@@ -152,10 +182,10 @@ struct MacroSnapshotTests {
         let snapshot = MacroSnapshot(
             day: Day(date(2027, 3, 14, 20), timeZone: .current).iso, kcal: 2100, kcalTarget: 2300, protein: 150,
             proteinTarget: 170, weighedToday: true)
-        let sameDay = snapshot.current(now: date(2027, 3, 14, 23, 30, in: .current))
+        let sameDay = snapshot.current(now: date(2027, 3, 14, 23, 30, in: .current), calendar: .current)
         #expect(sameDay == snapshot)
 
-        let next = snapshot.current(now: date(2027, 3, 15, 0, 5, in: .current))
+        let next = snapshot.current(now: date(2027, 3, 15, 0, 5, in: .current), calendar: .current)
         #expect(next.day == "2027-03-15")
         #expect(next.kcal == 0 && next.protein == 0 && !next.weighedToday)
         #expect(next.kcalTarget == 2300, "the targets carry over until the app writes the new day's")
@@ -166,7 +196,7 @@ struct MacroSnapshotTests {
         // The widgets compare this with the day the app wrote (`Day.iso`, Gregorian whatever the
         // phone's calendar: SystemCore's tests cover that), so the two must be the same string.
         let now = date(2027, 3, 14, 9, in: .current)
-        #expect(MacroSnapshot.isoDay(now) == "2027-03-14")
-        #expect(MacroSnapshot.isoDay(now) == Day(now).iso)
+        #expect(MacroSnapshot.isoDay(now, calendar: .current) == "2027-03-14")
+        #expect(MacroSnapshot.isoDay(now, calendar: .current) == Day(now).iso)
     }
 }

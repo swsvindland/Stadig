@@ -66,7 +66,7 @@ public struct RepDefaults: Hashable, Codable, Sendable {
 
 /// How a conditioning entry is done.
 public struct ConditioningSpec: Hashable, Codable, Sendable {
-    public enum Style: String, Codable, Sendable {
+    public enum Style: String, Codable, Sendable, CaseIterable {
         /// Steady Zone 2–3.
         case steady
         /// Work and rest intervals, Zone 4–5 on the work.

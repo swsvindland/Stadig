@@ -17,7 +17,8 @@ struct DamagedRecordsTests {
     @Test(arguments: [0, 0.001, 0.25, 1, 2.5, 150, 2_000, 1_000_000, -250]) func anAmountIsKept(amount: Double) throws {
         #expect(try read(food, "grams", amount).grams == amount && read(food, "count", amount).count == amount)
         #expect(try read(food, "fluid", amount).fluid == amount && read(water, "ml", amount).ml == amount)
-        #expect(try read(dose, "count", amount).count == amount && read(taken, "count", amount).count == amount)
+        // Nobody takes less than none.
+        #expect(try read(dose, "count", amount).count == max(0, amount) && read(taken, "count", amount).count == max(0, amount))
     }
 
     /// Down to the least a food has of a vitamin.
@@ -68,12 +69,28 @@ struct DamagedRecordsTests {
     func anAmountPastAnyIsHeld(damaged: Double, held: Double) throws {
         #expect(try read(food, "grams", damaged).grams == held && read(food, "count", damaged).count == held)
         #expect(try read(food, "fluid", damaged).fluid == held && read(water, "ml", damaged).ml == held)
-        #expect(try read(dose, "count", damaged).count == held && read(taken, "count", damaged).count == held)
+        #expect(try read(dose, "count", damaged).count == max(0, held) && read(taken, "count", damaged).count == max(0, held))
     }
 
     @Test(arguments: [(1e300, 1_000_000), (-1e300, -1_000_000)]) func aVitaminPastAnyIsHeld(damaged: Double, held: Double) throws {
         #expect(try read(food, "micros", ["vitaminD": damaged]).micros == ["vitaminD": held])
-        #expect(try read(taken, "amounts", ["vitaminD": damaged]).amounts == ["vitaminD": held])
+        #expect(try read(taken, "amounts", ["vitaminD": damaged]).amounts == ["vitaminD": max(0, held)])
+    }
+
+    /// Five scoops fewer than none, logged as the app logs a dose of them, took their iron and their protein away from the day.
+    @Test func aDoseOfLessThanNoneTakesNothingAway() throws {
+        let whole = SupplementLog(supplement: powder, doseID: UUID(), date: now, day: today, count: 2, updatedAt: now)
+        let damaged = try again(SupplementLog(supplement: powder, doseID: UUID(), date: now, day: today, count: -5, updatedAt: now))
+        #expect(damaged.count == 0 && damaged.amounts == ["vitaminD": 0] && damaged.taken)
+        #expect(damaged.nutrients == Nutrients(kcal: 0, protein: 0, carbs: 0, fat: 0))
+        #expect(SupplementPlan.amounts([whole, damaged]) == SupplementPlan.amounts([whole]))
+        var every = whole
+        every.nutrients = Nutrients(kcal: -1, protein: -1, carbs: -1, fat: -1, fiber: -1, sugar: -1, saturatedFat: -1, sodium: -1)
+        #expect(try again(every).nutrients == Nutrients(kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0, saturatedFat: 0, sodium: 0))
+        // Nor is there a label with less than none on it.
+        var label = powder
+        label.facts.ingredients[0].value = -24
+        #expect(label.nutrients(count: 1) == nil)
     }
 
     @Test(arguments: [(1e300, 1), (1.01, 1), (-1e300, 0)]) func aConfidenceIsAShare(damaged: Double, held: Double) throws {

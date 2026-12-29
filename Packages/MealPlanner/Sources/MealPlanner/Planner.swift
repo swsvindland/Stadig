@@ -183,7 +183,7 @@ public struct MealPlanner: Sendable {
     // MARK: Choosing
 
     func choose(preferences: PlanPreferences, recent: Set<String>, variation: Int) -> Choices {
-        let bowlSlots = preferences.slots.intersection([.lunch, .dinner]).count
+        let bowlSlots = preferences.bowlSlots.count
         var bowls: [Bowl] = []
         if bowlSlots > 0 {
             let ranked = rankedBowls(preferences, recent: recent, variation: variation)
@@ -327,7 +327,7 @@ public struct MealPlanner: Sendable {
 
         // Lunch and dinner: the bowls, alternating so the same dish isn't eaten twice a day, unless
         // there's one.
-        let bowlSlots = [MealSlot.lunch, .dinner].filter(preferences.slots.contains)
+        let bowlSlots = preferences.bowlSlots
         var bowlRecipes = choices.bowls.map { bowl(for: $0, target: targets.scaled(MealSlot.lunch.share), preferences: preferences) }
         if !bowlRecipes.isEmpty {
             var servings = Array(repeating: 0, count: bowlRecipes.count)

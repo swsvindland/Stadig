@@ -150,7 +150,7 @@ extension PlannedDay {
     /// paired with a small one, the big lift that comes after the pair instead. Nothing is paired at
     /// the minimum dose, so nothing is gained by the small one.
     func bigLifts(catalog: ExerciseCatalog) -> [SlotPlan] {
-        let main = blocks.filter { $0.kind == .main }.flatMap(\.slots)
+        let main = mainLifts
         guard let small = main.firstIndex(where: { $0.role != .main && catalog.resolve($0.exerciseID).strength == nil }),
             let big = blocks.filter({ $0.kind == .accessory }).flatMap(\.slots).first(where: { catalog.resolve($0.exerciseID).strength != nil })
         else { return main }
@@ -158,6 +158,16 @@ extension PlannedDay {
         lifts[small] = big
         return lifts
     }
+
+    private var mainLifts: [SlotPlan] { blocks.filter { $0.kind == .main }.flatMap(\.slots) }
+
+    /// What a day without a main lift has in place of one, in the day's order: its accessories. With body
+    /// weight alone nothing is an incline press, a vertical pull or a pull from the floor, so a day built
+    /// round one has accessories only, and a session that keeps just the main lifts would have nothing in it.
+    var inPlaceOfMain: [SlotPlan] { mainLifts.isEmpty ? blocks.filter { $0.kind == .accessory }.flatMap(\.slots) : [] }
+
+    /// How many of them a session keeps, as other days keep one or two main lifts.
+    static let mostInPlaceOfMain = 2
 }
 
 extension SessionPlanner {

@@ -2,6 +2,7 @@ import BridgeSupport
 import Foundation
 import NutritionEngine
 import SystemCore
+import SystemRecords
 import Testing
 
 @testable import MacroCore
@@ -227,6 +228,37 @@ extension MacroCoreSuites {
             }
             #expect(Set(named) == Set(Mirror(reflecting: amounts[0]).children.compactMap(\.label)))
             #expect(amounts[1].times != nil && amounts[1].ruler == nil && amounts[1].units.isEmpty)
+        }
+
+        @Test func aFoodsNumbersAndItsStarMatchTheContract() throws {
+            try check(MacroFoodEditorRequest.contractEveryField, against: "macro-food-editor-request.json")
+            try check(MacroFoodEditorScreen(editor: .contractTyped), against: "macro-food-editor.json")
+            try check(MacroFoodEditorScreen.contractOwn(), against: "macro-food-editor-own.json")
+            try check(MacroFoodEditorScreen(), against: "macro-food-editor-gone.json")
+            try check(MacroFoodSave.contractTyped, against: "macro-food-save.json")
+            try check(MacroFoodSaved.contractSaved, against: "macro-food-saved.json")
+            try check(MacroFoodSaved.contractLate, against: "macro-food-saved-late.json")
+            try check(MacroFavoriteChange(food: "usda:173944", on: true), against: "macro-favorite-change.json")
+            try check(MacroFavorite(food: "usda:173944", on: true, status: .contractOnboarded), against: "macro-favorite.json")
+            try check(MacroFoodSavedKind.allCases.map(\.rawValue), against: "macro-food-saved-kinds.json")
+            try check(MacroFoodField.allCases.map(\.rawValue), against: "macro-food-fields.json")
+        }
+
+        @Test func backupsMatchTheContract() throws {
+            let day = Day(year: 2026, month: 12, day: 14)
+            let name = NutritionExport.backupName(on: day)
+            let made = MacroBackupMade(path: "/cache/share/backup/\(name)", name: name, bytes: 1_048_576, records: 412)
+            try check(made, against: "macro-backup-made.json")
+            let status = MacroAppStatus(onboarded: true, revision: 8, analysis: 3, today: day.iso)
+            try check(MacroRestoreAnswer(refused: nil, records: 412, status: status), against: "macro-restore-answer.json")
+            try check(MacroRestoreAnswer(refused: nil, records: 412, status: nil), against: "macro-restore-unread.json")
+            let refused = MacroRestoreAnswer(
+                refused: SystemStoreError.backupFromOtherApp(.liftTrack).errorDescription, records: 0,
+                status: MacroAppStatus(onboarded: false, revision: 0, analysis: 1, today: day.iso))
+            try check(refused, against: "macro-restore-refused.json")
+            let folder = "/cache/share/\(NutritionExport.folderName(on: day))"
+            let files = ["diary.csv", "weight.csv"].map { MacroCSVFile(name: $0, path: "\(folder)/\($0)") }
+            try check(MacroCSVMade(files: files), against: "macro-csv-made.json")
         }
 
         @Test func aQuickAddMatchesTheContract() throws {
@@ -475,6 +507,19 @@ extension MacroCoreSuites {
 
         @Test func theSourcesMatchTheContract() throws { try check(SourcesView.contractTwo, against: "macro-sources.json") }
 
+        @Test func theSettingsMatchTheContract() throws {
+            try check(MacroSettingsScreen.contractChanged, against: "macro-settings-screen.json")
+            // Every optional is present in the file, so Kotlin's mirror has to name each of them.
+            #expect(["firstHour", "lastHour"].allSatisfy { ((try? keys("macro-settings-screen.json")) ?? [:])[$0] != nil })
+            try check(MacroSettingChange(name: "lately", on: true, choice: "longCut", hour: 22), against: "macro-setting-change.json")
+            try check(MacroSettingName.allCases.map(\.rawValue), against: "macro-setting-names.json")
+        }
+
+        @Test func theFoodDataMatchesTheContract() throws {
+            try check(MacroFoodData.contractBoth, against: "macro-food-data.json")
+            try check(MacroFoodData(sources: [], packagedFoods: false), against: "macro-food-data-none.json")
+        }
+
         /// Every name in Progress's and Your shape's answers, as Kotlin's constants have them.
         @Test func progressNamesMatchTheContract() throws {
             func cases<Case>(from first: Case, _ next: @escaping (Case) -> Case?, _ name: (Case) -> String) -> [String] {
@@ -657,12 +702,12 @@ extension MacroAppStatus {
 }
 
 extension MacroDebugSeed {
-    /// `-seedSampleData -seedPlan -imperial -sampleNoMeals -seedUpcoming -seedPhase leanBulk -seedLongHistory 5`:
+    /// `-seedSampleData -seedPlan -imperial -sampleNoMeals -seedUpcoming -seedOwnFoods -seedPhase leanBulk -seedLongHistory 5`:
     /// `macro-debug-seed.json`, and Kotlin's fixture too. No launch asks for both people; this one does so that the file names every
     /// field.
     static let contractPlanInPounds = MacroDebugSeed(
         sample: true, plan: true, today: false, ownTargets: false, imperial: true, processed: false, emptyYesterday: false, noMeals: true,
-        upcoming: true, checkIn: false, managedCut: false, cutDecision: false, finishLine: false, goalsChanged: false,
+        upcoming: true, ownFoods: true, checkIn: false, managedCut: false, cutDecision: false, finishLine: false, goalsChanged: false,
         planCheck: false, trip: false, phase: "leanBulk", longHistoryYears: 5)
 }
 
@@ -913,7 +958,8 @@ extension MacroAmountScreen {
     /// `macro-amount-screen.json`, and Kotlin's fixture too.
     static let contractCups = MacroAmountScreen(
         amount: MacroAmount(
-            state: .contractCups, name: "Rice, white, cooked", brand: "Corner Kitchen", marker: "🍚", source: "usda", shown: "1½",
+            state: .contractCups, name: "Rice, white, cooked", brand: "Corner Kitchen", marker: "🍚", source: "usda",
+            corrected: true, favorite: true, shown: "1½",
             unitLabel: "cup",
             units: [MacroChoice(id: "cup", label: "cup"), MacroChoice(id: "g", label: "g")], unit: "cup",
             choices: [
@@ -926,7 +972,7 @@ extension MacroAmountScreen {
                     MacroPortionNutrient(key: "iron", label: "Iron", value: MacroQuantity(value: 2.8, unit: "mg"), percent: 35),
                     MacroPortionNutrient(key: "omega6", label: "Omega-6", value: MacroQuantity(value: 0.15, unit: "g")),
                 ], sugar: MacroQuantity(value: 0.12, unit: "g")),
-            canSave: true, fractions: true, changed: true, timeMillis: HandLog.at(8)), letGo: true)
+            canSave: true, canEdit: true, fractions: true, changed: true, timeMillis: HandLog.at(8)), letGo: true)
 
     /// A food that's in no catalog, opened: `macro-amount-screen-times.json`, and Kotlin's fixture too.
     static func contractTimes() throws -> MacroAmountScreen {
@@ -943,6 +989,52 @@ extension MacroAmountSave {
     static let contractAdd = MacroAmountSave(
         action: "3B9F6C52-0D7E-4A18-8C45-E2A1F7D06B93", request: .contractFraction, record: "A4D81E07-5C2B-4F96-B3E0-7D19C6F2A548",
         toMillis: HandLog.at(12, 30), day: "2026-12-14", source: "search")
+}
+
+extension MacroFoodTyped {
+    /// Typed on a Norwegian phone, with a word for the fat.
+    static let contractNorwegian = MacroFoodTyped(
+        name: "Bananas, small", brand: "Corner Kitchen", kcal: "120", protein: "1,5", carbs: "", fat: "none", mark: ",")
+}
+
+extension MacroFoodEditorRequest {
+    /// `macro-food-editor-request.json`, and Kotlin's fixture too.
+    static let contractEveryField = MacroFoodEditorRequest(
+        amount: MacroAmountRequest(food: "usda:173944", state: .contractCups), copy: "usda:173944-1797260400000", typed: .contractNorwegian)
+}
+
+extension MacroFoodEditor {
+    /// `macro-food-editor.json`, and Kotlin's fixture too. Nothing is refused and too much at once; this one is, so that no field has what
+    /// a mirror without it would.
+    static let contractTyped = MacroFoodEditor(
+        copy: "usda:173944-1797260400000", typed: .contractNorwegian, short: "Bananas", marker: "🍌", per: "1 medium · 118 g", own: false,
+        catalog: "usda", refused: ["fat"], tooMuch: true, canSave: false)
+}
+
+extension MacroFoodEditorScreen {
+    /// One of the person's own as it opens: `macro-food-editor-own.json`, and Kotlin's fixture too.
+    static func contractOwn() throws -> MacroFoodEditorScreen {
+        let app = try HandLog.app()
+        let granola = HandLog.granola(id: contractID(5))
+        try app.put([granola], try HandLog.moment())
+        return MacroFoodEditorScreen(editor: try HandLog.editor(app, MacroFoodEditorRequest(amount: MacroAmountRequest(food: granola.food.id))))
+    }
+}
+
+extension MacroFoodSave {
+    /// `macro-food-save.json`, and Kotlin's fixture too.
+    static let contractTyped = MacroFoodSave(
+        action: "6D0C4B1E-93A7-4F58-A2E6-1B7C5F80D9A3", amount: MacroAmountRequest(food: "usda:173944", state: .contractCups),
+        copy: "usda:173944-1797260400000", typed: .contractNorwegian)
+}
+
+extension MacroFoodSaved {
+    /// `macro-food-saved.json`, and Kotlin's fixture too.
+    static let contractSaved = MacroFoodSaved(kind: "saved", amount: MacroAmountScreen.contractCups.amount, status: .contractOnboarded)
+
+    /// `macro-food-saved-late.json`, and Kotlin's fixture too.
+    static let contractLate = MacroFoodSaved(
+        kind: "tooLate", amount: MacroAmountScreen.contractCups.amount, editor: .contractTyped, status: .contractOnboarded)
 }
 
 extension MacroQuickAdd {
@@ -1003,13 +1095,13 @@ extension MacroLoggerScreen {
                         id: "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B/0", key: "food.usda:170903", kind: "food", name: "Greek yogurt, lowfat",
                         rest: "plain", fullName: "Yogurt, Greek, plain, lowfat", brand: "Corner Dairy", amount: "1 container · 200 g", kcal: 146,
                         protein: 20, foods: 1, timeMillis: HandLog.at(8, daysAgo: 2), marker: "🥣", food: "usda:170903",
-                        meal: contractID(20).uuidString, best: true)
+                        meal: contractID(20).uuidString, best: true, starred: true)
                 ]),
             MacroLoggerGroup(
                 rows: zip(1..., ["quickAdd", "usual", "meal", "again", "favorite", "mine"]).map { place, kind in
                     MacroLoggerRow(
                         id: "B81F6C3E-7D05-4E92-A1C4-2F9E50D7836B/\(place)", key: kind, kind: kind, name: "Greek bowl", fullName: "Greek bowl",
-                        kcal: 90, best: false)
+                        kcal: 90, best: false, starred: false)
                 }),
         ],
         noMatches: false, completions: ["greek yogurt"], quickAdd: MacroQuickAddDraft(name: "Greek", kcal: "90"),
@@ -1428,6 +1520,35 @@ extension MacroShapeScreen {
                 stat: "strength", label: "Strength", score: 60, app: "lift", lifts: false, says: "Intermediate",
                 change: MacroScoreChange(points: 0, period: "thisMonth"))
         ])
+}
+
+extension MacroSettingsScreen {
+    /// With every setting changed, Log's hours the wrong way round, and a bedtime at eleven: `macro-settings-screen.json`, and Kotlin's fixture
+    /// too.
+    static let contractChanged: MacroSettingsScreen = {
+        var settings = MacroSettings(dietHistory: .longCut, showAllMacros: false)
+        settings.logFirstHour = 22
+        settings.logLastHour = 5
+        settings.doseTimes = [.bedtime: 23 * 60]
+        return MacroSettingsScreen(settings, status: .contractOnboarded)
+    }()
+}
+
+extension MacroFoodData {
+    /// Two lists, one with an address in its notice and one with two: `macro-food-data.json`.
+    static let contractBoth = MacroFoodData(
+        sources: [
+            MacroFoodSource(
+                name: "USDA FoodData Central", foods: 7_834, license: "Public domain", attribution: "A list of foods. example.org/foods",
+                links: [MacroLink(title: "Foods", url: "https://example.org/foods")]),
+            MacroFoodSource(
+                name: "Open Food Facts", foods: 120_000, license: "An open licence", attribution: "Packaged foods, from their labels.",
+                links: [
+                    MacroLink(title: "Packaged foods", url: "https://example.org/packaged"),
+                    MacroLink(title: "Licence", url: "https://example.org/licence"),
+                ]),
+        ],
+        packagedFoods: true)
 }
 
 extension SourcesView {

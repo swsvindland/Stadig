@@ -40,7 +40,7 @@ public struct SessionEnding: Sendable {
         _ session: LiveSession, timer: ItemTimer?, feedback: SessionFeedback?, end: Date, timeZone: TimeZone, zones: HeartRateZones, strength: Double?
     ) {
         var session = session
-        session.logUnrated(timer, zones: zones, now: end)
+        session.logUnrated(timer?.held(in: session), zones: zones, now: end)
         record = session.record(feedback: feedback, now: end, timeZone: timeZone)
         self.session = session
         baseline = SummaryBaseline(record: record, session: session, strength: strength)
@@ -60,6 +60,7 @@ public struct SessionEnding: Sendable {
     public static func closing(
         _ session: LiveSession, timer: ItemTimer? = nil, timeZone: TimeZone, zones: HeartRateZones, strength: Double?
     ) -> SessionEnding {
+        let timer = timer?.held(in: session)
         let end = session.items.compactMap { CardioDraft.unrated($0, timer: timer)?.to }.reduce(session.updatedAt, max)
         return SessionEnding(session, timer: timer, feedback: nil, end: end, timeZone: timeZone, zones: zones, strength: strength)
     }

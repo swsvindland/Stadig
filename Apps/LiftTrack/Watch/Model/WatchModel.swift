@@ -165,7 +165,8 @@ final class WatchModel {
 
     init() {
         context = WatchStorage.load(PhoneContext.self, from: WatchStorage.context)
-        if let stored = WatchStorage.load(StoredSession.self, from: WatchStorage.session) {
+        if var stored = WatchStorage.load(StoredSession.self, from: WatchStorage.session) {
+            stored.timer = stored.timer?.held(in: stored.live)
             if Date().timeIntervalSince(stored.live.updatedAt) < Self.restoreWindow {
                 session = stored
                 // An initializer's own assignment needn't run `session`'s didSet; noting it twice changes nothing.

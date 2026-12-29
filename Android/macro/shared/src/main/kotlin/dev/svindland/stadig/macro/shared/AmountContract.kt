@@ -40,7 +40,7 @@ data class MacroAmountState(
     /** The unit and the count it opened at, which tell whether it's been changed. */
     val openedUnit: String?,
     val openedCount: Double,
-    /** The logged food as it was when the sheet opened. Null for a food to log. */
+    /** The logged food as it was when the sheet opened. Of a food to log, the numbers it was shown at: null for the catalog's. */
     val copy: String?,
     /** The sheet itself, as two can be opened on the same copy. Null for a food to log. */
     val sheet: String?,
@@ -101,6 +101,10 @@ data class MacroAmount(
     val marker: String,
     /** Where its numbers are from: "usda". Null for a food that isn't in a catalog, or not any more. */
     val source: String?,
+    /** Whether its numbers are the person's own in place of the [source]'s: "Your numbers, corrected from USDA FoodData Central". */
+    val corrected: Boolean,
+    /** Whether the person has starred the food. Null where there's no star to tap: a food that's logged, or a saved meal's. */
+    val favorite: Boolean?,
     /** The amount in big numerals: "1½", "0.5", and "0" for nothing. */
     val shown: String,
     /** What it's counted in: "g", "slice". Null for a multiple of what was logged, which [times] says. */
@@ -124,6 +128,8 @@ data class MacroAmount(
     val nutrients: MacroPortionNutrients?,
     /** Whether there's an amount to save. */
     val canSave: Boolean,
+    /** Whether the food's own numbers can be put right from here: not a saved meal's, nor a food that's in no catalog. */
+    val canEdit: Boolean,
     /** Whether the fraction keys do anything: nobody halves a gram. */
     val fractions: Boolean,
     /** Whether the amount is another than it opened at. */

@@ -234,6 +234,35 @@ struct BackupGoldenTests {
         }
     }
 
+    /// Each kind of record there is, as the files have it and with other things in it, goes in a backup from its bytes, and as the
+    /// encoder has it. A backup with some that don't is right too, and takes seconds longer over a few years.
+    @Test(arguments: ["ios", "android"]) func everyRecordIsLaidOutFromItsBytes(file: String) throws {
+        let records = try BackupFile(data: golden(file)).records
+        #expect(try BackupBytes.laidOut(records) == records.count)
+        let madeUp = try BackupBytes.madeUp(from: records, times: 20)
+        let laidOut = try BackupBytes.laidOut(madeUp)
+        #expect(laidOut > madeUp.count / 5 && laidOut < madeUp.count, "\(laidOut) of \(madeUp.count): both ways are taken")
+    }
+
+    /// A record that's put back after a delete has its new stamp put in its bytes. The two that go through the encoder are a newer app's,
+    /// which say nothing of when they're from.
+    @Test(arguments: ["ios", "android"]) func everyRecordIsRestampedFromItsBytes(file: String) throws {
+        let records = try BackupFile(data: golden(file)).records.filter { !$0.deleted }
+        #expect(BackupBytes.restamped(records) == records.count - 2)
+        let madeUp = try BackupBytes.madeUp(from: records, times: 20)
+        let restamped = BackupBytes.restamped(madeUp)
+        #expect(restamped > madeUp.count / 5 && restamped < madeUp.count, "\(restamped) of \(madeUp.count): both ways are taken")
+    }
+
+    /// The iPhone's file and Android's are both read from their bytes, whatever is in the records, and as the decoder reads them.
+    @Test(arguments: ["ios", "android"]) func everyRecordIsReadFromItsBytes(file: String) throws {
+        #expect(try BackupBytes.isRead(golden(file)))
+        let records = try BackupFile(data: golden(file)).records
+        for madeUp in [try BackupBytes.madeUp(from: records, times: 10), []] {
+            #expect(try BackupBytes.isRead(BackupFile(app: .liftTrack, created: created, records: madeUp).encoded()) == !madeUp.isEmpty)
+        }
+    }
+
     @Test func aNewerRecordIsCarriedAndNotShown() throws {
         let database = try restored()
         #expect(try database.all(Gym.self).map(\.id) == [id(501)])
@@ -369,6 +398,9 @@ struct BackupGoldenTests {
         let photos = try database.exportBackup(app: .liftTrack, created: created, to: folder.appending(path: "two-years-photos.liftbackup"))
         #expect(photos.records == plain.records + 100 && photos.kinds["photo"] == 100)
         #expect(photos.bytes > plain.bytes + 100 * 500_000)
+        try #expect(
+            Data(contentsOf: folder.appending(path: "two-years-photos.liftbackup")) == database.exportBackup(app: .liftTrack, created: created),
+            "the encoder's own bytes")
     }
 }
 

@@ -235,11 +235,18 @@ class TodayMoreTest {
         assertEquals("How complete is this day? Complete", heard("today.dayState.complete"))
         rule.letADoubleTapPass()
         rule.onNodeWithTag("today.dayState.partial").performClick()
-        waitUntil { runCatching { rule.onNodeWithTag("today.dayState.partial").assertIsSelected() }.isSuccess }
+        // Only a whole day has nothing left to catch up on: a usual meal comes in over the mark, and can take it out of sight.
+        waitUntil {
+            runCatching {
+                scrollLogTo("today.dayState.partial")
+                rule.onNodeWithTag("today.dayState.partial").assertIsSelected()
+            }.isSuccess
+        }
         rule.onNodeWithTag("today.dayState.complete").assertIsNotSelected()
     }
 
-    private fun scrollLogTo(tag: String) = rule.onNodeWithTag("log.list").performScrollToNode(hasTestTag(tag))
+    private fun scrollLogTo(tag: String) =
+        rule.onNodeWithTag("log.list").performScrollToNode(hasTestTag(tag) and isPlaced)
 
     // MARK: Its size
 

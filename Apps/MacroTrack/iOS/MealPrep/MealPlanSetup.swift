@@ -18,12 +18,6 @@ struct MealPlanSetup: View {
     /// can't still replace the week that's there.
     @State private var planning: Task<Void, Never>?
 
-    /// Things people commonly leave out, as the words the planner reads.
-    static let leaveOut: [(word: String, label: String)] = [
-        ("fish", "Fish"), ("shellfish", "Shellfish"), ("pork", "Pork"), ("beef", "Beef"), ("dairy", "Dairy"), ("eggs", "Eggs"),
-        ("gluten", "Gluten"), ("nuts", "Nuts"), ("peanuts", "Peanuts"), ("soy", "Soy"),
-    ]
-
     var body: some View {
         NavigationStack {
             Form {
@@ -59,9 +53,7 @@ struct MealPlanSetup: View {
             .onAppear {
                 guard !loaded else { return }
                 loaded = true
-                preferences = model.lastPlanPreferences
-                // Wishes are for one week; what's left out carries over.
-                preferences.want = []
+                preferences = model.nextPlanPreferences
                 if model.planStart(tomorrow: false).days(until: model.today) <= -6 { tomorrow = false }
             }
         }
@@ -87,7 +79,7 @@ struct MealPlanSetup: View {
             Text("The rest are yours, with room kept for them in your targets.")
         }
 
-        let bowls = [MealSlot.lunch, .dinner].filter(preferences.slots.contains)
+        let bowls = preferences.bowlSlots
         if !bowls.isEmpty {
             Section {
                 Toggle("One dish all week", isOn: $preferences.oneDish)
@@ -109,7 +101,7 @@ struct MealPlanSetup: View {
 
         Section {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], alignment: .leading, spacing: 8) {
-                ForEach(Self.leaveOut, id: \.word) { item in
+                ForEach(PlanPreferences.leaveOut, id: \.word) { item in
                     let on = preferences.avoid.contains(item.word)
                     ChoiceChip(title: item.label, isOn: on, identifier: "mealPlanSetup.avoid.\(item.word)") {
                         if on { preferences.avoid.remove(item.word) } else { preferences.avoid.insert(item.word) }
@@ -316,13 +308,9 @@ struct PlannedMealRow: View {
 
     /// Where the serving is, and what to add when eating it.
     static func note(_ meal: PlannedMeal, recipe: PlannedRecipe) -> String {
-        let topping = recipe.items.filter(\.onTheDay).map { $0.name.lowercased() }
-        let add = topping.isEmpty ? "" : " · add \(topping.joined(separator: ", "))"
-        switch meal.storage {
-        case .fridge: return add
-        case .freezer: return " · thawed from the freezer" + add
-        case .onTheDay: return recipe.kind == .template && recipe.keeps == 0 ? " · put together now" + add : add
-        }
+        let note = ServingNote(meal: meal, recipe: recipe)
+        let place = note.thawed ? " · thawed from the freezer" : note.together ? " · put together now" : ""
+        return note.add.isEmpty ? place : place + " · add \(note.add.joined(separator: ", "))"
     }
 
 }

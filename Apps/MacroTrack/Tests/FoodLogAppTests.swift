@@ -59,8 +59,8 @@ struct FoodLogAppTests {
         model.log([food("Dinner", kcal: 800, at: date)])
 
         let snapshot = MacroSnapshot.load(from: environment.widgetURL)
-        #expect(snapshot.current(now: date).kcal == 800)
-        #expect(snapshot.current(now: Date()).kcal == (Day(date) == model.today ? 800 : 0))
+        #expect(snapshot.current(now: date, calendar: .current).kcal == 800)
+        #expect(snapshot.current(now: Date(), calendar: .current).kcal == (Day(date) == model.today ? 800 : 0))
     }
 
     @Test func aLaterFoodCanBeRemoved() throws {

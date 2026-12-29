@@ -331,6 +331,17 @@ struct SupplementDrinkTests {
         #expect(parts.day == 8 && parts.hour == 1 && parts.minute == 15, "\(parts)")
     }
 
+    @Test("a bedtime before noon is the night's, midnight itself too, and one from noon on is the day's")
+    func bedtimeFromMidnightToNoon() {
+        let day = Day(year: 2026, month: 6, day: 1)
+        for (minutes, next) in [(0, true), (1, true), (30, true), (2 * 60, true), (12 * 60 - 1, true), (12 * 60, false), (24 * 60 - 1, false)] {
+            var settings = MacroSettings()
+            settings.doseTimes = [.bedtime: minutes]
+            let night = MacroState(profile: profile(), settings: settings, today: today).bedtime(on: day, calendar: losAngeles)
+            #expect(night == day.adding(days: next ? 1 : 0).at(minutes: minutes, calendar: losAngeles), "\(minutes)")
+        }
+    }
+
     @Test("bedtime is the same moment on a phone set to the Buddhist calendar")
     func bedtimeOnABuddhistCalendar() {
         var buddhist = Calendar(identifier: .buddhist)

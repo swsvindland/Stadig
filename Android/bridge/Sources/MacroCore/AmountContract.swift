@@ -36,7 +36,8 @@ struct MacroAmountState: Codable, Equatable {
     /// The unit and the count it opened at, which tell whether it's been changed.
     var openedUnit: String?
     var openedCount: Double
-    /// The logged food as it was when the sheet opened: its id with the time it was last changed. Nil for a food to log.
+    /// The logged food as it was when the sheet opened: its id with the time it was last changed. Of a food to log it's the numbers that
+    /// `text` was shown at: the person's own by when they were written, and nil for the catalog's.
     var copy: String?
     /// The sheet itself, as two can be opened on the same copy: an id made as it opens, and another when what was sent is let go of. Nil for
     /// a food to log.
@@ -86,6 +87,10 @@ struct MacroAmount: Codable, Equatable {
     var marker: String
     /// Where its numbers are from, a `FoodSource` raw value: "usda". Nil for a food that isn't in a catalog, or not any more.
     var source: String?
+    /// Whether its numbers are the person's own in place of the `source`'s: "Your numbers, corrected from USDA FoodData Central".
+    var corrected: Bool
+    /// Whether the person has starred the food. Nil where there's no star to tap: a food that's logged, or a saved meal's.
+    var favorite: Bool?
     /// The amount in big numerals: "1½", "0.5", and "0" for nothing.
     var shown: String
     /// What it's counted in: "g", "slice". Nil for a multiple of what was logged, which `times` says.
@@ -109,6 +114,9 @@ struct MacroAmount: Codable, Equatable {
     var nutrients: MacroPortionNutrients?
     /// Whether there's an amount to save.
     var canSave: Bool
+    /// Whether the food's own numbers can be put right from here (`MacroFoodEditorRequest`): not a saved meal's, nor a food that's in no
+    /// catalog.
+    var canEdit: Bool
     /// Whether the fraction keys do anything: nobody halves a gram.
     var fractions: Bool
     /// Whether the amount is another than it opened at.

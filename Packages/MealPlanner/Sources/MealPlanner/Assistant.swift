@@ -1,3 +1,4 @@
+#if canImport(FoundationModels)
 import Foundation
 import FoundationModels
 import SystemCore
@@ -58,23 +59,10 @@ public struct PlanAssistant: Sendable {
                 to: request, generating: PlanRequestOutput.self,
                 options: GenerationOptions(samplingMode: .greedy, maximumResponseTokens: 200))
             let output = reply.content
-            return Self.merge(PlanRequests.read(avoid: output.avoid, want: output.want), words: words, named: named)
+            return PlanRequests.merge(PlanRequests.read(avoid: output.avoid, want: output.want), words: words, named: named)
         } catch {
             return words
         }
     }
-
-    /// The word rules' reading, with the model's for the foods and flavours the request names
-    /// (`named`): where the two disagree, leaving it out wins, so "anything but chicken" is no
-    /// chicken. Nothing the request doesn't name, since the model lists the whole menu or an
-    /// allergy from nothing ("high protein" read as no rice, no pasta, no gluten), and no diet,
-    /// cost or time, which the word rules read. Nothing stays wanted that the merged avoid list or
-    /// diet rules out, so "no fish" can't also read as "more cod".
-    static func merge(_ model: PlanChange, words: PlanChange, named: Set<String>) -> PlanChange {
-        var change = words
-        change.avoid.formUnion(model.avoid.intersection(named))
-        change.want = PlanRequests.remaining(
-            words.want.union(model.want.intersection(named)), avoiding: change.avoid, diet: change.diet)
-        return change
-    }
 }
+#endif

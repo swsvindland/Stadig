@@ -33,11 +33,7 @@ extension AppModel {
 
     /// The plan's meals in an hour of the selected day.
     func plannedMeals(in group: HourGroup) -> [(meal: PlannedMeal, recipe: PlannedRecipe, plan: MealPlan)] {
-        guard let plan = mealPlan(covering: selectedDay) else { return [] }
-        return plan.meals(on: selectedDay).compactMap { meal in
-            guard Int(meal.slot.hour) == group.hour, let recipe = plan.recipe(meal.recipeID) else { return nil }
-            return (meal, recipe, plan)
-        }
+        MealPlans.meals(on: selectedDay, atHour: group.hour, in: mealPlans)
     }
 
     /// The selected day as cards: its meals, what's waiting at a time, and the open hours.

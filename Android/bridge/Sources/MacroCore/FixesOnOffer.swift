@@ -55,6 +55,14 @@ struct FixesOnOffer {
         known = [:]
     }
 
+    /// Lets go of every food found and offered, when the numbers it says may not be the ones it has now, or it's of records that are gone. The
+    /// row waits for the next one: the food found before isn't shown meanwhile, as it is in `follow`.
+    mutating func forget() {
+        found = [:]
+        known = [:]
+        offers.forget()
+    }
+
     /// Offers `fix`, and gives the id that a tap on it sends back. It says which food and what portion, and isn't a number: one from before
     /// the app was closed for room is either this food at this portion or none, and never another.
     mutating func offer(_ fix: Fix) -> String { offers.offer(fix, as: "\(fix.food.id)|\(fix.unit.id)|\(fix.count)") }

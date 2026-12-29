@@ -5,6 +5,7 @@ import SystemCore
 import SystemRecords
 import Testing
 
+@testable import FoodLogging
 @testable import MacroCore
 
 extension MacroCoreSuites {
@@ -30,7 +31,7 @@ extension MacroCoreSuites {
         static func seed(_ change: (inout MacroDebugSeed) -> Void = { _ in }) -> MacroDebugSeed {
             var seed = MacroDebugSeed(
                 sample: true, plan: false, today: false, ownTargets: false, imperial: false, processed: false, emptyYesterday: false,
-                noMeals: false, upcoming: false, checkIn: false, managedCut: false, cutDecision: false, finishLine: false,
+                noMeals: false, upcoming: false, ownFoods: false, checkIn: false, managedCut: false, cutDecision: false, finishLine: false,
                 goalsChanged: false, planCheck: false, trip: false)
             change(&seed)
             return seed
@@ -223,6 +224,34 @@ extension MacroCoreSuites {
             }
         }
 
+        /// Foods of their own, which nobody can make on Android yet, two stars, and a banana at what a package says.
+        @Test func foodsOfTheirOwn() throws {
+            let app = try Self.app()
+            try Self.run(Self.seed { $0.ownFoods = true }, on: app)
+            let own = try #require(app.records).own
+            try #require(own.foods.count == 2)
+            #expect(own.foods.map(\.name) == ["Granola", "Beef stew"] && own.foods.map(\.source) == [.label, .custom])
+            #expect(own.foods.first?.barcode == "00012345678905" && own.foods.last?.basis == .serving)
+            #expect(own.corrections.keys.sorted() == ["usda:173944"])
+            let banana = try #require(own.corrections["usda:173944"]).nutrients
+            #expect([banana.kcal, banana.protein, banana.carbs, banana.fat] == [120, 2, 25, 0.5])
+            #expect(own.favorites == Set([own.foods[1].id, "usda:173944"]))
+            let groups = try HandLog.logger(app, at: Self.evening).groups
+            #expect(groups.suffix(2).map(\.kind) == ["favorites", "myFoods"] && groups.suffix(2).map(\.rows.count) == [2, 2])
+
+            // Without the catalog there's no banana, and without the sample nobody.
+            let bare = try Self.app(catalog: "")
+            try Self.run(Self.seed { $0.ownFoods = true }, on: bare)
+            #expect(bare.records?.own.foods.count == 2 && bare.records?.own.corrections.isEmpty == true && bare.records?.own.favorites.count == 1)
+            let nobody = try Self.app()
+            try Self.run(
+                Self.seed {
+                    $0.sample = false
+                    $0.ownFoods = true
+                }, on: nobody)
+            #expect(nobody.records?.own == OwnFoods())
+        }
+
         /// The person the timings are measured with, who isn't the sample.
         @Test func aLongHistory() throws {
             let app = try Self.app()
@@ -245,6 +274,25 @@ extension MacroCoreSuites {
                     $0.longHistoryYears = 1
                 }, on: app)
             #expect(app.records?.foodLog.all.count == history.entries.count)
+        }
+
+        /// The same person with two foods in every day of it that they've corrected since, which is what the timings of a correction are over.
+        @Test func aLongHistoryWithFoodsCorrected() throws {
+            let app = try Self.app()
+            try Self.run(
+                Self.seed {
+                    $0.sample = false
+                    $0.longHistoryYears = 1
+                    $0.ownFoods = true
+                }, on: app)
+            let read = try #require(app.records)
+            #expect(read.own.corrections.keys.sorted() == ["usda:171890", "usda:173944"] && read.own.foods.isEmpty)
+            let daily = read.foodLog.eaten.filter { read.own.isCorrected($0.foodID ?? "") }
+            #expect(daily.count == 2 * 365 && Set(daily.map(\.day)).count == 365)
+            #expect(daily.allSatisfy { $0.updatedAt == $0.date })
+            let suggested = app.suggested(read).filter { read.own.isCorrected($0.foodID ?? "") }
+            #expect(suggested.allSatisfy { abs($0.nutrients.kcal - 1.2 * ($0.grams ?? 0)) < 0.01 } && suggested.count == daily.count)
+            #expect(app.suggestedLog?.timesWorkedOut == 16, "eight amounts of each")
         }
 
         @Test func nothingIsSeededWithoutTheSample() throws {

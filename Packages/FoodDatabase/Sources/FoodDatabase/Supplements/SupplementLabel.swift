@@ -82,14 +82,12 @@ public enum SupplementLabel {
 
     /// "Calories 20": the one line whose amount has no unit.
     private static func caloriesLine(_ line: String) -> SupplementIngredient? {
-        guard let match = calories.first(in: line), let text = match[1], let value = Double(text.replacingOccurrences(of: ",", with: "")),
-            value <= 2000
-        else { return nil }
+        guard let match = calories.first(in: line), let text = match[1], let value = LabelNumber.value(text), value <= 2000 else { return nil }
         return SupplementIngredient(name: "Calories", amount: value, unit: "kcal")
     }
 
     private static func number(_ match: Pattern.Match) -> Double? {
-        guard let text = match[2], var value = Double(text.replacingOccurrences(of: ",", with: "")) else { return nil }
+        guard let text = match[2], var value = LabelNumber.value(text) else { return nil }
         // "<1 g" is half its bound, as on nutrition labels.
         if match[1] != nil { value /= 2 }
         return value
@@ -107,7 +105,7 @@ public enum SupplementLabel {
     /// An amount with its unit, not glued to a word before it ("B12", "CoQ10", "MK-7" aren't amounts).
     /// OCR often reads a dagger after the unit as "t" ("650 mgt").
     private static let amount = Pattern(
-        #"(?<![\p{L}\d.\-])(<|less\s*than\s*)?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(mcg\s*DFE|mcg\s*RAE|mg\s*NE|mg\s*α-?TE|billion\s*CFU|million\s*CFU|mcg|µg|μg|ug|mg|g|IU|I\.U\.|CFU|kcal|mL|ml)(?:[t+](?=\s|$))?(?![\p{L}])"#,
+        #"(?<![\p{L}\d.\-])(<|less\s*than\s*)?(\#(LabelNumber.form))\s*(mcg\s*DFE|mcg\s*RAE|mg\s*NE|mg\s*α-?TE|billion\s*CFU|million\s*CFU|mcg|µg|μg|ug|mg|g|IU|I\.U\.|CFU|kcal|mL|ml)(?:[t+](?=\s|$))?(?![\p{L}])"#,
         ignoringCase: true)
-    private static let calories = Pattern(#"^calories\s+(\d{1,4})\b"#, ignoringCase: true)
+    private static let calories = Pattern(#"^calories\s+(\d{1,4})\b\#(LabelNumber.noPercentage)"#, ignoringCase: true)
 }

@@ -114,22 +114,23 @@ fun MainScreen(
     modifier: Modifier = Modifier,
 ) {
     // The activity's own, and not its page's entry's: it hears of the tab being left, and of the app being away, with no page there.
-    val log = viewModel { MacroLogViewModel(model, createSavedStateHandle()) }
-    val starting = viewModel { MacroStartPlanViewModel(model) }
-    val changing = viewModel { MacroChangePlanViewModel(model) }
-    val week = viewModel { MacroWeekAnswersViewModel(model) }
-    val sheets = viewModel { MacroPlanSheetsViewModel(model, createSavedStateHandle()) }
-    val amount = viewModel { MacroAmountViewModel(model, createSavedStateHandle()) }
-    val quickAdd = viewModel { MacroQuickAddViewModel(model, createSavedStateHandle()) }
-    val logger = viewModel { MacroLoggerViewModel(model, createSavedStateHandle()) }
+    val log = model.sinceTheErase { MacroLogViewModel(model, createSavedStateHandle()) }
+    val starting = model.sinceTheErase { MacroStartPlanViewModel(model) }
+    val changing = model.sinceTheErase { MacroChangePlanViewModel(model) }
+    val week = model.sinceTheErase { MacroWeekAnswersViewModel(model) }
+    val sheets = model.sinceTheErase { MacroPlanSheetsViewModel(model, createSavedStateHandle()) }
+    val amount = model.sinceTheErase { MacroAmountViewModel(model, createSavedStateHandle()) }
+    val quickAdd = model.sinceTheErase { MacroQuickAddViewModel(model, createSavedStateHandle()) }
+    val logger = model.sinceTheErase { MacroLoggerViewModel(model, createSavedStateHandle()) }
     // The logger's own: the others open over the page behind it.
-    val loggersAmount = viewModel(key = "logger.amount") { MacroAmountViewModel(model, createSavedStateHandle()) }
-    val loggersQuickAdd = viewModel(key = "logger.quickAdd") { MacroQuickAddViewModel(model, createSavedStateHandle()) }
-    val meals = viewModel { MacroMealViewModel(model, createSavedStateHandle()) }
-    val weighIn = viewModel { MacroWeighInViewModel(model, createSavedStateHandle()) }
-    val targets = viewModel { MacroTargetsViewModel(model, createSavedStateHandle()) }
-    val finishLine = viewModel { MacroFinishLineViewModel(model, createSavedStateHandle()) }
-    val life = viewModel { MacroLifeModeViewModel(model, createSavedStateHandle()) }
+    val loggersAmount = model.sinceTheErase("logger.amount") { MacroAmountViewModel(model, createSavedStateHandle()) }
+    val loggersQuickAdd =
+        model.sinceTheErase("logger.quickAdd") { MacroQuickAddViewModel(model, createSavedStateHandle()) }
+    val meals = model.sinceTheErase { MacroMealViewModel(model, createSavedStateHandle()) }
+    val weighIn = model.sinceTheErase { MacroWeighInViewModel(model, createSavedStateHandle()) }
+    val targets = model.sinceTheErase { MacroTargetsViewModel(model, createSavedStateHandle()) }
+    val finishLine = model.sinceTheErase { MacroFinishLineViewModel(model, createSavedStateHandle()) }
+    val life = model.sinceTheErase { MacroLifeModeViewModel(model, createSavedStateHandle()) }
     val tabs = rememberMainTabs(asked = MacroTab.named(arguments.tab), log, lastTab)
     val planShows = tabs.shown == MacroTab.PLAN && tabs.atRoot
     SideEffect { onPlanShows(planShows) }
@@ -145,9 +146,12 @@ fun MainScreen(
     }
     OpenTheLoggerAsked(model, log, logger, quickAdd, arguments)
 
+    val epoch by model.epoch.collectAsStateWithLifecycle()
+    // What an entry has is kept by this, in the activity, and goes with what's erased.
+    val sinceTheErase = { key: NavKey -> "$key $epoch" }
     val pages =
         entryProvider<NavKey> {
-            entry<TodayKey> {
+            entry<TodayKey>(sinceTheErase) {
                 Tab(model, MacroComposerField.TODAY, onFind = { logger.open(words = it) }) {
                     TodayPage(
                         viewModel { MacroTodayViewModel(model) },
@@ -162,7 +166,7 @@ fun MainScreen(
                     )
                 }
             }
-            entry<LogKey>(metadata = AT_ONCE) {
+            entry<LogKey>(sinceTheErase, metadata = AT_ONCE) {
                 val shown by log.state.collectAsStateWithLifecycle()
                 val adding by quickAdd.state.collectAsStateWithLifecycle()
                 val logging by logger.state.collectAsStateWithLifecycle()
@@ -184,7 +188,7 @@ fun MainScreen(
                     )
                 }
             }
-            entry<PlanKey>(metadata = AT_ONCE) {
+            entry<PlanKey>(sinceTheErase, metadata = AT_ONCE) {
                 Tab(model, MacroComposerField.PLAN, onFind = { logger.open(words = it) }) {
                     PlanPage(
                         viewModel { MacroPlanViewModel(model) },
@@ -198,7 +202,7 @@ fun MainScreen(
                     )
                 }
             }
-            entry<ProgressKey>(metadata = AT_ONCE) {
+            entry<ProgressKey>(sinceTheErase, metadata = AT_ONCE) {
                 Tab(model, MacroComposerField.PROGRESS, onFind = { logger.open(words = it) }) {
                     ProgressPage(
                         viewModel { MacroProgressViewModel(model, createSavedStateHandle()) },
@@ -209,7 +213,7 @@ fun MainScreen(
                     )
                 }
             }
-            entry<CheckInsKey> {
+            entry<CheckInsKey>(sinceTheErase) {
                 CheckInsPage(viewModel { MacroCheckInsViewModel(model) }, week, onBack = { tabs.close(CheckInsKey) })
             }
         }

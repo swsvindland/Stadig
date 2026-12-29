@@ -337,7 +337,10 @@ private fun Modifier.inTheHandlesRow(): Modifier =
     layout { measurable, room ->
         val beside = ((room.maxWidth - HANDLE_WIDTH.roundToPx()) / 2).coerceAtLeast(0)
         val fits = measurable.minIntrinsicWidth(Constraints.Infinity) <= beside
-        val words = measurable.measure(room.copy(minWidth = 0, maxWidth = if (fits) beside else room.maxWidth))
+        // Beside it they have its height too. A keyboard can leave less than theirs under it, with a phone on its side.
+        val up = if (fits && room.hasBoundedHeight) HANDLE_ROW.roundToPx() else 0
+        val across = if (fits) beside else room.maxWidth
+        val words = measurable.measure(room.copy(minWidth = 0, maxWidth = across, maxHeight = room.maxHeight + up))
         val otherLines = words[LastBaseline] - words[FirstBaseline]
         val top = if (fits) -(HANDLE_ROW.roundToPx() + words.height - otherLines) / 2 else 0
         layout(words.width, (words.height + top).coerceAtLeast(0)) { words.place(0, top) }

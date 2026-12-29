@@ -1,0 +1,167 @@
+{
+ "about": "Labels drawn row by row, all made up. Sizes and places are in pixels: a row's first baseline is 110 down, the next one its size times the spacing further, and a piece starts at x, or ends there. What each comes to is what two frames of it, or a photo, read; under unread is what's printed and not read yet.",
+ "labels": [
+  {
+   "label": "oat front", "kind": "food", "width": 700, "spacing": 1.75, "minHeight": 1244,
+   "rows": [
+    {"size": 120, "bold": true, "pieces": [{"text": "Oat Crunch", "x": 40}]},
+    {"size": 52, "bold": true, "pieces": [{"text": "HONEY ALMOND", "x": 40}]},
+    {"size": 52, "bold": false, "pieces": [{"text": "20g PROTEIN", "x": 40}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Whole grain oats", "x": 40}]}
+   ],
+   "reads": {"name": "Oat Crunch", "panel": false, "amounts": {}}
+  },
+  {
+   "label": "oat panel", "kind": "food", "width": 700, "spacing": 2.7, "minHeight": 0,
+   "rows": [
+    {"size": 60, "bold": true, "pieces": [{"text": "Nutrition Facts", "x": 40}]},
+    {"size": 38, "bold": false, "pieces": [{"text": "8 servings per container", "x": 40}]},
+    {"size": 38, "bold": true, "pieces": [{"text": "Serving size 2/3 cup (55g)", "x": 40}]},
+    {"size": 32, "bold": true, "pieces": [{"text": "Amount per serving", "x": 40}]},
+    {"size": 54, "bold": true, "pieces": [{"text": "Calories", "x": 40}, {"text": "230", "x": 660, "end": true}]},
+    {"size": 32, "bold": true, "pieces": [{"text": "% Daily Value*", "x": 40}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Total Fat 8g", "x": 40}, {"text": "10%", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Saturated Fat 1g", "x": 40}, {"text": "5%", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Trans Fat 0g", "x": 40}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Cholesterol 0mg", "x": 40}, {"text": "0%", "x": 660, "end": true}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Sodium 160mg", "x": 40}, {"text": "7%", "x": 660, "end": true}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Total Carb. 37g", "x": 40}, {"text": "13%", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Dietary Fiber 4g", "x": 40}, {"text": "14%", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Total Sugars 12g", "x": 40}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Protein 3g", "x": 40}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Vitamin D 2mcg", "x": 40}, {"text": "10%", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Calcium 260mg", "x": 40}, {"text": "20%", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Iron 8mg", "x": 40}, {"text": "45%", "x": 660, "end": true}]}
+   ],
+   "reads": {"panel": true, "serving": "2/3 cup", "grams": 55, "amounts": {"kcal": 230, "fat": 8, "saturatedFat": 1, "sodium": 160, "carbs": 37, "fiber": 4, "sugar": 12, "protein": 3, "vitaminD": 2, "calcium": 260, "iron": 8}}
+  },
+  {
+   "label": "fish oil front", "kind": "supplement", "width": 700, "spacing": 1.75, "minHeight": 1244,
+   "rows": [
+    {"size": 120, "bold": true, "pieces": [{"text": "Fish Oil", "x": 40}]},
+    {"size": 60, "bold": true, "pieces": [{"text": "1200 mg", "x": 40}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Heart health", "x": 40}]},
+    {"size": 40, "bold": false, "pieces": [{"text": "100 softgels", "x": 40}]}
+   ],
+   "reads": {"name": "Fish Oil", "panel": false, "lines": []}
+  },
+  {
+   "label": "fish oil panel", "kind": "supplement", "width": 700, "spacing": 2.9, "minHeight": 0,
+   "rows": [
+    {"size": 58, "bold": true, "pieces": [{"text": "Supplement Facts", "x": 40}]},
+    {"size": 40, "bold": true, "pieces": [{"text": "Serving Size 2 Softgels", "x": 40}]},
+    {"size": 38, "bold": false, "pieces": [{"text": "Servings Per Container 50", "x": 40}]},
+    {"size": 34, "bold": true, "pieces": [{"text": "Amount Per Serving", "x": 40}, {"text": "% DV", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Calories 20", "x": 40}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Total Fat 2 g", "x": 40}, {"text": "3%", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Vitamin D3 25 mcg", "x": 40}, {"text": "125%", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Fish Oil 2,400 mg", "x": 40}, {"text": "†", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "EPA 650 mg", "x": 40}, {"text": "†", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "DHA 450 mg", "x": 40}, {"text": "†", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Other Omega-3s 120 mg", "x": 40}, {"text": "†", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Vitamin E 13.5 mg", "x": 40}, {"text": "90%", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Lemon Oil 10 mg", "x": 40}, {"text": "†", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Rosemary Extract 2 mg", "x": 40}, {"text": "†", "x": 660, "end": true}]},
+    {"size": 30, "bold": false, "pieces": [{"text": "† Daily Value not established.", "x": 40}]},
+    {"size": 30, "bold": false, "pieces": [{"text": "Other ingredients: Gelatin, Glycerin.", "x": 40}]}
+   ],
+   "reads": {"panel": true, "servingCount": 2, "unit": "softgel", "lines": [["Calories", 20, "kcal"], ["Total Fat", 2, "g"], ["Vitamin D3", 25, "mcg"], ["EPA", 650, "mg"], ["DHA", 450, "mg"], ["Other Omega-3s", 120, "mg"], ["Vitamin E", 13.5, "mg"]]}
+  },
+  {
+   "label": "flat, in two columns", "kind": "food", "width": 1400, "spacing": 1.75, "minHeight": 0,
+   "rows": [
+    {"size": 60, "bold": true, "pieces": [{"text": "Nutrition Facts", "x": 40}]},
+    {"size": 38, "bold": false, "pieces": [{"text": "6 servings per container", "x": 40}]},
+    {"size": 38, "bold": true, "pieces": [{"text": "Serving size 1 bar (40g)", "x": 40}]},
+    {"size": 56, "bold": true, "pieces": [{"text": "Calories", "x": 40}, {"text": "190", "x": 400}]},
+    {"size": 40, "bold": true, "pieces": [{"text": "Total Fat 8g", "x": 40}, {"text": "10%", "x": 640, "end": true}, {"text": "Total Carb. 24g", "x": 760}, {"text": "9%", "x": 1360, "end": true}]},
+    {"size": 40, "bold": false, "pieces": [{"text": "Saturated Fat 3g", "x": 40}, {"text": "15%", "x": 640, "end": true}, {"text": "Dietary Fiber 3g", "x": 760}, {"text": "11%", "x": 1360, "end": true}]},
+    {"size": 40, "bold": false, "pieces": [{"text": "Trans Fat 0g", "x": 40}, {"text": "Total Sugars 9g", "x": 760}]},
+    {"size": 40, "bold": false, "pieces": [{"text": "Cholesterol 0mg", "x": 40}, {"text": "0%", "x": 640, "end": true}, {"text": "Incl. 7g Added Sugars", "x": 760}, {"text": "14%", "x": 1360, "end": true}]},
+    {"size": 40, "bold": true, "pieces": [{"text": "Sodium 120mg", "x": 40}, {"text": "5%", "x": 640, "end": true}, {"text": "Protein 6g", "x": 760}]},
+    {"size": 40, "bold": false, "pieces": [{"text": "Vitamin D 0mcg", "x": 40}, {"text": "0%", "x": 640, "end": true}, {"text": "Calcium 40mg", "x": 760}, {"text": "4%", "x": 1360, "end": true}]},
+    {"size": 40, "bold": false, "pieces": [{"text": "Iron 1.8mg", "x": 40}, {"text": "10%", "x": 640, "end": true}, {"text": "Potassium 190mg", "x": 760}, {"text": "4%", "x": 1360, "end": true}]}
+   ],
+   "reads": {"panel": true, "serving": "1 bar", "grams": 40, "amounts": {"kcal": 190, "fat": 8, "saturatedFat": 3, "sodium": 120, "carbs": 24, "fiber": 3, "sugar": 9, "protein": 6, "vitaminD": 0, "calcium": 40, "iron": 1.8, "potassium": 190}}
+  },
+  {
+   "label": "per serving beside per container", "kind": "food", "width": 1000, "spacing": 1.75, "minHeight": 0,
+   "rows": [
+    {"size": 60, "bold": true, "pieces": [{"text": "Nutrition Facts", "x": 40}]},
+    {"size": 38, "bold": false, "pieces": [{"text": "2 servings per container", "x": 40}]},
+    {"size": 38, "bold": true, "pieces": [{"text": "Serving size 1 cup (240g)", "x": 40}]},
+    {"size": 34, "bold": true, "pieces": [{"text": "Per serving", "x": 470}, {"text": "Per container", "x": 740}]},
+    {"size": 56, "bold": true, "pieces": [{"text": "Calories", "x": 40}, {"text": "210", "x": 470}, {"text": "420", "x": 740}]},
+    {"size": 40, "bold": true, "pieces": [{"text": "Total Fat", "x": 40}, {"text": "9g", "x": 470}, {"text": "12%", "x": 680, "end": true}, {"text": "18g", "x": 740}, {"text": "23%", "x": 960, "end": true}]},
+    {"size": 40, "bold": false, "pieces": [{"text": "Saturated Fat", "x": 40}, {"text": "2g", "x": 470}, {"text": "10%", "x": 680, "end": true}, {"text": "4g", "x": 740}, {"text": "20%", "x": 960, "end": true}]},
+    {"size": 40, "bold": true, "pieces": [{"text": "Sodium", "x": 40}, {"text": "480mg", "x": 470}, {"text": "21%", "x": 680, "end": true}, {"text": "960mg", "x": 740}, {"text": "42%", "x": 960, "end": true}]},
+    {"size": 40, "bold": true, "pieces": [{"text": "Total Carb.", "x": 40}, {"text": "25g", "x": 470}, {"text": "9%", "x": 680, "end": true}, {"text": "50g", "x": 740}, {"text": "18%", "x": 960, "end": true}]},
+    {"size": 40, "bold": false, "pieces": [{"text": "Dietary Fiber", "x": 40}, {"text": "6g", "x": 470}, {"text": "21%", "x": 680, "end": true}, {"text": "12g", "x": 740}, {"text": "43%", "x": 960, "end": true}]},
+    {"size": 40, "bold": false, "pieces": [{"text": "Total Sugars", "x": 40}, {"text": "5g", "x": 470}, {"text": "10g", "x": 740}]},
+    {"size": 40, "bold": true, "pieces": [{"text": "Protein", "x": 40}, {"text": "8g", "x": 470}, {"text": "16g", "x": 740}]}
+   ],
+   "reads": {"panel": true, "serving": "1 cup", "grams": 240, "amounts": {"kcal": 210, "fat": 9, "saturatedFat": 2, "sodium": 480, "carbs": 25, "fiber": 6, "sugar": 5, "protein": 8}}
+  },
+  {
+   "label": "decimal commas", "kind": "food", "width": 700, "spacing": 1.75, "minHeight": 0,
+   "rows": [
+    {"size": 60, "bold": true, "pieces": [{"text": "Nutrition Facts", "x": 40}]},
+    {"size": 38, "bold": true, "pieces": [{"text": "Serving size 1 bar (37,5 g)", "x": 40}]},
+    {"size": 54, "bold": true, "pieces": [{"text": "Calories", "x": 40}, {"text": "150", "x": 660, "end": true}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Fat 0,5 g", "x": 40}, {"text": "1 %", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Saturated fat 0,2 g", "x": 40}, {"text": "1 %", "x": 660, "end": true}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Carbohydrate 31,5 g", "x": 40}, {"text": "11 %", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Fibre 2,5 g", "x": 40}, {"text": "9 %", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Sugars 12,5 g", "x": 40}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Protein 4,5 g", "x": 40}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Sodium 1,160 mg", "x": 40}, {"text": "50 %", "x": 660, "end": true}]}
+   ],
+   "reads": {"panel": true, "serving": "1 bar", "grams": 37.5, "amounts": {"kcal": 150, "fat": 0.5, "saturatedFat": 0.2, "sodium": 1160, "carbs": 31.5, "fiber": 2.5, "sugar": 12.5, "protein": 4.5}}
+  },
+  {
+   "label": "two languages", "kind": "food", "width": 700, "spacing": 1.75, "minHeight": 0,
+   "rows": [
+    {"size": 60, "bold": true, "pieces": [{"text": "Nutrition Facts", "x": 40}]},
+    {"size": 60, "bold": true, "pieces": [{"text": "Valeur nutritive", "x": 40}]},
+    {"size": 38, "bold": true, "pieces": [{"text": "Per 1 cup (250 mL)", "x": 40}]},
+    {"size": 38, "bold": true, "pieces": [{"text": "pour 1 tasse (250 mL)", "x": 40}]},
+    {"size": 54, "bold": true, "pieces": [{"text": "Calories 130", "x": 40}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Fat / Lipides 5 g", "x": 40}, {"text": "7 %", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Saturated / saturés 3 g", "x": 40}, {"text": "15 %", "x": 660, "end": true}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Carbohydrate / Glucides 12 g", "x": 40}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Fibre / Fibres 0 g", "x": 40}, {"text": "0 %", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Sugars / Sucres 12 g", "x": 40}, {"text": "12 %", "x": 660, "end": true}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Protein / Protéines 9 g", "x": 40}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Sodium 110 mg", "x": 40}, {"text": "5 %", "x": 660, "end": true}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Calcium 300 mg", "x": 40}, {"text": "23 %", "x": 660, "end": true}]}
+   ],
+   "reads": {"panel": true, "amounts": {"kcal": 130, "fat": 5, "sodium": 110, "carbs": 12, "fiber": 0, "sugar": 12, "protein": 9, "calcium": 300}, "unread": ["serving", "saturatedFat"]}
+  },
+  {
+   "label": "calories above their number", "kind": "food", "width": 700, "spacing": 1.75, "minHeight": 0,
+   "rows": [
+    {"size": 60, "bold": true, "pieces": [{"text": "Nutrition Facts", "x": 40}]},
+    {"size": 38, "bold": true, "pieces": [{"text": "Serving size 1 slice (45g)", "x": 40}]},
+    {"size": 32, "bold": true, "pieces": [{"text": "Amount per serving", "x": 40}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Calories", "x": 40}]},
+    {"size": 80, "bold": true, "pieces": [{"text": "110", "x": 40}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Total Fat 1.5g", "x": 40}, {"text": "2%", "x": 660, "end": true}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Sodium 200mg", "x": 40}, {"text": "9%", "x": 660, "end": true}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Total Carb. 21g", "x": 40}, {"text": "8%", "x": 660, "end": true}]},
+    {"size": 44, "bold": true, "pieces": [{"text": "Protein 4g", "x": 40}]}
+   ],
+   "reads": {"panel": true, "serving": "1 slice", "grams": 45, "amounts": {"fat": 1.5, "sodium": 200, "carbs": 21, "protein": 4}, "unread": ["kcal"]}
+  },
+  {
+   "label": "front with a claim", "kind": "food", "width": 700, "spacing": 1.75, "minHeight": 0,
+   "rows": [
+    {"size": 90, "bold": true, "pieces": [{"text": "20g PROTEIN", "x": 40}]},
+    {"size": 120, "bold": true, "pieces": [{"text": "Peanut Crisp", "x": 40}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "180 calories per bar", "x": 40}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Made with real peanuts", "x": 40}]},
+    {"size": 44, "bold": false, "pieces": [{"text": "Gluten free", "x": 40}]}
+   ],
+   "reads": {"name": "Peanut Crisp", "panel": false, "amounts": {}}
+  }
+ ]
+}

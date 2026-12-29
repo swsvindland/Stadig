@@ -8,6 +8,7 @@
   "longHistoryYears" : 5,
   "managedCut" : false,
   "noMeals" : true,
+  "ownFoods" : true,
   "ownTargets" : false,
   "phase" : "leanBulk",
   "plan" : true,

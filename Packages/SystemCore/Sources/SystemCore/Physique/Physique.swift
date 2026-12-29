@@ -226,7 +226,7 @@ public struct Asymmetry: Hashable, Codable, Sendable, Identifiable {
 }
 
 /// Fat-free mass index against what's typical, for how much room is left to build.
-public enum FFMIBand: String, Codable, Sendable {
+public enum FFMIBand: String, Codable, Sendable, CaseIterable {
     case lotsOfRoom, someRoom, nearCeiling
 
     public var label: String {

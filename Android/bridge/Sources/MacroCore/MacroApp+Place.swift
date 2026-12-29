@@ -48,7 +48,7 @@ extension MacroApp {
             return food
         }
         // The foods in their order, and in it again for each day.
-        let all = moved + Self.newEntries(placed.copies, moment)
+        let all = moved + (try newEntries(placed.copies, moment))
         let stored = try store(all, moment)
         guard !stored.isEmpty else { return notSaved(foods.map(\.name), moment) }
 

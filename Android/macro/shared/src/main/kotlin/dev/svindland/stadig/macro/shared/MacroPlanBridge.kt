@@ -217,6 +217,12 @@ internal class MacroStarts {
         checks -= request.action
     }
 
+    /** There's nobody left to start any of them. */
+    fun forget() {
+        actions.clear()
+        checks.clear()
+    }
+
     /** What the start under [action] is of, for as long as it has no answer. */
     fun of(action: String): MacroStartOf? = actions.entries.find { it.value == action }?.key
 

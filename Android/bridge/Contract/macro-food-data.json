@@ -1,0 +1,33 @@
+{
+  "packagedFoods" : true,
+  "sources" : [
+    {
+      "attribution" : "A list of foods. example.org\/foods",
+      "foods" : 7834,
+      "license" : "Public domain",
+      "links" : [
+        {
+          "title" : "Foods",
+          "url" : "https:\/\/example.org\/foods"
+        }
+      ],
+      "name" : "USDA FoodData Central"
+    },
+    {
+      "attribution" : "Packaged foods, from their labels.",
+      "foods" : 120000,
+      "license" : "An open licence",
+      "links" : [
+        {
+          "title" : "Packaged foods",
+          "url" : "https:\/\/example.org\/packaged"
+        },
+        {
+          "title" : "Licence",
+          "url" : "https:\/\/example.org\/licence"
+        }
+      ],
+      "name" : "Open Food Facts"
+    }
+  ]
+}

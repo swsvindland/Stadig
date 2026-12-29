@@ -87,6 +87,17 @@ public struct FatigueBasis: Codable, Hashable, Sendable {
         self.restSeconds = restSeconds
     }
 
+    /// As it was written, within what a set, its rating and its rest could be (`LoggedSet`, `SetPrescription`): the reps to aim for are a
+    /// whole number, and more is from a damaged file.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        capacity = clamp(try c.decode(Double.self, forKey: .capacity), 0, 20_000)
+        reserve = clamp(try c.decode(Double.self, forKey: .reserve), 0, 100)
+        aim = clamp(try c.decode(Double.self, forKey: .aim), 0, 100)
+        scale = clamp(try c.decode(Double.self, forKey: .scale), 0, 10)
+        restSeconds = clamp(try c.decode(Int.self, forKey: .restSeconds), 0, 86_400)
+    }
+
     /// The reps to aim for after this rest (the assumed one by default).
     public func reps(restSeconds rest: Int? = nil) -> Int {
         let left = capacity * (1 - SetFatigue.loss(reserve: reserve, restSeconds: rest ?? restSeconds, scale: scale))

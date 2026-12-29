@@ -30,7 +30,7 @@ extension MacroApp {
         guard let analysis = analysed.analysis else { return BridgeJSON.string(screen) }
         let isHidden = Self.isHidden(request.hidden, moment)
         let todays = records.entries(on: moment.today)
-        search.follow(records.foodLog.eaten, now: moment.now)
+        search.follow(records.foodLog.eaten, own: records.own, now: moment.now)
         fixes.follow(search.personal)
         var facts = weekFood(analysis, todays, isHidden)
         var wanted = wanted(facts, analysis, todays, isHidden, moment.today)

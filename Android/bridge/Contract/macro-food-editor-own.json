@@ -1,0 +1,23 @@
+{
+  "editor" : {
+    "canSave" : true,
+    "copy" : "custom:00000000-0000-0000-0000-000000000005-1797256800000",
+    "marker" : "🥣",
+    "own" : true,
+    "per" : "100 g",
+    "refused" : [
+
+    ],
+    "short" : "Granola",
+    "tooMuch" : false,
+    "typed" : {
+      "brand" : "",
+      "carbs" : "60",
+      "fat" : "18",
+      "kcal" : "450",
+      "mark" : ".",
+      "name" : "Granola",
+      "protein" : "10"
+    }
+  }
+}

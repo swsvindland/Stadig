@@ -230,6 +230,9 @@ struct MacroDebugSeed: Codable, Equatable {
     var noMeals: Bool
     /// `-seedUpcoming`: with food logged for later today and the next two days.
     var upcoming: Bool
+    /// `-seedOwnFoods`: with two foods of their own, two starred, and a banana at a package's numbers. With `longHistoryYears` it's two foods
+    /// a day they've corrected since. iOS has no such argument.
+    var ownFoods: Bool
     /// `-seedCheckIn`, with `plan`: as if the plan had begun ten days ago, so the week's check-in is new.
     var checkIn: Bool
     /// `-seedManagedCut`: three weeks into a cut Stadig Macro runs, with a tape.

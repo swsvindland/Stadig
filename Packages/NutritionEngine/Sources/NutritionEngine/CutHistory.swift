@@ -4,8 +4,10 @@ import SystemCore
 /// What a deload week's review decided about a managed cut, kept on the plan so the next screen
 /// can say it and the person can answer it.
 public struct PlanDecision: Hashable, Codable, Sendable {
-    public enum Outcome: String, Codable, Sendable { case carryOn, slowGain, cutAgain, finish }
-    public enum Cause: String, Codable, Sendable { case none, keepGoing, hunger, tiredness, strength, calories, logging, length, finishLine }
+    public enum Outcome: String, Codable, Sendable, CaseIterable { case carryOn, slowGain, cutAgain, finish }
+    public enum Cause: String, Codable, Sendable, CaseIterable {
+        case none, keepGoing, hunger, tiredness, strength, calories, logging, length, finishLine
+    }
 
     /// The week it was made for.
     public var deload: DayRange
