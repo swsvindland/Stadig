@@ -14,6 +14,12 @@ enum class MacroRange(
     TWO_MONTHS(60),
     HALF(182),
     YEAR(365),
+    ;
+
+    companion object {
+        /** What a launch begins with, as on iOS. */
+        val FIRST = TWO_MONTHS
+    }
 }
 
 @Serializable
@@ -72,6 +78,12 @@ data class MacroWeightCard(
     /** Readings left out as likely misreads, over the whole trend. */
     val misreads: Int,
 )
+
+/**
+ * Whether the card has the picker of how far back it goes. As on iOS there's none without a chart. But a [picked] range can be the one
+ * that leaves the card without, after weeks with no readings, and then the picker is the only way back to one that has it.
+ */
+fun MacroWeightCard.choosesRange(picked: MacroRange): Boolean = chart != null || picked != MacroRange.FIRST
 
 /** The sentence under the weight, with what it names. */
 @Serializable

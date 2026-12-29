@@ -272,6 +272,7 @@ class NumbersInTextTest {
             "ProgressText.eyebrow" to
                 listOf(cut, ProgressFixtures.ASSESSMENT).map { ProgressText.eyebrow(it.place, strings) },
             "ProgressText.weekly" to listOf(ProgressText.weekly(weight.weekly!!, strings, locale)),
+            "PlanText.weekly" to listOf(PlanText.weekly(weight.weekly, locale)),
             "ProgressText.sentence" to
                 listOf(cut, ProgressFixtures.OWN)
                     .map { ProgressText.sentence(it.weight!!.sentence!!, strings, days, words, locale) },
@@ -406,6 +407,8 @@ class NumbersInTextTest {
             "LifeText.purpose",
             "ProgressText.aWeek",
             "ProgressText.rangeSpoken",
+            "ProgressText.rangeName",
+            "ProgressText.stillShows",
             "ProgressText.band",
             "ShapeText.app",
             "ShapeText.appSpoken",

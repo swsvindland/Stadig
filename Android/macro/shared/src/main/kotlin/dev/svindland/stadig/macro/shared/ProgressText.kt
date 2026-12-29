@@ -137,6 +137,31 @@ object ProgressText {
         )
 
     /** A range on the picker for a screen reader, which would spell "2M": "2 months". */
+    fun rangeName(
+        range: MacroRange,
+        strings: Strings,
+    ): String =
+        when (range) {
+            MacroRange.MONTH -> strings.get(R.string.progress_range_month_name)
+            MacroRange.YEAR -> strings.get(R.string.progress_range_year_name)
+            else -> rangeSpoken(range, strings)
+        }
+
+    /**
+     * In the weight's card when the range that was [picked] couldn't be read: the numbers are still the last one's, which the picker doesn't
+     * say any more. "Still showing the last 2 months." Null while it does, and while the answer is on its way.
+     */
+    fun stillShows(
+        state: MacroPageState<MacroProgressScreen>,
+        picked: MacroRange,
+        strings: Strings,
+    ): String? {
+        val shown = MacroRange.entries.find { it.days == state.screen?.range } ?: return null
+        if (state.problem == null || shown == picked) return null
+        return strings.get(R.string.progress_still_shows, rangeSpoken(shown, strings))
+    }
+
+    /** A range after "the last": "2 months", and "month" for one. */
     fun rangeSpoken(
         range: MacroRange,
         strings: Strings,

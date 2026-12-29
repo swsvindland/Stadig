@@ -1,9 +1,12 @@
 package dev.svindland.stadig.macro.shared
 
+import dev.svindland.stadig.swift.BridgeProblem
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Progress's sentences, word for word as iOS has them (ProgressTab.swift), from the numbers Swift sends. */
 class ProgressTextTest {
@@ -111,6 +114,38 @@ class ProgressTextTest {
             listOf("month", "2 months", "6 months", "year"),
             MacroRange.entries.map { ProgressText.rangeSpoken(it, strings) },
         )
+        assertEquals(
+            listOf("1 month", "2 months", "6 months", "1 year"),
+            MacroRange.entries.map { ProgressText.rangeName(it, strings) },
+        )
+    }
+
+    /** The picker says the range that was asked for, and the card's numbers can be the last one's for good. */
+    @Test
+    fun aRangeThatCouldntBeReadIsntTakenForTheOneShown() {
+        fun said(
+            picked: MacroRange,
+            problem: BridgeProblem?,
+            screen: MacroProgressScreen? = ProgressFixtures.CUT,
+        ) = ProgressText.stillShows(MacroPageState(screen, problem), picked, strings)
+        assertEquals("Still showing the last 2 months.", said(MacroRange.YEAR, BridgeProblem.Storage))
+        assertEquals(
+            "Still showing the last month.",
+            said(MacroRange.YEAR, BridgeProblem.Storage, ProgressFixtures.CUT.copy(range = 30)),
+        )
+        assertNull(said(MacroRange.YEAR, problem = null), "It's on its way")
+        assertNull(said(MacroRange.TWO_MONTHS, BridgeProblem.Storage), "What failed is what's shown")
+        assertNull(said(MacroRange.YEAR, BridgeProblem.Storage, screen = null), "There's nothing to tell apart")
+    }
+
+    /** With a range picked that leaves it without a chart, the card without a picker would stay without one. */
+    @Test
+    fun aRangeWithoutAChartCanBeLeft() {
+        val drawn = ProgressFixtures.CUT.weight!!
+        val bare = drawn.copy(chart = null)
+        for (range in MacroRange.entries) assertTrue(drawn.choosesRange(range), "$range")
+        assertFalse(bare.choosesRange(MacroRange.TWO_MONTHS), "As on iOS, with nothing to choose between")
+        for (range in MacroRange.entries - MacroRange.TWO_MONTHS) assertTrue(bare.choosesRange(range), "$range")
     }
 
     @Test

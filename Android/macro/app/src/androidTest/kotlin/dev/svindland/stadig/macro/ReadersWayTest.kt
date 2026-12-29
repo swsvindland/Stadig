@@ -120,6 +120,12 @@ class ReadersWayTest {
         assertAllComesClearOf("tab.composer", "plan.screen", atLeast = 8)
     }
 
+    @Test
+    fun allOfProgressDoes() {
+        open("-tab", "progress", waitFor = "progress.discipline")
+        assertAllComesClearOf("tab.composer", "progress.screen", atLeast = 14)
+    }
+
     private companion object {
         /** More than any of them has. */
         const val MOST = 300

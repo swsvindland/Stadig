@@ -324,7 +324,8 @@ private fun Check(
  * [testTagPrefix] plus its value with a capital first letter ("onboarding.days" and 3 give `onboarding.days3`,
  * "onboarding.weightUnit" and "kg" give `onboarding.weightUnitKg`). [groupLabel] is what TalkBack says for the group.
  * [fitWords] keeps each word on one line, shrinking it a little where the segment is narrower than the word (five choices
- * across a phone) rather than breaking it in two.
+ * across a phone) rather than breaking it in two. [spoken] is what TalkBack says for a value whose label it would spell: "2 months"
+ * for "2M".
  */
 @Composable
 fun <T> InkSegmented(
@@ -335,6 +336,7 @@ fun <T> InkSegmented(
     modifier: Modifier = Modifier,
     groupLabel: String? = null,
     fitWords: Boolean = false,
+    spoken: ((T) -> String)? = null,
 ) {
     val lifted = Ink.surface.resolve()
     Row(
@@ -370,7 +372,10 @@ fun <T> InkSegmented(
                             color = (if (on) Ink.text else Ink.text2).resolve(),
                             textAlign = TextAlign.Center,
                         ),
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                    modifier =
+                        Modifier
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                            .then(if (spoken != null) Modifier.spokenAs(spoken(value)) else Modifier),
                     maxLines = if (fitWords) 1 else Int.MAX_VALUE,
                     autoSize = if (fitWords) TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp) else null,
                 )

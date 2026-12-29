@@ -8,7 +8,9 @@
 
     <string name="weight_title">Weight</string>
     <string name="weight_weigh_in">Weigh in</string>
+    <!-- What a tap on the tile does, before today's reading and after it. -->
     <string name="weight_hint">Opens the weigh-in</string>
+    <string name="weight_trend_hint">Opens the trend on Progress</string>
 
     <string name="weigh_in_today">Today</string>
     <string name="weigh_in_cancel">Cancel</string>

@@ -101,7 +101,7 @@ class MainTabsTest {
     @Test
     fun theBarHasTheTabsThereAre() {
         open(waitFor = "today.screen")
-        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertCountEquals(3)
+        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertCountEquals(4)
         rule.onNodeWithTag("tab.today").assertIsSelected()
         rule.onNodeWithTag("tab.log").assertIsNotSelected()
         choose("tab.log")
@@ -111,6 +111,9 @@ class MainTabsTest {
         choose("tab.plan")
         rule.onNodeWithTag("tab.plan").assertIsSelected()
         assertFalse("Two pages at once", exists("log.date"))
+        choose("tab.progress")
+        rule.onNodeWithTag("tab.progress").assertIsSelected()
+        assertFalse("Two pages at once", exists("plan.place"))
     }
 
     @Test
@@ -345,7 +348,13 @@ class MainTabsTest {
         const val TODAY = "Wed, Dec 16"
 
         /** What each tab's page has as soon as it's there. */
-        val PAGES = mapOf("tab.today" to "today.screen", "tab.log" to "log.date", "tab.plan" to "plan.place")
+        val PAGES =
+            mapOf(
+                "tab.today" to "today.screen",
+                "tab.log" to "log.date",
+                "tab.plan" to "plan.place",
+                "tab.progress" to "progress.place",
+            )
         const val MONDAY = "Mon, Dec 14"
     }
 }
