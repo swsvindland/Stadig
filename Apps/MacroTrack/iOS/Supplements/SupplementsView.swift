@@ -214,7 +214,7 @@ struct RemindersSection: View {
             Toggle(
                 "Remind me",
                 isOn: Binding(
-                    get: { model.settings.supplementReminders == true },
+                    get: { model.settings.remindsOfDoses },
                     set: { on in
                         Task {
                             if on, !(await SupplementReminders.requestPermission()) {

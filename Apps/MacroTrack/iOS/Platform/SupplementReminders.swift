@@ -9,20 +9,12 @@ import UserNotifications
 enum SupplementReminders {
     nonisolated static let category = "supplement-doses"
     nonisolated static let takenAction = "taken"
-    private static let prefix = "dose-"
     /// The reminders last scheduled, so an unchanged plan doesn't touch the notification center.
     @MainActor private static var scheduled: [String: String]?
     /// The newest plan, and the run applying it. Runs go one at a time and each applies the newest
     /// plan, so two quick ticks can't interleave and bring back a reminder the second one removed.
-    @MainActor private static var latest: [String: Reminder] = [:]
+    @MainActor private static var latest: [String: DoseReminder] = [:]
     @MainActor private static var running: Task<Void, Never>?
-
-    struct Reminder: Hashable, Sendable {
-        var date: Date
-        var body: String
-        var time: DoseTime
-        var day: Day
-    }
 
     static func register() {
         let taken = UNNotificationAction(
@@ -43,25 +35,13 @@ enum SupplementReminders {
         }
     }
 
-    /// The reminders wanted, by identifier: each time of day with doses still open, today and the
-    /// next two days, from now on. None while reminders or supplements are off.
+    /// The reminders wanted (`DoseReminders`), by identifier.
     @MainActor
-    static func wanted(_ model: AppModel, now: Date = Date(), timeZone: TimeZone = .current) -> [String: Reminder] {
-        var wanted: [String: Reminder] = [:]
-        guard model.tracksSupplements, model.settings.supplementReminders == true else { return wanted }
-        for offset in 0..<3 {
-            let day = model.today.adding(days: offset)
-            let doses = model.doses(on: day)
-            for time in DoseTime.allCases {
-                let open = doses.filter { $0.dose.time == time && $0.open }
-                guard !open.isEmpty else { continue }
-                let date = day.at(minutes: model.settings.minutes(time), timeZone: timeZone)
-                guard date > now else { continue }
-                let names = open.map { "\($0.supplement.name) (\($0.supplement.facts.amountLabel($0.dose.count)))" }
-                wanted["\(prefix)\(day.iso)-\(time.rawValue)"] = Reminder(date: date, body: names.joined(separator: ", "), time: time, day: day)
-            }
-        }
-        return wanted
+    static func wanted(_ model: AppModel, now: Date = Date(), timeZone: TimeZone = .current) -> [String: DoseReminder] {
+        let wanted = DoseReminders.wanted(
+            tracks: model.tracksSupplements, settings: model.settings, today: model.today, now: now, timeZone: timeZone
+        ) { model.doses(on: $0) }
+        return Dictionary(uniqueKeysWithValues: wanted.map { ($0.id, $0) })
     }
 
     @MainActor
@@ -83,7 +63,7 @@ enum SupplementReminders {
     @MainActor
     private static func apply() async {
         let center = UNUserNotificationCenter.current()
-        let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
+        let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(DoseReminder.idPrefix) }
         // Read after the wait: a newer plan may have come in meanwhile.
         let wanted = latest
         center.removePendingNotificationRequests(withIdentifiers: pending.filter { wanted[$0] == nil })
@@ -91,7 +71,7 @@ enum SupplementReminders {
             // A newer plan is waiting to run, and will add what it wants.
             if Task.isCancelled { return }
             let content = UNMutableNotificationContent()
-            content.title = "\(reminder.time.label) supplements"
+            content.title = reminder.title
             content.body = reminder.body
             content.sound = .default
             content.categoryIdentifier = category

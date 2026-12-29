@@ -17,7 +17,7 @@ enum FastActivityBridge {
 
         init(_ status: FastStatus, nextMeal: Date?) {
             state = FastActivityBridge.content(status)
-            staleDate = FastActivityBridge.staleDate(state, nextMeal: nextMeal)
+            staleDate = FastFace(status).staleDate(nextMeal: nextMeal)
         }
     }
 
@@ -68,10 +68,6 @@ enum FastActivityBridge {
         }
     }
 
-    static func staleDate(_ state: FastActivityAttributes.ContentState, nextMeal: Date?) -> Date? {
-        [state.nextPhaseAt, nextMeal].compactMap { $0 }.min()
-    }
-
     static func end() {
         lastSent = nil
         guard !Activity<FastActivityAttributes>.activities.isEmpty else { return }
@@ -81,9 +77,10 @@ enum FastActivityBridge {
     }
 
     static func content(_ status: FastStatus) -> FastActivityAttributes.ContentState {
-        FastActivityAttributes.ContentState(
-            start: status.fast.start, goalEnd: status.fast.goalEnd, phase: status.phase.title, symbol: status.phase.symbol,
-            nextPhase: status.phase.next?.title, nextPhaseAt: status.nextPhaseAt)
+        let face = FastFace(status)
+        return FastActivityAttributes.ContentState(
+            start: face.start, goalEnd: face.goalEnd, phase: face.phase.title, symbol: face.phase.symbol, nextPhase: face.next?.title,
+            nextPhaseAt: face.nextAt)
     }
 }
 #else

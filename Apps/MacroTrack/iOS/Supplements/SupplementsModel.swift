@@ -28,7 +28,7 @@ extension AppModel {
 
     /// The reminders in a line, for the row that opens them: "7:30 AM, 6:30 PM and 10:00 PM", or "Off".
     var remindersLabel: String {
-        guard settings.supplementReminders == true else { return "Off" }
+        guard settings.remindsOfDoses else { return "Off" }
         let times = doseTimesInUse.map { Format.time(today.at(minutes: settings.minutes($0))) }
         guard let last = times.last else { return "On" }
         return times.count == 1 ? last : times.dropLast().joined(separator: ", ") + " and " + last
