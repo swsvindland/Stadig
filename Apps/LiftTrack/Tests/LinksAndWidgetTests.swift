@@ -84,6 +84,37 @@ struct LinksAndWidgetTests {
         #expect(stored == snapshot)
     }
 
+    @Test("With a trip from tomorrow, the widget and the Watch name a training day after it, or none when that's more than a week away")
+    func beforeATrip() throws {
+        let app = TestApp()
+        let model = app.onboarded()
+        let today = model.today
+        // Rests today, whatever day it is, and trains tomorrow and four days on.
+        var profile = try #require(model.profile)
+        profile.schedule = TrainingSchedule(
+            daysPerWeek: 2, minutesPerSession: 60, preferredDays: [1, 4].map { today.adding(days: $0).weekday })
+        model.save(profile: profile)
+        func weekday(_ days: Int) -> String { Format.day(today.adding(days: days), style: .dateTime.weekday(.wide)) }
+        func said() throws -> (widget: WidgetSnapshot, watch: String?) {
+            (try #require(WidgetBridge.snapshot(for: model)), try #require(WatchLink.context(for: model)).upNext)
+        }
+        let name = try #require(model.analysis?.next).day.name
+        #expect(try said().widget.detail == "Next: \(weekday(1))" && said().watch == "\(name) on \(weekday(1))")
+
+        let trip = LifeModePeriod(kind: .vacation, start: today.adding(days: 1), end: today.adding(days: 2), createdBy: .liftTrack)
+        #expect(model.save(lifeMode: trip))
+        #expect(try said().widget.day == today.adding(days: 4) && said().widget.detail == "Next: \(weekday(4))")
+        #expect(try said().watch == "\(name) on \(weekday(4))")
+
+        var longer = trip
+        longer.end = today.adding(days: 12)
+        #expect(model.save(lifeMode: longer))
+        let (widget, watch) = try said()
+        #expect(widget.day == nil && widget.detail == "Up next" && watch == name)
+        // It still holds when the app isn't opened on the trip.
+        #expect(widget.reading(on: today.adding(days: 9)).detail == "Up next")
+    }
+
     @Test("No snapshot before setup")
     func noSnapshotBeforeSetup() {
         #expect(WidgetBridge.snapshot(for: TestApp().model()) == nil)

@@ -264,7 +264,7 @@ data class LiftNamesView(
 /** The one line under the hero, when the day needs it. */
 @Serializable
 data class TodayNote(
-    /** "restDay" (with [nextDay]), "nothingExpected" or "plan" (with [text]). */
+    /** "restDay" (with [nextDay], but for one before a trip), "nothingExpected" or "plan" (with [text]). */
     val kind: String,
     val nextDay: String?,
     val text: String?,

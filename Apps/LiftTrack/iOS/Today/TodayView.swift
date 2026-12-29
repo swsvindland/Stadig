@@ -264,8 +264,9 @@ struct TodayView: View {
     /// notes open the session's whole list; what moved to later is a row of its own.
     private func dayNote(plan: SessionPlan, next: NextSession, life: LifeModeEffects) -> String? {
         switch DayNote.note(plan: plan, next: next, life: life) {
-        case .restDay(let day):
+        case .restDay(let day?):
             "Rest day. Next planned: \(Format.day(day, style: .dateTime.weekday(.wide))). Train today if you like; the plan just moves along."
+        case .restDay(nil): "Rest day. Train today if you like; the plan just moves along."
         case .nothingExpected: "Nothing is expected today. If you train anyway, keep it easy."
         case .plan(let note): note
         case nil: nil

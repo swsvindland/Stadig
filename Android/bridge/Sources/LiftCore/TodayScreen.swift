@@ -238,7 +238,7 @@ struct LiftNamesView: Codable, Equatable {
 
 /// The one line under the hero, when the day needs it.
 struct TodayNote: Codable, Equatable {
-    /// "restDay" (with `nextDay`), "nothingExpected" or "plan" (with `text`).
+    /// "restDay" (with `nextDay`, but for one before a trip), "nothingExpected" or "plan" (with `text`).
     var kind: String
     var nextDay: String?
     var text: String?
@@ -443,7 +443,7 @@ extension TodaySession {
 extension TodayNote {
     init(_ note: DayNote) {
         switch note {
-        case .restDay(let next): self.init(kind: "restDay", nextDay: next.iso, text: nil)
+        case .restDay(let next): self.init(kind: "restDay", nextDay: next?.iso, text: nil)
         case .nothingExpected: self.init(kind: "nothingExpected", nextDay: nil, text: nil)
         case .plan(let text): self.init(kind: "plan", nextDay: nil, text: text)
         }

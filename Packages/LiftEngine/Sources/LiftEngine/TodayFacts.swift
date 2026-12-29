@@ -116,15 +116,16 @@ extension ThisWeek {
 
 /// The one line said under the hero, when the day needs it.
 public enum DayNote: Hashable, Sendable {
-    /// Not scheduled today, a next day, training expected.
-    case restDay(next: Day)
+    /// Not scheduled today, training expected, and the next day of it, nil when a trip has the week's.
+    case restDay(next: Day?)
     /// The life mode expects no training.
     case nothingExpected
     /// The plan's first note, less the assessment's own: that one goes on the assessment's page.
     case plan(String)
 
     public static func note(plan: SessionPlan, next: NextSession, life: LifeModeEffects) -> DayNote? {
-        if !next.scheduledToday, let day = next.nextDay, life.trainingExpected { return .restDay(next: day) }
+        // A rest day without a next day has a trip coming. With no training days at all there's nothing to rest from.
+        if !next.scheduledToday, life.trainingExpected, next.nextDay != nil || next.plannedThisWeek > 0 { return .restDay(next: next.nextDay) }
         if !life.trainingExpected { return .nothingExpected }
         return plan.notes.dropFirst(plan.assessment ? 1 : 0).first.map { .plan($0) }
     }

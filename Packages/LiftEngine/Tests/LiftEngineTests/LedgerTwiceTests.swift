@@ -175,7 +175,7 @@ struct LedgerTwiceTests {
         snapshot.analysis?.vacations = trips
         var opened: [(facts: ProgramDeskFacts, today: Day)] = []
         for today in stride(from: block.start, through: desk.mesocycle.block.end.adding(days: 1), by: 1) {
-            let next = Analyst.nextSession(desk.mesocycle, sessions: desk.sessions, profile: profile, today: today)
+            let next = Analyst.nextSession(desk.mesocycle, sessions: desk.sessions, profile: profile, vacations: trips, today: today)
             snapshot.today = today
             snapshot.analysis?.next = next
             if block.start.days(until: today) >= from {

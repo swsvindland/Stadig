@@ -156,19 +156,10 @@ public struct ProgramDeskFacts: Sendable {
 
 extension LiftSnapshot {
     /// The day the next session falls on: today when it's today's, else the first training day to come, and past any trip, which has none.
+    /// Unlike `NextSession.nextDay` it can be weeks away: the desk's columns have dates.
     public var nextSessionOn: Day? {
         guard let analysis, let next = analysis.next else { return nil }
-        let training = profile.schedule.trainingDays
-        guard !training.isEmpty else { return nil }
-        var day = next.scheduledToday ? today : today.adding(days: 1)
-        while true {
-            if let trip = analysis.vacations.first(where: { $0.contains(day) }) {
-                day = trip.end.adding(days: 1)
-            } else if training.contains(day.weekday) {
-                return day
-            } else {
-                day = day.adding(days: 1)
-            }
-        }
+        return Analyst.trainingDay(
+            from: next.scheduledToday ? today : today.adding(days: 1), on: profile.schedule.trainingDays, vacations: analysis.vacations)
     }
 }

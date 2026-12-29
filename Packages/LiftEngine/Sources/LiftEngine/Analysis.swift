@@ -135,7 +135,7 @@ public struct NextSession: Hashable, Sendable {
     public var scheduledToday: Bool
     public var doneThisWeek: Int
     public var plannedThisWeek: Int
-    /// The next training weekday, when today isn't one.
+    /// The next training day, when today isn't one: in the week to come, and not in a trip. Nil when a trip has them all.
     public var nextDay: Day?
 
     /// The day after this one in rotation: what's next once this one is done.
@@ -348,7 +348,10 @@ public enum Analyst {
 
         var next: NextSession?
         if let reshaped, !reshaped.days.isEmpty {
-            next = nextSession(reshaped, sessions: sessions, profile: state.profile, today: today)
+            // A trip with no end yet runs on past the days looked at.
+            next = nextSession(
+                reshaped, sessions: sessions, profile: state.profile,
+                vacations: PlanFacts.vacations(state.lifeModes, today: today.adding(days: 7)), today: today)
         }
         var assessment: AssessmentStatus?
         if let reshaped, reshaped.block.kind == .assessment {
@@ -414,8 +417,10 @@ public enum Analyst {
 
     // MARK: Schedule
 
-    /// The next day of the program in rotation: missed days don't skip ahead, they wait.
-    public static func nextSession(_ mesocycle: Mesocycle, sessions: [SessionRecord], profile: SharedProfile, today: Day) -> NextSession {
+    /// The next day of the program in rotation: missed days don't skip ahead, they wait. None is expected on the days of `vacations`.
+    public static func nextSession(
+        _ mesocycle: Mesocycle, sessions: [SessionRecord], profile: SharedProfile, vacations: [DayRange], today: Day
+    ) -> NextSession {
         let done = sessions.filter { $0.mesocycleID == mesocycle.id && $0.planned }
         let index = done.count % mesocycle.days.count
         let weekStart = today.startOfWeek
@@ -429,11 +434,28 @@ public enum Analyst {
         let scheduledToday = trainingDays.contains(today.weekday) && doneThisWeek < profile.schedule.daysPerWeek && !doneToday
         var nextDay: Day?
         if !scheduledToday {
-            nextDay = (1...7).map { today.adding(days: $0) }.first { trainingDays.contains($0.weekday) }
+            // Within a week: it's said by its weekday alone, and one further on would read as this week's.
+            nextDay = trainingDay(from: today.adding(days: 1), on: trainingDays, vacations: vacations)
+                .flatMap { $0 <= today.adding(days: 7) ? $0 : nil }
         }
         return NextSession(
             mesocycle: mesocycle, day: mesocycle.days[index], dayIndex: index, scheduledToday: scheduledToday,
             doneThisWeek: doneThisWeek, plannedThisWeek: profile.schedule.daysPerWeek, nextDay: nextDay)
+    }
+
+    /// The first training day from `day` on that isn't in a trip. It goes past a whole trip at once, however long.
+    static func trainingDay(from day: Day, on trainingDays: [Weekday], vacations: [DayRange]) -> Day? {
+        guard !trainingDays.isEmpty else { return nil }
+        var day = day
+        while true {
+            if let trip = vacations.first(where: { $0.contains(day) }) {
+                day = trip.end.adding(days: 1)
+            } else if trainingDays.contains(day.weekday) {
+                return day
+            } else {
+                day = day.adding(days: 1)
+            }
+        }
     }
 
     /// Planned sessions and declared classes, day by day. A missed session dents the average;

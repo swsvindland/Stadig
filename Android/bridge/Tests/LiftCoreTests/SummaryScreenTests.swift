@@ -69,6 +69,20 @@ extension LiftCoreSuites {
             #expect(first.plannedSets != nil && first.underPlan != nil)
         }
 
+        /// The next session's day skips a trip from tomorrow, and its name stands alone when there's no training day in the week outside it.
+        @Test(arguments: [(20, "2026-10-22"), (31, nil)] as [(Int, String?)])
+        func theNextDayIsntInATrip(last: Int, next: String?) throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, id, _) = try Self.finished(in: folder)
+            let trip = LifeModePeriod(
+                kind: .vacation, start: Day(year: 2026, month: 10, day: 20), end: Day(year: 2026, month: 10, day: last), createdBy: .liftTrack,
+                updatedAt: TodayScreenTests.noonDate)
+            try app.database.save([LifeModeRecord(trip)])
+            let summary = try Self.summary(try LiveSessionTests.openApp(folder), id, at: LiveSessionTests.at(3002))
+            #expect(summary.nextName == "Lower A" && summary.nextDay == next)
+        }
+
         @Test func aSummaryIsReadForTheSessionsThatAreKept() throws {
             let app = try LiftApp(path: "", inMemory: true)
             _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: LiveSessionTests.monday)
