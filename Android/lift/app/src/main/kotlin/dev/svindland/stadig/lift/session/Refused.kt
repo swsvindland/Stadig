@@ -72,13 +72,18 @@ internal data class RefusedNumbers(
 
 /**
  * On the stepper of a [number]: it's the one [RefusalNews] brings into view while that number is the last of [refused], the one whose
- * reason is said. With two refused at once, the other may be far from it.
+ * reason is said. With two refused at once, the other may be far from it. In the dock it [staysInSight] besides.
  */
+@Composable
 internal fun Modifier.refusedStepper(
     refused: RefusedNumbers,
     number: EditNumber,
     part: Int? = null,
-) = if (refused.all.lastOrNull() == RefusedNumber(number, part)) bringIntoViewRequester(refused.stepper) else this
+): Modifier {
+    val inSight = staysInSight()
+    val isNews = refused.all.lastOrNull() == RefusedNumber(number, part)
+    return if (isNews) inSight.bringIntoViewRequester(refused.stepper) else inSight
+}
 
 /** What a field is called among the refused numbers. */
 internal fun CardioField.number() =

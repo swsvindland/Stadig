@@ -35,7 +35,11 @@ internal fun ComposeTestRule.waitForTheKeyboard(
         // An emulator that types with the Mac's keys shows none. On any other the test would go on without what it's about.
         if (!hasKeys()) throw never
     }
+    waitToStandStill(tag)
+}
 
+/** Waits for [tag] to have come to rest, as after the keyboard has come or gone. */
+internal fun ComposeTestRule.waitToStandStill(tag: String) {
     fun place() = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
     var last = place()
     var since = SystemClock.uptimeMillis()

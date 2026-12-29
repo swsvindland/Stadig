@@ -267,6 +267,8 @@ class DockRefusalTest {
             setTextSize(2f)
             at("drop-set")
             type("logger.load.entry", "82,5,0")
+            // While the keyboard is up the whole dock scrolls. Without it the ratings stay in sight, and the weight beside them.
+            rule.waitForTheKeyboard(checkNotNull(scenario), "logger.load.entry")
             rule.onNodeWithTag("logger.ratingRed").performScrollTo()
             rule.onNodeWithTag("logger.load.entry").assertIsNotDisplayed()
             tapBehind("logger.ratingRed")

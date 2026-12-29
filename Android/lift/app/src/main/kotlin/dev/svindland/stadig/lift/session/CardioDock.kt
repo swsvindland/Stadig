@@ -276,7 +276,12 @@ private fun Confirming(
             )
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val refused = taps.entry.refused
+    AnsweredDock(
+        isRefused = refused.all.isNotEmpty(),
+        // Just right is the accent as a set's is, but not while there's a number to read first.
+        answers = { CardioRatings(filled = if (cardio.needsNumbers) null else Rating.JustRight, onRate = taps::rate) },
+    ) {
         if (largeText()) {
             Eyebrow(stringResource(R.string.cardio_how_did_it_go))
             CardioFields(cardio.fields, taps.entry)
@@ -290,8 +295,6 @@ private fun Confirming(
             missing()
             CardioFields(cardio.fields, taps.entry)
         }
-        // Just right is the accent as a set's is, but not while there's a number to read first.
-        CardioRatings(filled = if (cardio.needsNumbers) null else Rating.JustRight, onRate = taps::rate)
     }
 }
 
@@ -355,15 +358,17 @@ internal fun CardioFields(
     entry: CardioEntry,
 ) {
     val (main, quiet) = fields.partition { it.field == CardioField.Intensity || it.field == CardioField.Amount }
+    val first = Modifier.dockBeginsWith()
+    val place = { field: CardioFieldView -> if (field == main.first()) first else Modifier }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (main.size > 1 && !largeText() && maxWidth >= SIDE_BY_SIDE_MIN_WIDTH) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (field in main) MainField(field, entry, narrow = true, Modifier.weight(1f))
+                    for (field in main) MainField(field, entry, narrow = true, place(field).weight(1f))
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (field in main) MainField(field, entry, narrow = false, Modifier)
+                    for (field in main) MainField(field, entry, narrow = false, place(field))
                 }
             }
         }

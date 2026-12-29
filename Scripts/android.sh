@@ -653,11 +653,12 @@ for file in files:
 PYTHON
 }
 
-# The device tests of the modules named, or of `lift` or `macro`, each app's part of them all, which CI runs in a job of its own (without
-# one of these it's both), on this checkout's phone emulator, which is booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
-# device or emulator on the machine never runs them. Each module's old results are removed first and counted after
-# (android_connected_counts), so a run that ran nothing fails instead of passing, and one with failures names them. With --continue
-# a module's failures don't keep the next from running: without it, the next runs only if it had begun by then.
+# The device tests of the modules named, or of `lift` or `macro`, each app's part of them all, which CI runs in a job of its own
+# (without one of these it's both), on this checkout's phone emulator, which is booted if it isn't running and left running.
+# ANDROID_SERIAL points Gradle's connected tasks at it alone, so another device or emulator on the machine never runs them. Each
+# module's old results are removed first and counted after (android_connected_counts), so a run that ran nothing fails instead of
+# passing, and one with failures names them. With --continue a module's failures don't keep the next from running: without it, the
+# next runs only if it had begun by then.
 android_connected() {
   local serial module code=0
   serial=$(android_serial phone) || return 1
@@ -869,7 +870,7 @@ family_clean() {
     $a shell rm -f /data/local/tmp/stadig-family.json /sdcard/stadig-family.xml
     # An install that was stopped after its last byte ends on the phone all the same, a little later.
     (( installing )) && sleep 3
-    family_gone || { family_fresh; family_gone }
+    family_gone || { family_fresh; $a shell wm size reset; family_gone }
   } &
   local cleaning=$! n
   for n in {1..150}; do
@@ -882,10 +883,10 @@ family_clean() {
   return 1
 }
 
-# None of it is on the phone, which has to say what is: one that doesn't answer lists nothing at all.
+# None of it is on the phone, and its screen has its own size. The phone has to say both: one that doesn't answer says nothing at all.
 family_gone() {
-  local -a on=(${(f)"$($a shell pm list packages 2>/dev/null | tr -d '\r')"})
-  (( ${#on} )) && [[ -z ${(M)on:#package:($lift|$macro|$acts)} ]]
+  local -a on=(${(f)"$($a shell "pm list packages; wm size" 2>/dev/null | tr -d '\r')"})
+  [[ -n ${(M)on:#package:*} && -n ${(M)on:#Physical size:*} && -z ${(M)on:#(package:($lift|$macro|$acts)|Override size:*)} ]]
 }
 
 # Told to stop, by Ctrl-C, `kill` or a terminal that's closed: what's under way ends, and the command with it.

@@ -1,12 +1,15 @@
 package dev.svindland.stadig.lift
 
+import android.animation.ValueAnimator
 import android.content.Intent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -18,6 +21,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
@@ -29,6 +33,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlin.math.roundToInt
 
 /**
  * The session's dock on a device, over the real Swift: the app launched as the debug arguments say, at a point in a started
@@ -309,11 +314,168 @@ class DockTest {
         at("set")
         waitFor("logger.load.entry")
         click("logger.load.entry")
-        rule.waitForTheKeyboard(checkNotNull(scenario), "logger.ratingOrange")
-        for (rating in listOf("logger.ratingOrange", "logger.ratingGreen", "logger.ratingRed")) {
-            val node = rule.onNodeWithTag(rating).fetchSemanticsNode()
-            assertEquals("$rating shows whole", node.size.height.toFloat(), node.boundsInRoot.height)
+        rule.waitForTheKeyboard(checkNotNull(scenario), "logger.load.entry")
+        val cut = cut("over the keyboard", "logger.load.entry", *RATINGS)
+        assertEquals("What doesn't show whole", emptyList<String>(), cut)
+    }
+
+    /**
+     * Nobody should have to guess that there's a third answer. With large text on a small phone it's the numbers over them that scroll, and
+     * the first of those shows whole too. 320 by 700 dp is about what an ordinary phone has left at its largest display size.
+     */
+    @Test
+    fun everyAnswerShowsBeforeAnybodyScrolls() {
+        val cut = mutableListOf<String>()
+        // A set in parts fills a small phone at any text.
+        sizes.resize(320, 640)
+        launchAgain("rest-pause")
+        waitFor("logger.ratingRed")
+        cut += cut("Rest-pause", "logger.load.entry", *RATINGS)
+        for ((window, scale) in listOf(
+            (320 to 640) to 1.3f,
+            (320 to 640) to 1.4f,
+            (320 to 700) to 1.5f,
+            (320 to 700) to 2f,
+            (360 to 800) to 2f,
+        )) {
+            sizes.resize(window.first, window.second)
+            withText(scale) {
+                launchAgain("set")
+                waitFor("logger.ratingRed")
+                cut += cut("$window at $scale", "logger.load.entry", *RATINGS)
+                atHowDidItGo()
+                val first = if (exists("cardio.intensity.entry")) "cardio.intensity.entry" else "cardio.amount.entry"
+                cut += cut("$window at $scale", first, *CARDIO_RATINGS)
+            }
         }
+        assertEquals("What doesn't show whole", emptyList<String>(), cut)
+    }
+
+    /** Over the keyboard on a low window the answers give way: the number being typed is what has to show, and a mark says there's more. */
+    @Test
+    fun theNumberBeingTypedShowsWholeOverTheKeyboard() {
+        val cut = mutableListOf<String>()
+        for ((window, scale) in listOf(
+            (320 to 640) to 1f,
+            (411 to 640) to 1f,
+            (320 to 700) to 2f,
+            (360 to 800) to 1.5f,
+        )) {
+            sizes.resize(window.first, window.second)
+            withText(scale) {
+                for (field in listOf("logger.load.entry", "logger.reps.entry")) {
+                    launchAgain("set")
+                    waitFor(field)
+                    // The reps can be under the edge, over the answers.
+                    rule.onNodeWithTag(field).performScrollTo()
+                    click(field)
+                    rule.waitForTheKeyboard(checkNotNull(scenario), field)
+                    cut += cut("$window at $scale", field)
+                    val answers = cut("", *RATINGS)
+                    if (answers.isNotEmpty() && !aMarkSaysTheresMore()) {
+                        cut += "$window at $scale: no mark, and not in sight:$answers"
+                    }
+                }
+            }
+        }
+        assertEquals("What doesn't show whole", emptyList<String>(), cut)
+    }
+
+    /**
+     * What scrolls in the dock can change as the keyboard comes, and the field has to be found where it is after that. With animations off, as
+     * a person can set them, it's there at once.
+     */
+    @Test
+    fun aNumberFurtherDownIsInSightAsItsTyped() {
+        val cut = smallWithAnimationsOnAndOffThenOrdinary { where, number, _ -> cut(where, "$number.entry") }
+        assertEquals("What doesn't show whole", emptyList<String>(), cut)
+    }
+
+    /** The keyboard goes with the tap that was held, and what scrolls can change again: the number shows, and why it was refused. */
+    @Test
+    fun aRefusedNumberIsInSightOnceTheKeyboardHasGone() {
+        val cut =
+            smallWithAnimationsOnAndOffThenOrdinary { where, number, answer ->
+                rule.onNodeWithTag("$number.entry").performTextReplacement("1e2")
+                rule.onNodeWithTag(answer).performSemanticsAction(SemanticsActions.OnClick)
+                waitFor("$number.error")
+                rule.waitUntil("The keyboard goes", timeoutMillis = 10_000) {
+                    keyboardHeight(checkNotNull(scenario)) == 0
+                }
+                rule.waitToStandStill("$number.entry")
+                cut(where, "$number.entry", "$number.error")
+            }
+        assertEquals("What doesn't show whole", emptyList<String>(), cut)
+    }
+
+    /**
+     * What [looked] finds with a set's reps and a cardio piece's amount open over the keyboard, on a small phone with large text, where they
+     * are far down, and on an ordinary one. It's told the number's tag and an answer's.
+     */
+    private fun smallWithAnimationsOnAndOffThenOrdinary(
+        looked: (where: String, number: String, answer: String) -> List<String>,
+    ): List<String> {
+        val cut = mutableListOf<String>()
+        val numbers = listOf("logger.reps" to RATINGS[0], "cardio.amount" to CARDIO_RATINGS[1])
+        for ((window, text, animated) in listOf(
+            Triple(320 to 700, 2f, true),
+            Triple(320 to 700, 2f, false),
+            Triple(411 to 891, 1f, true),
+        )) {
+            sizes.resize(window.first, window.second)
+            withText(text) {
+                withAnimations(animated) {
+                    for ((number, answer) in numbers) {
+                        if (number == "cardio.amount") atHowDidItGo() else launchAgain("set")
+                        passTheDoubleTap()
+                        waitFor("$number.entry")
+                        rule.waitUntil("Animations are as set", timeoutMillis = 10_000) {
+                            ValueAnimator.areAnimatorsEnabled() == animated
+                        }
+                        rule.onNodeWithTag("$number.entry").performScrollTo()
+                        click("$number.entry")
+                        rule.waitForTheKeyboard(checkNotNull(scenario), "$number.entry")
+                        cut += looked("$number, $window at $text, animations $animated", number, answer)
+                    }
+                }
+            }
+        }
+        return cut
+    }
+
+    /** Where everything shows there's nothing to say. */
+    @Test
+    fun noMarkStandsBesideADockThatShowsWhole() {
+        sizes.resize(411, 891)
+        at("set")
+        waitFor("logger.ratingRed")
+        rule.waitForIdle()
+        assertFalse("There's no more", aMarkSaysTheresMore())
+    }
+
+    /** Which of these don't show whole, as they are when the page has come to rest: cut off by what scrolls, or under the keyboard. */
+    private fun cut(
+        where: String,
+        vararg tags: String,
+    ): List<String> {
+        rule.waitForIdle()
+        val page = rule.onRoot().fetchSemanticsNode()
+        val foot = page.size.height - keyboardHeight(checkNotNull(scenario))
+        return tags.mapNotNull { tag ->
+            val node = rule.onNodeWithTag(tag).fetchSemanticsNode()
+            val shows = (minOf(node.boundsInRoot.bottom, foot.toFloat()) - node.boundsInRoot.top).roundToInt()
+            if (shows == node.size.height) null else "$where: $tag shows $shows of ${node.size.height}"
+        }
+    }
+
+    /** Whether the mark is drawn in the dock's margin on the right, which is bare without it. */
+    private fun aMarkSaysTheresMore(): Boolean {
+        val dock = rule.onNodeWithTag("session.dock").captureToImage().toPixelMap()
+        val dp = context.resources.displayMetrics.density
+        val mark = dock.width - (8.5f * dp).roundToInt()
+        val beside = dock.width - (13 * dp).roundToInt()
+        val rounding = (40 * dp).roundToInt()
+        return (rounding until dock.height - rounding).any { dock[mark, it] != dock[beside, it] }
     }
 
     @Test
@@ -503,13 +665,14 @@ class DockTest {
     }
 
     /** A shell command as the shell runs it, read to its end so it has finished when this returns. */
-    private fun shell(command: String) {
+    private fun shell(command: String): String {
         val output = instrumentation.uiAutomation.executeShellCommand(command)
         val said =
             android.os.ParcelFileDescriptor
                 .AutoCloseInputStream(output)
                 .use { it.readBytes().decodeToString() }
         assertFalse("$command failed: $said", said.contains("rror"))
+        return said
     }
 
     @Test
@@ -547,6 +710,8 @@ class DockTest {
         waitFor("logger.part.1")
         assertTrue("Bursts can be added or taken off", exists("logger.addBurst") || exists("logger.removeBurst"))
         val before = rule.drawn("logger.part.1")
+        // On a phone this small it's under the edge, over the answers.
+        rule.onNodeWithTag("logger.part.1.plus").performScrollTo()
         click("logger.part.1.plus")
         rule.waitUntil(timeoutMillis = 10_000) { rule.drawn("logger.part.1") != before }
         assertNotEquals(before, rule.drawn("logger.part.1"))
@@ -689,6 +854,26 @@ class DockTest {
         }
     }
 
+    /** With the system's animations [on] or off, put back afterwards as they were. */
+    private fun withAnimations(
+        on: Boolean,
+        body: () -> Unit,
+    ) {
+        val before = shell("settings get global animator_duration_scale").trim()
+        try {
+            shell("settings put global animator_duration_scale ${if (on) 1 else 0}")
+            body()
+        } finally {
+            shell(
+                if (before == "null") {
+                    "settings delete global animator_duration_scale"
+                } else {
+                    "settings put global animator_duration_scale $before"
+                },
+            )
+        }
+    }
+
     @Test
     fun cardiosQuestionsAreAnnounced() {
         atHowDidItGo()
@@ -761,5 +946,10 @@ class DockTest {
             rule.waitForIdle()
         }
         assertTrue("Finish is shown", exists("session.finish"))
+    }
+
+    private companion object {
+        val RATINGS = arrayOf("logger.ratingOrange", "logger.ratingGreen", "logger.ratingRed")
+        val CARDIO_RATINGS = arrayOf("cardio.ratingEasy", "cardio.ratingJustRight", "cardio.ratingMissed")
     }
 }

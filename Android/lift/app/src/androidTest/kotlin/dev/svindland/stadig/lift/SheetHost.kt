@@ -5,7 +5,6 @@ import android.app.LocaleManager
 import android.content.Intent
 import android.os.Build
 import android.os.LocaleList
-import android.os.ParcelFileDescriptor
 import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -244,8 +243,9 @@ internal class SheetHost(
         scenario?.close()
         model?.close()
         scope.cancel()
-        if (largeText) setTextSize(1f)
+        // The language first: the text size is waited for, and a wait that runs out would leave it.
         if (inLanguage) speak(LocaleList.getEmptyLocaleList())
+        if (largeText) setTextSize(1f)
     }
 
     /**
@@ -555,12 +555,6 @@ internal class SheetHost(
         }
         val manager = checkNotNull(instrumentation.targetContext.getSystemService(LocaleManager::class.java))
         instrumentation.runOnMainSync { manager.applicationLocales = languages }
-    }
-
-    private fun shell(command: String) {
-        val output = instrumentation.uiAutomation.executeShellCommand(command)
-        val said = ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes().decodeToString() }
-        assertFalse("$command failed: $said", said.contains("rror"))
     }
 
     private companion object {
