@@ -1,11 +1,11 @@
 import BridgeSupport
-import FoodLogging
 import Foundation
 import NutritionEngine
 import SystemCore
 import SystemRecords
 import Testing
 
+@testable import FoodLogging
 @testable import MacroCore
 
 extension MacroCoreSuites {
@@ -274,6 +274,25 @@ extension MacroCoreSuites {
                     $0.longHistoryYears = 1
                 }, on: app)
             #expect(app.records?.foodLog.all.count == history.entries.count)
+        }
+
+        /// The same person with two foods in every day of it that they've corrected since, which is what the timings of a correction are over.
+        @Test func aLongHistoryWithFoodsCorrected() throws {
+            let app = try Self.app()
+            try Self.run(
+                Self.seed {
+                    $0.sample = false
+                    $0.longHistoryYears = 1
+                    $0.ownFoods = true
+                }, on: app)
+            let read = try #require(app.records)
+            #expect(read.own.corrections.keys.sorted() == ["usda:171890", "usda:173944"] && read.own.foods.isEmpty)
+            let daily = read.foodLog.eaten.filter { read.own.isCorrected($0.foodID ?? "") }
+            #expect(daily.count == 2 * 365 && Set(daily.map(\.day)).count == 365)
+            #expect(daily.allSatisfy { $0.updatedAt == $0.date })
+            let suggested = app.suggested(read).filter { read.own.isCorrected($0.foodID ?? "") }
+            #expect(suggested.allSatisfy { abs($0.nutrients.kcal - 1.2 * ($0.grams ?? 0)) < 0.01 } && suggested.count == daily.count)
+            #expect(app.suggestedLog?.timesWorkedOut == 16, "eight amounts of each")
         }
 
         @Test func nothingIsSeededWithoutTheSample() throws {

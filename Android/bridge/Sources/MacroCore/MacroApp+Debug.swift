@@ -17,7 +17,8 @@ extension MacroApp {
     ///   nothing is saved;
     /// - `plan`, `ownTargets`, and the others that put them on a plan (`seedPlans`);
     /// - `ownFoods`: with `sample`, foods of their own, stars and a correction (`seedOwnFoods`);
-    /// - `longHistoryYears`: without `sample`, the person with years of log the timings are measured with (`LongHistory`);
+    /// - `longHistoryYears`: without `sample`, the person with years of log the timings are measured with (`LongHistory`), and with
+    ///   `ownFoods` two foods they've corrected on each day of it (`seedDailyFoods`);
     /// - `upcoming`: dinner later today, while that's still to come, then lunch and dinner on the next two days, for either person;
     /// - `today`: yesterday's food from before 17:00, today, as far as the day has got.
     ///
@@ -34,6 +35,7 @@ extension MacroApp {
                 if arguments.ownFoods { try seedOwnFoods(moment) }
             } else if let years = arguments.longHistoryYears {
                 try saveLongHistory(years, moment)
+                if arguments.ownFoods { try seedDailyFoods(years, moment) }
             }
             if arguments.upcoming { try logAhead(moment) }
             if arguments.sample, arguments.today { try eatToday(moment) }
@@ -145,6 +147,25 @@ extension MacroApp {
         #else
         throw .invalidRequest("This build has no long history: it needs DEBUG")
         #endif
+    }
+
+    /// `-seedOwnFoods` with `-seedLongHistory`: a banana and a coffee on each day of those years, by the ten grams, both at a package's numbers
+    /// since. What offers food again reads all of it at those.
+    private func seedDailyFoods(_ years: Int, _ moment: Moment) throws(MacroCoreError) {
+        for (minute, id) in ["usda:173944", "usda:171890"].enumerated() {
+            guard let food = search.food(id, own: OwnFoods()), let unit = FoodUnits.units(for: food).first(where: { $0.id == food.basis.rawValue }),
+                let corrected = food.correcting(kcal: 120, protein: 2, carbs: 25, fat: 0.5, count: 100, unit: unit)
+            else { continue }
+            let eaten = (1...years * 365).map { ago in
+                let day = moment.today.adding(days: -ago)
+                let date = day.at(hour: 10, minute: minute, calendar: moment.calendar)
+                var entry = FoodEntries.entry(for: food, count: Double(100 + ago % 8 * 10), unit: unit, source: .search, date: date)
+                (entry.day, entry.updatedAt) = (day, date)
+                return entry
+            }
+            try fill(eaten, moment)
+            try fill([FoodCorrection(food: corrected, updatedAt: moment.now)], moment)
+        }
     }
 
     /// `-seedUpcoming`: food logged for later.

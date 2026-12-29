@@ -87,6 +87,11 @@ class LogTimingTest {
     @Test
     fun fiveYears() = report("5 years", SEED.copy(longHistoryYears = 5))
 
+    /** The same years with a banana and a coffee in each day of them, both corrected since: what offers food again reads all of those anew. */
+    @Test
+    fun fiveYearsWithTwoFoodsCorrected() =
+        report("5 years, two corrected", SEED.copy(longHistoryYears = 5, ownFoods = true))
+
     private fun report(
         who: String,
         seed: MacroDebugSeed,

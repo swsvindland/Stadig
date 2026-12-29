@@ -82,15 +82,7 @@ public enum FoodEntries {
     /// catalog match (a description, a photo) gets the same amount at their numbers. An entry
     /// whose amount isn't known keeps its own.
     public static func withCorrection(_ entry: FoodEntry, from corrections: [String: Food]) -> FoodEntry {
-        guard let id = entry.foodID, let food = corrections[id], entry.grams != nil || entry.count != nil else { return entry }
-        let amount = FoodUnits.logged(for: food, unitID: entry.unitID, count: entry.count, amount: entry.grams)
-        var fresh = self.entry(
-            for: food, count: amount.count, unit: amount.unit, source: entry.source, confidence: entry.confidence, date: entry.date)
-        guard fresh.nutrients != entry.nutrients || fresh.name != entry.name || fresh.brand != entry.brand else { return entry }
-        fresh.id = entry.id
-        fresh.day = entry.day
-        fresh.updatedAt = entry.updatedAt
-        fresh.loggedAt = entry.loggedAt
-        return fresh
+        var numbers = CorrectedEntries(corrections)
+        return numbers(entry)
     }
 }

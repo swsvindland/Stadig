@@ -36,7 +36,7 @@ extension MacroApp {
         } else {
             groups = words.map { LoggerList.typed($0, results: foods, meals: usual.meals.map(\.meal), bestNearField: true) } ?? []
         }
-        let offers = groups.flatMap(\.items).map { offer($0, words, records.own) }
+        let offers = groups.flatMap(\.items).map { offer($0, words, records.own, usual) }
         let answer = loggerOffers.offer(offers, as: UUID().uuidString)
         var rows = zip(offers.indices, offers).map { MacroLoggerRow(id: "\(answer)/\($0)", $1, records) }[...]
 
@@ -140,14 +140,14 @@ extension MacroApp {
 
     /// A row as it's offered: what's typed gives a food that's found its amount, and any other is at its usual one. A saved meal's foods are
     /// at the person's numbers, as a tap logs them.
-    private func offer(_ item: LoggerList.Item, _ words: LoggerWords?, _ own: OwnFoods) -> LoggerOffer {
+    private func offer(_ item: LoggerList.Item, _ words: LoggerWords?, _ own: OwnFoods, _ usual: LoggerSuggestions? = nil) -> LoggerOffer {
         switch item {
         case .food(let food, _): LoggerOffer(item: item, amount: (words ?? LoggerWords("")).portion(of: food, personal: search.personal))
         case .favorite(let starred): LoggerOffer(item: item, amount: PersonalFoods.portion(of: starred.food, in: search.personal))
         case .mine(let food): LoggerOffer(item: item, amount: PersonalFoods.portion(of: food, in: search.personal))
         case .quickAdd: LoggerOffer(item: item, part: words?.quickAdd?.part)
         case .again(let again): LoggerOffer(item: item, opens: again.template.foodID.flatMap { search.food($0, own: own) }?.id)
-        case .meal(let meal): LoggerOffer(item: .meal(own.asLogged(meal)))
+        case .meal(let meal): LoggerOffer(item: .meal(usual?.asLogged(meal) ?? own.asLogged(meal)))
         case .usual: LoggerOffer(item: item)
         }
     }
@@ -182,6 +182,10 @@ struct LoggerSuggestions {
     /// Whether that's another time than now, which "Log again" then says.
     var isTimed: Bool
 
+    /// These meals as a tap logs them, by id, once the person has corrected a food. A row says that, and there can be hundreds of them to list
+    /// at each key.
+    private var asLogged: [UUID: SavedMeal] = [:]
+
     private var day: Day
     private var picked: Date?
     private var revision: Int
@@ -212,7 +216,12 @@ struct LoggerSuggestions {
                 asLogged: records.entries(on: on.adding(days: -1)...on.adding(days: 1)), meals: records.savedMeals, calendar: calendar)
             (logAgain, meals, self.moment) = (timed.logAgain, timed.meals, timed.usual)
         }
+        guard !records.own.corrections.isEmpty else { return }
+        for meal in records.own.asLogged(meals.map(\.meal)) { asLogged[meal.id] = meal }
     }
+
+    /// One of `meals` at the person's numbers for its foods. Nil while they've corrected nothing.
+    func asLogged(_ meal: SavedMeal) -> SavedMeal? { asLogged[meal.id] }
 
     func isFor(_ day: Day, _ picked: Date?, _ revision: Int, _ analyses: Int, _ moment: MacroApp.Moment) -> Bool {
         self.day == day && self.picked == picked && self.revision == revision && self.analyses == analyses

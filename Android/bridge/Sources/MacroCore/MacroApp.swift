@@ -51,7 +51,7 @@ public final class MacroApp {
     /// What the composer and the logger find food with: `catalog` and the person's own foods.
     var search: FoodSearch
 
-    /// The log as the suggestions read it, as last made (`suggested`).
+    /// The log as the suggestions read it (`suggested`). Nil until it's asked for, and while nothing's corrected.
     var suggestedLog: SuggestedLog?
 
     /// The composer's one-tap foods, as they were offered: many times what a field shows.

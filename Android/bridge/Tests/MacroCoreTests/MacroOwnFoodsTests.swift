@@ -1,12 +1,12 @@
 import BridgeSupport
 import FoodDatabase
-import FoodLogging
 import Foundation
 import NutritionEngine
 import SystemCore
 import SystemRecords
 import Testing
 
+@testable import FoodLogging
 @testable import MacroCore
 @testable import SQLiteStore
 
@@ -522,6 +522,31 @@ extension MacroCoreSuites {
             #expect(try sheet.save(action: action, record: record).kcal == 178)
         }
 
+        /// The rows of saved meals are listed at each key, so what they come to is worked out once for all of them, until something's written.
+        @Test func aMealsRowIsWorkedOutOnce() throws {
+            let app = try Self.week()
+            func rows(_ text: String = "") throws -> [LoggerOffer] {
+                let screen = try HandLog.logger(app, text)
+                let rows = screen.groups.flatMap(\.rows).filter { $0.kind == "meal" }
+                #expect(rows.allSatisfy { $0.kcal == (app.records?.own.corrections.isEmpty == true ? 134 : 180) })
+                let answer = try #require(screen.groups.first?.rows.first?.id.split(separator: "/").first)
+                return try #require(app.loggerOffers[String(answer)]).filter { if case .meal = $0.item { true } else { false } }
+            }
+            func place(_ offer: LoggerOffer?) throws -> UnsafePointer<FoodEntry>? {
+                guard case .meal(let meal) = try #require(offer).item else { return nil }
+                return meal.foods.withUnsafeBufferPointer(\.baseAddress)
+            }
+            _ = try rows()
+            #expect(app.loggerSuggestions?.asLogged(Self.bowl) == nil, "nothing's kept without a correction")
+            try HandLog.correct(app)
+            let (first, typed, more) = (try rows("fruit").first, try rows("fruit b").first, try rows().first)
+            #expect(try place(first) == place(typed) && place(first) == place(more))
+
+            // The last analysis still has the meal as it was named then, and it says what it comes to all the same.
+            #expect(try HandLog.change(app, .rename, Self.bowl, name: "Fruit salad").kind == "saved")
+            #expect(try rows("fruit").count == 1 && !rows().isEmpty)
+        }
+
         /// The sheet of a meal's food has it at the person's numbers, and Save with the amount left alone doesn't put those in the meal: they'd
         /// stay in it once the correction was taken away.
         @Test func aMealsFoodSavedAsItIsKeepsItsNumbers() throws {
@@ -605,30 +630,54 @@ extension MacroCoreSuites {
             #expect(try before().kind == "tooLate")
         }
 
-        /// What's asked for again and again is gone through once.
+        /// Years of entries are gone through once. After that only what's new is worked out: the food just logged, or the foods of a correction.
         @Test func theLogTheSuggestionsReadIsKept() throws {
             let app = try Self.week()
-            let records = try app.records(at: try HandLog.moment())
-            #expect(app.suggested(records) == records.foodLog.eaten && app.suggestedLog == nil, "nothing's kept without a correction")
+            func read() throws -> [FoodEntry] { app.suggested(try app.records(at: try HandLog.moment())) }
+            /// How many foods at an amount a change has worked out, once the log is read again.
+            func workedOut(_ change: () throws -> Void) throws -> Int {
+                let before = try #require(app.suggestedLog).timesWorkedOut
+                try change()
+                let log = try read()
+                // Whatever is kept, it's what it would be made anew.
+                let records = try app.records(at: try HandLog.moment())
+                #expect(log == records.own.asSuggested(records.foodLog.eaten))
+                return try #require(app.suggestedLog).timesWorkedOut - before
+            }
+            #expect(try read() == app.records(at: HandLog.moment()).foodLog.eaten)
+            #expect(app.suggestedLog == nil, "nothing's kept without a correction")
+
             try HandLog.correct(app)
-            let corrected = try app.records(at: try HandLog.moment())
-            #expect(app.suggested(corrected).filter { $0.foodID == HandLog.bananaID }.allSatisfy(Self.isPackaged))
-            // Marked, so that one made again would show.
-            app.suggestedLog?.foods[0].name = "Kept"
-            #expect(app.suggested(corrected).first?.name == "Kept")
-            try HandLog.star(app)
-            #expect(app.suggested(try app.records(at: try HandLog.moment())).first?.name == "Kept")
-            try app.put([HandLog.banana(at: HandLog.at(8))], try HandLog.moment())
-            #expect(app.suggested(try app.records(at: try HandLog.moment())).first?.name == "Bananas, raw")
-            app.suggestedLog?.foods[0].name = "Kept"
-            try HandLog.correct(app, kcal: 60, at: HandLog.now + 1_000)
-            #expect(app.suggested(try app.records(at: try HandLog.moment())).last?.nutrients.kcal == 90)
+            #expect(try read().filter { $0.foodID == HandLog.bananaID }.allSatisfy(Self.isPackaged))
+            #expect(app.suggestedLog?.timesWorkedOut == 1, "150 g of it, six days")
+            #expect(try workedOut {} == 0)
+            #expect(try workedOut { try HandLog.star(app) } == 0)
+            #expect(try workedOut { try app.put([HandLog.banana(80, at: HandLog.at(8))], try HandLog.moment()) } == 1, "the one just logged")
+            #expect(try workedOut { try app.put([HandLog.food("Kiwi", 60, at: HandLog.at(8, 1))], try HandLog.moment()) } == 0)
+
+            // Another food's correction leaves the bananas as they are.
+            var oats = try HandLog.packaged(app)
+            (oats.id, oats.name) = ("test:Oats, rolled", "Oats")
+            let correction = FoodCorrection(food: oats, updatedAt: MacroAppTests.date(HandLog.now))
+            #expect(try workedOut { try app.put([correction], try HandLog.moment()) } == 0, "logged with no amount")
+            #expect(try workedOut { try HandLog.correct(app, kcal: 60, at: HandLog.now + 1_000) } == 2, "150 g and 80 g")
+            #expect(try read().last { $0.foodID == HandLog.bananaID }?.nutrients.kcal == 48)
+
             app.releaseMemory()
             #expect(app.suggestedLog == nil)
-            _ = app.suggested(try app.records(at: try HandLog.moment()))
-            try app.delete(FoodCorrection.self, ids: [FoodCorrection.id(for: HandLog.bananaID)], try HandLog.moment())
-            #expect(app.suggested(try app.records(at: try HandLog.moment())).last?.nutrients.kcal == 133.5)
+            _ = try read()
+            try app.delete(FoodCorrection.self, ids: [FoodCorrection.id(for: HandLog.bananaID), correction.id], try HandLog.moment())
+            #expect(try read() == app.records(at: HandLog.moment()).foodLog.eaten)
             #expect(app.suggestedLog == nil)
+        }
+
+        /// The log is the same after a restore and the corrections aren't: what was kept was made with the ones from before.
+        @Test func aRestoresCorrectionsAreReadAnew() throws {
+            let app = try Self.week()
+            try HandLog.correct(app, kcal: 60, at: HandLog.at(7))
+            #expect(try Self.offer(.tile, app).kcal == 90)
+            try Self.restore(app)
+            #expect(try Self.offer(.tile, app).kcal == 180)
         }
 
         /// A backup with the banana at a package's numbers in it, brought into the app.
