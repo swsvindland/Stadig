@@ -3,8 +3,9 @@ import Testing
 
 @testable import SystemRecords
 
-/// Records laid out from their bytes for a backup, beside the encoder's own layout of them. The same in LiftEngine's tests and
-/// MealPlanner's, which know every kind of record there is between them; SystemRecords' go through what no app writes.
+/// Records laid out from their bytes for a backup, beside the encoder's own layout of them, and read from their bytes again, beside the
+/// decoder. The same in LiftEngine's tests and MealPlanner's, which know every kind of record there is between them; SystemRecords' go
+/// through what no app writes.
 enum BackupBytes {
     /// How many of `records` were laid out from their bytes. The others are left to the encoder, which is right too, and slow.
     static func laidOut(_ records: [BackupRecord]) throws -> Int {
@@ -17,6 +18,16 @@ enum BackupBytes {
             #expect(isTheEncoders, "\(record.kind) \(record.uuid): \(String(decoding: record.payload, as: UTF8.self))")
         }
         return count
+    }
+
+    /// A backup's file read from its bytes, which has to be what the decoder reads. False when it was left to the decoder.
+    static func isRead(_ data: Data) throws -> Bool {
+        guard let read = BackupReader.read(data) else { return false }
+        let decoded = try BackupFile(decoding: data)
+        #expect(read.app == decoded.app && read.created == decoded.created && read.shared == decoded.shared)
+        try #require(read.records.count == decoded.records.count)
+        for (a, b) in zip(read.records, decoded.records) { #expect(RecordVersion(a) == RecordVersion(b), "\(b.kind) \(b.uuid)") }
+        return true
     }
 
     /// Each record `times` over with other things in it: numbers and texts changed, lists emptied and fields left out here and there.

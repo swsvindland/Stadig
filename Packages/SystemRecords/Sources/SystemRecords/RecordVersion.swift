@@ -36,7 +36,8 @@ public struct RecordVersion: Sendable, Equatable {
         if mine != theirs { return mine < theirs }
         if deleted != other.deleted { return !deleted }
         if schemaVersion != other.schemaVersion { return schemaVersion < other.schemaVersion }
-        return payload.lexicographicallyPrecedes(other.payload)
+        // Asked first of every record of a backup that's restored again, where going over the bytes one by one takes the longest.
+        return payload != other.payload && payload.lexicographicallyPrecedes(other.payload)
     }
 }
 

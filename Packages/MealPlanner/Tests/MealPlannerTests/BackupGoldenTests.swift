@@ -256,6 +256,15 @@ struct BackupGoldenTests {
         #expect(laidOut > madeUp.count / 5 && laidOut < madeUp.count, "\(laidOut) of \(madeUp.count): both ways are taken")
     }
 
+    /// The iPhone's file and Android's are both read from their bytes, whatever is in the records, and as the decoder reads them.
+    @Test(arguments: ["ios", "android"]) func everyRecordIsReadFromItsBytes(file: String) throws {
+        #expect(try BackupBytes.isRead(golden(file)))
+        let records = try BackupFile(data: golden(file)).records
+        for madeUp in [try BackupBytes.madeUp(from: records, times: 10), []] {
+            #expect(try BackupBytes.isRead(BackupFile(app: .macroTrack, created: created, records: madeUp).encoded()) == !madeUp.isEmpty)
+        }
+    }
+
     @Test func aNewerRecordIsCarriedAndNotShown() throws {
         let database = try restored()
         #expect(try database.all(FoodEntry.self).count == 10 && !database.ids(FoodEntry.self).contains(id(190)))
