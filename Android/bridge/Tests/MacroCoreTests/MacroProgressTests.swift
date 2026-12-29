@@ -141,7 +141,7 @@ extension MacroCoreSuites {
             let weight = try #require(try HandProgress.progress(try HandProgress.swinging()).weight)
             let points = try #require(weight.chart).points
             let (line, scale) = (points.map(\.trend), points.compactMap(\.scale))
-            #expect(weight.misreads == 0 && scale.count == 30)
+            #expect(weight.misreads == 0 && scale.count == 30 && scale.allSatisfy((0...1).contains))
             #expect(try #require(scale.max()) > #require(line.max()) + 0.2 && #require(scale.min()) < #require(line.min()) - 0.2)
         }
 

@@ -102,10 +102,11 @@ class NumbersInTextTest {
             "MacroOnboardingText.estimate" to listOf(MacroOnboardingText.estimate(21, strings).second),
             "MacroOnboardingText.percent" to listOf(MacroOnboardingText.percent(22, locale)),
             "MacroNumbers.whole" to listOf(MacroNumbers.whole(2670, locale)),
+            "MacroNumbers.amount" to listOf(2150.0, 3.2, 0.45).map { MacroNumbers.amount(it, locale) },
             "MacroNumbers.marked" to
                 listOf(MacroNumbers.marked("1200.5", locale), MacroNumbers.marked("1200", locale, grouped = true)),
         ) + plansWords() + todaysWords() + composersWords() + loggersWords() + mealsWords() + targetsWords() +
-            lifeWords() + progressWords()
+            lifeWords() + progressWords() + nutrientsWords()
     }
 
     /** Plan's, by the same rule: its days and months are in the text's language, and so are their digits. */
@@ -289,6 +290,50 @@ class NumbersInTextTest {
         )
     }
 
+    /** Progress's nutrients and food quality, and the week's food. */
+    private fun nutrientsWords(): Map<String, List<Any?>> {
+        val row =
+            NutrientFixtures.PAST_LIMIT.copy(
+                amount = MacroQuantity(2150.5, "mg"),
+                target = MacroQuantity(1300.0, "mg"),
+                listed = 72,
+            )
+        val quality = NutrientFixtures.QUALITY
+        val numbers = NutrientFixtures.LOW.numbers!!
+        val seeds = NutrientFixtures.SEEDS.copy(portion = MacroPortion("1.5", "oz"), adds = MacroQuantity(1560.0, "mg"))
+        val low = NutrientFixtures.LOW.copy(fix = NutrientFixtures.LOW.fix!!.copy(food = seeds))
+        return mapOf(
+            "NutrientText.quantity" to listOf(NutrientText.quantity(MacroQuantity(2150.5, "mg"), strings, locale)),
+            "NutrientText.amount" to listOf(NutrientText.amount(row, strings, locale)),
+            "NutrientText.target" to listOf(NutrientText.target(row, strings, locale)),
+            "NutrientText.spoken" to listOf(NutrientText.spoken(row, strings, locale)),
+            "NutrientText.pastLimit" to listOf(NutrientText.pastLimit(row, strings, locale)),
+            "NutrientText.notes" to listOf(NutrientText.notes(row, strings, locale)),
+            "NutrientText.all" to listOf(NutrientText.all(NutrientFixtures.READY, strings)),
+            "NutrientText.allSpoken" to listOf(NutrientText.allSpoken(NutrientFixtures.READY, strings)),
+            "NutrientText.daily" to listOf(NutrientText.daily(NutrientFixtures.READY, strings)),
+            "NutrientText.summary" to listOf(NutrientText.summary(NutrientFixtures.ALL, strings)),
+            "NutrientText.band" to listOf(NutrientText.band(MacroNutrientStatuses.LOW, strings).detail),
+            "NutrientText.lastDays" to listOf(NutrientText.lastDays(7, strings)),
+            "NutrientText.percent" to listOf(NutrientText.percent(22, strings)),
+            "NutrientText.group" to listOf(NutrientText.group(quality.groups[0], strings)),
+            "NutrientText.groups" to listOf(NutrientText.groups(quality, strings)),
+            "NutrientText.aim" to listOf(NutrientText.aim(20, strings)),
+            "NutrientText.mostFrom" to listOf(NutrientText.mostFrom(quality, strings)),
+            "NutrientText.known" to listOf(NutrientText.known(quality, strings)),
+            "NutrientText.fermentedDays" to listOf(NutrientText.fermentedDays(quality, strings)),
+            "WeekFoodText.detail" to listOf(WeekFoodText.detail(low, strings)),
+            "WeekFoodText.ultra" to
+                WeekFoodText.ultra(numbers.ultra!!, strings, locale).let { listOf(it.aim, it.value, it.spoken) },
+            "WeekFoodText.fermented" to
+                WeekFoodText.fermented(numbers, strings, locale).let { listOf(it.value, it.unit, it.spoken) },
+            "WeekFoodText.fiber" to
+                WeekFoodText.fiber(numbers.fiber!!, strings, locale).let { listOf(it.aim, it.value, it.spoken) },
+            "WeekFoodText.fix" to listOf(WeekFoodText.fix(low, strings, locale)?.caption),
+            "WeekFoodText.log" to listOf(WeekFoodText.log(seeds, strings, locale)),
+        )
+    }
+
     /** The targets sheet's: calories by the phone's marks. */
     private fun targetsWords(): Map<String, List<Any?>> {
         val sheet = TargetsFixtures.OPENED
@@ -351,6 +396,7 @@ class NumbersInTextTest {
             "ShapeText.app",
             "ShapeText.appSpoken",
             "ShapeText.says",
+            "NutrientText.fermentedFrom",
         )
 
     private fun refused(): MacroProblem {
@@ -403,6 +449,9 @@ class NumbersInTextTest {
                 NextWeekWords::class.java,
                 TrendWords::class.java,
                 UpNextWords::class.java,
+                NutrientBandWords::class.java,
+                WeekNumberWords::class.java,
+                WeekFixWords::class.java,
             )
         val functions =
             listOf(
@@ -423,6 +472,8 @@ class NumbersInTextTest {
                 LifeText,
                 ProgressText,
                 ShapeText,
+                NutrientText,
+                WeekFoodText,
             ).flatMap { sentences ->
                 // What's internal is part of another, and has a "$" in its name here.
                 sentences.javaClass.declaredMethods

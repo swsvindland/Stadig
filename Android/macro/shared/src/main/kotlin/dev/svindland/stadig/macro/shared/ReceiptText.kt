@@ -79,6 +79,8 @@ object ReceiptText {
             MacroDoing.ANSWER -> strings.get(R.string.receipt_answer_not_finished)
 
             MacroDoing.MARK -> strings.get(R.string.receipt_day_not_marked)
+
+            MacroDoing.PUT_AWAY -> strings.get(R.string.receipt_not_put_away)
         }
 
     private fun notSaved(

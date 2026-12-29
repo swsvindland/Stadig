@@ -17,10 +17,38 @@
     "note" : "Nothing planned yet.",
     "share" : 0
   },
+  "nutrients" : {
+    "count" : 27,
+    "days" : 2,
+    "ready" : false,
+    "rows" : [
+
+    ]
+  },
   "place" : {
     "kind" : "assessment",
     "n" : 1,
     "of" : 21
+  },
+  "quality" : {
+    "aim" : 20,
+    "days" : 0,
+    "fermentedDays" : 0,
+    "fermentedFoods" : [
+
+    ],
+    "fermentedStatus" : "unknown",
+    "groups" : [
+
+    ],
+    "known" : 0,
+    "mostFrom" : [
+
+    ],
+    "partly" : false,
+    "ready" : false,
+    "trial" : false,
+    "ultraStatus" : "unknown"
   },
   "range" : 60,
   "revision" : 2,

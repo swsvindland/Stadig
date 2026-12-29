@@ -35,6 +35,8 @@ data class MacroProgressScreen(
     val weight: MacroWeightCard?,
     val calories: MacroCaloriesCard?,
     val discipline: MacroDisciplineCard?,
+    val quality: MacroQualityCard?,
+    val nutrients: MacroNutrientsCard?,
 )
 
 /** What the line over the page's title says. */

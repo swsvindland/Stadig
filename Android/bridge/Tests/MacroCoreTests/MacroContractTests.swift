@@ -434,6 +434,31 @@ extension MacroCoreSuites {
             try has(["rate"], "weight", "sentence", in: "macro-progress-own.json")
             try has(["target", "targetY", "began"], "calories")
             try has(["percent", "band", "logged"], "discipline")
+            try has(["ultra", "fiber"], "quality")
+        }
+
+        /// Between the two nutrients that are off their target every optional of one is present.
+        @Test func nutrientsMatchTheContract() throws {
+            try check(MacroNutrientsScreen.contractAll, against: "macro-nutrients.json")
+            let bands = try #require(try keys("macro-nutrients.json")["bands"] as? [[String: Any]])
+            let named = bands.flatMap { $0["rows"] as? [[String: Any]] ?? [] }.reduce(into: Set<String>()) { $0.formUnion($1.keys) }
+            #expect(named.isSuperset(of: ["amount", "target", "upper", "listed", "supplements"]))
+        }
+
+        @Test func theWeeksFoodMatchesTheContract() throws {
+            let away = [MacroPutAway(key: "sodium", untilMillis: 1_797_500_000_000)]
+            try check(MacroWeekFoodRequest(hidden: away, search: true), against: "macro-week-food-request.json")
+            try check(MacroWeekFood.contractShort, against: "macro-week-food.json")
+            try check(MacroWeekFood.contractFinding, against: "macro-week-food-finding.json")
+            try check(MacroWeekFood.contractSwap, against: "macro-week-food-swap.json")
+            let fix = try #require(try keys("macro-week-food.json")["fix"] as? [String: Any])
+            #expect(["nutrient", "food", "says"].allSatisfy { fix[$0] != nil } && (fix["food"] as? [String: Any])?["adds"] != nil)
+            let numbers = try #require(try keys("macro-week-food.json")["numbers"] as? [String: Any])
+            #expect(numbers["ultra"] != nil && numbers["fiber"] != nil)
+            try check(MacroFixRequest(action: contractAction, id: "usda:170556|oz|1.0"), against: "macro-fix-request.json")
+            try check(MacroPutAwayRequest(key: "magnesium", hidden: away), against: "macro-put-away-request.json")
+            let both = MacroPutAwayList(hidden: away + [MacroPutAway(key: "magnesium", untilMillis: 1_797_512_400_000)])
+            try check(both, against: "macro-put-away.json")
         }
 
         @Test func theShapeMatchesTheContract() throws {
@@ -460,6 +485,10 @@ extension MacroCoreSuites {
                     MacroScoreChange.said($0)?.period
                 },
                 "apps": [AppID.macroTrack, .liftTrack].map(MacroShapeLine.app), "stats": ShapeFacts.corners.map(\.rawValue),
+                "standings": cases(from: NutrientReading.Standing.low, Self.following, \.rawValue),
+                "nutrients": cases(from: NutrientReading.Status.low, Self.following, \.rawValue),
+                "qualities": cases(from: QualityReport.Status.good, Self.following, \.rawValue),
+                "groups": Processing.allCases.map(\.name), "fixes": MacroWeekFixKind.allCases.map(\.rawValue),
             ]
             try check(names, against: "macro-progress-names.json")
             #expect(names.values.allSatisfy { Set($0).count == $0.count }, "no two share a name")
@@ -472,6 +501,34 @@ extension MacroCoreSuites {
             case .phase: .assessment(day: 1, of: 21)
             case .assessment: .trend
             case .trend: nil
+            }
+        }
+
+        static func following(_ standing: NutrientReading.Standing) -> NutrientReading.Standing? {
+            switch standing {
+            case .low: .overLimit
+            case .overLimit: .over
+            case .over: .fine
+            case .fine: .unknown
+            case .unknown: nil
+            }
+        }
+
+        static func following(_ status: NutrientReading.Status) -> NutrientReading.Status? {
+            switch status {
+            case .low: .high
+            case .high: .ok
+            case .ok: .unknown
+            case .unknown: nil
+            }
+        }
+
+        static func following(_ status: QualityReport.Status) -> QualityReport.Status? {
+            switch status {
+            case .good: .fair
+            case .fair: .off
+            case .off: .unknown
+            case .unknown: nil
             }
         }
 
@@ -1281,7 +1338,8 @@ extension MacroProgressScreen {
             ], full: 1, partial: 1, maintenance: 2_540, maintenanceY: 0.8125, target: 2_040, targetY: 0.625,
             began: MacroPhaseBegan(phase: "Cut", kind: "date", day: "2026-12-07")),
         discipline: MacroDisciplineCard(
-            percent: 92, share: 0.92, mark: 0.8, below: false, band: "In the zone", note: "Steady. There's no extra credit past 90%.", logged: 96))
+            percent: 92, share: 0.92, mark: 0.8, below: false, band: "In the zone", note: "Steady. There's no extra credit past 90%.", logged: 96),
+        quality: .contractOver, nutrients: .contractReady)
 
     /// The ninth day of the assessment, with weigh-ins and no phase: `macro-progress-assessment.json`.
     static let contractAssessment = MacroProgressScreen(
@@ -1292,15 +1350,17 @@ extension MacroProgressScreen {
             sentence: MacroPaceSentence(kind: "swings"), misreads: 0),
         calories: MacroCaloriesCard(
             days: [MacroCalorieDay(share: 0.5, full: true), MacroCalorieDay(full: false)], full: 1, partial: 0, maintenance: 2_670, maintenanceY: 1),
-        discipline: MacroDisciplineCard(percent: 55, share: 0.55, mark: 0.8, below: true, band: "Below the zone", note: "Below the zone.", logged: 32)
-    )
+        discipline: MacroDisciplineCard(
+            percent: 55, share: 0.55, mark: 0.8, below: true, band: "Below the zone", note: "Below the zone.", logged: 32),
+        quality: .contractUnknown, nutrients: .contractWaiting)
 
     /// Just set up: `macro-progress-first-day.json`.
     static let contractFirstDay = MacroProgressScreen(
         revision: 2, analysis: 1, today: "2026-12-14", range: 60, place: MacroProgressPlace(kind: "assessment", n: 1, of: 21), shape: .contractNone,
         weight: MacroWeightCard(latest: MacroWeight(text: "82", unit: "kg"), misreads: 0),
         calories: MacroCaloriesCard(days: [MacroCalorieDay(full: false)], full: 0, partial: 0, maintenance: 2_670, maintenanceY: 1),
-        discipline: MacroDisciplineCard(share: 0, mark: 0.8, below: false, note: "Nothing planned yet."))
+        discipline: MacroDisciplineCard(share: 0, mark: 0.8, below: false, note: "Nothing planned yet."), quality: .contractWaiting,
+        nutrients: .contractWaiting)
 
     /// On targets of their own, losing at the pace they aim for: `macro-progress-own.json`.
     static let contractOwn = MacroProgressScreen(

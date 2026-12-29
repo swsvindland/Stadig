@@ -28,6 +28,10 @@ data class MacroPageState<out Screen>(
 internal class MacroPageReader<Screen>(
     private val scope: CoroutineScope,
     private val model: MacroAppModel,
+    /** What the page is asked for with besides: it's asked for again when that moves, as with the status. */
+    private val beside: StateFlow<Any?> = MutableStateFlow(null),
+    /** What there still is to ask for once a screen has come, which is shown until that has too. Null when it's whole. */
+    private val rest: (Screen) -> (suspend () -> BridgeResult<Screen>)? = { null },
     private val ask: suspend () -> BridgeResult<Screen>,
 ) {
     private val mutableState = MutableStateFlow(MacroPageState<Screen>(screen = null, problem = null))
@@ -38,13 +42,14 @@ internal class MacroPageReader<Screen>(
     /** The newest ask that has its answer: another is out while it isn't [newest]. */
     private var answered = 0
 
-    /** The status when the page was last asked for; null before that, and once the answer was a failure. */
-    private var askedAt: MacroAppStatus? = null
+    /** How things were when the page was last asked for; null before that, and once the answer was a failure. */
+    private var askedAt: PageMark? = null
 
     init {
         scope.launch {
-            combine(model.state, mutableState.subscriptionCount) { state, pages -> state.status.takeIf { pages > 0 } }
-                .distinctUntilChanged()
+            combine(model.state, beside, mutableState.subscriptionCount) { state, beside, pages ->
+                state.status?.takeIf { pages > 0 }?.let { PageMark(it, beside) }
+            }.distinctUntilChanged()
                 .collect { if (it != null && it != askedAt) pull() }
         }
     }
@@ -68,19 +73,37 @@ internal class MacroPageReader<Screen>(
     /** Asks now, whatever has or hasn't moved: the page asks for something else by now. The job ends with its answer. */
     fun pull(): Job {
         val mine = ++newest
-        askedAt = model.state.value.status
+        askedAt =
+            model.state.value.status
+                ?.let { PageMark(it, beside.value) }
         return scope.launch {
             val answer = ask()
             if (mine != newest) return@launch
+            val rest = (answer as? BridgeResult.Ok)?.let { rest(it.value) }
+            show(answer)
+            if (rest != null) {
+                val whole = rest()
+                if (mine != newest) return@launch
+                show(whole)
+            }
             answered = mine
-            if (answer is BridgeResult.Failed) askedAt = null
-            mutableState.value =
-                when (answer) {
-                    is BridgeResult.Ok -> MacroPageState(answer.value, null)
-                    is BridgeResult.Failed -> MacroPageState(mutableState.value.screen, answer.problem)
-                }
         }
     }
+
+    private fun show(answer: BridgeResult<Screen>) {
+        if (answer is BridgeResult.Failed) askedAt = null
+        mutableState.value =
+            when (answer) {
+                is BridgeResult.Ok -> MacroPageState(answer.value, null)
+                is BridgeResult.Failed -> MacroPageState(mutableState.value.screen, answer.problem)
+            }
+    }
 }
+
+/** What a page is asked for again by. */
+private data class PageMark(
+    val status: MacroAppStatus,
+    val beside: Any?,
+)
 
 private val MacroAppState.status get() = (this as? MacroAppState.Ready)?.status

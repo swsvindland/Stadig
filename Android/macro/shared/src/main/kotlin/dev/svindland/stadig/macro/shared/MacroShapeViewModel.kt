@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 class MacroShapeViewModel(
     model: MacroAppModel,
 ) : ViewModel() {
-    private val page = MacroPageReader(viewModelScope, model, model::shape)
+    private val page = MacroPageReader(viewModelScope, model) { model.shape() }
     val state: StateFlow<MacroPageState<MacroShapeScreen>> = page.state
 
     /** After a failure: asks again. */

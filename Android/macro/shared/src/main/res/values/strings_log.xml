@@ -72,6 +72,8 @@
     <string name="receipt_answer_not_finished">Couldn\'t finish saving your answer</string>
     <!-- Android's own too, for "Complete", "Fasting" and "Partly logged" under a day, or one of them taken back. -->
     <string name="receipt_day_not_marked">Couldn\'t mark the day</string>
+    <!-- And for "Not now", which can't fail on iOS. -->
+    <string name="receipt_not_put_away">Couldn\'t put that away</string>
     <string name="receipt_change_changed">That has changed since you opened it, so your choice wasn\'t saved.</string>
     <string name="receipt_answer_changed">That check-in can\'t be answered now, so your answer wasn\'t saved.</string>
     <string name="receipt_change_not_saved">Couldn\'t save that. A newer version of Stadig Macro has changed it.</string>

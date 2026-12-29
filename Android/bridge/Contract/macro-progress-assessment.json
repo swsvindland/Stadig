@@ -24,10 +24,38 @@
     "percent" : 55,
     "share" : 0.55
   },
+  "nutrients" : {
+    "count" : 27,
+    "days" : 2,
+    "ready" : false,
+    "rows" : [
+
+    ]
+  },
   "place" : {
     "kind" : "assessment",
     "n" : 9,
     "of" : 21
+  },
+  "quality" : {
+    "aim" : 20,
+    "days" : 3,
+    "fermentedDays" : 0,
+    "fermentedFoods" : [
+
+    ],
+    "fermentedStatus" : "off",
+    "groups" : [
+
+    ],
+    "known" : 41,
+    "mostFrom" : [
+
+    ],
+    "partly" : true,
+    "ready" : true,
+    "trial" : false,
+    "ultraStatus" : "unknown"
   },
   "range" : 30,
   "revision" : 5,

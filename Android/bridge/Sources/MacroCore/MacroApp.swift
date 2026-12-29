@@ -77,6 +77,9 @@ public final class MacroApp {
     /// What Up next has said fits tonight, by its foods: a tap logs what its row said, whatever fits by then.
     var fitsOffers = Offers<WhatFits.Option>(kept: 32)
 
+    /// The foods found for what the week's food calls for.
+    var fixes = FixesOnOffer()
+
     /// The plans Plan and Replan have put before the person.
     var offers = PlansOnOffer()
 
@@ -91,7 +94,8 @@ public final class MacroApp {
     /// can, has to put both back to false, and `setupsWeighIn` and `setupsTargets` to nil, or the setup after it would save nothing. It has to empty
     /// `actions`, `nowChips`, `usualOffers`, `tileOffers`, `matchOffers`, `fitsOffers`, `loggerOffers`, `loggerSuggestions`, `failedTaps` and
     /// `openedFoods` as well, which hold food as it was logged and offered: an Undo, a chip, a usual meal, a tile, a match, what fits tonight,
-    /// a row of the logger's or a Try again from before would bring some of it back. What was read goes with `forgetRecords`, for a restore too.
+    /// a row of the logger's or a Try again from before would bring some of it back. What was read goes with `forgetRecords`, for a restore too,
+    /// and so do the foods found for the week's fix (`fixes`).
     /// `unfinished` and `finishedUnsaid` too, or Try again, or the next change, would save the rest of a change to a plan that's gone. The
     /// last start needs nothing: it's known by its plan (`PlansOnOffer.started`), so its tap has changed once that is erased. What
     /// `MacroAppModel` holds to try again has to go with them: the offers are numbered from 1 again, and an old number would log another

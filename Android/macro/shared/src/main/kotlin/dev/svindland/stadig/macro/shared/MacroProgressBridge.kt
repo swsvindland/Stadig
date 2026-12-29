@@ -25,6 +25,33 @@ interface MacroProgressBridge {
         zoneId: String,
     ): BridgeResult<MacroShapeScreen>
 
+    /** Every nutrient followed. */
+    suspend fun nutrients(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroNutrientsScreen>
+
+    /** This week's food on Today. With the request's `search` it may read the catalog. */
+    suspend fun weekFood(
+        request: MacroWeekFoodRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroWeekFood>
+
+    /** Logs the food a fix offered, once however often the action is sent. One it doesn't have on offer any more is refused. */
+    suspend fun logFix(
+        request: MacroFixRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroReceipt>
+
+    /** Until when what's in the request is put away, with all that still is. Nothing is saved: the list is the phone's ([PutAwayStore]). */
+    suspend fun putAway(
+        request: MacroPutAwayRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroPutAwayList>
+
     /**
      * The studies behind the numbers of the page iOS calls [screen], "progress.weight", as Swift lists them; "settings" has every one. Only
      * Today's depend on what the person tracks. A page Swift has none for is a failure.
@@ -56,6 +83,42 @@ internal class RealMacroProgressBridge(
     ): BridgeResult<MacroShapeScreen> =
         swiftCall(TAG) { bridgeJson<MacroShapeScreen>(app.use { it.shapeJSON(nowMillis, zoneId) }) }
 
+    override suspend fun nutrients(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroNutrientsScreen> =
+        swiftCall(TAG) { bridgeJson<MacroNutrientsScreen>(app.use { it.nutrientsJSON(nowMillis, zoneId) }) }
+
+    override suspend fun weekFood(
+        request: MacroWeekFoodRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroWeekFood> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<MacroWeekFood>(app.use { it.weekFoodJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun logFix(
+        request: MacroFixRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroReceipt> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<MacroReceipt>(app.use { it.logFixJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun putAway(
+        request: MacroPutAwayRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroPutAwayList> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<MacroPutAwayList>(app.use { it.putAwayJSON(sent, nowMillis, zoneId) })
+        }
+
     override suspend fun sources(
         screen: String,
         nowMillis: Long,
@@ -80,6 +143,35 @@ suspend fun MacroAppModel.shape(): BridgeResult<MacroShapeScreen> =
         ->
         shape(nowMillis, zoneId)
     }
+
+/** Every nutrient, with the clock and zone of now. */
+suspend fun MacroAppModel.nutrients(): BridgeResult<MacroNutrientsScreen> =
+    ask {
+        nowMillis,
+        zoneId,
+        ->
+        nutrients(nowMillis, zoneId)
+    }
+
+/** This week's food, without what's been put away. With [search] its fix's food is looked for if it hasn't been. */
+suspend fun MacroAppModel.weekFood(search: Boolean): BridgeResult<MacroWeekFood> =
+    ask { nowMillis, zoneId -> weekFood(MacroWeekFoodRequest(putAway.value, search), nowMillis, zoneId) }
+
+/**
+ * Logs the [food] of a fix at the portion it's offered at. As with What fits, taps on the same one are one [action] until Swift has answered
+ * it.
+ */
+suspend fun MacroAppModel.logFix(
+    action: String,
+    food: MacroFixFood,
+): BridgeResult<MacroReceipt> {
+    val request = MacroFixRequest(action, food.id)
+    return receipt(
+        action,
+        MacroTap(MacroDoing.SAVE, food.name),
+        action,
+    ) { nowMillis, zoneId -> logFix(request, nowMillis, zoneId) }
+}
 
 /** The studies behind the numbers of the page iOS calls [screen]. */
 suspend fun MacroAppModel.sources(screen: String): BridgeResult<SourcesView> =
