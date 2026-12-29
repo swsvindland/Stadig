@@ -362,12 +362,6 @@
     <!-- Android's own: iOS has no summary that fails to load. -->
     <string name="summary_problem">Couldn\'t read this summary.</string>
 
-    <!-- Android's own, under a Sources link whose studies couldn't be read (iOS has them in the app), and when they still can't be;
-         and in its place on a page that has none. The rest is :design's. -->
-    <string name="sources_problem">Couldn\'t read the sources. Tap to try again.</string>
-    <string name="sources_problem_again">Still couldn\'t read the sources. Tap to try again, or close Stadig Lift and open it again.</string>
-    <string name="sources_none">There are no sources for this page.</string>
-
     <!-- A calendar's or a clock's, beside sheet_cancel. -->
     <string name="picker_ok">OK</string>
 
