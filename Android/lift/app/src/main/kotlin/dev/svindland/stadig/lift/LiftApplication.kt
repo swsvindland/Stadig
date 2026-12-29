@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift
 
 import android.app.Application
+import android.content.res.Configuration
 import dev.svindland.stadig.alerts.AppForeground
 import dev.svindland.stadig.files.AppFiles
 import dev.svindland.stadig.lift.rest.AlarmManagerRestAlarm
@@ -16,6 +17,7 @@ import dev.svindland.stadig.lift.shared.LiftStoreChoice
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.RunningSession
+import dev.svindland.stadig.lift.widget.NextSessionWidgets
 import dev.svindland.stadig.sharing.sharedFolder
 import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.LiftSwift
@@ -44,8 +46,11 @@ class LiftApplication : Application() {
         )
     }
 
+    /** The next session on the home screen. Midnight, a new clock or a restart can have started the process for it, and it loads no Swift. */
+    internal val nextSession by lazy { NextSessionWidgets(this, clock = { this.clock() }) }
+
     private val models =
-        LiftModels { store, uiTesting, liveNotice ->
+        LiftModels { store, uiTesting, liveNotice, homeWidget ->
             LiftAppModel(
                 // The folder its provider serves from.
                 bridge =
@@ -70,6 +75,7 @@ class LiftApplication : Application() {
                     } else {
                         RunningSession.None
                     },
+                homeWidget = if (homeWidget) nextSession else null,
             )
         }
 
@@ -84,6 +90,12 @@ class LiftApplication : Application() {
         scope.launch(Dispatchers.IO) { AppFiles(this@LiftApplication).tidy(System.currentTimeMillis()) }
     }
 
+    /** The person may have made the phone's text larger. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        scope.launch(Dispatchers.Default) { nextSession.fitAgain() }
+    }
+
     /**
      * The app model for [store]. [freshLaunch] is the activity's `savedInstanceState == null`: a fresh debug launch
      * with `-inMemoryStore` gets a new in-memory model, one without it the file's (reopened if an in-memory one was
@@ -94,6 +106,7 @@ class LiftApplication : Application() {
         freshLaunch: Boolean,
         uiTesting: Boolean = false,
         liveNotice: Boolean = false,
+        homeWidget: Boolean = false,
     ): LiftAppModel =
         // A release build never takes an in-memory store, whatever the caller passes: the person's data is the file's.
         models.model(
@@ -101,5 +114,6 @@ class LiftApplication : Application() {
             freshLaunch,
             uiTesting && BuildConfig.DEBUG,
             liveNotice && BuildConfig.DEBUG,
+            homeWidget,
         )
 }

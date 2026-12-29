@@ -32,13 +32,17 @@ internal object RestTestSupport {
     /** Where the app sets its alarms. */
     fun onMain(what: () -> Unit) = instrumentation.runOnMainSync(what)
 
-    /** How many alarms Android has waiting for [receiver], a class of the app's. The history after them has those taken back. */
-    fun alarmsWaiting(receiver: String): Int =
+    /** How many alarms Android has waiting for [receiver], a class of the app's. */
+    fun alarmsWaiting(receiver: String): Int = alarmsTagged("*walarm*:$receiver")
+
+    /** The same by Android's own name for them: "walarm" for one that wakes the phone, and what its intent does, if it says. */
+    fun alarmsTagged(tag: String): Int =
+        // The history after them has those that were taken back.
         shell("dumpsys alarm")
             .substringAfter("pending alarms:")
             .substringBefore("LazyAlarmStore stats")
             .lines()
-            .count { it.trim() == "tag=*walarm*:$receiver" }
+            .count { it.trim() == "tag=$tag" }
 
     private fun service() = shell("dumpsys activity services $PACKAGE/.session.SessionService")
 

@@ -85,7 +85,13 @@ data class LaunchArguments(
     val sharedProfile: Boolean = false,
     /** `-liveNotice`: the running session's notification, which `-inMemoryStore` and `-uiTesting` go without. */
     val liveNotice: Boolean = false,
+    /** `-widgetFile`: the next session on the home screen is this launch's, though its lifter is made up or nothing of theirs is kept. */
+    val widgetFile: Boolean = false,
 ) {
+    /** Whether the home screen's widget is fed: the person's own launch does it, and a made-up lifter's only when it's asked for. */
+    val feedsTheWidget: Boolean
+        get() = widgetFile || (!inMemoryStore && !skipsOnboarding && debugSession == null)
+
     /** What to have Swift move the app to before the first screen; null when nothing here asks for it. */
     val debugSession: DebugSession?
         get() {
@@ -212,6 +218,7 @@ data class LaunchArguments(
                 macro = valueAfter("-macro", args),
                 sharedProfile = "-sharedProfile" in args,
                 liveNotice = "-liveNotice" in args,
+                widgetFile = "-widgetFile" in args,
             )
         }
 

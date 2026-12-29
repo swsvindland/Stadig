@@ -41,6 +41,7 @@ Android/              one Gradle build (Kotlin DSL)
   files/              saving, sharing and taking in files, for both phone apps: no Swift, no words
   platform/alerts/    :alerts, alarms that are on time and the notification for what goes on, for both phone apps: no Swift, no words
   platform/health/    :health, what both phone apps read and write of Health Connect: no Swift, nothing decided
+  platform/widgets/   :widgets, what a home screen widget is drawn with and when it's drawn again, for both phone apps: no Swift, no words
   lift/app, lift/wear Stadig Lift on a phone, and on a watch
   build-logic/        the convention plugins and the allowed-groups check, with their tests
 ```
@@ -174,7 +175,7 @@ iOS's widget works out how its snapshot reads on the day it's drawn. Here that w
 - **The badge goes by the day it's read:** the week of the block in force then, reshaped around trips, or the life mode in force then, one that starts later too. iOS's snapshot keeps the badge of the day it was written.
 - **The title, the lifts and the minutes don't.** They stay as they were written until the app is opened, as iOS's do, also on the day after a life mode ends: they'd need another day's plan. The title is the day's own name ("Upper A"), where Today, the session and iOS's widget have the plan's, which can add "· deload" or "· minimum dose" of the day it was made on.
 
-`LiftAppBridge.widget` hands over the text as it came, once it's known to decode, since a file keeps it, and a card that says too much or too little doesn't decode. The widget itself isn't there yet.
+`LiftAppBridge.widget` hands over the text as it came, once it's known to decode, since a file keeps it, and a card that says too much or too little doesn't decode. [Widgets](#widgets) has how it's drawn from that file.
 
 ### The contract
 
@@ -433,7 +434,7 @@ iOS's links (`lifttrack://start` and `://session`) are two actions of the app's 
 
 ## Alarms and ongoing notifications
 
-`:alerts` (`Android/platform/alerts`) has what both phone apps do outside their windows, but for widgets. There's no Swift in it, so a process that's started for an alarm loads none, and no words or app's name: what's said is passed in, in the app's language already. The permissions are the app's to declare too, for as much of it as it uses.
+`:alerts` (`Android/platform/alerts`) has what both phone apps do outside their windows, but for [widgets](#widgets). There's no Swift in it, so a process that's started for an alarm loads none, and no words or app's name: what's said is passed in, in the app's language already. The permissions are the app's to declare too, for as much of it as it uses.
 
 - **`AppForeground`** says whether the app is on screen, and when it comes back. **`rememberNotificationAsk`** asks once for leave to send notifications, on Android 13 and later.
 - **`OnTimeAlarm`** sets two alarms for one time. The first is a listener's, which is exact without anybody's leave (on Android 17 the kind that gets through Doze too, before it `setExact`), and is worth having only while a foreground service keeps the process, since Android drops it once the app is cached. The other is a broadcast, exact if the person allows it and else inexact, which rings with the process gone. Both can ring, so the app keeps a record of what it has said. `cancel` finds the backup by the broadcast it is, so the app's next process can take back what the last one set. Android brings no app's alarm sooner than five seconds from now.
@@ -441,6 +442,19 @@ iOS's links (`lifttrack://start` and `://session`) are two actions of the app's 
 - **`AlertsReceiver`** is what an app extends to put its alarms and its notification back after a restart of the phone or an update of the app.
 
 Only Android 17 has been here to try it on. The calls for a Live Update are made from Android 16 on, though core's own code looks harmless before it, and only its second release knows the request, so the test of one is let in from there. The listener's alarm from before Android 17 is tried on 17.
+
+## Widgets
+
+Stadig Lift has one, Next Session, in iOS's words: the session's name, "Today · ~57 min", this week's sessions as a strip, and in a wide one "In it" with the first lifts. A tap starts today's session, by [`LiftLink.START`](#ways-in-from-outside-the-window). It's for the home screen alone, not a lock screen that takes widgets.
+
+`:widgets` (`Android/platform/widgets`) has what Stadig Macro's will need as well: `Ink` as Glance's colours, which the home screen picks between by day and by night; `WeekStrip`; `LeftToRightRow`, `LeftToRightColumn` and `LeftToRightText`, since an Arabic phone's home screen mirrors a widget and nothing in it can say not to (a row is handed its parts the other way round there, and a text has a mark on both sides, or "1 of 4" would read "of 4 1"); `WidgetFile`, `TextRoom` and `WidgetRefreshReceiver`. Glance draws in a WorkManager session, so WorkManager ships too, and its start-up runs whenever the app's process starts.
+
+- **Fed by a file.** A second after the last answer that moved the status, `LiftAppModel` asks Swift for the widget's text and hands it to `NextSessionWidgets` (`:lift:app`'s `widget/`). That writes it down, in `noBackupFilesDir`, and has the widget drawn again if it isn't what was drawn last. What's drawn is `NextSessionText` over that file: the last reading whose day has come, the first for an earlier day, and the words of before setup for a file that's missing or doesn't read. So a widget loads no Swift. A launch that makes its lifter up (`-inMemoryStore`, `-uiTesting`, `-seedSampleData`, `-skipOnboarding`) leaves the file alone unless it has `-widgetFile`.
+- **Drawn again** by an alarm a minute into the next day, when the clock, the zone or the language changes, when Android asks (after a restart and an update), and when the person's text size changes while the app's process is there. The alarm isn't exact and doesn't wake the phone: it comes up to ten minutes later, or when the phone is next used. With no widget on the home screen no alarm is set. Glance keeps a drawing up for 45 seconds and doesn't start it over meanwhile, so it watches `NextSessionWidgets.said`: the words, and the text size and the language they're fitted for.
+- **What fits is worked out before it's drawn** (`NextSessionFit`). iOS shrinks a text to fit and Glance can't, so each of sixteen sizes is measured at the person's text size (`PhoneTextRoom`): the name goes from 30 down to 18, then the week goes, then the eyebrow and the minutes, and then the name and the day get smaller still, so that at twice the text they're whole in two cells by two. The name and the day stay, in whole words; before setup what to open the app for does, and its name goes. The home screen picks the largest of the sixteen that fits. A text size that's changed with the app's process gone is fitted at the next drawing.
+- **In the list it's picked from** it shows iOS's sample. From Android 15 on that's the widget itself (`providePreview`), offered once for each version of the app, since Android takes few an hour. Before, it's a layout (`next_session_preview.xml`), whose colours a test holds to `Ink`.
+
+To put it on an emulator's home screen, hold a free place there and pick Widgets. A sample lifter's is written with `--esa args -seedSampleData,-widgetFile`.
 
 ## Health Connect
 

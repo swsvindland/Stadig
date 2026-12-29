@@ -275,6 +275,22 @@ class LaunchArgumentsTest {
         assertEquals(true, LaunchArguments.parse(listOf("-uiTesting", "-liveNotice"), debug = true).liveNotice)
     }
 
+    /** What's on the home screen is the person's: a launch that makes a lifter up leaves it alone, unless it's asked for. */
+    @Test
+    fun theWidgetIsThePersons() {
+        fun feeds(vararg args: String) = LaunchArguments.parse(args.toList(), debug = true).feedsTheWidget
+        assertTrue(feeds())
+        assertTrue(feeds("-tab", "plan"))
+        for (made in listOf("-inMemoryStore", "-uiTesting", "-seedSampleData", "-skipOnboarding")) {
+            assertFalse(made, feeds(made))
+            assertTrue(made, feeds(made, "-widgetFile"))
+        }
+        assertTrue(
+            "A release has no such launch",
+            LaunchArguments.parse(listOf("-inMemoryStore"), debug = false).feedsTheWidget,
+        )
+    }
+
     @Test
     fun releaseReadsNothing() {
         val args =
@@ -284,7 +300,16 @@ class LaunchArgumentsTest {
                 listOf("-tab", "plan", "-planPage", "swap", "-exercise", "barbell-bench-press", "-strengthBlock") +
                 listOf("-sessionSheet", "about", "-outOfStep", "-progressRange", "year", "-yourShape") +
                 listOf("-history", "-sessionDetail") +
-                listOf("-openSettings", "-settingsPage", "focus", "-macro", "cut", "-sharedProfile", "-liveNotice")
+                listOf(
+                    "-openSettings",
+                    "-settingsPage",
+                    "focus",
+                    "-macro",
+                    "cut",
+                    "-sharedProfile",
+                    "-liveNotice",
+                    "-widgetFile",
+                )
         val parsed = LaunchArguments.parse(args, debug = false)
         assertEquals(LaunchArguments.NONE, parsed)
         assertNull(parsed.debugSession)

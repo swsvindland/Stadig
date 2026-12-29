@@ -23,6 +23,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
+/** Whether this process has loaded any Swift yet. */
+internal fun swiftIsLoaded(): Boolean =
+    File("/proc/self/maps").useLines { lines ->
+        lines.any { "libswiftCore.so" in it }
+    }
+
 /**
  * What the app does in a process that was started for a restart, an update or an alarm, from what the one before wrote down. Android alone
  * may send those broadcasts, so the receivers are called by hand; the restart itself is tried on the emulator (agent-docs/verification.md).
@@ -181,8 +187,6 @@ class LiftAlertsReceiverTest {
         assertTrue(File("/proc/self/maps").canRead())
         assertFalse("Swift was loaded to put back a notification", swiftIsLoaded())
     }
-
-    private fun swiftIsLoaded() = File("/proc/self/maps").useLines { lines -> lines.any { "libswiftCore.so" in it } }
 
     private companion object {
         const val SIX_HOURS = 6 * 3_600_000L

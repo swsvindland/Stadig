@@ -19,6 +19,10 @@ activity = "1.13.0"
 activityOfMaterial = "1.8.2"
 # Health Connect, for phones that have it in Android (14 and later) and as an app of its own: the stable one (Jetpack's release notes).
 healthConnect = "1.1.0"
+# Home screen widgets, the stable one (Jetpack's release notes, 2026-08-26). It draws in WorkManager's sessions and asks for an old one of
+# it, which `:widgets` raises to the stable one.
+glance = "1.2.0"
+work = "2.12.0"
 # Kotlin's coroutines, the newest 1.10 (Maven Central metadata); the 1.11 line is left until something needs it.
 coroutines = "1.10.2"
 # FileProvider, which a shared file is read through: the version the app's other libraries already bring, so nothing new ships.
@@ -74,6 +78,9 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 androidx-lifecycle-runtime = { module = "androidx.lifecycle:lifecycle-runtime", version.ref = "lifecycle" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }
 androidx-health-connect = { module = "androidx.health.connect:connect-client", version.ref = "healthConnect" }
+androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
+androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }
+androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
 androidx-test-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "espresso" }

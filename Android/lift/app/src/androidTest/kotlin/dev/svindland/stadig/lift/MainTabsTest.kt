@@ -529,7 +529,6 @@ class MainTabsTest {
     }
 
     /** Back is quicker than Swift. The summary opens over whatever shows by then, and nothing goes on saying the session runs. */
-
     @Test
     fun aFinishLeftBeforeItsAnswerOpensItsSummary() {
         host(sessionAt = "rest")

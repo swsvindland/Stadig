@@ -98,6 +98,28 @@
             android:name=".session.SessionOverReceiver"
             android:exported="false" />
 
+        <!-- The next session's widget. Android's own broadcasts reach both all the same, and the alarm for the next day is the app's. -->
+        <receiver
+            android:name=".widget.NextSessionWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_session_widget" />
+        </receiver>
+        <receiver
+            android:name=".widget.NextSessionRefreshReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Android's own broadcasts reach it all the same. -->
         <receiver
             android:name=".LiftAlertsReceiver"

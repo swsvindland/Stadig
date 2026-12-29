@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -81,6 +82,8 @@ class LiftAppModel(
     /** Tells of each time the app comes on screen, for what waits for that ([waitUntil]). */
     private val cameToFront: Flow<Unit> = MutableSharedFlow(),
     private val running: RunningSession = RunningSession.None,
+    /** The next session on the home screen; null where nothing is kept, and for a lifter who isn't the person whose home screen it is. */
+    private val homeWidget: HomeWidget? = null,
 ) : ProblemPlace {
     private val current = MutableStateFlow<AppState>(AppState.Opening)
     val state: StateFlow<AppState> = current.asStateFlow()
@@ -183,6 +186,7 @@ class LiftAppModel(
     private var readIn: String? = null
     private val watchingTheZone: Job
     private val watchingTheFront: Job
+    private val feedingTheWidget: Job?
 
     init {
         refresh()
@@ -194,6 +198,8 @@ class LiftAppModel(
             }
         // They may just have let the app show it, at the first Start's question or in Android's settings.
         watchingTheFront = scope.launch { cameToFront.collect { if (!ending) lastScreen?.live?.let(running::show) } }
+        // A second after the last of a run of answers: each set of a session is one, and what comes of the first read goes ahead of it.
+        feedingTheWidget = homeWidget?.let { widget -> scope.launch { marks.collectLatest { feed(widget) } } }
     }
 
     /**
@@ -960,11 +966,20 @@ class LiftAppModel(
         }
     }
 
+    /** A failure leaves the home screen as it is: the next answer that moves the status asks again. */
+    private suspend fun feed(widget: HomeWidget) {
+        delay(WIDGET_WAIT_MILLIS)
+        val zone = zone.filterNotNull().first()
+        val answer = bridge.widget(clock(), zone)
+        if (answer is BridgeResult.Ok) widget.show(answer.value)
+    }
+
     /** Stops following the zone and has the bridge free what Swift holds, on SwiftThread after any call under way. */
     fun close() {
         closed = true
         watchingTheZone.cancel()
         watchingTheFront.cancel()
+        feedingTheWidget?.cancel()
         turns.close()
         SwiftThread.scope.launch { bridge.close() }
     }
@@ -973,6 +988,7 @@ class LiftAppModel(
 /** What a failed read of the status is about. */
 private val STATUS = Any()
 private const val MINUTE_MILLIS = 60_000L
+private const val WIDGET_WAIT_MILLIS = 1_000L
 
 /** Where the app's data lives: the person's file, or memory alone (a debug launch's `-inMemoryStore`). */
 enum class LiftStoreChoice { File, InMemory }
@@ -983,11 +999,12 @@ enum class LiftStoreChoice { File, InMemory }
  * - a recreate (rotation, a resize) keeps the model it has;
  * - a fresh launch that wants [LiftStoreChoice.InMemory] gets a new in-memory model, and the old one is closed;
  * - a fresh launch that wants [LiftStoreChoice.File] keeps the file model, or reopens it if the one held is in memory.
- * [build] makes a model for a choice (and for `-uiTesting`, which gets no platform alarm, and `-liveNotice`, whose session is shown outside
- * the window though nothing of it is kept); a model let go is closed with [LiftAppModel.close], which frees its bridge on SwiftThread.
+ * [build] makes a model for a choice (and for `-uiTesting`, which gets no platform alarm, `-liveNotice`, whose session is shown outside
+ * the window though nothing of it is kept, and whether the home screen's widget is this lifter's); a model let go is closed with
+ * [LiftAppModel.close], which frees its bridge on SwiftThread.
  */
 class LiftModels(
-    private val build: (LiftStoreChoice, uiTesting: Boolean, liveNotice: Boolean) -> LiftAppModel,
+    private val build: (LiftStoreChoice, uiTesting: Boolean, liveNotice: Boolean, homeWidget: Boolean) -> LiftAppModel,
 ) {
     private var held: Pair<LiftStoreChoice, LiftAppModel>? = null
 
@@ -997,6 +1014,7 @@ class LiftModels(
         freshLaunch: Boolean,
         uiTesting: Boolean = false,
         liveNotice: Boolean = false,
+        homeWidget: Boolean = false,
     ): LiftAppModel {
         val have = held
         if (have != null) {
@@ -1009,6 +1027,6 @@ class LiftModels(
             if (keep) return have.second
             have.second.close()
         }
-        return build(store, uiTesting, liveNotice).also { held = store to it }
+        return build(store, uiTesting, liveNotice, homeWidget).also { held = store to it }
     }
 }

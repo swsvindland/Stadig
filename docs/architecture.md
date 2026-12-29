@@ -106,6 +106,7 @@ Stadig Lift and Stadig Macro are coming to Android as Compose screens over the s
 | `Android/files` | Saving, sharing and taking in files, for both phone apps: no Swift in it, and no words |
 | `Android/platform/alerts` | Alarms that are on time, the notification for what goes on, and word of a restart, for both phone apps: no Swift in it, and no words |
 | `Android/platform/health` | What both phone apps read and write of Health Connect, handed over as it's read: no Swift in it, and nothing decided |
+| `Android/platform/widgets` | What a home screen widget is drawn with and when it's drawn again, for both phone apps, on Glance: no Swift in it, and no words |
 | `Android/lift/app`, `Android/lift/wear` | Stadig Lift on a phone (onboarding, and Today, Plan and Progress as tabs with the session over them, on Navigation 3) and on a watch (the sample screen, for now) |
 | `Android/macro/shared` | The same for Stadig Macro: `MacroAppModel`, the ViewModels, the contract's types, the strings |
 | `Android/macro/app` | Stadig Macro on a phone |

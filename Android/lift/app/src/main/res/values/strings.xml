@@ -11,6 +11,9 @@
     <!-- The icon's shortcut, which iOS has none of. Launchers cut the first at about 10 letters and the second at about 25. -->
     <string name="shortcut_start">Start</string>
     <string name="shortcut_start_long">Start today\'s session</string>
+    <!-- The widget in the list it's picked from, in iOS's words. What it says is in :lift:shared's strings_widget.xml. -->
+    <string name="widget_name">Next Session</string>
+    <string name="widget_description">Your next session, one tap from starting.</string>
 
     <!-- Onboarding, in iOS's words (OnboardingView.swift). -->
     <string name="onboarding_get_started">Get started</string>

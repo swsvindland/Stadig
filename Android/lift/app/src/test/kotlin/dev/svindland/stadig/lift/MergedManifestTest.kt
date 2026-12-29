@@ -34,9 +34,16 @@ class MergedManifestTest {
                 .flatMap(::all)
                 .filter { it.android("exported") != "false" }
         val names = open.map { it.android("name") }
-        assertEquals(listOf("dev.svindland.stadig.lift.MainActivity", PROFILES, PROVIDER), names)
-        // androidx's, for adb to set the app's profile up by: nobody else has what it asks for.
-        assertEquals("android.permission.DUMP", open.single { it.android("name") == PROFILES }.android("permission"))
+        assertEquals(setOf("dev.svindland.stadig.lift.MainActivity", PROVIDER) + ASKING.keys, names.toSet())
+        assertEquals(names.size, names.toSet().size)
+        // androidx's, each for one who alone has what it asks for: adb, or Android itself.
+        for ((name, permission) in ASKING) {
+            assertEquals(
+                name,
+                "android.permission.$permission",
+                open.single { it.android("name") == name }.android("permission"),
+            )
+        }
     }
 
     /** Else a tap on the notification or the widget opens a second app over the one that's open. The shortcut's page needs a task of its own. */
@@ -110,6 +117,21 @@ class MergedManifestTest {
         assertTrue("android.permission.RECEIVE_BOOT_COMPLETED" in asked)
     }
 
+    /** The clock's, the zone's and the language's, for the widget: Android sends the three to a receiver that's named for them here. */
+    @Test
+    fun aNewClockAndAnotherLanguageAreToldOf() {
+        val told =
+            all("receiver").single {
+                it.android("name") ==
+                    "dev.svindland.stadig.lift.widget.NextSessionRefreshReceiver"
+            }
+        val actions = all("action").filter { it.parentNode.parentNode === told }.map { it.android("name") }
+        assertEquals(
+            listOf("TIME_SET", "TIMEZONE_CHANGED", "LOCALE_CHANGED").map { "android.intent.action.$it" },
+            actions,
+        )
+    }
+
     /** Without it Android 11 and later say the other app isn't there. */
     @Test
     fun stadigMacroIsNamedToBeSeen() {
@@ -132,7 +154,16 @@ class MergedManifestTest {
 
     private companion object {
         const val PROVIDER = "dev.svindland.stadig.sharing.SharedFilesProvider"
-        const val PROFILES = "androidx.profileinstaller.ProfileInstallReceiver"
+        val ASKING =
+            mapOf(
+                // Sets the app's profile up.
+                "androidx.profileinstaller.ProfileInstallReceiver" to "DUMP",
+                // Glance's, for a widget's lists, and WorkManager's, which a widget is drawn in.
+                "androidx.glance.appwidget.GlanceRemoteViewsService" to "BIND_REMOTEVIEWS",
+                "androidx.core.widget.RemoteViewsCompatService" to "BIND_REMOTEVIEWS",
+                "androidx.work.impl.background.systemjob.SystemJobService" to "BIND_JOB_SERVICE",
+                "androidx.work.impl.diagnostics.DiagnosticsReceiver" to "DUMP",
+            )
         const val OWN = "dev.svindland.stadig.lift.permission.READ_SHARED"
         const val OTHERS = "dev.svindland.stadig.macro.permission.READ_SHARED"
     }

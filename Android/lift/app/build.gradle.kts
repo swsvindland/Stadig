@@ -138,6 +138,7 @@ dependencies {
     implementation(project(":lift:shared"))
     implementation(project(":sharing"))
     implementation(project(":alerts"))
+    implementation(project(":widgets"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

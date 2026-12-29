@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
                 freshLaunch = fresh,
                 uiTesting = arguments.uiTesting,
                 liveNotice = arguments.liveNotice,
+                homeWidget = arguments.feedsTheWidget,
             )
         model = app
         val factory = viewModelFactory { initializer { LiftLinks(app.state, app.data.replacing) } }
