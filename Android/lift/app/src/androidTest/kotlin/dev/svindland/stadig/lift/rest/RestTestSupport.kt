@@ -44,7 +44,10 @@ internal object RestTestSupport {
             .lines()
             .count { it.trim() == "tag=$tag" }
 
-    private fun service() = shell("dumpsys activity services $PACKAGE/.session.SessionService")
+    /** What Android has of the session's service. Before that it names the last service that hung, whoever's it was. */
+    private fun service() =
+        shell("dumpsys activity services $PACKAGE/.session.SessionService")
+            .substringAfter("active services:", missingDelimiterValue = "")
 
     /** Whether the session's service runs, as Android sees it: in the foreground, and of the type health (0x100). */
     fun serviceIsInTheForeground() = service().let { "isForeground=true" in it && "types=0x00000100" in it }

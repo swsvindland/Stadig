@@ -84,7 +84,6 @@ class RestEndTest {
         RestTestSupport.onMain { app.restAlarm.set(next) }
         assertEquals("The broadcast is set beside the listener's", 1, waiting())
         assertOnTime(RestTestSupport.awaitRestNotification(10_000).single(), next.endsAtMillis)
-        assertEquals("The other has nothing left to say", 0, waiting())
         RestTestSupport.clearNotifications()
         ring(next)
         assertEquals("Said twice", emptyList<Any>(), RestTestSupport.awaitRestNotification(700))
@@ -94,6 +93,8 @@ class RestEndTest {
         RestTestSupport.onMain { app.restAlarm.set(later) }
         ring(later)
         assertEquals("Next: Bench Press", RestTestSupport.text(RestTestSupport.awaitRestNotification().single()))
+        // Android gives out both at once when both are due, so only here, before its time, does it show.
+        assertEquals("The broadcast is taken back", 0, waiting())
         RestTestSupport.clearNotifications()
         val after = later.endsAtMillis + 2_000 - System.currentTimeMillis()
         assertEquals("Said twice", emptyList<Any>(), RestTestSupport.awaitRestNotification(after))
