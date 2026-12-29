@@ -26,8 +26,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.focus.FocusTargetModifierNode
 import androidx.compose.ui.focus.Focusability
 import androidx.compose.ui.focus.getFocusedRect
@@ -36,6 +38,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
@@ -47,12 +51,14 @@ import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.scrollToIndex
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -62,9 +68,10 @@ import kotlinx.coroutines.launch
  * gone to. Somebody who types a number and taps the next row did that in vain for a third of a second, and wasn't told.
  *
  * So here a touch stops only what a finger set going. While the app moves the page, or would, the page holds still under a finger, and a tap
- * is one on what was there as it came down; once it's lifted the page goes on to where it was going, unless it was a drag, which has the
- * page from then on. And a field that has the focus follows the keyboard in the frame the keyboard moves in: the page is still when the
- * keyboard is, where Compose's own way there ends a quarter of a second later, by a few pixels at a time.
+ * is one on what was there as it came down. Once it's lifted, and a double tap's time has passed, the page goes on to where it was going,
+ * unless it was a drag, which has the page from then on. And a field that has the focus follows the keyboard in the frame the keyboard
+ * moves in: the page is still when the keyboard is, where Compose's own way there ends a quarter of a second later, by a few pixels at a
+ * time.
  *
  * Everything else is Compose's own scrolling. [PageList] is the same for a list. What scrolls sideways is left as it is.
  */
@@ -164,10 +171,48 @@ private val NOWHERE =
         ) = 0f
     }
 
-/** Which pages have a finger on them. There's one screen, and so one of these. */
-private val underAFinger = mutableSetOf<Any>()
+/**
+ * The fingers on the pages. There's one screen, and so one of these. While one is down on any of them the app moves none: two can stand one
+ * over the other, and [InSight], which tells Compose how far to go, isn't told by which page it's asked.
+ */
+private object Fingers {
+    val pages = mutableSetOf<HoldsStillNode>()
+    private val under = mutableSetOf<HoldsStillNode>()
 
-/** How far a page is moved to have something in sight: as Compose has it, and not at all with a finger on a page. [StadigTheme] gives it. */
+    /** What the pages are told for as long as one is measured. */
+    private var told: Boolean? = null
+
+    val areDown get() = under.isNotEmpty()
+
+    /** Also after the last has gone, for as long as what it held up waits. */
+    val holdThePages get() = told ?: (areDown || pages.any { it.isWaiting })
+
+    fun comesDown(page: HoldsStillNode) {
+        if (under.add(page)) pages.forEach { it.hold(isUnderIt = it === page) }
+    }
+
+    /** Whether it was there: a mouse is told of too, that only goes over a page. */
+    fun goes(page: HoldsStillNode): Boolean {
+        val was = under.remove(page)
+        if (was && !areDown) pages.forEach { it.letGo() }
+        return was
+    }
+
+    inline fun <T> asIf(
+        held: Boolean,
+        body: () -> T,
+    ): T {
+        val was = told
+        told = held
+        return try {
+            body()
+        } finally {
+            told = was
+        }
+    }
+}
+
+/** How far a page is moved to have something in sight: as Compose has it, and not at all while [Fingers] hold it. [StadigTheme] gives it. */
 @OptIn(ExperimentalFoundationApi::class)
 val InSight: BringIntoViewSpec =
     object : BringIntoViewSpec {
@@ -175,7 +220,7 @@ val InSight: BringIntoViewSpec =
             offset: Float,
             size: Float,
             containerSize: Float,
-        ) = if (underAFinger.isEmpty()) super.calculateScrollDistance(offset, size, containerSize) else 0f
+        ) = if (Fingers.holdThePages) 0f else super.calculateScrollDistance(offset, size, containerSize)
     }
 
 private data class HoldsStillElement(
@@ -195,6 +240,13 @@ private data class HoldsStillElement(
 /** Something to be brought in sight, and where it is on the page now. */
 private typealias Place = () -> Rect?
 
+/** A finger that has left a page: when and where, and where the page stood. */
+private class Lift(
+    val touch: PointerInputChange,
+    val stood: Any,
+    val times: Int,
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 private class HoldsStillNode(
     private var state: ScrollableState,
@@ -212,11 +264,15 @@ private class HoldsStillNode(
     /** What the app is moving the page to, until it's there. */
     private var asked: Place? = null
 
-    /** What it would have moved it to, but for the finger. */
+    /** What it would have moved it to, but for a finger on this page or another. The last that was asked for. */
     private var owed: Place? = null
 
-    private var hasAFinger = false
+    /** From the lift until that can't be the first half of a double tap any more. */
+    private var wait: Job? = null
     private var timesBefore = 0
+    private var lift: Lift? = null
+
+    val isWaiting get() = wait != null
 
     fun update(
         state: ScrollableState,
@@ -228,11 +284,17 @@ private class HoldsStillNode(
         this.reversed = reversed
     }
 
+    override fun onAttach() {
+        Fingers.pages += this
+    }
+
     override fun onDetach() {
-        underAFinger -= this
-        hasAFinger = false
+        Fingers.pages -= this
+        val _ = Fingers.goes(this)
         asked = null
         owed = null
+        wait = null
+        lift = null
         room = IntSize.Zero
     }
 
@@ -252,49 +314,83 @@ private class HoldsStillNode(
     ) {
         // Before what's on the page hears of it: a tap's own doing goes on from a page that may move again.
         if (pass != PointerEventPass.Initial) return
-        val isDown = pointerEvent.changes.any { it.pressed }
-        if (isDown && !hasAFinger) {
-            hold()
-        } else if (!isDown && hasAFinger) {
-            letGo()
+        val touch = pointerEvent.changes.first()
+        if (pointerEvent.changes.none { it.pressed }) {
+            if (Fingers.goes(this)) lift = Lift(touch, stands(), byHand.times)
+            return
         }
+        if (touch.changedToDown() && isASecondTapElsewhere(touch)) touch.consume()
+        Fingers.comesDown(this)
     }
 
     override fun onCancelPointerInput() {
-        if (hasAFinger) letGo()
+        val _ = Fingers.goes(this)
     }
 
-    private fun hold() {
-        hasAFinger = true
-        underAFinger += this
+    private fun stands(): Any =
+        when (val state = state) {
+            is ScrollState -> state.value
+            is LazyListState -> state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
+            else -> Unit
+        }
+
+    /**
+     * The first tap of a double tap put the focus in a field, and by the second the page is on its way to have that over the keyboard: what's
+     * under the finger now isn't what was tapped, and a number would go in the wrong field. Compose too has it only stop the page.
+     */
+    private fun isASecondTapElsewhere(touch: PointerInputChange): Boolean {
+        val first = lift ?: return false
+        val how = currentValueOf(LocalViewConfiguration)
+        return touch.uptimeMillis - first.touch.uptimeMillis < how.doubleTapTimeoutMillis &&
+            (touch.position - first.touch.position).getDistance() < 2 * how.touchSlop &&
+            byHand.times == first.times && stands() != first.stood
+    }
+
+    /** A finger has come down, on this page or on another. */
+    fun hold(isUnderIt: Boolean) {
+        wait?.cancel()
+        wait = null
+        if (byHand.times != timesBefore) owed = null
         timesBefore = byHand.times
-        if (!state.isScrollInProgress || byHand.isScrollInProgress) return
-        owed = asked
+        if (byHand.isScrollInProgress) return
+        asked?.let { owed = it }
+        if (!isUnderIt || !state.isScrollInProgress) return
         // Here and now: a frame more, and the row has gone from under the finger.
         coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) { state.scroll(MutatePriority.UserInput) {} }
     }
 
-    private fun letGo() {
-        hasAFinger = false
-        underAFinger -= this
-        val place = owed ?: return
-        owed = null
-        coroutineScope.launch {
-            // What the tap does comes first: it may have closed the keyboard, or gone elsewhere.
-            withFrameNanos {}
-            if (byHand.times == timesBefore && !hasAFinger) place.whereItIs()?.let(::bring)
-        }
+    /** The last of them has gone. */
+    fun letGo() {
+        val place = owed?.whereItIs()
+        if (place == null || distance(place, room) == 0f) owed = null else goOnLater()
     }
 
-    /** Where it is, and not where Compose would have it by now, which is what it says with no finger on the page. */
-    private fun Place.whereItIs(): Rect? {
-        underAFinger += this@HoldsStillNode
-        return try {
-            this()
-        } finally {
-            underAFinger -= this@HoldsStillNode
-        }
+    /** Not before a second tap can't come any more: it's one on what the first was on. What's asked for meanwhile takes the old place's. */
+    private fun goOnLater() {
+        wait =
+            coroutineScope.launch {
+                val time = currentValueOf(LocalViewConfiguration).doubleTapTimeoutMillis
+                val from = withFrameMillis { it }
+                do {
+                    val now = withFrameMillis { it }
+                } while (now - from < time)
+                wait = null
+                val place = owed?.whereItIs()
+                owed = null
+                if (place != null && byHand.times == timesBefore) bring(place)
+            }
     }
+
+    private fun owe(place: Place) {
+        owed = place
+        if (Fingers.areDown || wait != null) return
+        // It's another page's finger that this one waits for.
+        timesBefore = byHand.times
+        goOnLater()
+    }
+
+    /** Where it is, and not where Compose would have it by now, which is what it says while nothing holds the page. */
+    private fun Place.whereItIs(): Rect? = Fingers.asIf(held = true) { this() }
 
     override suspend fun bringIntoView(
         childCoordinates: LayoutCoordinates,
@@ -307,7 +403,7 @@ private class HoldsStillNode(
                 null
             }
         }
-        if (hasAFinger) owed = place else willBe(place)
+        if (Fingers.holdThePages) owe(place) else willBe(place)
         // What's around the page has its own part to do.
         bringIntoView(place)
     }
@@ -330,13 +426,20 @@ private class HoldsStillNode(
             val field = focus.getFocusedRect() ?: return
             // The person has scrolled away from it.
             if (distance(field, before) != 0f) return
-            if (hasAFinger) {
-                owed = owed ?: { focus.getFocusedRect() }
-            } else {
+            if (Fingers.holdThePages) {
+                if (owed == null) owe { focus.getFocusedRect() }
+            } else if (!isComposesToFollow()) {
                 bring(field)
             }
         }
     }
+
+    /**
+     * With motion off its own way is there in a frame, and this one would go as far once more. A page that's scrolled from its foot has gone
+     * along with that already, and only Compose knows how far.
+     */
+    private fun isComposesToFollow() =
+        reversed || coroutineScope.coroutineContext[MotionDurationScale]?.scaleFactor == 0f
 
     private fun bring(place: Rect) {
         val by = distance(place, room)
@@ -346,5 +449,7 @@ private class HoldsStillNode(
     private fun distance(
         place: Rect,
         room: IntSize,
-    ) = currentValueOf(LocalBringIntoViewSpec).calculateScrollDistance(place.top, place.height, room.height.toFloat())
+    ) = Fingers.asIf(held = false) {
+        currentValueOf(LocalBringIntoViewSpec).calculateScrollDistance(place.top, place.height, room.height.toFloat())
+    }
 }

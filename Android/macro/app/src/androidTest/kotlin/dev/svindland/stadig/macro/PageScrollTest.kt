@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
@@ -52,6 +53,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -65,7 +67,14 @@ import kotlin.math.abs
  */
 @OptIn(ExperimentalFoundationApi::class)
 class PageScrollTest {
-    @get:Rule val rule = createComposeRule()
+    /** How long motion takes: 0 is what "Remove animations" makes it. */
+    private class Motion : MotionDurationScale {
+        override var scaleFactor = 1f
+    }
+
+    private val motion = Motion()
+
+    @get:Rule val rule = createComposeRule(motion)
 
     /** A test before this one may have gone by the keys, and so does one here. */
     @Before
@@ -76,7 +85,9 @@ class PageScrollTest {
     private val taps = IntArray(ROWS)
     private var height by mutableIntStateOf(HEIGHT)
     private var step by mutableIntStateOf(0)
-    private val far = BringIntoViewRequester()
+    private var onTap: (Int) -> Unit = {}
+    private val places = List(ROWS) { BringIntoViewRequester() }
+    private val far = places[FAR]
     private val field = FocusRequester()
     private lateinit var scope: CoroutineScope
     private lateinit var state: ScrollableState
@@ -90,15 +101,19 @@ class PageScrollTest {
             .fillMaxWidth()
             .height(ROW.dp)
             .testTag("row.$index")
-            .then(if (index == FAR) Modifier.bringIntoViewRequester(far) else Modifier)
+            .bringIntoViewRequester(places[index])
             .then(if (index == FIELD) Modifier.focusRequester(field).focusable() else Modifier)
             .clickable {
                 taps[index]++
                 step++
+                onTap(index)
             },
     )
 
-    private fun page(once: Boolean = false) {
+    private fun page(
+        once: Boolean = false,
+        fromItsFoot: Boolean = false,
+    ) {
         rule.setContent {
             scope = rememberCoroutineScope()
             val scroll = rememberScrollState().also { state = it }
@@ -110,7 +125,7 @@ class PageScrollTest {
                         .height(height.dp)
                         .testTag(PAGE)
                         .then(hold)
-                        .pageScroll(scroll),
+                        .pageScroll(scroll, fromItsFoot),
                 ) {
                     repeat(ROWS) { Row(it) }
                 }
@@ -130,12 +145,47 @@ class PageScrollTest {
             }
         }
 
-    private fun sheet() {
+    /** A page with a shorter one under it, which scrolls too: a session's sets over its dock. */
+    private fun twoPages() =
+        rule.setContent {
+            scope = rememberCoroutineScope()
+            val scroll = rememberScrollState().also { state = it }
+            MacroTheme {
+                Column {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(HEIGHT.dp)
+                            .testTag(PAGE)
+                            .pageScroll(scroll),
+                    ) {
+                        repeat(ROWS) { Row(it) }
+                    }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(DOCK.dp)
+                            .testTag("dock")
+                            .pageScroll(),
+                    ) {
+                        Box(Modifier.fillMaxWidth().height((2 * DOCK).dp))
+                    }
+                }
+            }
+        }
+
+    private fun sheet(onDismiss: () -> Unit = {}) {
         rule.setContent {
             scope = rememberCoroutineScope()
             MacroTheme {
                 Box(Modifier.fillMaxSize()) {
-                    PageSheet(PAGE, "Cancel", "bar", onBar = {}, onDismiss = {}) { Column { repeat(ROWS) { Row(it) } } }
+                    PageSheet(
+                        PAGE,
+                        "Cancel",
+                        "bar",
+                        onBar = {},
+                        onDismiss = onDismiss,
+                    ) { Column { repeat(ROWS) { Row(it) } } }
                 }
             }
         }
@@ -238,6 +288,206 @@ class PageScrollTest {
         assertEquals(1, taps.sum())
     }
 
+    /** Both are on the row that was aimed at. The page goes on a frame after the lift, and the second would press whatever had come there. */
+    @Test
+    fun bothTapsOfADoubleTapOnTheWayAreOnTheSameRow() {
+        page()
+        for (after in 1..13 step 3) {
+            rule.runOnIdle { scope.launch { (state as ScrollState).scrollTo(0) } }
+            rule.waitForIdle()
+            taps.fill(0)
+            rule.mainClock.autoAdvance = false
+            rule.runOnIdle { scope.launch { far.bringIntoView() } }
+            frames(after)
+            val row = rowInTheMiddle()
+            val at = Offset(100f, top(row) + ROW / 2)
+            repeat(2) {
+                rule.onNodeWithTag(PAGE).performTouchInput { down(at) }
+                frames(3)
+                rule.onNodeWithTag(PAGE).performTouchInput { up() }
+                frames(6)
+            }
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            val expected = IntArray(ROWS).also { it[row] = 2 }
+            assertEquals("Both on row $row, $after frames on the way", expected.toList(), taps.toList())
+            assertTrue("The far row is come to all the same", isInSight(FAR))
+        }
+    }
+
+    /** The page stood still for the first, which has it move, as a field does that's brought over its keyboard with the next row under it. */
+    @Test
+    fun theSecondTapIsNotOneOnTheRowThatComesThere() {
+        page()
+        onTap = { scope.launch { far.bringIntoView() } }
+        var moved = 0
+        for (after in 0..16) {
+            rule.runOnIdle { scope.launch { (state as ScrollState).scrollTo(0) } }
+            rule.waitForIdle()
+            taps.fill(0)
+            rule.letADoubleTapPass()
+            rule.mainClock.autoAdvance = false
+            val at = Offset(100f, top(FIELD) + ROW / 2)
+            rule.onNodeWithTag(PAGE).performTouchInput { down(at) }
+            frames(3)
+            rule.onNodeWithTag(PAGE).performTouchInput { up() }
+            frames(after)
+            if (top(FIELD) + ROW < at.y) moved++
+            rule.onNodeWithTag(PAGE).performTouchInput { down(at) }
+            frames(3)
+            rule.onNodeWithTag(PAGE).performTouchInput { up() }
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            assertEquals("On no other row, $after frames after the first", taps[FIELD], taps.sum())
+            assertTrue("The far row is come to all the same", isInSight(FAR))
+        }
+        assertTrue("$moved of them came down where another row was", moved >= 6)
+    }
+
+    /**
+     * The page would go on to the far row, but the tap has asked for its own, as one on a field does. That's whole on the screen already, so
+     * there's nowhere to go for it, and the two don't both fit.
+     */
+    @Test
+    fun whatTheTapAskedForIsWhereItStays() {
+        page()
+        onTap = { scope.launch { places[it].bringIntoView() } }
+        val (row, wasMoving) = tapOnTheWay(after = 8)
+        assertEquals("Tapped", 1, taps[row])
+        assertTrue("Row $row, which was tapped", isInSight(row))
+        assertFalse("And not the far one", isInSight(FAR))
+        assertFalse("It hasn't gone anywhere since", wasMoving)
+    }
+
+    /** A finger comes down on the other one in each frame of the way, and once before it has begun. */
+    @Test
+    fun aFingerOnAnotherPageDoesntEndTheWay() {
+        twoPages()
+        val lost = mutableListOf<Int>()
+        for (after in -1..24) {
+            rule.runOnIdle { scope.launch { (state as ScrollState).scrollTo(0) } }
+            rule.waitForIdle()
+            rule.mainClock.autoAdvance = false
+            if (after < 0) rule.onNodeWithTag("dock").performTouchInput { down(center) }
+            rule.runOnIdle { scope.launch { far.bringIntoView() } }
+            if (after >= 0) {
+                frames(after)
+                rule.onNodeWithTag("dock").performTouchInput { down(center) }
+            }
+            frames(4)
+            rule.onNodeWithTag("dock").performTouchInput { up() }
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            if (!isInSight(FAR)) lost += after
+        }
+        assertEquals("So many frames on the way, and the far row never came", emptyList<Int>(), lost)
+    }
+
+    /** The keyboard comes up under a page while a finger is on another. */
+    @Test
+    fun aFieldIsBroughtOverTheKeyboardOnceAFingerElsewhereHasGone() {
+        rule.setContent {
+            scope = rememberCoroutineScope()
+            val scroll = rememberScrollState().also { state = it }
+            MacroTheme {
+                Column {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(DOCK.dp)
+                            .testTag("dock")
+                            .pageScroll(),
+                    ) {
+                        Box(Modifier.fillMaxWidth().height((2 * DOCK).dp))
+                    }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(height.dp)
+                            .testTag(PAGE)
+                            .pageScroll(scroll),
+                    ) {
+                        repeat(ROWS) { Row(it) }
+                    }
+                }
+            }
+        }
+        rule.runOnIdle { field.requestFocus() }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("dock").performTouchInput { down(center) }
+        KEYBOARD.forEach(::keyboard)
+        rule.onNodeWithTag("dock").performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue("The field is over the keyboard", isInSight(FIELD))
+    }
+
+    /** Where the app moves a page by an animation of its own, a finger on another has nothing to do with it, and doesn't have it wait. */
+    @Test
+    fun aFingerOnAnotherPageLeavesAnAnimationAlone() {
+        twoPages()
+        rule.mainClock.autoAdvance = false
+        rule.runOnIdle { scope.launch { (state as ScrollState).animateScrollTo(FAR * ROW) } }
+        frames(5)
+        rule.onNodeWithTag("dock").performTouchInput { down(center) }
+        frames(60)
+        assertEquals("With the finger still there", -(FAR * ROW).toFloat(), top(0))
+        rule.onNodeWithTag("dock").performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(-(FAR * ROW).toFloat(), top(0))
+    }
+
+    /** What had the finger is gone from under it, as when a list takes it for a drag of its own: it's no tap, and the page goes on. */
+    @Test
+    fun aTouchThatsCalledOffLetsThePageGoOn() {
+        page()
+        rule.mainClock.autoAdvance = false
+        rule.runOnIdle { scope.launch { far.bringIntoView() } }
+        frames(5)
+        rule.onNodeWithTag(PAGE).performTouchInput { down(center) }
+        frames(3)
+        rule.onNodeWithTag(PAGE).performTouchInput { cancel() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue(isInSight(FAR))
+        assertEquals(0, taps.sum())
+    }
+
+    /** It holds still until the last of them has gone. */
+    @Test
+    fun aSecondFingerHoldsThePageToo() {
+        page()
+        rule.mainClock.autoAdvance = false
+        rule.runOnIdle { scope.launch { far.bringIntoView() } }
+        frames(5)
+        val held = top(0)
+        rule.onNodeWithTag(PAGE).performTouchInput { down(0, center) }
+        frames(3)
+        rule.onNodeWithTag(PAGE).performTouchInput { down(1, center + Offset(0f, 2f * ROW)) }
+        frames(3)
+        rule.onNodeWithTag(PAGE).performTouchInput { up(0) }
+        frames(30)
+        assertEquals("One is still there", held, top(0))
+        rule.onNodeWithTag(PAGE).performTouchInput { up(1) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue(isInSight(FAR))
+    }
+
+    /** The page is at its top, so what the finger does is the sheet's: the outer scroller hands it on, as Compose's own does. */
+    @Test
+    fun aDragFromThePageTakesItsSheetDown() {
+        var dismissed = 0
+        sheet { dismissed++ }
+        rule.onNodeWithTag("row.1").performTouchInput {
+            swipeDown(startY = center.y, endY = center.y + HEIGHT, durationMillis = 150)
+        }
+        rule.waitForIdle()
+        assertEquals(1, dismissed)
+    }
+
     /** What a person's own finger set going, it stops, and that's all it does. */
     @Test
     fun aTapOnAFlingOnlyStopsIt() {
@@ -310,6 +560,33 @@ class PageScrollTest {
         repeat(40) {
             frames(1)
             assertEquals("Still, ${it + 1} frames after the keyboard", there, top(0))
+        }
+    }
+
+    /** With motion off Compose's own way is there in one frame, and what's done here came on top of it. */
+    @Test
+    fun withMotionOffTheFieldIsOverTheKeyboardAndNoFurther() {
+        motion.scaleFactor = 0f
+        page()
+        assertTheFieldEndsOnTheKeyboard()
+    }
+
+    /** One that's scrolled from its foot has the field go along with the keyboard by itself. */
+    @Test
+    fun aPageFromItsFootGoesNoFurtherEither() {
+        page(fromItsFoot = true)
+        rule.runOnIdle { scope.launch { (state as ScrollState).run { scrollTo(maxValue) } } }
+        assertTheFieldEndsOnTheKeyboard()
+    }
+
+    private fun assertTheFieldEndsOnTheKeyboard() {
+        rule.runOnIdle { field.requestFocus() }
+        rule.waitForIdle()
+        assertEquals("The field is the last that's whole", height.toFloat(), top(FIELD) + ROW, 1f)
+        KEYBOARD.forEach {
+            rule.runOnUiThread { height -= it }
+            rule.waitForIdle()
+            assertEquals("Its foot is on the keyboard's top at $height", height.toFloat(), top(FIELD) + ROW, 1f)
         }
     }
 
@@ -448,6 +725,7 @@ class PageScrollTest {
         const val ROWS = 40
         const val ROW = 48
         const val HEIGHT = 480
+        const val DOCK = 120
 
         /** The last that's whole in sight, and one a long way down. */
         const val FIELD = 9
