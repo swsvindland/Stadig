@@ -20,9 +20,30 @@ struct HistoryTableTests {
             workSets: 0, topSet: nil, source: source, effort: nil, searchText: name.lowercased())
     }
 
-    #if canImport(Darwin)
-    /// iOS's table sorts its rows by these key paths itself, and the names as the Finder does.
+    /// Every row in its place by the column's own value, and equal ones as they were. iOS's table sorts its rows by these key paths itself,
+    /// and the names as the Finder does: Android's Foundation has no such comparators, so there the names' order is the tests' below.
     @Test(arguments: HistoryRow.Column.allCases, [false, true]) func sortsAsTheTableDid(column: HistoryRow.Column, descending: Bool) {
+        let named = ["Day 10", "Day 2", "day 3", "Upper A", "Upper B", "Lower A", "Full body", "BJJ", "Élan", "Zone 2"]
+        let rows = Self.rows + named.enumerated().map { Self.row($1, daysAgo: 400 + $0, source: ["Mac", "Health · Trail Log", "iPad"][$0 % 3]) }
+        #expect(rows.count > 150)
+        let sorted = rows.sorted(by: column, descending: descending)
+        #expect(sorted.count == rows.count && Set(sorted.map(\.id)) == Set(rows.map(\.id)))
+        let places = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($1.id, $0) })
+        for (row, next) in zip(sorted, sorted.dropFirst()) {
+            func isInOrder<Value: Comparable>(_ value: (HistoryRow) -> Value) -> Bool {
+                if value(row) == value(next) { return places[row.id, default: 0] < places[next.id, default: 0] }
+                return (value(row) < value(next)) != descending
+            }
+            switch column {
+            case .date: #expect(isInOrder(\.date))
+            case .minutes: #expect(isInOrder(\.minutes))
+            case .sets: #expect(isInOrder(\.workSets))
+            case .top: #expect(isInOrder(\.topSetE1RM))
+            case .name: #expect(row.name != next.name || isInOrder(\.name))
+            case .source: #expect(row.source != next.source || isInOrder(\.source))
+            }
+        }
+        #if canImport(Darwin)
         let order: SortOrder = descending ? .reverse : .forward
         let comparator =
             switch column {
@@ -33,12 +54,9 @@ struct HistoryTableTests {
             case .top: KeyPathComparator(\HistoryRow.topSetE1RM, order: order)
             case .source: KeyPathComparator(\HistoryRow.source, comparator: .localizedStandard, order: order)
             }
-        let named = ["Day 10", "Day 2", "day 3", "Upper A", "Upper B", "Lower A", "Full body", "BJJ", "Élan", "Zone 2"]
-        let rows = Self.rows + named.enumerated().map { Self.row($1, daysAgo: 400 + $0, source: ["Mac", "Health · Trail Log", "iPad"][$0 % 3]) }
-        #expect(rows.count > 150)
-        #expect(rows.sorted(by: column, descending: descending).map(\.id) == rows.sorted(using: comparator).map(\.id))
+        #expect(sorted.map(\.id) == rows.sorted(using: comparator).map(\.id))
+        #endif
     }
-    #endif
 
     @Test func numbersInANameCountAsNumbers() {
         let rows = ["Day 10", "day 3", "Day 2", "BJJ"].map { Self.row($0) }
@@ -49,6 +67,24 @@ struct HistoryTableTests {
     @Test func anAccentKeepsItsLettersPlace() {
         let rows = ["Zone 2", "Élan", "Full body", "Elan", "Drilling"].map { Self.row($0) }
         #expect(rows.sorted(by: .name, descending: false).map(\.name) == ["Drilling", "Elan", "Élan", "Full body", "Zone 2"])
+    }
+
+    /// Other scripts' digits, digits in circles and what else counts as a number: any two names go the way round they have among all of
+    /// them, however the rows were stored, so a name that comes in moves no other.
+    @Test func namesHaveOneOrder() {
+        let names = [
+            "3", "٣", "①", "5", "10", "a", "A", "Z", "½", "⑩", "三", "３", "²", "2", "02", "2a", "٢a", "Day 2", "Day 10", "Day ٣", "Day ①",
+            "legs", "Legs", "Élan", "Elan", "_", "~", "🏋️", "Day", "١٠", "9", "Ⅲ", "0", "00", "Æ", "",
+        ]
+        func sorted(_ names: [String]) -> [String] { names.map { Self.row($0) }.sorted(by: .name, descending: false).map(\.name) }
+        let order = sorted(names)
+        for turned in names.indices { #expect(sorted(Array(names[turned...] + names[..<turned])) == order) }
+        #expect(sorted(names.reversed()) == order)
+        for (index, name) in order.enumerated() {
+            for later in order[(index + 1)...] { #expect(sorted([later, name]) == [name, later], "\(name), then \(later)") }
+        }
+        #expect(sorted(["Day 10", "Day ٣", "Day ①", "Day 2"]) == ["Day ①", "Day 2", "Day ٣", "Day 10"], "they count as the numbers they are")
+        #expect(sorted(["Day 02", "Day 3", "Day 2"]) == ["Day 2", "Day 02", "Day 3"])
     }
 
     @Test func equalOnesStayNewestFirst() {

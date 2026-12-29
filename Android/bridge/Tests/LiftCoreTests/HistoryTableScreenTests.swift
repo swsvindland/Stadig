@@ -145,6 +145,15 @@ extension LiftCoreSuites {
                         martial: MartialView(classType: "Open mat", rounds: 5, gassedAfter: 4)))
         }
 
+        /// To two decimals as iOS's `Format.number` writes them, a half going to the even one: 1,005 m is 1 km and 1,015 m is 1.02.
+        @Test func aDistanceIsRoundedAsOnIOS() throws {
+            #expect(DistanceView(metres: 1005)?.amount == 1 && DistanceView(metres: 1015)?.amount == 1.02)
+            for metres in stride(from: 0, through: 30_000, by: 2.5) {
+                let said = (metres / 1000).formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(Locale(identifier: "en_US")))
+                #expect(DistanceView(metres: metres)?.amount == Double(said), "\(metres) m")
+            }
+        }
+
         @Test func anActivitySaysNoMoreThanItHas() throws {
             let (climb, regular) = (try History.climb(Today.december(12)), try History.climb(Today.december(13), .declared(UUID())))
             let app = try Today.setUp { try $0.save([climb, regular]) }

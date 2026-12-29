@@ -87,12 +87,42 @@ extension HistoryRow {
         case date, name, minutes, sets, top, source
     }
 
-    /// Where each of these words comes in a list, as iOS's table puts them: "Day 2" before "Day 10", "Élan" beside "Elan", and capitals no
-    /// different from small letters. By one rule wherever the phone is: names are the app's own, or the person's, and not a language's.
+    /// Where each of these words comes in a list, much as iOS's table puts them: "Day 2" before "Day 10", "Élan" beside "Elan", and capitals
+    /// no different from small letters. By one rule wherever the phone is, where iOS asks its language. So here "Legs" comes before "legs"
+    /// and there after it, and what isn't a letter of A to Z goes by its place in Unicode: "Æ" and an emoji after Z, "_" and "~" after the
+    /// digits or the letters.
     fileprivate static func places(_ words: some Sequence<String>) -> [String: Int] {
-        let options: String.CompareOptions = [.caseInsensitive, .numeric, .widthInsensitive, .diacriticInsensitive, .forcedOrdering]
-        let sorted = Set(words).sorted { $0.compare($1, options: options) == .orderedAscending }
-        return Dictionary(uniqueKeysWithValues: sorted.enumerated().map { ($1, $0) })
+        let keyed = Set(words).map { (word: $0, key: key(of: $0)) }
+        let sorted = keyed.sorted { a, b in
+            if a.key != b.key { return a.key.lexicographicallyPrecedes(b.key) }
+            return (a.word.count, a.word) < (b.word.count, b.word)
+        }
+        return Dictionary(uniqueKeysWithValues: sorted.enumerated().map { ($1.word, $0) })
+    }
+
+    /// A word as it's compared: folded, each of its scalars by its number, and digits in a row, of any script, as the one number they are.
+    /// Foundation's own numeric comparison goes round in a circle over such digits (5, a, ٣, 5), and a sort by it is in no order at all.
+    private static func key(of word: String) -> [UInt32] {
+        var key: [UInt32] = []
+        /// Those of the number being read, without the noughts it begins with.
+        var digits: [UInt32]?
+        func endNumber() {
+            // Where "0" to "9" would be, the shorter number first.
+            if let read = digits { key += [48, UInt32(read.count)] + read }
+            digits = nil
+        }
+        for scalar in word.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).unicodeScalars {
+            let properties = scalar.properties
+            if [.decimal, .digit].contains(properties.numericType), let value = properties.numericValue {
+                let read = digits ?? []
+                digits = value == 0 && read.isEmpty ? read : read + [UInt32(value)]
+            } else {
+                endNumber()
+                key.append(scalar.value)
+            }
+        }
+        endNumber()
+        return key
     }
 }
 

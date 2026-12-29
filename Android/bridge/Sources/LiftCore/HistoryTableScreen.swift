@@ -146,10 +146,10 @@ extension ActivityDetailScreen {
 }
 
 extension DistanceView {
-    /// Nil for a distance nobody has gone, which only a damaged record has.
+    /// A half goes to the even one, as iOS's `Format.number` writes it. Nil for a distance nobody has gone, which only a damaged record has.
     init?(metres: Double) {
         guard (0...1_000_000_000).contains(metres) else { return nil }
-        self.init(amount: (metres / 10).rounded() / 100, unit: "km")
+        self.init(amount: (metres / 10).rounded(.toNearestOrEven) / 100, unit: "km")
     }
 }
 

@@ -10,7 +10,7 @@ Product calls an agent made without your sign-off, newest first: what was decide
 
 - **Android M3b: the history as a table** (2026-12-29, `claude/android-apps`). Not signed off by the owner. No page shows it yet. How it works is in `docs/android.md` (The app model).
   - **Up to 5,000 sessions and activities in one delete,** as many as the table shows, where the plan said 200. iOS has no limit, and "select all" would have been refused at 201. If wrong, one number in `recordsJSON`.
-  - **Names are ordered by one fixed rule, not the phone's language.** Swift on Android isn't told the language. Numbers, capitals and accents go as on iOS; "Ø" can come elsewhere. If wrong, the language has to be passed with the request.
+  - **Names are ordered by one fixed rule, not the phone's language.** Swift on Android isn't told the language. Numbers and accents go as on iOS. What differs: of two names alike but for their capitals "Legs" comes before "legs", where iOS has it after; an emoji comes after the letters, where iOS has it first; "Æ" and "Ø" come after Z; and "_" and "~" after the digits or the letters. If wrong, the language has to be passed with the request.
   - **Several that are all gone already answer as one record does,** not done, and the table is read again; the plan counted them as deleted. If any of them was still there, the rest count.
 
 - **A next block's date is the one its trips leave it** (2026-12-28, `claude/android-apps`, all platforms). Not signed off by the owner.
