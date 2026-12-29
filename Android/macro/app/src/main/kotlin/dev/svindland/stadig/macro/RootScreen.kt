@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.MessageButton
@@ -157,8 +156,8 @@ private fun Setup(
     arguments: LaunchArguments,
 ) {
     // Both are held by the activity's ViewModel store: a recreate keeps the step and the answers, and the numbers.
-    val setup = viewModel { onboarding(model, arguments) }
-    val targets = viewModel { MacroTargetsViewModel(model, createSavedStateHandle()) }
+    val setup = model.sinceTheErase { onboarding(model, arguments) }
+    val targets = model.sinceTheErase { MacroTargetsViewModel(model, createSavedStateHandle()) }
     if (arguments.sheet == "targets") {
         var done by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(Unit) {

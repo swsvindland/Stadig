@@ -109,6 +109,15 @@ class FakeMacroAppBridge : MacroAppBridge {
     /** The change those two were called with, null for a reading, in order, and when. */
     val settingsCalls = mutableListOf<Pair<MacroSettingChange?, CallMoment>>()
 
+    /** The answers of [makeBackup], [restoreBackup], [makeCsv] and [debugErase], in the order they're called. */
+    val backupAnswers = ArrayDeque<BridgeResult<MacroBackupMade>>()
+    val restoreAnswers = ArrayDeque<BridgeResult<MacroRestoreAnswer>>()
+    val csvAnswers = ArrayDeque<BridgeResult<MacroCSVMade>>()
+    val eraseAnswers = ArrayDeque<BridgeResult<MacroAppStatus>>()
+
+    /** What those four were called with, in order, and when: "backup" with its folder, "restore" with its file, "csv" and "erase". */
+    val dataCalls = mutableListOf<Pair<String, CallMoment>>()
+
     /** What a [targets] call answers, and what they were called with. */
     var targetsOf: ((MacroTargetsRequest) -> MacroTargetsScreen)? = null
     val targetsCalls = mutableListOf<Pair<MacroTargetsRequest, CallMoment>>()
@@ -210,6 +219,9 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /** The next write waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var writeHold: CompletableDeferred<Unit>? = null
+
+    /** Holds the next of [dataCalls] until it's completed. */
+    var dataHold: CompletableDeferred<Unit>? = null
 
     private var lastStatus: BridgeResult<MacroAppStatus>? = null
 
@@ -671,6 +683,42 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     override suspend fun foodData(): BridgeResult<MacroFoodData> =
         checkNotNull(foodDataAnswers.removeFirstOrNull()) { "No food data queued" }
+
+    override suspend fun makeBackup(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ) = data("backup $folder", CallMoment(nowMillis, zoneId), backupAnswers)
+
+    override suspend fun restoreBackup(
+        path: String,
+        nowMillis: Long,
+        zoneId: String,
+    ) = data("restore $path", CallMoment(nowMillis, zoneId), restoreAnswers)
+
+    override suspend fun makeCsv(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ) = data("csv $folder", CallMoment(nowMillis, zoneId), csvAnswers)
+
+    override suspend fun debugErase(
+        nowMillis: Long,
+        zoneId: String,
+    ) = data("erase", CallMoment(nowMillis, zoneId), eraseAnswers)
+
+    private suspend fun <T> data(
+        what: String,
+        moment: CallMoment,
+        answers: ArrayDeque<BridgeResult<T>>,
+    ): BridgeResult<T> {
+        dataCalls += what to moment
+        val gate = dataHold
+        dataHold = null
+        val answer = checkNotNull(answers.removeFirstOrNull()) { "No answer queued for $what" }
+        gate?.await()
+        return answer
+    }
 
     override suspend fun saveFinishLine(
         save: MacroFinishLineSave,

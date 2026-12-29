@@ -44,6 +44,20 @@ extension MacroApp {
         return BridgeJSON.string(status(moment))
     }
 
+    /// Debug builds' "Erase everything", as `BridgeJSON` of the `MacroAppStatus` after it: nobody is set up.
+    public func debugErase(nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        do {
+            try database.eraseAll()
+        } catch {
+            throw MacroCoreError(error)
+        }
+        revision += 1
+        for held in Held.allCases { letGo(of: held, after: .erase) }
+        try analysed(at: moment)
+        return BridgeJSON.string(status(moment))
+    }
+
     /// Whether this Swift was compiled as a release's is, which the timings say beside their numbers: they mean nothing otherwise, and
     /// DEBUG doesn't tell, since a build to measure with has it too. An assertion's condition is only worked out in one that isn't.
     public func debugIsOptimized() -> Bool {

@@ -323,6 +323,15 @@ class MacroContractTest {
         assertMatches("macro-food-data-none.json", MacroFoodData(sources = emptyList(), packagedFoods = false))
     }
 
+    @Test
+    fun theBackupsMatch() {
+        assertMatches("macro-backup-made.json", DataFixtures.MADE)
+        assertMatches("macro-restore-answer.json", DataFixtures.RESTORED)
+        assertMatches("macro-restore-refused.json", DataFixtures.REFUSED)
+        assertMatches("macro-restore-unread.json", DataFixtures.UNREAD)
+        assertMatches("macro-csv-made.json", DataFixtures.CSV)
+    }
+
     /** Every name Swift can send in Progress's and Your shape's, by the constants words are picked by. */
     @Test
     fun progressNamesMatch() =

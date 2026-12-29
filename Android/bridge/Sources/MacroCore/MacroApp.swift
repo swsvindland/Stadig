@@ -91,24 +91,8 @@ public final class MacroApp {
     /// Those that a later change has finished, as they were sent, until an answer has said so (`MacroPlanResult.finished`).
     var finishedUnsaid: [String] = []
 
-    /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
-    /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
-    /// can, has to put both back to false, and `setupsWeighIn` and `setupsTargets` to nil, or the setup after it would save nothing. It has to empty
-    /// `actions` as well, or an Undo from before would bring some of it back. What was read, what's made of it (the days' scores, the person's
-    /// own foods and what was found with them, the log as suggestions read it) and what's on offer or was opened of it goes with
-    /// `forgetRecords`, for a restore too.
-    /// `unfinished` and `finishedUnsaid` too, or Try again, or the next change, would save the rest of a change to a plan that's gone. The
-    /// last start needs nothing: it's known by its plan (`PlansOnOffer.started`), so its tap has changed once that is erased. What
-    /// `MacroAppModel` holds to try again has to go with them: the offers are numbered from 1 again, and an old number would log another
-    /// meal. It needs a new `MacroOnboardingViewModel` too: the activity keeps the one that finished, and its `finished` ignores every tap.
-    private var savedSettings = false
-    private var finishedSetup = false
-
-    /// The weigh-in a half-done finish saved, which the next one puts right.
-    private var setupsWeighIn: UUID?
-
-    /// The person's own targets it saved, the same.
-    private var setupsTargets: UUID?
+    /// How far this handle has got with a setup.
+    var settingUp = SettingUp()
 
     /// Whether something was written that `records` isn't kept in step with, so the next call reads them all again: a retry never
     /// works from what was there before the write that did land.
@@ -190,17 +174,19 @@ public final class MacroApp {
             let start = try records.startingPoint(today: moment.today)
             own = OwnTargets.record(try Self.targets(sent), on: moment.today, expenditure: start.kcal, plan: nil)
         }
-        if !finishedSetup {
+        // Somebody came in with a backup while setup was open: none of what was answered there is theirs.
+        if !settingUp.savedSettings, try isSomebodySetUp() { settingUp.isFinished = true }
+        if !settingUp.isFinished {
             let answered = records.answered(today: moment.today)
             let setup = MacroSetup.finishing(
                 answered, weightKg: records.weightKg, hasProfile: try !all(ProfileRecord.self).isEmpty,
-                settings: try all(MacroSettings.self), weighIns: try all(WeighIn.self).filter { $0.id != setupsWeighIn },
+                settings: try all(MacroSettings.self), weighIns: try all(WeighIn.self).filter { $0.id != settingUp.weighIn },
                 today: moment.today, now: moment.now, timeZone: moment.zone)
             // Each goes in past the store's own copy: with the clock set back since that was saved, what the person has just typed
             // would be passed over for it.
             //
             // Half done here, the store has a profile, and it's this setup's own: the person may have changed their answers since.
-            if var profile = setup.profile ?? (savedSettings ? answered : nil) {
+            if var profile = setup.profile ?? (settingUp.savedSettings ? answered : nil) {
                 profile.updatedAt = try later(than: ProfileRecord.self, id: ProfileRecord.singletonID, moment.now)
                 _ = try save([ProfileRecord(profile)], moment)
             }
@@ -208,30 +194,36 @@ public final class MacroApp {
                 settings.updatedAt = try later(than: MacroSettings.self, id: settings.id, moment.now)
                 // Without these the person hasn't set up, and has to be told so.
                 guard try save([settings], moment)[settings.id] == .written else { throw .storage("Setup's settings weren't saved") }
-                savedSettings = true
+                settingUp.savedSettings = true
             }
             if var weighIn = setup.weighIn {
-                weighIn.id = setupsWeighIn ?? weighIn.id
+                weighIn.id = settingUp.weighIn ?? weighIn.id
                 weighIn.updatedAt = try later(than: WeighIn.self, id: weighIn.id, moment.now)
-                if try save([weighIn], moment)[weighIn.id] == .written { setupsWeighIn = weighIn.id }
+                if try save([weighIn], moment)[weighIn.id] == .written { settingUp.weighIn = weighIn.id }
             }
             try saveSetups(own, moment)
         }
         try analysed(at: moment, settling: true)
         // Not before the reading: when that fails the person is still in setup, and can change their answers.
-        finishedSetup = true
+        settingUp.isFinished = true
         return BridgeJSON.string(status(moment))
     }
 
     /// Saves the person's own targets from the end of setup, in place of any that a finish which failed had saved.
     private func saveSetups(_ own: CheckIn?, _ moment: Moment) throws(MacroCoreError) {
-        if let before = setupsTargets, before != own?.id {
+        if let before = settingUp.targets, before != own?.id {
             try delete(CheckIn.self, ids: [before], moment)
-            setupsTargets = nil
+            settingUp.targets = nil
         }
         guard let own else { return }
-        setupsTargets = own.id
+        settingUp.targets = own.id
         guard try saveOwn(own, moment) else { throw .storage("Setup's own targets weren't saved") }
+    }
+
+    /// Whether the store has a person in it who has set up.
+    private func isSomebodySetUp() throws(MacroCoreError) -> Bool {
+        MacroReading.onboarded(
+            profile: MacroReading.profile(try all(ProfileRecord.self)), settings: MacroReading.settings(try all(MacroSettings.self)))
     }
 
     // MARK: The moment
@@ -263,7 +255,7 @@ public final class MacroApp {
     func status(_ moment: Moment) -> MacroAppStatus {
         // Not while a finish is half done: the settings are saved and the weigh-in isn't, and a screen that read "onboarded" now
         // would leave setup before its retry. A store set up before this handle reads as it is.
-        let halfDone = savedSettings && !finishedSetup
+        let halfDone = settingUp.savedSettings && !settingUp.isFinished
         return MacroAppStatus(
             onboarded: (records?.onboarded ?? false) && !halfDone, revision: revision, analysis: analyses, today: moment.today.iso)
     }
@@ -548,6 +540,22 @@ public final class MacroApp {
         revision += 1
         follow(type, saved: [], deleted: Set(ids), moment)
     }
+}
+
+/// How far a handle has got with a setup. Between the settings and the end it's half done, with the person still in setup, and the next
+/// finish goes on from there; after it, finishing again saves nothing.
+struct SettingUp {
+    /// Whether the settings are saved, which mark the person onboarded.
+    var savedSettings = false
+
+    /// Whether a finish has returned.
+    var isFinished = false
+
+    /// The weigh-in a half-done finish saved, which the next one puts right.
+    var weighIn: UUID?
+
+    /// The person's own targets it saved, the same.
+    var targets: UUID?
 }
 
 extension MacroCoreError {

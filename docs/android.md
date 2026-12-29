@@ -295,7 +295,7 @@ Their own foods (`CustomFoodRecord`), the numbers they've corrected a catalog's 
 - **Nothing is written over numbers nobody has seen.** The screen has the food's `copy` from when it opened, which goes with each request and with the save. When the store has another by then it's `tooLate`, with the food as it is now; unless the store says what was typed already, when an answer was lost and it's `saved`. Nothing changed is `unchanged`, and nothing is written. Without the catalog a correction can't be taken away: the food would go with it.
 - **A star is asked for as it should be** (`favoriteJSON`), so a tap sent twice doesn't turn it back.
 - All three kinds are stamped past the store's own copy, a deletion's included: on a phone whose clock was set back, what's saved now stands.
-- **An erase and a restore let go of what was found with them** (`forgetRecords`).
+- **An erase and a restore let go of what was found with them** (`forgetRecords`, by way of `letGo`, below).
 
 ### Stadig Macro's settings
 
@@ -307,6 +307,18 @@ Their own foods (`CustomFoodRecord`), the numbers they've corrected a catalog's 
 - **A change has worked out again only what goes by it** (`MacroRecords.take`), and none of them reads the records again. Carbs and fat and Log's hours are only shown (`MacroSettings.differsOnlyInWhatsShown`), so nothing is; what's tracked (`differsOnlyInTracking`) waits for `settle`; and the next page that needs an analysis makes one after any other, "Lately" among them. A plan that was recommended before "Lately" changed can't be started any more. What's offered to log stays on offer: none of it goes by a setting.
 - **What automatic comes to** is on the page beside what's set, from the bedtime there is.
 - **`foodDataJSON`** is what the food lists say of themselves, their licences and addresses among it, and needs no store. With no list open there are no sources.
+
+### Stadig Macro's backups and CSV files
+
+`makeBackupJSON`, `restoreBackupJSON` and `makeCSVJSON` (`MacroApp+Data.swift`) are Stadig Lift's, above, for Stadig Macro's records: the same `.macrobackup` and the same tables as iOS's, made whole or not at all, and a file that can't be restored answered with why. `MacroDataBridge` is Kotlin's side, called through `MacroAppModel.makeBackup(folder)`, `restoreBackup(path)` and `makeCsv(folder)`. The page comes later. What differs from Stadig Lift's:
+
+- **There are no shared files in it.** Nothing is shared with Stadig Lift on Android here yet; an iPhone's are read past.
+- **What a restore and an erase let go of is one list** (`MacroApp.Held`, every field the handle has, by name; `letGo(of:after:)` says what becomes of each). A field that's added and not named there fails `everythingHeldIsNamed`. After a restore the handle is as a new one on the same file, but for the answers to what was done: a tap whose answer was lost is sent again, and what it logged is still there.
+- **A restore on the welcome sets the person up**, and a setup that was open is over: its Finish writes nothing (`completeOnboarding`). A backup of somebody who never finished setting up leaves the welcome.
+- **A restore is one step of `revision`**, whatever the reading after it saves.
+- **Settings a newer version saved under another id than this one's are kept as they came**, and beside them this one makes settings of its own when something is changed.
+- **Kotlin's model lets go of every tap that wasn't saved or was refused, of the Undo on screen and of the visit's Now row** (`forgetWhatWasDone`), and says before it whether there's something to give up (`restoreLetsGo`). A tap that's still out is answered after the restore, by what there is then: what it was offered has gone, so it's too late, and nothing old is written.
+- **A debug build's erase** (`debugErase`) goes further: the plans begun and the taps out are forgotten too, and `epoch` goes up by one. The activity's ViewModels and its pages' stores have it in their key (`sinceTheErase`), or the setup that finished would take no tap again and the sheets would open with what the last person typed. Only in debug, and only for as long as the process lives: if the system ends the app after an erase, `epoch` starts at 0 and what saved state has from before the erase can be there again.
 
 ### Moving food and saved meals
 

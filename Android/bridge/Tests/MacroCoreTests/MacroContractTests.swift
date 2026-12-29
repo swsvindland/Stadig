@@ -2,6 +2,7 @@ import BridgeSupport
 import Foundation
 import NutritionEngine
 import SystemCore
+import SystemRecords
 import Testing
 
 @testable import MacroCore
@@ -237,6 +238,23 @@ extension MacroCoreSuites {
             try check(MacroFavorite(food: "usda:173944", on: true, status: .contractOnboarded), against: "macro-favorite.json")
             try check(MacroFoodSavedKind.allCases.map(\.rawValue), against: "macro-food-saved-kinds.json")
             try check(MacroFoodField.allCases.map(\.rawValue), against: "macro-food-fields.json")
+        }
+
+        @Test func backupsMatchTheContract() throws {
+            let day = Day(year: 2026, month: 12, day: 14)
+            let name = NutritionExport.backupName(on: day)
+            let made = MacroBackupMade(path: "/cache/share/backup/\(name)", name: name, bytes: 1_048_576, records: 412)
+            try check(made, against: "macro-backup-made.json")
+            let status = MacroAppStatus(onboarded: true, revision: 8, analysis: 3, today: day.iso)
+            try check(MacroRestoreAnswer(refused: nil, records: 412, status: status), against: "macro-restore-answer.json")
+            try check(MacroRestoreAnswer(refused: nil, records: 412, status: nil), against: "macro-restore-unread.json")
+            let refused = MacroRestoreAnswer(
+                refused: SystemStoreError.backupFromOtherApp(.liftTrack).errorDescription, records: 0,
+                status: MacroAppStatus(onboarded: false, revision: 0, analysis: 1, today: day.iso))
+            try check(refused, against: "macro-restore-refused.json")
+            let folder = "/cache/share/\(NutritionExport.folderName(on: day))"
+            let files = ["diary.csv", "weight.csv"].map { MacroCSVFile(name: $0, path: "\(folder)/\($0)") }
+            try check(MacroCSVMade(files: files), against: "macro-csv-made.json")
         }
 
         @Test func aQuickAddMatchesTheContract() throws {

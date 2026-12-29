@@ -122,6 +122,16 @@ struct MacroActions {
         steps.removeAll { $0.token == token }
     }
 
+    /// Lets go of what takes the last actions back: it holds records as they were, and others have come in their place.
+    mutating func forgetSteps() { steps = [] }
+
+    /// Lets go of all of it. The tokens go on: an old one stays one that takes nothing back.
+    mutating func forget() {
+        let last = tokens
+        self = MacroActions()
+        tokens = last
+    }
+
     /// A time past the deletion, at `moment`, of records with these stamps. The store stamps a deletion with the moment, or a
     /// millisecond past the copy it replaces when that's later (`RecordRules.deletionStamp`), and ignores what's older than it.
     static func past(_ stamps: [Date], _ moment: MacroApp.Moment) -> Date {
