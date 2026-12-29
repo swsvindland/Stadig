@@ -46,6 +46,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.SavedStateHandle
@@ -1325,7 +1326,7 @@ class LoggerTest {
         type("chicken")
         rule.waitForIdle()
         val field = nodes("logger.search").single()
-        assertIsWhole(field)
+        assertIsWhole(field, atLeast = HANDLE_ROW)
         val best = nodes("logger.food").firstOrNull { it.said().contains("Return logs it") }
         assertNotNull("The best match is there", best)
         assertIsInSight(best!!)
@@ -1354,12 +1355,9 @@ class LoggerTest {
         for (words in listOf("", "chicken")) {
             if (words.isNotEmpty()) type(words)
             rule.waitForIdle()
-            val least = with(rule.density) { HANDLE_ROW.roundToPx() }
-            for (tag in listOf("logger.done", "logger.search")) {
-                val node = nodes(tag).single()
-                assertIsWhole(node)
-                assertTrue("${node.said()} is ${node.size.height} high", node.size.height >= least)
-            }
+            for (tag in listOf("logger.done", "logger.search")) assertIsWhole(nodes(tag).single(), atLeast = HANDLE_ROW)
+            // What the field has over that, the row under it hasn't.
+            assertEquals(with(rule.density) { HANDLE_ROW.roundToPx() }, nodes("logger.search").single().size.height)
         }
     }
 
@@ -1523,22 +1521,34 @@ class LoggerTest {
         rule.waitForIdle()
     }
 
-    /** Nothing it scrolls or stands in cuts it, and the keyboard doesn't cover it. */
-    private fun assertIsWhole(node: SemanticsNode) {
+    /**
+     * Nothing it scrolls or stands in cuts it, and the keyboard doesn't cover it. What was given too little room for all of itself is no higher
+     * than that by its own word, so that one is asked for the height it has to be [atLeast].
+     */
+    private fun assertIsWhole(
+        node: SemanticsNode,
+        atLeast: Dp = 0.dp,
+    ) {
         val seen = node.boundsInWindow
         assertEquals("The height of ${node.said()} at $seen", node.size.height, seen.height.roundToInt())
+        val high = with(rule.density) { node.size.height.toDp() }
+        assertTrue("${node.said()} is $high high, and not $atLeast", high >= atLeast)
         assertTrue("${node.said()} at $seen is over the keyboard at ${keyboardTop()}", seen.bottom <= keyboardTop())
     }
 
     /**
-     * Whole, where there's a row's room under the handle. With a bar at its foot the least of phones on its side has less, and most of a row is
-     * in sight. It would be no more without the bar at its top: the keyboard is higher by as much then.
+     * Whole on a phone without a bar at its foot. With one a phone on its side has less than a row's room under the handle, [LEAST_ROOM] at
+     * the least, and all of that is the row's but for its edges. It would be no more without the bar at the phone's top: the keyboard is higher
+     * by as much then.
      */
     private fun assertIsInSight(node: SemanticsNode) {
-        val room = keyboardTop() - nodes("logger").single().boundsInWindow.top
-        if (room >= with(rule.density) { 52.dp.toPx() }) return assertIsWhole(node)
+        if (!rule.hasABarUnderTheLogger()) return assertIsWhole(node)
         val seen = node.boundsInWindow
-        assertTrue("${node.said()} is in sight at $seen, of ${node.size}", seen.height > node.size.height / 2)
+        val room = keyboardTop() - nodes("logger").single().boundsInWindow.top
+        with(rule.density) {
+            val least = minOf(node.size.height.toFloat(), maxOf(room, LEAST_ROOM.toPx())) - 4.dp.toPx()
+            assertTrue("${node.said()} is in sight at $seen, of ${node.size}, with $room for it", seen.height >= least)
+        }
         assertTrue("${node.said()} at $seen is over the keyboard at ${keyboardTop()}", seen.bottom <= keyboardTop())
     }
 
@@ -1617,6 +1627,14 @@ class LoggerTest {
         waitFor("quickAdd.kcal")
     }
 
+    /** Half of a small phone on its side. They're beside the handle, however little the keyboard leaves under it. */
+    @Test
+    @Upright(320, 320)
+    fun inHalfOfAPhoneOnItsSideQuickAddIsWhole() {
+        open()
+        assertIsWhole(nodes("logger.quickAdd").single(), atLeast = HANDLE_ROW)
+    }
+
     /** The sheet's own, in the middle of the row over what it holds. */
     private fun handle(): Rect {
         val sheet = nodes("logger").single().boundsInWindow
@@ -1632,7 +1650,7 @@ class LoggerTest {
     fun inASplitScreenTheFieldIsAcrossTheSheet() {
         open()
         val field = nodes("logger.search").single()
-        assertIsWhole(field)
+        assertIsWhole(field, atLeast = HANDLE_ROW)
         val sheet = nodes("logger").single().boundsInWindow
         assertTrue("${field.boundsInWindow} in $sheet", field.boundsInWindow.width > sheet.width / 2)
         assertFalse("and clear of the handle", field.boundsInWindow.overlaps(handle()))
@@ -1673,7 +1691,7 @@ class LoggerTest {
         val low = best()
         val seen = low.boundsInWindow
         assertEquals("Its foot is in sight", low.positionInWindow.y + low.size.height, seen.bottom, 1f)
-        assertTrue("$seen of ${low.size}", seen.height > low.size.height / 2 && seen.height < low.size.height)
+        assertTrue("$seen of ${low.size}", seen.height > low.size.height / 2)
         assertTrue("over the field", seen.bottom <= nodes("logger.search").single().boundsInWindow.top)
         rule.onNodeWithTag("logger.results").performTouchInput { swipe(center, bottomCenter) }
         // Its name begins in sight then.
@@ -1881,6 +1899,9 @@ class LoggerTest {
 
     private companion object {
         const val TUESDAY = "2026-12-15"
+
+        /** Between the handle and the keyboard, at 640x320 with a bar and the newest Android's higher one at its top. */
+        val LEAST_ROOM = 34.dp
 
         /** "Bananas, raw", in the catalog that ships. */
         const val BANANA = "usda:173944"

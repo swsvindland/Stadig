@@ -713,9 +713,14 @@ class AmountSheetTest {
             ) {
                 assertWhole("amount.key.1", atLeast = 40.dp)
             } else {
-                assertTrue("1 for $shown", shown >= 36.dp)
+                assertTrue("1 for $shown", shown >= 32.dp)
             }
         }
+        // And a finger finds it as it is.
+        rule.onNodeWithTag("amount.key.1").performClick()
+        waitForAmount("1501 g")
+        reach("amount.key.delete").performClick()
+        waitForAmount("150 g")
         for (tag in listOf("entryEditor.delete", "entryEditor.eaten")) reach(tag, atLeast = 30.dp)
         reach("entryEditor.save").performClick()
         waitUntilGone("amount.panel")

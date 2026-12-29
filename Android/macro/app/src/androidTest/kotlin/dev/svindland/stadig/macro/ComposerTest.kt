@@ -315,6 +315,12 @@ class ComposerTest {
 
     private fun keyboardHeight(): Int = atTheFoot(WindowInsetsCompat.Type.ime())
 
+    /** All the way, by when what stands over it stands still. */
+    private fun waitUntilTheKeyboardIsUp() {
+        waitUntil { keyboardHeight() > 0 && keyboardNow() == keyboardHeight() }
+        rule.waitForIdle()
+    }
+
     /** What the phone's own bar has of its foot: 24 dp or 48 on most. That isn't the app's, so a window's height is reckoned without it. */
     private fun phonesBar(): Dp = with(rule.density) { atTheFoot(WindowInsetsCompat.Type.navigationBars()).toDp() }
 
@@ -347,8 +353,7 @@ class ComposerTest {
             }
         rule.runOnUiThread { root.viewTreeObserver.addOnDrawListener(look) }
         startTyping()
-        waitUntil { keyboardHeight() > 0 && keyboardNow() == keyboardHeight() }
-        rule.waitForIdle()
+        waitUntilTheKeyboardIsUp()
         rule.runOnUiThread { root.viewTreeObserver.removeOnDrawListener(look) }
         assertTrue("It was drawn as the keyboard came", lifts.size > 1)
         assertEquals("How far it was lifted, frame by frame: $lifts", setOf(0), lifts.toSet())
@@ -482,6 +487,7 @@ class ComposerTest {
         open()
         startTyping()
         waitFor("today.usual.3")
+        waitUntilTheKeyboardIsUp()
         val tiles = (0..3).map { bounds("today.usual.$it") }
         bridge.failsToAnswer.set(true)
         rule.onNodeWithTag("today.composer").performTextInput("x")
@@ -870,14 +876,13 @@ class ComposerTest {
     fun theFieldTappedAsTheKeyboardGoesIsTypedIn() {
         open()
         startTyping()
-        waitUntil { keyboardHeight() > 0 && keyboardNow() == keyboardHeight() }
+        waitUntilTheKeyboardIsUp()
         rule.onNodeWithTag("today.closeKeyboard").performClick()
         waitForNo("today.typingHeader")
         rule.letADoubleTapPass()
         rule.onNodeWithTag("today.composer").performClick()
         waitFor("today.typingHeader")
-        waitUntil { keyboardHeight() > 0 && keyboardNow() == keyboardHeight() }
-        rule.waitForIdle()
+        waitUntilTheKeyboardIsUp()
         assertTrue(isTyping())
         rule.onNodeWithTag("today.composer").assertIsFocused()
     }
@@ -1770,7 +1775,7 @@ class ComposerTest {
         fun header() = nodes("today.typingHeader").single()
         val top = header()
         val shown = top.boundsInRoot
-        assertTrue("$shown of ${top.size}", shown.height > 0 && shown.height < top.size.height)
+        assertTrue("$shown of ${top.size}", shown.height >= with(rule.density) { 24.dp.toPx() })
         assertEquals("It begins with its top", top.positionInRoot.y, shown.top, 1f)
         val up = shown.center.copy(y = shown.center.y - with(rule.density) { 60.dp.toPx() })
         repeat(5) { rule.onRoot().performTouchInput { swipe(shown.center, up) } }
