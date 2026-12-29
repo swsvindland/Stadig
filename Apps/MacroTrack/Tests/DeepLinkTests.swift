@@ -127,6 +127,35 @@ struct MacroSnapshotTests {
         #expect(snapshot.later == nil)
     }
 
+    /// The file as version 1.2 wrote it, with everything it can have: the widgets read it until the app is opened after an update.
+    @Test func aFileFromTheLastVersionReads() throws {
+        let url = URL.temporaryDirectory.appending(path: "widget-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let file = """
+            {"fatTarget":70,"tracksMealTiming":true,"day":"2027-03-14","kcalTarget":2300.4,"kcal":1240,"fat":42.25,"fastGoalHours":16,\
+            "carbs":130,"carbsTarget":240,"later":[{"isMeal":true,"date":826783200,"nutrients":{"kcal":700,"fat":20,"carbs":70,"protein":40,\
+            "fiber":6}}],"badge":"Day 5 of 21","lastMealEnd":826711200,"proteinTarget":170,"fastStart":826711200,"weighedToday":true,\
+            "protein":96.5,"updated":826761600}
+            """
+        try Data(file.utf8).write(to: url)
+        let start = Date(timeIntervalSinceReferenceDate: 826_711_200)
+        var expected = MacroSnapshot(
+            day: "2027-03-14", kcal: 1_240, kcalTarget: 2_300.4, protein: 96.5, proteinTarget: 170, carbs: 130, carbsTarget: 240, fat: 42.25,
+            fatTarget: 70)
+        expected.badge = "Day 5 of 21"
+        expected.weighedToday = true
+        expected.tracksMealTiming = true
+        expected.fastStart = start
+        expected.fastGoalHours = 16
+        expected.lastMealEnd = start
+        expected.later = [
+            LaterFood(
+                date: start.addingTimeInterval(20 * 3600), nutrients: Nutrients(kcal: 700, protein: 40, carbs: 70, fat: 20, fiber: 6), isMeal: true)
+        ]
+        expected.updated = start.addingTimeInterval(14 * 3600)
+        #expect(MacroSnapshot.load(from: url) == expected)
+    }
+
     @Test func roundTripsThroughItsFile() {
         let url = TestEnvironment().widgetURL
         var snapshot = MacroSnapshot(day: "2027-03-14", kcal: 1240, kcalTarget: 2300, protein: 96, proteinTarget: 170)
