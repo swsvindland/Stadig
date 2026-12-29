@@ -746,6 +746,7 @@ struct RecordStoreCacheTests {
         #expect(file.app == .liftTrack)
         #expect(file.records.count == 40)
         #expect(Set(file.shared.keys) == ["apps/liftTrack/summary.json"])
+        #expect(try SystemJSON.encoder(pretty: true).encode(file) == backup, "the encoder's own bytes")
 
         let restored = memoryStore()
         let summary = try await restored.importBackup(backup, app: .liftTrack, shared: temporarySharedContainer())

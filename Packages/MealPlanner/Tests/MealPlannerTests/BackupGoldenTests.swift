@@ -246,6 +246,16 @@ struct BackupGoldenTests {
         #expect(try written(restored(golden("android"))) == file)
     }
 
+    /// Each kind of record there is, as the files have it and with other things in it, goes in a backup from its bytes, and as the
+    /// encoder has it. A backup with some that don't is right too, and takes seconds longer over a few years.
+    @Test(arguments: ["ios", "android"]) func everyRecordIsLaidOutFromItsBytes(file: String) throws {
+        let records = try BackupFile(data: golden(file)).records
+        #expect(try BackupBytes.laidOut(records) == records.count)
+        let madeUp = try BackupBytes.madeUp(from: records, times: 20)
+        let laidOut = try BackupBytes.laidOut(madeUp)
+        #expect(laidOut > madeUp.count / 5 && laidOut < madeUp.count, "\(laidOut) of \(madeUp.count): both ways are taken")
+    }
+
     @Test func aNewerRecordIsCarriedAndNotShown() throws {
         let database = try restored()
         #expect(try database.all(FoodEntry.self).count == 10 && !database.ids(FoodEntry.self).contains(id(190)))
@@ -370,7 +380,9 @@ struct BackupGoldenTests {
         try database.save(long.water)
         try database.save(long.fasts)
         try database.save(long.savedMeals)
-        let receipt = try database.exportBackup(app: .macroTrack, created: created, to: folder.appending(path: "\(name)-years.macrobackup"))
+        let url = folder.appending(path: "\(name)-years.macrobackup")
+        let receipt = try database.exportBackup(app: .macroTrack, created: created, to: url)
+        #expect(try Data(contentsOf: url) == database.exportBackup(app: .macroTrack, created: created), "the encoder's own bytes")
         #expect(receipt.kinds[FoodEntry.kind] == long.entries.count && receipt.records > years * 365 * LongHistory.entriesPerDay)
     }
 }

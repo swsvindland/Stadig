@@ -99,11 +99,8 @@ public struct RecordOrder: Sendable {
     /// Whether this record is listed ahead of `other`. Neither is only when both are the same record at the same moment.
     public func comesBefore(_ other: RecordOrder) -> Bool {
         if updatedAt != other.updatedAt { return updatedAt > other.updatedAt }
-        // The order of their text, which is their bytes' order: foods logged together share a moment, so
-        // a launch compares a good many.
-        return withUnsafeBytes(of: uuid.uuid) { a in
-            withUnsafeBytes(of: other.uuid.uuid) { b in b.lexicographicallyPrecedes(a) }
-        }
+        // Foods logged together share a moment, so a launch compares a good many.
+        return other.uuid.comes(before: uuid)
     }
 }
 

@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 #### Changed
 
 - **Faster with years of training.** The app opens sooner, and saving a session, History, your records and exercise search all take a fraction of the work they did, however long you've been logging.
+- Making a backup takes a fraction of the time it did, with years of training in it.
 - **Apple Health is each device's own.** Settings shows whether Stadig Lift is connected on the device you're holding, and you can disconnect it and connect it again. Turning it off no longer turns it off on your other devices, and it never affects Stadig Macro.
 
 #### Fixed
@@ -40,6 +41,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 #### Changed
 
 - **Faster with years of food.** The app opens sooner, and History, Log Again, your saved and usual meals and the CSV export take a fraction of the work they did, however much you've logged. Changing or deleting a food no longer searches your whole log to find it.
+- Making a backup takes a fraction of the time it did, with years of food in it.
 - **Saving to Apple Health is each device's own choice.** Turning it off on one no longer turns it off on the others, and it never affects Stadig Lift.
 - If only protein, carbs or fat is turned off in the Health app, Settings says which.
 - When an update can save something new to Apple Health, opening the app asks you about it.
