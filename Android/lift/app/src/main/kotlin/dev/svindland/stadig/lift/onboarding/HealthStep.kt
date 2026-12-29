@@ -18,6 +18,8 @@ import dev.svindland.stadig.design.StepHeading
 import dev.svindland.stadig.design.SwitchRow
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.health.HealthDoors
+import dev.svindland.stadig.health.HealthLinkView
 import dev.svindland.stadig.health.rememberHealthDoors
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.health.LiftHealth
@@ -38,37 +40,55 @@ internal fun HealthStep(health: LiftHealth) {
     val doors = rememberHealthDoors(health.sync)
     val shown = link
     StepHeading(stringResource(SharedR.string.health), stringResource(R.string.onboarding_health_detail))
-    if (shown == null) {
-        InkSecondaryButton(
-            stringResource(if (isUntold) SharedR.string.try_again else SharedR.string.health_connect),
-            "onboarding.connectHealth",
-            health.sync::look,
-            enabled = isUntold,
-        )
-        if (isUntold) Notes(listOf(stringResource(SharedR.string.health_untold_note)))
-        return
+    Column(
+        // One button takes another's place, "Try again" the first of them, and the second tap of two is for none.
+        Modifier.ignoringSecondTap(shown?.state.orEmpty(), fromTheFirst = false),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (shown == null) Untold(isUntold, onLook = health.sync::look) else Stands(shown, health, doors)
     }
-    val isConnected = shown.state == "connected" || shown.state == "savingOff"
-    val connect = HealthText.connect(shown.state, strings())
+}
+
+/** Before the first answer, and when none came. */
+@Composable
+private fun Untold(
+    isUntold: Boolean,
+    onLook: () -> Unit,
+) {
+    InkSecondaryButton(
+        stringResource(if (isUntold) SharedR.string.try_again else SharedR.string.health_connect),
+        "onboarding.connectHealth",
+        onLook,
+        enabled = isUntold,
+    )
+    if (isUntold) Notes(listOf(stringResource(SharedR.string.health_untold_note)))
+}
+
+@Composable
+private fun Stands(
+    link: HealthLinkView,
+    health: LiftHealth,
+    doors: HealthDoors,
+) {
+    val isConnected = link.state == "connected" || link.state == "savingOff"
+    val connect = HealthText.connect(link.state, strings())
     InkSecondaryButton(
         connect ?: stringResource(if (isConnected) SharedR.string.health_connected else SharedR.string.health_connect),
         "onboarding.connectHealth",
         doors::connect,
-        Modifier.ignoringSecondTap(shown.state, fromTheFirst = false).semantics {
-            liveRegion = LiveRegionMode.Polite
-        },
+        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         enabled = connect != null,
         icon = DesignR.drawable.ic_seal_check.takeIf { isConnected },
     )
-    if (doors.isShut) Shut(stringResource(shutWords(shown.state)), "onboarding.healthShut")
-    Notes(HealthText.setupNotes(shown.state, shown.notAllowed, strings()))
-    when (shown.state) {
-        // Before the sheet too: the choice is the person's own, and holds once saving is allowed.
-        "notAsked", "connected" -> {
+    if (doors.isShut) Shut(stringResource(shutWords(link.state)), "onboarding.healthShut")
+    Notes(HealthText.setupNotes(link.state, link.notAllowed, strings()))
+    when (link.state) {
+        // Not before: connecting turns saving on, whatever the switch said.
+        "connected" -> {
             SheetCard(ofRows = true) {
                 SwitchRow(
                     stringResource(SharedR.string.health_save),
-                    shown.saves,
+                    link.saves,
                     "onboarding.saveToHealth",
                     health::saves,
                 )

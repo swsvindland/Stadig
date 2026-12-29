@@ -50,13 +50,15 @@ class MergedManifestTest {
         }
     }
 
-    /** Else a tap on the notification or the widget opens a second app over the one that's open. The shortcut's page needs a task of its own. */
+    /** Else a tap on the notification or the widget opens a second app over the one that's open. The other two pages need a task of their own. */
     @Test
     fun aTapOutsideTheAppComesToTheOneThatsOpen() {
         val activities = all("activity").associateBy { it.android("name")?.substringAfterLast('.') }
         // As a name or as what the merger makes of it.
         assertTrue(activities.getValue("MainActivity").android("launchMode") in listOf("singleTop", "1"))
-        assertEquals("", activities.getValue("ShortcutActivity").android("taskAffinity"))
+        for (alone in listOf("ShortcutActivity", "HealthReasonsActivity")) {
+            assertEquals(alone, "", activities.getValue(alone).android("taskAffinity"))
+        }
         val shortcuts = all("meta-data").single { it.android("name") == "android.app.shortcuts" }
         assertTrue(shortcuts.parentNode === activities.getValue("MainActivity"))
     }

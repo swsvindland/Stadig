@@ -96,10 +96,12 @@
             android:theme="@android:style/Theme.NoDisplay" />
 
         <!-- What Stadig Lift uses of Health Connect and what for: Health Connect gives nothing to an app without such a page. It has one address up
-             to Android 13, and another from 14, which only Android itself may open. -->
+             to Android 13, and another from 14, which only Android itself may open. In a task of its own: an app that opens it with NEW_TASK would
+             else make it the first page of this one's, and the icon then shows it until Back. -->
         <activity
             android:name=".health.HealthReasonsActivity"
-            android:exported="true">
+            android:exported="true"
+            android:taskAffinity="">
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
@@ -57,14 +58,19 @@ class HealthPagesTest {
     ) : HealthGateway by fake {
         var allows: Set<HealthKind> = emptySet()
         var isAPage = false
+
+        /** Whether its own page opens. The made-up ones are none that a phone has. */
+        var hasAPage = false
         val sheets = AtomicInteger()
+
+        override fun manage() = if (hasAPage) listOf(anotherPage()) else fake.manage()
 
         override fun sheet() =
             object : ActivityResultContract<Set<String>, Set<String>>() {
                 override fun createIntent(
                     context: Context,
                     input: Set<String>,
-                ) = Intent(context, ComponentActivity::class.java).also { sheets.incrementAndGet() }
+                ) = anotherPage().also { sheets.incrementAndGet() }
 
                 override fun getSynchronousResult(
                     context: Context,
@@ -192,9 +198,13 @@ class HealthPagesTest {
         setup()
         host.waitFor("onboarding.connectHealth")
         assertEquals("Nothing is asked before the button", 0, health.sheets.get())
+        host.waitForEnabled("onboarding.connectHealth")
+        assertFalse("Connecting would turn it on again", host.exists("onboarding.saveToHealth"))
         host.tap("onboarding.connectHealth")
         waitForWords("onboarding.connectHealth", "Connected")
         assertTrue(host.isOn("onboarding.saveToHealth"))
+        host.tap("onboarding.saveToHealth")
+        host.waitUntil("It's off") { !host.isOn("onboarding.saveToHealth") }
         rule.letADoubleTapPass()
         host.tap("onboarding.next")
         host.waitFor("onboarding.sources")
@@ -209,6 +219,68 @@ class HealthPagesTest {
         rule.letADoubleTapPass()
         host.tap("onboarding.next")
         host.waitFor("onboarding.sources")
+    }
+
+    /** The answer comes between the two, and "Connect" is where "Try again" was. */
+    @Test
+    fun aSecondTapOnTryAgainOpensNoSheet() {
+        host.bridge.cantLook = true
+        setup()
+        waitForWords("onboarding.connectHealth", "Try again")
+        host.bridge.cantLook = false
+        host.tap("onboarding.connectHealth")
+        host.waitUntil("It can be connected") {
+            host.isEnabled("onboarding.connectHealth") && "Connect" in rule.drawn("onboarding.connectHealth")
+        }
+        rule.onNodeWithTag("onboarding.connectHealth").performClick()
+        rule.waitForIdle()
+        assertEquals(0, health.sheets.get())
+        host.tap("onboarding.connectHealth")
+        host.waitUntil("One that's meant does") { health.sheets.get() == 1 }
+    }
+
+    /** Its own page didn't open, and they can have put that right where they were. */
+    @Test
+    fun whatCouldntOpenIsForgottenOnAReturn() {
+        shutOut()
+        host.onActivity { it.startActivity(anotherPage()) }
+        closeTheSheet()
+        host.waitFor("settings.healthShut", shown = false)
+        assertStands("Nothing allowed", null, CONNECT)
+    }
+
+    /** Nobody has been away, and it's another button that helps now. */
+    @Test
+    fun whatCouldntOpenIsForgottenAsThingsChange() {
+        shutOut()
+        allowing()
+        host.looks()
+        assertStands("Connected", null, SAVE, MANAGE, DISCONNECT)
+        host.waitFor("settings.healthShut", shown = false)
+    }
+
+    private fun shutOut() {
+        settings()
+        host.tap(CONNECT)
+        assertStands("Nothing allowed", null, CONNECT)
+        host.tap(CONNECT)
+        host.waitFor("settings.healthShut")
+    }
+
+    /** Allowed in Health Connect itself, with its sheet never answered. What they choose on its own page doesn't answer that either. */
+    @Test
+    fun choosingWhatsSharedLeavesTheSwitch() {
+        allowing()
+        health.hasAPage = true
+        settings()
+        assertStands("Connected", null, SAVE, MANAGE, DISCONNECT)
+        assertFalse("Nobody has asked for it", host.isOn(SAVE))
+        host.tap(MANAGE)
+        allowing(HealthKind.SLEEP)
+        closeTheSheet()
+        host.looks()
+        waitForWords("settings.screen", "Not allowed: sleep.")
+        assertFalse(host.isOn(SAVE))
     }
 
     /** The second tap comes before the sheet has covered the page. */
@@ -240,12 +312,15 @@ class HealthPagesTest {
         assertEquals(1, health.sheets.get())
     }
 
+    /** The sheet, or another page that's over the app's. */
     private fun closeTheSheet() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        instrumentation.waitForIdleSync()
-        instrumentation.runOnMainSync {
-            val up = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
-            up.single().finish()
+        var under: Activity? = null
+        host.onActivity { under = it }
+        host.waitUntil("It's up") {
+            rule.runOnUiThread {
+                val up = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                up.singleOrNull { it !== under }?.finish() != null
+            }
         }
     }
 
@@ -277,17 +352,10 @@ class HealthPagesTest {
     fun outsideTrainingSpeaksOfItWhereItCanBe() {
         setup("outside")
         waitForWords("onboarding.screen", "picked up from Health Connect anyway.")
-        host.close()
-
-        val other = SheetHost(rule)
-        try {
-            health.fake.available = HealthAvailability.UNAVAILABLE
-            other.tabs("-onboardingStep", "outside", first = "onboarding.next", health = health)
-            other.waitUntil("It's known") { "Health Connect" !in rule.drawn("onboarding.screen") }
-            assertTrue("None? That's fine." in rule.drawn("onboarding.screen"))
-        } finally {
-            other.close()
-        }
+        health.fake.available = HealthAvailability.UNAVAILABLE
+        host.looks()
+        host.waitUntil("Nothing says it") { "Health Connect" !in rule.drawn("onboarding.screen") }
+        assertTrue("None? That's fine." in rule.drawn("onboarding.screen"))
     }
 
     /** How many the bar over the step counts. */
@@ -305,6 +373,18 @@ class HealthPagesTest {
     /** Health Connect opens it from its sheet, which somebody may see before anything is set up. */
     @Test
     fun theReasonsOpenBeforeSetup() {
+        val opened = openTheReasons()
+        for (kind in LiftHealth.KINDS) {
+            val row = "healthReasons.${kind.key}"
+            assertTrue(row, rule.drawn(row).contains(' '))
+        }
+        assertTrue("Stadig Lift has no account and no server." in rule.drawn("healthReasons.screen"))
+        rule.assertTextsUncut("healthReasons.screen")
+        Espresso.pressBackUnconditionally()
+        host.waitUntil("Back leaves it") { opened.state == Lifecycle.State.DESTROYED }
+    }
+
+    private fun openTheReasons(): ActivityScenario<Activity> {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val intent = Intent("androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE").setPackage(context.packageName)
         // As Health Connect does: it looks for the page, and starts that one by its name.
@@ -316,33 +396,77 @@ class HealthPagesTest {
         val opened = ActivityScenario.launch<Activity>(intent.setClassName(page.packageName, page.name))
         reasons = opened
         host.waitFor("healthReasons.screen")
-        for (kind in LiftHealth.KINDS) {
-            val row = "healthReasons.${kind.key}"
-            assertTrue(row, rule.drawn(row).contains(' '))
-        }
-        assertTrue("Stadig Lift has no account and no server." in rule.drawn("healthReasons.screen"))
-        rule.assertTextsUncut("healthReasons.screen")
-        Espresso.pressBackUnconditionally()
-        host.waitUntil("Back leaves it") { opened.state == Lifecycle.State.DESTROYED }
+        return opened
     }
 
     @Test
     fun atTwiceTheFontNothingIsCut() {
-        for (state in listOf("missing", "refused", "connected", "off", "savingOff")) {
+        val states =
+            mapOf(
+                "unavailable" to "Not on this phone",
+                "missing" to "Not set up",
+                "notAsked" to "Not connected",
+                "refused" to "Nothing allowed",
+                "connected" to "Connected",
+                "off" to "Disconnected",
+                "savingOff" to "Saving not allowed",
+            )
+        for ((state, words) in states) {
             host.launch("-openSettings", "-health", state, twiceTheText = true, first = "settings.focus")
-            host.waitUntil("$state is known") { host.exists(CONNECT) || host.exists(DISCONNECT) }
+            waitForWords("settings.healthStatus", words)
+            opensNothing(state, CONNECT, "settings.healthShut")
             rule.assertTextsUncut("settings.screen")
         }
-        host.launch(
-            "-onboardingStep",
-            "health",
-            "-health",
-            "savingOff",
-            twiceTheText = true,
-            seeded = false,
-            first = "onboarding.manageHealth",
-        )
-        rule.assertTextsUncut("onboarding.screen")
+        for (state in listOf("missing", "notAsked", "refused", "savingOff")) {
+            val first = if (state == "savingOff") "onboarding.manageHealth" else "onboarding.connectHealth"
+            host.launch(
+                "-onboardingStep",
+                "health",
+                "-health",
+                state,
+                twiceTheText = true,
+                seeded = false,
+                first = first,
+            )
+            host.waitForEnabled(first)
+            opensNothing(state, first, "onboarding.healthShut")
+            rule.assertTextsUncut("onboarding.screen")
+        }
+        openTheReasons()
+        rule.assertTextsUncut("healthReasons.screen")
+    }
+
+    /** Where [state] has a page for what's missing, no phone has the made-up one, and that's said. */
+    private fun opensNothing(
+        state: String,
+        button: String,
+        shut: String,
+    ) {
+        if (state != "missing" && state != "refused") return
+        host.tap(button)
+        host.waitFor(shut)
+    }
+
+    /** As [atTwiceTheFontNothingIsCut], where Health Connect or Swift says nothing. */
+    @Test
+    fun atTwiceTheFontNoAnswerIsCut() {
+        host.twiceTheText()
+        health.fake.available = null
+        settings()
+        assertStands("No answer", "Health Connect didn't answer.", "settings.askHealth")
+        rule.assertTextsUncut("settings.screen")
+
+        val other = SheetHost(rule)
+        try {
+            health.fake.available = HealthAvailability.AVAILABLE
+            other.bridge.cantLook = true
+            other.tabs("-onboardingStep", "health", first = "onboarding.connectHealth", health = health)
+            other.waitForEnabled("onboarding.connectHealth")
+            assertEquals("Try again", rule.drawn("onboarding.connectHealth"))
+            rule.assertTextsUncut("onboarding.screen")
+        } finally {
+            other.close()
+        }
     }
 
     private companion object {
@@ -352,5 +476,9 @@ class HealthPagesTest {
         const val DISCONNECT = "settings.disconnectHealth"
         val COUNT = Regex("""\d+ of (\d+)""")
         val CONTROLS = listOf(CONNECT, SAVE, MANAGE, DISCONNECT, "settings.askHealth")
+
+        /** An empty one that comes over the app's, as Health Connect's do. */
+        fun anotherPage() =
+            Intent(InstrumentationRegistry.getInstrumentation().targetContext, ComponentActivity::class.java)
     }
 }

@@ -5,12 +5,14 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** The ways from a page to Health Connect's own: its sheet, the app's page there, and the store's where it's missing ([rememberHealthDoors]). */
 class HealthDoors internal constructor(
@@ -19,7 +21,7 @@ class HealthDoors internal constructor(
 ) {
     internal var sheet: ActivityResultLauncher<Set<String>>? = null
 
-    /** Whether the phone had nothing for the one that was opened last. */
+    /** Whether the phone had nothing for the one that was opened last, for as long as the person stays and things stand as they did. */
     var isShut by mutableStateOf(false)
         private set
 
@@ -31,18 +33,24 @@ class HealthDoors internal constructor(
     /** "Choose what's shared". */
     fun manage() = open { sync.manage(context::startActivity) }
 
-    /** The person is back from it. */
+    /** The person is back from it, or from anywhere else, where they may have put right what kept it shut. */
     internal fun isBack() {
         openedAt = NEVER
+        isShut = false
+    }
+
+    /** Another one is what helps now. */
+    internal fun standsAnew() {
+        isShut = false
     }
 
     /** It takes a moment to come up, and the second tap of two would bring up another. One that never comes shuts nothing for long. */
     private fun open(door: () -> Boolean) {
         val now = SystemClock.uptimeMillis()
         if (now - openedAt < OPENING_MILLIS) return
-        openedAt = now
-        isShut = !door()
-        if (isShut) isBack()
+        val opens = door()
+        openedAt = if (opens) now else NEVER
+        isShut = !opens
     }
 
     private companion object {
@@ -61,6 +69,8 @@ fun rememberHealthDoors(sync: HealthSync): HealthDoors {
             doors.isBack()
             sync.answered()
         }
+    val link by sync.link.collectAsStateWithLifecycle()
+    LaunchedEffect(doors, link?.state) { doors.standsAnew() }
     LifecycleResumeEffect(doors) {
         doors.isBack()
         onPauseOrDispose {}

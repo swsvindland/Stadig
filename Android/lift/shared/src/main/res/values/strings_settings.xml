@@ -25,6 +25,7 @@
     <string name="settings_rest_restricted">Android limits what Stadig Lift may do in the background, so it can\'t tell you when a rest is up.</string>
     <string name="settings_rest_no_exact">Alarms &amp; reminders are off for Stadig Lift, so Android may take its time to tell you that a rest is up.</string>
     <string name="settings_rest_open">Open Android\'s settings</string>
+    <string name="settings_rest_no_page">This phone couldn\'t open Android\'s settings.</string>
     <string name="settings_physique">Physique</string>
     <string name="settings_physique_detail">%1$s Focus areas come first, and nothing asks for fat loss once you\'re lean.</string>
     <string name="settings_focus">Focus</string>

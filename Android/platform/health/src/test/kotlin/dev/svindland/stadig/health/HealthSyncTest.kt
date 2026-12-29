@@ -359,6 +359,21 @@ class HealthSyncTest {
             assertEquals(false, sync.link.value?.saves)
         }
 
+    /** "Choose what's shared" isn't the sheet: whatever they allow there, saving stays as they left it. */
+    @Test
+    fun whatsAllowedOnItsOwnPageLeavesTheSwitch() =
+        runTest {
+            val sync = settled()
+            assertTrue(sync.saves(false))
+            log.clear()
+            gateway.allowed = setOf(HealthKind.WEIGHT)
+            assertTrue(sync.manage { gateway.allowed = HealthKind.entries.toSet() })
+            sync.look()
+            advanceUntilIdle()
+            assertEquals(false, sync.link.value?.saves)
+            assertFalse("Nobody says that the sheet was answered", "asked" in log)
+        }
+
     /** They had disconnected, and the store couldn't be read just as they connected again. */
     @Test
     fun aConnectThatFailsIsTriedAgain() =

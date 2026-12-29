@@ -42,6 +42,7 @@ import dev.svindland.stadig.lift.shared.CheckInRequest
 import dev.svindland.stadig.lift.shared.CheckInScreen
 import dev.svindland.stadig.lift.shared.GymEditRequest
 import dev.svindland.stadig.lift.shared.GymEditScreen
+import dev.svindland.stadig.lift.shared.HealthAnswer
 import dev.svindland.stadig.lift.shared.LifeModeRequest
 import dev.svindland.stadig.lift.shared.LifeModeScreen
 import dev.svindland.stadig.lift.shared.LiftAppBridge
@@ -103,6 +104,9 @@ internal class SheetsBridge(
     /** What the sheets' answers come after, while there is one. */
     @Volatile var answersAfter: CompletableDeferred<Unit>? = null
 
+    /** Whether Swift can't say how things stand with Health Connect, for as long as it's so. */
+    @Volatile var cantLook = false
+
     /** Whether there's nothing in the gym to swap a lift for. */
     @Volatile var swapsForNothing = false
 
@@ -116,6 +120,13 @@ internal class SheetsBridge(
         failing = null
         return BridgeResult.Failed(failsWith)
     }
+
+    override suspend fun health(
+        request: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HealthAnswer> =
+        if (cantLook) BridgeResult.Failed(failsWith) else real.health(request, nowMillis, zoneId)
 
     override suspend fun today(
         minutes: Int?,
@@ -362,11 +373,7 @@ internal class SheetHost(
             inLanguage = true
             speak(LocaleList.forLanguageTags(language))
         }
-        if (twiceTheText) {
-            // A sheet is a window of its own, which takes its text size from the system and not from the page behind it.
-            largeText = true
-            shell("settings put system font_scale 2.0")
-        }
+        if (twiceTheText) twiceTheText()
         val lifter = if (seeded) arrayOf("-seedSampleData") else emptyArray()
         val all = arrayOf("-inMemoryStore", "-uiTesting", *lifter, *args)
         val intent =
@@ -377,6 +384,15 @@ internal class SheetHost(
         scenario = ActivityScenario.launch<MainActivity>(intent)
         waitFor(first, timeout = 30_000)
     }
+
+    /** Until [close]. It's the phone's: a sheet is a window of its own, which takes its text size from the system and not from the page behind it. */
+    fun twiceTheText() {
+        largeText = true
+        shell("settings put system font_scale 2.0")
+    }
+
+    /** The app looks again how things stand with Health Connect, with nobody away from it: for [tabs] that were given one. */
+    fun looks() = rule.runOnUiThread { checkNotNull(rounds).sync.look() }
 
     /** Does [act] with the activity that's open. */
     fun onActivity(act: (ComponentActivity) -> Unit) {
