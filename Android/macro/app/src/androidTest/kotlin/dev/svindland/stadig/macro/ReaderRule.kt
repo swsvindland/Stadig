@@ -3,6 +3,7 @@ package dev.svindland.stadig.macro
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Rect
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
 import org.junit.rules.ExternalResource
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 /**
@@ -42,7 +44,19 @@ class ReaderRule : ExternalResource() {
     }
 
     override fun after() {
+        automation.setOnAccessibilityEventListener(null)
         if (isOn) turn(false)
+    }
+
+    /** How often its focus comes to something [during] that, which is how often it says what that is. The phone tells of it a little later. */
+    fun countsWhereItComes(during: () -> Unit): Int {
+        val times = AtomicInteger()
+        automation.setOnAccessibilityEventListener {
+            if (it.eventType == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED) times.incrementAndGet()
+        }
+        during()
+        automation.waitForIdle(500, 10_000)
+        return times.get()
     }
 
     /** Puts its focus on [node], as a swipe from the one before it does. Compose says no to what has it already. */
@@ -64,11 +78,12 @@ class ReaderRule : ExternalResource() {
     /** Has [node] come in sight, as it does with each thing it comes to. False for one that's all in sight, or as far as it goes. */
     fun bringsInSight(node: SemanticsNode): Boolean = node.does(android.R.id.accessibilityActionShowOnScreen)
 
-    /** Whether its focus is on [node]. */
+    /** Whether its focus is on [node]. A menu's window isn't where the page's is, and the focus is told of by the screen. */
     fun isOn(node: SemanticsNodeInteraction): Boolean {
         val focus = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) ?: return false
         val at = Rect().also(focus::getBoundsInScreen)
-        val there = node.fetchSemanticsNode().boundsInWindow
+        val it = node.fetchSemanticsNode()
+        val there = it.boundsInWindow.translate(it.positionOnScreen - it.positionInWindow)
         val apart = listOf(at.left - there.left, at.top - there.top, at.right - there.right, at.bottom - there.bottom)
         return apart.all { abs(it) <= 1f }
     }
