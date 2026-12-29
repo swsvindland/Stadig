@@ -187,7 +187,56 @@ struct FastingAppTests {
         #expect(FastReminders.wanted(model).values.map(\.at) == [first])
     }
 
+    /// The time is in the id, so a goal or a start that's changed takes the place of what was asked for. An update of the app finds the
+    /// last version's by these too.
+    @Test func theIdHasTheTime() throws {
+        let (model, _, _) = try model()
+        model.acknowledgeFastingScreen()
+        model.startFast(goalHours: 36)
+        let fast = try #require(model.analysis?.fast?.fast)
+        func id(_ index: Int, _ hours: Double, start: Date) -> String {
+            "fast-\(fast.id.uuidString)-\(index)-\(Int(start.addingTimeInterval(hours * 3600).timeIntervalSince1970))"
+        }
+        let wanted = FastReminders.wanted(model)
+        #expect(Set(wanted.keys) == [id(0, 12, start: fast.start), id(1, 24, start: fast.start), id(2, 36, start: fast.start)])
+        #expect(wanted[id(0, 12, start: fast.start)]?.title == "12 h in: fat burning")
+        #expect(wanted[id(1, 24, start: fast.start)]?.title == "24 h in: ketosis")
+        #expect(wanted[id(2, 36, start: fast.start)]?.title == "36 h fast done")
+
+        // One that has come isn't wanted, and the rest keep the numbers they had.
+        let later = FastReminders.wanted(model, now: fast.start.addingTimeInterval(12 * 3600))
+        #expect(Set(later.keys) == [id(1, 24, start: fast.start), id(2, 36, start: fast.start)])
+
+        model.updateFast(goalHours: 16)
+        #expect(Set(FastReminders.wanted(model).keys) == [id(0, 12, start: fast.start), id(1, 16, start: fast.start)])
+        let start = fast.start.addingTimeInterval(1800)
+        model.updateFast(start: start)
+        #expect(Set(FastReminders.wanted(model).keys) == [id(0, 12, start: start), id(1, 16, start: start)])
+    }
+
     #if os(iOS)
+    @Test func aFaceForEachPhase() {
+        let start = date(2027, 3, 14, 20, 0, in: .current)
+        func at(_ hours: Double) -> Date { start.addingTimeInterval(hours * 3600) }
+        let fast = Fast(start: start, goalHours: 96)
+        let faces: [(hours: Double, phase: String, symbol: String, next: String?, nextAt: Double?)] = [
+            (0, "Digesting", "fork.knife", "Insulin low", 4), (4, "Insulin low", "drop", "Fat burning", 12),
+            (13.5, "Fat burning", "flame", "Ketosis", 24), (24, "Ketosis", "bolt.heart", "Deep ketosis", 72),
+            (72, "Deep ketosis", "sparkles", nil, nil),
+        ]
+        for face in faces {
+            let status = Fasting.status(fast, now: at(face.hours))
+            let next = face.nextAt.map(at)
+            let shown = FastActivityAttributes.ContentState(
+                start: start, goalEnd: at(96), phase: face.phase, symbol: face.symbol, nextPhase: face.next, nextPhaseAt: next)
+            #expect(FastActivityBridge.content(status) == shown)
+            // Out of date from the next phase, or from a meal before it.
+            #expect(FastActivityBridge.Sent(status, nextMeal: nil).staleDate == next)
+            #expect(FastActivityBridge.Sent(status, nextMeal: at(face.hours + 1)).staleDate == at(face.hours + 1))
+            #expect(FastActivityBridge.Sent(status, nextMeal: at(500)).staleDate == next ?? at(500))
+        }
+    }
+
     @Test func aMealPlannedWithinAPhaseReachesTheLiveActivity() throws {
         let (model, _, _) = try model()
         model.startFast(goalHours: 16)
