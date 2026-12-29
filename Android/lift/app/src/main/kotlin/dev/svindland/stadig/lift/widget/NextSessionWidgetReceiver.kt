@@ -16,7 +16,7 @@ class NextSessionWidgetReceiver : GlanceAppWidgetReceiver() {
         appWidgetIds: IntArray,
     ) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
-        nextSession(context).drawnNow()
+        nextSession(context).asked()
     }
 
     /** The last one was taken away. */

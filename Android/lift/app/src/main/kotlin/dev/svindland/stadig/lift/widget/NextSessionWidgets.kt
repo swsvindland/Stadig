@@ -62,7 +62,7 @@ class NextSessionWidgets(
     val areThere: Boolean get() = manager != null
 
     /**
-     * Whether this process has had the widgets drawn, and waits for the next day. What came of the last one's drawing isn't known: it can have been
+     * Whether this process has had the widgets drawn, by [draw] and nothing else. What came of the last one's drawing isn't known: it can have been
      * ended before WorkManager got to it, and a force stop takes the alarm.
      */
     @Volatile private var isDrawn = false
@@ -100,15 +100,17 @@ class NextSessionWidgets(
 
     private suspend fun draw() {
         if (!isOnTheHomeScreen()) return stop()
-        val text = look()
+        isDrawn = false
+        val (text, says) = read()
         if (wentThrough { drawAll(context) }) {
-            drawn.edit { putInt(TEXT, text.hashCode()) }
-            drawnNow()
-        } else {
-            // The next answer tries again, and with the app closed the next day does.
-            isDrawn = false
-            waitForTheNextDay()
+            drawn.edit {
+                putInt(TEXT, text.hashCode())
+                putFloat(TEXT_SIZE, says.textSize)
+            }
+            isDrawn = true
         }
+        // For one that failed too: the next answer tries again, and with the app closed the next day does.
+        waitForTheNextDay()
     }
 
     /** The home screen draws the texts at the person's size by itself, but what there's room for was worked out at the size before. */
@@ -118,25 +120,29 @@ class NextSessionWidgets(
         }
 
     /**
-     * Reads what there is to say today, for a widget that's about to be drawn, and gives the text it was read from. What's drawn from now on is
-     * fitted to the text size there is now, and nothing else says that it is.
+     * Has what there is to say today said, for a widget that Glance is about to draw by itself. It draws one at a time, and the others can still be
+     * fitted to the text size before: then no size holds for all of them, and the next word of one has them all drawn.
      */
-    internal suspend fun look(): String? =
+    internal suspend fun look() {
+        val size = read().second.textSize
+        val noted = drawn.getFloat(TEXT_SIZE, size)
+        drawn.edit { putFloat(TEXT_SIZE, if (noted == size) size else SEVERAL) }
+    }
+
+    /** The text, and what it says today. The drawings that are up watch that. */
+    private suspend fun read(): Pair<String?, NextSessionSaid> =
         withContext(Dispatchers.IO) {
             reading.withLock {
                 val text = file.read()
-                val says = saying(text)
-                now.value = says
-                drawn.edit { putFloat(TEXT_SIZE, says.textSize) }
-                text
+                text to saying(text).also { now.value = it }
             }
         }
 
-    /** The widgets are drawn as things are now, by [redraw] or because Android asked. The next day is what changes them then. */
-    internal fun drawnNow() {
-        waitForTheNextDay()
-        isDrawn = true
-    }
+    /**
+     * Android has asked for the widgets. Glance draws them, and only logs it when it can't, so nothing is noted as drawn or as fitted. With no
+     * answer to come, the next day is what changes them.
+     */
+    internal fun asked() = waitForTheNextDay()
 
     private fun waitForTheNextDay() =
         WidgetRefreshReceiver.wait(context, NextSessionRefreshReceiver::class.java, clock(), zone())
@@ -185,6 +191,9 @@ class NextSessionWidgets(
         const val TAG = "NextSessionWidgets"
         const val TEXT = "text"
         const val TEXT_SIZE = "textSize"
+
+        /** No phone's text size. */
+        const val SEVERAL = 0f
         const val PREVIEW = "offered"
     }
 }

@@ -412,42 +412,106 @@ class NextSessionWidgetTest {
         }
     }
 
-    /** A home screen asks for its widgets when the text size changes, and can be ahead of the app's own word of it. Nothing is fitted by that. */
-    @Test
-    fun askedForTheWidgetsItStillFitsThem() {
-        var phones: Context = context
-        val phone =
-            object : ContextWrapper(context) {
-                override fun getApplicationContext() = this
+    /** A phone whose text size a test sets. Its notes are its own: the widgets the app draws meanwhile are fitted to the emulator's. */
+    private inner class SizedPhone : ContextWrapper(context) {
+        private var sized: Context = context
 
-                override fun getResources() = phones.resources
-
-                // Not the app's own notes: the widgets it's drawing meanwhile are at the phone's size.
-                override fun getSharedPreferences(
-                    name: String,
-                    mode: Int,
-                ): SharedPreferences = super.getSharedPreferences("$name-test", mode)
-            }
-        phone.getSharedPreferences("next_session_widget", Context.MODE_PRIVATE).edit(commit = true) { clear() }
+        init {
+            getSharedPreferences("next_session_widget", Context.MODE_PRIVATE).edit(commit = true) { clear() }
+            textSize(1f)
+        }
 
         fun textSize(scale: Float) {
             val config = Configuration(context.resources.configuration).apply { fontScale = scale }
-            phones = context.createConfigurationContext(config)
+            sized = context.createConfigurationContext(config)
         }
-        textSize(1f)
+
+        override fun getApplicationContext() = this
+
+        override fun getResources() = sized.resources
+
+        override fun getSharedPreferences(
+            name: String,
+            mode: Int,
+        ): SharedPreferences = super.getSharedPreferences("$name-test", mode)
+    }
+
+    /**
+     * A home screen asks for its widgets when the text size changes, and can be ahead of the app's own word of it. Glance reads the words for the
+     * one it draws then, and another one, whose last drawing is over, is still fitted to the size before.
+     */
+    @Test
+    fun askedForTheWidgetsItStillFitsThem() {
+        val phone = SizedPhone()
         put()
         var drawings = 0
-        val widgets = NextSessionWidgets(phone, { app.clock() }, drawAll = { drawings += 1 })
+        val process = { NextSessionWidgets(phone, { app.clock() }, drawAll = { drawings += 1 }) }
+        val widgets = process()
         runBlocking {
-            widgets.show(plan)
-            assertEquals(1, drawings)
-            textSize(2f)
-            widgets.drawnNow()
+            widgets.asked()
+            widgets.look()
+            phone.textSize(1.3f)
             widgets.fitAgain()
-            assertEquals("It's drawn for the text there was", 2, drawings)
+            assertEquals("The first one was put on at another size", 1, drawings)
+            phone.textSize(2f)
+            widgets.asked()
+            widgets.look()
+            widgets.fitAgain()
+            assertEquals("Another one is fitted to the size before", 2, drawings)
             assertEquals(2f, widgets.said.value.textSize)
             widgets.fitAgain()
             assertEquals(2, drawings)
+            // The same with the size changed while there was no process.
+            phone.textSize(1f)
+            val next = process()
+            next.asked()
+            next.look()
+            next.fitAgain()
+            assertEquals("Another one is fitted to the size before", 3, drawings)
+            // There and back: only the one that was drawn between is fitted to another size than this.
+            phone.textSize(2f)
+            next.look()
+            phone.textSize(1f)
+            next.fitAgain()
+            assertEquals("One is fitted to the size between", 4, drawings)
+            next.fitAgain()
+            assertEquals(4, drawings)
+        }
+    }
+
+    /** Glance keeps it to itself when it can't, so what it was asked for isn't known to be drawn. */
+    @Test
+    fun askedForTheWidgetsNothingIsTakenForDrawn() {
+        val phone = SizedPhone()
+        put()
+        var drawings = 0
+        var failure: Exception? = null
+        val process = {
+            NextSessionWidgets(phone, { app.clock() }, drawAll = {
+                drawings += 1
+                failure?.let { throw it }
+            })
+        }
+        runBlocking {
+            process().show(plan)
+            assertEquals(1, drawings)
+            // The phone starts again with a full disk, and the app is opened later in the same process.
+            val widgets = process()
+            widgets.asked()
+            widgets.look()
+            widgets.show(plan)
+            assertEquals("The first answer draws", 2, drawings)
+            failure = SQLiteFullException("database or disk is full")
+            phone.textSize(2f)
+            widgets.fitAgain()
+            widgets.asked()
+            widgets.look()
+            assertEquals(3, drawings)
+            failure = null
+            widgets.show(plan)
+            assertEquals("It's still fitted to the size before", 4, drawings)
+            widgets.show(plan)
+            assertEquals(4, drawings)
         }
     }
 
