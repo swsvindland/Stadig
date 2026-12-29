@@ -70,6 +70,17 @@ class NutrientTextTest {
     }
 
     @Test
+    fun aPortionsShareOfTheDay() {
+        val iron =
+            AmountFixtures.CUPS.amount!!
+                .nutrients!!
+                .rows[0]
+        assertEquals("35%", NutrientText.share(iron, strings, us))
+        assertEquals("1,234%", NutrientText.share(iron.copy(percent = 1_234), strings, us))
+        assertNull(NutrientText.share(iron.copy(percent = null), strings, us), "a nutrient without a target")
+    }
+
+    @Test
     fun theCardSaysItsDaysAndHowManyThereAre() {
         val card = NutrientFixtures.READY
         assertEquals("All 27", NutrientText.all(card, strings))

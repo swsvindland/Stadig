@@ -23,6 +23,31 @@
     "kcal" : 308,
     "marker" : "🍚",
     "name" : "Rice, white, cooked",
+    "nutrients" : {
+      "rows" : [
+        {
+          "key" : "iron",
+          "label" : "Iron",
+          "percent" : 35,
+          "value" : {
+            "unit" : "mg",
+            "value" : 2.8
+          }
+        },
+        {
+          "key" : "omega6",
+          "label" : "Omega-6",
+          "value" : {
+            "unit" : "g",
+            "value" : 0.15
+          }
+        }
+      ],
+      "sugar" : {
+        "unit" : "g",
+        "value" : 0.12
+      }
+    },
     "protein" : 6,
     "ruler" : {
       "most" : 4,

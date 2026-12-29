@@ -145,7 +145,6 @@ object NutrientFixtures {
             days = 0,
             ready = false,
             known = 0,
-            partly = false,
             fermentedStatus = MacroQualityStatuses.UNKNOWN,
         )
 

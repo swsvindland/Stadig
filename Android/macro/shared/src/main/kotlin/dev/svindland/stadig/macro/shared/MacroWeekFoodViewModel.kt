@@ -17,7 +17,7 @@ data class MacroWeekFoodState(
     val food: MacroWeekFood?,
     /** Why the newest read failed. */
     val problem: BridgeProblem?,
-    /** The fix's Log takes no tap: its food is on its way, or it's in and [food] is from before that. */
+    /** The fix's Log takes no tap: its food is on its way, or [food] is from before the last write, whatever that was. */
     val holdsFix: Boolean = false,
 )
 
@@ -37,15 +37,12 @@ class MacroWeekFoodViewModel(
         ) { model.weekFood(search = false) }
 
     private val logging = MutableStateFlow(false)
-
-    /** The [revision][MacroWeekFood.revision] of the card whose food went into the log. */
-    private val loggedFrom = MutableStateFlow<Long?>(null)
     private val lost = MacroLostTaps(model, MacroFixRequest::action) { it.copy(action = "") }
 
     val state: StateFlow<MacroWeekFoodState> =
-        combine(reader.state, logging, loggedFrom) { page, logging, loggedFrom ->
-            val isOver = loggedFrom != null && loggedFrom == page.screen?.revision
-            MacroWeekFoodState(page.screen, page.problem, holdsFix = logging || isOver)
+        combine(reader.state, logging, model.state) { page, logging, app ->
+            val isBehind = page.screen?.isBehind(app) == true
+            MacroWeekFoodState(page.screen, page.problem, holdsFix = logging || isBehind)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), MacroWeekFoodState(food = null, problem = null))
 
     /** After a failure: asks again. */
@@ -58,7 +55,7 @@ class MacroWeekFoodViewModel(
      */
     fun log(food: MacroFixFood) {
         val card = reader.state.value.screen ?: return
-        if (logging.value || lost.isTriedAgain || isBehind(card)) return
+        if (logging.value || lost.isTriedAgain || card.isBehind(model.state.value)) return
         logging.value = true
         val tap = lost.again(MacroSentTap(MacroFixRequest(newID(), food.id), listOf(food), model.stretch))
         viewModelScope.launch {
@@ -68,20 +65,16 @@ class MacroWeekFoodViewModel(
                 }
 
                 is BridgeResult.Ok -> {
-                    if (answer.value.canRetry == null) {
-                        loggedFrom.value = card.revision
-                    } else {
-                        reader.pull().join()
-                    }
+                    if (answer.value.canRetry != null) reader.pull().join()
                 }
             }
             logging.value = false
         }
     }
 
-    private fun isBehind(card: MacroWeekFood): Boolean {
-        val written = (model.state.value as? MacroAppState.Ready)?.status?.revision ?: return true
-        return card.revision < written
+    private fun MacroWeekFood.isBehind(app: MacroAppState): Boolean {
+        val written = (app as? MacroAppState.Ready)?.status?.revision ?: return true
+        return revision < written
     }
 
     /** "Not now" on the [fix]: it's away for a few days, and the next thing the week calls for is up. */

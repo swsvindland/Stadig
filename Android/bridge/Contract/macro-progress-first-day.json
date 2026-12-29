@@ -45,7 +45,7 @@
     "mostFrom" : [
 
     ],
-    "partly" : false,
+    "partly" : true,
     "ready" : false,
     "trial" : false,
     "ultraStatus" : "unknown"

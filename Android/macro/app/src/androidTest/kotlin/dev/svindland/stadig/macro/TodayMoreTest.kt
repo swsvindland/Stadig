@@ -33,6 +33,7 @@ import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.MacroRelativeDay
 import dev.svindland.stadig.macro.shared.MacroRelativeDays
+import dev.svindland.stadig.macro.shared.MacroShapeRow
 import dev.svindland.stadig.macro.shared.MacroTodayMore
 import dev.svindland.stadig.macro.shared.MacroTodayState
 import dev.svindland.stadig.macro.shared.MacroUpNextActions
@@ -326,6 +327,7 @@ class TodayMoreTest {
                             leaves = null,
                             change = null,
                             questions = null,
+                            overLimit = null,
                             onTarget = false,
                         ),
                         MacroUpNextItem(
@@ -344,6 +346,7 @@ class TodayMoreTest {
                             leaves = 1_035,
                             change = null,
                             questions = null,
+                            overLimit = null,
                             onTarget = false,
                         ),
                     ),
@@ -363,6 +366,7 @@ class TodayMoreTest {
                         chosen = "partial",
                         choices = listOf(MacroChoice("complete", "Complete"), MacroChoice("partial", "Partly logged")),
                     ),
+                shape = MacroShapeRow(axes = emptyList(), known = emptyList()),
             )
     }
 }

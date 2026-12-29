@@ -62,6 +62,9 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     val moreAnswers = ArrayDeque<BridgeResult<MacroTodayMore>>()
 
+    /** What each [todayMore] was sent as put away. */
+    val moreAway = mutableListOf<List<MacroPutAway>>()
+
     /** What a [todayMore] call answers when nothing is queued for it. */
     var moreOf: ((CallMoment) -> MacroTodayMore)? = null
 
@@ -438,9 +441,9 @@ class FakeMacroAppBridge : MacroAppBridge {
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MacroTodayMore> {
-        check(request.hidden.isEmpty()) { "Nothing can be put away yet" }
         val moment = CallMoment(nowMillis, zoneId)
         moreCalls += moment
+        moreAway += request.hidden
         val gate = moreHold
         moreHold = null
         val answer =

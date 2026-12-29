@@ -9,8 +9,10 @@ import Testing
 @testable import SQLiteStore
 
 extension HandLog {
-    static func more(_ app: MacroApp, at millis: Int64 = now, zone: String = newYork) throws -> MacroTodayMore {
-        let request = BridgeJSON.string(MacroTodayMoreRequest(hidden: []))
+    static func more(
+        _ app: MacroApp, away: [MacroPutAway] = [], at millis: Int64 = now, zone: String = newYork
+    ) throws -> MacroTodayMore {
+        let request = BridgeJSON.string(MacroTodayMoreRequest(hidden: away))
         return try decode(app.todayMoreJSON(requestJSON: request, nowMillis: millis, zoneID: zone))
     }
 
@@ -52,6 +54,65 @@ extension MacroCoreSuites {
                 ])
             app.records = nil
             return app
+        }
+
+        // MARK: Past a safe limit
+
+        /// Zinc counts from food and capsules together, and 50 mg a day of it from a capsule is past the 40 that are safe.
+        @Test func theSafeLimitComesFirstInUpNext() throws {
+            let app = try HandWeek.app { [HandWeek.bowl($0)] }
+            #expect(try !HandLog.more(app).upNext.contains { $0.kind == "overLimit" })
+            let salty = try HandWeek.app { [HandWeek.bowl($0, sodium: 3_000)] }
+            #expect(try !HandLog.more(salty).upNext.contains { $0.kind == "overLimit" }, "past a limit to stay under isn't past a safe one")
+            try HandWeek.take("Zinc 50", "Zinc", mg: 50, app)
+            let next = try HandLog.more(app).upNext
+            let row = try #require(next.first)
+            #expect(row.kind == "overLimit" && row.actions == ["putAway"] && row.title == nil && row.detail == nil && row.of == nil)
+            #expect(
+                row.overLimit
+                    == MacroOverLimit(key: "zinc", label: "Zinc", source: "Zinc 50", upper: MacroQuantity(value: 40, unit: "mg")))
+            #expect(next.dropFirst().allSatisfy { $0.overLimit == nil } && next.count <= 2)
+        }
+
+        /// The list is the phone's, and what's in it is judged at each call's own moment.
+        @Test func aLimitPutAwayIsBackInThreeDays() throws {
+            let app = try HandWeek.app { [HandWeek.bowl($0)] }
+            try HandWeek.take("Zinc 50", "Zinc", mg: 50, app)
+            func isUp(_ away: [MacroPutAway], at millis: Int64 = HandLog.now) throws -> Bool {
+                try HandLog.more(app, away: away, at: millis).upNext.contains { $0.overLimit?.key == "zinc" }
+            }
+            let away = try HandWeek.putAway(app, "zinc")
+            #expect(try isUp([]) && !isUp(away))
+            #expect(try isUp([MacroPutAway(key: "magnesium", untilMillis: HandLog.now + 60_000)]), "another nutrient's")
+            let until = try #require(away.first).untilMillis
+            #expect(until == HandLog.now + 3 * 86_400_000)
+            #expect(
+                try !isUp([MacroPutAway(key: "zinc", untilMillis: HandLog.now + 1)]) && isUp([MacroPutAway(key: "zinc", untilMillis: HandLog.now)]))
+        }
+
+        /// One at a time, as on iOS: the next is up once the first has been put away.
+        @Test func theNextLimitTakesItsPlace() throws {
+            let app = try HandWeek.app { [HandWeek.bowl($0)] }
+            try HandWeek.take("Zinc 50", "Zinc", mg: 50, app)
+            try HandWeek.take("Iron 65", "Iron", mg: 65, app)
+            func limits(_ away: [MacroPutAway] = []) throws -> [String] {
+                try HandLog.more(app, away: away).upNext.compactMap { $0.overLimit?.key }
+            }
+            let first = try #require(try limits().first)
+            #expect(try limits().count == 1)
+            let second = try limits(try HandWeek.putAway(app, first))
+            #expect(Set([first] + second) == ["zinc", "iron"] && second.count == 1)
+        }
+
+        // MARK: Your shape
+
+        /// The same row as Progress has.
+        @Test func theShapeIsProgresss() throws {
+            let app = try HandWeek.app { [HandWeek.bowl($0)] }
+            let shape = try HandLog.more(app).shape
+            #expect(try shape == HandProgress.progress(app).shape && shape.axes.count == 6 && !shape.known.isEmpty)
+            let nobody = try HandLog.more(try MacroApp(path: "", catalogPath: "", inMemory: true)).shape
+            #expect(nobody.axes.count == 6 && nobody.known.isEmpty)
         }
 
         // MARK: What's next

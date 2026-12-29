@@ -8,11 +8,11 @@ import kotlinx.serialization.Serializable
 /** What Today is asked for with. */
 @Serializable
 data class MacroTodayMoreRequest(
-    /** What the person has put away on this phone for some days. Nothing Android offers yet can be, so it's sent empty and isn't read. */
+    /** What the person has put away on this phone for some days: a nutrient past its safe limit isn't among what waits until then. */
     val hidden: List<MacroPutAway>,
 )
 
-/** A row of Up next that's been put away, and until when. */
+/** Something that's been put away, by its key, and until when: a nutrient, or what food quality calls for. */
 @Serializable
 data class MacroPutAway(
     val key: String,
@@ -33,6 +33,8 @@ data class MacroTodayMore(
     val weight: MacroWeightTile?,
     /** Null on a day with no food in it and no mark on it. */
     val dayState: MacroDayState?,
+    /** Your shape, as the row on Progress has it. */
+    val shape: MacroShapeRow,
 )
 
 /** One thing waiting, with what its kind has and nothing of the others. */
@@ -68,8 +70,23 @@ data class MacroUpNextItem(
     val change: Int?,
     /** On a check-in while a cut asks how the week felt. */
     val questions: MacroWeekQuestions?,
+    /** What [MacroUpNextKinds.OVER_LIMIT] is about. */
+    val overLimit: MacroOverLimit?,
     /** Whether that's close enough to the target to call it there. */
     val onTarget: Boolean,
+)
+
+/** A nutrient past its safe upper limit, with supplements part of it. */
+@Serializable
+data class MacroOverLimit(
+    /** What its button puts away. */
+    val key: String,
+    /** "Zinc". */
+    val label: String,
+    /** Where most of it comes from, "Zinc 50", which is what to take less of. Null when that isn't known, and the limit is said. */
+    val source: String?,
+    /** The most a day that's safe. */
+    val upper: MacroQuantity?,
 )
 
 @Serializable
@@ -84,6 +101,9 @@ data class MacroUpNextFood(
 
 /** What waits in Up next. */
 object MacroUpNextKinds {
+    /** A nutrient is past its safe upper limit, supplements and food together. */
+    const val OVER_LIMIT = "overLimit"
+
     /** The week's check-in found a change to the plan. */
     const val PLAN_CHECK = "planCheck"
 
@@ -135,6 +155,9 @@ object MacroUpNextActions {
 
     /** Puts the check-in away. */
     const val GOT_IT = MacroPlanChanges.GOT_IT
+
+    /** Puts the row's [MacroUpNextItem.overLimit] away for a few days, on this phone. */
+    const val PUT_AWAY = "putAway"
 }
 
 /** Which week a check-in is for, by the day it's dated. */

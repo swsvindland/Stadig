@@ -21,6 +21,17 @@
     <string name="nutrient_most_from">Most from %1$s</string>
     <string name="nutrient_notes">%1$s · %2$s</string>
 
+    <!-- A portion's, in the amount sheet: its share of the day's target, and the sugar under them. -->
+    <string name="nutrient_share">%1$s%%</string>
+    <string name="nutrient_sugar">Sugar</string>
+
+    <!-- Up next's row for a nutrient past its safe limit. %1$s is the nutrient in the first and the last, where most of it's from in the
+         second, and an amount in the third. -->
+    <string name="up_next_over_limit">%1$s is over the safe upper limit</string>
+    <string name="up_next_over_limit_from">Most is from %1$s: take it every other day, or a lower strength. Ask your doctor first if it was prescribed.</string>
+    <string name="up_next_over_limit_of">The safe upper limit is %1$s a day.</string>
+    <string name="up_next_put_away_spoken">Not now: put %1$s away for a few days</string>
+
     <!-- The card, and the page of all of them. -->
     <string name="nutrients_title">Vitamins and minerals</string>
     <string name="nutrients_waiting">After three complete days of logging, this shows which nutrients are running short, with a food that fixes each.</string>

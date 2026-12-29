@@ -59,7 +59,7 @@ extension MacroQualityCard {
         fermentedStatus: "off", fermentedFoods: [])
 
     static let contractWaiting = MacroQualityCard(
-        days: 0, ready: false, aim: 20, ultraStatus: "unknown", groups: [], mostFrom: [], trial: false, known: 0, partly: false, fermentedDays: 0,
+        days: 0, ready: false, aim: 20, ultraStatus: "unknown", groups: [], mostFrom: [], trial: false, known: 0, partly: true, fermentedDays: 0,
         fermentedStatus: "unknown", fermentedFoods: [])
 }
 

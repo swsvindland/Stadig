@@ -59,6 +59,21 @@ struct MacroNutrientsScreen: Codable, Equatable {
     var bands: [MacroNutrientBand]
 }
 
+/// A portion's vitamins and minerals, in the amount sheet.
+struct MacroPortionNutrients: Codable, Equatable {
+    /// Each that the food lists, in the order they're followed.
+    var rows: [MacroPortionNutrient]
+    var sugar: MacroQuantity?
+}
+
+struct MacroPortionNutrient: Codable, Equatable {
+    var key: String
+    var label: String
+    var value: MacroQuantity
+    /// Of the day's target. Nil for a nutrient without one.
+    var percent: Int?
+}
+
 struct MacroNutrientBand: Codable, Equatable {
     /// A `NutrientReading.Status`: "low", "high", "ok" or "unknown".
     var status: String

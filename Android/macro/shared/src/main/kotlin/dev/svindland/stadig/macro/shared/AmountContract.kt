@@ -120,6 +120,8 @@ data class MacroAmount(
     val protein: Int,
     val carbs: Int,
     val fat: Int,
+    /** What that has of vitamins and minerals. Null without a food behind it, and for one that lists none. */
+    val nutrients: MacroPortionNutrients?,
     /** Whether there's an amount to save. */
     val canSave: Boolean,
     /** Whether the fraction keys do anything: nobody halves a gram. */

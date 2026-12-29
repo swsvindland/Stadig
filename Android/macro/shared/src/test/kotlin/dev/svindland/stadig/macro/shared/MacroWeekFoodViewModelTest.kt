@@ -156,6 +156,26 @@ class MacroWeekFoodViewModelTest {
             assertEquals(2, logs().distinct().size)
         }
 
+    /** Something else was logged, and the card can't be read after it. A tap would do nothing, and the button says so. */
+    @Test
+    fun aCardFromBeforeAnotherWriteTakesNoTap() =
+        runTest {
+            val card = shown(receipt(revision = 3))
+            fake.weekFoodAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            written = 2
+            model.refresh()
+            assertEquals(BridgeProblem.Storage, card.state.value.problem)
+            assertTrue(card.state.value.holdsFix)
+            card.log(NutrientFixtures.SEEDS)
+            assertEquals(emptyList(), logs())
+
+            read = 2
+            card.retry()
+            assertFalse(card.state.value.holdsFix)
+            card.log(NutrientFixtures.SEEDS)
+            assertEquals(1, logs().size)
+        }
+
     /** As after the app was closed for room: Swift knows nothing of the food. Nothing is written by saying so, so nothing else asks. */
     @Test
     fun aFoodThatsTooLateHasTheCardReadAgain() =

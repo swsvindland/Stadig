@@ -240,6 +240,27 @@ class MacroTodayViewModelTest {
             assertEquals(1, fake.todayCalls.size)
         }
 
+    /** The rest of Today says nothing of it, and isn't asked for. */
+    @Test
+    fun aLimitPutAwayHasWhatsWaitingAskedForAgain() =
+        runTest {
+            val zinc = WeightFixtures.PUT_AWAY.hidden
+            fake.statusAnswers += status()
+            fake.todayAnswers += screen(336)
+            fake.moreOf = { if (fake.moreAway.last().isEmpty()) WeightFixtures.OVER_LIMIT else NOTHING_WAITS }
+            fake.putAwayAnswers += BridgeResult.Ok(MacroPutAwayList(zinc))
+            val viewModel = MacroTodayViewModel(model { testScheduler.currentTime })
+            show(viewModel)
+            val row = checkNotNull(viewModel.state.value.more).upNext.single()
+            viewModel.putAway(row)
+            assertEquals(listOf("zinc"), fake.putAwayCalls.map { it.first.key })
+            assertEquals(listOf(emptyList(), zinc), fake.moreAway)
+            assertEquals(NOTHING_WAITS, viewModel.state.value.more)
+            assertEquals(1, fake.todayCalls.size)
+            viewModel.putAway(WeightFixtures.MORE.upNext[0])
+            assertEquals(1, fake.putAwayCalls.size, "a row about no nutrient puts nothing away")
+        }
+
     /** Up next would push what's under it down, from under a finger. */
     @Test
     fun thePageComesUpWhole() =
@@ -427,7 +448,14 @@ class MacroTodayViewModelTest {
         BridgeResult.Ok(LogFixtures.DELETED.copy(kind = MacroReceipts.SAVED, status = status(revision).value))
 
     private companion object {
-        val NOTHING_WAITS = MacroTodayMore(revision = 1, upNext = emptyList(), weight = null, dayState = null)
+        val NOTHING_WAITS =
+            MacroTodayMore(
+                revision = 1,
+                upNext = emptyList(),
+                weight = null,
+                dayState = null,
+                shape = WeightFixtures.OVER_LIMIT.shape,
+            )
 
         /** Five in the afternoon, on a whole minute. */
         const val FIVE = 1_797_264_000_000

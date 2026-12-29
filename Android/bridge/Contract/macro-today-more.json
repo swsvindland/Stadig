@@ -14,6 +14,52 @@
     "day" : "2026-12-14"
   },
   "revision" : 12,
+  "shape" : {
+    "axes" : [
+      {
+        "app" : "lift",
+        "label" : "Strength",
+        "stat" : "strength"
+      },
+      {
+        "app" : "lift",
+        "label" : "Endurance",
+        "stat" : "endurance"
+      },
+      {
+        "app" : "lift",
+        "label" : "Agility",
+        "stat" : "agility"
+      },
+      {
+        "app" : "macro",
+        "label" : "Vitality",
+        "score" : 92,
+        "stat" : "vitality"
+      },
+      {
+        "app" : "macro",
+        "label" : "Discipline",
+        "score" : 28,
+        "stat" : "discipline"
+      },
+      {
+        "app" : "lift",
+        "label" : "Physique",
+        "stat" : "physique"
+      }
+    ],
+    "known" : [
+      {
+        "label" : "Vitality",
+        "score" : 92
+      },
+      {
+        "label" : "Discipline",
+        "score" : 28
+      }
+    ]
+  },
   "upNext" : [
     {
       "actions" : [

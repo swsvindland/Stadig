@@ -128,11 +128,16 @@ class MacroContractTest {
     fun todaysRestMatches() {
         assertMatches("macro-today-more-request.json", WeightFixtures.PUT_AWAY)
         assertMatches("macro-today-more.json", WeightFixtures.MORE)
+        assertMatches("macro-today-more-over-limit.json", WeightFixtures.OVER_LIMIT)
         assertMatches("macro-fits-request.json", WeightFixtures.FITS)
         assertMatches("macro-day-state-request.json", WeightFixtures.PARTIAL)
         // Away, on a day with nothing in it.
-        val nothing = MacroTodayMore(revision = 1, upNext = emptyList(), weight = null, dayState = null)
-        assertEquals(nothing, BridgeJson.decodeFromString("""{"revision":1,"upNext":[]}"""))
+        val nobody = MacroShapeRow(axes = emptyList(), known = emptyList())
+        val nothing = MacroTodayMore(revision = 1, upNext = emptyList(), weight = null, dayState = null, shape = nobody)
+        assertEquals(
+            nothing,
+            BridgeJson.decodeFromString("""{"revision":1,"shape":{"axes":[],"known":[]},"upNext":[]}"""),
+        )
     }
 
     @Test
@@ -649,6 +654,7 @@ class MacroContractTest {
                 "macro-meal-change.json" to typeOf<MacroMealChange>(),
                 "macro-today-more-request.json" to typeOf<MacroTodayMoreRequest>(),
                 "macro-today-more.json" to typeOf<MacroTodayMore>(),
+                "macro-today-more-over-limit.json" to typeOf<MacroTodayMore>(),
                 "macro-fits-request.json" to typeOf<MacroFitsRequest>(),
                 "macro-day-state-request.json" to typeOf<MacroDayStateRequest>(),
                 "macro-weigh-in-request.json" to typeOf<MacroWeighInRequest>(),

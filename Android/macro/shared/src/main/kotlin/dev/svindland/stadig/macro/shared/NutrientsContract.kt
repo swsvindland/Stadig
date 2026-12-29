@@ -151,3 +151,20 @@ data class MacroUltraSource(
     val name: String,
     val percent: Int,
 )
+
+/** A portion's vitamins and minerals, in the amount sheet. */
+@Serializable
+data class MacroPortionNutrients(
+    /** Each that the food lists, in the order they're followed. */
+    val rows: List<MacroPortionNutrient>,
+    val sugar: MacroQuantity?,
+)
+
+@Serializable
+data class MacroPortionNutrient(
+    val key: String,
+    val label: String,
+    val value: MacroQuantity,
+    /** Of the day's target. Null for a nutrient without one. */
+    val percent: Int?,
+)

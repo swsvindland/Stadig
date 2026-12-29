@@ -1,10 +1,11 @@
 import BridgeSupport
+import FoodLogging
 import Foundation
 import NutritionEngine
 import SystemCore
 
 // Vitamins, minerals and food quality for Kotlin: NutritionEngine's facts (`NutrientFacts.swift`, `QualityFacts.swift`), which the
-// iPhone's cards are drawn from too, as the contract's values.
+// iPhone's cards are drawn from too, and FoodLogging's of a portion (`PortionNutrients`), as the contract's values.
 
 extension MacroQuantity {
     /// As it's shown: to the decimals it needs.
@@ -44,6 +45,19 @@ extension MacroNutrientsScreen {
         self.init(
             revision: status.revision, analysis: status.analysis, today: status.today, days: report?.days.count ?? 0,
             bands: report?.bands.map { MacroNutrientBand(status: $0.status.rawValue, rows: $0.readings.map(MacroNutrient.init)) } ?? [])
+    }
+}
+
+extension MacroPortionNutrients {
+    /// Nil for a food that lists none, whatever its sugar.
+    init?(_ portion: PortionNutrients) {
+        guard !portion.rows.isEmpty else { return nil }
+        self.init(
+            rows: portion.rows.map { row in
+                MacroPortionNutrient(
+                    key: row.info.key, label: row.info.label, value: MacroQuantity(row.value, row.info.unit),
+                    percent: row.share.map { Int(percent: $0) })
+            }, sugar: portion.sugar.map { MacroQuantity($0, .g) })
     }
 }
 

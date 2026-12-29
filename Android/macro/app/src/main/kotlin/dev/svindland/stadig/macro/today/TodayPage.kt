@@ -107,6 +107,10 @@ fun TodayPage(
                                 }
                             }
 
+                            MacroUpNextActions.PUT_AWAY -> {
+                                model.putAway(row)
+                            }
+
                             // The rest change the plan or put the check-in away, by the names those changes have.
                             else -> {
                                 row.of?.let {

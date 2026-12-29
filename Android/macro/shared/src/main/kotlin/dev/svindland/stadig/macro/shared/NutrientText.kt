@@ -93,6 +93,15 @@ object NutrientText {
             nutrient.sources.both(strings)?.let { strings.get(R.string.nutrient_most_from, it) },
         ).reduceOrNull { before, next -> strings.get(R.string.nutrient_notes, before, next) }
 
+    // A portion's
+
+    /** Of the day's target: "35%". Null for a nutrient without one. */
+    fun share(
+        nutrient: MacroPortionNutrient,
+        strings: Strings,
+        locale: Locale,
+    ): String? = nutrient.percent?.let { strings.get(R.string.nutrient_share, MacroNumbers.whole(it, locale)) }
+
     // The card and the page
 
     /** Across from the card's title, which opens the page: "All 27". */

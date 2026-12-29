@@ -232,10 +232,16 @@ class NumbersInTextTest {
     private fun todaysWords(): Map<String, List<Any?>> {
         val more = WeightFixtures.MORE
         val fits = more.upNext[1].copy(kcal = 1225, leaves = 1035, onTarget = false)
+        val iodine = MacroOverLimit("iodine", "Iodine", source = null, upper = MacroQuantity(1100.5, "µg"))
+        val past = WeightFixtures.OVER_LIMIT.upNext[0].copy(overLimit = iodine)
         val tile = more.weight!!
         return mapOf(
             "TodayMoreText.words" to
-                listOf(fits, more.upNext[3]).map { TodayMoreText.words(it, strings, locale, textLocale("en", phone)) },
+                listOf(
+                    fits,
+                    more.upNext[3],
+                    past,
+                ).map { TodayMoreText.words(it, strings, locale, textLocale("en", phone)) },
             "TodayMoreText.last" to listOf(TodayMoreText.last(tile, strings, locale) { "yesterday" }),
             "TodayMoreText.pace" to listOf(TodayMoreText.pace(tile, strings, locale)),
             "TodayMoreText.weight" to listOf(TodayMoreText.weight(tile.weight!!, strings, locale)),
@@ -303,6 +309,14 @@ class NumbersInTextTest {
         val seeds = NutrientFixtures.SEEDS.copy(portion = MacroPortion("1.5", "oz"), adds = MacroQuantity(1560.0, "mg"))
         val low = NutrientFixtures.LOW.copy(fix = NutrientFixtures.LOW.fix!!.copy(food = seeds))
         return mapOf(
+            "NutrientText.share" to
+                listOf(
+                    NutrientText.share(
+                        MacroPortionNutrient("b12", "B12", MacroQuantity(60.0, "µg"), 2500),
+                        strings,
+                        locale,
+                    ),
+                ),
             "NutrientText.quantity" to listOf(NutrientText.quantity(MacroQuantity(2150.5, "mg"), strings, locale)),
             "NutrientText.amount" to listOf(NutrientText.amount(row, strings, locale)),
             "NutrientText.target" to listOf(NutrientText.target(row, strings, locale)),

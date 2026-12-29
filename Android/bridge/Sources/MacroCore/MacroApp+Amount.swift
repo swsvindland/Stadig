@@ -22,11 +22,13 @@ extension MacroApp {
     public func amountJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroAmountRequest = try Self.decode(requestJSON)
-        guard var open = try open(request, try records(at: moment), moment) else { return BridgeJSON.string(MacroAmountScreen(letGo: false)) }
+        let records = try records(at: moment)
+        guard var open = try open(request, records, moment) else { return BridgeJSON.string(MacroAmountScreen(letGo: false)) }
         // A key on an amount that's gone was for what isn't on screen any more.
         if let key = request.key, open.isAsSent { try open.draft.press(key) }
         let copy = open.draft.entry.map { openedFoods.offer($0, as: Self.copyID($0, in: request.meal)) }
         var amount = MacroAmount(open.draft, copy: copy, locale: Self.plain)
+        amount.nutrients = nutrients(of: open.draft, records.profile, moment)
         if copy != nil { amount.state.sheet = (open.isAsSent ? request.state?.sheet : nil) ?? UUID().uuidString }
         if request.meal != nil { amount.timeMillis = nil }
         return BridgeJSON.string(MacroAmountScreen(amount: amount, letGo: !open.isAsSent))
@@ -82,6 +84,16 @@ extension MacroApp {
             return try log(entry, record: request.record, records, moment)
         }
         return BridgeJSON.string(receipt)
+    }
+
+    /// What the amount has of vitamins and minerals, against the day's targets as they were last worked out. At no amount too, as on iOS:
+    /// the list stays as the last digit is deleted.
+    private func nutrients(of draft: AmountDraft, _ profile: SharedProfile?, _ moment: Moment) -> MacroPortionNutrients? {
+        guard let food = draft.food, let amount = draft.foldAmount else { return nil }
+        return MacroPortionNutrients(
+            PortionNutrients(
+                food, count: amount.count, unit: amount.unit, sex: profile?.sex, age: profile?.age(on: moment.today),
+                kcal: PortionNutrients.kcal(analysed?.analysis)))
     }
 
     // MARK: - The amount a request is of

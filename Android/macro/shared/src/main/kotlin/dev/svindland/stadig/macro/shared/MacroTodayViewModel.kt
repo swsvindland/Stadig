@@ -37,7 +37,8 @@ data class MacroTodayState(
  * slow answer never replaces a newer one.
  *
  * What's waiting moves with the clock too: What fits tonight comes at five. So [MacroTodayState.more] is asked for with all of those, on
- * each whole minute, and at once as the page is shown again, whether another tab was over it or the app was away.
+ * each whole minute, when something has been put away, and at once as the page is shown again, whether another tab was over it or the app
+ * was away.
  */
 class MacroTodayViewModel(
     private val model: MacroAppModel,
@@ -59,7 +60,7 @@ class MacroTodayViewModel(
     init {
         viewModelScope.launch { shownAt().filterNotNull().distinctUntilChanged().collect { pull() } }
         viewModelScope.launch {
-            shownAt().distinctUntilChanged().collectLatest { status ->
+            combine(shownAt(), model.putAway, ::Pair).distinctUntilChanged().collectLatest { (status, _) ->
                 while (status != null) {
                     pullMore()
                     model.nextMinute()
@@ -137,6 +138,12 @@ class MacroTodayViewModel(
                 pullMore()
                 letGoOfFits()
             }
+    }
+
+    /** "Not now" on a nutrient past its limit: it's away for a few days, and what waits after it is up. */
+    fun putAway(row: MacroUpNextItem) {
+        val key = row.overLimit?.key ?: return
+        viewModelScope.launch { model.putAway(key) }
     }
 
     /** Marks the day, or takes the mark back when it's the one it has. */

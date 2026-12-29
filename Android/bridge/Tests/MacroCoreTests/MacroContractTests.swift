@@ -153,8 +153,11 @@ extension MacroCoreSuites {
             try check(MacroDayStateRequest.contractPartial, against: "macro-day-state-request.json")
             let more = MacroTodayMore.contractEveryField
             try check(more, against: "macro-today-more.json")
+            try check(MacroTodayMore.contractOverLimit, against: "macro-today-more-over-limit.json")
             // A row has what its kind has, so they name every field between them.
-            let rows = try #require(try keys("macro-today-more.json")["upNext"] as? [[String: Any]])
+            let rows = try ["macro-today-more.json", "macro-today-more-over-limit.json"].flatMap {
+                try #require(try keys($0)["upNext"] as? [[String: Any]])
+            }
             #expect(Set(rows.flatMap(\.keys)) == Set(Mirror(reflecting: more.upNext[0]).children.compactMap(\.label)))
             for child in [more.weight as Any, more.dayState as Any].flatMap({ Mirror(reflecting: $0).children }).flatMap({
                 Mirror(reflecting: $0.value).children
@@ -162,7 +165,8 @@ extension MacroCoreSuites {
                 #expect(!"\(child.value)".hasPrefix("nil"), "\(child.label ?? "")")
             }
             // Away, on a day with nothing in it.
-            #expect(BridgeJSON.string(MacroTodayMore(revision: 1, upNext: [])) == #"{"revision":1,"upNext":[]}"#)
+            let nothing = MacroTodayMore(revision: 1, upNext: [], shape: MacroShapeRow(axes: [], known: []))
+            #expect(BridgeJSON.string(nothing) == #"{"revision":1,"shape":{"axes":[],"known":[]},"upNext":[]}"#)
             // What changes the plan goes by the change's own name.
             let changes = MacroUpNextAction.allCases.map(\.rawValue).filter { MacroPlanChangeKind(rawValue: $0) != nil }
             #expect(changes == ["keepCutting", "changeGoal", "notNow", "gotIt"])
@@ -681,9 +685,8 @@ extension MacroFoodsRequest {
 }
 
 extension MacroTodayMoreRequest {
-    /// Yesterday's row put away for a week: `macro-today-more-request.json`, and Kotlin's fixture too. Nothing sends one yet.
-    static let contractPutAway = MacroTodayMoreRequest(
-        hidden: [MacroPutAway(key: "yesterday-2026-12-13", untilMillis: HandLog.at(9, daysAgo: -7))])
+    /// Zinc put away until Thursday: `macro-today-more-request.json`, and Kotlin's fixture too.
+    static let contractPutAway = MacroTodayMoreRequest(hidden: [MacroPutAway(key: "zinc", untilMillis: HandLog.at(9, daysAgo: -3))])
 }
 
 extension MacroFitsRequest {
@@ -732,7 +735,18 @@ extension MacroTodayMore {
             weekly: MacroWeight(text: "-0.45", unit: "kg"), verdict: "slower", pace: "slower than planned", paceShort: "slower"),
         dayState: MacroDayState(
             day: "2026-12-14", chosen: "partial",
-            choices: [MacroChoice(id: "complete", label: "Complete"), MacroChoice(id: "partial", label: "Partly logged")]))
+            choices: [MacroChoice(id: "complete", label: "Complete"), MacroChoice(id: "partial", label: "Partly logged")]),
+        shape: .contractFood)
+
+    /// `macro-today-more-over-limit.json`, and Kotlin's fixture too.
+    static let contractOverLimit = MacroTodayMore(
+        revision: 12,
+        upNext: [
+            MacroUpNextItem(
+                id: "overLimit.zinc", kind: "overLimit", actions: ["putAway"], foods: [],
+                overLimit: MacroOverLimit(key: "zinc", label: "Zinc", source: "Zinc 50", upper: MacroQuantity(value: 40, unit: "mg")),
+                onTarget: false)
+        ], shape: .contractNone)
 }
 
 extension MacroWeighInRequest {
@@ -907,8 +921,12 @@ extension MacroAmountScreen {
                 MacroAmountChoice(value: 1.5, text: "1½", unit: "cups", chosen: true),
             ],
             ruler: MacroAmountRuler(value: 1.5, most: 4, step: 0.5, text: "1½", unit: "cups"), kcal: 308, protein: 6, carbs: 67, fat: 1,
-            canSave: true,
-            fractions: true, changed: true, timeMillis: HandLog.at(8)), letGo: true)
+            nutrients: MacroPortionNutrients(
+                rows: [
+                    MacroPortionNutrient(key: "iron", label: "Iron", value: MacroQuantity(value: 2.8, unit: "mg"), percent: 35),
+                    MacroPortionNutrient(key: "omega6", label: "Omega-6", value: MacroQuantity(value: 0.15, unit: "g")),
+                ], sugar: MacroQuantity(value: 0.12, unit: "g")),
+            canSave: true, fractions: true, changed: true, timeMillis: HandLog.at(8)), letGo: true)
 
     /// A food that's in no catalog, opened: `macro-amount-screen-times.json`, and Kotlin's fixture too.
     static func contractTimes() throws -> MacroAmountScreen {
