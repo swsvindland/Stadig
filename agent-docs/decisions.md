@@ -2,10 +2,10 @@
 
 Product calls an agent made without your sign-off, newest first: what was decided, why when it isn't obvious, and what's still open. "You" is the owner. A call that's settled, superseded or no longer true is changed or deleted, not kept as history: git has every older version, including the 445 KB one this was compacted from on 2026-11-30.
 
-- **A day done twice in one of Program's columns is both sessions** (2026-12-29, `claude/android-apps`, all platforms). Not signed off by the owner. A block begun on a Friday has a last loading week of ten days, and Friday's session comes round twice in it; so can a session in a deload that a trip makes longer.
+- **A day done twice in one of Program's columns is both sessions** (2026-12-29, `claude/android-apps`, all platforms). Not signed off by the owner. A block begun on a Friday has a last loading week of ten days, and Friday's session comes round twice in it. So can a session in a deload that's taken early on a Friday, Saturday or Sunday (ten, nine or eight days), in one that a trip makes longer, and in a week from Friday to Thursday when someone is ahead of the plan.
   - **The cell says of both sessions' sets what it says of one's:** how many, the heaviest one's load and reps, and how each went. It showed the later session alone. Ten ratings can be more than an iPad's column holds, so a cell draws as many as fit and VoiceOver reads them all. If wrong, one function (`ProgramLayout.doneCell`).
   - **Another lift done in its place one of the two times isn't added to it,** nor compared with it: the cell has the lift's own sets alone, and what the other did is in History. With another lift both times it has theirs, as a week with one session does, or the last one's when they differ.
-  - **While the second is still to come the column says Today or Next,** in place of the day the first was done, and its cells keep what the first did.
+  - **While the second is still to come the column says Today or Next,** in place of the day the first was done, and its cells keep what the first did. It has to fall in the column, in a later Monday-to-Sunday week than the first, on a training day that isn't away. If wrong, someone who trains ahead of the plan reads Next where they looked for the day it was done.
   - **The rulers over the weeks stay the plan's,** one session of each day, though more is trained in such a week.
 
 - **Android M3b: the history as a table** (2026-12-29, `claude/android-apps`). Not signed off by the owner. No page shows it yet. How it works is in `docs/android.md` (The app model).

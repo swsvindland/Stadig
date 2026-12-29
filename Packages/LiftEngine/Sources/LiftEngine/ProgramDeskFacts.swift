@@ -56,6 +56,8 @@ public struct ProgramDeskFacts: Sendable {
         public var weeks: [ProgramLayout.LedgerDayWeek]
         /// The next session's, when it's this day's.
         public var nextMinutes: Int?
+        /// Whether the column marked next says Today. A day done there already says it on the day it comes again, not on one that's away.
+        public var nextIsToday: Bool
         public var lifts: [Lift]
         /// Conditioning, its minutes the same every week.
         public var conditioning: [ProgramRow]
@@ -77,7 +79,8 @@ public struct ProgramDeskFacts: Sendable {
         let block = mesocycle.block
         let today = snapshot.today
         let next = current ? snapshot.plan() : nil
-        let nextOn = snapshot.analysis?.next.flatMap { $0.scheduledToday ? today : $0.nextDay }
+        let nextOn = snapshot.nextSessionOn
+        let scheduledToday = snapshot.analysis?.next?.scheduledToday == true
         let records = current ? sessions : []
         let weeks = ProgramLayout.weeks(of: mesocycle, records: records)
         // The block's weeks among the columns. One outside it is there because it was trained in.
@@ -138,12 +141,34 @@ public struct ProgramDeskFacts: Sendable {
                 }
             }
             order += lifts.map(\.id) + conditioning.map(\.id) + extras.compactMap(\.rows.first?.id)
+            let across = ProgramLayout.ledger(day: day, of: mesocycle, records: records, next: next, nextOn: nextOn, today: today)
             return DeskDay(
                 id: day.id, name: day.name, workSets: day.strengthSlots.map { $0.sets(week: 0) }.reduce(0, +), minutes: day.minutes,
                 mobilityMinutes: day.mobilityMinutes,
-                weeks: ProgramLayout.ledger(day: day, of: mesocycle, records: records, next: next, nextOn: nextOn, today: today),
-                nextMinutes: next?.dayID == day.id ? next?.estimatedMinutes : nil, lifts: lifts, conditioning: conditioning, extras: extras)
+                weeks: across,
+                nextMinutes: next?.dayID == day.id ? next?.estimatedMinutes : nil,
+                nextIsToday: across.contains { $0.isNext && ($0.done == nil ? scheduledToday : nextOn == today) }, lifts: lifts,
+                conditioning: conditioning, extras: extras)
         }
         self.order = order
+    }
+}
+
+extension LiftSnapshot {
+    /// The day the next session falls on: today when it's today's, else the first training day to come, and past any trip, which has none.
+    public var nextSessionOn: Day? {
+        guard let analysis, let next = analysis.next else { return nil }
+        let training = profile.schedule.trainingDays
+        guard !training.isEmpty else { return nil }
+        var day = next.scheduledToday ? today : today.adding(days: 1)
+        while true {
+            if let trip = analysis.vacations.first(where: { $0.contains(day) }) {
+                day = trip.end.adding(days: 1)
+            } else if training.contains(day.weekday) {
+                return day
+            } else {
+                day = day.adding(days: 1)
+            }
+        }
     }
 }

@@ -106,7 +106,7 @@ struct DeskDayView: Codable, Equatable {
 struct DeskDayWeekView: Codable, Equatable {
     /// The day it was done, the later of two in one column.
     var done: String?
-    /// The next session. With `done` too, in a column of more than a week that has the day coming once more: it's drawn as next.
+    /// The next session. With `done` too, in a column that has the day coming once more: it's drawn as next.
     var next: Bool
     /// Gone without being done: "Not done".
     var missed: Bool
@@ -342,12 +342,11 @@ struct NextBlockColumnView: Codable, Equatable {
 extension DeskView {
     /// The mesocycle `desk` was made of: the one running now as its trips leave it.
     init(
-        _ mesocycle: Mesocycle, desk: ProgramDeskFacts, starts: Day?, editable: Bool, heat: PlanHeatView?,
-        scheduledToday: Bool, unit: WeightUnit
+        _ mesocycle: Mesocycle, desk: ProgramDeskFacts, starts: Day?, editable: Bool, heat: PlanHeatView?, unit: WeightUnit
     ) throws(LiftCoreError) {
         let block = mesocycle.block
         var days: [DeskDayView] = []
-        for day in desk.days { days.append(try DeskDayView(day, scheduledToday: scheduledToday, unit: unit)) }
+        for day in desk.days { days.append(try DeskDayView(day, unit: unit)) }
         self.init(
             mesocycleID: mesocycle.id.uuidString, kind: block.kind.label, split: mesocycle.split.label, start: block.start.iso,
             end: block.end.iso, minutes: mesocycle.minutesPerSession, headline: mesocycle.rationale.headline,
@@ -380,14 +379,14 @@ extension DeskWeekView {
 }
 
 extension DeskDayView {
-    fileprivate init(_ day: ProgramDeskFacts.DeskDay, scheduledToday: Bool, unit: WeightUnit) throws(LiftCoreError) {
+    fileprivate init(_ day: ProgramDeskFacts.DeskDay, unit: WeightUnit) throws(LiftCoreError) {
         let comesNext = day.weeks.contains(where: \.isNext)
         var rows: [DeskLiftView] = []
         for lift in day.lifts { rows.append(try DeskLiftView(lift, unit: unit)) }
         self.init(
             dayID: day.id.uuidString, name: day.name, lifts: day.lifts.count, workSets: day.workSets, minutes: day.minutes,
             mobilityMinutes: day.mobilityMinutes > 0 ? day.mobilityMinutes : nil,
-            next: comesNext ? (scheduledToday ? "today" : "next") : nil, nextMinutes: comesNext ? day.nextMinutes : nil,
+            next: comesNext ? (day.nextIsToday ? "today" : "next") : nil, nextMinutes: comesNext ? day.nextMinutes : nil,
             weeks: day.weeks.map { DeskDayWeekView(done: $0.done?.iso, next: $0.isNext, missed: $0.missed) }, rows: rows,
             cardio: day.conditioning.map(DeskLineView.init(cardio:)),
             extras: day.extras.map { extra in

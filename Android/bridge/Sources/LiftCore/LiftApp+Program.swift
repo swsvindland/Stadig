@@ -53,7 +53,7 @@ extension LiftApp {
             desk: ProgramDeskFacts(
                 shown.mesocycle, current: shown.current, in: snapshot, sessions: state.sessions, timeZone: moment.zone),
             starts: !shown.current && shown.saved ? shown.mesocycle.block.start : nil, editable: shown.saved,
-            heat: state.heat(after: shown.mesocycle), scheduledToday: analysis.next?.scheduledToday == true, unit: state.gym.unit)
+            heat: state.heat(after: shown.mesocycle), unit: state.gym.unit)
         return BridgeJSON.string(screen)
     }
 

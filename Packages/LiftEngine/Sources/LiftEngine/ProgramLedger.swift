@@ -29,7 +29,7 @@ extension ProgramLayout {
         /// The heaviest working set's load, or the next session's first work set's. Nil when the
         /// load is picked on the day (a finding-weight set) or still to be worked out.
         public var loadKg: Double?
-        /// Timed work: the heaviest set's seconds.
+        /// Timed work: the heaviest set's seconds, the longest of those.
         public var seconds: Int?
         /// How each working set felt, in order: done cells only.
         public var ratings: [SetRating]
@@ -51,7 +51,7 @@ extension ProgramLayout {
         public var week: BlockWeek
         /// When it was done that week, the last time.
         public var done: Day?
-        /// With `done` too when a column of more than a week has the day coming once more.
+        /// With `done` too when the column has the day coming once more.
         public var isNext: Bool
         /// Gone without being done: never in a week outside the block, which asked nothing.
         public var missed: Bool
@@ -166,7 +166,7 @@ extension ProgramLayout {
         }
         let exerciseID = logs.contains { $0.exerciseID == slot.exerciseID } ? slot.exerciseID : logs.last?.exerciseID
         let work = logs.filter { $0.exerciseID == exerciseID }.flatMap(\.work)
-        guard let top = work.max(by: { ($0.loadKg, $0.reps) < ($1.loadKg, $1.reps) }) else {
+        guard let top = work.max(by: { ($0.loadKg, $0.reps, $0.seconds ?? 0) < ($1.loadKg, $1.reps, $1.seconds ?? 0) }) else {
             return LedgerCell(
                 week: week, state: .missed, sets: 0, reps: slot.repRange.label, loadKg: nil, seconds: nil, ratings: [], changeKg: nil)
         }
@@ -177,8 +177,8 @@ extension ProgramLayout {
             style: work.first { !($0.parts ?? []).isEmpty }?.style)
     }
 
-    /// A day's sessions in each of the columns, by its place, the oldest first. There can be two in one of more than a week: a block's last
-    /// loading week has the days the block gained.
+    /// A day's sessions in each of the columns, by its place, the oldest first. There can be two in one: a block's last loading week has the
+    /// days the block gained, a deload those of a trip, and any week begun on another day than Monday has two of the calendar's in it.
     private static func sessions(of day: PlannedDay, in mesocycle: Mesocycle, weeks: [TrainingBlock.Week], records: [SessionRecord])
         -> [Int: [SessionRecord]]
     {
@@ -200,15 +200,14 @@ extension ProgramLayout {
         return done[week] == nil ? week : nil
     }
 
-    /// The column of more than a week that has this day done, and has it coming once more: `date`, the next session's, is in it, and in a
-    /// later Monday-to-Sunday week than the last time.
+    /// The column that has this day done, and has it coming once more: `date`, the next session's, is in it, and in a later
+    /// Monday-to-Sunday week than the last time.
     private static func weekAgain(
         of day: PlannedDay, in mesocycle: Mesocycle, weeks: [TrainingBlock.Week], next: SessionPlan?, on date: Day?,
         done: [Int: [SessionRecord]]
     ) -> Int? {
         guard let next, let date, next.mesocycleID == mesocycle.id, next.dayID == day.id,
             let index = weeks.firstIndex(where: { !$0.week.isOutside && $0.range.contains(date) }),
-            weeks[index].range.start.days(until: weeks[index].range.end) >= 7,
             let last = done[index]?.last, last.day.startOfWeek < date.startOfWeek
         else { return nil }
         return index

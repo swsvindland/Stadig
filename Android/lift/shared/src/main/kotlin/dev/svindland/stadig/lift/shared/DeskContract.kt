@@ -117,7 +117,7 @@ data class DeskDayView(
 data class DeskDayWeekView(
     /** The day it was done, the later of two in one column. */
     val done: String?,
-    /** The next session. With [done] too, in a column of more than a week that has the day coming once more: it's drawn as next. */
+    /** The next session. With [done] too, in a column that has the day coming once more: it's drawn as next. */
     val next: Boolean,
     /** Gone without being done: "Not done". */
     val missed: Boolean,

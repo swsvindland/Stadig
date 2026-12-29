@@ -24,6 +24,9 @@ struct ProgramDesk: View {
         var sessions: Int
         var latest: Date?
         var today: Day
+        /// When the next session is, and whether today has one: by the training days and the trips, which nothing else here has.
+        var nextSessionOn: Day?
+        var scheduledToday: Bool
         var avoid: Set<String>
         var unit: WeightUnit
         var current: Bool
@@ -70,8 +73,9 @@ struct ProgramDesk: View {
     private var key: Key {
         Key(
             mesocycle: mesocycle, sessions: model.sessions.count, latest: model.sessions.map(\.updatedAt).max(), today: model.today,
-            avoid: model.settings.avoid, unit: model.gym.unit, current: current, pairsSupersets: model.settings.pairsSupersets,
-            plansSetStyles: model.settings.plansSetStyles, experience: model.profile?.experience)
+            nextSessionOn: model.knownNow.nextSessionOn, scheduledToday: model.analysis?.next?.scheduledToday == true, avoid: model.settings.avoid,
+            unit: model.gym.unit, current: current, pairsSupersets: model.settings.pairsSupersets, plansSetStyles: model.settings.plansSetStyles,
+            experience: model.profile?.experience)
     }
 
     /// The lifts' names in a column of their own; the weeks share the rest evenly.
@@ -168,6 +172,7 @@ struct DeskContent {
         let weeks: [ProgramLayout.LedgerDayWeek]
         /// "~57 min" for the next session.
         let nextMinutes: Int?
+        let nextIsToday: Bool
         let lifts: [Lift]
         /// Conditioning, its minutes the same every week.
         let conditioning: [ProgramRow]
@@ -242,6 +247,7 @@ extension DeskContent.DeskDay {
         line = [caption, mobility].compactMap(\.self).joined(separator: " · ")
         weeks = day.weeks
         nextMinutes = day.nextMinutes
+        nextIsToday = day.nextIsToday
         lifts = day.lifts
         conditioning = day.conditioning
         extras = day.extras
@@ -302,7 +308,6 @@ private struct WeekHeader: View {
 /// A day of the block: its name and what's in it, when it was done each week, its lifts across the
 /// weeks, and the rest of the day as quiet lines.
 private struct DaySection<Menu: View>: View {
-    @Environment(AppModel.self) private var model
     let day: DeskContent.DeskDay
     let content: DeskContent
     let layout: DeskLayout
@@ -362,7 +367,7 @@ private struct DaySection<Menu: View>: View {
             .frame(width: layout.names, alignment: .leading)
             ForEach(Array(day.weeks.enumerated()), id: \.offset) { _, week in
                 Group {
-                    // Before the day it was done: a longer last week can have it done once and coming again.
+                    // Before the day it was done: a column can have it done once and coming again.
                     if week.isNext {
                         HStack(spacing: 6) {
                             Circle().fill(Color.accentColor).frame(width: 7, height: 7)
@@ -392,11 +397,10 @@ private struct DaySection<Menu: View>: View {
         Text(day.name).font(.system(size: 15, weight: .bold)).tracking(-0.2).foregroundStyle(Ink.text).fixedSize()
     }
 
-    /// "Tonight · ~57 min", or "Next · ~57 min" when it isn't today's.
+    /// "Today · ~57 min", or "Next · ~57 min" when it isn't today's.
     private var nextLabel: String {
-        let today = model.analysis?.next?.scheduledToday == true
         let minutes = day.nextMinutes.map { " · ~\($0) min" } ?? ""
-        return (today ? "Today" : "Next") + minutes
+        return (day.nextIsToday ? "Today" : "Next") + minutes
     }
 }
 
