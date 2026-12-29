@@ -716,7 +716,7 @@ extension MacroCoreSuites {
         }
 
         /// A sheet opened after a restore, or an erase, finds its own food again, over its own save too. One from before it that has saved isn't
-        /// known any more.
+        /// known any more, though the food it was opened on is.
         @Test func aSheetOpenedAfterARestoreSaves() throws {
             let eaten = HandLog.banana(at: HandLog.at(8))
             let app = try HandLog.app([eaten], catalog: HandLog.usda)
@@ -727,7 +727,7 @@ extension MacroCoreSuites {
             let saved = MacroApp.copyID(try #require(try HandLog.stored(app).first), in: nil)
             try #require(app.openedFoods[copy] == eaten && app.sheetSaves[saved] != nil)
             try Self.restore(app)
-            #expect(app.openedFoods[copy] == nil && app.sheetSaves[saved] == nil)
+            #expect(app.openedFoods[copy] == eaten && app.sheetSaves[saved] == nil)
             #expect(try old.save().kind == "tooLate")
             var sheet = try AmountSheet(app, entry: eaten)
             try sheet.type("200")

@@ -601,6 +601,33 @@ extension MacroCoreSuites {
             #expect(try app.database.all(ProfileRecord.self).count == 1 && app.database.all(WeighIn.self).count == 1)
         }
 
+        /// Everything is gone by then, so it isn't said to have failed: nobody is set up, whatever can be read.
+        @Test func anEraseThatCantBeReadBackIsDone() throws {
+            let app = try HandLog.app([HandLog.food("Oats", 400, at: HandLog.at(8))])
+            let before = app.revision
+            app.beforeRead = { .storage("gone") }
+            let status = try HandData.erase(app)
+            #expect(!status.onboarded && status.revision == before + 1)
+            #expect(app.records == nil && app.analysed == nil)
+            app.mend()
+            #expect(try BackupFile(data: HandData.contents(app)).records.isEmpty)
+            #expect(try !HandLog.settle(app).onboarded)
+        }
+
+        /// The foods whose sheets were opened are the last person's.
+        @Test func anEraseForgetsTheSheets() throws {
+            let eaten = HandLog.banana(at: HandLog.at(8))
+            let app = try HandLog.app([eaten], catalog: HandLog.usda)
+            var sheet = try AmountSheet(app, entry: eaten)
+            try sheet.type("100")
+            #expect(try sheet.save().kind == "saved")
+            let copy = try #require(sheet.amount.state.copy)
+            let saved = MacroApp.copyID(try #require(try HandLog.stored(app).first), in: nil)
+            try #require(app.openedFoods[copy] == eaten && app.sheetSaves[saved] != nil)
+            _ = try HandData.erase(app)
+            #expect(app.openedFoods[copy] == nil && app.sheetSaves[saved] == nil)
+        }
+
         // MARK: Everything that's held
 
         /// A field that's added is named in `Held`, whose `letGo` doesn't build until somebody has said what becomes of it.

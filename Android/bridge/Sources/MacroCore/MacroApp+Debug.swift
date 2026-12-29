@@ -44,7 +44,8 @@ extension MacroApp {
         return BridgeJSON.string(status(moment))
     }
 
-    /// Debug builds' "Erase everything", as `BridgeJSON` of the `MacroAppStatus` after it: nobody is set up.
+    /// Debug builds' "Erase everything", as `BridgeJSON` of the `MacroAppStatus` after it: nobody is set up. Once it's all gone it's no
+    /// failure any more, also when what's left can't be read.
     public func debugErase(nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         do {
@@ -54,7 +55,11 @@ extension MacroApp {
         }
         revision += 1
         for held in Held.allCases { letGo(of: held, after: .erase) }
-        try analysed(at: moment)
+        do throws(MacroCoreError) {
+            try analysed(at: moment)
+        } catch {
+            Self.dataLog.error("Couldn't read again after an erase: \(String(describing: error), privacy: .public)")
+        }
         return BridgeJSON.string(status(moment))
     }
 

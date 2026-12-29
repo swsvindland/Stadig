@@ -10,7 +10,7 @@ import SystemRecords
 // with counts and sizes, and never a file's name or where it is.
 
 extension MacroApp {
-    private static let dataLog = StadigLogger(subsystem: "dev.svindland.stadig.macro", category: "data")
+    static let dataLog = StadigLogger(subsystem: "dev.svindland.stadig.macro", category: "data")
 
     /// Writes a backup of every record into `folder`, which is made if it isn't there, as `BridgeJSON` of a `MacroBackupMade`. It's in its
     /// place whole or not at all: a failure is `.storage`, and leaves what was there before. There are no shared files in it: nothing is
@@ -143,8 +143,11 @@ extension MacroApp {
         case .records: forgetRecords()
         // With the records. A tap that failed stays known, as one that it's too late for.
         case .scores, .search, .suggestedLog, .loggerSuggestions, .nowChips, .usualOffers, .tileOffers, .matchOffers, .loggerOffers, .fitsOffers,
-            .failedTaps, .openedFoods, .sheetSaves:
+            .failedTaps, .sheetSaves:
             break
+        // Kept after a restore. The iPhone sets an amount in a saved meal without another stamp for the food, and a backup can bring one:
+        // only by the food as it was does the sheet that's open on it know that this is another.
+        case .openedFoods: if what == .erase { openedFoods.empty() }
         // The next call reads the records and has them analysed, whatever these say.
         case .analysed: analysed = nil
         case .due, .stale: break

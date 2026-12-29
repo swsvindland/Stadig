@@ -48,8 +48,8 @@ extension MacroApp {
     /// person's own foods, and the log at their corrections, go too, or somebody else's search would list them. So does all that's on offer:
     /// a restore can bring other numbers for a food, and after an erase it isn't theirs. What's offered next has other ids.
     ///
-    /// The logged foods whose sheets were opened, and what those sheets saved, are looked up by the names they were kept under. They're
-    /// emptied and the names stay, or no sheet opened from then on would find its own again, and every save would be too late.
+    /// What the sheets of logged foods saved is looked up by the names it was kept under. It's emptied and the names stay, or no sheet
+    /// opened from then on would find its own again, and every save would be too late.
     func forgetRecords() {
         records = nil
         scores = ScoreDays()
@@ -57,7 +57,6 @@ extension MacroApp {
         suggestedLog = nil
         loggerSuggestions = nil
         forgetOffers()
-        openedFoods.empty()
         sheetSaves.empty()
     }
 
