@@ -167,6 +167,15 @@ internal class MainStacks(
         if (page !in over) over.add(page)
     }
 
+    /**
+     * Shows the session: the page there is of it, with the exercises' that were opened over it closed, or a new one over all there is. Nothing
+     * is typed on an exercise's page, so nothing is lost with it.
+     */
+    fun showSession() {
+        openOver(SessionKey)
+        while (over.last() is ExerciseKey) over.removeAt(over.lastIndex)
+    }
+
     /** Closes [page] while it's the one on top. Its likes further down, or in a tab nobody sees, stay for whoever opened them. */
     fun close(page: NavKey) {
         if (top == page) back()

@@ -205,19 +205,17 @@ fun MainScreen(
         if (stacks.sessionIsCovered && bar.noneRuns() && stacks.sessionIsCovered) stacks.closeSession()
     }
 
-    fun openSession() = stacks.openOver(SessionKey)
+    fun openSession() = stacks.showSession()
 
     // As it was left there: selected again, the tab that shows would close its pages.
     fun showToday() {
         if (stacks.tab != MainTab.TODAY) stacks.select(MainTab.TODAY)
     }
     LaunchedEffect(links, today, bar, stacks) {
-        links?.waiting?.collect { link ->
-            if (link != null) links.taken()
+        links?.each { link ->
             when (link) {
                 LiftLink.START -> today.startByLink()
                 LiftLink.SESSION -> if (bar.noneRuns()) showToday() else openSession()
-                null -> Unit
             }
         }
     }

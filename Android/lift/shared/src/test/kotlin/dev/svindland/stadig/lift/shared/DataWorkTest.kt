@@ -391,6 +391,24 @@ class DataWorkTest {
             assertFalse(data.restoring.value)
         }
 
+    /** While the file is still coming in, from a cloud say, a session can be started as before. Then it would be started over what comes. */
+    @Test
+    fun onlySwiftsPartOfARestoreReplacesWhatThereIs() =
+        runTest(dispatcher) {
+            open()
+            var comingIn: Pair<Boolean, Boolean>? = null
+            val hold = CompletableDeferred<Unit>()
+            fake.sheetHold = hold
+            fake.restoreAnswers += STORAGE
+            data.restore(files, Kept("picked", reads = { comingIn = data.restoring.value to data.replacing.value }))
+            advanceUntilIdle()
+            assertEquals(true to false, comingIn)
+            assertTrue(data.replacing.value)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertFalse(data.replacing.value)
+        }
+
     /** The picker makes the file, empty, before the app has anything to put in it. */
     @Test
     fun whatCantBeMadeLeavesNoEmptyFile() =

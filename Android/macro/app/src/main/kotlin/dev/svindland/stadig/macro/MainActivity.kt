@@ -24,6 +24,7 @@ import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.asOnAPhoneIn
 import dev.svindland.stadig.design.inTextLocale
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.takeArguments
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroStoreChoice
 import kotlinx.coroutines.launch
@@ -48,7 +49,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val arguments = LaunchArguments.parse(intent.getStringArrayExtra("args")?.toList().orEmpty(), BuildConfig.DEBUG)
+        val arguments = LaunchArguments.parse(intent.takeArguments(BuildConfig.DEBUG), BuildConfig.DEBUG)
         val store = if (arguments.inMemoryStore) MacroStoreChoice.InMemory else MacroStoreChoice.File
         // A recreate (savedInstanceState != null) keeps the model the application holds; see MacroModels.
         val fresh = savedInstanceState == null

@@ -28,6 +28,7 @@ import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.asOnAPhoneIn
 import dev.svindland.stadig.design.inTextLocale
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.takeArguments
 import dev.svindland.stadig.lift.rest.RestAlarmReceiver
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftLink
@@ -48,8 +49,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isASecondOne()) return finish()
         enableEdgeToEdge()
-        val arguments = LaunchArguments.parse(intent.getStringArrayExtra("args")?.toList().orEmpty(), BuildConfig.DEBUG)
+        val arguments = LaunchArguments.parse(intent.takeArguments(BuildConfig.DEBUG), BuildConfig.DEBUG)
         val store = if (arguments.inMemoryStore) LiftStoreChoice.InMemory else LiftStoreChoice.File
         // A recreate (savedInstanceState != null) keeps the model the application holds; see LiftModels.
         val fresh = savedInstanceState == null
@@ -61,7 +63,7 @@ class MainActivity : ComponentActivity() {
                 liveNotice = arguments.liveNotice,
             )
         model = app
-        val factory = viewModelFactory { initializer { LiftLinks(app.state, app.data.restoring) } }
+        val factory = viewModelFactory { initializer { LiftLinks(app.state, app.data.replacing) } }
         val links = ViewModelProvider(this, factory)[LiftLinks::class]
         this.links = links
         // The tap that opened the app is followed once. The activity made again has its intent still, and so has an app that was left with
@@ -102,8 +104,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * An app that a link opened, with a page of Android's over it, the one a file is picked on say, and opened from its icon then: Android makes
+     * another over that page, since the icon's intent isn't the one the task began with. What was there has come forward by now, as it was left.
+     */
+    private fun isASecondOne() =
+        !isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+
     /** A tap outside the app while it's open. The intent isn't kept: a recreate reads the launch arguments from the first. */
     override fun onNewIntent(intent: Intent) {
+        // Android tells its own listeners in the next line, so what else came along goes first.
+        intent.takeArguments(BuildConfig.DEBUG)
         super.onNewIntent(intent)
         follow(intent)
     }

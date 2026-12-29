@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.LocaleManager
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.os.LocaleList
 import android.os.ParcelFileDescriptor
 import android.view.WindowInsets
@@ -321,7 +322,7 @@ internal class SheetHost(
     /**
      * The app, as a debug launch with [args] opens it, on a phone in [language], and [first] of what's there waited for. `-locale` won't
      * do: what it tells the page doesn't reach a sheet, whose window reads the phone's own. [action] and [flags] are the intent's, for a
-     * launch by a link.
+     * launch by a link, and [extras] what else comes with it. The app it opened before is closed.
      */
     fun launch(
         vararg args: String,
@@ -331,7 +332,9 @@ internal class SheetHost(
         first: String = "today.scores",
         action: String? = null,
         flags: Int = 0,
+        extras: Bundle = Bundle.EMPTY,
     ) {
+        scenario?.close()
         if (language != null) {
             inLanguage = true
             speak(LocaleList.forLanguageTags(language))
@@ -347,9 +350,14 @@ internal class SheetHost(
             Intent(
                 instrumentation.targetContext,
                 MainActivity::class.java,
-            ).putExtra("args", all).setAction(action).addFlags(flags)
+            ).putExtras(extras).putExtra("args", all).setAction(action).addFlags(flags)
         scenario = ActivityScenario.launch<MainActivity>(intent)
         waitFor(first, timeout = 30_000)
+    }
+
+    /** Does [act] with the activity that's open. */
+    fun onActivity(act: (ComponentActivity) -> Unit) {
+        checkNotNull(scenario).onActivity { act(it as ComponentActivity) }
     }
 
     /** [page]'s clock goes on to [millis], and the app reads what day it is, as it does by the minute. */

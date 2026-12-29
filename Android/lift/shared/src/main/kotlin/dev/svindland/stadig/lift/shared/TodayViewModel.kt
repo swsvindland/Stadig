@@ -152,7 +152,7 @@ class TodayViewModel(
     }
 
     /**
-     * Starts the session for the length picked. One start is out at a time (a double tap starts one session), and when the
+     * Starts the session, for the length picked unless a link asked. One start is out at a time (a double tap starts one session), and when the
      * answer shows a session running it sends [TodayEvent.OpenSession]. An answer without one (there was nothing to start any
      * more) has the page read again. One that fails wasn't saved, and is started again from the model's [LiftAppModel.tryAgain]:
      * Swift answers with the session there is when the first one got there after all.
@@ -161,9 +161,10 @@ class TodayViewModel(
         startDismissed = false
         if (starting) return
         starting = true
+        val minutes = if (byLink) null else picked
         viewModelScope.launch {
             try {
-                when (val answer = model.session(SessionRequest.of(SessionActions.START, minutes = picked))) {
+                when (val answer = model.session(SessionRequest.of(SessionActions.START, minutes = minutes))) {
                     is BridgeResult.Ok -> {
                         problems.settle(START)
                         val runs = answer.value.live != null
@@ -191,7 +192,8 @@ class TodayViewModel(
 
     /**
      * [start], asked for from outside the app: the widget or the icon's shortcut. The person may have left the app on any of its pages, so
-     * what comes of it is [linked]'s to tell and not Today's. With a session running, Swift answers with that one.
+     * what comes of it is [linked]'s to tell and not Today's. It's the block's own length, as iOS's link has it: nobody sees there what was
+     * picked on Today, which keeps it for its own Start. With a session running, Swift answers with that one.
      */
     fun startByLink() {
         byLink = true

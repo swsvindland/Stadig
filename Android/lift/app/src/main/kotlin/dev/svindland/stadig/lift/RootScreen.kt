@@ -152,7 +152,7 @@ private fun Page(
                     )
                 } else {
                     // There's nothing to start yet, and the end of setup isn't to start what was asked for before it.
-                    LaunchedEffect(links) { links?.waiting?.collect { if (it != null) links.taken() } }
+                    LaunchedEffect(links) { links?.each {} }
                     // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
                     val onboarding =
                         viewModel {

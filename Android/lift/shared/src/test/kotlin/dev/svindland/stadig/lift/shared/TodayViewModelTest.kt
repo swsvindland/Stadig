@@ -525,6 +525,26 @@ class TodayViewModelTest {
             assertNull(model.problem.value)
         }
 
+    /** As on the iPhone. 30 minutes picked on Monday aren't for the icon's tap on Wednesday, and Today still has them for its own Start. */
+    @Test
+    fun aLinkStartsTheBlocksOwnLength() =
+        runTest {
+            fake.statusAnswers += status()
+            repeat(5) { fake.todayAnswers += screen("Upper A") }
+            val model = model()
+            val viewModel = shown(model)
+            viewModel.pick(30)
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            viewModel.startByLink()
+            repeat(2) { fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen()) }
+            model.tryAgain()
+            assertEquals(true, viewModel.linked.first())
+            assertEquals(30, fake.todayMinutes.last())
+            viewModel.start()
+            assertEquals(TodayEvent.OpenSession, viewModel.events.first())
+            assertEquals(listOf(null, null, 30), fake.sessionCalls.map { it.minutes })
+        }
+
     @Test
     fun thePickSurvivesTheHandle() =
         runTest {

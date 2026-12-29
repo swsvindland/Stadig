@@ -119,6 +119,21 @@ class ExerciseStackTest {
         assertEquals(listOf(PlanKey, day, squat, hack), plan.toList())
     }
 
+    /** From the rest's notification with the page of the lift that rests open, say. The session is the one that was there. */
+    @Test
+    fun theSessionIsShownWithoutTheExercisesOverIt() {
+        val summary = SummaryKey("last")
+        stacks.open(squat, from = PlanKey)
+        stacks.openOver(summary)
+        stacks.showSession()
+        assertEquals("It opens", listOf(summary, SessionKey), over.toList())
+        for (page in listOf(squat, hack)) stacks.openOver(page)
+        repeat(2) { stacks.showSession() }
+        assertEquals(listOf(summary, SessionKey), over.toList())
+        assertEquals(SessionKey, stacks.top)
+        assertEquals("Plan's stays", listOf(PlanKey, squat), plan.toList())
+    }
+
     /** Back from one would be the session that's over. A summary stays, and so does what's in the tabs. */
     @Test
     fun theSessionsEndTakesItsExercisesToo() {

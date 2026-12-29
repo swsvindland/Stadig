@@ -1,17 +1,23 @@
 package dev.svindland.stadig.lift
 
+import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutManager
+import android.os.Bundle
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.svindland.stadig.design.takeArguments
 import dev.svindland.stadig.lift.shared.LiftLink
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -140,6 +146,21 @@ class LinksTest {
         assertNoSessionOpens()
     }
 
+    /** The rest's end, say, with the page of the lift that rests open. The session is what's asked for, and Back from it is Today. */
+    @Test
+    fun aLinkShowsTheSessionUnderAnExercisesPage() {
+        host.launch("-startSession", "-sessionAt", "rest", first = "rest.clock")
+        host.tap("session.options")
+        host.tap("session.aboutExercise")
+        host.waitFor("library.name")
+        host.waitFor("rest.clock", shown = false)
+        follow(LiftLink.SESSION)
+        host.waitFor("rest.clock")
+        host.waitFor("library.name", shown = false)
+        Espresso.pressBack()
+        host.waitFor("today.resumeSession")
+    }
+
     /** The session opens over Today and its sheet, which is there again as it was when the session is minimized. */
     @Test
     fun aLinkWhileAppIsOpenOnASheet() {
@@ -176,6 +197,115 @@ class LinksTest {
         context.startActivity(linkIntent(context, LiftLink.START).setAction("dev.svindland.stadig.lift.OTHER"))
         assertNoSessionOpens()
         assertTrue("Plan went", host.exists("plan.screen"))
+    }
+
+    /**
+     * Any app can open this one, and Android hands what it sends along to the pages' ViewModels as what they had kept themselves: a length
+     * picked on Today, or the tape's sheet with something typed.
+     */
+    @Test
+    fun whatAnotherAppSendsAlongIsLetGoOf() {
+        val length = { rule.rowWords("today.heroMinutes").words }
+        host.launch(first = "today.heroMinutes")
+        val whole = length()
+        val picked = Bundle().apply { putInt("minutes", 1) }
+        val typed =
+            Bundle().apply {
+                putString("minutes", "thirty")
+                putString("measurement", "")
+                putString("measurementTyped", """{"waist":"82.5"}""")
+            }
+        for (extras in listOf(picked, typed)) {
+            host.launch(first = "today.heroMinutes", extras = extras)
+            assertEquals("$extras", whole, length())
+            assertFalse("The tape's sheet opened", host.exists("measurements.waist"))
+            host.onActivity { assertEquals(setOf("args"), it.intent.extras?.keySet()) }
+        }
+        // Nor with the app open.
+        var told: Intent? = null
+        host.onActivity { activity -> activity.addOnNewIntentListener { told = it } }
+        context.startActivity(linkIntent(context, LiftLink.SESSION).putExtras(picked))
+        host.waitUntil("The app is told") { told != null }
+        assertNull(told?.extras)
+    }
+
+    /** A debug build has its launch arguments that way, and a release nothing. */
+    @Test
+    fun onlyADebugBuildReadsWhatComesAlong() {
+        val sent = { Intent().putExtra("args", arrayOf("-tab", "plan")).putExtra("minutes", 1) }
+        val debug = sent()
+        assertEquals(listOf("-tab", "plan"), debug.takeArguments(debug = true))
+        // The activity made again reads them again.
+        assertEquals(listOf("-tab", "plan"), debug.takeArguments(debug = true))
+        assertEquals(setOf("args"), debug.extras?.keySet())
+        val release = sent()
+        assertEquals(emptyList<String>(), release.takeArguments(debug = false))
+        assertNull(release.extras)
+    }
+
+    /**
+     * The app a link opened, with a page of Android's over it, the one a file is picked on say, opened from its icon. It comes forward as it
+     * was left: a second one over that page would have the same session and pages of its own.
+     */
+    @Test
+    fun theIconBringsForwardWhatALinkOpened() {
+        host.launch(action = LiftLink.START.action, first = "session.screen")
+        host.onActivity { it.startActivity(Intent(it, ComponentActivity::class.java)) }
+        val app = context.applicationContext as Application
+        val open = AppsOpen().also(app::registerActivityLifecycleCallbacks)
+        try {
+            host.waitUntil("A page is over the app") { open.front is ComponentActivity && open.front !is MainActivity }
+            val icon = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+            // What the home screen has with it. The arguments are for the one that's made in this case, or it would open the person's own store.
+            icon
+                .addFlags(
+                    Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED,
+                ).putExtra("args", arrayOf("-inMemoryStore", "-uiTesting"))
+            context.startActivity(icon)
+            Thread.sleep(3_000)
+            assertEquals("Another was made and stays", open.made, open.gone)
+            assertTrue("${open.front} is in front", open.front !is MainActivity)
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(open)
+        }
+    }
+
+    /** The app's activities that are made while it listens, and the one that's in front. */
+    private class AppsOpen : Application.ActivityLifecycleCallbacks {
+        @Volatile
+        var made = 0
+
+        @Volatile
+        var gone = 0
+
+        @Volatile
+        var front: Activity? = null
+
+        override fun onActivityCreated(
+            activity: Activity,
+            savedInstanceState: Bundle?,
+        ) {
+            if (activity is MainActivity) made += 1
+        }
+
+        override fun onActivityStarted(activity: Activity) = Unit
+
+        override fun onActivityResumed(activity: Activity) {
+            front = activity
+        }
+
+        override fun onActivityPaused(activity: Activity) = Unit
+
+        override fun onActivityStopped(activity: Activity) = Unit
+
+        override fun onActivitySaveInstanceState(
+            activity: Activity,
+            outState: Bundle,
+        ) = Unit
+
+        override fun onActivityDestroyed(activity: Activity) {
+            if (activity is MainActivity) gone += 1
+        }
     }
 
     /** Its file has the package, the class and the action by hand. */

@@ -25,16 +25,17 @@ enum class LiftLink(
 }
 
 /**
- * The link the app was opened by, from the tap until the main screen has [taken] it, which is once. With the app open that's at once, and in
- * a launch it's after the first read. It lives as long as the activity, made again or not, and not in what's saved of it: a session isn't to
+ * The link the app was opened by, from the tap until the main screen has followed it ([each]), which is once. With the app open that's at once,
+ * and in a launch it's after the first read. It lives as long as the activity, made again or not, and not in what's saved of it: a session isn't to
  * start when the app is brought back hours after the tap.
  *
  * One that can't be followed when it comes is let go of, and nothing starts later by itself. That's so while the app is being read again
- * after a failed start, whose words are on the screen, while a restore runs, and before setup, which the root sees to.
+ * after a failed start, whose words are on the screen, while Swift is [replacing] what there is with a backup, and before setup, which the root
+ * sees to.
  */
 class LiftLinks(
     private val state: StateFlow<AppState>,
-    private val restoring: StateFlow<Boolean>,
+    private val replacing: StateFlow<Boolean>,
 ) : ViewModel() {
     private val mutableWaiting = MutableStateFlow<LiftLink?>(null)
     val waiting: StateFlow<LiftLink?> = mutableWaiting.asStateFlow()
@@ -51,15 +52,27 @@ class LiftLinks(
         if (state is AppState.Ready) failed = false
         if (state is AppState.Failed) {
             failed = true
-            taken()
+            mutableWaiting.value = null
         }
     }
 
+    /** A tap. The same as the one that's being followed is that one; another is followed after it. */
     fun came(link: LiftLink) {
-        if (!failed && !restoring.value) mutableWaiting.value = link
+        if (!failed && !replacing.value) mutableWaiting.value = link
     }
 
-    fun taken() {
-        mutableWaiting.value = null
+    /**
+     * Hands [follow] each link as it comes, and lets go of it only when that's done: if the screen goes meanwhile, the next one follows it. Let
+     * go of first, a second tap on the same while Swift is busy would be put where the flow, which had that one last, sees nothing new. It
+     * would stay, with every tap after it, until a screen made hours later opened the session by itself.
+     */
+    suspend fun each(follow: suspend (LiftLink) -> Unit) {
+        waiting.collect { link ->
+            if (link != null) {
+                follow(link)
+                // Unless another came meanwhile, which is next.
+                mutableWaiting.compareAndSet(link, null)
+            }
+        }
     }
 }
