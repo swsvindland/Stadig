@@ -49,8 +49,11 @@ internal object RestTestSupport {
         shell("dumpsys activity services $PACKAGE/.session.SessionService")
             .substringAfter("active services:", missingDelimiterValue = "")
 
-    /** Whether the session's service runs, as Android sees it: in the foreground, and of the type health (0x100). */
-    fun serviceIsInTheForeground() = service().let { "isForeground=true" in it && "types=0x00000100" in it }
+    /** Whether the session's service runs, as Android sees it: in the foreground, and of the type health (0x100), which 14 was the first to ask. */
+    fun serviceIsInTheForeground() =
+        service().let {
+            "isForeground=true" in it && (Build.VERSION.SDK_INT < 34 || "types=0x00000100" in it)
+        }
 
     fun serviceRuns() = "ServiceRecord{" in service()
 

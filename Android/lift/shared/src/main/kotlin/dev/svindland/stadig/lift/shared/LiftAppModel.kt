@@ -196,8 +196,7 @@ class LiftAppModel(
             scope.launch {
                 zone.filterNotNull().collect { id -> if (readIn != null && id != readIn) refresh() }
             }
-        // They may just have let the app show it, at the first Start's question or in Android's settings.
-        watchingTheFront = scope.launch { cameToFront.collect { if (!ending) lastScreen?.live?.let(running::show) } }
+        watchingTheFront = scope.launch { cameToFront.collect { showAgain() } }
         // A second after the last of a run of answers: each set of a session is one, and what comes of the first read goes ahead of it.
         feedingTheWidget = homeWidget?.let { widget -> scope.launch { marks.collectLatest { feed(widget) } } }
     }
@@ -911,16 +910,30 @@ class LiftAppModel(
         lastScreen?.live?.let(running::show) ?: running.gone()
     }
 
+    /**
+     * The person is back. They may just have let the app show what runs, at the first Start's question or in Android's settings. And it's shown
+     * by what keeps the process from now on: without that, Android has dropped the alarm of a rest still to end that's on the second.
+     */
+    private fun showAgain() {
+        if (ending) return
+        val live = lastScreen?.live ?: return
+        running.show(live)
+        live.restToEnd(clock())?.let(restAlarm::set)
+    }
+
+    /** The alarm for the rest it's in. One that has ended by [now] has had its say. */
+    private fun LiveView.restToEnd(now: Long): RestAlarmRequest? =
+        dock.rest?.takeIf { it.endsAtMillis > now }?.let { RestAlarmRequest(id, it.endsAtMillis, it.upNext) }
+
     private fun matchTheAlarm(
         screen: LiveSessionScreen,
         at: Long,
     ) {
         fromBefore = false
-        val live = screen.live
-        val rest = live?.dock?.rest
-        if (live != null && rest != null) {
+        val rest = screen.live?.restToEnd(at)
+        if (rest != null) {
             armed = rest.endsAtMillis
-            restAlarm.set(RestAlarmRequest(live.id, rest.endsAtMillis, rest.upNext))
+            restAlarm.set(rest)
             return
         }
         // The screen asks again just after a rest's end and finds no rest: that is the rest running out. If the app is in

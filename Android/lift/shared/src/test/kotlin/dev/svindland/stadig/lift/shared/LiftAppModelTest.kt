@@ -99,9 +99,9 @@ class LiftAppModelTest {
     fun aRestSetsTheAlarm() =
         runTest {
             val model = readyModel()
-            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = 5_000))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = NOW + 5_000))
             model.session(SessionRequest.of(SessionActions.LOG, rating = "green"))
-            assertEquals(listOf(RestAlarmRequest("session-1", 5_000, "Set 2 of 3")), alarm.sets)
+            assertEquals(listOf(RestAlarmRequest("session-1", NOW + 5_000, "Set 2 of 3")), alarm.sets)
         }
 
     @Test
@@ -328,12 +328,29 @@ class LiftAppModelTest {
     fun aFailedFinishSetsTheAlarmAgain() =
         runTest {
             val model = readyModel()
-            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = 5_000))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = NOW + 5_000))
             model.session(SessionRequest.of(SessionActions.LOG, rating = "green"))
             fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
             model.finish(FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0))
             val tail = fake.log.takeLast(3)
             assertEquals(listOf("alarm.cancel", "finish", "alarm.set"), tail)
+        }
+
+    /** Set again, the alarm of an end that's gone by would ring at once, and they'd be told of the same rest twice. */
+    @Test
+    fun aFinishThatFailsAfterTheRestSetsNoAlarm() =
+        runTest {
+            val model = readyModel()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = NOW + 5_000))
+            model.session(SessionRequest.of(SessionActions.LOG, rating = "green"))
+            val finish = FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0)
+            fake.finishAnswers += List(2) { BridgeResult.Failed(BridgeProblem.Unexpected) }
+            now = NOW + 4_999
+            model.finish(finish)
+            assertEquals(2, alarm.sets.size)
+            now = NOW + 5_000
+            model.finish(finish)
+            assertEquals(2, alarm.sets.size)
         }
 
     /** The finish was saved, and what Swift read after it wasn't: its rest was set again, and mustn't ring for a session that's over. */

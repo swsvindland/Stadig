@@ -11,10 +11,8 @@ import dev.svindland.stadig.lift.session.SessionChannel
 import dev.svindland.stadig.lift.shared.RestAlarmRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,12 +63,13 @@ class RestEndTest {
         assertTrue("It came $late ms late", late in 0..2_000)
     }
 
-    /** Android 14 and later don't give a new app exact alarms, and no test here allows them. */
+    /** As a new app has it: Android 14 and later don't give it exact alarms, and 12 and 13 do. No test here changes that. */
     @Test
-    fun theRestEndsOnTimeWithExactAlarmsOff() {
-        assumeTrue(Build.VERSION.SDK_INT > Build.VERSION_CODES.TIRAMISU)
-        assertFalse(
-            "They're still allowed from before: appops set ${RestTestSupport.PACKAGE} SCHEDULE_EXACT_ALARM default",
+    fun theRestEndsOnTimeAsAndroidGivesIt() {
+        val before14 = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        assertEquals(
+            "Changed since: appops set ${RestTestSupport.PACKAGE} SCHEDULE_EXACT_ALARM default",
+            before14,
             context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms(),
         )
         val ends = restEndingIn(20)

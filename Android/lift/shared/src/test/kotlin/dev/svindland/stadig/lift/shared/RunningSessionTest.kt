@@ -24,17 +24,21 @@ class RunningSessionTest {
     private val running = FakeRunningSession(fake.log)
     private val cameToFront = MutableSharedFlow<Unit>()
     private var inFront = true
+    private var now = NOW
+
+    /** What it's told is in no order with the rest's here, but where a test asks. */
+    private val alarm = FakeRestAlarm()
     private var checkZone: suspend () -> Unit = {}
 
     private fun TestScope.model(): LiftAppModel {
         fake.statusAnswers += BridgeResult.Ok(LiveFixtures.status())
         return LiftAppModel(
             fake,
-            { NOW },
+            { now },
             MutableStateFlow("Europe/Oslo"),
             { checkZone() },
             CoroutineScope(StandardTestDispatcher(testScheduler)),
-            RestAlarm.None,
+            alarm,
             { inFront },
             cameToFront,
             running,
@@ -213,6 +217,30 @@ class RunningSessionTest {
             cameToFront.emit(Unit)
             advanceUntilIdle()
             assertTrue("notice.show" !in fake.log)
+        }
+
+    /**
+     * The set's answer came as the phone was being locked: no service, so Android dropped the alarm that's on the second. The service is there
+     * again once they're back, and they lock the phone again.
+     */
+    @Test
+    fun comingBackInARestSetsItsAlarmAgain() =
+        runTest {
+            val model = model()
+            inFront = false
+            model.answers(LiveFixtures.restScreen(endsAtMillis = NOW + 60_000), SessionActions.LOG)
+            val rest = alarm.sets.single()
+            inFront = true
+            now = NOW + 20_000
+            cameToFront.emit(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf(rest, rest), alarm.sets)
+            // Over by the next time, and whatever is left of it is the answer's to take back.
+            now = NOW + 60_000
+            cameToFront.emit(Unit)
+            advanceUntilIdle()
+            assertEquals(2, alarm.sets.size)
+            assertEquals(0, alarm.cancels)
         }
 
     /** What shows it starts a service with it, and one for a session that's ending would stand there if the app were closed just then. */

@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import androidx.core.content.ContextCompat
@@ -27,13 +28,13 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The two alarms by the phone's own AlarmManager, in an app that has no leave for exact ones: the backup may come minutes late, so
- * that it's set and taken back is read from Android's list. Each test is of both kinds of listener's alarm, the one from before
- * Android 17 too.
+ * that it's set and taken back is read from Android's list. Most tests are of both kinds of listener's alarm, the one from before
+ * Android 17 too. On Android 12 and 13 the app has that leave (its manifest), or there would be no listener's alarm to test.
  */
 @RunWith(AndroidJUnit4::class)
 class OnTimeAlarmTest {
     private val backup = Intent(BACKUP).setPackage(context.packageName)
-    private val kinds = listOf(false, true).map { OnTimeAlarm(context, NAME, backup, requestCode = 3, asBefore17 = it) }
+    private val kinds = listOf(Build.VERSION.SDK_INT, minOf(Build.VERSION.SDK_INT, 36)).map(::alarm)
     private val rung = CopyOnWriteArrayList<String>()
 
     private val receiver =
@@ -62,6 +63,9 @@ class OnTimeAlarmTest {
         context.unregisterReceiver(receiver)
     }
 
+    /** One that goes by the ways of Android [version]. */
+    private fun alarm(version: Int) = OnTimeAlarm(context, NAME, backup, requestCode = 3).also { it.version = version }
+
     /** How many alarms Android has waiting under [name]. The history after them has the ones that were taken back. */
     private fun waiting(name: String): Int =
         shell("dumpsys alarm")
@@ -73,7 +77,8 @@ class OnTimeAlarmTest {
     @Test
     fun aListenerAlarmRingsWithoutThePermission() {
         val manager = context.getSystemService(AlarmManager::class.java)
-        assertFalse("Exact alarms aren't allowed here", manager.canScheduleExactAlarms())
+        val takesLeave = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        assertEquals("Allowed only where nothing goes without", takesLeave, manager.canScheduleExactAlarms())
         for (alarm in kinds) {
             val rang = AtomicLong()
             val due = System.currentTimeMillis() + AWAY
@@ -87,6 +92,39 @@ class OnTimeAlarmTest {
             assertTrue("It came $late ms late", late in 0..LATE)
             onMain(alarm::cancel)
             assertEquals("The backup goes when it's told", 0, waiting(BACKUP))
+        }
+    }
+
+    /** Android 12 and 13 throw at a listener's exact alarm when the person has turned exact ones off, and the app would end at each Start. */
+    @Test
+    fun before14ItTakesThePermission() {
+        for (version in 31..33) {
+            val alarm = alarm(version)
+            alarm.isAllowed = { false }
+            onMain { alarm.set(System.currentTimeMillis() + AWAY) { rung += "listener" } }
+            assertEquals("Android $version would have thrown", 0, waiting(NAME))
+            assertEquals(1, waiting(BACKUP))
+            alarm.isAllowed = { true }
+            onMain { alarm.set(System.currentTimeMillis() + AWAY) { rung += "listener" } }
+            assertEquals("Android $version has one again", 1, waiting(NAME))
+            assertEquals(1, waiting(BACKUP))
+            onMain(alarm::cancel)
+            assertEquals(0, waiting(NAME) + waiting(BACKUP))
+        }
+        Thread.sleep(AWAY + LATE)
+        assertEquals(emptyList<String>(), rung)
+    }
+
+    /** The person turns them off just as one is set. */
+    @Test
+    fun oneThatsRefusedLeavesTheBackup() {
+        for (alarm in kinds) {
+            alarm.listen = { _, _ -> throw SecurityException("Caller needs to hold SCHEDULE_EXACT_ALARM") }
+            onMain { alarm.set(System.currentTimeMillis() + AWAY) { rung += "listener" } }
+            assertEquals(0, waiting(NAME))
+            assertEquals(1, waiting(BACKUP))
+            onMain(alarm::cancel)
+            assertEquals(0, waiting(BACKUP))
         }
     }
 
