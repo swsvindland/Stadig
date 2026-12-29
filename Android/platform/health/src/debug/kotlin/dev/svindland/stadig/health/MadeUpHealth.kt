@@ -9,14 +9,15 @@ import java.time.temporal.ChronoUnit
 
 /**
  * A Health Connect in one of the states a screen can meet it in, by the name `-health` has for it: "missing", "unavailable", "notAsked",
- * "refused", "connected", "off" (the app is the one that disconnects), "noSteps", "slow" and "failing". Null for another name. What it has is
- * made up, the same each time, up to yesterday.
+ * "refused", "savingOff" (nor sleep or steps), "connected", "off" (the app is the one that disconnects), "noSteps", "slow" and "failing". Null
+ * for another name. What it has is made up, the same each time, up to yesterday.
  */
 fun madeUpHealth(state: String): HealthGateway? =
     when (state) {
         "missing" -> FakeHealthGateway(available = HealthAvailability.MISSING, allowed = emptySet())
         "unavailable" -> FakeHealthGateway(available = HealthAvailability.UNAVAILABLE, allowed = emptySet())
         "notAsked", "refused" -> FakeHealthGateway(allowed = emptySet())
+        "savingOff" -> FakeHealthGateway(allowed = HealthKind.entries.toSet() - NOT_ALLOWED, reading = { madeUp(it) })
         "connected", "off" -> FakeHealthGateway(reading = { madeUp(it) })
         "noSteps" -> FakeHealthGateway(reading = { madeUp(it).copy(steps = emptyList()) })
         "slow" -> FakeHealthGateway(reading = { madeUp(it).also { delay(SLOW_MILLIS) } })
@@ -25,6 +26,8 @@ fun madeUpHealth(state: String): HealthGateway? =
     }
 
 private const val SLOW_MILLIS = 5_000L
+
+private val NOT_ALLOWED = setOf(HealthKind.SAVE_WORKOUTS, HealthKind.SLEEP, HealthKind.STEPS)
 
 /** A person who sleeps seven hours and walks some six thousand steps a day, with a run on Tuesdays that an app called Sample Runner saved. */
 private fun madeUp(

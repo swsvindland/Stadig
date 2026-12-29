@@ -77,11 +77,13 @@
     <string name="onboarding_experience_detail">Most people underestimate how many reps they have left, so Stadig Lift checks more often at first. Accurate ratings earn trust, whatever your experience.</string>
 
     <!-- Training outside the gym (OutsideActivitiesEditor in ActivityViews.swift). -->
+    <string name="onboarding_health_detail">Sleep, HRV and resting heart rate shape your recovery budget. Runs and classes other apps record are counted automatically. Sessions are saved as workouts.</string>
     <string name="onboarding_outside_title">Training outside the gym</string>
     <string name="onboarding_outside_detail">Classes and sport you do regularly. Stadig Lift plans around them, because they spend the same recovery.</string>
     <string name="outside_every_week">Every week</string>
     <string name="outside_add">Add an activity</string>
     <string name="outside_none">None? That\'s fine.</string>
+    <string name="outside_none_health">None? That\'s fine. Runs and classes your watch records are picked up from Health Connect anyway.</string>
 
     <!-- The recurring activity's sheet (RecurringEditor). -->
     <string name="recurring_eyebrow">Outside the gym</string>

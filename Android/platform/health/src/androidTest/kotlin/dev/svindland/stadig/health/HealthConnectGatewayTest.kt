@@ -1,6 +1,8 @@
 package dev.svindland.stadig.health
 
+import android.accessibilityservice.AccessibilityService
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.health.connect.HealthConnectException
 import android.health.connect.HealthConnectManager
@@ -8,6 +10,7 @@ import android.health.connect.InsertRecordsResponse
 import android.health.connect.datatypes.ExerciseSessionType
 import android.os.Build
 import android.os.OutcomeReceiver
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.BodyFatRecord
@@ -401,12 +404,37 @@ class HealthConnectGatewayTest {
         assertTrue("The distance", workout.meters == null || workout.meters == 5_000.0)
     }
 
+    /** Really opened: one can be there and be Android's own to open. */
     @Test
-    fun itsOwnPagesOpen() {
+    fun whereToChooseWhatsSharedOpens() {
         assumeItsThere()
-        for (page in listOf(gateway.manage(), gateway.install())) {
-            assertNotNull(page.action, page.resolveActivity(context.packageManager))
+        val ui = instrumentation.uiAutomation
+        try {
+            assertTrue(gateway.manage().any(::opens))
+            val end = SystemClock.uptimeMillis() + 10_000
+            var shown: String? = null
+            while (shown?.contains("healthconnect") != true) {
+                assertTrue("In front is $shown", SystemClock.uptimeMillis() < end)
+                Thread.sleep(100)
+                shown = ui.rootInActiveWindow?.packageName?.toString()
+            }
+        } finally {
+            ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
         }
+    }
+
+    private fun opens(page: Intent) =
+        try {
+            context.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+
+    @Test
+    fun theStoreHasAPageForIt() {
+        assumeItsThere()
+        assertNotNull(gateway.install().resolveActivity(context.packageManager))
     }
 
     private companion object {

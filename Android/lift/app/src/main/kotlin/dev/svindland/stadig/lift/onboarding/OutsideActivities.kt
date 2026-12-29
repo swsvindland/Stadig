@@ -36,13 +36,14 @@ import dev.svindland.stadig.design.R as DesignR
 /**
  * What's done every week outside the gym, for setup and for Settings: each a row that opens its sheet, and Add under them, which opens it
  * for a new one ([adding]: it's open from the start). [canAdd] is false while the new one's id is spent: a second activity under it would
- * take the first's place. [onChange] is given what's done to the list.
+ * take the first's place. With [canHaveHealth] Health Connect is what may bring more in. [onChange] is given what's done to the list.
  */
 @Composable
 internal fun OutsideActivities(
     recurring: List<RecurringAnswer>,
     choices: ActivityChoices,
     canAdd: Boolean,
+    canHaveHealth: Boolean,
     adding: Boolean = false,
     onChange: ((List<RecurringAnswer>) -> List<RecurringAnswer>) -> Unit,
 ) {
@@ -67,7 +68,10 @@ internal fun OutsideActivities(
         enabled = canAdd,
         onClick = { editing = choices.newActivity },
     )
-    if (recurring.isEmpty()) Caption(stringResource(R.string.outside_none), Modifier.padding(horizontal = 4.dp))
+    if (recurring.isEmpty()) {
+        val none = if (canHaveHealth) R.string.outside_none_health else R.string.outside_none
+        Caption(stringResource(none), Modifier.padding(horizontal = 4.dp))
+    }
     editing?.let { item ->
         RecurringSheet(
             choices = choices,

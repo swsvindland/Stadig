@@ -41,6 +41,7 @@ import dev.svindland.stadig.lift.body.PhotosPage
 import dev.svindland.stadig.lift.body.ProportionsPage
 import dev.svindland.stadig.lift.exercise.ExerciseEntry
 import dev.svindland.stadig.lift.exercise.ExerciseKey
+import dev.svindland.stadig.lift.health.LiftHealth
 import dev.svindland.stadig.lift.history.HistoryPage
 import dev.svindland.stadig.lift.history.SessionDetailPage
 import dev.svindland.stadig.lift.plan.BlockDaysPage
@@ -140,6 +141,7 @@ fun MainScreen(
     clock: () -> Long = System::currentTimeMillis,
     links: LiftLinks? = null,
     onPull: suspend () -> Unit = {},
+    health: LiftHealth? = null,
 ) {
     val stacks = rememberMainStacks(initial)
     // The ids already opened: kept through a recreate, so a rotation doesn't open the same summary again.
@@ -416,7 +418,7 @@ fun MainScreen(
                         onMeasure = { if (stacks.top == ProportionsKey) tape.open(null) },
                     )
                 }
-                settingsEntries(model, stacks)
+                settingsEntries(model, stacks, health)
                 entry<PhotosKey> {
                     PhotosPage(
                         viewModel { PhotosViewModel(model, createSavedStateHandle()) },

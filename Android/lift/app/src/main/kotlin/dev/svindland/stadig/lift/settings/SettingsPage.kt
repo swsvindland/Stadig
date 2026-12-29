@@ -8,12 +8,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.alerts.HeldBack
 import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.MenuRow
 import dev.svindland.stadig.design.SwitchRow
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.health.LiftHealth
 import dev.svindland.stadig.lift.shared.ChoiceOption
 import dev.svindland.stadig.lift.shared.SettingsScreen
 import dev.svindland.stadig.lift.shared.SettingsText
@@ -30,14 +32,20 @@ internal class OnSettings(
     val back: () -> Unit,
 )
 
-/** Settings, over the tab it was opened from. Each is saved as it's set. */
+/**
+ * Settings, over the tab it was opened from. Each is saved as it's set. [health] is null where there are no rounds with Health Connect, and
+ * [heldBack] is what keeps a rest's end from being told.
+ */
 @Composable
 internal fun SettingsPage(
     model: SettingsViewModel,
     onSettings: OnSettings,
     modifier: Modifier = Modifier,
+    health: LiftHealth? = null,
+    heldBack: () -> HeldBack? = rememberHeldBack(),
 ) {
     val state by model.state.collectAsStateWithLifecycle()
+    val stands = health?.sync?.link?.collectAsStateWithLifecycle()
     SettingsColumn(
         "settings.screen",
         eyebrow = stringResource(R.string.app_name),
@@ -46,6 +54,7 @@ internal fun SettingsPage(
         onBack = onSettings.back,
         onRetry = model::retry,
         modifier = modifier,
+        step = stands?.value?.state,
     ) {
         val screen = state.screen ?: return@SettingsColumn
         screen.profile?.let { profile ->
@@ -58,7 +67,7 @@ internal fun SettingsPage(
                 )
                 PageRow(
                     stringResource(SharedR.string.settings_outside_row),
-                    SettingsText.outside(profile, strings(), textLocale()),
+                    SettingsText.outside(profile, strings(), textLocale(), canHaveHealth(health)),
                     "settings.outside",
                     onSettings.outside,
                 )
@@ -81,7 +90,9 @@ internal fun SettingsPage(
             )
         }
         Training(screen, model)
+        RestAlertsSection(heldBack)
         Physique(screen, model, onSettings.focus)
+        if (health != null) HealthSection(health)
         DataSection(model.data)
         Footnote(stringResource(SharedR.string.settings_family))
         SettingsSection(stringResource(SharedR.string.settings_credits)) {
@@ -89,6 +100,14 @@ internal fun SettingsPage(
         }
     }
 }
+
+/** Whether something is read from Health Connect here, or could be once it's there and allowed. */
+@Composable
+internal fun canHaveHealth(health: LiftHealth?): Boolean =
+    health != null &&
+        health.sync.canBeHad
+            .collectAsStateWithLifecycle()
+            .value
 
 @Composable
 private fun ColumnScope.Training(

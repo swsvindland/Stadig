@@ -11,11 +11,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
@@ -553,6 +555,32 @@ class HealthSyncTest {
             }
         }
 
+    /** Back while Health Connect can't say what's allowed, there's no reading, and the one that's missing is still to be made. */
+    @Test
+    fun aLookThatCouldntTellLeavesItToTheNext() =
+        runTest {
+            val sync = settled()
+            gateway.reading = {
+                delay(1_000)
+                HealthReading()
+            }
+            launch { sync.pull() }
+            advanceTimeBy(500)
+            inFront = false
+            advanceTimeBy(60_000)
+            gateway.reading = { HealthReading(weight = HealthSample(5, 80.0)) }
+            inFront = true
+            gateway.allowed = null
+            swift.readings.clear()
+            sync.look()
+            advanceUntilIdle()
+            assertEquals(emptyList<Any>(), swift.readings)
+            gateway.allowed = HealthKind.entries.toSet()
+            sync.look()
+            advanceUntilIdle()
+            assertEquals(listOf(80.0), swift.readings.map { it.weight?.value })
+        }
+
     /** The app was left before the round came to its reading. */
     @Test
     fun outOfSightNothingIsRead() =
@@ -647,6 +675,131 @@ class HealthSyncTest {
                 assertTrue(sync.connect({ opened += "sheet" }, {}))
                 assertEquals("They had disconnected before it went", listOf("store"), opened)
             }
+        }
+
+    /** Swift's answer can wait for the store. A switch that turns only then looks broken, and one that couldn't be kept goes back. */
+    @Test
+    fun theSwitchTurnsAtOnce() =
+        runTest {
+            val sync = settled()
+            swift.beforeAnswering = { delay(500) }
+            val kept = async { sync.saves(false) }
+            advanceTimeBy(100)
+            assertEquals(false, sync.link.value?.saves)
+            assertTrue(kept.await())
+            assertEquals(false, sync.link.value?.saves)
+            swift.beforeAnswering = {}
+            swift.fails = { it == "saves" }
+            assertFalse(sync.saves(true))
+            assertEquals("It couldn't be kept", false, sync.link.value?.saves)
+            assertEquals(setOf(HealthChoiceKind.SAVES), sync.unkept.value)
+        }
+
+    /** Swift can't say how things stand before the look after the sheet, and a page with nothing on it for that moment would jump. */
+    @Test
+    fun connectingAgainLeavesNoGap() =
+        runTest {
+            val sync = settled()
+            sync.disconnect()
+            val shown = mutableListOf<String?>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                sync.link.collect { shown += it?.state }
+            }
+            sync.answered()
+            advanceUntilIdle()
+            assertEquals(listOf("disconnected", "available"), shown)
+            // It can't tell now, and what was so before connecting isn't any more.
+            sync.disconnect()
+            gateway.available = null
+            sync.answered()
+            advanceUntilIdle()
+            assertEquals(null, sync.link.value)
+            assertTrue(sync.isUntold.value)
+        }
+
+    /** What couldn't be kept is known until it has been, or until the person lets go of it. */
+    @Test
+    fun whatCouldntBeKeptIsKnown() =
+        runTest {
+            val sync = settled()
+            swift.fails = { it == "disconnect" || it == "saves" }
+            sync.disconnect()
+            sync.saves(false)
+            assertEquals(setOf(HealthChoiceKind.DISCONNECT, HealthChoiceKind.SAVES), sync.unkept.value)
+            sync.letGo(HealthChoiceKind.DISCONNECT)
+            assertEquals(setOf(HealthChoiceKind.SAVES), sync.unkept.value)
+            swift.fails = { false }
+            log.clear()
+            sync.look()
+            advanceUntilIdle()
+            assertEquals("Nobody disconnects any more", listOf("saves", "look"), log.take(2))
+            assertEquals(emptySet<HealthChoiceKind>(), sync.unkept.value)
+            assertEquals("on", choice.read())
+        }
+
+    /** Setup has a page about it only where it's there or can be had. What a look couldn't tell changes nothing. */
+    @Test
+    fun whetherItCanBeHad() =
+        runTest {
+            gateway.available = null
+            val sync = sync()
+            assertFalse(sync.canBeHad.value)
+            val had =
+                listOf(
+                    null to false,
+                    HealthAvailability.MISSING to true,
+                    null to true,
+                    HealthAvailability.UNAVAILABLE to false,
+                    HealthAvailability.AVAILABLE to true,
+                )
+            for ((available, canBe) in had) {
+                gateway.available = available
+                sync.look()
+                advanceUntilIdle()
+                assertEquals("$available", canBe, sync.canBeHad.value)
+            }
+        }
+
+    /** Settings then offers to try again, and says "Checking…" while it's being looked at. */
+    @Test
+    fun aFirstLookThatFailsIsKnown() =
+        runTest {
+            swift.fails = { true }
+            val sync = sync()
+            assertFalse("Nobody has looked", sync.isUntold.value)
+            advanceUntilIdle()
+            assertTrue(sync.isUntold.value)
+            swift.fails = { false }
+            swift.beforeAnswering = { delay(500) }
+            sync.look()
+            advanceTimeBy(100)
+            assertFalse(sync.isUntold.value)
+            advanceUntilIdle()
+            assertFalse(sync.isUntold.value)
+            assertEquals("available", sync.link.value?.state)
+        }
+
+    /** Android 17 opens the app's page for its own Settings alone, and Health Connect's first for everybody. */
+    @Test
+    fun wherePagesStayShutTheNextIsTried() =
+        runTest {
+            val sync = settled()
+            for ((shut, tried) in listOf(0 to 1, 1 to 2)) {
+                var tries = 0
+                assertTrue(sync.manage { if (++tries <= shut) throw SecurityException() })
+                assertEquals(tried, tries)
+            }
+        }
+
+    /** Another app can have the page and let nobody open it. */
+    @Test
+    fun aPageThatWontOpenIsNoCrash() =
+        runTest {
+            val sync = settled()
+            assertTrue(sync.manage {})
+            assertFalse(sync.manage { throw ActivityNotFoundException() })
+            assertFalse(sync.manage { throw SecurityException() })
+            assertFalse(sync.connect({ throw SecurityException() }, {}))
         }
 
     /** Android 12 and 13 come without it, or with one that's too old. */

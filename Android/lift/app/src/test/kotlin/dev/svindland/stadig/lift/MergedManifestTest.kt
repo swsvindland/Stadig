@@ -35,7 +35,10 @@ class MergedManifestTest {
                 .flatMap(::all)
                 .filter { it.android("exported") != "false" }
         val names = open.map { it.android("name") }
-        assertEquals(setOf("dev.svindland.stadig.lift.MainActivity", PROVIDER, HEALTH) + ASKING.keys, names.toSet())
+        assertEquals(
+            setOf("dev.svindland.stadig.lift.MainActivity", REASONS, PROVIDER, HEALTH) + ASKING.keys,
+            names.toSet(),
+        )
         assertEquals(names.size, names.toSet().size)
         // androidx's, each for one who alone has what it asks for: adb, or Android itself.
         for ((name, permission) in ASKING) {
@@ -204,6 +207,23 @@ class MergedManifestTest {
         assertEquals(null, layout.android("minHeight"))
     }
 
+    /** Health Connect gives an app nothing without a page that says what for, at the one address up to Android 13 and at the other from 14. */
+    @Test
+    fun healthConnectFindsThePageThatSaysWhatFor() {
+        fun addresses(of: Element) =
+            listOf(
+                "action",
+                "category",
+            ).flatMap(::all).filter { it.parentNode.parentNode === of }.map { it.android("name") }
+        val page = all("activity").single { it.android("name") == REASONS }
+        assertEquals(listOf("androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"), addresses(page))
+        val from14 = all("activity-alias").single { it.android("targetActivity") == REASONS }
+        assertEquals(
+            listOf("android.intent.action.VIEW_PERMISSION_USAGE", "android.intent.category.HEALTH_PERMISSIONS"),
+            addresses(from14),
+        )
+    }
+
     /** A kind that's asked for and isn't in the manifest is left off Health Connect's sheet without a word. */
     @Test
     fun healthConnectsSheetAsksForWhatTheManifestHas() {
@@ -214,12 +234,17 @@ class MergedManifestTest {
     private companion object {
         const val PROVIDER = "dev.svindland.stadig.sharing.SharedFilesProvider"
 
+        /** Words alone, the same for everybody. */
+        const val REASONS = "dev.svindland.stadig.lift.health.HealthReasonsActivity"
+
         /** The library's: Health Connect's app, up to Android 13, asks it whether this one is on screen. It hands out nothing of the person's. */
         const val HEALTH = "androidx.health.platform.client.impl.sdkservice.HealthDataSdkService"
         val ASKING =
             mapOf(
                 // Sets the app's profile up.
                 "androidx.profileinstaller.ProfileInstallReceiver" to "DUMP",
+                // The way to that page from Android 14.
+                "dev.svindland.stadig.lift.health.HealthReasonsFrom14" to "START_VIEW_PERMISSION_USAGE",
                 // Glance's, for a widget's lists, and WorkManager's, which a widget is drawn in.
                 "androidx.glance.appwidget.GlanceRemoteViewsService" to "BIND_REMOTEVIEWS",
                 "androidx.core.widget.RemoteViewsCompatService" to "BIND_REMOTEVIEWS",

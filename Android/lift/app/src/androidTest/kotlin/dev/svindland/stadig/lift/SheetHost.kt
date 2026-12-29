@@ -31,6 +31,10 @@ import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.health.HealthGateway
+import dev.svindland.stadig.health.HealthSync
+import dev.svindland.stadig.health.MemoryHealthChoice
+import dev.svindland.stadig.lift.health.LiftHealth
 import dev.svindland.stadig.lift.shared.ActivityRequest
 import dev.svindland.stadig.lift.shared.ActivityScreen
 import dev.svindland.stadig.lift.shared.AppStatus
@@ -222,6 +226,7 @@ internal class SheetHost(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var scenario: ActivityScenario<out Activity>? = null
     private var model: LiftAppModel? = null
+    private var rounds: LiftHealth? = null
     private var largeText = false
     private var inLanguage = false
 
@@ -243,6 +248,7 @@ internal class SheetHost(
 
     fun close() {
         scenario?.close()
+        rounds?.let { runBlocking(Dispatchers.Main) { it.close() } }
         model?.close()
         scope.cancel()
         if (largeText) shell("settings put system font_scale 1.0")
@@ -291,17 +297,34 @@ internal class SheetHost(
 
     /**
      * The tabs over the same bridge and at the same noon as [page], as a debug launch with [args] opens them, and [first] of what's there
-     * waited for. Without `-seedSampleData` it's someone who has just set up.
+     * waited for. Without `-seedSampleData` it's someone who has just set up, or is at the step that `-onboardingStep` names. [health] is the
+     * phone's Health Connect, for rounds with it.
      */
     fun tabs(
         vararg args: String,
         first: String,
+        health: HealthGateway? = null,
     ): LiftAppModel {
         val built = model(onThePhonesClock = false)
+        rounds =
+            health?.let { gateway ->
+                runBlocking(Dispatchers.Main) {
+                    LiftHealth(built, scope) {
+                        HealthSync(gateway, it, MemoryHealthChoice(), LiftHealth.KINDS, scope, { true })
+                    }
+                }
+            }
         val arguments = LaunchArguments.parse(listOf("-uiTesting", *args), debug = true)
         val seed = arguments.debugSession
-        runBlocking { if (seed != null) built.debugSession(seed) else built.skipOnboarding() }
-        val page: @Composable () -> Unit = { StadigTheme(accent = Ink.lift) { RootScreen(built, arguments) } }
+        runBlocking {
+            when {
+                seed != null -> built.debugSession(seed)
+                arguments.onboardingStep == null -> built.skipOnboarding()
+            }
+        }
+        val page: @Composable () -> Unit = {
+            StadigTheme(accent = Ink.lift) { RootScreen(built, arguments, health = rounds) }
+        }
         content = page
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity(::show)
         waitFor(first, timeout = 30_000)
@@ -374,6 +397,24 @@ internal class SheetHost(
         val made = checkNotNull(scenario).recreate()
         if (content != null) made.onActivity(::show)
         waitFor(first, timeout = 30_000)
+    }
+
+    /** The activity is made again under another that covers it, as the phone's turned. */
+    fun recreateUnderneath() {
+        val covered = checkNotNull(scenario)
+        var before: Activity? = null
+        covered.onActivity {
+            before = it
+            it.recreate()
+        }
+        waitUntil("It's made again") {
+            var isNew = false
+            covered.onActivity {
+                isNew = it !== before
+                if (isNew) show(it)
+            }
+            isNew
+        }
     }
 
     fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()

@@ -34,8 +34,8 @@ interface HealthGateway {
     /** Does [writes] in their order, and stops at one that has to wait, since a later one can be about the same record. */
     suspend fun write(writes: List<HealthWrite>): HealthWritten
 
-    /** The app's own page in Health Connect, where the person chooses what it may use. */
-    fun manage(): Intent
+    /** Where the person chooses what the app may use, best first: a phone can keep the first to itself, so the first one that opens is it. */
+    fun manage(): List<Intent>
 
     /** Health Connect's page in the Play Store, for a phone that hasn't got it or has one that's too old. A phone may have no Play Store. */
     fun install(): Intent

@@ -55,7 +55,7 @@ class FakeHealthGateway(
         return written(writes)
     }
 
-    override fun manage() = Intent("dev.svindland.stadig.health.MANAGE")
+    override fun manage() = listOf("MANAGE", "HOME").map { Intent("dev.svindland.stadig.health.$it") }
 
     override fun install() = Intent("dev.svindland.stadig.health.INSTALL")
 }

@@ -3,6 +3,7 @@
 // manifest, or one app would ask for the other's. The rounds are here too (HealthSync), over the three calls that each app's Swift answers.
 plugins {
     id("stadig.android-library")
+    alias(libs.plugins.kotlin.compose)
     // What goes to and fro with an app's Swift (core/HealthContract.kt).
     alias(libs.plugins.kotlin.serialization)
 }
@@ -34,6 +35,10 @@ dependencies {
     api(project(":swiftcall"))
     // The sheet that asks is an activity's contract, which the apps launch.
     api(libs.androidx.activity)
+    // The way there from a page (HealthDoors).
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.health.connect) {
         // Guava's annotations, for tools that read its code: nothing looks at them on a phone.
         exclude(group = "com.google.code.findbugs")
@@ -49,6 +54,7 @@ dependencies {
         implementation(libs.androidx.lifecycle.common)
         implementation(libs.androidx.lifecycle.runtime)
         implementation(libs.androidx.lifecycle.viewmodel)
+        implementation(libs.androidx.lifecycle.viewmodel.ktx)
         implementation(libs.androidx.lifecycle.viewmodel.savedstate)
     }
 

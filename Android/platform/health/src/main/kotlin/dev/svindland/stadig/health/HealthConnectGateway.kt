@@ -41,7 +41,7 @@ class HealthConnectGateway(
             records.write(writes)
         }
 
-    override fun manage(): Intent = HealthIntents.manage(context)
+    override fun manage(): List<Intent> = HealthIntents.manage(context)
 
     override fun install(): Intent = HealthIntents.install(context)
 

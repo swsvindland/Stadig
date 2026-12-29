@@ -35,7 +35,7 @@ object NoHealth : HealthGateway {
     override suspend fun write(writes: List<HealthWrite>) = HealthWritten(emptyList(), writes.map(HealthWrite::number))
 
     /** Nothing answers these: there's no page to show. */
-    override fun manage() = Intent()
+    override fun manage() = emptyList<Intent>()
 
     override fun install() = Intent()
 }

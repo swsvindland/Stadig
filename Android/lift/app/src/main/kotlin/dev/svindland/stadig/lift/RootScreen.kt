@@ -40,6 +40,7 @@ import dev.svindland.stadig.design.UndoMessage
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.exercise.ExerciseKey
+import dev.svindland.stadig.lift.health.LiftHealth
 import dev.svindland.stadig.lift.onboarding.OnboardingFlow
 import dev.svindland.stadig.lift.settings.FocusKey
 import dev.svindland.stadig.lift.settings.GymKey
@@ -53,6 +54,7 @@ import dev.svindland.stadig.lift.shared.LiftLinks
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
 import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeProblem
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.Locale
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -65,8 +67,8 @@ internal val LocalMessageHeight = compositionLocalOf { 0 }
 /**
  * The app's root: what the model's status says to show. Reading it is the plain Ink page; a store that won't open is
  * said in words with Try again (never onboarding laid over it); a person who hasn't set up gets onboarding, and one who
- * has gets the main screen, which follows [links], and whose pull on Today is [onPull]. Test tags are exposed as resource ids here, for UI
- * automation.
+ * has gets the main screen, which follows [links], and whose pull on Today is [onPull]. [health] is the rounds with Health Connect, for setup
+ * and Settings; without them neither speaks of it. Test tags are exposed as resource ids here, for UI automation.
  */
 @Composable
 fun RootScreen(
@@ -74,10 +76,11 @@ fun RootScreen(
     arguments: LaunchArguments,
     links: LiftLinks? = null,
     onPull: suspend () -> Unit = {},
+    health: LiftHealth? = null,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     TextLayoutDirection {
-        RootContent(model, arguments, links, onPull, state)
+        RootContent(model, arguments, links, onPull, health, state)
     }
 }
 
@@ -87,6 +90,7 @@ private fun RootContent(
     arguments: LaunchArguments,
     links: LiftLinks?,
     onPull: suspend () -> Unit,
+    health: LiftHealth?,
     state: AppState,
 ) {
     val problem by model.problem.collectAsStateWithLifecycle()
@@ -118,7 +122,7 @@ private fun RootContent(
     val root = Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true }
     RootPage(said, undo, root) { problemHeight ->
         CompositionLocalProvider(LocalMessageHeight provides problemHeight) {
-            Page(model, arguments, links, onPull, state)
+            Page(model, arguments, links, onPull, health, state)
         }
     }
 }
@@ -130,6 +134,7 @@ private fun Page(
     arguments: LaunchArguments,
     links: LiftLinks?,
     onPull: suspend () -> Unit,
+    health: LiftHealth?,
     state: AppState,
 ) {
     when (state) {
@@ -154,6 +159,7 @@ private fun Page(
                         sessionLook = arguments.sessionLook,
                         links = links,
                         onPull = onPull,
+                        health = health,
                     )
                 } else {
                     // There's nothing to start yet, and the end of setup isn't to start what was asked for before it.
@@ -165,9 +171,10 @@ private fun Page(
                                 model,
                                 arguments.onboardingStep,
                                 { Locale.getDefault().toLanguageTag() },
+                                health?.sync?.canBeHad ?: MutableStateFlow(false),
                             )
                         }
-                    OnboardingFlow(onboarding)
+                    OnboardingFlow(onboarding, health = health)
                 }
             }
         }

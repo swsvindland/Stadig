@@ -20,6 +20,8 @@ import androidx.health.connect.client.records.WeightRecord
 enum class HealthKind(
     val key: String,
     val permission: String,
+    /** Put there by the app, not read. */
+    val isSaved: Boolean = false,
 ) {
     WEIGHT("weight", HealthPermission.getReadPermission(WeightRecord::class)),
     BODY_FAT("bodyFat", HealthPermission.getReadPermission(BodyFatRecord::class)),
@@ -31,6 +33,6 @@ enum class HealthKind(
     WORKOUTS("workouts", HealthPermission.getReadPermission(ExerciseSessionRecord::class)),
     HEART_RATE("heartRate", HealthPermission.getReadPermission(HeartRateRecord::class)),
     DISTANCE("distance", HealthPermission.getReadPermission(DistanceRecord::class)),
-    SAVE_WORKOUTS("saveWorkouts", HealthPermission.getWritePermission(ExerciseSessionRecord::class)),
-    SAVE_BODY_FAT("saveBodyFat", HealthPermission.getWritePermission(BodyFatRecord::class)),
+    SAVE_WORKOUTS("saveWorkouts", HealthPermission.getWritePermission(ExerciseSessionRecord::class), isSaved = true),
+    SAVE_BODY_FAT("saveBodyFat", HealthPermission.getWritePermission(BodyFatRecord::class), isSaved = true),
 }

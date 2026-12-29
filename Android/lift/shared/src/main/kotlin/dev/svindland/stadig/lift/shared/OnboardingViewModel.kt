@@ -7,6 +7,7 @@ import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -48,6 +49,9 @@ data class OnboardingState(
  * was sent meanwhile, and the same field typed again before the answer keeps only its last text. A move (next, back) waits for its answer: edits and moves meanwhile are ignored, since the step
  * they were made on is about to change.
  *
+ * [healthAvailable] is whether the phone has Health Connect or can get it, which adds a step to the count. It's told a moment after the app
+ * opens, so the step on screen is asked for again when it changes.
+ *
  * It is held by the activity's ViewModel store, so a recreate keeps the step and the answers; a process Android
  * kills starts again at the welcome, as on iOS.
  */
@@ -55,7 +59,7 @@ class OnboardingViewModel(
     private val model: LiftAppModel,
     firstStep: String?,
     private val localeId: () -> String,
-    private val healthAvailable: Boolean = false,
+    private val healthAvailable: StateFlow<Boolean> = MutableStateFlow(false),
 ) : ViewModel() {
     private val firstStep = firstStep ?: WELCOME
 
@@ -108,6 +112,17 @@ class OnboardingViewModel(
 
     init {
         send(lastSent)
+        // The first of them is the one that the request above went by.
+        viewModelScope.launch { healthAvailable.drop(1).collect { asksAgain() } }
+    }
+
+    /** For the same step, by what the phone has now. A move under way does it with its answer ([sendStep]). */
+    private fun asksAgain() {
+        when {
+            moving || finished -> Unit
+            draft == null -> send(Sent.Step(request(step(), 0, answers = null, typed = null)))
+            else -> change { it }
+        }
     }
 
     /**
@@ -210,7 +225,7 @@ class OnboardingViewModel(
         move = move,
         answers = answers,
         typed = typed,
-        healthAvailable = healthAvailable,
+        healthAvailable = healthAvailable.value,
         localeID = localeId(),
     )
 
@@ -275,6 +290,7 @@ class OnboardingViewModel(
                     is BridgeResult.Ok -> {
                         draft = answer.value.answers
                         publish(mine, answer.value, problem = null)
+                        if (request.healthAvailable != healthAvailable.value) asksAgain()
                     }
 
                     // The newest failed: show the newest answer that did arrive (an older one that was set aside), so

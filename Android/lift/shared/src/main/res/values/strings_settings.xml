@@ -17,6 +17,14 @@
     <string name="settings_set_styles">Rest-pause and drop sets</string>
     <string name="settings_supersets_detail">Short sessions pair two lifts to save time; off, they\'re done one after the other.</string>
     <string name="settings_set_styles_detail">In the hard weeks, an accessory on a machine, cable or dumbbells can end in a rest-pause or drop set: the same work in less time.</string>
+    <!-- There only while something in Android\'s settings holds "Rest\'s up" back. -->
+    <string name="settings_rest_off">Rest alerts are off</string>
+    <string name="settings_rest_late">Rest alerts can come late</string>
+    <string name="settings_rest_no_notifications">Notifications are off for Stadig Lift.</string>
+    <string name="settings_rest_no_channel">“%1$s” is off among Stadig Lift\'s notifications.</string>
+    <string name="settings_rest_restricted">Android limits what Stadig Lift may do in the background, so it can\'t tell you when a rest is up.</string>
+    <string name="settings_rest_no_exact">Alarms &amp; reminders are off for Stadig Lift, so Android may take its time to tell you that a rest is up.</string>
+    <string name="settings_rest_open">Open Android\'s settings</string>
     <string name="settings_physique">Physique</string>
     <string name="settings_physique_detail">%1$s Focus areas come first, and nothing asks for fat loss once you\'re lean.</string>
     <string name="settings_focus">Focus</string>
@@ -31,6 +39,7 @@
     <string name="settings_no_goals">No goals</string>
     <string name="settings_profile_line">%1$s · %2$s · %3$d min</string>
     <string name="settings_outside_none">None yet.</string>
+    <string name="settings_outside_none_health">None yet. Health Connect brings in what your watch records.</string>
     <string name="settings_gym_line">%1$s · %2$s · plates in %3$s</string>
     <plurals name="settings_days"><item quantity="one">%1$d day</item><item quantity="other">%1$d days</item></plurals>
     <plurals name="settings_equipment"><item quantity="one">%1$d kind of equipment</item><item quantity="other">%1$d kinds of equipment</item></plurals>

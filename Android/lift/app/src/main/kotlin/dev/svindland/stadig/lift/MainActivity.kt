@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
                 health = arguments.health,
             )
         model = app
+        val health = (application as LiftApplication).health
         val factory = viewModelFactory { initializer { LiftLinks(app.state, app.data.replacing) } }
         val links = ViewModelProvider(this, factory)[LiftLinks::class]
         this.links = links
@@ -92,7 +93,7 @@ class MainActivity : ComponentActivity() {
                     if (waiting) {
                         Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
                     } else {
-                        RootScreen(app, arguments, links, onPull = ::pull)
+                        RootScreen(app, arguments, links, onPull = ::pull, health = health)
                     }
                 }
             }

@@ -95,6 +95,26 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
 
+        <!-- What Stadig Lift uses of Health Connect and what for: Health Connect gives nothing to an app without such a page. It has one address up
+             to Android 13, and another from 14, which only Android itself may open. -->
+        <activity
+            android:name=".health.HealthReasonsActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name=".health.HealthReasonsFrom14"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".health.HealthReasonsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- What's shared is read through it, and nothing else can be (shared_files). It runs before Application.onCreate, and calls no Swift. -->
         <provider
             android:name="androidx.core.content.FileProvider"

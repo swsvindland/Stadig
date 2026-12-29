@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.activity.result.contract.ActivityResultContract
 import dev.svindland.stadig.health.core.HealthAnswer
 import dev.svindland.stadig.health.core.HealthRequest
 import dev.svindland.stadig.health.core.HealthWrites
@@ -64,8 +65,23 @@ class HealthSync(
 
     private val stands = MutableStateFlow<HealthLinkView?>(null)
 
-    /** How things stand, as Swift said last; null until it has. */
+    /** How things stand, as Swift said last, with the switch as it was tapped since; null until it has. */
     val link: StateFlow<HealthLinkView?> = stands.asStateFlow()
+
+    private val untold = MutableStateFlow(false)
+
+    /** Whether there has been a look and there's still no [link]: Health Connect didn't answer. */
+    val isUntold: StateFlow<Boolean> = untold.asStateFlow()
+
+    private val had = MutableStateFlow(false)
+
+    /** Whether this phone has Health Connect or can get it; false until a look has told. */
+    val canBeHad: StateFlow<Boolean> = had.asStateFlow()
+
+    private val waiting = MutableStateFlow<Set<HealthChoiceKind>>(emptySet())
+
+    /** What the person chose that couldn't be kept. It's tried first at the next look, until [letGo]. */
+    val unkept: StateFlow<Set<HealthChoiceKind>> = waiting.asStateFlow()
 
     /** What a round is to do, put together while it waits. */
     private class Round {
@@ -85,7 +101,13 @@ class HealthSync(
     private val asking = Mutex()
 
     /** What the person chose that Swift hasn't taken yet: the last word on each kind, in the order they came. */
-    private val owed = linkedMapOf<String, HealthRequest>()
+    private val owed = linkedMapOf<HealthChoiceKind, HealthRequest>()
+
+    /** Swift's last word on how things stand. */
+    private var told: HealthLinkView? = null
+
+    /** The switch as it was tapped last, until Swift has taken that or couldn't. */
+    private var switched: HealthRequest? = null
 
     /** What's being read. */
     private var reading: Deferred<*>? = null
@@ -150,31 +172,47 @@ class HealthSync(
 
     /**
      * What a tap on "Connect" does, by how things stand: Health Connect's page in the store where it's missing, its own page where nothing was
-     * allowed when it was asked for, since its sheet stops coming after two noes, and else the sheet, which [launch] brings up with
-     * [HealthGateway.sheet]. False when the phone has nothing that shows it.
+     * allowed when it was asked for, since its sheet stops coming after two noes, and else the sheet, which [launch] brings up with [sheet].
+     * False when the phone has nothing that shows it.
      */
     fun connect(
         launch: (Set<String>) -> Unit,
         open: (Intent) -> Unit,
     ): Boolean =
+        when {
+            isMissing -> opens { open(gateway.install()) }
+            link.value?.state == "refused" -> manage(open)
+            else -> opens { launch(gateway.permissions(kinds)) }
+        }
+
+    /** Health Connect's own sheet, for [connect]. What it answers with is for [answered] to find out. */
+    fun sheet(): ActivityResultContract<Set<String>, Set<String>> = gateway.sheet()
+
+    /** "Choose what's shared": the app's page in Health Connect, or the nearest to it that the phone lets it open. As [connect]. */
+    fun manage(open: (Intent) -> Unit): Boolean = gateway.manage().any { opens { open(it) } }
+
+    private fun opens(page: () -> Unit): Boolean =
         try {
-            when {
-                isMissing -> open(gateway.install())
-                link.value?.state == "refused" -> open(gateway.manage())
-                else -> launch(gateway.permissions(kinds))
-            }
+            page()
             true
         } catch (e: ActivityNotFoundException) {
-            Log.w(TAG, "Nothing opens it: ${e.javaClass.simpleName}")
-            false
+            nothingOpensIt(e)
+        } catch (e: SecurityException) {
+            // Something has it, and lets no other app open it.
+            nothingOpensIt(e)
         }
+
+    private fun nothingOpensIt(e: RuntimeException): Boolean {
+        Log.w(TAG, "Nothing opens it: ${e.javaClass.simpleName}")
+        return false
+    }
 
     /**
      * The sheet has gone, whatever was answered on it. Swift hears of it now, whatever is being read or saved: what the person taps next is to
      * come after it. One whose answer never came, since the app was ended, shows at the next look.
      */
     fun answered() {
-        owe(HealthRequest(ASKED, null, force = false, null, null, null))
+        owe(HealthChoiceKind.CONNECT, HealthRequest(ASKED, null, force = false, null, null, null))
         scope.launch { settle() }
         ask {
             looks = true
@@ -185,26 +223,48 @@ class HealthSync(
 
     /** Uses Health Connect no more. False when that couldn't be kept: it's tried again before anything else is read or written. */
     suspend fun disconnect(): Boolean {
-        owe(HealthRequest(DISCONNECT, null, force = false, null, null, null))
+        owe(HealthChoiceKind.DISCONNECT, HealthRequest(DISCONNECT, null, force = false, null, null, null))
         listOfNotNull(running, next).forEach { it.isOff = true }
         // Swift lets go of what it brings, but the person has just said not to read.
         reading?.cancel()
         return settle()
     }
 
-    /** Whether sessions are saved there, from this phone. As [disconnect]. */
+    /** Whether sessions are saved there, from this phone. As [disconnect]; [link] has it at once, and has it put back when it's false. */
     suspend fun saves(on: Boolean): Boolean {
-        owe(HealthRequest(SAVES, on, force = false, null, null, null))
-        return settle()
+        val request = HealthRequest(SAVES, on, force = false, null, null, null)
+        owe(HealthChoiceKind.SAVES, request)
+        switched = request
+        show()
+        return settle().also {
+            // One tapped since has its own.
+            if (switched === request) {
+                switched = null
+                show()
+            }
+        }
+    }
+
+    /** The person has let go of what couldn't be kept of [kind]: it isn't tried again. */
+    fun letGo(kind: HealthChoiceKind) {
+        owed.remove(kind)
+        waiting.value -= kind
     }
 
     /** With the app model it's for. */
     fun close() = scope.cancel()
 
+    private fun show() {
+        stands.value = told?.let { it.copy(saves = switched?.on ?: it.saves) }
+    }
+
     /** The last word on it holds, and goes after all that was chosen before it. */
-    private fun owe(request: HealthRequest) {
-        owed.remove(request.kind)
-        owed[request.kind] = request
+    private fun owe(
+        kind: HealthChoiceKind,
+        request: HealthRequest,
+    ) {
+        owed.remove(kind)
+        owed[kind] = request
     }
 
     private suspend fun settle(): Boolean {
@@ -215,11 +275,16 @@ class HealthSync(
     /** Has Swift take what the person chose, in its order. False when it couldn't: what's left goes first the next time. Inside [asking]. */
     private suspend fun settleTheChoice(): Boolean {
         while (true) {
-            val (kind, request) = owed.entries.firstOrNull() ?: return true
-            if (tell(request) == null) return false
+            val (kind, request) = owed.entries.firstOrNull() ?: break
+            if (tell(request) == null) {
+                waiting.value = owed.keys.toSet()
+                return false
+            }
             // They can have chosen again meanwhile.
             if (owed[kind] === request) owed.remove(kind)
         }
+        waiting.value = emptySet()
+        return true
     }
 
     /** Has Swift take [request], and keeps the line it answers with before anything else is done. Inside [asking]. */
@@ -230,37 +295,45 @@ class HealthSync(
             ).parsed<HealthAnswer>(request.kind)
             ?.also {
                 choice.keep(it.keep)
-                stands.value = it.link
+                // Connected again, Swift can't say how things stand before the look that follows. Until then it's shown as it was.
+                if (it.link != null || request.kind == LOOK) told = it.link
+                show()
             }
 
     private suspend fun run(round: Round) {
         core.opened()
-        if (round.looks) lookAround(round) else write()
-    }
-
-    private suspend fun lookAround(round: Round) {
-        val availability = within(LOOK_MILLIS) { gateway.availability() }
-        if (availability != null) isMissing = availability == HealthAvailability.MISSING
-        val isThere = availability == HealthAvailability.AVAILABLE
-        val granted = if (isThere) within(LOOK_MILLIS) { gateway.granted() } else null
-        val answer =
-            asking.withLock {
-                if (!settleTheChoice()) return
-                tell(
-                    HealthRequest(
-                        kind = LOOK,
-                        on = null,
-                        force = round.forces || readsAgain,
-                        availability = availability?.key,
-                        granted = granted?.names(),
-                        kept = null,
-                    ),
-                )
-            } ?: return
-        readsAgain = false
+        if (!round.looks) return write()
+        untold.value = false
+        val answer = lookAround(round)
+        untold.value = told == null
+        if (answer == null) return
         // Before the reading, which can take a while.
         write()
         if (!round.isOff) answer.read?.let { read(it) }
+    }
+
+    /** What Swift says to what's there and allowed; null when it couldn't be asked. */
+    private suspend fun lookAround(round: Round): HealthAnswer? {
+        val availability = within(LOOK_MILLIS) { gateway.availability() }
+        if (availability != null) {
+            isMissing = availability == HealthAvailability.MISSING
+            had.value = availability != HealthAvailability.UNAVAILABLE
+        }
+        val isThere = availability == HealthAvailability.AVAILABLE
+        val granted = if (isThere) within(LOOK_MILLIS) { gateway.granted() } else null
+        return asking.withLock {
+            if (!settleTheChoice()) return null
+            tell(
+                HealthRequest(
+                    kind = LOOK,
+                    on = null,
+                    force = round.forces || readsAgain,
+                    availability = availability?.key,
+                    granted = granted?.names(),
+                    kept = null,
+                ),
+            )
+        }
     }
 
     /**
@@ -366,6 +439,9 @@ class HealthSync(
         const val PULL_MILLIS = 10_000L
     }
 }
+
+/** What the person chooses about Health Connect in the app. Connecting is an answer on its sheet. */
+enum class HealthChoiceKind { CONNECT, DISCONNECT, SAVES }
 
 /**
  * An app's rounds over the phone's own Health Connect, for a launch that [keepsNothing] over none, or a test would read what's somebody's.
