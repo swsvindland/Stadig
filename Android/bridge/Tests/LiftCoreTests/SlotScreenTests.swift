@@ -278,6 +278,22 @@ extension LiftCoreSuites {
             #expect(try app.revision == before && DataTests.contents(app) == blocks)
         }
 
+        /// A block's sets grow week by week. A day at any length is shown as its first week has it, like the pages of Plan.
+        @Test func aDaysSetsAreItsFirstWeeks() throws {
+            let app = try Program.midweek()
+            try Plan.edit(app) { block in
+                for d in block.days.indices {
+                    for b in block.days[d].blocks.indices {
+                        for s in block.days[d].blocks[b].slots.indices where block.days[d].blocks[b].slots[s].isLift {
+                            block.days[d].blocks[b].slots[s].sets = [2, 3, 4, 5]
+                        }
+                    }
+                }
+            }
+            let sets = try Self.lift(app).refit.blocks.flatMap(\.slots).compactMap(\.sets)
+            #expect(!sets.isEmpty && sets.allSatisfy { $0 == 2 })
+        }
+
         @Test func aDayInTurnSaysSo() throws {
             let app = try Plan.seeded()
             try Plan.edit(app) { block in

@@ -262,6 +262,22 @@ extension LiftCoreSuites {
             }
         }
 
+        /// A weighted hold or a carry can have both, and a cell has room for one: it says the load, as iOS's does.
+        @Test func aCellSaysALoadBeforeATime() throws {
+            let app = try Plan.seeded()
+            _ = try Plan.plan(app)
+            var sessions = try #require(app.read).sessions
+            for s in sessions.indices {
+                sessions[s].updatedAt = Self.date(Self.now)
+                for e in sessions[s].exercises.indices {
+                    for i in sessions[s].exercises[e].sets.indices { sessions[s].exercises[e].sets[i].seconds = 40 }
+                }
+            }
+            try app.save(sessions)
+            let done = try Self.desk(app).days.flatMap(\.rows).flatMap(\.cells).filter { $0.state == "done" }
+            #expect(done.contains { $0.load != nil } && done.allSatisfy { $0.seconds == ($0.load == nil ? 40 : nil) })
+        }
+
         /// A trip from the 23rd to the 29th ends a block that began on the 16th, and is its deload to the Sunday. Every call goes by it, as
         /// Plan does: iOS's desk runs on to 24 January under a heading that ends on the 3rd, and has its second week lit in the deload.
         @Test func aTripReshapesTheBlockInEveryCall() throws {
@@ -475,6 +491,8 @@ extension LiftCoreSuites {
             let evening = try Days.oslo(today, 19)
             #expect(try Self.desk(app, "next", at: evening) == first && app.revision == revision)
             #expect(try Days.days(app).first { $0.day == today }?.scores[.strength] != 1, "they were read again")
+            let london = try Self.desk(app, "next", at: evening, "Europe/London")
+            #expect(london.mesocycleID != first.mesocycleID && app.revision > revision, "another zone may have a session on another day")
             #expect(try Self.desk(app, "next", at: try Days.oslo(today.adding(days: 1), 9)).mesocycleID != first.mesocycleID, "a day on")
         }
 
