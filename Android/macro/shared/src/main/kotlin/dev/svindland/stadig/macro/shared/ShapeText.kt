@@ -60,6 +60,26 @@ object ShapeText {
         strings: Strings,
     ): String = if (line.lifts) strings.get(R.string.shape_lifts) else line.says
 
+    /**
+     * A score's whole row for a screen reader, in the order VoiceOver has it: "92, Vitality, Measured by Stadig Macro, Logged 96% of days, up
+     * 2 this month". One that isn't measured has a dash there for its number, and here the words the figure has for it. One that Stadig Lift
+     * would measure says so once: iOS says it twice, for its chip and for its line.
+     */
+    fun lineSpoken(
+        line: MacroShapeLine,
+        strings: Strings,
+        words: Locale,
+    ): String {
+        val score = line.score
+        return listOfNotNull(
+            score?.let { strings.get(R.string.shape_score, it) },
+            if (score == null) strings.get(R.string.shape_not_measured, line.label) else line.label,
+            if (line.lifts) null else appSpoken(line.app, strings),
+            says(line, strings),
+            line.change?.let { changeSpoken(it, strings, words) },
+        ).joinToString()
+    }
+
     /** A change beside its score: "+2", "−1" or "steady". */
     fun change(
         change: MacroScoreChange,

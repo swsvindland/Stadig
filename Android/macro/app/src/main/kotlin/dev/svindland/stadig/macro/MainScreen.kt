@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
@@ -31,9 +32,12 @@ import dev.svindland.stadig.design.Covers
 import dev.svindland.stadig.design.InkTab
 import dev.svindland.stadig.design.InkTabBar
 import dev.svindland.stadig.design.LocalCovers
+import dev.svindland.stadig.design.StackPage
 import dev.svindland.stadig.design.TabPage
+import dev.svindland.stadig.design.comesBackFromAPage
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.numberLocale
+import dev.svindland.stadig.design.rememberReadersFocus
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.amount.QuickAddSheet
@@ -51,6 +55,8 @@ import dev.svindland.stadig.macro.plan.PlanPage
 import dev.svindland.stadig.macro.plan.PlanSheets
 import dev.svindland.stadig.macro.plan.TargetsSheet
 import dev.svindland.stadig.macro.progress.ProgressPage
+import dev.svindland.stadig.macro.progress.SHAPE_ROW
+import dev.svindland.stadig.macro.progress.ShapePage
 import dev.svindland.stadig.macro.shared.ComposerText
 import dev.svindland.stadig.macro.shared.MacroAmountViewModel
 import dev.svindland.stadig.macro.shared.MacroAppModel
@@ -73,6 +79,7 @@ import dev.svindland.stadig.macro.shared.MacroPlanSheetsViewModel
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroProgressViewModel
 import dev.svindland.stadig.macro.shared.MacroQuickAddViewModel
+import dev.svindland.stadig.macro.shared.MacroShapeViewModel
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroTargetsViewModel
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
@@ -145,6 +152,8 @@ fun MainScreen(
         }
     }
     OpenTheLoggerAsked(model, log, logger, quickAdd, arguments)
+    OpenTheShapeAsked(tabs, arguments)
+    BackOnTheRow(tabs)
 
     val epoch by model.epoch.collectAsStateWithLifecycle()
     // What an entry has is kept by this, in the activity, and goes with what's erased.
@@ -160,6 +169,7 @@ fun MainScreen(
                         onOpenDay = tabs::showInLog,
                         onWeighIn = { weighIn.open() },
                         onTrend = tabs::showWeight,
+                        onShape = { tabs.open(ShapeKey(MacroTab.TODAY), from = TodayKey) },
                         onPlan = { tabs.choose(MacroTab.PLAN) },
                         onReplan = sheets::replan,
                         onLogger = { logger.open() },
@@ -207,14 +217,28 @@ fun MainScreen(
                     ProgressPage(
                         viewModel { MacroProgressViewModel(model, createSavedStateHandle()) },
                         onWeighIn = { weighIn.open() },
+                        onShape = { tabs.open(ShapeKey(MacroTab.PROGRESS), from = ProgressKey) },
                         sources = { model.sources(it) },
                         goesToWeight = tabs.goesToWeight,
                         onWentToWeight = tabs::wentToWeight,
                     )
                 }
             }
+            // What's over a tab's own page takes nothing more once it's closed.
             entry<CheckInsKey>(sinceTheErase) {
-                CheckInsPage(viewModel { MacroCheckInsViewModel(model) }, week, onBack = { tabs.close(CheckInsKey) })
+                StackPage({ tabs.isOnTop(it) }) {
+                    CheckInsPage(viewModel { MacroCheckInsViewModel(model) }, week, onBack = { tabs.close(it) })
+                }
+            }
+            entry<ShapeKey>(sinceTheErase) {
+                StackPage({ tabs.isOnTop(it) }) {
+                    ShapePage(
+                        viewModel { MacroShapeViewModel(model) },
+                        from = stringResource(it.from.label),
+                        onBack = { tabs.close(it) },
+                        sources = { screen -> model.sources(screen) },
+                    )
+                }
             }
         }
     val entries =
@@ -308,6 +332,38 @@ private fun selectionBar(
                 log.deleteSelection()
             },
         )
+    }
+}
+
+/**
+ * A screen reader's focus goes with the page it's on. Once Your shape is closed, by Back or by its button, it's on the row that opened it. A
+ * tab that's tapped meanwhile keeps it.
+ */
+@Composable
+private fun BackOnTheRow(tabs: MainTabs) {
+    val reader = rememberReadersFocus()
+    LaunchedEffect(tabs, reader) {
+        var before = tabs.shown to tabs.pages(tabs.shown).toList()
+        snapshotFlow { tabs.shown to tabs.pages(tabs.shown).toList() }.collect { now ->
+            val closed = before.second.lastOrNull().takeIf { now.first == before.first && it !in now.second }
+            before = now
+            if (closed is ShapeKey) reader.comesBackFromAPage(SHAPE_ROW)
+        }
+    }
+}
+
+/** A debug launch's `-showShape`: Your shape over Progress, once that's shown, and not again as the screen is made again. */
+@Composable
+private fun OpenTheShapeAsked(
+    tabs: MainTabs,
+    arguments: LaunchArguments,
+) {
+    if (!arguments.showShape) return
+    var done by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(tabs.shown) {
+        if (done || tabs.shown != MacroTab.PROGRESS) return@LaunchedEffect
+        done = true
+        tabs.open(ShapeKey(MacroTab.PROGRESS), from = ProgressKey)
     }
 }
 

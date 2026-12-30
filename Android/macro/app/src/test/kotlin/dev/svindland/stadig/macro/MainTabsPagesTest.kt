@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -32,12 +33,14 @@ class MainTabsPagesTest {
     private val idle = StandardTestDispatcher()
     private val plan = NavBackStack<NavKey>(PlanKey)
     private val progress = NavBackStack<NavKey>(ProgressKey)
+    private val today = NavBackStack<NavKey>(TodayKey)
     private val tabs by lazy {
         val stacks =
             MacroTab.entries.associateWith {
                 when (it) {
                     MacroTab.PLAN -> plan
                     MacroTab.PROGRESS -> progress
+                    MacroTab.TODAY -> today
                     else -> NavBackStack(it.root)
                 }
             }
@@ -74,6 +77,30 @@ class MainTabsPagesTest {
         tabs.close(CheckInsKey)
         tabs.close(PlanKey)
         assertEquals(listOf<NavKey>(PlanKey), plan.toList())
+    }
+
+    /** From Today and from Progress at once, where a window has room for the tabs beside a page. */
+    @Test
+    fun yourShapeIsOpenOnTwoTabsAndBackClosesItsOwn() {
+        val (onToday, onProgress) = ShapeKey(MacroTab.TODAY) to ShapeKey(MacroTab.PROGRESS)
+        tabs.choose(MacroTab.TODAY)
+        repeat(2) { tabs.open(onToday, from = TodayKey) }
+        assertEquals("A double tap opens one", listOf(TodayKey, onToday), today.toList())
+        tabs.choose(MacroTab.PROGRESS)
+        tabs.open(onProgress, from = ProgressKey)
+        assertTrue(tabs.isOnTop(onProgress))
+        assertFalse("It's on the other tab", tabs.isOnTop(onToday))
+        // What a page keeps, its place and its ViewModel, goes by its key's text for the whole activity.
+        assertNotEquals(onToday.toString(), onProgress.toString())
+        tabs.back()
+        assertFalse("It's closed", tabs.isOnTop(onProgress))
+        assertEquals(listOf<NavKey>(ProgressKey), progress.toList())
+        assertEquals("Open there still", listOf(TodayKey, onToday), today.toList())
+        tabs.choose(MacroTab.TODAY)
+        tabs.close(onProgress)
+        assertTrue("The other's button leaves it", tabs.isOnTop(onToday))
+        tabs.close(onToday)
+        assertEquals(listOf<NavKey>(TodayKey), today.toList())
     }
 
     /** The Weight tile's way there: the page goes to the card once that's laid out, and says so. */

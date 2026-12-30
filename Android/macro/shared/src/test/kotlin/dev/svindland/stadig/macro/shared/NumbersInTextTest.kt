@@ -291,6 +291,7 @@ class NumbersInTextTest {
             "ShapeText.rowSpoken" to listOf(ShapeText.rowSpoken(cut.shape, strings)),
             "ShapeText.summary" to listOf(ShapeText.summary(shape, strings)),
             "ShapeText.score" to listOf(ShapeText.score(92, strings)),
+            "ShapeText.lineSpoken" to listOf(ShapeText.lineSpoken(shape.rows[0], strings, words)),
             "ShapeText.change" to listOf(ShapeText.change(up, strings)),
             "ShapeText.changeSpoken" to listOf(ShapeText.changeSpoken(up, strings, words)),
             "ShapeText.month" to listOf(ShapeText.month(up.since!!, strings, words)),

@@ -110,6 +110,14 @@ class LaunchArgumentsTest {
     }
 
     @Test
+    fun yourShapeIsAskedForByIosName() {
+        assertEquals(
+            LaunchArguments.NONE.copy(tab = "progress", showShape = true),
+            debug("-tab", "progress", "-showShape"),
+        )
+    }
+
+    @Test
     fun uiTestingIsInMemory() {
         assertEquals(LaunchArguments.NONE.copy(inMemoryStore = true), debug("-uiTesting"))
     }
