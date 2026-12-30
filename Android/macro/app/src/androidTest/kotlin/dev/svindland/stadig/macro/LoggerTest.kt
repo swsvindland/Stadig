@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -45,6 +46,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Dp
@@ -1922,6 +1924,22 @@ class LoggerTest {
         rule.onNodeWithTag("logger.search").performClick()
         waitUntil { isKeyboardUp() }
     }
+
+    /** FOR A CHECK ONLY: with nothing typed, and the other way. */
+    private fun forTheCheckADrag(by: TouchInjectionScope.() -> Unit) {
+        open()
+        rule.onNodeWithTag("logger.results").performTouchInput(by)
+        waitUntilTheKeyboardIsDown()
+        rule.onNodeWithTag("logger.search").assertIsFocused()
+        rule.onNodeWithTag("logger.search").performClick()
+        waitUntil { isKeyboardUp() }
+    }
+
+    @Test
+    fun forTheCheckADragDownWithNothingTyped() = forTheCheckADrag { swipeDown() }
+
+    @Test
+    fun forTheCheckADragUpWithNothingTyped() = forTheCheckADrag { swipeUp() }
 
     /** With the last food's Undo up there's room for the best match alone on a small phone. The next one is a drag away. */
     @Test
