@@ -69,8 +69,15 @@ internal class UndoPlaces(
     /** What the message that's up covers of the foot of the place it's in, in pixels: 0 without one. */
     var covered by mutableIntStateOf(0)
 
-    /** The same for what's in the [window]: 0 while the message is still in another one, as over the keyboard of a sheet that has just gone. */
-    fun coveredIn(window: WindowInfo): Int = if (places[at]?.window === window) covered else 0
+    /** Whether the one that's up has been answered, and only has yet to fade out. */
+    var isAnswered by mutableStateOf(false)
+
+    /**
+     * [covered] for a reader's focus on what's in the [window]: 0 once the message is answered, which has it off the page for a reader, and
+     * while it's still in another window, as over the keyboard of a sheet that has just gone. By the order of things a page has the window's
+     * focus again before it has the message. That's worked out, and hasn't been seen.
+     */
+    fun coveredIn(window: WindowInfo): Int = if (!isAnswered && places[at]?.window === window) covered else 0
 
     /** How many have been answered, wherever each stood: no place takes a tap that comes right after one. */
     var answers by mutableIntStateOf(0)

@@ -101,20 +101,26 @@ class SelectionTest {
                 MacroTheme { RootScreen(app.model, parsed, clock = { app.now }) }
             }
         }
-        waitFor("log.entry")
+        // Not a food, which there can be none of before a scroll: at twice the text the day's line and the first card's head are high.
+        waitFor("log.left")
         rule.letADoubleTapPass()
     }
 
     private fun nodes(tag: String): List<SemanticsNode> = rule.onAllNodesWithTag(tag).fetchSemanticsNodes()
 
-    private fun waitUntil(condition: () -> Boolean) = rule.waitUntil(timeoutMillis = READY_MILLIS, condition)
+    private fun waitUntil(
+        what: String = "It's as it should be",
+        condition: () -> Boolean,
+    ) = rule.waitUntil(what, READY_MILLIS, condition)
 
-    private fun waitFor(tag: String) = waitUntil { nodes(tag).isNotEmpty() }
+    private fun waitFor(tag: String) = waitUntil("$tag is there") { nodes(tag).isNotEmpty() }
 
-    private fun waitForNo(tag: String) = waitUntil { nodes(tag).isEmpty() }
+    private fun waitForNo(tag: String) = waitUntil("$tag has gone") { nodes(tag).isEmpty() }
 
     private fun waitForWords(words: String) =
-        waitUntil { rule.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil("\"$words\" is there") {
+            rule.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
 
     private fun spoken(tag: String): String =
         nodes(tag)
@@ -152,7 +158,7 @@ class SelectionTest {
         for ((index, food) in foods.withIndex()) {
             rule.letADoubleTapPass()
             row(food).performTouchInput { if (index == 0) longClick() else click() }
-            waitUntil {
+            waitUntil("${index + 1} picked out") {
                 nodes("selection.clear").isNotEmpty() &&
                     spoken("selection.clear") == "${index + 1} selected. Clear"
             }

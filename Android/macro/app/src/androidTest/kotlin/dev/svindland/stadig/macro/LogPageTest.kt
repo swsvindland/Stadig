@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
@@ -205,9 +208,12 @@ class LogPageTest {
 
     private fun nodes(tag: String): List<SemanticsNode> = rule.onAllNodesWithTag(tag).fetchSemanticsNodes()
 
-    private fun waitFor(tag: String) = waitUntil { nodes(tag).isNotEmpty() }
+    private fun waitFor(tag: String) = waitUntil("$tag is there") { nodes(tag).isNotEmpty() }
 
-    private fun waitUntil(condition: () -> Boolean) = rule.waitUntil(timeoutMillis = READY_MILLIS, condition)
+    private fun waitUntil(
+        what: String = "It's as it should be",
+        condition: () -> Boolean,
+    ) = rule.waitUntil(what, READY_MILLIS, condition)
 
     private fun SemanticsNode.said(): String =
         config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
@@ -242,7 +248,9 @@ class LogPageTest {
     private fun SemanticsNodeInteraction.act(label: String) = performCustomAccessibilityActionWithLabel(label)
 
     private fun waitForWords(words: String) =
-        waitUntil { rule.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil("\"$words\" is there") {
+            rule.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
 
     /** A tap that's meant, on what may have just come: one straight after it could be a double tap's second. */
     private fun press(tag: String) {
@@ -868,36 +876,41 @@ class LogPageTest {
 
     /** Three of the widest, and More beside them. */
     @Test
-    fun anHourIsOnOneLineOnTheNarrowestPhone() = theHoursAreOnOneLine(fontScale = 1f)
+    fun anHourIsOnOneLineOnTheNarrowestPhone() = theHoursAreOnOneLine(1f)
+
+    /** Sizes that people choose, and the last one before every hour is shown. */
+    @Test
+    fun soItIsAtTheFontsBetween() = theHoursAreOnOneLine(1.15f, 1.3f, 1.49f)
 
     @Test
-    fun soItIsAtTwiceTheFont() = theHoursAreOnOneLine(fontScale = 2f)
+    fun soItIsAtTwiceTheFont() = theHoursAreOnOneLine(2f)
 
-    private fun theHoursAreOnOneLine(fontScale: Float) {
+    private fun theHoursAreOnOneLine(vararg fontScales: Float) {
+        var fontScale by mutableStateOf(fontScales.first())
         val noon = LocalDate.of(2026, 12, 15).atTime(12, 0).atZone(ZoneId.systemDefault())
         val late = listOf(noon.minusHours(2), noon, noon.plusHours(10)).map { it.toInstant().toEpochMilli() }
         val hours = MacroHours(offered = late, more = true, earlier = emptyList(), shown = late, later = emptyList())
         var said = emptyList<String>()
-        show(fontScale, width = 320) {
+        show(fontScale = 1f, width = 320) {
             val format = logFormat()
             said = late.map(format::hour)
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                HourSlots(hours, MacroSelection(), format, rememberRowsFocus(), onAdd = {})
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    HourSlots(hours, MacroSelection(), format, rememberRowsFocus(), onAdd = {})
+                }
             }
         }
-        rule.waitForIdle()
-        for (words in said) {
-            val drawn = mutableListOf<TextLayoutResult>()
-            rule
-                .onNode(
-                    hasText(words),
-                    useUnmergedTree = true,
-                ).performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
-                    val _ = it(drawn)
-                }
-            assertEquals("Lines of $words", 1, drawn.single().lineCount)
+        for (scale in fontScales) {
+            fontScale = scale
+            rule.waitForIdle()
+            for (words in said) {
+                val drawn = mutableListOf<TextLayoutResult>()
+                val hour = rule.onNode(hasText(words), useUnmergedTree = true)
+                hour.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(drawn) }
+                assertEquals("Lines of $words at $scale", 1, drawn.single().lineCount)
+            }
+            rule.assertNothingIsCut(atLeast = 3)
         }
-        rule.assertNothingIsCut(atLeast = 3)
     }
 
     @Test

@@ -124,14 +124,19 @@ class SavedMealTest {
 
     private fun nodes(tag: String): List<SemanticsNode> = rule.onAllNodesWithTag(tag).fetchSemanticsNodes()
 
-    private fun waitUntil(condition: () -> Boolean) = rule.waitUntil(timeoutMillis = READY_MILLIS, condition)
+    private fun waitUntil(
+        what: String = "It's as it should be",
+        condition: () -> Boolean,
+    ) = rule.waitUntil(what, READY_MILLIS, condition)
 
-    private fun waitFor(tag: String) = waitUntil { nodes(tag).isNotEmpty() }
+    private fun waitFor(tag: String) = waitUntil("$tag is there") { nodes(tag).isNotEmpty() }
 
-    private fun waitForNo(tag: String) = waitUntil { nodes(tag).isEmpty() }
+    private fun waitForNo(tag: String) = waitUntil("$tag has gone") { nodes(tag).isEmpty() }
 
     private fun waitForWords(words: String) =
-        waitUntil { rule.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil("\"$words\" is there") {
+            rule.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
 
     private fun said(tag: String): String =
         nodes(tag)
